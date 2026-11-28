@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.30](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.29...llm-ocr-v0.1.30) (2026-11-28)
+
+
+### Bug Fixes
+
+* **llm-ocr:** report only committed page outcomes after a checkpoint failure ([#255](https://github.com/kicksideai/providers/issues/255)) ([ae18e64](https://github.com/kicksideai/providers/commit/ae18e645772a2db0844e4b7513d73b690b1487a3))
+
 ## [0.1.29](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.28...llm-ocr-v0.1.29) (2026-11-26)
 
 
