@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.35](https://github.com/kicksideai/providers/compare/google-v0.1.34...google-v0.1.35) (2026-11-28)
+
+
+### Features
+
+* **google:** import a Google Sheet into a data store from the chat ([#249](https://github.com/kicksideai/providers/issues/249)) ([6cfa896](https://github.com/kicksideai/providers/commit/6cfa896e4a4d81e599291d03407b8d35127dc378))
+
+
+### Bug Fixes
+
+* **ui:** adopt SDK 0.0.71 lifecycle helpers ([#122](https://github.com/kicksideai/providers/issues/122)) ([ff78052](https://github.com/kicksideai/providers/commit/ff78052d535c03ba6be92979f1792f475724b8e0))
+
 ## [0.1.34](https://github.com/kicksideai/providers/compare/google-v0.1.33...google-v0.1.34) (2026-11-19)
 
 
