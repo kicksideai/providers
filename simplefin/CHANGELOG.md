@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.22](https://github.com/kicksideai/providers/compare/simplefin-v0.1.21...simplefin-v0.1.22) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ui:** adopt SDK 0.0.71 lifecycle helpers ([#122](https://github.com/kicksideai/providers/issues/122)) ([ff78052](https://github.com/kicksideai/providers/commit/ff78052d535c03ba6be92979f1792f475724b8e0))
+
 ## [0.1.21](https://github.com/kicksideai/providers/compare/simplefin-v0.1.20...simplefin-v0.1.21) (2026-11-19)
 
 

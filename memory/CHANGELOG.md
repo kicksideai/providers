@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.26](https://github.com/kicksideai/providers/compare/memory-v0.1.25...memory-v0.1.26) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ui:** adopt SDK 0.0.71 lifecycle helpers ([#122](https://github.com/kicksideai/providers/issues/122)) ([ff78052](https://github.com/kicksideai/providers/commit/ff78052d535c03ba6be92979f1792f475724b8e0))
+
 ## [0.1.25](https://github.com/kicksideai/providers/compare/memory-v0.1.24...memory-v0.1.25) (2026-11-28)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.58](https://github.com/kicksideai/providers/compare/kb10-v0.2.57...kb10-v0.2.58) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ui:** adopt SDK 0.0.71 lifecycle helpers ([#122](https://github.com/kicksideai/providers/issues/122)) ([ff78052](https://github.com/kicksideai/providers/commit/ff78052d535c03ba6be92979f1792f475724b8e0))
+
 ## [0.2.57](https://github.com/kicksideai/providers/compare/kb10-v0.2.56...kb10-v0.2.57) (2026-11-28)
 
 
