@@ -7,9 +7,7 @@ local uuid = require("uuid")
 local time = require("time")
 local tool_result = require("tool_result")
 
-local function trim(value: any): string
-    return type(value) == "string" and (value:gsub("^%s+", ""):gsub("%s+$", "")) or ""
-end
+local trim = require("text_trim").trim
 
 local function spreadsheet_id(value: any): string?
     local text = trim(value)
