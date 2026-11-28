@@ -123,6 +123,25 @@ return {run = test.run_cases(function()
             end
         end)
 
+        test.it("reports only the last stored batch when the next checkpoint fails", function()
+            local id = seed(2, "<!-- page 1 -->\n\n<!-- page 2 -->")
+            local checkpoints = 0
+            local result = stage.run({upload_id = id, storage_id = "app:temp_fs"}, {
+                batch_size = 1,
+                transcribe = function() return "recognized", nil end,
+                persist = function()
+                    checkpoints = checkpoints + 1
+                    if checkpoints == 2 then return false, "storage unavailable" end
+                    return true, nil
+                end,
+            })
+            test.eq(checkpoints, 2)
+            test.eq(result.metadata.ocr_error, "persist_failed")
+            test.eq(result.metadata.ocr_pages, 1)
+            test.eq(result.metadata.ocr_page_outcomes[1].status, "readable")
+            test.is_nil(result.metadata.ocr_page_outcomes[2].status)
+        end)
+
         test.it("checks cancellation before preparing the model or recording failures", function()
             local id = seed(2, nil)
             local original = ocr.new
