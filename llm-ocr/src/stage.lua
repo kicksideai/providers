@@ -253,6 +253,15 @@ local function error_detail(page_errors: { string }, persist_error: string?): an
     return pages ~= "" and pages or false
 end
 
+-- Checkpoints retain their page records. Replace only a changed record so a
+-- later batch cannot alter what the last successful write reported.
+local function updated_outcome(by_page: any, page: integer): any
+    local updated = {}
+    for key, value in pairs(by_page[page]) do updated[key] = value end
+    by_page[page] = updated
+    return updated
+end
+
 local function run(params: any, deps: any): any
     deps = type(deps) == "table" and deps or {}
     local transcribe = deps.transcribe
@@ -292,7 +301,7 @@ local function run(params: any, deps: any): any
     end
     if original == "" and primary then original = primary.content :: string end
     local previous = primary and primary.metadata and primary.metadata.ocr_page_outcomes or {}
-    local outcomes, by_page = {}, {}
+    local by_page = {}
     for _, outcome in ipairs(previous) do by_page[outcome.page] = outcome end
     local document_pages = page_images.text_pages(original)
     local marked = #document_pages > 0
@@ -316,7 +325,7 @@ local function run(params: any, deps: any): any
             outcome = {page = page.page, source = target_numbers[page.page] and "ocr" or "text"}
             if not target_numbers[page.page] then outcome.status = "readable" end
         end
-        outcomes[#outcomes + 1], by_page[page.page] = outcome, outcome
+        by_page[page.page] = outcome
     end
 
     local model = setting_str("ocr_model", DEFAULT_MODEL)
@@ -344,8 +353,11 @@ local function run(params: any, deps: any): any
         end
         local changed = outcome.status ~= "failed" or outcome.error ~= code or outcome.size ~= size
             or outcome.width ~= width or outcome.height ~= height
-        outcome.status, outcome.error = "failed", code
-        outcome.size, outcome.width, outcome.height = size, width, height
+        if changed then
+            outcome = updated_outcome(by_page, item.index)
+            outcome.status, outcome.error = "failed", code
+            outcome.size, outcome.width, outcome.height = size, width, height
+        end
         page_errors[#page_errors + 1] = "Page " .. item.index .. ": " .. page_error_text(err)
         return changed
     end
@@ -385,14 +397,13 @@ local function run(params: any, deps: any): any
             for _, page in ipairs(document_pages) do ordered[#ordered + 1] = {page = page.page, text = replacements[page.page] or page.text} end
             markdown = page_images.replace_pages(original, ordered)
         end
-        local checkpoint_outcomes = outcomes
-        if not marked and markdown == original then
-            -- Unmarked text retains the whole original until replacement can carry every transcript.
-            checkpoint_outcomes = {}
-            for _, outcome in ipairs(outcomes) do
-                if outcome.status == "failed" or outcome.status == "blank" then
-                    checkpoint_outcomes[#checkpoint_outcomes + 1] = outcome
-                end
+        -- Unmarked text retains the whole original until replacement can carry every transcript.
+        local retain_original = not marked and markdown == original
+        local checkpoint_outcomes = {}
+        for _, page in ipairs(document_pages) do
+            local outcome = by_page[page.page]
+            if not retain_original or outcome.status == "failed" or outcome.status == "blank" then
+                checkpoint_outcomes[#checkpoint_outcomes + 1] = outcome
             end
         end
         local ok, err = persist(upload_id, params.storage_id, markdown, params, pages[1], checkpoint_outcomes)
@@ -425,7 +436,6 @@ local function run(params: any, deps: any): any
         local changed = false
         for index, item in ipairs(batch) do
             local result = results[index]
-            local outcome = by_page[item.index]
             -- An unavailable backend never read the page: the page stays pending
             -- and the stage fails so the job retries it.
             if errors.is(result.error, errors.UNAVAILABLE) then
@@ -438,6 +448,7 @@ local function run(params: any, deps: any): any
             else
                 changed = true
                 local text = result.value.text
+                local outcome = updated_outcome(by_page, item.index)
                 outcome.status, outcome.error = text:match("%S") and "readable" or "blank", nil
                 outcome.width, outcome.height, outcome.size = nil, nil, nil
                 sections[#sections + 1] = result.value
@@ -455,15 +466,14 @@ local function run(params: any, deps: any): any
         local ok, err = checkpoint()
         if not ok then persist_error = tostring(err) end
     end
-    outcomes = committed_outcomes
     local failed, transcribed = 0, 0
-    for _, outcome in ipairs(outcomes) do
+    for _, outcome in ipairs(committed_outcomes) do
         if outcome.status == "readable" then
             if outcome.source == "ocr" then transcribed = transcribed + 1 end
         elseif outcome.status == "failed" then failed = failed + 1 end
     end
     local code: any = persist_error and "persist_failed" or (failed > 0 and "transcription_failed" or false)
-    local metadata = {ocr_pages = transcribed, ocr_total_pages = #document_pages, ocr_page_outcomes = outcomes,
+    local metadata = {ocr_pages = transcribed, ocr_total_pages = #document_pages, ocr_page_outcomes = committed_outcomes,
         ocr_error = code, _ocr_error_detail = error_detail(page_errors, persist_error)}
     -- Failed pages are page outcomes. The stage fails only when it could not run
     -- (cancelled, checkpoint not stored) or when pages failed and the transcript
