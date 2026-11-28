@@ -44,6 +44,7 @@ return {run = test.run_cases(function()
         end)
 
         test.it("sends the exact request for a notice and reads the ID from the empty 202 response", function()
+            fixture.await_initial_publication()
             local pdf = assert(fixture.probe(owner, "store", {bytes = "pdf\0bytes", filename = "source.pdf", content_type = "application/pdf"}))
             local png = assert(fixture.probe(owner, "store", {bytes = "\137PNG\0\255", filename = "logo.png", content_type = "image/png"}))
             local result, err = cases.send(owner, {
