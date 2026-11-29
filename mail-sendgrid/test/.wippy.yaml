@@ -34,6 +34,7 @@ override:
       - { name: "kickside.mail.security:user_security_scope", value: "test.mail_driver_fixture.host:user" }
       - { name: "kickside.mail:realtime_binding", value: "app:realtime_binding" }
       - { name: "kickside.mail:target_db", value: "test.mail_driver_fixture.host:db" }
+      - { name: "kickside.mail:process_host", value: "test.mail_driver_fixture.host:processes" }
       - { name: "kickside.mail:api_router", value: "test.mail_driver_fixture.host:api" }
       - { name: "kickside.mail.sendgrid.security:user_security_scope", value: "test.mail_driver_fixture.host:user" }
   app:sendgrid_gateway:addr: "127.0.0.1:${stub_port}"

@@ -36,6 +36,7 @@ override:
       - { name: "kickside.mail.security:user_security_scope", value: "test.mail_driver_fixture.host:user" }
       - { name: "kickside.mail:realtime_binding", value: "app:realtime_binding" }
       - { name: "kickside.mail:target_db", value: "test.mail_driver_fixture.host:db" }
+      - { name: "kickside.mail:process_host", value: "test.mail_driver_fixture.host:processes" }
       - { name: "kickside.mail:library_editor_grant", value: {subject_id: "app:mail_editors", subject_type: group, access_mask: 3} }
       - { name: "kickside.mail:api_router", value: "test.mail_driver_fixture.host:api" }
       - { name: "kickside.mail.mailgun.security:user_security_scope", value: "test.mail_driver_fixture.host:user" }
@@ -53,6 +54,7 @@ profiles:
       app:dep.driver:parameters:
         - { name: "kickside.mail.security:user_security_scope", value: "test.mail_driver_fixture.host:user" }
         - { name: "kickside.mail:target_db", value: "test.mail_driver_fixture.host:db" }
+        - { name: "kickside.mail:process_host", value: "test.mail_driver_fixture.host:processes" }
         - { name: "kickside.mail:library_editor_grant", value: {subject_id: "app:mail_editors", subject_type: group, access_mask: 3} }
         - { name: "kickside.mail:api_router", value: "test.mail_driver_fixture.host:api" }
         - { name: "kickside.mail.mailgun.security:user_security_scope", value: "test.mail_driver_fixture.host:user" }

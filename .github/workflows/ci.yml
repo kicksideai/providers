@@ -1419,8 +1419,7 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         repository: kicksideai/components
-        # The mail driver fixtures exercise the Mail contract from components#460.
-        ref: ${{ startsWith(matrix.module, 'mail-') && '10966c62875b175aa0f89de947cf572f4cbb2860' || 'main' }}
+        ref: main
         path: components
         token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
         persist-credentials: false
