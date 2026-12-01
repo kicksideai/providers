@@ -58,6 +58,7 @@ local function configured_sender()
         ["kickside.mail.sendgrid"] = {api_key = "sg_fixture"},
     })
     test.is_true(configured.success, configured.error)
+    fixture.await_initial_publication()
     return owner
 end
 
