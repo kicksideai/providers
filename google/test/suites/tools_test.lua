@@ -142,7 +142,9 @@ local function define_tests()
                 seen = query
                 return {success = true, data = {changes = {}, newStartPageToken = "next"}}
             end)
-            local result = drive.list_changes({} :: any, nil, "anchor", 100, "id,version,parents,trashed")
+            drive.list_changes({} :: any, nil, "anchor", 100, "id,version,parents,trashed")
+            test.eq(seen.includeRemoved, false)
+            local result = drive.list_changes({} :: any, nil, "anchor", 100, "id,version,parents,trashed", true)
             transport.get = get
             test.is_true(result.success)
             test.is_true(seen.includeRemoved)

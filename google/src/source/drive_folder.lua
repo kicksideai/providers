@@ -387,7 +387,9 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
         rows = page.files
         has_more = true
     else
-        local result, request_err = api.list_changes(conn, shared_drive, change_token, limit, FILE_FIELDS)
+        local config = type(req.config) == "table" and req.config or {}
+        local propagate_removals = config.propagate_removals == true
+        local result, request_err = api.list_changes(conn, shared_drive, change_token, limit, FILE_FIELDS, propagate_removals)
         local page, err = answer(result, request_err, "Read Drive changes")
         if err or not page then return nil, err end
         local later = nonempty(page.nextPageToken)
@@ -396,8 +398,7 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
             return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an incomplete changes page", true)
         end
         local change_err
-        local config = type(req.config) == "table" and req.config or {}
-        items, change_err = change_items(selection, page.changes or {}, change_token :: string, config.propagate_removals == true)
+        items, change_err = change_items(selection, page.changes or {}, change_token :: string, propagate_removals)
         if change_err or not items then return nil, change_err end
         next_cursor = position(selection, "changes", nil, next_change)
         has_more = later ~= nil
