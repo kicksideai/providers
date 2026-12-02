@@ -37,7 +37,6 @@ local MAX_TABULAR_CHUNKS_PER_DOC = 20000
 local MAX_CHUNKS_GUARD = 100000
 local DEFAULT_CHUNK_ENRICHMENT_BATCH_SIZE = 32
 local MAX_CHUNK_ENRICHMENT_BATCH_SIZE = 64
-local DEFAULT_MAX_CHUNK_ENRICHMENT_BATCHES = 8
 local MAX_CHUNK_ENRICHMENT_BATCHES = 100
 local DEFAULT_MAX_IMAGE_CAPTIONS_PER_DOC = 32
 local MAX_IMAGE_CAPTIONS_PER_DOC = 1000
@@ -218,8 +217,8 @@ function M.materialization_options(target, worker_config): (MaterializationOptio
         MAX_CHUNK_ENRICHMENT_BATCH_SIZE
     )
     if enrich_batch_err then return nil, enrich_batch_err end
-    local max_chunk_enrichment_batches, enrich_batch_count_err = int_between(
-        worker_materialization.max_chunk_enrichment_batches or config.max_chunk_enrichment_batches or DEFAULT_MAX_CHUNK_ENRICHMENT_BATCHES,
+    local max_chunk_enrichment_batches, enrich_batch_count_err = optional_int_between(
+        worker_materialization.max_chunk_enrichment_batches or config.max_chunk_enrichment_batches,
         "max_chunk_enrichment_batches",
         0,
         MAX_CHUNK_ENRICHMENT_BATCHES
@@ -259,7 +258,7 @@ function M.materialization_options(target, worker_config): (MaterializationOptio
         summary_model = summary_model :: string?,
         chunk_enrichment_model = chunk_enrichment_model :: string?,
         chunk_enrichment_batch_size = chunk_enrichment_batch_size :: integer,
-        max_chunk_enrichment_batches = max_chunk_enrichment_batches :: integer,
+        max_chunk_enrichment_batches = max_chunk_enrichment_batches :: integer?,
         max_chunk_enrichment_failures = max_chunk_enrichment_failures :: integer,
         embed_images = embed_images,
         image_caption_model = image_caption_model :: string?,
@@ -438,8 +437,8 @@ end
 
 -- Contextual retrieval for one document's chunks, under the KB's enrichment
 -- budget. The budget is the same for every caller that re-derives prefixes:
--- at most max_chunk_enrichment_batches * chunk_enrichment_batch_size chunks
--- reach the model, and enrichment stops for the document once
+-- all pending chunks reach the model unless the KB has an explicit batch
+-- budget. Enrichment stops for the document once
 -- max_chunk_enrichment_failures calls report a cause. enrich_batch is preferred
 -- over enrich -- one round-trip per batch instead of one per chunk. A chunk left
 -- outside the budget, or whose enrichment yields nothing usable, carries an empty
@@ -474,8 +473,10 @@ function M.enrich_chunk_prefixes(doc: any, summary_text: any, chunks: {string}, 
     local max_failures = tonumber(opts.max_chunk_enrichment_failures) or 1
     local batch_size = tonumber(opts.chunk_enrichment_batch_size) or DEFAULT_CHUNK_ENRICHMENT_BATCH_SIZE
     batch_size = math.max(1, math.min(MAX_CHUNK_ENRICHMENT_BATCH_SIZE, math.floor(batch_size)))
-    local max_batches = tonumber(opts.max_chunk_enrichment_batches) or DEFAULT_MAX_CHUNK_ENRICHMENT_BATCHES
-    max_batches = math.max(0, math.min(MAX_CHUNK_ENRICHMENT_BATCHES, math.floor(max_batches)))
+    local max_batches = math.ceil(#pending / batch_size)
+    if opts.max_chunk_enrichment_batches ~= nil then
+        max_batches = math.max(0, math.min(MAX_CHUNK_ENRICHMENT_BATCHES, math.floor(opts.max_chunk_enrichment_batches)))
+    end
 
     local function record_failure(message: string)
         last_error = message
@@ -905,7 +906,6 @@ M.MAX_DOCUMENT_CONTENT_GUARD_CHARS = MAX_DOCUMENT_CONTENT_GUARD_CHARS
 M.MAX_CHUNKS_PER_DOC = MAX_CHUNKS_PER_DOC
 M.DEFAULT_CHUNK_ENRICHMENT_BATCH_SIZE = DEFAULT_CHUNK_ENRICHMENT_BATCH_SIZE
 M.MAX_CHUNK_ENRICHMENT_BATCH_SIZE = MAX_CHUNK_ENRICHMENT_BATCH_SIZE
-M.DEFAULT_MAX_CHUNK_ENRICHMENT_BATCHES = DEFAULT_MAX_CHUNK_ENRICHMENT_BATCHES
 M.MAX_CHUNK_ENRICHMENT_BATCHES = MAX_CHUNK_ENRICHMENT_BATCHES
 M.DEFAULT_MAX_IMAGE_CAPTIONS_PER_DOC = DEFAULT_MAX_IMAGE_CAPTIONS_PER_DOC
 M.MAX_IMAGE_CAPTIONS_PER_DOC = MAX_IMAGE_CAPTIONS_PER_DOC

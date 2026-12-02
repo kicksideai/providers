@@ -429,6 +429,27 @@ local function define_tests()
             end
         end)
 
+        test.it("enriches through the final decision of a large document with default settings", function()
+            local options, err = source_materializer.materialization_options({ config = opts })
+            test.is_nil(err)
+            local chunks = {}
+            for i = 1, 1352 do chunks[i] = "decision " .. tostring(i) end
+            local calls = 0
+            local function enrich_batch(_doc, _summary, batch)
+                calls = calls + 1
+                test.is_true(#batch <= 32)
+                local prefixes = {}
+                for i, text in ipairs(batch) do prefixes[i] = "context for " .. text end
+                return prefixes
+            end
+            local result, enrich_err = source_materializer.enrich_chunk_prefixes(
+                {}, "", chunks, options, nil, enrich_batch)
+            test.is_nil(enrich_err)
+            test.eq(43, calls)
+            test.eq(1352, result.enriched)
+            test.eq("context for decision 1352", result.prefixes[1352])
+        end)
+
         test.it("batches optional enrichment without falling back to per-chunk calls", function()
             local batch_opts = {
                 chunk_size = 300,
