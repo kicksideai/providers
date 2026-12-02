@@ -20,6 +20,7 @@ local function fixture()
             return {success = true, data = {startPageToken = state.start}}
         end,
         get_file = function(_, id)
+            if state.get_failure then return state.get_failure end
             return {success = true, data = id == "folder" and selected or file}
         end,
         list_files = function(_, _, _, token, _, shared)
@@ -115,16 +116,41 @@ return {run = test.run_cases(function()
             test.is_nil(page.items[1].payload.attachment.ref.folder_id)
             test.eq(page.items[1].payload.attachment.ref.source_url, config.source_url)
             test.eq(state.exports, 0)
+            local result = assert(source.fetch({component_id = "connection", ref = {
+                file_id = "file", version = VERSION, drive_id = "shared", source_url = config.source_url,
+            }}, deps))
+            test.eq(result.source_url, "https://docs.google.com/document/d/file/edit")
             state.file.version = "9007199254740994"
             local changed = assert(source.pull({config = config}, deps))
             test.eq(changed.items[1].item_key, page.items[1].item_key)
             test.is_true(changed.items[1].dedup_key ~= page.items[1].dedup_key)
             local keys = assert(source.pull_keys({config = config}, deps))
             test.eq(keys.keys[1], "google:drive:file")
-            local result = assert(source.fetch({component_id = "connection", ref = {
-                file_id = "file", version = VERSION, drive_id = "shared", source_url = config.source_url,
-            }}, deps))
-            test.eq(result.source_url, "https://docs.google.com/document/d/file/edit")
+        end)
+
+        test.it("keeps a direct-file source stable across moves and reports loss or access failure", function()
+            local state, deps = fixture()
+            local config = {connection_id = "connection", file_id = "file"}
+            state.file.parents = {"a-different-folder"}
+            local direct = assert(source.pull({config = config}, deps))
+            test.eq(direct.items[1].item_key, "google:drive:file")
+            state.file.trashed = true
+            local result, err = source.pull({config = config}, deps)
+            test.is_nil(result)
+            test.is_true(errors.is(err, errors.NOT_FOUND))
+            state.file.trashed = nil
+            state.get_failure = {success = false, status_code = 403}
+            result, err = source.pull({config = config}, deps)
+            test.is_nil(result)
+            test.is_true(errors.is(err, errors.PERMISSION_DENIED))
+        end)
+
+        test.it("keeps direct and folder sources on one document identity without scanning the folder", function()
+            local state, deps, folder_config = fixture()
+            local folder = assert(source.pull({config = folder_config}, deps))
+            local direct = assert(source.pull({config = {connection_id = "connection", file_id = "file"}}, deps))
+            test.eq(folder.items[1].item_key, direct.items[1].item_key)
+            test.eq(state.exports, 0)
         end)
 
         test.it("resolves file links, Docs links, folder links and bare IDs before installation", function()

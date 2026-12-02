@@ -141,7 +141,10 @@ local function read_file(api: any, conn: any, id: string): (Map?, error?)
     local result, request_err = api.get_file(conn, id, FILE_FIELDS)
     local file, read_err = answer(result, request_err, "Read selected Drive file")
     if read_err or not file then return nil, read_err end
-    if file.id ~= id or not nonempty(file.mimeType) or file.mimeType == FOLDER or file.trashed == true then
+    if file.id ~= id or file.trashed == true then
+        return nil, failure(errors.NOT_FOUND, "google_drive_file_removed", "The selected Drive file is unavailable", false)
+    end
+    if not nonempty(file.mimeType) or file.mimeType == FOLDER then
         return nil, failure(errors.INVALID, "google_drive_file", "The selected ID must name a live Drive file", false)
     end
     if not nonempty(file.name) or not valid_version(file.version) then
