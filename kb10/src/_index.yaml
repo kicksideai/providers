@@ -3,6 +3,11 @@ namespace: kickside.kb10
 
 entries:
 
+  - name: document_relative_path_capability
+    kind: registry.entry
+    meta:
+      comment: The KB10 document list displays stored relative paths.
+
   - name: text_limits
     kind: library.lua
     meta:
