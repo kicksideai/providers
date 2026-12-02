@@ -4,11 +4,12 @@ MODULE := kb10
 ENCRYPTION_KEY ?= 0000000000000000000000000000000000000000000000000000000000000000
 export ENCRYPTION_KEY
 PYTHON ?= python3
+WIPPY_BIN ?= wippy
 
 .PHONY: build dev publish lint test
-build:
-	cd ui && npm install && npm run build
-dev:
+build: ui-install
+	cd ui && npm run build
+dev: ui-install
 	cd ui && npm run dev
 lint:
 	cd test && wippy lint $(WIPPY_LINT_ARGS) --ns 'kickside.$(subst -,_,$(MODULE))' --ns 'kickside.$(subst -,_,$(MODULE)).*' --ns app --ns 'app.*'
@@ -19,13 +20,15 @@ publish:
 	@exit 1
 
 .PHONY: typecheck-ui
-typecheck-ui:
+typecheck-ui: ui-install
 	cd ui && ./node_modules/.bin/vue-tsc --noEmit
 
 .PHONY: test-ui
-test-ui:
+test-ui: ui-install
 	cd ui && npm run test -- $(UI_TEST_ARGS)
 
-.PHONY:
-lockrefresh:
+.PHONY: lockrefresh
+lockrefresh: ui-kit-refresh
 	cd test && wippy update $(WIPPY_UPDATE_ARGS)
+
+include ../ui-kit.mk

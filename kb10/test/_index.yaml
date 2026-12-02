@@ -169,6 +169,17 @@ entries:
     imports:
       thread_ingest: kickside.knowledge.injection:thread_ingest
 
+  - name: publication_outcomes_test
+    kind: function.lua
+    meta: {type: test, suite: knowledge_injection}
+    source: file://publication_outcomes_test.lua
+    method: run
+    modules: [sql, crypto, json]
+    imports:
+      test: wippy.test:test
+      outcomes: kickside.kb10.injection:publication_outcomes
+      store: kickside.kb10.persist:store
+
   - name: graph_change_publish_test
     kind: function.lua
     meta:
@@ -177,8 +188,9 @@ entries:
       timeout: 120s
     source: file://graph_change_publish_test.lua
     method: run
-    modules: [sql, json, crypto, funcs, security, contract, registry]
+    modules: [sql, json, crypto, funcs, security, contract, registry, store]
     imports:
+      projection_owner: app:projection_owner_fixture
       test: wippy.test:test
       kb10_types: kickside.kb10:types
       node_store: kickside.kb10.persist:node_store
@@ -194,13 +206,19 @@ entries:
     method: run
     modules: [sql, json, crypto, funcs, security, contract]
     imports:
+      projection_owner: app:projection_owner_fixture
+      deletion_worker: app:deletion_test_worker
       test: wippy.test:test
       kb10_types: kickside.kb10:types
       kb10_store: kickside.kb10.persist:store
       materializer_lib: kickside.kb10.injection:materializer_store
       thread_ingest: kickside.knowledge.injection:thread_ingest
+      source_worker_lib: kickside.kb10.injection:source_worker_lib
+      source_worker_fixtures: app:source_worker_fixtures
+      artifact_cleanup_repo: kickside.uploads.persist:artifact_cleanup_repo
       artifact_content_repo: kickside.uploads.persist:artifact_content_repo
       upload_record_repo: kickside.uploads.persist:upload_record_repo
+      upload_types: kickside.uploads:types
       agent_fetch_url: kickside.knowledge.traits.kb_ingest:fetch_url
       agent_embed_content: kickside.knowledge.traits.kb_ingest:embed_content
       agent_delete_content: kickside.knowledge.traits.kb_ingest:delete_content
@@ -213,12 +231,37 @@ entries:
       suite: knowledge_injection
     source: file://source_worker_test.lua
     method: run
-    modules: [json, logger, sql]
+    modules: [json, logger, sql, process, channel, time, funcs]
     imports:
+      projection_owner: app:projection_owner_fixture
+      kb10_writer: kickside.kb10.persist:writer
+      materializer_store: kickside.kb10.injection:materializer_store
+      ops: kickside.kb10.persist:ops
+      projections: kickside.core.projections.persist:writer
+      invoke: kickside.core.projections:invoke
+      claim: kickside.core.jobs.persist:claim
       test: wippy.test:test
       source_worker_lib: kickside.kb10.injection:source_worker_lib
       kb10_store: kickside.kb10.persist:store
       source_worker_fixtures: app:source_worker_fixtures
+
+  - name: source_conflict_worker
+    kind: process.lua
+    meta: {type: projection.worker, kind: writer-conflict}
+    source: file://source_conflict_worker.lua
+    method: run
+    imports:
+      source_worker: kickside.kb10.injection:source_worker_lib
+      fixtures: app:source_worker_fixtures
+      job_types: kickside.core.jobs:types
+
+  - name: replace_race_writer
+    kind: process.lua
+    modules: [process]
+    source: file://replace_race_writer.lua
+    method: run
+    imports:
+      store: kickside.kb10.persist:store
 
   - name: source_worker_lineage_test
     kind: function.lua
@@ -264,9 +307,12 @@ entries:
       suite: knowledge_injection
     source: file://content_extractor_test.lua
     method: run
-    modules: [funcs]
+    modules: [funcs, crypto, sql, hash]
     imports:
       test: wippy.test:test
+      artifact_content_repo: kickside.uploads.persist:artifact_content_repo
+      artifact_cleanup_repo: kickside.uploads.persist:artifact_cleanup_repo
+      upload_record_repo: kickside.uploads.persist:upload_record_repo
 
   - name: chunk_text_test
     kind: function.lua
@@ -310,6 +356,7 @@ entries:
       resummarize: kickside.kb10.engine:resummarize
       kb10_store: kickside.kb10.persist:store
       source_worker_fixtures: app:source_worker_fixtures
+      maintenance_fixture: app:maintenance_fixture
 
   - name: knowledge_api_test
     kind: function.lua
@@ -347,8 +394,9 @@ entries:
       suite: knowledge_bases_registry_suite
     source: file://knowledge_bases_test.lua
     method: run
-    modules: [sql, crypto, funcs, security, contract]
+    modules: [sql, crypto, funcs, security, contract, json]
     imports:
+      deletion_worker: app:deletion_test_worker
       test: wippy.test:test
       engines: kickside.knowledge:engines
       node_store: kickside.kb10.persist:node_store
@@ -469,6 +517,7 @@ entries:
     imports:
       test: wippy.test:test
       policy: kickside.kb10.binding:query_policy
+      analysis_model: kickside.knowledge.retrieval:analysis_model
 
   - name: query_service_test
     kind: function.lua
@@ -480,6 +529,8 @@ entries:
     imports:
       test: wippy.test:test
       query_service: kickside.kb10.binding:query_service
+      models_repo: kickside.models.persist:repo
+      model_catalog: kickside.models.catalog:model_catalog
 
   # The harness owns one KB10 root and supplies every concrete host choice on
   # that edge, including qualified requirements of its transitive packages.
@@ -632,10 +683,11 @@ entries:
       suite: kb_sheets
     source: file://tabular_chunker_test.lua
     method: run
-    modules: [uuid, fs]
+    modules: [uuid, fs, json]
     imports:
       doc2md: kickside.convert.doc2md:doc2md
       test: wippy.test:test
+      tabular_chunker: kickside.kb10.injection:tabular_chunker
       source_materializer: kickside.kb10.injection:source_materializer
       kb10_store: kickside.kb10.persist:store
       materializer_store: kickside.kb10.injection:materializer_store
@@ -756,11 +808,28 @@ entries:
       suite: kb10_query_migration
     source: file://query_log_migration_test.lua
     method: run
-    modules: [uuid, sql, funcs]
+    modules: [uuid, sql, funcs, json]
     imports:
       test: wippy.test:test
       query_log: kickside.kb10.persist:query_log
       store: kickside.kb10.persist:store
+
+  - name: contextual_model_upgrade_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_contextual_model_upgrade
+    source: file://contextual_model_upgrade_test.lua
+    method: run
+    modules: [uuid, sql, funcs]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      materializer: kickside.kb10.injection:source_materializer
+      analysis_model: kickside.knowledge.retrieval:analysis_model
+      query_service: kickside.kb10.binding:query_service
+      engines: kickside.knowledge:engines
+      models: kickside.models.persist:repo
 
   - name: enrichment_component_fixture
     kind: library.lua
@@ -781,3 +850,42 @@ entries:
       test: wippy.test:test
       enrichment_state: app:enrichment_state_under_test
       component_fixture: app:enrichment_component_fixture
+
+  - name: deletion_test_worker
+    kind: library.lua
+    source: file://deletion_test_worker.lua
+    modules: [funcs, sql, time, uuid, process]
+    imports:
+      claim: kickside.core.jobs.persist:claim
+      lifecycle: kickside.core.jobs.persist:lifecycle
+      completion: kickside.core.jobs.service:worker_completion
+
+  - name: source_text_index_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_source_text_index
+    source: file://source_text_index_test.lua
+    method: run
+    modules: [uuid, funcs, sql]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+
+  - name: store_statistics_fixture_authority
+    kind: security.policy
+    policy:
+      resources: kickside.knowledge:kb_store_lifecycle
+      actions: knowledge.store.stats
+      effect: allow
+
+  - name: store_document_counts_test
+    kind: function.lua
+    meta: {type: test, suite: kb10_store_document_counts}
+    source: file://store_document_counts_test.lua
+    method: run
+    modules: [sql, uuid, contract, security]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      writer: kickside.kb10.persist:writer

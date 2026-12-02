@@ -2,7 +2,7 @@
 
 Document and graph knowledge storage, embeddings, and durable ingestion bindings.
 
-This module installs independently into a [KickSide](https://kickside.ai) host.
+The Knowledge base onboarding profile installs KB10 as a separate module. On an existing host, open **System → Modules** and check the installed version of `kickside/kb10` when updating the engine.
 
 ## Quick start
 
@@ -19,8 +19,9 @@ Bind the knowledge store contract and configure the model and embedding capabili
 
 ## Requirements
 
-Wippy 0.3.x; repository validation uses 0.3.47a. Use current Hub dependencies
-for the contracts declared by the module.
+Use the Wippy runtime pinned by the [repository CI](../.github/workflows/ci.yml)
+when reproducing its validation, and satisfy the module's declared dependency
+minimums.
 The standalone harness uses SQLite and declares a PostgreSQL test profile.
 Frontend development also uses Node.js 22, npm, and Make.
 
@@ -32,7 +33,7 @@ From this module directory:
 make lockrefresh
 make lint
 make test
-(cd test && wippy test --profile postgres --set vars.pg_database=kickside_readme_test)
+make test WIPPY_TEST_ARGS="--profile postgres --set vars.pg_database=kickside_readme_test"
 ```
 
 Create a dedicated PostgreSQL database before the profile run and drop it
@@ -40,6 +41,38 @@ afterward. Set the `pg_host`, `pg_port`, `pg_username`, and `pg_password`
 variables in the harness configuration for your test server.
 Edit frontend source under `ui/` and run `make build` from this directory;
 commit regenerated tracked assets with the source.
+
+## Ingestion after an extractor outage
+
+KB10 0.2.38 fixes a case where a source page indexes a document, then stops
+when the next extraction is temporarily unavailable. If the remaining source
+later yields no documents, the worker still requests digest and treatment for
+the KBs that received content. When all extractions are empty and there is no
+prior work to finalize, the worker requests neither digest nor treatment.
+
+This recovery applies when the worker returned its completed part of the
+page.
+
+A Core registered checkpoint lets a public source projection commit a filtered input for multiple
+local destinations with its fold, graph changes, finalizers and cursor. Register
+the projection with `prefetch_events`, an input filter and multiple distinct
+`target_kb_ids`. Core, Jobs and KB10 must share the same configured database
+resource. Explicitly re-register an existing projection to enable this path at
+its current position. [Core checkpoint contract](https://github.com/kicksideai/kickside/pull/865)
+
+Placement requests use the live enrichment service after the checkpoint
+commits. Physically separate databases and durable placement delivery are
+tracked in [Providers #170](https://github.com/kicksideai/providers/issues/170).
+
+## Original document delivery
+
+A reader with KB READ access can open the original file attached to a document.
+KB10 resolves its stored upload reference through Uploads. For S3-backed files,
+Uploads returns a signed object URL. For local files, it returns a tokenized
+Uploads URL. Request a fresh URL when the current one expires.
+
+The [module reference](src/README.md#original-document-source) describes the
+route, access checks and response fields.
 
 ## Retrieval optimization
 
@@ -55,7 +88,11 @@ Tuning updates guidance for future retrieval and ingestion. Existing documents, 
 
 ## Use
 
-Install with Knowledge, configure embedding and analysis models, then create a document or wiki knowledge base. Wiki offers Wiki and Graph views. Ingest through Knowledge’s content interfaces and inspect processing before query. KB10 owns materialization, retrieval, graph views, and maintenance; Knowledge owns base lifecycle.
+Install with Knowledge and select an embedding model, then create a document or wiki knowledge base. For `summary_model` and `chunk_enrichment_model`, an omitted or empty value uses the engine default and `false` disables that model. On upgrade, KB10 converts previously stored empty summary and chunk enrichment settings to `false` to preserve generation behavior. Wiki offers Wiki and Graph views. Ingest through Knowledge’s content interfaces and inspect processing before query. KB10 owns materialization, retrieval, graph views, and maintenance. Knowledge owns base lifecycle and answer generation.
+
+Search uses the named `analysis_model` for query analysis. Empty, false, and omitted settings leave analysis off. Reranking applies in Single-shot mode. Agentic mode retains the stored reranking preference for use when switching back.
+
+When an explicit analysis class has no enabled models, search returns plain matches and `retrieval.analysis = { status: "unavailable", reason: "no_models_for_class", model: "<configured class>" }` with `retrieval.strategy = "plain"`. HyDE and autonomous tuning stay inactive when Search has no available model. Catalog and provider failures remain errors. Knowledge uses Fast for Ask when `analysis_model` is omitted or empty. With `analysis_model: false` or an unassigned Fast class, Ask returns ranked passages with an explanation.
 
 ## Reference
 
@@ -102,3 +139,26 @@ or Hub plan. Existing explicit bindings take precedence over defaults.
 ## License
 
 [KickSide Community License 1.0](LICENSE). Vendored dependencies retain their own licenses.
+
+## Shared UI chrome
+
+The UI consumes `kickside/ui-kit` as a build input, separate from its runtime
+module dependencies. `make ui-kit` resolves the current Hub package,
+materializes `kickside.ui_kit:package_fs` under `ui/.wippy`, and installs the npm
+workspace declared by `ui/package.json`. Build, dev, typecheck-ui and test-ui
+prepare this input automatically. The UI imports tokens before shell, controls,
+overlay and state styles; the local wrappers retain their component APIs.
+
+For development against an unpublished ui-kit change, pack the shared package
+and pass its absolute filename through the existing `UI_KIT_WAPP` input:
+
+```sh
+# In the kickside checkout's platform/ui-kit directory:
+wippy update
+wippy pack --embed kickside.ui_kit:package_fs "$UI_KIT_WAPP"
+# In this module directory:
+make ui-kit UI_KIT_WAPP="$UI_KIT_WAPP"
+make typecheck-ui build test-ui UI_KIT_WAPP="$UI_KIT_WAPP"
+```
+
+The declared build dependency continues to resolve the published package.

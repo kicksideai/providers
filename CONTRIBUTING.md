@@ -2,19 +2,19 @@
 
 Follow the [organization contribution guide](https://github.com/kicksideai/.github/blob/main/CONTRIBUTING.md),
 [Code of Conduct](https://github.com/kicksideai/.github/blob/main/CODE_OF_CONDUCT.md), and
-[CLA](https://github.com/kicksideai/.github/blob/main/CLA.md). Send the signed CLA privately to
-[licensing@wippy.ai](mailto:licensing@wippy.ai) before merge.
+[CLA](https://github.com/kicksideai/.github/blob/main/CLA.md). The CLA check on your pull
+request explains how to sign.
 
 ## Development and testing
 
 Install the Wippy CLI version used by [CI](.github/workflows/ci.yml), Make,
-Python 3, and Node.js/npm for providers with UI (CI uses Node.js 20).
+Python 3, and Node.js/npm for providers with UI (CI uses Node.js 22).
 From the repository root:
 
 ```sh
-make verify-declarations
-make lint
-make test
+bash scripts/verify_provider_dependencies.sh
+make verify-connection-secrets
+make -C mail-resend verify
 ```
 
 For a focused change, use the provider's own targets, such as
@@ -25,6 +25,18 @@ harness environment to be set separately. Never use production credentials.
 For SQL or migration changes, exercise SQLite and PostgreSQL where the harness
 supports them. Keep generated UI bundles with their source and add new modules
 to the root Makefile and CI matrices.
+
+### Secret scan before commit
+
+Install the hook once per clone with [pre-commit](https://pre-commit.com):
+`pre-commit install`. On each commit gitleaks scans the staged changes and
+refuses a commit that carries a secret (an API key, a token, a password).
+pre-commit builds gitleaks on the first commit, which takes about a minute once.
+
+If gitleaks stops a commit, remove the secret and supply it through the
+environment instead. A value that only looks like a secret, such as a test
+fixture, goes into `.gitleaks.toml` as an exception for that file and that
+value. A secret that already reached a commit is leaked: rotate it.
 
 ## Pull requests
 

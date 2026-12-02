@@ -1,3 +1,4 @@
+local trim = require("text_trim").trim
 local text_limits = require("text_limits")
 local ctx = require("ctx")
 local json = require("json")
@@ -7,6 +8,7 @@ local kc = require("kc")
 local query_policy = require("query_policy")
 local tuner = require("tuner")
 local model_failure = require("model_failure")
+local analysis = require("analysis_model")
 
 local VECTOR_DIMENSIONS = store.VECTOR_DIMENSIONS
 local M = { _ctx = ctx, _llm = llm, _store = store, _tuner = tuner }
@@ -16,6 +18,12 @@ local MAX_SUMMARIES = 20
 local CONTENT_PREVIEW_LENGTH = 800
 local RANKING_PREVIEW_LENGTH = 400
 local MIN_CHUNKS_PER_DOC = 1
+-- A document strategy is only a query refinement. Returning a verbose
+-- explanation for every summary made the structured response unbounded and
+-- could exhaust the interactive output reservation before its JSON closed.
+-- Keep one compact decision for every candidate so the bound never reduces
+-- retrieval coverage.
+local MAX_STRATEGY_QUERY_LENGTH = 64
 
 local function parse_limit(value: any): (integer?, string?)
     if value == nil then return DEFAULT_LIMIT, nil end
@@ -48,15 +56,17 @@ YOUR JOB:
 1. These are high-level document summaries, NOT the full content
 2. After this step, we will search for specific chunks/sections within relevant documents
 3. The detailed implementation content is in the chunks, not these summaries
-4. Mark "relevant" = true if this document COULD contain information that helps answer the query
-5. If relevant=true, create a targeted search query to find the right chunks within that document
+4. For EVERY document, set "relevant" to true if it COULD contain information that helps answer the query
+5. When relevant=true, create a targeted search query to find the right chunks within that document
+6. When relevant=false, use an empty search_query
 
 DECISION CRITERIA:
-- Be INCLUSIVE - if there's any reasonable chance this document contains helpful information, mark it relevant
+- Be INCLUSIVE - if there's any reasonable chance this document contains helpful information, set relevant=true
 - Remember: the specific details you need are likely in the document chunks, not this high-level summary
 - Focus on topic/domain match, not whether the summary directly answers the question
+- Do not explain your decisions. Each search_query must be at most 64 characters.
 
-%sFor each document, decide relevance and create search strategy:]]
+%sReturn one compact decision for every document now:]]
 
 local RERANKING_PROMPT = [[Original user query: "%s"
 
@@ -73,15 +83,15 @@ local function document_analysis_schema(document_ids)
         properties = {
             documents = {
                 type = "array",
+                maxItems = MAX_SUMMARIES,
                 items = {
                     type = "object",
                     properties = {
                         document_id = { type = "string", enum = document_ids },
                         relevant = { type = "boolean" },
-                        search_query = { type = "string" },
-                        reasoning = { type = "string" }
+                        search_query = { type = "string", maxLength = MAX_STRATEGY_QUERY_LENGTH }
                     },
-                    required = { "document_id", "relevant", "search_query", "reasoning" },
+                    required = { "document_id", "relevant", "search_query" },
                     additionalProperties = false
                 }
             }
@@ -136,7 +146,7 @@ local function hyde_query_text(query_text: string, model: string): (string?, any
         { messages = { { role = "user", content = string.format(HYDE_PROMPT, query_text) } } },
         query_policy.hyde_options(model))
     if err then return nil, model_failure.wrap("HyDE generation", err) end
-    if not response or type(response.result) ~= "string" or response.result:match("^%s*$") then
+    if not response or type(response.result) ~= "string" or trim(response.result) == "" then
         return nil, errors.new({ kind = errors.INTERNAL, message = "HyDE generation returned an empty passage" })
     end
     return query_text .. "\n\n" .. text_limits.prefix(response.result, 2000), nil
@@ -189,8 +199,7 @@ local function generate_document_strategies(user_query, summary_results, analysi
             end
             if item.relevant and item.search_query and item.search_query ~= "" then
                 strategies[item.document_id] = {
-                    search_query = item.search_query,
-                    reasoning = item.reasoning
+                    search_query = item.search_query
                 }
             end
         end
@@ -307,15 +316,23 @@ local function handle(request)
     local kb_store, store_err = M._store.get_store(component_id)
     if store_err then return nil, store_err end
 
-    -- Graph-KB query orchestration lives in the knowledge control plane
-    -- (kickside.knowledge.retrieval:kb_search dispatches it); this provider engine
-    -- only does its own document/vector retrieval over the kb_store primitives.
-
     local embedding_model = kb_store.embedding_model :: string?
     local config = (kb_store.config :: table?) or {}
-    local analysis_model = query_policy.resolve_analysis_model(config)
+    local strategy, strategy_err = query_policy.query_strategy(config)
+    if strategy_err then return nil, strategy_err end
+    local analysis_model = analysis.configured(config)
+    local analysis_unavailable = nil
+    if analysis_model and analysis_model:match("^class:(.+)$") then
+        local available, lookup_err = analysis.class_available(analysis_model)
+        if lookup_err then return nil, model_failure.wrap("analysis model lookup", lookup_err) end
+        if not available then
+            analysis_unavailable = { status = "unavailable", reason = "no_models_for_class", model = analysis_model }
+            analysis_model = nil
+        end
+    end
+    local self_tuning = analysis_model ~= nil and config.self_tuning == true
+    local effective_strategy = analysis_model and strategy or "plain"
     local extra_prompt = config.extra_prompt or ""
-    local enable_reranking = config.enable_reranking
 
     -- The page of ranked rows at [offset + 1, offset + limit], formatted, with
     -- next_offset when the ranking holds a row past the page.
@@ -326,10 +343,10 @@ local function handle(request)
         end
         local result = { success = true, items = items, count = #items,
             next_offset = #ranked > offset + limit and offset + limit or nil }
-        if config.query_strategy == "hyde" or config.self_tuning == true then
-            result.retrieval = { strategy = config.query_strategy or "plain" }
+        if analysis_unavailable or config.query_strategy == "hyde" or config.self_tuning == true then
+            result.retrieval = { strategy = effective_strategy, analysis = analysis_unavailable }
         end
-        if config.self_tuning == true then
+        if self_tuning then
             local outcome, err = M._tuner.observe(component_id, kb_store, request, items)
             if err then return nil, err end
             result.retrieval.tuning = outcome
@@ -337,18 +354,12 @@ local function handle(request)
         return result, nil
     end
 
-    local hyde_model, mode_err = query_policy.resolve_hyde_model(config)
-    if mode_err then return nil, mode_err end
     local entry_text = query_text
-    if hyde_model then
-        local hypothetical, hyde_err = hyde_query_text(query_text, hyde_model)
+    if analysis_model and strategy == "hyde" then
+        local hypothetical, hyde_err = hyde_query_text(query_text, analysis_model)
         if hyde_err then return nil, hyde_err end
         entry_text = hypothetical
     end
-    if config.self_tuning == true and not analysis_model then
-        return nil, errors.new({ kind = errors.INVALID, message = "autonomous tuning requires the KB analysis_model" })
-    end
-
     local input_vector, embed_err = embed_query(entry_text, embedding_model)
     if embed_err then return nil, embed_err end
 
@@ -477,7 +488,7 @@ local function handle(request)
     end
 
     local final_results = all_results
-    if enable_reranking and analysis_model then
+    if analysis_model and config.query_driver ~= "agentic" and config.enable_reranking == true then
         local reranked_results, rerank_err = rerank_results(query_text, all_results, analysis_model)
         if rerank_err then return nil, rerank_err end
         final_results = reranked_results

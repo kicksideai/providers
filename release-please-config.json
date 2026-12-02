@@ -7,6 +7,36 @@
   "bump-patch-for-minor-pre-major": true,
   "bootstrap-sha": "686ff9190d6924dd6df9d73b5d85879bcac31449",
   "packages": {
+    "mail-mailgun": {
+      "component": "mail-mailgun",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "mail-mailgun/test",
+        "mail-mailgun/.wippy",
+        "mail-mailgun/wippy.lock"
+      ]
+    },
+    "mail-sendgrid": {
+      "component": "mail-sendgrid",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "mail-sendgrid/test",
+        "mail-sendgrid/.wippy",
+        "mail-sendgrid/wippy.lock"
+      ]
+    },
+    "mail-resend": {
+      "component": "mail-resend",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "mail-resend/test",
+        "mail-resend/.wippy",
+        "mail-resend/wippy.lock"
+      ]
+    },
     "asr": {
       "component": "asr",
       "changelog-path": "CHANGELOG.md"
@@ -106,6 +136,41 @@
     "webscout-tavily": {
       "component": "webscout-tavily",
       "changelog-path": "CHANGELOG.md"
+    },
+    "notion": {
+      "component": "notion",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "linear": {
+      "component": "linear",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "airtable": {
+      "component": "airtable",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "dropbox": {
+      "component": "dropbox",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "box": {
+      "component": "box",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "provider-text": {
+      "component": "provider-text",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "search-index": {
+      "component": "search-index",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
     }
   }
 }

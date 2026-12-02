@@ -1,5 +1,87 @@
 # Changelog
 
+## [0.2.12](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.11...mcp-client-v0.2.12) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ui:** adopt SDK 0.0.71 lifecycle helpers ([#122](https://github.com/kicksideai/providers/issues/122)) ([ff78052](https://github.com/kicksideai/providers/commit/ff78052d535c03ba6be92979f1792f475724b8e0))
+
+## [0.2.11](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.10...mcp-client-v0.2.11) (2026-11-28)
+
+
+### Bug Fixes
+
+* **kb10:** restore schema on explicit migration rollback ([#254](https://github.com/kicksideai/providers/issues/254)) ([fc165c2](https://github.com/kicksideai/providers/commit/fc165c2bb1668784ecbfb7a2c0894af2ba42b687))
+
+## [0.2.10](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.9...mcp-client-v0.2.10) (2026-11-19)
+
+
+### Bug Fixes
+
+* require compatible encrypted provider dependencies ([#173](https://github.com/kicksideai/providers/issues/173)) ([508276b](https://github.com/kicksideai/providers/commit/508276b3183236b644609b48eae680e671fa6b89))
+
+## [0.2.9](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.8...mcp-client-v0.2.9) (2026-11-19)
+
+
+### Bug Fixes
+
+* trim text without pattern backtracking ([#134](https://github.com/kicksideai/providers/issues/134)) ([c8189a8](https://github.com/kicksideai/providers/commit/c8189a834b10bee5832d9c67fbe32d12c0c2acad))
+
+## [0.2.8](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.7...mcp-client-v0.2.8) (2026-11-19)
+
+
+### Bug Fixes
+
+* **mcp-client:** include the public package in release gates ([#140](https://github.com/kicksideai/providers/issues/140)) ([6633648](https://github.com/kicksideai/providers/commit/663364871f6ba7f6dc705b80eca897a33836e9c7))
+
+## [0.2.7](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.6...mcp-client-v0.2.7) (2026-11-18)
+
+
+### Bug Fixes
+
+* declare encrypted provider credentials and trusted runtime access ([#105](https://github.com/kicksideai/providers/issues/105)) ([42cab0e](https://github.com/kicksideai/providers/commit/42cab0e6f4ddd00da4d56e3d2ab48b18cabe41ba))
+
+## [0.2.6](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.5...mcp-client-v0.2.6) (2026-11-17)
+
+
+### Bug Fixes
+
+* preserve web component host contracts and eager bundles ([#73](https://github.com/kicksideai/providers/issues/73)) ([1a81d7c](https://github.com/kicksideai/providers/commit/1a81d7cfc40dc9b85e44705f3cf0e5ae4acde29a))
+
+## [0.2.5](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.4...mcp-client-v0.2.5) (2026-11-06)
+
+
+### Features
+
+* **memory:** typed long-term memory configured by the Memory trait ([#53](https://github.com/kicksideai/providers/issues/53)) ([9e5d646](https://github.com/kicksideai/providers/commit/9e5d6468593148ab57ae1b7bfe856b518aaec16f))
+
+## [0.2.4](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.3...mcp-client-v0.2.4) (2026-11-04)
+
+
+### Bug Fixes
+
+* **mcp-client:** show the MCP icon on OAuth connections ([ac820ae](https://github.com/kicksideai/providers/commit/ac820ae648f2a7cb1f1d8f90045aea937ba538f3))
+
+## [0.2.3](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.2...mcp-client-v0.2.3) (2026-10-23)
+
+
+### Bug Fixes
+
+* **mcp-client:** use OAuth ownership boundary and bound catalog walks ([#21](https://github.com/kicksideai/providers/issues/21)) ([ef75ffc](https://github.com/kicksideai/providers/commit/ef75ffc752952e53f9a6400db724591486965b07))
+
+## [0.2.2](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.1...mcp-client-v0.2.2) (2026-10-20)
+
+
+### Features
+
+* add OAuth MCP connections and repository agent tools ([#9](https://github.com/kicksideai/providers/issues/9)) ([691e6c2](https://github.com/kicksideai/providers/commit/691e6c204b54f5087915308966b751ddc070361b))
+
+
+### Bug Fixes
+
+* **mcp-client:** exclude development maps from release assets ([#11](https://github.com/kicksideai/providers/issues/11)) ([609d0ed](https://github.com/kicksideai/providers/commit/609d0ed6e61e9952552195e608ca64c80fcde43f))
+
 ## 0.2.1 (2026-10-17)
 
 - Declare registry entry requirements with value_kind and default bindings.

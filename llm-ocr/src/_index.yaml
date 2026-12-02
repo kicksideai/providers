@@ -2,6 +2,11 @@ version: "1.0"
 namespace: kickside.llm_ocr
 
 entries:
+  - name: dep.kickside.provider_text
+    kind: ns.dependency
+    component: kickside/provider-text
+    version: "*"
+
   - name: definition
     kind: ns.definition
     meta:
@@ -9,7 +14,7 @@ entries:
       comment: LLM-based OCR transcription — a universal upload stage that OCRs rendered-page screenshots and fills empty primary content with transcribed text.
 
   - name: dep.kickside.jobs
-    version: '*'
+    version: '>=0.1.89'
     kind: ns.dependency
     component: kickside/jobs
 
@@ -17,10 +22,11 @@ entries:
     kind: library.lua
     meta:
       name: ocr
-      comment: LLM OCR transcription seam. new(runtime?) returns { transcribe(image_bytes, opts) }.
+      comment: LLM OCR transcription seam. new(runtime?) exposes transcribe(image_bytes, opts) and prepare(opts) for a document's pages.
     source: file://ocr.lua
     modules: [base64]
     imports:
+      text_trim: kickside.provider_text:trim
       llm: wippy.llm:llm
       prompt: wippy.llm:prompt
 
@@ -31,16 +37,19 @@ entries:
     source: file://stage.lua
     modules: [channel, contract, logger]
     imports:
+      text_trim: kickside.provider_text:trim
       artifact_content_repo: kickside.uploads.persist:artifact_content_repo
       artifact_parts_repo: kickside.uploads.persist:artifact_parts_repo
       ocr: kickside.llm_ocr:ocr
       page_images: kickside.uploads.rasterize:page_images
+      doc2md: kickside.convert.doc2md:doc2md
       jobs: kickside.core.jobs:jobs
 
   - name: stage
     kind: function.lua
     meta:
       type: processor
+      reports_progress: true
       comment: Universal upload stage; OCRs rendered-page screenshots and replaces empty primary content with transcribed text.
     source: file://_fn_stage.lua
     imports:
@@ -107,12 +116,12 @@ entries:
     kind: registry.entry
     meta:
       type: kickside.settings:definition
-      comment: Per-page OCR call timeout in milliseconds, bounded under the provider ceiling.
+      comment: Optional per-page OCR call timeout in milliseconds, bounded under the provider ceiling; 0 uses the model provider's request timeout (600 seconds when unset).
     namespace: kickside.llm_ocr
     key: ocr_call_timeout_ms
     value_type: int
-    default: 120000
-    description: Maximum milliseconds a single page transcription call may run before it returns a timeout error instead of hanging.
+    default: 0
+    description: Per-page provider request timeout in milliseconds, including queue wait. Positive values clamp to 1000–600000 ms. 0 adds no OCR timeout and uses the provider's configured request timeout, or 600 seconds when the provider has no configured timeout.
     scope: global
     editable: true
     visible: true
@@ -138,6 +147,9 @@ entries:
       comment: Vision-capable model used to transcribe page screenshots.
     namespace: kickside.llm_ocr
     key: ocr_model
+    control:
+      tag: wc-model-picker
+      props: { capability: vision }
     value_type: string
     default: "class:fast"
     description: Model id or class (e.g. class:fast) used to transcribe page screenshots into text.
@@ -185,21 +197,28 @@ entries:
     component: kickside/core
 
   - name: dep.kickside.uploads
-    version: '*'
+    version: '>=0.3.38'
     kind: ns.dependency
     meta:
-      comment: Reads uploaded page artifacts through the uploads repository.
+      comment: Reads page artifacts and uses the shared OCR page selection and Markdown helpers.
     component: kickside/uploads
 
   - name: dep.kickside.settings
-    version: '*'
+    version: '>=0.3.2'
     kind: ns.dependency
     meta:
       comment: Supplies the OCR settings definitions and runtime settings contract.
     component: kickside/settings
 
+  - name: dep.kickside.widgets
+    version: '>=0.1.52'
+    kind: ns.dependency
+    meta:
+      comment: Supplies the shared capability-filtered model picker used by the OCR setting.
+    component: kickside/widgets
+
   - name: dep.wippy.llm
-    version: '*'
+    version: '>=0.5.20'
     kind: ns.dependency
     meta:
       comment: Transcribes page images through the configured multimodal LLM.

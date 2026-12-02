@@ -1,6 +1,6 @@
-import { WippyVueElement, define } from '@wippy-fe/webcomponent-vue'
+import { WippyVueElement, define, lazyVueConfig } from '@wippy-fe/webcomponent-vue'
 import type { WippyElementConfig, WippyPropsSchema } from '@wippy-fe/webcomponent-vue'
-import Root from './app/KbDocument.vue'
+
 import base from './styles.css?inline'
 import extra from './document.css?inline'
 import pkg from '../package.json'
@@ -21,7 +21,11 @@ class KbDocumentElement extends WippyVueElement<P, E> {
       inlineCss,
     }
   }
-  static get vueConfig() { return { rootComponent: Root } }
+  static get vueConfig() {
+    return {
+      ...lazyVueConfig(() => import('./document-mount').then((module) => module.mountConfig), { surface: 'page', loading: 'Loading…', failed: 'Could not load the document knowledge base. Reload the page to try again.', timeout: 30000 }),
+    }
+  }
 }
 
 export async function webComponent() { return KbDocumentElement }

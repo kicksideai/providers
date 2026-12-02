@@ -3,12 +3,10 @@ import { fileURLToPath } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { wippyComponentPlugin } from '@wippy-fe/vite-plugin'
 import { defineConfig } from 'vite'
+import { wcRuntimeChunk } from '../../wc-build'
 
 const moduleRoot = fileURLToPath(new URL('.', import.meta.url))
 
-// The KickSide shell serves these packages through its import map; they must
-// stay external so the bundle never ships its own copy (a bundled copy both
-// bloats the artifact and breaks on `process.env` references in library code).
 const shellProvided = [
   'vue',
   'pinia',
@@ -27,7 +25,7 @@ const shellProvided = [
 ]
 
 export default defineConfig({
-  plugins: [vue({ template: { compilerOptions: { isCustomElement: (t) => t.startsWith('wc-') } } }), wippyComponentPlugin()],
+  plugins: [vue({ template: { compilerOptions: { isCustomElement: (t) => t.startsWith('wc-') } } }), wippyComponentPlugin({ required: true, lazyEntries: ['index'] })],
   // Lib builds don't auto-replace process.env; provide it so deps that read
   // NODE_ENV don't throw "process is not defined" in the browser/shadow DOM.
   define: {
@@ -46,11 +44,12 @@ export default defineConfig({
       input: { index: resolve(moduleRoot, 'src/index.ts') },
       external: [...shellProvided, /^primevue\//],
       output: {
+        manualChunks: wcRuntimeChunk,
         entryFileNames: '[name].js',
         chunkFileNames: '[name]-[hash].js',
         assetFileNames: '[name]-[hash][extname]',
       },
-      preserveEntrySignatures: false,
+      preserveEntrySignatures: 'strict',
     },
     sourcemap: true,
   },

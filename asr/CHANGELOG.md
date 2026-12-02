@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.5](https://github.com/kicksideai/providers/compare/asr-v0.1.4...asr-v0.1.5) (2026-11-19)
+
+
+### Bug Fixes
+
+* trim text without pattern backtracking ([#134](https://github.com/kicksideai/providers/issues/134)) ([c8189a8](https://github.com/kicksideai/providers/commit/c8189a834b10bee5832d9c67fbe32d12c0c2acad))
+
+## [0.1.4](https://github.com/kicksideai/providers/compare/asr-v0.1.3...asr-v0.1.4) (2026-11-06)
+
+
+### Features
+
+* **memory:** typed long-term memory configured by the Memory trait ([#53](https://github.com/kicksideai/providers/issues/53)) ([9e5d646](https://github.com/kicksideai/providers/commit/9e5d6468593148ab57ae1b7bfe856b518aaec16f))
+
 ## 0.1.1 (2026-10-08)
 
 - fix: bind Security in provider hosts and inspect supplied configs (88d42b29)

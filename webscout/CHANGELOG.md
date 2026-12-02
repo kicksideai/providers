@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.36](https://github.com/kicksideai/providers/compare/webscout-v0.1.35...webscout-v0.1.36) (2026-11-19)
+
+
+### Bug Fixes
+
+* trim text without pattern backtracking ([#134](https://github.com/kicksideai/providers/issues/134)) ([c8189a8](https://github.com/kicksideai/providers/commit/c8189a834b10bee5832d9c67fbe32d12c0c2acad))
+
+## [0.1.35](https://github.com/kicksideai/providers/compare/webscout-v0.1.34...webscout-v0.1.35) (2026-11-06)
+
+
+### Features
+
+* **memory:** typed long-term memory configured by the Memory trait ([#53](https://github.com/kicksideai/providers/issues/53)) ([9e5d646](https://github.com/kicksideai/providers/commit/9e5d6468593148ab57ae1b7bfe856b518aaec16f))
+
+## [0.1.34](https://github.com/kicksideai/providers/compare/webscout-v0.1.33...webscout-v0.1.34) (2026-10-24)
+
+
+### Bug Fixes
+
+* **providers:** declare Connection capability floors ([#45](https://github.com/kicksideai/providers/issues/45)) ([84c3562](https://github.com/kicksideai/providers/commit/84c3562b06d6c4fe18b2a43be7eac01fab32b814))
+
 ## 0.1.33 (2026-10-17)
 
 - Declare registry entry requirements with value_kind and default bindings.

@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import { loadByTagName, api } from '@wippy-fe/proxy'
+import { api, loadByTagName } from '@wippy-fe/proxy'
 import { useProps, useEvents } from '@wippy-fe/webcomponent-vue'
 import { type BrowseNode, nodeLabel } from './types'
 import { contextualPrefixCoverage, docIcon, docBadge, relativeTime } from './docMeta'
-import { useKbBrowse } from './useKbBrowse'
+import { useKbBrowse, type DocumentScope } from './useKbBrowse'
 import {
-  KbShell, RailHeader, IconButton, SearchField, KbNotice, KbDrawer, KbConfirm, KbSearch,
+  KbShell, RailHeader, IconButton, SearchField, KbNotice, KbDrawer, KbConfirm, KbSearch, KbTabs,
 } from './shared'
 import EmptyState from './EmptyState.vue'
 import DocReader from './DocReader.vue'
 import AddPanel from './AddPanel.vue'
-import { canGenerateAnswer } from './queryMode'
 
 // Document KB detail (kx-kb-document): a two-pane library composed on the shared
 // chrome — a compact document rail flush against an open reading area that
@@ -27,14 +26,22 @@ const props = useProps<P>()
 const emit = useEvents<E>()
 const kbId = computed(() => props.value.config?.kb_id || '')
 const routeParam = computed(() => props.value.config?.route || '')
+// The host can accept a navigation event without echoing it back through config.
+let routedId = ''
 let applyingRoute = false
+const scope = ref<DocumentScope>('documents')
+const tabs = [
+  { id: 'documents', label: 'Documents' },
+  { id: 'failures', label: 'Indexing failures' },
+]
+const listTitle = computed(() => scope.value === 'documents' ? 'Documents' : 'Indexing failures')
 
 // Browse + delete + realtime reconciliation come from the shared composable.
 // Pagination is server-side: documents holds only the current page, total is the
 // real match count, and the pager walks pages.
-const { loading, notice, documents, deleting, reload, remove, findDoc,
+const { loading, notice, indexingNotice, indexingRetrying, documents, deleting, scheduleRefresh, remove, findDoc,
   page, pageSize, total, hasPrev, hasNext, next, prev } =
-  useKbBrowse(() => kbId.value)
+  useKbBrowse(() => kbId.value, { includeIndexing: true, scope: () => scope.value })
 
 // The filter is page-local: it narrows the documents already loaded for the
 // current page, not the whole KB. Server-side search is out of scope, so this is
@@ -51,37 +58,67 @@ const rangeStart = computed(() => (total.value === 0 ? 0 : page.value * pageSize
 const rangeEnd = computed(() => Math.min((page.value + 1) * pageSize.value, total.value))
 
 const selectedId = ref('')
-const selected = computed(() => findDoc(selectedId.value) || null)
-
-// Ask is enabled only when query analysis has an explicit model.
-const canAnswer = ref(false)
-async function loadCapability() {
-  if (!kbId.value) { canAnswer.value = false; return }
-  try {
-    const { data } = await api.get(`/api/v1/knowledge/${kbId.value}`)
-    const cfg = (data?.config || {}) as Record<string, unknown>
-    canAnswer.value = canGenerateAnswer(cfg)
-  } catch {
-    canAnswer.value = false
-  }
-}
-watch(kbId, loadCapability, { immediate: true })
+const linkedDocument = ref<BrowseNode | null>(null)
+const selected = computed(() => {
+  if (deleting.value[selectedId.value]) return null
+  return findDoc(selectedId.value) || (linkedDocument.value?.id === selectedId.value ? linkedDocument.value : null)
+})
+let routeRequest = 0
 
 const addOpen = ref(false)
 const searchOpen = ref(false)
 const confirmTarget = ref<BrowseNode | null>(null)
 const confirmBusy = computed(() => !!confirmTarget.value && !!deleting.value[confirmTarget.value.id])
+const retryNotice = ref('')
+const retrying = ref<Record<string, boolean>>({})
+
+async function retrySource(node: BrowseNode) {
+  const id = kbId.value
+  const eventId = node.retry_source_event_id
+  if (!id || !eventId || retrying.value[eventId]) return
+  retrying.value[eventId] = true
+  retryNotice.value = ''
+  try {
+    const { data } = await api.post(`/api/v1/knowledge/${encodeURIComponent(id)}/retry-source`, {
+      node_id: node.id, failed_event_id: eventId,
+    })
+    if (id !== kbId.value) return
+    if (!data?.success) throw new Error(data?.error || 'Could not retry indexing')
+    retryNotice.value = 'Indexing retry requested.'
+    scheduleRefresh()
+  } catch (error: any) {
+    if (id !== kbId.value) return
+    retryNotice.value = error?.response?.data?.error || error?.message || 'Could not retry indexing'
+  } finally {
+    if (id === kbId.value) delete retrying.value[eventId]
+  }
+}
 
 function select(n: BrowseNode) {
+  if (deleting.value[n.id]) return
   const changed = selectedId.value !== n.id
   selectedId.value = n.id
-  if (changed && !applyingRoute) emit('navigate', n.id)
+  if (changed && !applyingRoute) {
+    routedId = n.id
+    emit('navigate', n.id)
+  }
 }
 function selectById(id: string) {
   const n = findDoc(id)
   if (n) { select(n); searchOpen.value = false }
 }
 function contextualCoverage(n: BrowseNode) { return contextualPrefixCoverage(n) }
+
+function selectScope(id: string) {
+  if (id === scope.value) return
+  routeRequest++
+  searchOpen.value = false
+  retryNotice.value = ''
+  selectedId.value = ''
+  linkedDocument.value = null
+  q.value = ''
+  scope.value = id === 'failures' ? 'failures' : 'documents'
+}
 
 function askRemove(n: BrowseNode) { confirmTarget.value = n }
 async function doRemove() {
@@ -90,6 +127,12 @@ async function doRemove() {
   const ok = await remove(n)
   if (ok) {
     if (selectedId.value === n.id) selectedId.value = ''
+    if (linkedDocument.value?.id === n.id) linkedDocument.value = null
+    if (routedId === n.id) {
+      routeRequest++
+      routedId = ''
+      emit('navigate', '')
+    }
     confirmTarget.value = null
   }
 }
@@ -103,62 +146,103 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   loadByTagName('wc-resource-view', { timeoutMs: 10000 }).catch(() => {})
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+onBeforeUnmount(() => {
+  routeRequest++
+  window.removeEventListener('keydown', onKeydown)
+})
 
 // Honor a deep-linked doc id once the list lands; else keep the current one,
 // else open the first.
 watch(documents, (docs) => {
-  if (!docs.length) { if (selectedId.value && !findDoc(selectedId.value)) selectedId.value = ''; return }
-  if (selectedId.value && findDoc(selectedId.value)) return
-  const wanted = routeParam.value ? docs.find((d) => d.id === routeParam.value) : null
-  const target = wanted || docs[0]
+  if (linkedDocument.value && findDoc(linkedDocument.value.id)) linkedDocument.value = null
+  if (selected.value) return
+  const available = docs.filter((doc) => !deleting.value[doc.id])
+  const wanted = available.find((doc) => doc.id === routedId)
+  const target = wanted || available[0]
   if (target) { applyingRoute = true; try { select(target) } finally { applyingRoute = false } }
+  else if (!findDoc(selectedId.value)) selectedId.value = ''
 })
 
-watch(kbId, () => { selectedId.value = '' })
-
-watch(routeParam, (r) => {
-  if (!r || r === selectedId.value) return
-  const t = findDoc(r)
-  if (t) { applyingRoute = true; try { select(t) } finally { applyingRoute = false } }
+watch(kbId, () => {
+  selectedId.value = ''
+  retryNotice.value = ''
+  retrying.value = {}
 })
+
+watch([kbId, routeParam], async ([id, route]) => {
+  routedId = route
+  const request = ++routeRequest
+  if (linkedDocument.value?.id !== route) linkedDocument.value = null
+  if (!id || !route || route === selectedId.value) return
+  let target = findDoc(route)
+  if (!target) {
+    try {
+      const { data } = await api.get(`/api/v1/kb10/${id}/browse?node_id=${encodeURIComponent(route)}`)
+      if (request !== routeRequest || data?.node?.node_type !== 'document' || data.node.parent_id) return
+      target = data.node as BrowseNode
+    } catch {
+      return
+    }
+  }
+  selectScope(target.metadata?.status === 'failed' ? 'failures' : 'documents')
+  linkedDocument.value = findDoc(target.id) ? null : target
+  applyingRoute = true
+  try { select(target) } finally { applyingRoute = false }
+}, { immediate: true })
 </script>
 
 <template>
   <div class="kb-page kd">
     <KbNotice v-if="notice" class="kd-notice">{{ notice }}</KbNotice>
+    <KbNotice v-if="indexingNotice" class="kd-notice" role="status">{{ indexingNotice }}</KbNotice>
+    <KbNotice v-if="indexingNotice && indexingRetrying" class="kd-notice" role="status">Work is delayed and will retry automatically.</KbNotice>
+    <KbNotice v-if="retryNotice" class="kd-notice" role="status">{{ retryNotice }}</KbNotice>
 
     <KbShell>
       <template #rail>
-        <RailHeader title="Documents" :count="total">
+        <RailHeader :title="listTitle" :count="total">
           <template #actions>
-            <IconButton icon="tabler:search" label="Search" :active="searchOpen" @click="searchOpen = !searchOpen" />
+            <IconButton v-if="scope === 'documents'" icon="tabler:search" label="Search" :active="searchOpen" @click="searchOpen = !searchOpen" />
             <IconButton icon="tabler:plus" label="Add document" :active="addOpen" @click="addOpen = true" />
           </template>
         </RailHeader>
 
+        <KbTabs :tabs="tabs" :active="scope" @select="selectScope" />
+
         <div class="kd-filter">
-          <SearchField v-model="q" placeholder="Filter documents…" />
+          <SearchField v-model="q" :placeholder="scope === 'failures' ? 'Filter indexing failures…' : 'Filter documents…'" />
         </div>
 
-        <nav class="kd-list" aria-label="Documents">
+        <nav class="kd-list" :aria-label="listTitle">
           <div v-if="loading && !documents.length" class="kd-list-skel"><div v-for="i in 6" :key="i" class="kd-skel-row" /></div>
-          <button
+          <div
             v-for="n in filtered"
             :key="n.id"
             class="kd-row"
             :class="{ on: selectedId === n.id }"
-            @click="select(n)"
           >
-            <span class="kd-row-ic"><Icon :icon="docIcon(n)" aria-hidden="true" /></span>
-            <span class="kd-row-main">
-              <span class="kd-row-title">{{ nodeLabel(n) }}</span>
-              <span class="kd-row-sub">
-                {{ docBadge(n) }}<template v-if="n.created_at"> · {{ relativeTime(n.created_at) }}</template>
-                <template v-if="contextualCoverage(n)"> · {{ contextualCoverage(n)!.prefixed }}/{{ contextualCoverage(n)!.total }} contextual</template>
-                <template v-else> · Context unknown</template>
+            <button class="kd-row-select" type="button" :disabled="!!deleting[n.id]" @click="select(n)">
+              <span class="kd-row-ic"><Icon :icon="docIcon(n)" aria-hidden="true" /></span>
+              <span class="kd-row-main">
+                <span class="kd-row-title">{{ nodeLabel(n) }}</span>
+                <span class="kd-row-sub">
+                  {{ docBadge(n) }}<template v-if="n.created_at"> · {{ relativeTime(n.created_at) }}</template>
+                  <template v-if="contextualCoverage(n)">
+                    · {{ contextualCoverage(n)!.prefixed }}/{{ contextualCoverage(n)!.total }} contextual
+                  </template>
+                  <template v-else> · Context unknown</template>
+                </span>
               </span>
-            </span>
+            </button>
+            <IconButton
+              v-if="n.retry_source_event_id"
+              icon="tabler:refresh"
+              :label="`Retry indexing ${nodeLabel(n)}`"
+              size="sm"
+              :spin="!!retrying[n.retry_source_event_id]"
+              :disabled="!!retrying[n.retry_source_event_id] || !!deleting[n.id]"
+              @click="retrySource(n)"
+            />
             <IconButton
               class="kd-row-del"
               icon="tabler:trash"
@@ -169,9 +253,12 @@ watch(routeParam, (r) => {
               :disabled="!!deleting[n.id]"
               @click="askRemove(n)"
             />
-          </button>
-          <div v-if="!loading && !filtered.length" class="kd-list-empty">
-            {{ documents.length ? 'No documents match.' : 'No documents yet — add one with +.' }}
+          </div>
+          <div v-if="!loading && !notice && !filtered.length" class="kd-list-empty">
+            <template v-if="scope === 'failures'">{{ documents.length ? 'No indexing failures match.' : 'No indexing failures.' }}</template>
+            <template v-else-if="documents.length">No documents match.</template>
+            <template v-else-if="indexingNotice">Documents appear here after indexing.</template>
+            <template v-else>No documents yet.</template>
           </div>
         </nav>
 
@@ -182,8 +269,8 @@ watch(routeParam, (r) => {
         </div>
       </template>
 
-      <div class="kc-main-scroll kd-reader">
-        <KbSearch v-if="searchOpen" :kb-id="kbId" layout="panel" :ask="canAnswer" @open="(h) => h.parent_id && selectById(h.parent_id)" @close="searchOpen = false" />
+      <div class="kx-main-scroll kd-reader">
+        <KbSearch v-if="searchOpen" :kb-id="kbId" layout="panel" ask @open="(h) => h.parent_id && selectById(h.parent_id)" @close="searchOpen = false" />
         <DocReader v-else-if="selected" :kb-id="kbId" :node="selected" />
         <EmptyState
           v-else
@@ -197,7 +284,7 @@ watch(routeParam, (r) => {
     </KbShell>
 
     <KbDrawer :open="addOpen" title="Add to library" icon="tabler:plus" @close="addOpen = false">
-      <AddPanel :kb-id="kbId" noun="document" @changed="addOpen = false; reload()" />
+      <AddPanel :kb-id="kbId" noun="document" @changed="closePanel => { if (closePanel) addOpen = false; scheduleRefresh() }" />
     </KbDrawer>
 
     <KbConfirm

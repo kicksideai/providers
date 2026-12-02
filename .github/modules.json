@@ -2,6 +2,95 @@
   "repository": "providers",
   "checks": [],
   "modules": {
+    "mail-mailgun": {
+      "path": "mail-mailgun",
+      "organization": "kickside",
+      "module": "mail-mailgun",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lockrefresh",
+        "lint",
+        "check-dependencies",
+        "test",
+        "verify",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_mail_mailgun",
+      "extra_tests": []
+    },
+    "mail-sendgrid": {
+      "path": "mail-sendgrid",
+      "organization": "kickside",
+      "module": "mail-sendgrid",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lockrefresh",
+        "lint",
+        "check-dependencies",
+        "test",
+        "verify",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_mail_sendgrid",
+      "extra_tests": []
+    },
+    "mail-resend": {
+      "path": "mail-resend",
+      "organization": "kickside",
+      "module": "mail-resend",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lockrefresh",
+        "lint",
+        "check-dependencies",
+        "test",
+        "verify",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_mail_resend",
+      "extra_tests": []
+    },
+    "airtable": {
+      "path": "airtable",
+      "organization": "kickside",
+      "module": "airtable",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_airtable",
+      "extra_tests": []
+    },
     "asr": {
       "path": "asr",
       "organization": "kickside",
@@ -63,6 +152,29 @@
       "pg_database": "kickside_test_bitbucket",
       "extra_tests": []
     },
+    "box": {
+      "path": "box",
+      "organization": "kickside",
+      "module": "box",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_box",
+      "extra_tests": []
+    },
     "code_execution": {
       "path": "code_execution",
       "organization": "kickside",
@@ -102,6 +214,29 @@
         "postgres"
       ],
       "pg_database": "kickside_test_discord",
+      "extra_tests": []
+    },
+    "dropbox": {
+      "path": "dropbox",
+      "organization": "kickside",
+      "module": "dropbox",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_dropbox",
       "extra_tests": []
     },
     "fireflies": {
@@ -247,6 +382,29 @@
         ]
       ]
     },
+    "linear": {
+      "path": "linear",
+      "organization": "kickside",
+      "module": "linear",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_linear",
+      "extra_tests": []
+    },
     "llm-ocr": {
       "path": "llm-ocr",
       "organization": "kickside",
@@ -271,7 +429,7 @@
       "organization": "kickside",
       "module": "mcp-client",
       "type": "plugin",
-      "visibility": "private",
+      "visibility": "public",
       "embed": [
         "kickside.mcp_client:ui_fs"
       ],
@@ -301,10 +459,14 @@
         "build",
         "dev",
         "lint",
+        "typecheck",
+        "test-ui",
         "test",
-        "publish",
         "test-backend",
-        "test-pg"
+        "test-pg",
+        "lockrefresh",
+        "verify",
+        "publish"
       ],
       "harness": "test",
       "profiles": [
@@ -314,9 +476,36 @@
       "extra_tests": [
         [
           "make",
-          "test"
+          "typecheck"
+        ],
+        [
+          "make",
+          "test-ui"
         ]
       ]
+    },
+    "notion": {
+      "path": "notion",
+      "organization": "kickside",
+      "module": "notion",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_notion",
+      "extra_tests": []
     },
     "phantombuster": {
       "path": "phantombuster",
@@ -338,6 +527,43 @@
         "postgres"
       ],
       "pg_database": "kickside_test_phantombuster_v2",
+      "extra_tests": []
+    },
+    "provider-text": {
+      "path": "provider-text",
+      "organization": "kickside",
+      "module": "provider-text",
+      "type": "library",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lint",
+        "publish"
+      ],
+      "harness": null,
+      "profiles": [],
+      "pg_database": null,
+      "extra_tests": []
+    },
+    "search-index": {
+      "path": "search-index",
+      "organization": "kickside",
+      "module": "search-index",
+      "type": "library",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_search_index",
       "extra_tests": []
     },
     "simplefin": {

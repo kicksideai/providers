@@ -1,101 +1,67 @@
+<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 # kickside/memory
 
-Agent memory policies and capabilities backed by knowledge providers.
+Typed long-term memory for agents. Each memory stores versioned facts,
+preferences, profile attributes and goals with provenance. Identity, rules,
+skills and lessons supply agent context. Hybrid search combines vectors and
+full-text retrieval; the memory page shows items, conflicts, activity and settings.
 
-This module installs independently into a [KickSide](https://kickside.ai) host.
-
-## Quick start
-
-In **System → Modules**, select the package from the Wippy Hub and review its
-requirements. For CLI dependency setup, run from the host application directory:
-
-```sh
-wippy add kickside/memory
-wippy install
-```
-
-Apply host bindings and migrations through the application install plan.
-Choose a declared memory policy and bind its backing store. Agent memory capabilities use provider contracts rather than a separate store.
-
-## Checkpoint mount
-
-Installing Memory makes its trait available. An agent selects Memory explicitly
-through its traits configuration:
+Create a Memory knowledge base, attach the **Memory** trait to an agent and
+select its memory. The trait configures recall on each step and requires
+`memory_id`:
 
 ```yaml
 traits:
-  - kickside.memory:knowledge_based_memory
+  - kickside.memory:memory
 trait_contexts:
-  kickside.memory:knowledge_based_memory:
-    write_kb_id: <knowledge-base-id>
-    checkpoint_model: class:fast
+  kickside.memory:memory:
+    memory_id: <memory-id>
+    learn_in_isolation: false
 ```
 
-The trait's `behaviors` handles `checkpoint` through
-`kickside.memory:checkpoint_binding`, implementing `wippy.agent:checkpoint`.
-It returns a working summary containing facts, decisions, open tasks and recent
-state. The durable digest is a separate result stored in the selected knowledge
-base only when generation finds durable content. `write_enabled: false` disables
-durable storage; the explicitly mounted trait still supplies the working summary.
-Agents without this trait use the session's default checkpoint function.
+Memory consumes the published `wippy.agent:run_context` contract. Session identity
+is `host.session_id`; dataflow identity is `host.dataflow_id:host.node_id`, independent
+of iteration. The existing `from_agent_id` context identifies delegated input.
+Tool results retain the public `function` role. Optional persisted author metadata
+identifies automation and parent submissions. Unmarked user messages in a session
+belong to its owner: the session history binding opens the persisted session
+for the current actor and rejects other owners. Only a human principal supplies
+owner evidence. An explicit unknown
+or non-human author never becomes owner evidence. Unknown sources remain context.
+Human-authored attributes and goals belong to that human.
+Parent tasks and workflow input never establish a human profile. Agent lessons,
+skills and work facts stay in agent scope. Runs acting for a person recall their
+profile alongside the agent's rules and relevant learning.
 
-The host's run-context selector bounds new history through
-`checkpoint_source_max_chars` (12000 by default) and includes the prior working
-summary. Model-window admission belongs to the host and LLM primitives.
+**Learn from isolated runs** defaults to off. Isolated runs still recall memory;
+enabling it captures reusable lessons, skills and stable knowledge. Task inputs,
+intermediate values, fetched page contents and one-off results do not qualify.
+Plans in isolation require work that explicitly spans runs. Human conversation
+capture remains active with either setting. **Memory rules** use the memory's
+existing `extraction_instructions` to specify what to keep and what to skip in
+both modes.
 
-## Requirements
+Requires the runner-neutral `wippy.agent:run_context` contract. The trait supplies SearchMemory and
+ForgetMemory. Background capture learns from conversation automatically.
+Corrections supersede values and retain history. SearchMemory returns canonical
+keys and typed values. ForgetMemory selects the caller's attribute by key and
+erases its versions, payloads, vectors, provenance and retained source input. A
+value narrows it to that value and the versions it replaced, so a value that
+replaced it stays current; a multi-valued key requires the value. Owner-scoped
+items belong to the signed-in user; agent identity and rules are managed on the
+memory page.
 
-Wippy 0.3.x; repository validation uses 0.3.47a. Use current Hub dependencies
-for the contracts declared by the module.
-The standalone harness uses SQLite and declares a PostgreSQL test profile.
-Frontend development also uses Node.js 22, npm, and Make.
+The host binds `ui_server`, `api_router`, `target_db` and
+`kickside.memory.security:user_security_scope`. Models, capture settings,
+recall budgets and consolidation cadence belong to each memory's configuration.
 
 ## Development
 
-From this module directory:
+Run `make lockrefresh`, `make lint`, `make test`, `make test-pg` and
+`make build`. The test harness loads this module locally and resolves its
+other dependencies from the Hub. Workspace replacements select local module
+sources. Use dedicated PostgreSQL databases and set the harness's `pg_database`,
+`pg_migration_database` and connection variables. `make ui-kit` materializes
+the shared UI package before frontend installation.
 
-```sh
-make lockrefresh
-make lint
-make test-backend
-(cd test && wippy test --profile postgres --set vars.pg_database=kickside_readme_test)
-```
-
-Create a dedicated PostgreSQL database before the profile run and drop it
-afterward. Set the `pg_host`, `pg_port`, `pg_username`, and `pg_password`
-variables in the harness configuration for your test server.
-Edit frontend source under `ui/` and run `make build` from this directory;
-commit regenerated tracked assets with the source.
-
-## Use
-
-Select a memory policy and its permitted provider resources for the agent. Working-memory summaries and durable memory use the declared memory contracts under the same execution identity. Persisted resource selection grants no additional Component authority.
-
-### Agent tools
-
-Tool names link to their input/output schemas. Capabilities and the caller’s
-resource access determine which tools are available.
-
-| Tool | Selection and paging inputs |
-| --- | --- |
-| [`SearchMemory`](src/_index.yaml) | `fields`, `limit`, `cursor` |
-
-### Host requirements
-
-Bind these exact requirement IDs through the module’s dependency declaration
-or Hub plan. Existing explicit bindings take precedence over defaults.
-
-| Requirement | Declared default |
-| --- | --- |
-| [`kickside.memory:ui_server`](src/_index.yaml) | Host supplies the value |
-
-## Links
-
-- [KickSide](https://kickside.ai)
-- [Module authoring](https://github.com/kicksideai/docs/blob/main/building-modules/index.md)
-- [Wippy documentation](https://wippy.ai)
-- [Wippy Hub](https://hub.wippy.ai/kickside/memory)
-
-## License
-
-[KickSide Community License 1.0](LICENSE). Vendored dependencies retain their own licenses.
+[KickSide Community License 1.0](LICENSE).

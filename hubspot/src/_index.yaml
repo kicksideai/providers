@@ -2,6 +2,11 @@ version: "1.0"
 namespace: kickside.hubspot
 
 entries:
+  - name: dep.kickside.provider_text
+    kind: ns.dependency
+    component: kickside/provider-text
+    version: "*"
+
   - name: definition
     kind: ns.definition
     readme: file://README.md
@@ -29,21 +34,21 @@ entries:
         path: .meta.default_field_mapping_ref
 
   - name: dep.kickside.component
-    version: '*'
+    version: '>=0.3.23'
     kind: ns.dependency
     meta:
       comment: Records and instances register as component shells and resolve access through the component service.
     component: kickside/component
 
   - name: dep.kickside.connection
-    version: '*'
+    version: '>=0.3.0'
     kind: ns.dependency
     meta:
       comment: Resolves external connections and their OAuth credentials.
     component: kickside/connection
 
   - name: dep.kickside.contract
-    version: '*'
+    version: '>=0.3.8'
     kind: ns.dependency
     meta:
       comment: Implements the shared component and deletable contracts.

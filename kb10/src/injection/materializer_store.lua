@@ -8,6 +8,8 @@
 -- DTO/colon-methods so the engine-agnostic source_materializer planner drives it.
 
 local kb10_store = require("kb10_store")
+local writer = require("writer")
+local trim = require("text_trim").trim
 
 local M = {}
 
@@ -16,11 +18,6 @@ local SOURCE_NODE_TYPES: { [string]: boolean } = { document = true, summary = tr
 local function arg_table(args: any): { [string]: any }
     if type(args) == "table" then return args :: { [string]: any } end
     return {}
-end
-
-local function trim(value: any): string
-    if type(value) ~= "string" then return "" end
-    return (value:gsub("^%s*(.-)%s*$", "%1"))
 end
 
 local function source_node_type(node_type: any): boolean
@@ -103,6 +100,15 @@ local function validate_replace_document(args: { [string]: any }): string?
     if not ok then return lineage_err end
 
     local doc_metadata = type(document.metadata) == "table" and document.metadata or {}
+    local doc_thread = doc_metadata.source_ref.thread_id
+    if type(doc_thread) ~= "string" or doc_thread == "" then
+        local _, err = reject_missing_lineage("replace_document", "source_ref.thread_id")
+        return err
+    end
+    if args.source_thread_id ~= nil and args.source_thread_id ~= doc_thread then
+        local _, err = reject_mismatched_lineage("replace_document", "source_thread_id")
+        return err
+    end
     local doc_source = trim(doc_metadata.external_source)
     local doc_external_id = trim(doc_metadata.external_id)
     local doc_external_version = trim(doc_metadata.external_version)
@@ -117,6 +123,10 @@ local function validate_replace_document(args: { [string]: any }): string?
         local child_ok, child_lineage_err = require_source_lineage("replace_document", {}, node.metadata)
         if not child_ok then return child_lineage_err end
         local child_metadata = type(node.metadata) == "table" and node.metadata or {}
+        if child_metadata.source_ref.thread_id ~= doc_thread then
+            local _, err = reject_mismatched_lineage("replace_document", "child.source_ref.thread_id")
+            return err
+        end
         if trim(child_metadata.external_source) ~= doc_source then
             local _, err = reject_mismatched_lineage("replace_document", "child.external_source")
             return err
@@ -144,7 +154,8 @@ end
 -- ─── source write surface (DTO/colon methods) ───────────────────────────
 
 function M.get_store(_self: any, args: any): (any, string?)
-    return kb10_store.get_store(arg_table(args).component_id)
+    local a = arg_table(args)
+    return kb10_store.get_store(a.component_id, a.fanout_snapshot)
 end
 
 function M.vector_dimensions(_self: any, _args: any): (number, string?)
@@ -183,21 +194,58 @@ function M.insert_embedding(_self: any, args: any): (any, string?)
     return kb10_store.insert_embedding(a.store_id, a.node_id, a.node_type, a.parent_id, a.embedding)
 end
 
-function M.replace_document(_self: any, args: any): (any, string?)
+function M.replace_document(self: any, args: any): (any, any?)
     local a = arg_table(args)
     local validation_err = validate_replace_document(a)
     if validation_err then return nil, validation_err end
+    if self and self.plan then return self.plan("replace", a) end
     return kb10_store.replace_document(a.store_id, {
         document = a.document,
         children = a.children,
+        source_thread_id = a.document.metadata.source_ref.thread_id,
     })
 end
 
-function M.delete_documents_by_external_id(_self: any, args: any): (any, string?)
+function M.reject_source_revision(self: any, args: any): (any, any?)
+    local a = arg_table(args)
+    local ok, err = require_source_lineage("reject_source_revision", a, a.metadata)
+    if not ok then return nil, err end
+    if self and self.plan then return self.plan("reject", a) end
+    return kb10_store.reject_source_revision(a.store_id, a.metadata.source_ref.thread_id, a.metadata, a.code)
+end
+
+function M.delete_documents_by_external_id(self: any, args: any): (any, any?)
     local a = arg_table(args)
     local ok, lineage_err = require_source_lineage("delete_documents_by_external_id", a, a.metadata)
     if not ok then return nil, lineage_err end
-    return kb10_store.delete_documents_by_external_id(a.store_id, a.external_source, a.external_id)
+    if self and self.plan then return self.plan("delete", a) end
+    return kb10_store.delete_document(a.store_id, a)
+end
+
+M.encode_fanout_embeddings = writer.encode_source_fanout_embeddings
+
+function M.write_fanout(stores, write)
+    return writer.write_source_fanout(stores, function(tx, dialect)
+        local adapter = setmetatable({}, {__index = M})
+        adapter.plan = function(kind, args)
+            local id = args.store_id
+            if not stores[id] then return nil, "source mutation has an unlocked destination" end
+            if kind == "replace" then
+                return writer.replace_source_fanout_document_tx(tx, dialect, id, {
+                    document = args.document,
+                    children = args.children,
+                    source_thread_id = args.document.metadata.source_ref.thread_id,
+                })
+            end
+            if kind == "reject" then
+                local _, err, receipt = writer.reject_source_revision_tx(tx, dialect, id,
+                    args.metadata.source_ref.thread_id, args.metadata, args.code)
+                return receipt, err
+            end
+            return writer.delete_document_tx(tx, dialect, id, args)
+        end
+        return write(adapter)
+    end)
 end
 
 return M

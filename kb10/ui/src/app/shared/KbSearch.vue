@@ -8,8 +8,7 @@ import IconButton from './IconButton.vue'
 
 // The one KB search surface, in two layouts:
 //   rail  — a compact field with an as-you-type results popover (the wiki nav).
-//   panel — a full surface with Search / Ask modes; Ask shows a synthesized,
-//           grounded answer over the same retrieval, with its sources.
+//   panel — Search and Ask show ranked passages. Ask adds an answer or a query notice.
 // Choosing a result emits the hit; the host maps it to a navigation target
 // (a concept in the wiki, the owning document in the library).
 const props = withDefaults(defineProps<{
@@ -20,7 +19,7 @@ const props = withDefaults(defineProps<{
 }>(), { layout: 'panel' })
 const emit = defineEmits<{ (e: 'open', hit: SearchHit): void; (e: 'close'): void }>()
 
-const { query, results, answer, loading, error, performed, run, ask: askQuery, runDebounced, clear } = useKbSearch(() => props.kbId)
+const { query, results, answer, queryNotice, analysisUnavailable, loading, error, performed, run, ask: askQuery, runDebounced, clear } = useKbSearch(() => props.kbId)
 
 type Mode = 'search' | 'ask'
 const mode = ref<Mode>('search')
@@ -28,11 +27,12 @@ const focused = ref(false)
 const queryRan = ref('')
 
 const isAsk = computed(() => props.layout === 'panel' && props.ask && mode.value === 'ask')
+const showAnswer = computed(() => isAsk.value && !queryNotice.value)
 const submitIcon = computed(() => (
   loading.value ? 'tabler:hourglass' : (isAsk.value ? 'tabler:sparkles' : 'tabler:arrow-right')
 ))
 const top = computed(() => results.value[0])
-const rest = computed(() => (isAsk.value ? results.value.slice(1) : results.value))
+const rest = computed(() => (showAnswer.value ? results.value.slice(1) : results.value))
 const showPop = computed(() =>
   props.layout === 'rail' && focused.value && query.value.trim() !== ''
   && (loading.value || performed.value || !!error.value))
@@ -67,6 +67,7 @@ function pick(hit: SearchHit) {
       @clear="clear"
     />
     <div v-if="showPop" class="kc-search-pop">
+      <p v-if="analysisUnavailable" class="kc-search-state" role="status">Showing direct matches. No model is assigned to {{ analysisUnavailable.model }}.</p>
       <div v-if="error" class="kc-search-state err"><Icon icon="tabler:alert-circle" aria-hidden="true" /><span>{{ error }}</span></div>
       <div v-else-if="results.length" class="kc-search-hits">
         <button v-for="r in results" :key="r.id" class="kc-search-hit" @mousedown.prevent="pick(r)">
@@ -105,15 +106,16 @@ function pick(hit: SearchHit) {
       <IconButton icon="tabler:x" label="Close search" @click="emit('close')" />
     </div>
 
-    <p v-if="!props.ask" class="kc-search-state">Select an Answer model in knowledge base settings to enable Ask.</p>
+    <p v-if="analysisUnavailable" class="kc-search-state" role="status">Showing direct matches. No model is assigned to {{ analysisUnavailable.model }}.</p>
+    <p v-if="queryNotice" class="kc-search-state" role="status">{{ queryNotice }}</p>
 
     <div v-if="error" class="kc-search-err"><Icon icon="tabler:alert-circle" aria-hidden="true" /><span>{{ error }}</span></div>
 
-    <div v-if="loading" class="kc-search-skel"><div v-for="i in 3" :key="i" class="kc-search-skel-row" /></div>
+    <div v-else-if="loading" class="kc-search-skel"><div v-for="i in 3" :key="i" class="kc-search-skel-row" /></div>
 
     <template v-else-if="results.length">
       <!-- Ask: synthesized grounded answer, else the best passage as a fallback -->
-      <div v-if="isAsk" class="kc-ans">
+      <div v-if="showAnswer" class="kc-ans">
         <div class="kc-ans-h"><Icon icon="tabler:sparkles" aria-hidden="true" /> {{ answer ? 'Answer' : 'Best match' }} for "{{ queryRan }}"</div>
         <p class="kc-ans-body">{{ answer || truncate(top?.content, 700) }}</p>
         <button v-if="top?.parent_id" class="kc-ans-src" @click="pick(top!)">
@@ -123,12 +125,12 @@ function pick(hit: SearchHit) {
       </div>
 
       <div class="kc-search-results">
-        <div v-if="isAsk && rest.length" class="kc-search-results-h">Sources</div>
+        <div v-if="showAnswer && rest.length" class="kc-search-results-h">Sources</div>
         <button v-for="r in rest" :key="r.id" class="kc-search-result" :class="{ link: !!r.parent_id }" @click="pick(r)">
           <div class="kc-search-r-h">
             <span v-if="hitDocTitle(r)" class="kc-search-r-doc"><Icon icon="tabler:file-text" aria-hidden="true" />{{ hitDocTitle(r) }}</span>
             <span class="kc-search-hit-kind">{{ r.node_type || 'passage' }}</span>
-            <span v-if="r.llm_score != null" class="kc-search-r-llm">LLM {{ Math.round(r.llm_score) }}</span>
+            <span v-if="r.llm_score != null" class="kc-search-r-llm">Relevance {{ Math.round(r.llm_score) }}</span>
             <span v-if="r.similarity != null" class="kc-search-hit-score">{{ pct(r.similarity) }}</span>
           </div>
           <p class="kc-search-r-body">{{ truncate(r.content, 360) }}</p>
@@ -146,7 +148,6 @@ function pick(hit: SearchHit) {
     <div v-else class="kc-search-zero">
       <Icon :icon="isAsk ? 'tabler:message-question' : 'tabler:search'" aria-hidden="true" />
       <div class="kc-search-zero-t">{{ isAsk ? 'Ask your knowledge base' : 'Search your knowledge base' }}</div>
-      <div class="kc-search-zero-s">Two-stage vector + LLM retrieval across every indexed passage.</div>
     </div>
   </div>
 </template>

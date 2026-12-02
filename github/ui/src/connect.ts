@@ -1,8 +1,10 @@
-import { WippyVueElement, define } from '@wippy-fe/webcomponent-vue'
+import { WippyVueElement, define, lazyVueConfig } from '@wippy-fe/webcomponent-vue'
 import type { WippyElementConfig, WippyPropsSchema } from '@wippy-fe/webcomponent-vue'
-import Root from './app/Connect.vue'
+
 import stylesText from './styles.css?inline'
 import pkg from '../package.json'
+
+
 
 interface P { providerId?: string; componentId?: string }
 interface E {
@@ -18,7 +20,7 @@ class GitHubConnectElement extends WippyVueElement<P, E> {
       inlineCss: stylesText,
     }
   }
-  static get vueConfig() { return { rootComponent: Root } }
+  static get vueConfig() { return lazyVueConfig(() => (() => import('./app/Connect.vue'))().then(module => ({ rootComponent: module.default })), { surface: 'compact', loading: 'Loading GitHub connection…', failed: 'Could not load the GitHub connection form. Reload the page to try again.', delay: 200, timeout: 30000 }) }
 }
 
 export async function webComponent() { return GitHubConnectElement }

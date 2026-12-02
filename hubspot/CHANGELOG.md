@@ -1,5 +1,88 @@
 # Changelog
 
+## [0.1.53](https://github.com/kicksideai/providers/compare/hubspot-v0.1.52...hubspot-v0.1.53) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ui:** adopt SDK 0.0.71 lifecycle helpers ([#122](https://github.com/kicksideai/providers/issues/122)) ([ff78052](https://github.com/kicksideai/providers/commit/ff78052d535c03ba6be92979f1792f475724b8e0))
+
+## [0.1.52](https://github.com/kicksideai/providers/compare/hubspot-v0.1.51...hubspot-v0.1.52) (2026-11-19)
+
+
+### Bug Fixes
+
+* require compatible encrypted provider dependencies ([#173](https://github.com/kicksideai/providers/issues/173)) ([508276b](https://github.com/kicksideai/providers/commit/508276b3183236b644609b48eae680e671fa6b89))
+
+## [0.1.51](https://github.com/kicksideai/providers/compare/hubspot-v0.1.50...hubspot-v0.1.51) (2026-11-19)
+
+
+### Bug Fixes
+
+* trim text without pattern backtracking ([#134](https://github.com/kicksideai/providers/issues/134)) ([c8189a8](https://github.com/kicksideai/providers/commit/c8189a834b10bee5832d9c67fbe32d12c0c2acad))
+
+## [0.1.50](https://github.com/kicksideai/providers/compare/hubspot-v0.1.49...hubspot-v0.1.50) (2026-11-18)
+
+
+### Bug Fixes
+
+* declare encrypted provider credentials and trusted runtime access ([#105](https://github.com/kicksideai/providers/issues/105)) ([42cab0e](https://github.com/kicksideai/providers/commit/42cab0e6f4ddd00da4d56e3d2ab48b18cabe41ba))
+
+## [0.1.49](https://github.com/kicksideai/providers/compare/hubspot-v0.1.48...hubspot-v0.1.49) (2026-11-17)
+
+
+### Bug Fixes
+
+* preserve web component host contracts and eager bundles ([#73](https://github.com/kicksideai/providers/issues/73)) ([1a81d7c](https://github.com/kicksideai/providers/commit/1a81d7cfc40dc9b85e44705f3cf0e5ae4acde29a))
+
+## [0.1.48](https://github.com/kicksideai/providers/compare/hubspot-v0.1.47...hubspot-v0.1.48) (2026-11-07)
+
+
+### Bug Fixes
+
+* **hubspot:** narrow files function inputs and responses from unknown ([#69](https://github.com/kicksideai/providers/issues/69)) ([5c1925d](https://github.com/kicksideai/providers/commit/5c1925de6a363f2c7eed139ce3f7049df920cff2))
+
+## [0.1.47](https://github.com/kicksideai/providers/compare/hubspot-v0.1.46...hubspot-v0.1.47) (2026-11-07)
+
+
+### Bug Fixes
+
+* **hubspot:** expose the ids a merged object absorbed ([#67](https://github.com/kicksideai/providers/issues/67)) ([cb6c3c1](https://github.com/kicksideai/providers/commit/cb6c3c140446f56b3730faefdd7b05e5109ea0a2))
+
+## [0.1.46](https://github.com/kicksideai/providers/compare/hubspot-v0.1.45...hubspot-v0.1.46) (2026-11-06)
+
+
+### Features
+
+* **memory:** typed long-term memory configured by the Memory trait ([#53](https://github.com/kicksideai/providers/issues/53)) ([9e5d646](https://github.com/kicksideai/providers/commit/9e5d6468593148ab57ae1b7bfe856b518aaec16f))
+
+## [0.1.45](https://github.com/kicksideai/providers/compare/hubspot-v0.1.44...hubspot-v0.1.45) (2026-11-06)
+
+
+### Features
+
+* **hubspot:** download form file attachments (ATN-98) ([fb0f9ae](https://github.com/kicksideai/providers/commit/fb0f9aee9e81de400f241f7b59f51978b6f2db5b))
+
+
+### Bug Fixes
+
+* **hubspot:** bound attachment downloads and validate form links ([d373b79](https://github.com/kicksideai/providers/commit/d373b79bf2a85fa7d76e420314f65e0dacee4e0e))
+* **hubspot:** take a form file's type from its HubSpot extension ([8d0c0d8](https://github.com/kicksideai/providers/commit/8d0c0d8d4ec0add2904210f44939b14413d6abb3))
+
+## [0.1.44](https://github.com/kicksideai/providers/compare/hubspot-v0.1.43...hubspot-v0.1.44) (2026-11-04)
+
+
+### Bug Fixes
+
+* **mcp-client:** show the MCP icon on OAuth connections ([ac820ae](https://github.com/kicksideai/providers/commit/ac820ae648f2a7cb1f1d8f90045aea937ba538f3))
+
+## [0.1.43](https://github.com/kicksideai/providers/compare/hubspot-v0.1.42...hubspot-v0.1.43) (2026-10-24)
+
+
+### Bug Fixes
+
+* **providers:** declare Connection capability floors ([#45](https://github.com/kicksideai/providers/issues/45)) ([84c3562](https://github.com/kicksideai/providers/commit/84c3562b06d6c4fe18b2a43be7eac01fab32b814))
+
 ## 0.1.42 (2026-10-17)
 
 - Refresh packaged frontend assets and documentation.

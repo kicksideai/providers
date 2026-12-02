@@ -1,33 +1,39 @@
-import { u as i, a as r, W as p, s as m, p as a } from "./package-BLKW-MpW.js";
-import { defineComponent as f, computed as u, openBlock as l, createBlock as g } from "vue";
-import { _ } from "./PickerBody.vue_vue_type_script_setup_true_lang-D_r5wwEz.js";
-import "@iconify/vue";
-import { define as C } from "@wippy-fe/proxy";
-const d = /* @__PURE__ */ f({
+import { u as i, a as p, W as m } from "./wc-runtime-CuuaQDIp.js";
+import { defineComponent as f, computed as u, openBlock as a, createBlock as l } from "vue";
+import { _ as g } from "./PickerBody.vue_vue_type_script_setup_true_lang-DhxSgt-1.js";
+import { s as C } from "./styles-CV5852_Q.js";
+import { define as _ } from "@wippy-fe/proxy";
+const y = /* @__PURE__ */ f({
   __name: "ConfluencePicker",
-  setup(n) {
-    const o = i(), t = r(), s = u(() => o.value.config || null);
-    function c(e) {
-      t("config-changed", e);
+  setup(o) {
+    const t = i(), c = p(), s = u(() => t.value.config || null);
+    function r(e) {
+      c("config-changed", e);
     }
-    return (e, k) => (l(), g(_, {
+    return (e, d) => (a(), l(g, {
       kind: "confluence",
       config: s.value,
-      onChange: c
+      onChange: r
     }, null, 8, ["config"]));
   }
 });
-class h extends p {
+class n extends m {
   static get wippyConfig() {
     return {
-      propsSchema: a.wippy.props,
+      propsSchema: { type: "object", properties: { config: { type: "object" } } },
       hostCssKeys: ["themeConfigUrl"],
-      inlineCss: m
+      inlineCss: C
     };
   }
   static get vueConfig() {
-    return { rootComponent: d };
+    return { rootComponent: y };
   }
 }
-C(import.meta.url, h);
+async function E() {
+  return n;
+}
+_(import.meta.url, n);
+export {
+  E as webComponent
+};
 //# sourceMappingURL=confluence_picker.js.map

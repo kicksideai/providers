@@ -1,13 +1,13 @@
 local M = {}
+local artifact_input = require("artifact_input")
+local hash = require("hash")
+local uuid = require("uuid")
+local trim = require("text_trim").trim
 
 local EVENT_CONTENT_UPSERTED = "kickside.knowledge.events:content.upserted"
 local EVENT_CONTENT_DELETED = "kickside.knowledge.events:content.deleted"
 local EXTERNAL_SOURCE = "knowledge.kb"
-
-local function trim(value)
-    if type(value) ~= "string" then return "" end
-    return (value:gsub("^%s*(.-)%s*$", "%1"))
-end
+local VERSIONED_DELETE_SOURCE = "knowledge.kb.versioned_delete"
 
 local function shallow_copy(input)
     local out = {}
@@ -17,14 +17,20 @@ local function shallow_copy(input)
     return out
 end
 
-local function external_tuple(event, body, metadata)
+local function external_tuple(event, metadata)
     local external = type(event.external) == "table" and event.external or {}
     local source = trim(external.external_source)
-    if source == "" then source = trim(metadata.external_source) end
+    if event.type == EVENT_CONTENT_DELETED and source == VERSIONED_DELETE_SOURCE then source = EXTERNAL_SOURCE end
+    local stored_source, stored_id = trim(metadata.external_source), trim(metadata.external_id)
+    local id = trim(external.external_id)
+    if (source ~= "" and stored_source ~= "" and source ~= stored_source) or
+        (id ~= "" and stored_id ~= "" and id ~= stored_id) then
+        return nil, nil, nil, "knowledge event contains contradictory external identity"
+    end
+    if source == "" then source = stored_source end
     if source == "" then source = EXTERNAL_SOURCE end
 
-    local id = trim(external.external_id)
-    if id == "" then id = trim(metadata.external_id) end
+    if id == "" then id = stored_id end
     if id == "" then
         local upload_id = trim(metadata.upload_id)
         if upload_id ~= "" then id = "upload:" .. upload_id end
@@ -40,9 +46,12 @@ local function external_tuple(event, body, metadata)
     return source, id, version
 end
 
-function M.run(input)
+local function extract(input)
     input = type(input) == "table" and input or {}
     local event = type(input.event) == "table" and input.event or {}
+    if event.type ~= EVENT_CONTENT_UPSERTED and event.type ~= EVENT_CONTENT_DELETED then
+        return { documents = {}, deletes = {} }
+    end
     local body = type(event.body) == "table" and event.body or {}
     local metadata = shallow_copy(body.metadata)
     local source_ref = type(body.source_ref) == "table" and shallow_copy(body.source_ref) or nil
@@ -50,8 +59,16 @@ function M.run(input)
         metadata.source_ref = source_ref
     end
 
+    local source, external_id, external_version, tuple_err = external_tuple(event, metadata)
+    if tuple_err then return { documents = {}, deletes = {}, error = tuple_err } end
     if event.type == EVENT_CONTENT_DELETED then
-        local source, external_id, external_version = external_tuple(event, body, metadata)
+        local expected
+        if type(event.external) == "table" and event.external.external_source == VERSIONED_DELETE_SOURCE then
+            expected = body.expected_publication_id
+            if type(expected) ~= "string" or not uuid.validate(expected) then
+                return {documents = {}, deletes = {}, error = "versioned delete requires an upload publication ID"}
+            end
+        end
         if external_id == "" then
             return { documents = {}, deletes = {}, error = "delete event missing external_id" }
         end
@@ -72,25 +89,50 @@ function M.run(input)
                     metadata = metadata,
                     thread_event_id = metadata.thread_event_id,
                     thread_event_seq = metadata.thread_event_seq,
+                    expected_publication_id = expected,
                     user_id = user_id ~= "" and user_id or nil,
                 },
             },
         }
     end
 
-    if event.type ~= EVENT_CONTENT_UPSERTED then
-        return { documents = {}, deletes = {} }
-    end
-
     local content = body.content
-    if type(content) ~= "string" or trim(content) == "" then
+    local rejection
+    if content == nil and body.content_omitted == true then
+        local ref = source_ref or {}
+        local read_err, recorded_blob
+        content, read_err, rejection, recorded_blob = artifact_input.read(
+            ref.upload_id, ref.artifact_id, body.content_bytes, body.content_sha256)
+        if read_err and not rejection then
+            -- A missing storage binding or locator configuration cannot prove
+            -- that the selected immutable artifact is gone.
+            if errors.is(read_err, errors.NOT_FOUND) then
+                return nil, errors.new({kind = errors.UNAVAILABLE, retryable = true, message = tostring(read_err)})
+            end
+            return nil, read_err
+        end
+        if not rejection and (type(content) ~= "string" or #content ~= body.content_bytes) then
+            if not recorded_blob then
+                return { documents = {}, deletes = {}, error = "content artifact byte length changed", retryable = true }
+            end
+            rejection = "artifact_length_mismatch"
+        elseif not rejection and body.content_sha256 ~= nil then
+            local digest, digest_err = hash.sha256(content :: string)
+            if digest_err or digest ~= body.content_sha256 then
+                if not recorded_blob or digest_err or type(digest) ~= "string" or #digest ~= 64 then
+                    return { documents = {}, deletes = {}, error = "content artifact digest changed", retryable = true }
+                end
+                rejection = "artifact_digest_mismatch"
+            end
+        end
+    end
+    if not rejection and trim(content) == "" then
         return { documents = {}, deletes = {}, error = "content event missing content" }
     end
 
     local kb_id = trim(body.kb_id or metadata.kb_id)
     if kb_id ~= "" then metadata.kb_id = kb_id end
 
-    local source, external_id, external_version = external_tuple(event, body, metadata)
     if external_id == "" then
         return { documents = {}, deletes = {}, error = "content event missing external_id" }
     end
@@ -104,21 +146,32 @@ function M.run(input)
 
     local title = trim(body.title or metadata.title or metadata.filename or metadata.source_url)
 
-    return {
-        documents = {
-            {
-                external_source = source,
-                external_id = external_id,
-                external_version = external_version ~= "" and external_version or nil,
-                content = content,
-                content_type = trim(body.content_type) ~= "" and trim(body.content_type) or "text/plain",
-                title = title ~= "" and title or nil,
-                metadata = metadata,
-                source_ref = source_ref,
-            },
-        },
-        deletes = {},
+    local document = {
+        external_source = source,
+        external_id = external_id,
+        external_version = external_version ~= "" and external_version or nil,
+        content = not rejection and content or nil,
+        content_type = trim(body.content_type) ~= "" and trim(body.content_type) or "text/plain",
+        title = title ~= "" and title or nil,
+        metadata = metadata,
+        source_ref = source_ref,
     }
+    if rejection then return {rejection = {document = document, code = rejection}} end
+    return {documents = {document}, deletes = {}}
 end
 
-return { run = M.run }
+function M.run(input)
+    return extract(input)
+end
+
+-- The primary worker can group independent inputs by the same canonical
+-- identity without opening an immutable artifact or invoking a model.
+function M.source_identity(event, metadata)
+    return external_tuple({type = event.type, external = event}, metadata)
+end
+
+function M.checkpoint_input(event)
+    return extract({event = event})
+end
+
+return M

@@ -182,6 +182,10 @@ entries:
       value: app:api
     - name: kickside.settings:ui_server
       value: app:gateway
+    - name: kickside.widgets:ui_server
+      value: app:gateway
+    - name: kickside.widgets:api_router
+      value: app:api
     - name: kickside.uploads:database_resource
       value: app:db
     - name: kickside.uploads:env_storage
@@ -243,21 +247,27 @@ entries:
     kind: function.lua
     meta: { type: test, suite: llm_ocr, timeout: 120s }
     source: file://ocr_api_test.lua
-    modules: [uuid]
+    modules: [uuid, sql, contract, process]
     imports:
       test: wippy.test:test
       artifact_content_repo: kickside.uploads.persist:artifact_content_repo
       artifact_parts_repo: kickside.uploads.persist:artifact_parts_repo
       upload_record_repo: kickside.uploads.persist:upload_record_repo
+      llm: wippy.llm:llm
       ocr: kickside.llm_ocr:ocr
       stage: kickside.llm_ocr:stage_implementation
+      upload_job: kickside.uploads.service:process_job_proc
+      jobs: kickside.core.jobs:jobs
+      proc_supervisor: kickside.core.jobs:proc_supervisor
+      pipeline: kickside.uploads:pipeline
+      upload_type: kickside.uploads:upload_type
     method: run
 
   - name: ocr_smoke_test
     kind: function.lua
     meta: { type: test, suite: llm_ocr }
     source: file://ocr_smoke_test.lua
-    modules: [registry]
+    modules: [registry, contract, security, fs]
     imports:
       test: wippy.test:test
     method: run
@@ -271,3 +281,95 @@ entries:
       test: wippy.test:test
       migration_registry: wippy.migration:registry
     method: run
+
+  - name: ocr_profile_cost_test
+    kind: function.lua
+    meta: {type: test, suite: llm_ocr, timeout: 120s}
+    source: file://ocr_profile_cost_test.lua
+    method: run
+    modules: [time, uuid]
+    imports:
+      test: wippy.test:test
+      ocr: kickside.llm_ocr:ocr
+      stage: kickside.llm_ocr:stage_implementation
+      artifact_content_repo: kickside.uploads.persist:artifact_content_repo
+      upload_record_repo: kickside.uploads.persist:upload_record_repo
+
+  - name: model_compatibility_test
+    kind: function.lua
+    meta: {type: test, suite: llm_ocr}
+    source: file://model_compatibility_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      llm: wippy.llm:llm
+      ocr: kickside.llm_ocr:ocr
+
+  - name: dep.kickside.pdf2image
+    kind: ns.dependency
+    component: kickside/pdf2image
+    version: '*'
+
+  - name: page_fixtures
+    kind: library.lua
+    source: file://page_fixtures.lua
+
+  - name: page_fidelity_test
+    kind: function.lua
+    meta: {type: test, suite: llm_ocr_pages, timeout: 120s}
+    source: file://page_fidelity_test.lua
+    modules: [fs, funcs, contract, uuid]
+    method: run
+    imports:
+      text_trim: kickside.provider_text:trim
+      test: wippy.test:test
+      uploads: kickside.uploads.persist:upload_record_repo
+      content: kickside.uploads.persist:artifact_content_repo
+      fixtures: app:page_fixtures
+      processor: kickside.uploads.documents:processor
+      parts: kickside.uploads.persist:artifact_parts_repo
+      stage: kickside.llm_ocr:stage_implementation
+      llm: wippy.llm:llm
+      ocr: kickside.llm_ocr:ocr
+      doc2md: kickside.convert.doc2md:doc2md
+
+  - name: provider_timeout_test
+    kind: function.lua
+    meta: {type: test, suite: llm_ocr}
+    source: file://provider_timeout_test.lua
+    modules: [json]
+    method: run
+    imports:
+      test: wippy.test:test
+      ocr: kickside.llm_ocr:ocr
+      llm: wippy.llm:llm
+      providers: wippy.llm.discovery:providers
+      openai_generate: wippy.llm.openai:generate
+      openai_client: wippy.llm.openai:client
+      compat_generate: wippy.llm.openai_compat:generate
+      compat_client: wippy.llm.openai_compat:client
+      claude_generate: wippy.llm.claude:generate
+      claude_client: wippy.llm.claude:client
+      bedrock_generate: wippy.llm.bedrock:generate
+      bedrock_client: wippy.llm.bedrock:client
+      google_generate: wippy.llm.google:generate
+      google_config: wippy.llm.google:config
+      google_client: wippy.llm.google:client
+      generative_ai_client: wippy.llm.google.generative_ai:client
+      vertex_client: wippy.llm.google.vertex:client
+
+  - name: request_profile_stage_test
+    kind: function.lua
+    meta: {type: test, suite: ocr_request_profiles}
+    source: file://request_profile_stage_test.lua
+    modules: [contract, fs, uuid, json, base64]
+    method: run
+    imports:
+      test: wippy.test:test
+      llm: wippy.llm:llm
+      prompt: wippy.llm:prompt
+      ocr: kickside.llm_ocr:ocr
+      stage: kickside.llm_ocr:stage_implementation
+      uploads: kickside.uploads.persist:upload_record_repo
+      content: kickside.uploads.persist:artifact_content_repo
+      parts: kickside.uploads.persist:artifact_parts_repo

@@ -12,6 +12,11 @@ namespace: kickside.code_execution
 # sub-namespaces (traits/, security/).
 
 entries:
+  - name: dep.kickside.provider_text
+    kind: ns.dependency
+    component: kickside/provider-text
+    version: "*"
+
   - name: dep.kickside.contract
     kind: ns.dependency
     component: kickside/contract
@@ -162,6 +167,20 @@ entries:
     imports:
       canonical_json: kickside.contract:canonical_json
 
+  - name: resolve_sdk_tools
+    kind: function.lua
+    meta:
+      private: true
+      comment: Resolves SDK descriptors under the ambient actor without tool dispatch.
+    source: file://sdk/surface.lua
+    method: resolve_sdk_tools
+    modules: [registry, json]
+    imports:
+      canonical_json: kickside.contract:canonical_json
+    security:
+      policies:
+        - kickside.code_execution.security:tool_registry_read
+
   # ─── SDK libraries injected into the eval sandbox ────────────────────
   # sdk dispatches the run's tools under the ambient actor; run_code grants its private
   # import modules (ctx, funcs, json, time) through eval_runner's import table, not the
@@ -230,6 +249,7 @@ entries:
     security:
       policies:
         - kickside.code_execution.security:eval_grant
+        - kickside.code_execution.security:tool_resolver_dispatch
 
   # ─── HTTP endpoints (router app:api) ─────────────────────────────────
   # The callable SDK surface for a whitelist (empty = all): the exact sdk.tools calls with
@@ -242,6 +262,7 @@ entries:
     modules: [http, security]
     method: handler
     imports:
+      text_trim: kickside.provider_text:trim
       surface: kickside.code_execution:surface
 
   - name: sdk_reference.endpoint

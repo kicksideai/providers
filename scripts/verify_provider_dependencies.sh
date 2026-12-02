@@ -47,8 +47,11 @@ verify_module() {
     fi
 
     version="$(awk -F '\t' -v wanted="$component" '$1 == wanted { print $2 }' <<<"$declarations")"
-    if [[ "$version" != '*' ]]; then
-      printf '%s: %s must stay unpinned (*), got %s\n' "$module" "$component" "$version" >&2
+    # A lower bound states the first release providing a required public API;
+    # it still accepts newer releases. Exact versions and upper bounds are pins.
+    local provider_minimum_pattern='^>=[0-9]+\.[0-9]+\.[0-9]+$'
+    if [[ "$version" != '*' && ! "$version" =~ $provider_minimum_pattern ]]; then
+      printf '%s: %s must use * or a minimum compatible version, got %s\n' "$module" "$component" "$version" >&2
       failed=1
     fi
   done
@@ -61,6 +64,11 @@ verify_module() {
 
 # Registry namespaces are not Hub package identities. In particular,
 # kickside.data:* is published by kickside/contract.
+verify_module notion kickside/component kickside/connection kickside/contract kickside/oauth kickside/settings
+verify_module linear kickside/component kickside/connection kickside/contract kickside/oauth kickside/settings
+verify_module airtable kickside/component kickside/connection kickside/contract kickside/oauth kickside/settings
+verify_module dropbox kickside/component kickside/connection kickside/contract kickside/oauth kickside/settings
+verify_module box kickside/component kickside/connection kickside/contract kickside/oauth kickside/settings
 verify_module atlassian kickside/component kickside/connection kickside/contract kickside/oauth kickside/settings
 verify_module github kickside/component kickside/connection kickside/contract kickside/oauth kickside/settings
 verify_module gitlab kickside/component kickside/connection kickside/contract
@@ -81,6 +89,9 @@ verify_module sso-github kickside/sso kickside/settings
 verify_module sso-google kickside/sso kickside/settings
 verify_module sso-microsoft kickside/sso kickside/settings
 verify_module sso-oidc kickside/sso kickside/settings
+verify_module mail-resend kickside/mail kickside/settings
+verify_module mail-sendgrid kickside/mail kickside/settings
+verify_module mail-mailgun kickside/mail kickside/settings
 
 for service_file in \
   slack/src/socket/_index.yaml \
@@ -101,4 +112,4 @@ if [[ "$failed" != 0 ]]; then
   exit 1
 fi
 
-printf 'provider dependency declarations verified (19 modules)\n'
+printf 'provider dependency declarations verified (27 modules)\n'

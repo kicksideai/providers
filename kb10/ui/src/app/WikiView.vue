@@ -24,7 +24,6 @@ const props = defineProps<{
   concepts: GraphConcept[]
   edges: GraphEdge[]
   selectedId: string
-  canAnswer: boolean
   loading: boolean
 }>()
 const emit = defineEmits<{
@@ -121,7 +120,7 @@ function openHit(hit: SearchHit) {
 
 // ── Add page drawer ───────────────────────────────────────────────────────────
 const sheet = ref<'' | 'add'>('')
-function onAdded() { sheet.value = ''; emit('changed') }
+function onAdded(closePanel: boolean) { if (closePanel) sheet.value = ''; emit('changed') }
 </script>
 
 <template>
@@ -129,7 +128,7 @@ function onAdded() { sheet.value = ''; emit('changed') }
     ref="railRef"
     class="wk"
     :class="{ 'wk-dragging': navDragging }"
-    :style="{ '--kb-nav-w': navWidth + 'px' }"
+    :style="{ '--kx-rail-width': navWidth + 'px' }"
   >
     <KbShell v-if="concepts.length">
       <template #rail>
@@ -158,18 +157,18 @@ function onAdded() { sheet.value = ''; emit('changed') }
         ><span class="wn-resizer-grip" /></div>
       </template>
 
-      <div v-if="searchOpen" class="kc-main-scroll">
+      <div v-if="searchOpen" class="kx-main-scroll">
         <KbSearch
           :kb-id="kbId"
           layout="panel"
-          :ask="canAnswer"
+          ask
           placeholder="Search this wiki…"
           @open="openHit"
           @close="searchOpen = false"
         />
       </div>
 
-      <div v-else class="kc-main-scroll wk-doc-inner">
+      <div v-else class="kx-main-scroll wk-doc-inner">
         <div v-if="crumbTrail.length || editable" class="wk-pagebar">
           <nav v-if="crumbTrail.length" class="wk-crumbs" aria-label="Wiki path">
             <template v-for="(c, i) in crumbTrail" :key="c.id">

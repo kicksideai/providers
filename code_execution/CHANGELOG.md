@@ -1,5 +1,68 @@
 # Changelog
 
+## [0.1.30](https://github.com/kicksideai/providers/compare/code-execution-v0.1.29...code-execution-v0.1.30) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ui:** adopt SDK 0.0.71 lifecycle helpers ([#122](https://github.com/kicksideai/providers/issues/122)) ([ff78052](https://github.com/kicksideai/providers/commit/ff78052d535c03ba6be92979f1792f475724b8e0))
+
+## [0.1.29](https://github.com/kicksideai/providers/compare/code-execution-v0.1.28...code-execution-v0.1.29) (2026-11-19)
+
+
+### Bug Fixes
+
+* trim text without pattern backtracking ([#134](https://github.com/kicksideai/providers/issues/134)) ([c8189a8](https://github.com/kicksideai/providers/commit/c8189a834b10bee5832d9c67fbe32d12c0c2acad))
+
+## [0.1.28](https://github.com/kicksideai/providers/compare/code-execution-v0.1.27...code-execution-v0.1.28) (2026-11-17)
+
+
+### Bug Fixes
+
+* preserve web component host contracts and eager bundles ([#73](https://github.com/kicksideai/providers/issues/73)) ([1a81d7c](https://github.com/kicksideai/providers/commit/1a81d7cfc40dc9b85e44705f3cf0e5ae4acde29a))
+
+## [0.1.27](https://github.com/kicksideai/providers/compare/code-execution-v0.1.26...code-execution-v0.1.27) (2026-11-10)
+
+
+### Bug Fixes
+
+* rebuild packages without baked default bindings ([#86](https://github.com/kicksideai/providers/issues/86)) ([9aa1692](https://github.com/kicksideai/providers/commit/9aa1692de34f52ccbeedc6e8630907867e831b70))
+
+## [0.1.26](https://github.com/kicksideai/providers/compare/code-execution-v0.1.25...code-execution-v0.1.26) (2026-11-08)
+
+
+### Bug Fixes
+
+* **code_execution:** discover unrestricted tools without eager prompt catalogs ([#76](https://github.com/kicksideai/providers/issues/76)) ([76d8779](https://github.com/kicksideai/providers/commit/76d877959d6fa90fb82c1cd1c63f21b16b39c7e4))
+
+## [0.1.25](https://github.com/kicksideai/providers/compare/code-execution-v0.1.24...code-execution-v0.1.25) (2026-11-06)
+
+
+### Features
+
+* **memory:** typed long-term memory configured by the Memory trait ([#53](https://github.com/kicksideai/providers/issues/53)) ([9e5d646](https://github.com/kicksideai/providers/commit/9e5d6468593148ab57ae1b7bfe856b518aaec16f))
+
+## [0.1.24](https://github.com/kicksideai/providers/compare/code-execution-v0.1.23...code-execution-v0.1.24) (2026-11-06)
+
+
+### Performance Improvements
+
+* **code_execution:** resolve SDK tools on demand ([#63](https://github.com/kicksideai/providers/issues/63)) ([e780dff](https://github.com/kicksideai/providers/commit/e780dffc8456d747c07eba1595d5c223b3b69010))
+
+## [0.1.23](https://github.com/kicksideai/providers/compare/code-execution-v0.1.22...code-execution-v0.1.23) (2026-11-04)
+
+
+### Bug Fixes
+
+* **mcp-client:** show the MCP icon on OAuth connections ([ac820ae](https://github.com/kicksideai/providers/commit/ac820ae648f2a7cb1f1d8f90045aea937ba538f3))
+
+## [0.1.22](https://github.com/kicksideai/providers/compare/code-execution-v0.1.21...code-execution-v0.1.22) (2026-10-23)
+
+
+### Bug Fixes
+
+* **code_execution:** preserve selected assist model ([#38](https://github.com/kicksideai/providers/issues/38)) ([fe105cd](https://github.com/kicksideai/providers/commit/fe105cd1e3417f12a18624363958158355c92b57))
+
 ## 0.1.18 (2026-10-08)
 
 - fix: preserve native result bounds and refresh selected model limits (b9dc370d)

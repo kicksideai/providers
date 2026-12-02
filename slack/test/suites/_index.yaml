@@ -135,3 +135,120 @@ entries:
     imports:
       test: wippy.test:test
       hub: kickside.slack.socket:hub
+
+  - name: worker_token_fixture
+    kind: library.lua
+    source: file://worker_token_fixture.lua
+  - name: worker_io_fixture
+    kind: library.lua
+    source: file://worker_io_fixture.lua
+    imports:
+      fixture: app.suites:worker_token_fixture
+  - name: worker_socket_api
+    kind: library.lua
+    source: file://socket_api_source.lua
+    modules: [json]
+    imports:
+      http_client: app.suites:worker_token_fixture
+      websocket: app.suites:worker_io_fixture
+      consts: kickside.slack.socket:consts
+  - name: worker_token_source
+    kind: library.lua
+    source: file://worker_source.lua
+    modules: [time, channel]
+    imports:
+      text_trim: kickside.provider_text:trim
+      logger: app.suites:worker_io_fixture
+      process: app.suites:worker_process_fixture
+      component: app.suites:worker_token_fixture
+      protocol: kickside.slack.socket:protocol
+      backoff: kickside.slack.socket:backoff
+      socket_api: app.suites:worker_socket_api
+  - name: worker_token_test
+    kind: function.lua
+    meta: {type: test, suite: slack}
+    source: file://worker_token_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      worker: app.suites:worker_token_source
+      fixture: app.suites:worker_token_fixture
+      socket_api: app.suites:worker_socket_api
+
+  - name: worker_process_fixture
+    kind: library.lua
+    source: file://worker_process_fixture.lua
+    modules: [channel]
+
+  - name: secret_transport_source
+    kind: library.lua
+    source: file://src_link/client/transport.lua
+    imports:
+      component: kickside.component:component
+      api: app.suites:secret_transport_fixture
+      types: kickside.slack.client:types
+      base: kickside.connection:base_connection
+      reply_authorization: kickside.connection:reply_authorization
+      text_trim: kickside.provider_text:trim
+
+  - name: secret_transport_fixture
+    kind: library.lua
+    source: file://secret_transport_fixture.lua
+
+  - name: secret_transport_probe
+    kind: function.lua
+    source: file://secret_transport_probe.lua
+    method: run
+    imports:
+      transport: app.suites:secret_transport_source
+
+  - name: secret_transport_contract
+    kind: contract.definition
+    methods:
+    - name: run
+
+  - name: secret_transport_binding
+    kind: contract.binding
+    contracts:
+    - contract: app.suites:secret_transport_contract
+      context_required:
+      - component_id
+      methods:
+        run: app.suites:secret_transport_probe
+
+  - name: secret_transport_calls
+    kind: security.policy
+    policy:
+      resources:
+      - app.suites:secret_transport_contract
+      - app.suites:secret_transport_binding
+      - app.suites:secret_transport_probe
+      actions:
+      - contract.get
+      - contract.open
+      - contract.call
+      - funcs.call
+      effect: allow
+
+  - name: secret_transport_test
+    kind: function.lua
+    source: file://secret_transport_test.lua
+    method: run
+    meta:
+      type: test
+      suite: slack
+    modules:
+    - contract
+    - security
+    - registry
+    - sql
+    - uuid
+    imports:
+      test: wippy.test:test
+
+  - name: secret_transport_storage
+    kind: security.policy
+    policy:
+      actions: db.get
+      resources: [app:db]
+      effect: allow

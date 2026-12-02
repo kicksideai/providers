@@ -22,7 +22,9 @@ entries:
       comment: Internal kb10 materialization write adapter (kb10_store) — the single source-content write surface.
     source: file://materializer_store.lua
     imports:
+      text_trim: kickside.contract:text_trim
       kb10_store: kickside.kb10.persist:store
+      writer: kickside.kb10.persist:writer
 
   - name: tabular_chunker
     kind: library.lua
@@ -30,6 +32,16 @@ entries:
       internal: true
       comment: Row-aware spreadsheet chunks with repeated headers and physical sheet ranges.
     source: file://tabular_chunker.lua
+    imports:
+      text_trim: kickside.contract:text_trim
+      tabular_records: kickside.kb10.injection:tabular_records
+
+  - name: tabular_records
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Ordered spreadsheet records over a seekable byte reader.
+    source: file://tabular_records.lua
 
   # Storage-facing projection slice: materialization config, summary/chunk planning,
   # document replacement, and canonical deletes. Engine-agnostic through the
@@ -46,9 +58,21 @@ entries:
       - time
       - text
     imports:
+      text_trim: kickside.contract:text_trim
       kb_types: kickside.kb10:types
       engines: kickside.knowledge:engines
+      model_settings: kickside.kb10:model_settings
       tabular_chunker: kickside.kb10.injection:tabular_chunker
+      doc2md: kickside.convert.doc2md:doc2md
+
+  - name: artifact_input
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Read the source artifact and preserve the producer's failure and verified absence.
+    source: file://artifact_input.lua
+    imports:
+      artifacts: kickside.uploads.persist:artifact_content_repo
 
   # Maps canonical kickside.knowledge content events into source_worker
   # documents/deletes. Discovered by the source worker at runtime via meta.type.
@@ -64,6 +88,129 @@ entries:
         - kickside.knowledge.events:content.deleted
     source: file://content_extractor.lua
     method: run
+    modules: [hash, uuid]
+    imports:
+      text_trim: kickside.contract:text_trim
+      artifact_input: kickside.kb10.injection:artifact_input
+
+  - name: content_extractor_lib
+    kind: library.lua
+    source: file://content_extractor.lua
+    modules: [hash, uuid]
+    imports:
+      text_trim: kickside.contract:text_trim
+      artifact_input: kickside.kb10.injection:artifact_input
+
+  - name: matches_upload_publication
+    kind: function.lua
+    source: file://upload_publication.lua
+    method: matches
+    modules: [uuid]
+    imports:
+      component: kickside.component:component
+      ops: kickside.kb10.persist:ops
+      store: kickside.kb10.persist:store
+
+  - name: failed_upload_source
+    kind: library.lua
+    meta: {private: true}
+    source: file://failed_upload_source.lua
+    modules: [security, uuid]
+    imports:
+      component: kickside.component:component
+      store: kickside.kb10.persist:store
+
+  - name: read_failed_upload_source
+    kind: function.lua
+    source: file://failed_upload_source.lua
+    method: read
+    modules: [security, uuid]
+    imports:
+      component: kickside.component:component
+      store: kickside.kb10.persist:store
+
+  - name: publication_outcomes
+    kind: function.lua
+    meta:
+      type: automation.publication_outcomes_reader
+      comment: Bounded, KB-READ-gated materialization outcomes for Automation Activity.
+    source: file://publication_outcomes.lua
+    method: lookup
+    modules: [uuid]
+    imports:
+      component: kickside.component:component
+      store: kickside.kb10.persist:store
+  - name: source_deadline
+    kind: library.lua
+    source: file://source_deadline.lua
+
+  - name: source_publication_plan
+    kind: library.lua
+    source: file://source_publication_plan.lua
+    modules: [uuid, json]
+    imports:
+      source_deadline: kickside.kb10.injection:source_deadline
+      materializer_store: kickside.kb10.injection:materializer_store
+      writer: kickside.kb10.persist:writer
+
+  - name: source_publication_slot
+    kind: library.lua
+    source: file://source_publication_slot.lua
+    modules: [uuid, sql]
+    imports:
+      job_types: kickside.core.jobs:types
+      error_envelope: kickside.contract:error_envelope
+      component: kickside.component:component
+      ops: kickside.kb10.persist:ops
+
+  - name: primary_source_worker
+    kind: process.lua
+    meta:
+      type: projection.worker
+      kind: knowledge.injection.source
+      private: true
+      checkpointed_apply: true
+      filtered_checkpoint: true
+      transition_from:
+        worker_ref: proc://kickside.kb10.injection:source_worker_proc
+        target_db_config: kickside.kb10:db_config
+    source: file://primary_source_worker.lua
+    method: run
+    modules: [ctx, json, process, logger, time]
+    imports:
+      component: kickside.component:component
+      enrichment: kickside.kb10.graph:enrichment_consts
+      extractor: kickside.kb10.injection:content_extractor_lib
+      ordinary: kickside.kb10.injection:source_worker_lib
+      materializer: kickside.kb10.injection:source_materializer
+      materializer_store: kickside.kb10.injection:materializer_store
+      planner: kickside.kb10.injection:source_publication_plan
+      slots: kickside.kb10.injection:source_publication_slot
+      core_db: kickside.core:db
+      apply: kickside.core.projections:apply
+      job_types: kickside.core.jobs:types
+
+  - name: checkpoint_source_worker
+    kind: process.lua
+    meta:
+      comment: Supervised checkpoint worker for the canonical single-target knowledge source.
+      type: projection.worker
+      kind: knowledge.injection.source
+      private: true
+      checkpointed_apply: true
+    source: file://checkpoint_source_worker.lua
+    method: run
+    modules: [time, logger, sql]
+    imports:
+      apply: kickside.core.projections:apply
+      job_types: kickside.core.jobs:types
+      error_envelope: kickside.contract:error_envelope
+      extractor: kickside.kb10.injection:content_extractor_lib
+      legacy_worker: kickside.kb10.injection:source_worker_lib
+      materializer: kickside.kb10.injection:source_materializer
+      materializer_store: kickside.kb10.injection:materializer_store
+      ops: kickside.kb10.persist:ops
+      writer: kickside.kb10.persist:writer
 
   # Deterministic, source-agnostic projection worker. Discovers extractors at
   # runtime via the registry (meta.type=projection.extractor) and materializes the
@@ -108,6 +255,10 @@ entries:
       kind: knowledge.injection.source
       category: injection
       icon: tabler:database-import
+      registered_checkpoint:
+        writer_ref: proc://kickside.kb10.injection:registered_source_worker
+        target_db_config: kickside.kb10:db_config
+        destinations_key: target_kb_ids
     source: file://source_worker.lua
     modules:
       - json
@@ -117,7 +268,10 @@ entries:
       - time
       - base64
       - process
+      - uuid
     imports:
+      source_deadline: kickside.kb10.injection:source_deadline
+      text_trim: kickside.contract:text_trim
       llm: wippy.llm:llm
       prompt: wippy.llm:prompt
       component: kickside.component:component
@@ -130,6 +284,27 @@ entries:
       enrichment_consts: kickside.kb10.graph:enrichment_consts
     method: run_proc
 
+  - name: registered_source_worker
+    kind: process.lua
+    meta:
+      type: projection.worker
+      kind: knowledge.injection.source
+      private: true
+      checkpointed_apply: true
+      filtered_checkpoint: true
+      registered_checkpoint_writer: true
+    source: file://registered_source_worker.lua
+    method: run
+    modules: [logger, process]
+    imports:
+      apply: kickside.core.projections:apply
+      job_types: kickside.core.jobs:types
+      materializer_store: kickside.kb10.injection:materializer_store
+      ops: kickside.kb10.persist:ops
+      ordinary: kickside.kb10.injection:source_worker_lib
+      planner: kickside.kb10.injection:source_publication_plan
+      writer: kickside.kb10.persist:writer
+
   - name: source_worker_lib
     kind: library.lua
     source: file://source_worker.lua
@@ -141,7 +316,10 @@ entries:
       - time
       - base64
       - process
+      - uuid
     imports:
+      source_deadline: kickside.kb10.injection:source_deadline
+      text_trim: kickside.contract:text_trim
       llm: wippy.llm:llm
       prompt: wippy.llm:prompt
       component: kickside.component:component
@@ -186,6 +364,7 @@ entries:
       - time
       - process
     imports:
+      text_trim: kickside.contract:text_trim
       digest: kickside.kb10.digest:digest
       execution_identity: kickside.execution:execution_identity
       enrichment_consts: kickside.kb10.graph:enrichment_consts
@@ -202,4 +381,32 @@ entries:
     method: run
     modules: [json, time]
     imports:
+      text_trim: kickside.contract:text_trim
       component: kickside.component:component
+
+  # Releases before the retryable provider failure invalidated KB source
+  # projections on a provider rejection. On every boot and module update this
+  # resumes those projections; other invalid projections stay invalid.
+  - name: source_repair
+    kind: library.lua
+    meta:
+      comment: Finds KB source projections invalidated by an embedding provider rejection and resumes them through Core.
+    source: file://source_repair.lua
+    modules: [sql, funcs]
+    imports:
+      core_db: kickside.core:db
+      projection_writer: kickside.core.projections.persist:writer
+
+  - name: source_repair_boot
+    kind: function.lua
+    meta:
+      type: bootloader
+      order: 60
+      requires: [wippy.migration:migration_bootloader]
+      comment: Resumes KB source projections that an earlier release invalidated on an embedding provider rejection.
+    source: file://source_repair.lua
+    method: run
+    modules: [sql, funcs]
+    imports:
+      core_db: kickside.core:db
+      projection_writer: kickside.core.projections.persist:writer

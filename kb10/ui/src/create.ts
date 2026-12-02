@@ -1,7 +1,9 @@
-import { WippyVueElement, define } from '@wippy-fe/webcomponent-vue'
+import { WippyVueElement, define, lazyVueConfig } from '@wippy-fe/webcomponent-vue'
 import type { WippyElementConfig, WippyPropsSchema } from '@wippy-fe/webcomponent-vue'
-import Root from './app/KbCreateConfig.vue'
+
 import stylesText from './styles.css?inline'
+
+
 
 // kx-kb-create — the kb10 configuration element. The knowledge create/edit
 // dialog mounts it by tag (the engine's create_ui_id) in its right pane and owns
@@ -38,7 +40,7 @@ class KbCreateElement extends WippyVueElement<P, E> {
       inlineCss: stylesText,
     }
   }
-  static get vueConfig() { return { rootComponent: Root } }
+  static get vueConfig() { return lazyVueConfig(() => (() => import('./app/KbCreateConfig.vue'))().then(module => ({ rootComponent: module.default })), { surface: 'compact', loading: 'Loading the knowledge base settings…', failed: 'Could not load the knowledge base settings. Reload the page to try again.', delay: 200, timeout: 30000 }) }
 }
 
 export async function webComponent() { return KbCreateElement }

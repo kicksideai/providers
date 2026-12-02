@@ -78,6 +78,8 @@ entries:
 
   - name: pull_crm
     kind: function.lua
+    security:
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       comment: kickside.data:pullable.pull for HubSpot CRM objects selected by config.object_type.
     source: file://pull_core.lua
@@ -96,6 +98,8 @@ entries:
 
   - name: pull_crm_keys
     kind: function.lua
+    security:
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       comment: Keys-only HubSpot CRM listing used by Data Sync reconcile.
     source: file://pull_core.lua
@@ -280,6 +284,11 @@ entries:
                     "type": "object",
                     "description": "Fields normalized by the source instance's declared field map.",
                     "additionalProperties": true
+                  },
+                  "merged_ids": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Ids of the HubSpot objects merged into this one (hs_merged_object_ids). Present on a merged contact, company or deal only."
                   }
                 },
                 "required": ["id", "source", "fields"]
@@ -313,6 +322,8 @@ entries:
 
   - name: pull_associations
     kind: function.lua
+    security:
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       comment: Pull typed directed HubSpot association edges with per-object pagination.
     source: file://association_pull.lua
@@ -325,6 +336,8 @@ entries:
 
   - name: pull_association_keys
     kind: function.lua
+    security:
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       comment: Enumerate stable HubSpot association keys used by Data Sync reconciliation.
     source: file://association_pull.lua

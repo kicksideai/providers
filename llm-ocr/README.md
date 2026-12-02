@@ -24,10 +24,21 @@ sparse PDF page scans use the page-image transcription path.
 
 ## Requirements
 
-Wippy 0.3.x; repository validation uses 0.3.47a. Use current Hub dependencies
+Wippy 0.3.x; repository validation uses the latest stable Wippy release. Use current Hub dependencies
 for the contracts declared by the module.
 The standalone harness uses SQLite and declares a PostgreSQL test profile.
 Development uses Make and the Wippy CLI.
+
+The model picker requires Settings >=0.3.2 and Widgets >=0.1.52. Both are
+declared package dependencies. Bind `kickside.widgets:ui_server` to the host's
+UI server and `kickside.widgets:api_router` to its authenticated API router,
+as the KickSide host does for its shared widgets. Model discovery uses the
+host's Models API. These bindings configure the shared module; OCR does not
+serve or duplicate picker assets.
+
+The default test harness resolves Settings and Widgets from the Hub, so an
+unpublished dependency cannot be hidden by an unversioned Settings checkout.
+Pre-release source-pair qualification must use a separate explicit configuration.
 
 ## Development
 
@@ -47,6 +58,41 @@ variables in the harness configuration for your test server.
 ## Use
 
 Install the OCR processor and PDF rasterizer requirements, configure the generation model, and upload a scanned or image-only document through Uploads. OCR processes selected pages; original content and derived artifacts stay owned by Uploads.
+
+For a PDF page rejected before transcription, inspect its entry in `ocr_page_outcomes`. `unsupported_image_format` identifies an incompatible attachment. `image_too_large` includes the binary size and available pixel dimensions. A retry checks the current artifact before submitting it to the model.
+
+For processing jobs, OCR reports progress through Jobs 0.1.83 or later before
+each page batch. Each report uses the active execution's lease, and OCR stops
+before the next batch if that lease has been revoked.
+
+### Model request shape
+
+Each page is sent as a system prompt, then a user message with the instruction text
+followed by the image, with a 4000-token output limit. A model card that expects a
+different request declares it in its `metadata.ocr` object; every field is optional:
+
+| Field | Value |
+| --- | --- |
+| `system` | `false` sends no system message; text replaces the default system prompt |
+| `prompt` | instruction text sent with the image |
+| `image_first` | `true` sends the image before the instruction text |
+| `output_limit` | positive integer output token limit |
+
+A page whose generation stops at the output limit fails; its error detail carries the
+output length and its last 2 KB.
+
+A non-empty `ocr_prompt` setting takes precedence over the card's `prompt`. Each model
+the LLM attempts, including class members and fallbacks, receives the request its own
+card declares.
+PaddleOCR-VL models expect the image first, the task prompt `OCR:`, and no system
+message:
+
+```json
+{"ocr": {"system": false, "prompt": "OCR:", "image_first": true}}
+```
+
+A page whose OCR returns blank keeps its existing text and committed blank outcome; retrying the upload does not automatically transcribe that page again.
+For documents without page markers, readable outcomes are saved with the replacement text; a retry transcribes pages whose successful OCR text is not yet stored.
 
 ## Links
 

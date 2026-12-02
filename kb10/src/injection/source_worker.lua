@@ -11,7 +11,10 @@
 --   output = { documents = [{ external_source, external_id,
 --                              external_version, content, content_type,
 --                              title?, embed_text, metadata, node_type? }, ...] }
---          | { documents = [], error = "..." }   (logged, batch continues)
+--          | { documents = [], error = "...", retryable? = true }
+-- Verified immutable artifact failures return {rejection = {document, code}}.
+-- Retryable extractor failures return to the projection job;
+-- ordinary extractor validation errors keep their existing skip behavior.
 --
 -- The worker:
 --   1. Builds an event_type → extractor_id map from the registry.
@@ -30,15 +33,20 @@ local logger = require("logger"):named("knowledge.injection.source_worker")
 local job_types = require("job_types")
 local registry = require("registry")
 local funcs = require("funcs")
+local component = require("component")
+local uuid = require("uuid")
+local trim = require("text_trim").trim
 
 local llm = require("llm")
 local prompt = require("prompt")
 local artifact_content_repo = require("artifact_content_repo")
 local source_materializer = require("source_materializer")
+local source_deadline = require("source_deadline")
 local materializer_store = require("materializer_store")
 local execution_identity = require("execution_identity")
 local enrichment_consts = require("enrichment_consts")
 
+local CONTENT_DELETED = "kickside.knowledge.events:content.deleted"
 local EXTRACTOR_META_TYPE = "projection.extractor"
 
 -- Hard caps to keep a single batch from fanning a malformed projection or a
@@ -57,21 +65,6 @@ local GRAPH_CHANGED_EXTERNAL_SOURCE = "knowledge.graph.meta"
 -- source as digest.requested; emitted on the same post-materialization batch so the
 -- digest projection that already consumes the thread can drive treatment too.
 local TREATMENT_REQUEST_EVENT_TYPE = "kickside.knowledge.events:treatment.requested"
-
--- A batch whose materialization fails for a system-level reason (the store is
--- down, the embedder is unreachable) is retried this many times before it is
--- dead-lettered: the cursor advances past it and the batch is recorded failed.
--- This caps head-of-line blocking — a genuinely stuck batch can never wedge the
--- injection lane forever. Per-document content failures are isolated inside the
--- materializer and never reach this path, so this is only for whole-batch system
--- errors. The attempt count is kept in the projection's durable body, keyed by
--- the batch's seq range, so it survives across scheduler cycles and crashes.
-local MAX_BATCH_ATTEMPTS = 3
-
-local function trim(s: any): string
-    if type(s) ~= "string" then return "" end
-    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
-end
 
 local function configured_pending_cap(worker_config: any, key: string, default_value: integer): integer
     local cfg = type(worker_config) == "table" and worker_config or {}
@@ -110,6 +103,17 @@ local function decode_object(value: any): { [string]: any }
     local decoded, err = json.decode(value :: string)
     if not err and type(decoded) == "table" then return decoded :: { [string]: any } end
     return {}
+end
+
+local function selected_document_id(event: table, thread_id: string): (string?, error?)
+    local body = event.body
+    local meta = type(body) == "table" and body.metadata or nil
+    if event.type ~= CONTENT_DELETED or type(meta) ~= "table" or meta.node_id == nil then return nil, nil end
+    if event.role ~= "system" or body.kb_id ~= thread_id
+        or type(meta.node_id) ~= "string" or not uuid.validate(meta.node_id) then
+        return nil, errors.new({kind = errors.INVALID, message = "invalid selected document delete"})
+    end
+    return meta.node_id, nil
 end
 
 local function ensure_source_lineage(item: any, event: any, thread_id: string): (boolean?, string?)
@@ -237,22 +241,6 @@ local function resolve_worker_config(input_worker_config: any, projection: any):
     return {}
 end
 
--- The number of times the current batch (this exact seq range) has already been
--- attempted, read from the projection's durable body. The worker records a
--- failing batch's range and attempt count in its patch; the runtime persists it
--- and replays it on the body of the next cycle. A new seq range resets the count
--- to zero.
-local function prior_batch_attempts(projection: any, from_seq: any, to_seq: any): integer
-    local proj = type(projection) == "table" and projection or {}
-    local body = decode_object(proj.body)
-    local last = type(body.last_failed_batch) == "table" and body.last_failed_batch or nil
-    if not last then return 0 end
-    if tostring(last.from_seq) == tostring(from_seq) and tostring(last.to_seq) == tostring(to_seq) then
-        return math.floor(tonumber(last.attempts) or 0)
-    end
-    return 0
-end
-
 local function dead_lettered_batches(projection: any, entry: table): {table}
     local proj = type(projection) == "table" and projection or {}
     local body = decode_object(proj.body)
@@ -287,7 +275,7 @@ end
 -- so plugins that don't declare meta.source still work.
 local function discover_extractors()
     local entries, err = registry.find({ [".kind"] = "function.lua" })
-    if err then return nil, "registry.find failed: " .. tostring(err) end
+    if err then return nil, err end
 
     local by_source_type = {}
     local by_type = {}
@@ -341,7 +329,7 @@ local function default_dispatcher(event, deps)
     local extractor_map = deps._extractor_map
     if not extractor_map then
         local discovered, err = discover_extractors()
-        if err then return nil, err end
+        if err then return nil, err, true end
         extractor_map = discovered
         deps._extractor_map = extractor_map
     end
@@ -351,6 +339,9 @@ local function default_dispatcher(event, deps)
     -- type (e.g. issue.created on both Jira and GitHub).
     local extractor_id = nil
     local source = event.external and event.external.external_source
+    if source == "knowledge.kb.versioned_delete" and event.type == "kickside.knowledge.events:content.deleted" then
+        source = "knowledge.kb"
+    end
     if type(source) == "string" and source ~= "" then
         extractor_id = extractor_map.by_source_type[source .. ":" .. event.type]
     end
@@ -362,16 +353,19 @@ local function default_dispatcher(event, deps)
     end
 
     local result, call_err = funcs.call(extractor_id, { event = event })
-    if call_err then return nil, "extractor call failed: " .. tostring(call_err) end
+    if call_err then return nil, call_err, true end
 
     if type(result) ~= "table" then
         return nil, "extractor returned invalid result"
     end
 
     if result.error and result.error ~= "" then
-        return nil, "extractor error: " .. tostring(result.error)
+        return nil, "extractor error: " .. tostring(result.error), result.retryable == true
     end
 
+    if type(result.rejection) == "table" and type(result.rejection.document) == "table" then
+        return {documents = {result.rejection.document}, rejection = result.rejection}, nil
+    end
     return {
         documents = type(result.documents) == "table" and result.documents or {},
         deletes = type(result.deletes) == "table" and result.deletes or {},
@@ -388,20 +382,14 @@ end
 -- store row and shape the engine from the row's kb_type for the graph/is_graph
 -- branches. Returns (nil, nil) when the kb10 store does not own the component so
 -- the batch reports "no source materializer".
-local function resolve_materialized_store(component_id: string, deps: any): (any?, string?)
+local function resolve_materialized_store(component_id: string, deps: any, fanout_snapshot: boolean?): (any?, any?)
     if type(deps.resolve_materialized_store) == "function" then
-        return deps.resolve_materialized_store(component_id)
+        return deps.resolve_materialized_store(component_id, fanout_snapshot)
     end
 
     local store = materializer_store
-    local row, row_err = store.get_store(store, { component_id = component_id })
-    if row_err then
-        logger:debug("kb10 materializer store did not own component", {
-            component_id = component_id,
-            error = row_err,
-        })
-        return nil, nil
-    end
+    local row, row_err = store.get_store(store, {component_id = component_id, fanout_snapshot = fanout_snapshot})
+    if row_err then return nil, row_err end
     if not row then return nil, nil end
 
     local engine, engine_err = source_materializer.resolve_engine(row)
@@ -423,11 +411,11 @@ local EMBED_TIMEOUT_SECONDS = 90
 local SUMMARY_TIMEOUT_SECONDS = 60
 local ENRICH_TIMEOUT_SECONDS = 45
 
-local function default_embedder(texts, model, dims)
+local function default_embedder(texts, model, dims, timeout)
     return llm.embed(texts, {
         model = model,
         dimensions = dims,
-        timeout = EMBED_TIMEOUT_SECONDS,
+        timeout = timeout or EMBED_TIMEOUT_SECONDS,
     })
 end
 
@@ -468,7 +456,8 @@ end
 -- caller can report why; an input the summarizer does not apply to (no content,
 -- no model, no length budget) is (nil, nil), not a failure. The materializer
 -- falls back to the deterministic head summary in either case.
-local function default_summarizer(content: any, model: any, target_chars: any, summary_prompt: any): (string?, string?)
+local function default_summarizer(content: any, model: any, target_chars: any, summary_prompt: any,
+        budget: number?): (string?, any?)
     if type(content) ~= "string" or content == "" then return nil, nil end
     if type(model) ~= "string" or model == "" then return nil, nil end
     local target_raw = tonumber(target_chars)
@@ -498,9 +487,9 @@ local function default_summarizer(content: any, model: any, target_chars: any, s
         -- one token per target character -- the safe end of the range -- leaves
         -- real room to wind down after reaching the target.
         max_tokens = math.max(400, target),
-        timeout = SUMMARY_TIMEOUT_SECONDS,
+        timeout = budget or SUMMARY_TIMEOUT_SECONDS,
     })
-    if gen_err or not response then return nil, tostring(gen_err or "no response") end
+    if gen_err or not response then return nil, budget and gen_err or tostring(gen_err or "no response") end
     local out = (response :: any).result
     if type(out) ~= "string" or trim(out) == "" then return nil, "summary model returned no text" end
     -- target is guidance for the model, never a chop: a hard sub() to target
@@ -552,7 +541,7 @@ local function strip_json_fence(s: string): string
     return trim(out)
 end
 
-local function default_batch_enricher(content: any, summary: any, chunks: any, model: any): (any?, string?)
+local function default_batch_enricher(content: any, summary: any, chunks: any, model: any, budget: number?): (any?, any?)
     if type(chunks) ~= "table" or #chunks == 0 then return {}, nil end
     if type(model) ~= "string" or model == "" then return nil, nil end
     local doc_context = (type(summary) == "string" and summary ~= "") and summary or ""
@@ -581,9 +570,9 @@ local function default_batch_enricher(content: any, summary: any, chunks: any, m
         model = model,
         temperature = 0.2,
         max_tokens = math.max(256, math.min(1600, #chunks * 48)),
-        timeout = ENRICH_TIMEOUT_SECONDS,
+        timeout = budget or ENRICH_TIMEOUT_SECONDS,
     })
-    if gen_err or not response then return nil, tostring(gen_err or "no response") end
+    if gen_err or not response then return nil, budget and gen_err or tostring(gen_err or "no response") end
     local out = (response :: any).result
     if type(out) ~= "string" or trim(out) == "" then return nil, "empty enrichment batch response" end
 
@@ -663,12 +652,10 @@ local function checked_result(result: any, default_component_id: string, kind: s
     return result, nil
 end
 
-local function source_key(external_source: any, external_id: any): string?
-    local source = trim(external_source)
-    local id = trim(external_id)
-    if id == "" then return nil end
+local function projection_source_key(external_source: any, external_id: any): (string?, string, string)
+    local source, id = trim(external_source), trim(external_id)
     if source == "" then source = "knowledge.kb" end
-    return source .. ":" .. id
+    return id ~= "" and source .. ":" .. id or nil, source, id
 end
 
 local function projection_body(projection: any): table
@@ -688,32 +675,22 @@ end
 local function apply_document_result(state: table, result: any): ()
     local sources = state.sources :: table
     for _, n in ipairs(type(result.notifications) == "table" and result.notifications or {}) do
-        local key = source_key(n.external_source, n.external_id)
-        if key then
-            if trim(n.status) == "completed" then
-                sources[key] = {
-                    external_source = trim(n.external_source) ~= "" and trim(n.external_source) or "knowledge.kb",
-                    external_id = trim(n.external_id),
-                    external_version = trim(n.external_version) ~= "" and trim(n.external_version) or nil,
-                    document_node_id = n.document_node_id,
-                    status = "completed",
-                    summary_count = tonumber(n.summary_count) or 0,
-                    chunk_count = tonumber(n.chunk_count) or 0,
-                    updated_at = time.now():utc():format(time.RFC3339),
-                }
-            elseif trim(n.status) == "failed" and n.persisted ~= false then
-                sources[key] = {
-                    external_source = trim(n.external_source) ~= "" and trim(n.external_source) or "knowledge.kb",
-                    external_id = trim(n.external_id),
-                    external_version = trim(n.external_version) ~= "" and trim(n.external_version) or nil,
-                    document_node_id = n.document_node_id,
-                    status = "failed",
-                    error = tostring(n.error or "document materialization failed"),
-                    summary_count = 0,
-                    chunk_count = 0,
-                    updated_at = time.now():utc():format(time.RFC3339),
-                }
-            end
+        local key, source, id = projection_source_key(n.external_source, n.external_id)
+        local status = trim(n.status)
+        local previous = key and sources[key]
+        if key and (type(previous) ~= "table" or (previous.external_source == source and previous.external_id == id)) and
+            (status == "completed" or (status == "failed" and n.persisted ~= false and n.retained ~= true)) then
+            sources[key] = {
+                external_source = source,
+                external_id = id,
+                external_version = trim(n.external_version) ~= "" and trim(n.external_version) or nil,
+                document_node_id = n.document_node_id,
+                status = status,
+                error = status == "failed" and tostring(n.error or "document materialization failed") or nil,
+                summary_count = tonumber(n.summary_count) or 0,
+                chunk_count = tonumber(n.chunk_count) or 0,
+                updated_at = time.now():utc():format(time.RFC3339),
+            }
         end
     end
 end
@@ -776,8 +753,9 @@ end
 local function apply_delete_result(state: table, result: any): ()
     local sources = state.sources :: table
     for _, n in ipairs(type(result.notifications) == "table" and result.notifications or {}) do
-        local key = source_key(n.external_source, n.external_id)
-        if key and (tonumber(n.removed) or 0) > 0 then
+        local key = projection_source_key(n.external_source, n.external_id)
+        local entry = key and sources[key]
+        if type(entry) == "table" and n.document_node_id and entry.document_node_id == n.document_node_id then
             sources[key] = nil
         end
     end
@@ -790,17 +768,8 @@ type IngestMetrics = {
     documents_removed: number, items_failed: number,
 }
 
-local function build_digest_request_writes(input: any, thread_id: string, projection_id: string, target_kb_ids: { string }, metrics: IngestMetrics, from_seq: number?, to_seq: number?): { table }?
-    if metrics.documents_emitted == 0 and metrics.deletes_emitted == 0 then
-        return nil
-    end
-    local range = type(input.range) == "table" and input.range or {}
-    local target_seq = tonumber(range.target_seq)
-    local range_to_seq = tonumber(range.to_seq) or tonumber(to_seq)
-    if not target_seq or not range_to_seq or range_to_seq < target_seq then
-        return nil
-    end
-
+local function digest_request_writes(thread_id: string, projection_id: string, target_kb_ids: { string },
+        target_seq: number, from_seq: number?, to_seq: number?): { table }?
     local events = {}
     for _, kb_id in ipairs(target_kb_ids) do
         local body = {
@@ -836,6 +805,16 @@ local function build_digest_request_writes(input: any, thread_id: string, projec
 
     if #events == 0 then return nil end
     return { { thread_id = thread_id, events = events } }
+end
+
+local function build_digest_request_writes(range: table, thread_id: string, projection_id: string,
+        target_kb_ids: { string }, from_seq: number?, to_seq: number?): { table }?
+    local target_seq = tonumber(range.target_seq)
+    local range_to_seq = tonumber(range.to_seq) or tonumber(to_seq)
+    if not target_seq or not range_to_seq or range_to_seq < target_seq then
+        return nil
+    end
+    return digest_request_writes(thread_id, projection_id, target_kb_ids, target_seq, from_seq, to_seq)
 end
 
 local function result_deltas(kb_id: string, results: { any }): table
@@ -894,13 +873,12 @@ local function result_deltas(kb_id: string, results: { any }): table
     return delta
 end
 
-local function has_materialized_delta(kb_id: string, result: any): boolean
-    local delta = result_deltas(kb_id, { result })
-    return (tonumber(delta.document_delta) or 0) ~= 0
-        or (tonumber(delta.chunk_delta) or 0) ~= 0
-        or (tonumber(delta.summary_delta) or 0) ~= 0
-        or (tonumber(delta.embedding_delta) or 0) ~= 0
-        or (tonumber(delta.failed_delta) or 0) ~= 0
+local function has_committed_source_write(result: any): boolean
+    if (tonumber(result.removed) or 0) > 0 then return true end
+    for _, notice in ipairs(result.notifications or {}) do
+        if notice.persisted == true then return true end
+    end
+    return false
 end
 
 local function build_source_meta_writes(thread_id: string, projection_id: string, target_kb_ids: { string }, results: { any }, status: string, last_error: string?, from_seq: number?, to_seq: number?): { table }?
@@ -1000,7 +978,89 @@ local function merge_append_writes(...): { table }?
     return merged
 end
 
-local function run_with_deps(input_raw, deps)
+local function checkpoint_writes(cursor: table, sequence: number, outcome: table,
+        finalize: boolean): {table}?
+    local thread_id, projection_id = cursor.thread_id, cursor.projection_id
+    local targets = {thread_id}
+    local notification = {{component_id = thread_id, notifications = {outcome}}}
+    local graph = build_source_meta_writes(thread_id, projection_id, targets, notification,
+        outcome.status, outcome.last_error, sequence, sequence)
+    if not finalize then return graph end
+    local domain = digest_request_writes(thread_id, projection_id, targets, sequence, sequence, sequence)
+    return merge_append_writes(graph, domain)
+end
+
+local function source_targets(worker_config, thread_id: string): { string }
+    local target_kb_ids = type(worker_config.target_kb_ids) == "table" and worker_config.target_kb_ids or {}
+    local targets: { string } = {}
+    for _, id in ipairs(target_kb_ids) do
+        local s = trim(tostring(id))
+        if s ~= "" then targets[#targets + 1] = s end
+    end
+    -- An unconfigured source projection targets its KB primary thread.
+    if #targets == 0 and thread_id ~= "" then targets[1] = thread_id end
+    return targets
+end
+
+local function unique_targets(targets)
+    if #targets < 2 then return targets end
+    local unique, seen = {}, {}
+    for _, id in ipairs(targets) do
+        if not seen[id] then
+            unique[#unique + 1] = id
+            seen[id] = true
+        end
+    end
+    return unique
+end
+
+local function write_fanout(target_ids, deps, thread_id, deletes, source_deletes, prepare_documents)
+    local stores, recipients = {}, {}
+    for _, id in ipairs(target_ids) do
+        local _, access_err = component.validate_access(id, component.ACCESS.WRITE)
+        if access_err then return nil, access_err end
+        local target, target_err = resolve_materialized_store(id, deps, true)
+        if target_err or not target then return nil, target_err or "no source materializer for KB engine" end
+        target.source_thread_id = thread_id
+        stores[target.store_row.id] = target.store_row
+        recipients[#recipients + 1] = {
+            id = id, target = target, deletes = id == thread_id and deletes or source_deletes,
+        }
+    end
+    if prepare_documents then
+        for _, recipient in ipairs(recipients) do
+            local apply, err = prepare_documents(recipient.id, recipient.target)
+            if not apply then return nil, err or "source document preparation returned no result" end
+            recipient.apply_documents = apply
+        end
+        -- Model preparation can outlast a permission grant. Recheck access before
+        -- taking the KB connection because the Component API owns its own handle.
+        for _, recipient in ipairs(recipients) do
+            local _, access_err = component.validate_access(recipient.id, component.ACCESS.WRITE)
+            if access_err then return nil, access_err end
+        end
+    end
+    local publish = deps.stage_fanout or materializer_store.write_fanout
+    return publish(stores, function(transaction_store)
+        for _, recipient in ipairs(recipients) do
+            if #recipient.deletes > 0 then
+                local del, err = source_materializer.delete_documents_from_store({
+                    store = transaction_store, store_row = recipient.target.store_row, source_thread_id = thread_id,
+                }, recipient.deletes)
+                if err then return nil, err end
+                recipient.delete = del
+            end
+            if recipient.apply_documents then
+                local docs, err = recipient.apply_documents(transaction_store)
+                if err or not docs then return nil, err or "source document mutation returned no result" end
+                recipient.document = docs
+            end
+        end
+        return recipients, nil
+    end)
+end
+
+local function run_with_deps(input_raw, deps, defer_finalizers)
     deps = deps or {}
     local input = decode_object(input_raw)
 
@@ -1028,24 +1088,14 @@ local function run_with_deps(input_raw, deps)
         DEFAULT_MAX_PENDING_DELETES
     )
 
-    local target_kb_ids = type(worker_config.target_kb_ids) == "table" and worker_config.target_kb_ids or {}
-    local clean_targets: { string } = {}
-    for _, id in ipairs(target_kb_ids) do
-        local s = trim(tostring(id))
-        if s ~= "" then clean_targets[#clean_targets + 1] = s end
-    end
-    -- The declared source projection carries no worker_config: the KB primary
-    -- thread IS the target (thread_id == component_id == kb_id), so an empty
-    -- target set defaults to this thread's own KB.
-    if #clean_targets == 0 and thread_id ~= "" then
-        clean_targets[#clean_targets + 1] = thread_id
-    end
+    local clean_targets = source_targets(worker_config, thread_id)
     if #clean_targets == 0 then
         return nil, (errors.new({message = "worker_config.target_kb_ids is required", kind = errors.INVALID}) :: error)
     end
     if #clean_targets > MAX_TARGET_KBS then
         return nil, (errors.new({message = "worker_config.target_kb_ids exceeds cap of " .. tostring(MAX_TARGET_KBS), kind = errors.INVALID}) :: error)
     end
+    clean_targets = unique_targets(clean_targets)
 
     local raw_events = type(input.events) == "table" and input.events or {}
 
@@ -1081,47 +1131,14 @@ local function run_with_deps(input_raw, deps)
     local post_materialization_errors = {}
     local from_seq, to_seq
 
-    local function batch_failure(batch_error: any)
-        local error_message = tostring(batch_error or "source batch failed")
-        local attempts = prior_batch_attempts(projection, from_seq, to_seq) + 1
-        if attempts < MAX_BATCH_ATTEMPTS then
-            logger:warn("source batch failed, retrying without advancing cursor", {
-                projection_id = projection_id,
-                from_seq = from_seq, to_seq = to_seq,
-                attempt = attempts, max_attempts = MAX_BATCH_ATTEMPTS,
-                error = error_message,
-            })
-            -- Record the attempt on the body and hold the cursor (no last_to_seq
-            -- advance) so the same batch is re-delivered next cycle with a higher
-            -- count. A success patch is returned (not a hard error) so the attempt
-            -- state is persisted rather than discarded.
-            return {
-                patch = {
-                    last_run_at = time.now():utc():format(time.RFC3339),
-                    last_status = "retrying",
-                    last_error = error_message,
-                    last_failed_batch = {
-                        from_seq = from_seq,
-                        to_seq = to_seq,
-                        attempts = attempts,
-                        error = error_message,
-                    },
-                    kb_results = kb_results,
-                },
-                metrics = metrics,
-            }, nil
-        end
-
-        logger:error("source batch dead-lettered after retry cap, advancing cursor", {
-            projection_id = projection_id,
-            from_seq = from_seq, to_seq = to_seq,
-            attempts = attempts, error = error_message,
-        })
+    -- Extraction caps and contradictory lineage are deterministic input errors.
+    -- Record the rejected batch before advancing to subsequent source events.
+    local function reject_batch(error_message: string)
         local dead_letter_entry = {
             dead_lettered_at = time.now():utc():format(time.RFC3339),
             from_seq = from_seq,
             to_seq = to_seq,
-            attempts = attempts,
+            attempts = 1,
             error = error_message,
             kb_results = kb_results,
         }
@@ -1166,16 +1183,26 @@ local function run_with_deps(input_raw, deps)
             if not from_seq or event.seq < from_seq then from_seq = event.seq end
             if not to_seq or event.seq > to_seq then to_seq = event.seq end
 
-            local items, dispatch_err = dispatcher(event)
+            local selected_node_id, select_err = selected_document_id(event, thread_id)
+            if select_err then return nil, select_err end
+            local items, dispatch_err, retryable = dispatcher(event)
             if dispatch_err then
                 logger:warn("dispatcher error", {
                     event_id = event.id, type = event.type, error = dispatch_err,
                 })
+                if retryable == true then
+                    return nil, job_types.native_error(dispatch_err) or errors.new({kind = errors.UNAVAILABLE,
+                        retryable = true, message = tostring(dispatch_err)})
+                end
             elseif items == nil then
                 metrics.events_unsupported = metrics.events_unsupported + 1
             else
                 local docs = type(items.documents) == "table" and items.documents or {}
                 local deletes = type(items.deletes) == "table" and items.deletes or {}
+                if deps.single_source and #docs + #deletes > 1 then
+                    return nil, errors.new({kind = errors.INVALID,
+                        message = "multi-item extractors require their own source projection"})
+                end
                 if #docs == 0 and #deletes == 0 then
                     -- Extractor handled the event but emitted nothing.
                 else
@@ -1184,7 +1211,7 @@ local function run_with_deps(input_raw, deps)
                         if #pending_documents >= max_pending_documents then
                             batch_error = "source worker document cap exceeded: " ..
                                 tostring(max_pending_documents) ..
-                                " documents pending; batch preserved for retry/dead-letter"
+                                " documents pending"
                             logger:warn("documents cap hit", {
                                 cap = max_pending_documents, event_id = event.id,
                             })
@@ -1198,6 +1225,7 @@ local function run_with_deps(input_raw, deps)
                             })
                             break
                         end
+                        doc.rejection_code = items.rejection and items.rejection.document == doc and items.rejection.code or nil
                         pending_documents[#pending_documents + 1] = {
                             doc = doc, event_id = event.id,
                         }
@@ -1207,7 +1235,7 @@ local function run_with_deps(input_raw, deps)
                         if #pending_deletes >= max_pending_deletes then
                             batch_error = "source worker delete cap exceeded: " ..
                                 tostring(max_pending_deletes) ..
-                                " deletes pending; batch preserved for retry/dead-letter"
+                                " deletes pending"
                             logger:warn("deletes cap hit", {
                                 cap = max_pending_deletes, event_id = event.id,
                             })
@@ -1221,6 +1249,7 @@ local function run_with_deps(input_raw, deps)
                             })
                             break
                         end
+                        d.selected_node_id = selected_node_id
                         pending_deletes[#pending_deletes + 1] = {
                             delete = d, event_id = event.id,
                         }
@@ -1238,7 +1267,7 @@ local function run_with_deps(input_raw, deps)
             component_id = "source_extraction",
             error = tostring(batch_error),
         }
-        return batch_failure(batch_error)
+        return reject_batch(tostring(batch_error))
     end
 
     if metrics.documents_emitted == 0 and metrics.deletes_emitted == 0 then
@@ -1267,20 +1296,49 @@ local function run_with_deps(input_raw, deps)
         return default_captioner(image, context, model, image_loader)
     end
 
-    local deletes = {}
-    for _, p in ipairs(pending_deletes) do deletes[#deletes + 1] = p.delete end
+    local deletes, source_deletes = {}, {}
+    for _, pending in ipairs(pending_deletes) do
+        local delete = pending.delete
+        deletes[#deletes + 1] = delete
+        if delete.selected_node_id == nil then source_deletes[#source_deletes + 1] = delete end
+    end
+    if metrics.documents_emitted == 0 and #deletes > 0 and #source_deletes == 0 then
+        local own_target = {}
+        for _, kb_id in ipairs(clean_targets) do
+            if kb_id == thread_id then own_target[1] = kb_id end
+        end
+        clean_targets = own_target
+    end
+
+    local docs = {}
+    for _, pending in ipairs(pending_documents) do docs[#docs + 1] = pending.doc end
+    local fanout
+    if #clean_targets > 1 or (deps.stage_fanout and #clean_targets > 0) then
+        local prepare_documents = #docs > 0 and function(kb_id, target)
+            return source_materializer.prepare_documents(kb_id, target, docs, embedder, summarizer, enricher,
+                captioner, worker_config, batch_enricher, materializer_store.encode_fanout_embeddings)
+        end or nil
+        local err
+        fanout, err = write_fanout(clean_targets, deps, thread_id, deletes, source_deletes, prepare_documents)
+        if not fanout then
+            return nil, job_types.native_error(err) or errors.new({kind = errors.UNAVAILABLE,
+                retryable = true, message = tostring(err or "source fan-out failed")})
+        end
+    end
 
     -- A whole-batch system error (store down, embedder unreachable, no
     -- materializer for the KB). Per-document content failures are isolated inside
     -- the materializer and do NOT surface here; only an error that fails the
     -- batch as a unit does. Collected rather than returned immediately so the
-    -- retry/dead-letter decision is made once, after every target KB is tried.
-    for _, kb_id in ipairs(clean_targets) do
+    -- worker can report the outcome after every target KB is tried.
+    for index, kb_id in ipairs(clean_targets) do
         local target_error = nil
-        local target, target_err = resolve_materialized_store(kb_id, deps)
+        local recipient = fanout and fanout[index]
+        local target, target_err
+        if recipient then target = recipient.target else target, target_err = resolve_materialized_store(kb_id, deps) end
         if target_err then
             logger:warn("target KB materializer resolution failed", { kb = kb_id, error = target_err })
-            kb_results[#kb_results + 1] = { component_id = kb_id, error = target_err }
+            kb_results[#kb_results + 1] = { component_id = kb_id, error = tostring(target_err) }
             target_error = target_err
         elseif not target then
             local missing = "no source materializer for KB engine"
@@ -1288,15 +1346,20 @@ local function run_with_deps(input_raw, deps)
             kb_results[#kb_results + 1] = { component_id = kb_id, error = missing }
             target_error = missing
         else
-            if #deletes > 0 then
-                local del, del_err = source_materializer.delete_documents_from_store(target, deletes)
+            target.source_thread_id = thread_id
+            local target_deletes = kb_id == thread_id and deletes or source_deletes
+            if #target_deletes > 0 then
+                local del, del_err
+                if recipient then del = recipient.delete
+                else del, del_err = source_materializer.delete_documents_from_store(target, target_deletes) end
+                if del_err and errors.is(del_err, errors.CONFLICT) then return nil, del_err end
                 local delete_result, shape_err = checked_result(del, kb_id, "delete")
                 if shape_err then
                     logger:error("source materialization delete returned invalid result", { kb = kb_id, error = shape_err })
                     kb_results[#kb_results + 1] = { component_id = kb_id, kind = "delete", error = shape_err }
                     target_error = shape_err
                 elseif del_err then
-                    delete_result.error = del_err
+                    delete_result.error = tostring(del_err)
                     metrics.documents_removed = metrics.documents_removed + (tonumber(delete_result.removed) or 0)
                     kb_results[#kb_results + 1] = delete_result
                     logger:error("source materialization delete failed", { kb = kb_id, error = del_err })
@@ -1310,7 +1373,7 @@ local function run_with_deps(input_raw, deps)
 
             if not target_error then
                 if metrics.documents_emitted == 0 then
-                    if #deletes == 0 then
+                    if #target_deletes == 0 then
                         kb_results[#kb_results + 1] = {
                             component_id = kb_id, kind = "document",
                             inserted = 0, replaced = 0, failed = 0,
@@ -1318,9 +1381,13 @@ local function run_with_deps(input_raw, deps)
                         }
                     end
                 else
-                    local docs = {}
-                    for _, p in ipairs(pending_documents) do docs[#docs + 1] = p.doc end
-                    local r, kb_err = source_materializer.ingest_documents_into_store(kb_id, target, docs, embedder, summarizer, enricher, captioner, worker_config, batch_enricher)
+                    local r, kb_err
+                    if recipient then r = recipient.document
+                    else
+                        r, kb_err = source_materializer.ingest_documents_into_store(kb_id, target, docs, embedder,
+                            summarizer, enricher, captioner, worker_config, batch_enricher)
+                    end
+                    if kb_err and errors.is(kb_err, errors.CONFLICT) then return nil, kb_err end
                     local ingest_result, shape_err = checked_result(r, kb_id, "document")
                     if shape_err then
                         logger:error("source materialization returned invalid result", { kb = kb_id, error = shape_err })
@@ -1332,9 +1399,9 @@ local function run_with_deps(input_raw, deps)
                         metrics.documents_inserted = metrics.documents_inserted + (tonumber(r.inserted) or 0)
                         metrics.documents_replaced = metrics.documents_replaced + (tonumber(r.replaced) or 0)
                         metrics.items_failed = metrics.items_failed + (tonumber(r.failed) or 0)
-                        r.error = kb_err
+                        r.error = tostring(kb_err)
                         kb_results[#kb_results + 1] = r
-                        if has_materialized_delta(kb_id, r) then
+                        if has_committed_source_write(r) then
                             -- Once the materializer has committed per-document
                             -- read-model facts, the cursor must advance with a
                             -- matching graph.changed delta. Retrying would replay
@@ -1359,7 +1426,14 @@ local function run_with_deps(input_raw, deps)
                         metrics.items_failed = metrics.items_failed + (tonumber(r.failed) or 0)
                         kb_results[#kb_results + 1] = r
                         apply_document_result(kb_state(body, kb_id), r)
-                        local placement_ok, placement_err = request_graph_placement(deps, kb_id, target, r)
+                        local placement_ok, placement_err
+                        if recipient then
+                            local called, sent, err = pcall(request_graph_placement, deps, kb_id, target, r)
+                            if called then placement_ok, placement_err = sent, err
+                            else placement_err = tostring(sent) end
+                        else
+                            placement_ok, placement_err = request_graph_placement(deps, kb_id, target, r)
+                        end
                         if not placement_ok then
                             logger:warn("graph placement request failed", { kb = kb_id, error = placement_err })
                             post_materialization_errors[#post_materialization_errors + 1] = {
@@ -1372,23 +1446,26 @@ local function run_with_deps(input_raw, deps)
                 end
             end
         end
-        if target_error and not batch_error then
-            batch_error = target_error
+        if target_error then
+            batch_error = batch_error or target_error
+            post_materialization_errors[#post_materialization_errors + 1] = {
+                component_id = kb_id, stage = "source_materialization", error = tostring(target_error),
+            }
         end
     end
 
-    -- Retry-then-dead-letter for a whole-batch system error (the store or embedder
-    -- is unreachable for the entire batch). Per-document content failures never
-    -- reach here: the materializer isolates them and returns a result, so this
-    -- path is only an instance-level fault. The worker keeps its own attempt count
-    -- across cycles in the projection's durable body (the live-window trigger can
-    -- re-fire a fresh run, which would otherwise reset a framework-level retry
-    -- count and let a stuck batch retry forever). Below the cap it returns the
-    -- error so the cursor stays put and the batch is replayed; at the cap it
-    -- dead-letters: advances the cursor and records the batch failed, so a
-    -- persistently stuck batch can never head-of-line-block the injection lane.
     if batch_error then
-        return batch_failure(batch_error)
+        -- A failed ordinary worker leaves Core's cursor at its committed
+        -- position. Jobs owns the scheduled retry and its backoff.
+        -- The single-store path may have committed some document results.
+        local committed = false
+        for _, result in ipairs(kb_results) do
+            if has_committed_source_write(result) then committed = true break end
+        end
+        if not committed then
+            return nil, job_types.native_error(batch_error) or errors.new({kind = errors.UNAVAILABLE,
+                retryable = true, message = tostring(batch_error)})
+        end
     end
 
     logger:info("source worker completed", {
@@ -1421,12 +1498,12 @@ local function run_with_deps(input_raw, deps)
         -- The upload UI already displays canonical component errors. A batch
         -- with no successful documents must not look like a degraded success.
         source_status = "error"
+        for _, result in ipairs(kb_results) do
+            for _, notice in ipairs(result.notifications or {}) do
+                if notice.retained then source_status = "degraded" end
+            end
+        end
     end
-    local append_events = merge_append_writes(
-        build_source_meta_writes(thread_id, projection_id, clean_targets, kb_results, source_status, last_error, from_seq, to_seq),
-        build_digest_request_writes(input, thread_id, projection_id, clean_targets, metrics, from_seq, to_seq)
-    )
-
     body.last_run_at = time.now():utc():format(time.RFC3339)
     if metrics.items_failed > 0 then
         body.last_status = "completed_with_failures"
@@ -1442,23 +1519,174 @@ local function run_with_deps(input_raw, deps)
     body.kb_results = kb_results
     body.post_materialization_errors = #post_materialization_errors > 0 and post_materialization_errors or nil
 
-    return {
+    local result = {
         body = body,
         metrics = metrics,
-        append_events = append_events,
-    }, nil
+        append_events = build_source_meta_writes(thread_id, projection_id, clean_targets, kb_results,
+            source_status, last_error, from_seq, to_seq),
+    }
+    if defer_finalizers then return result, nil, clean_targets end
+    local range = type(input.range) == "table" and input.range or {}
+    result.append_events = merge_append_writes(result.append_events,
+        build_digest_request_writes(range, thread_id, projection_id, clean_targets, from_seq, to_seq))
+    return result, nil
+end
+
+-- Keep a healthy run's graph output proportional to its page count. A
+-- rejection has its own event so its source range and reason remain visible.
+local function append_source_outputs(events, ready_by_kb, writes)
+    for _, write in ipairs(writes or {}) do
+        for _, event in ipairs(write.events) do
+            local body = event.body
+            local kb = body.kb_id
+            local ready = event.type == GRAPH_CHANGED_EVENT_TYPE and body.status == "ready"
+            local previous = ready and ready_by_kb[kb]
+            if previous then
+                previous.body.source_to_seq = body.source_to_seq
+                previous.external = event.external
+                for _, key in ipairs({"document_delta", "failed_delta", "chunk_delta", "summary_delta",
+                        "embedding_delta", "source_processed_delta"}) do
+                    previous.body[key] = previous.body[key] + body[key]
+                end
+            else
+                events[#events + 1] = event
+            end
+            if event.type == GRAPH_CHANGED_EVENT_TYPE then
+                ready_by_kb[kb] = ready and (previous or event) or nil
+            end
+        end
+    end
+end
+
+local function run_page(input_raw, deps)
+    local input = decode_object(input_raw)
+    deps = deps or {}
+    local page = input.events
+    if type(page) ~= "table" or #page == 0 or type(input.projection) ~= "table" then return run_with_deps(input, deps) end
+    local body = projection_body(input.projection)
+    input.projection.body = body
+    local cursor = type(input.cursor) == "table" and input.cursor or {}
+    local pending = body.source_finalizer_pending
+    local same_cursor = type(pending) == "table" and type(cursor.id) == "string" and pending.cursor_id == cursor.id
+    local resume = same_cursor and pending.last_seq == cursor.last_seq
+        and type(pending.targets) == "table" and #pending.targets <= MAX_TARGET_KBS
+    if #page == 1 and not same_cursor then return run_with_deps(input, deps) end
+    local targets = {}
+    local resolver = {resolve_materialized_store = deps.resolve_materialized_store}
+    local page_deps = {}
+    for key, value in pairs(deps) do page_deps[key] = value end
+    page_deps.resolve_materialized_store = function(id, fanout_snapshot)
+        if fanout_snapshot then return resolve_materialized_store(id, resolver, true) end
+        if targets[id] then return targets[id] end
+        local target, err = resolve_materialized_store(id, resolver)
+        targets[id] = target
+        return target, err
+    end
+    local range = type(input.range) == "table" and input.range or {}
+    local events, ready_by_kb, metrics = {}, {}, {}
+    local finalizer_targets, seen_targets = {}, {}
+    local function remember(kb_id)
+        if type(kb_id) ~= "string" or kb_id == "" or seen_targets[kb_id] then return end
+        finalizer_targets[#finalizer_targets + 1] = kb_id
+        seen_targets[kb_id] = true
+    end
+    if resume then
+        local configured = {}
+        local worker_config = resolve_worker_config(input.worker_config, input.projection)
+        for _, kb_id in ipairs(source_targets(worker_config, trim(input.thread_id))) do configured[kb_id] = true end
+        for _, kb_id in ipairs(pending.targets) do
+            if configured[kb_id] then remember(kb_id) end
+        end
+    end
+    local last_seq, finalized
+    for index, event in ipairs(page) do
+        if index > 1 and deps.close_before and deps.close_before(event) then
+            last_seq = event.seq - 1
+            break
+        end
+        input.events = {event}
+        local result, err, slice_targets = run_with_deps(input, page_deps, true)
+        if err then
+            if not last_seq then return nil, err end
+            break
+        end
+        for key, value in pairs(result.patch or {}) do body[key] = value end
+        for key, value in pairs(result.metrics) do metrics[key] = (metrics[key] or 0) + value end
+        append_source_outputs(events, ready_by_kb, result.append_events)
+        if deps.after_source then deps.after_source(result, event) end
+        for _, kb_id in ipairs(slice_targets or {}) do remember(kb_id) end
+        last_seq = tonumber(event.seq)
+        if index == #page then
+            -- The complete page owns finalization, even if its last eligible
+            -- event emitted nothing or Core scanned beyond it.
+            local writes = build_digest_request_writes(range,
+                trim(input.thread_id), trim(input.projection.id), finalizer_targets, last_seq, last_seq)
+            append_source_outputs(events, ready_by_kb, writes)
+            finalized = writes ~= nil
+            last_seq = tonumber(range.to_seq) or last_seq
+        end
+    end
+    -- Core commits this body with the cursor and events. Follow the committed
+    -- position across pause/resume; an explicit reset replaces the body.
+    if (pending == nil or same_cursor) and type(cursor.id) == "string" and type(cursor.last_seq) == "number" then
+        body.source_finalizer_pending = nil
+        if not finalized and #finalizer_targets > 0 then
+            body.source_finalizer_pending = {
+                cursor_id = cursor.id, last_seq = last_seq, targets = finalizer_targets,
+            }
+        end
+    end
+    body.last_from_seq = page[1].seq
+    return {last_seq = last_seq, body = body, metrics = metrics,
+        append_events = #events > 0 and {{thread_id = input.thread_id, events = events}} or nil}, nil
 end
 
 local function run_proc(input_raw)
-    local result, err = run_with_deps(input_raw, {})
+    local input = decode_object(input_raw)
+    local deps = {}
+    if type(input.execution_deadline_ns) == "number" and type(input.events) == "table" and #input.events > 1 then
+        -- A later input may have exceeded the previous estimate. Isolate
+        -- the first source on timeout and preserve ordinary outage retries.
+        local single = input.previous_execution_timed_out == true
+        local full = source_deadline.new(time.now():unix_nano())
+        deps.close_before = function()
+            return full(time.now():unix_nano(), input.execution_deadline_ns, single)
+        end
+    end
+    local result, err = run_page(input, deps)
     if err then return {ok = false, error_native = job_types.error_to_data(err)} end
     return result
 end
 
+local function prepare_checkpoint_document(target, doc, config, deadline)
+    local function bounded(call, ceiling)
+        return function(...)
+            local seconds = math.floor((deadline - time.now():unix_nano()) / 1000000000)
+            if seconds < 1 then
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true,
+                    message = "projection deadline reached before model request"})
+            end
+            local count = select("#", ...) + 1
+            local args = {...}
+            args[count] = math.min(seconds, ceiling)
+            return call(unpack(args, 1, count))
+        end
+    end
+    return source_materializer.prepare_document(target, doc, {
+        embed = bounded(default_embedder, EMBED_TIMEOUT_SECONDS),
+        summarize = bounded(default_summarizer, SUMMARY_TIMEOUT_SECONDS),
+        enrich_batch = bounded(default_batch_enricher, ENRICH_TIMEOUT_SECONDS),
+    }, config)
+end
+
 return {
-    run = run_with_deps,
+    run = run_page,
     run_proc = run_proc,
     run_with_deps = run_with_deps,
+    ensure_source_lineage = ensure_source_lineage,
+    selected_document_id = selected_document_id,
+    prepare_checkpoint_document = prepare_checkpoint_document,
+    checkpoint_writes = checkpoint_writes,
     -- Production seams reused outside the worker: resummarize (kb10 engine)
     -- regenerates a document's summary/chunk-enrichment from stored content
     -- with the same model calls ingestion makes, without duplicating them.
@@ -1472,6 +1700,4 @@ return {
     _discover_extractors = discover_extractors,
     _plan_document_writes = source_materializer.plan_document_writes,
     _materialization_options = source_materializer.materialization_options,
-    _prior_batch_attempts = prior_batch_attempts,
-    MAX_BATCH_ATTEMPTS = MAX_BATCH_ATTEMPTS,
 }

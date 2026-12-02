@@ -138,13 +138,13 @@ local function define_tests()
 
         test.it("declares direct package dependencies in production", function()
             for _, expected in ipairs({
-                { "component", "kickside/component" },
-                { "connection", "kickside/connection" },
-                { "contract", "kickside/contract" },
+                { "component", "kickside/component", ">=0.3.23" },
+                { "connection", "kickside/connection", ">=0.3.0" },
+                { "contract", "kickside/contract", ">=0.3.8" },
             }) do
                 local dep = get("kickside.fireflies:dep.kickside." .. expected[1])
                 test.eq(value(dep, "component"), expected[2])
-                test.eq(tostring(value(dep, "version") or ""), "*", expected[2] .. " must stay unpinned")
+                test.eq(tostring(value(dep, "version") or ""), expected[3] or "*", expected[2] .. " must retain its compatibility bound")
             end
         end)
     end)

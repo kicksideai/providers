@@ -1,29 +1,20 @@
-import { WippyVueElement, define } from '@wippy-fe/webcomponent-vue'
-import type { WippyElementConfig, WippyPropsSchema } from '@wippy-fe/webcomponent-vue'
-import type { ComponentProps, MemoryEvents } from './types.ts'
-import KnowledgeMemory from './app/knowledge-memory.vue'
-import stylesText from './styles.css?inline'
+// SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+import { define, lazyVueConfig } from '@wippy-fe/webcomponent-vue'
+import type { WippyPropsSchema } from '@wippy-fe/webcomponent-vue'
+import { PrimeVuePlugin } from '@wippy-fe/theme/primevue-plugin'
+import { memoryElement } from './element.ts'
+
 import pkg from '../package.json'
 
-// The Knowledge Base Memory trait config component (kickside-knowledge-memory).
-// The trait config host passes the activation context + checkpoint policy as the
-// `config` prop and folds edits back through the `config-changed` event.
-class KicksideKnowledgeMemoryElement extends WippyVueElement<ComponentProps, MemoryEvents> {
-  static get wippyConfig(): WippyElementConfig<ComponentProps> {
-    return {
-      propsSchema: pkg.wippy.props as WippyPropsSchema,
-      hostCssKeys: ['themeConfigUrl'] as const,
-      inlineCss: stylesText,
-    }
-  }
 
-  static get vueConfig() {
-    return { rootComponent: KnowledgeMemory }
-  }
-}
+
+const KicksideMemorySettingsElement = memoryElement(
+  lazyVueConfig(() => (() => import('./app/MemorySettings.vue'))().then(module => ({ rootComponent: module.default, plugins: [PrimeVuePlugin] })), { surface: 'compact', loading: 'Loading the memory settings…', failed: 'Could not load the memory settings. Reload the page to try again.', delay: 200, timeout: 30000 }),
+  pkg.wippy.props as WippyPropsSchema,
+)
 
 export async function webComponent() {
-  return KicksideKnowledgeMemoryElement
+  return KicksideMemorySettingsElement
 }
 
-define(import.meta.url, KicksideKnowledgeMemoryElement)
+define(import.meta.url, KicksideMemorySettingsElement)

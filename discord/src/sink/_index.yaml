@@ -13,6 +13,8 @@ namespace: kickside.discord.sink
 entries:
   - name: message_write
     kind: function.lua
+    security:
+      policies: [kickside.discord.security:secret_context_dispatch, kickside.discord.security:secret_context_read]
     meta:
       comment: kickside.data:writable.write — post/edit/delete a Discord channel message keyed by dest_ref.
     source: file://_fn_message_write.lua
@@ -32,6 +34,7 @@ entries:
       comment: Discord message sink implementation (for tests).
     source: file://message_sink.lua
     imports:
+      canonical_json: kickside.contract:canonical_json
       data_error: kickside.discord.client:data_error
       transport: kickside.discord.client:transport
       types: kickside.discord.client:types

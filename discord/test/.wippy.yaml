@@ -1,5 +1,6 @@
 version: '1.0'
 override:
+  kickside.core.jobs.service:worker.service:lifecycle.auto_start: false
   'kickside.discord.gateway:gateway.service:lifecycle.auto_start': false
 vars:
   pg_host: localhost
@@ -21,6 +22,7 @@ profiles:
       app:db:pool.max_idle: 8
 workspace:
   replacements:
+    kickside/provider-text: ../../provider-text
     kickside/discord: ..
     kickside/agents: ../../../kickside/platform/agents
     kickside/automation: ../../../kickside/platform/automation

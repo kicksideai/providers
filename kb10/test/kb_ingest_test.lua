@@ -1,3 +1,4 @@
+local deletion_worker = require("deletion_worker")
 local test = require("test")
 local sql = require("sql")
 local json = require("json")
@@ -7,9 +8,14 @@ local security = require("security")
 local contract = require("contract")
 local artifact_content_repo = require("artifact_content_repo")
 local upload_record_repo = require("upload_record_repo")
+local upload_types = require("upload_types")
 local kb10_types = require("kb10_types")
 local kb10_store = require("kb10_store")
 local thread_ingest = require("thread_ingest")
+local source_worker = require("source_worker_lib")
+local worker_fixtures = require("source_worker_fixtures")
+local projection_owner = require("projection_owner")
+local artifact_cleanup_repo = require("artifact_cleanup_repo")
 
 local function uuid()
     local id, err = crypto.random.uuid()
@@ -25,7 +31,7 @@ local INGEST_CONTROL_METHOD = "kickside.knowledge.injection:thread_ingest_contro
 local DELETE_CONTENT_METHOD = "app:agent_delete_content"
 local TRAIT_EMBED_METHOD = "kickside.knowledge.traits:kb_embed_tool"
 local MANAGED_INJECTION_ACTOR_ID = "system:knowledge.injection"
-local SOURCE_WORKER_PROC_REF = "proc://kickside.kb10.injection:source_worker_proc"
+local SOURCE_WORKER_PROC_REF = "proc://kickside.kb10.injection:primary_source_worker"
 
 local function ensure_test_user(db, user_id)
     if type(user_id) ~= "string" or user_id == "" then return nil end
@@ -93,37 +99,20 @@ local function create_test_kb(component_id, user_id, opts)
     if db_err then return db_err end
 
     local user_err = ensure_test_user(db, user_id)
-    if user_err then db:release() return user_err end
+    db:release()
+    if user_err then return user_err end
 
+    local registered, register_err = projection_owner.register(user_id, component_id, EMBED_BINDING, {
+        title = "Test Ingest KB",
+        description = "KB for ingest testing",
+        class = COMPONENT_CLASS,
+    })
+    if register_err then return register_err end
+    if not registered or not registered.success then return registered and registered.error or "component registration failed" end
+
+    db, db_err = sql.get("app:db")
+    if db_err then return db_err end
     local _, err = db:execute(
-        [[INSERT INTO kickside_components (component_id, impl_id, private_context, created_at, updated_at)
-          VALUES ($1, $2, '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)]],
-        { component_id, EMBED_BINDING }
-    )
-    if err then db:release() return err end
-
-    local meta_entries = {
-        { key = "title", value = "Test Ingest KB" },
-        { key = "description", value = "KB for ingest testing" },
-        { key = "class", value = COMPONENT_CLASS },
-    }
-    for _, m in ipairs(meta_entries) do
-        _, err = db:execute(
-            [[INSERT INTO kickside_component_meta (meta_id, component_id, key, value, created_at, updated_at)
-              VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)]],
-            { uuid(), component_id, m.key, m.value }
-        )
-        if err then db:release() return err end
-    end
-
-    _, err = db:execute(
-        [[INSERT INTO kickside_component_access (access_id, subject_type, subject_id, component_id, source_component_id, access_mask, created_at)
-          VALUES ($1, 'user', $2, $3, $4, 15, CURRENT_TIMESTAMP)]],
-        { uuid(), user_id, component_id, component_id }
-    )
-    if err then db:release() return err end
-
-    _, err = db:execute(
         [[INSERT INTO kickside_component_access (access_id, subject_type, subject_id, component_id, source_component_id, access_mask, created_at)
           VALUES ($1, 'user', $2, $3, $4, 15, CURRENT_TIMESTAMP)]],
         { uuid(), MANAGED_INJECTION_ACTOR_ID, component_id, component_id }
@@ -261,7 +250,7 @@ local function event_for_external(thread_id, external_id, event_type)
     local db, db_err = sql.get("app:db")
     if db_err then error("db unavailable: " .. tostring(db_err)) end
     local rows, qerr = db:query(
-        [[SELECT id, type, external_source, external_id, external_version, body, seq
+        [[SELECT id, type, role, external_source, external_id, external_version, body, seq
           FROM kickside_event
           WHERE thread_id = $1 AND external_id = $2 AND type = $3
           ORDER BY seq DESC
@@ -282,12 +271,24 @@ local function define_tests()
     test.describe("kb_ingest agent tools", function()
         local test_kb_id
         local test_user_id
+        local test_uploads_component_id
 
         test.before_all(function()
             test_kb_id = uuid()
             test_user_id = "test_ingest_" .. uuid()
             local err = create_test_kb(test_kb_id, test_user_id)
             test.is_nil(err)
+
+            test_uploads_component_id = upload_types.component_id_for_owner(test_user_id)
+            test.not_nil(test_uploads_component_id)
+            local registered, register_err = new_executor(test_user_id)
+                :call("kickside.component.binding:register_component_func", {
+                    component_id = test_uploads_component_id,
+                    impl_id = upload_types.IMPL,
+                })
+            test.is_nil(register_err, tostring(register_err))
+            test.not_nil(registered)
+            test.is_true(registered.success, tostring(registered.error))
 
             local vdb = sql.get("app:db")
             assert(vdb, "app:db not available")
@@ -300,6 +301,9 @@ local function define_tests()
         test.after_all(function()
             local db = sql.get("app:db")
             if db then
+                local _, delete_err = db:execute("DELETE FROM kickside_components WHERE component_id = $1",
+                    { test_uploads_component_id })
+                test.is_nil(delete_err, tostring(delete_err))
                 cleanup_test_kb(db, test_kb_id, test_user_id)
                 db:release()
             end
@@ -452,10 +456,11 @@ local function define_tests()
 
             test.it("rejects empty content", function()
                 local exec = new_executor(test_user_id):with_context({ kb_id = test_kb_id })
-                local result, err = exec:call("app:agent_embed_content", {})
-                test.is_nil(result)
-                test.not_nil(err)
-                test.is_true(tostring(err):find("content is required") ~= nil)
+                for _, request in ipairs({ {}, { content = "" }, { content = string.rep(" ", 1024 * 1024) } }) do
+                    local result, err = exec:call("app:agent_embed_content", request)
+                    test.is_nil(result)
+                    test.contains(tostring(err), "content is required")
+                end
             end)
 
             test.it("rejects missing kb_id when not in context", function()
@@ -479,6 +484,23 @@ local function define_tests()
                 test.is_true(tostring(err):find("cannot access KB") ~= nil)
             end)
 
+            for _, field in ipairs({ "title", "content" }) do
+                test.it("queues " .. field .. " with a megabyte of internal whitespace", function()
+                    local text = "Before" .. string.rep(" ", 1024 * 1024) .. "after"
+                    local request = { title = "Document title", content = "Document body" }
+                    request[field] = "\t" .. text .. "\n"
+                    local instance, open_err = open_embed(test_kb_id, test_user_id)
+                    test.is_nil(open_err)
+                    local result, embed_err = instance:embed_content(request)
+                    test.is_nil(embed_err, tostring(embed_err))
+                    test.is_true(result.success, tostring(result.error))
+                    local event = event_for_external(result.thread_id, result.external_id,
+                        "kickside.knowledge.events:content.upserted")
+                    local expected = field == "title" and text or request.content
+                    test.is_true(event.body[field] == expected)
+                end)
+            end
+
             test.it("embeds text content via contract", function()
                 local instance, open_err = open_embed(test_kb_id, test_user_id)
                 test.is_nil(open_err, "contract.open: " .. tostring(open_err))
@@ -488,6 +510,7 @@ local function define_tests()
                     content = "The capital of France is Paris. It is known for the Eiffel Tower.",
                     content_type = "text/plain",
                     metadata = { title = "Geography fact", source = "test" },
+                    trace_context = { trace_id = "binding-trace", run_id = "binding-ingest", correlation_key = "binding-ingest" },
                 })
                 test.is_nil(embed_err, "embed_content: " .. tostring(embed_err))
                 test.not_nil(result)
@@ -499,6 +522,8 @@ local function define_tests()
                 test.not_nil(result.external_id)
                 test.not_nil(result.source_ref)
                 test.eq(result.external_id, result.source_ref.external_id)
+                test.not_nil(result.trace_context)
+                test.eq("binding-ingest", result.trace_context.run_id)
 
                 local event = event_for_external(result.thread_id, result.external_id, "kickside.knowledge.events:content.upserted")
                 test.not_nil(event)
@@ -597,6 +622,118 @@ local function define_tests()
                 test.eq(external_id, event.body.source_ref.external_id)
             end)
 
+            test.it("queues and materializes a large JSON upload through EmbedToKB", function()
+                local upload_id = uuid()
+                local filename = "records.json"
+                local mime = "application/json"
+                local content = '{"records":[\n' .. string.rep(" ", 16000)
+                    .. '{"name":"example","active":true}\n]}\n'
+                local _, upload_err = upload_record_repo.create(upload_id, test_user_id, #content,
+                    mime, "app:uploads", upload_id, "document", { filename = filename }, "completed")
+                test.is_nil(upload_err, tostring(upload_err))
+                local artifact, artifact_err = artifact_content_repo.create_artifact({
+                    upload_id = upload_id, kind = "text", role = "primary", mime_type = mime,
+                    content = content, metadata = { filename = filename },
+                })
+                test.is_nil(artifact_err, tostring(artifact_err))
+
+                local result, err = new_executor(test_user_id):call(TRAIT_EMBED_METHOD, {
+                    kb_id = test_kb_id, upload_id = upload_id,
+                })
+                test.is_nil(err, tostring(err))
+                test.eq(result.status, "queued")
+                test.eq(result.upload_id, upload_id)
+
+                local event = event_for_external(result.thread_id, "upload:" .. upload_id,
+                    "kickside.knowledge.events:content.upserted")
+                test.not_nil(event)
+                test.eq(event.body.content_type, mime)
+                test.eq(event.body.source_ref.artifact_id, artifact.artifact_id)
+                test.is_true(event.body.content == content, "the queued event retains every upload byte")
+
+                local materialized, worker_err = source_worker.run_with_deps({
+                    thread_id = test_kb_id,
+                    projection = { id = result.projection_id },
+                    events = { event }, range = { from_seq = event.seq, to_seq = event.seq },
+                    worker_config = { target_kb_ids = { test_kb_id } },
+                }, worker_fixtures.worker_deps({
+                    embedder = worker_fixtures.fake_embedder,
+                    summarizer = function() return "Example records", nil end,
+                    enricher = function() return "", nil end,
+                }))
+                test.is_nil(worker_err, tostring(worker_err))
+                test.eq(materialized.metrics.items_failed, 0)
+                test.eq(materialized.metrics.documents_inserted, 1)
+
+                local _, cleanup_err = artifact_cleanup_repo.delete_for_upload(upload_id)
+                test.is_nil(cleanup_err, tostring(cleanup_err))
+                local db = assert(sql.get("app:db"))
+                local _, delete_err = db:execute("DELETE FROM kickside_uploads WHERE uuid=$1", { upload_id })
+                db:release()
+                test.is_nil(delete_err, tostring(delete_err))
+            end)
+
+            test.it("materializes an upload larger than the event row bound", function()
+                local upload_id = uuid()
+                local marker = "Large artifact searchable content"
+                local content = string.rep(" ", 5 * 1024 * 1024) .. "# Large artifact\n" .. marker
+                local _, upload_err = upload_record_repo.create(upload_id, test_user_id, #content,
+                    "text/plain", "app:uploads", "large.txt", "document", {}, "completed", "large-checksum")
+                test.is_nil(upload_err)
+                local artifact, artifact_err = artifact_content_repo.create_artifact({upload_id=upload_id,
+                    kind="markdown",role="primary",mime_type="text/plain",content=content,
+                    metadata={filename="large.txt"}})
+                test.is_nil(artifact_err)
+                local result, ingest_err = new_executor(test_user_id):call("kickside.knowledge.injection:on_upload_complete", {
+                    upload_id=upload_id,status="completed",params={kb_id=test_kb_id}})
+                test.is_nil(ingest_err)
+                test.eq(result.success,true,tostring(result.error))
+                test.is_nil(result.skipped)
+                local event = event_for_external(test_kb_id,"upload:"..upload_id,"kickside.knowledge.events:content.upserted")
+                test.not_nil(event)
+                test.is_nil(event.body.content)
+                test.eq(event.body.content_omitted,true)
+                test.eq(event.body.content_bytes,#content)
+                test.eq(event.body.source_ref.artifact_id,artifact.artifact_id)
+                local materialized, worker_err = source_worker.run_with_deps({thread_id=test_kb_id,
+                    projection={id=result.projection_id},events={event},range={from_seq=event.seq,to_seq=event.seq},
+                    worker_config={target_kb_ids={test_kb_id}}},worker_fixtures.worker_deps({
+                        embedder=worker_fixtures.fake_embedder,
+                        summarizer=function() return "Large artifact summary",nil end,
+                        enricher=function() return "",nil end,
+                    }))
+                test.is_nil(worker_err,tostring(worker_err))
+                test.eq(materialized.metrics.items_failed,0)
+                test.eq(materialized.metrics.documents_inserted,1)
+                local db, db_err = sql.get("app:db")
+                test.is_nil(db_err)
+                local nodes, nodes_err = db:query([[SELECT content FROM kb10_nodes WHERE node_type='document'
+                    AND store_id IN (SELECT id FROM kb10_stores WHERE component_id=$1)]],{test_kb_id})
+                test.is_nil(nodes_err)
+                local found = false
+                for _, node in ipairs(nodes) do
+                    if node.content == content then found = true end
+                end
+                test.eq(found,true,"the materialized document retains the complete stored artifact")
+                local _, cleanup_err = artifact_cleanup_repo.delete_for_upload(upload_id)
+                test.is_nil(cleanup_err)
+                event.id, event.seq = uuid(), event.seq + 1
+                local rejected,retry_err=source_worker.run_with_deps({thread_id=test_kb_id,
+                    projection={id=result.projection_id},events={event},range={from_seq=event.seq,to_seq=event.seq},
+                    worker_config={target_kb_ids={test_kb_id}}},worker_fixtures.worker_deps({
+                        embedder=worker_fixtures.fake_embedder,
+                        summarizer=function() return "unused",nil end,
+                        enricher=function() return "",nil end,
+                    }))
+                test.is_nil(retry_err)
+                test.eq(rejected.body.last_status,"completed_with_failures")
+                test.eq(rejected.metrics.documents_inserted,0)
+                test.contains(rejected.body.last_error,"missing")
+                local _, delete_err = db:execute("DELETE FROM kickside_uploads WHERE uuid=$1",{upload_id})
+                test.is_nil(delete_err)
+                db:release()
+            end)
+
             test.it("upload completion preserves URL-backed canonical identity", function()
                 local upload_id = "url-upload-" .. uuid()
                 local source_url = "https://example.com/reports/source.pdf"
@@ -661,7 +798,7 @@ local function define_tests()
                 })
                 test.is_nil(err)
                 test.is_true(result.success, "upload complete: " .. tostring(result.error))
-                test.eq(external_id, result.external_id)
+                test.eq(result.external_id, external_id, "callback result: " .. json.encode(result))
                 test.eq("source-v1", result.external_version)
 
                 local event = event_for_external(result.thread_id, external_id, "kickside.knowledge.events:content.upserted")
@@ -717,6 +854,100 @@ local function define_tests()
                 test.eq(test_kb_id, event.body.kb_id)
                 test.eq(external_id, event.body.metadata.external_id)
                 test.eq("knowledge.kb", event.body.metadata.external_source)
+            end)
+
+            test.it("deletes selected document UUIDs independently of their source pair and versions", function()
+                local external_id = "shared-delete-" .. uuid()
+                local incoming_thread = uuid()
+                local store = assert(kb10_store.get_store(test_kb_id))
+                local foreign_store = uuid()
+                assert(kb10_store.create_store(foreign_store, "class:embed", {}))
+                local foreign = assert(kb10_store.insert_node(foreign_store, {node_type = "document"}))
+                local function root(lineage, content)
+                    return assert(kb10_store.replace_document(store.id, {source_thread_id = lineage, document = {
+                        node_type = "document", content = content, metadata = {
+                            external_source = "knowledge.kb", external_id = external_id,
+                            source_ref = lineage and {thread_id = lineage} or nil,
+                        },
+                    }})).document_node_id
+                end
+                local incoming = root(incoming_thread, "incoming root")
+                local local_root = root(test_kb_id, "local root")
+                local unowned = uuid()
+                assert(kb10_store.insert_nodes(store.id, {{
+                    id = unowned, node_type = "document", content = "unbound root",
+                    metadata = {external_source = "knowledge.kb", external_id = external_id},
+                }}, {}))
+                local manual = assert(kb10_store.insert_node(store.id, {node_type = "document"}))
+                local concept = assert(kb10_store.insert_node(store.id, {node_type = "concept", content = "concept"}))
+                for _, id in ipairs({incoming, local_root, unowned}) do
+                    assert(kb10_store.insert_edge(store.id, {
+                        from_node_id = id, to_node_id = concept, edge_type = "categorized_as",
+                    }))
+                end
+                local child = assert(kb10_store.insert_node(store.id, {parent_id = local_root, node_type = "chunk"}))
+                local exec = new_executor(test_user_id):with_context({kb_id = test_kb_id})
+                local prior_version, projection_id
+                local function selected_delete(id, external)
+                    local queued, err = exec:call(DELETE_CONTENT_METHOD, {
+                        external_id = external,
+                        external_version = "same-content-version",
+                        metadata = {node_id = id},
+                        source_ref = {external_version = "same-content-version"},
+                    })
+                    test.is_nil(err)
+                    test.is_true(queued.success)
+                    test.eq(queued.external_id, external or id)
+                    local event = assert(event_for_external(test_kb_id, queued.external_id,
+                        "kickside.knowledge.events:content.deleted"))
+                    test.eq(event.body.metadata.node_id, id)
+                    test.is_true(queued.external_version ~= "same-content-version")
+                    test.is_true(queued.external_version ~= prior_version)
+                    prior_version, projection_id = queued.external_version, queued.projection_id
+                    local materialized, worker_err = source_worker.run_with_deps({
+                        thread_id = test_kb_id, projection = {id = queued.projection_id}, events = {event},
+                        worker_config = {target_kb_ids = {test_kb_id, foreign_store}},
+                    }, worker_fixtures.worker_deps())
+                    test.is_nil(worker_err)
+                    return materialized.metrics.documents_removed
+                end
+                for _, selection in ipairs({{id = incoming, external = external_id}, {id = unowned, external = external_id}, {id = manual}}) do
+                    local id = selection.id
+                    test.eq(selected_delete(id, selection.external), 1)
+                    test.is_nil(kb10_store.get_node(store.id, id))
+                    test.eq(#assert(kb10_store.get_edges(store.id, id, {direction = "out"})), 0)
+                    test.eq(assert(kb10_store.get_node(store.id, local_root)).content, "local root")
+                    test.eq(#assert(kb10_store.get_edges(store.id, local_root, {direction = "out"})), 1)
+                end
+                local recreated = root(incoming_thread, "recreated root")
+                test.is_true(recreated ~= incoming)
+                test.eq(selected_delete(incoming, external_id), 0)
+                test.eq(assert(kb10_store.get_node(store.id, recreated)).content, "recreated root")
+                test.eq(selected_delete(child, external_id), 0)
+                test.eq(selected_delete(foreign, external_id), 0)
+                test.not_nil(kb10_store.get_node(store.id, child))
+                test.not_nil(kb10_store.get_node(foreign_store, foreign))
+                local malformed, malformed_err = exec:call(DELETE_CONTENT_METHOD, {
+                    external_id = external_id, metadata = {node_id = "bad selector"},
+                })
+                test.is_nil(malformed)
+                test.not_nil(malformed_err)
+                local db = assert(sql.get("app:db"))
+                local rows = assert(db:query("SELECT body FROM kickside_projection WHERE id = $1", {projection_id}))
+                local original = rows[1].body
+                local body = assert(json.decode(original))
+                body.worker_config = {target_kb_ids = {foreign_store}}
+                assert(db:execute("UPDATE kickside_projection SET body = $1 WHERE id = $2",
+                    {json.encode(body), projection_id}))
+                local excluded, excluded_err = exec:call(DELETE_CONTENT_METHOD, {
+                    external_id = "excluded-selection", metadata = {node_id = local_root},
+                })
+                assert(db:execute("UPDATE kickside_projection SET body = $1 WHERE id = $2", {original, projection_id}))
+                db:release()
+                test.is_nil(excluded)
+                test.contains(tostring(excluded_err), "source projection excludes")
+                test.is_nil(event_for_external(test_kb_id, "excluded-selection", "kickside.knowledge.events:content.deleted"))
+                assert(kb10_store.delete_store(foreign_store))
             end)
 
             test.it("queues content deletes by upload_id as canonical external ids", function()
@@ -908,7 +1139,9 @@ local function define_tests()
                 local before = cursor_for_projection(first.projection_id)
                 test.not_nil(before)
                 assert_source_projection_filter(before.projection_body)
-                test.eq(nil, before.actor_id)
+                test.eq(before.actor_id, test_user_id)
+                test.eq(before.cursor_actor_id, test_user_id)
+                test.not_nil(before.execution_identity_json)
                 test.eq("proc", before.worker_runtime)
                 test.eq(before.worker_ref, SOURCE_WORKER_PROC_REF)
                 local generation = assert(tonumber(before.generation), "cursor generation must be numeric")
@@ -1226,6 +1459,11 @@ local function define_tests()
                 test.is_nil(delete_err)
                 test.not_nil(deleted)
                 test.eq(cleanup_kb_id, deleted.component_id)
+                test.is_true(deleted.in_progress)
+                test.not_nil(deleted.job_id)
+                local final, worker_err = deletion_worker.run(cleanup_kb_id)
+                test.is_nil(worker_err, tostring(worker_err))
+                test.is_true(final.deleted)
                 test.is_false(thread_exists(queued.thread_id))
             end)
 

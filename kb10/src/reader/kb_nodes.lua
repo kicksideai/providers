@@ -1,5 +1,6 @@
 local component = require("component")
 local node_store = require("node_store")
+local store_reader = require("store_reader")
 local engines = require("engines")
 
 -- Deterministic node/graph access over kb10's internal persist:node_store.
@@ -10,10 +11,9 @@ local engines = require("engines")
 -- caller's boundary concern (validate_access); this module is pure resolution.
 local M = {}
 
-local function trim(s: any): string
-    if type(s) ~= "string" then return "" end
-    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
-end
+M.get_store_statistics = store_reader.get_store_statistics
+
+local trim = require("text_trim").trim
 
 -- resolve(kb_id) -> (store_inst, store_id, engine, err). Store-row kb_type is
 -- authoritative; access checks live at API/tool boundaries, not inside this

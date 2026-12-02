@@ -9,20 +9,72 @@ local function count(haystack: string, needle: string)
 end
 
 local function define_tests()
+    test.describe("page and slide locators", function()
+        local locate = source_materializer.locate_chunks
+        test.it("assigns each chunk the pages its text covers and strips the markers", function()
+            local texts, meta = locate({
+                "<!-- page 1 -->\n\nIntro on the first page.",
+                "Still the first page.\n\n<!-- page 2 -->\n\nSecond page opens.",
+                "<!-- page 3 -->\n\nThird page.\n\n<!-- page 4 -->\n\nFourth page.",
+            })
+            test.eq(#texts, 3)
+            for _, t in ipairs(texts) do test.is_nil((t:find("<!--", 1, true))) end
+            test.eq(meta[1].page_start, 1);test.eq(meta[1].page_end, 1)
+            test.eq(meta[2].page_start, 1);test.eq(meta[2].page_end, 2)
+            test.eq(meta[3].page_start, 3);test.eq(meta[3].page_end, 4)
+        end)
+        test.it("names the slide a chunk starts on", function()
+            local texts, meta = locate({ "<!-- slide 2: Pricing -->\nPlans and tiers." })
+            test.eq(texts[1], "Plans and tiers.")
+            test.eq(meta[1].slide_start, 2);test.eq(meta[1].slide_end, 2);test.eq(meta[1].slide_name, "Pricing")
+        end)
+        test.it("drops a chunk that holds only a marker and leaves unmarked text alone", function()
+            local texts, meta = locate({ "Body without pages.", "<!-- page 5 -->" , "After." })
+            test.eq(#texts, 2)
+            test.eq(texts[1], "Body without pages.");test.is_nil(meta[1].page_start)
+            test.eq(meta[2].page_start, 5)
+        end)
+        test.it("keeps markers out of the deterministic summary", function()
+            local summary = source_materializer.build_summary_text({ title = "Report", content = "<!-- page 1 -->\n\nExecutive summary text." }, { summary_max_chars = 200 })
+            test.is_nil((summary:find("<!--", 1, true)))
+            test.is_true(summary:find("Executive summary text.", 1, true) ~= nil)
+        end)
+    end)
+
     test.describe("markdown-aware chunk_text", function()
-        test.it("keeps a fenced code block intact", function()
+        test.it("keeps a fenced code block that fits the chunk size intact", function()
             local code = "```lua\n" .. string.rep("local x = 1\n", 40) .. "```"
-            local text = "Intro paragraph about the code below.\n\n" .. code .. "\n\nClosing remarks."
-            local chunks = chunk_text(text, 300, 50)
+            local text = string.rep("Intro paragraph about the code below.\n\n", 120) .. code .. "\n\nClosing remarks."
+            local chunk_size = 600
+            test.is_true(#code < chunk_size)
+            local chunks = chunk_text(text, chunk_size, 50)
+            test.is_true(#chunks > 1)
 
             local hit = nil
             for _, c in ipairs(chunks) do
                 if c:find("```lua", 1, true) then hit = c end
             end
             test.not_nil(hit)
-            -- the whole fence (open, body, close) lives in one chunk
-            test.is_true(hit:find("local x = 1", 1, true) ~= nil)
-            test.is_true(count(hit, "```") >= 2)
+            test.is_true(hit:find(code, 1, true) ~= nil)
+            test.eq(count(hit, "```"), 2)
+        end)
+
+        test.it("preserves all content when a fenced code block exceeds the chunk size", function()
+            local lines = {}
+            for i = 1, 100 do lines[i] = "local value_" .. i .. " = " .. i end
+            local code = "```lua\n" .. table.concat(lines, "\n") .. "\n```"
+            local chunk_size = 300
+            test.is_true(#code > chunk_size)
+            local chunks = chunk_text(code, chunk_size, 50)
+            test.is_true(#chunks > 1)
+            local joined = table.concat(chunks, "\n")
+            test.eq(count(joined, "```"), 2)
+            local position = 1
+            for _, line in ipairs(lines) do
+                local start = joined:find(line, position, true)
+                test.not_nil(start, line)
+                position = assert(start) + #line
+            end
         end)
 
         -- join_table_rows keeps a table's data rows grouped instead of shredding it
@@ -717,6 +769,28 @@ local function define_tests()
                 test.eq(n.persisted, false)
                 test.eq(n.failed_delta, 0)
             end
+        end)
+
+        test.it("reports a rejected provider call as a retryable outage so the source cursor stays active", function()
+            local target, replaced, rows = make_target(nil)
+            for _, kind in ipairs({ errors.PERMISSION_DENIED, errors.INVALID, errors.NOT_FOUND }) do
+                local function rejecting_embedder(_batch, _model, _dims)
+                    return nil, errors.new({ kind = kind, retryable = false, message = "OpenAI API key is required" })
+                end
+                local result, err = source_materializer.ingest_documents_into_store(
+                    "kb-1", target, docs(), rejecting_embedder, nil, nil, nil, {}, nil
+                )
+
+                test.not_nil(err)
+                test.eq(err:kind(), errors.UNAVAILABLE)
+                test.eq(err:retryable(), true)
+                test.contains(tostring(err), "OpenAI API key is required")
+                test.eq((err:details() or {}).cause_kind, kind)
+                test.eq(result.inserted, 0)
+                test.eq(result.system_failed, 3)
+            end
+            test.eq(#replaced, 0)
+            test.is_nil(rows.a)
         end)
 
         test.it("does not write failed rows for malformed provider vectors before retry", function()

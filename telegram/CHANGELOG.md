@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.2.10](https://github.com/kicksideai/providers/compare/telegram-v0.2.9...telegram-v0.2.10) (2026-11-19)
+
+
+### Bug Fixes
+
+* require compatible encrypted provider dependencies ([#173](https://github.com/kicksideai/providers/issues/173)) ([508276b](https://github.com/kicksideai/providers/commit/508276b3183236b644609b48eae680e671fa6b89))
+
+## [0.2.9](https://github.com/kicksideai/providers/compare/telegram-v0.2.8...telegram-v0.2.9) (2026-11-19)
+
+
+### Bug Fixes
+
+* trim text without pattern backtracking ([#134](https://github.com/kicksideai/providers/issues/134)) ([c8189a8](https://github.com/kicksideai/providers/commit/c8189a834b10bee5832d9c67fbe32d12c0c2acad))
+
+## [0.2.8](https://github.com/kicksideai/providers/compare/telegram-v0.2.7...telegram-v0.2.8) (2026-11-18)
+
+
+### Bug Fixes
+
+* declare encrypted provider credentials and trusted runtime access ([#105](https://github.com/kicksideai/providers/issues/105)) ([42cab0e](https://github.com/kicksideai/providers/commit/42cab0e6f4ddd00da4d56e3d2ab48b18cabe41ba))
+
+## [0.2.7](https://github.com/kicksideai/providers/compare/telegram-v0.2.6...telegram-v0.2.7) (2026-11-15)
+
+
+### Bug Fixes
+
+* resolve messaging credentials inside provider workers ([#104](https://github.com/kicksideai/providers/issues/104)) ([fadff22](https://github.com/kicksideai/providers/commit/fadff22fd2b817fd75c79a7a3a5cc5877659449f))
+
+## [0.2.6](https://github.com/kicksideai/providers/compare/telegram-v0.2.5...telegram-v0.2.6) (2026-11-06)
+
+
+### Features
+
+* **memory:** typed long-term memory configured by the Memory trait ([#53](https://github.com/kicksideai/providers/issues/53)) ([9e5d646](https://github.com/kicksideai/providers/commit/9e5d6468593148ab57ae1b7bfe856b518aaec16f))
+
+## [0.2.5](https://github.com/kicksideai/providers/compare/telegram-v0.2.4...telegram-v0.2.5) (2026-10-24)
+
+
+### Bug Fixes
+
+* **providers:** declare Connection capability floors ([#45](https://github.com/kicksideai/providers/issues/45)) ([84c3562](https://github.com/kicksideai/providers/commit/84c3562b06d6c4fe18b2a43be7eac01fab32b814))
+
 ## 0.2.4 (2026-10-17)
 
 - Refresh packaged module descriptions and documentation.

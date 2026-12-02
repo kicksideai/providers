@@ -1,7 +1,9 @@
+local deletion_worker = require("deletion_worker")
 -- Tests for kickside.knowledge:knowledge_bases binding.
 
 local test = require("test")
 local sql = require("sql")
+local json = require("json")
 local crypto = require("crypto")
 local funcs = require("funcs")
 local security = require("security")
@@ -212,6 +214,9 @@ local function define_tests()
                 test.not_nil(result.component_id)
                 test.eq(result.kb_type, "document")
                 component_id = result.component_id
+                local row, read_err = kb10_store.get_store(component_id)
+                test.is_nil(read_err, tostring(read_err))
+                test.is_nil(next(row.config), "creating a base without overrides stores an empty config")
             end)
 
             test.it("finds by name", function()
@@ -317,18 +322,29 @@ local function define_tests()
                 test.is_true(result.in_progress)
                 test.is_false(result.deleted)
                 test.is_true(result.cleanup_pending)
-                test.is_true(result.details.needs_continue)
+                test.not_nil(result.job_id)
                 local rows, read_err = db:query("SELECT deleting_at FROM kickside_components WHERE component_id=$1", { id })
                 test.is_nil(read_err)
                 test.not_nil(rows[1].deleting_at)
                 rows, read_err = db:query("SELECT id FROM kb10_stores WHERE component_id=$1", { id })
                 test.is_nil(read_err)
                 test.eq(#rows, 1)
-                for i = 1, 8 do
-                    local tick, tick_err = exec:call("kickside.component:retention", {})
-                    test.is_nil(tick_err, tostring(tick_err))
-                    test.is_true(tick.success, tostring(tick.error))
+                local first, first_err = deletion_worker.run(id)
+                test.is_nil(first_err, tostring(first_err))
+                test.is_false(first.deleted)
+                test.not_nil(first.rearm)
+                rows, read_err = db:query("SELECT id FROM kb10_stores WHERE component_id=$1", { id })
+                test.is_nil(read_err)
+                test.eq(#rows, 1, "a cleanup page retains the fenced store")
+                local final = first
+                for _ = 1, 8 do
+                    if final.deleted then break end
+                    local worker_err
+                    final, worker_err = deletion_worker.run(id)
+                    test.is_nil(worker_err, tostring(worker_err))
+                    test.is_true(final.success)
                 end
+                test.is_true(final.deleted)
                 for _, table_name in ipairs({ "kickside_components", "kb10_stores", "kickside_component_thread_reap" }) do
                     rows, read_err = db:query("SELECT component_id FROM " .. table_name .. " WHERE component_id=$1", { id })
                     test.is_nil(read_err)
@@ -342,7 +358,7 @@ local function define_tests()
 
         test.describe("QA-P05 ingested knowledge deletion", function()
             for _, kind in ipairs({ "document", "wiki" }) do
-                test.it("immediately deletes an ingested " .. kind .. " and its complete backing state", function()
+                test.it("deletes an ingested " .. kind .. " and its complete backing state", function()
                     local created, create_err = call(exec, "kb_create", {
                         name = prefix .. "immediate-" .. kind, kb_type = kind, embedding_model = "class:embed",
                     })
@@ -357,8 +373,14 @@ local function define_tests()
                     test.is_nil(admit_err, tostring(admit_err))
                     test.is_true(admitted.success)
                     local deleted, delete_err = call(exec, "kb_delete", { component_id = id })
-                    test.is_nil(delete_err, tostring(delete_err))
+                    local delete_details = type(delete_err) == "userdata" and delete_err:details() or nil
+                    test.is_nil(delete_err, tostring(delete_err) .. " " .. (json.encode(delete_details or {}) or ""))
                     test.eq(deleted.component_id, id)
+                    test.is_true(deleted.in_progress)
+                    test.not_nil(deleted.job_id)
+                    local final, worker_err = deletion_worker.run(id)
+                    test.is_nil(worker_err, tostring(worker_err))
+                    test.is_true(final.deleted)
                     for _, table_name in ipairs({ "kickside_components", "kb10_stores", "kb10_maintenance_runs" }) do
                         local rows, read_err = db:query("SELECT COUNT(*) AS n FROM " .. table_name .. " WHERE component_id=$1", { id })
                         test.is_nil(read_err, tostring(read_err))
@@ -431,7 +453,7 @@ local function define_tests()
                 local cid = created_component_id(created)
                 local provision_err = provision_kb_thread(cid, "kb_test_user", "document")
                 test.is_nil(provision_err)
-                assert_declared(cid, "kickside.kb10.injection:source_worker_proc")
+                assert_declared(cid, "kickside.kb10.injection:primary_source_worker")
                 call(exec, "kb_delete", { component_id = cid })
             end)
 
@@ -445,7 +467,7 @@ local function define_tests()
                 local cid = created_component_id(created)
                 local provision_err = provision_kb_thread(cid, "kb_test_user", "wiki")
                 test.is_nil(provision_err)
-                assert_declared(cid, "kickside.kb10.injection:source_worker_proc")
+                assert_declared(cid, "kickside.kb10.injection:primary_source_worker")
                 call(exec, "kb_delete", { component_id = cid })
             end)
         end)
@@ -464,6 +486,16 @@ local function define_tests()
                 return cid, store_id
             end
 
+            local function seed_stale_count(cid: string, key: string): ()
+                local rows, err = db:query(
+                    "UPDATE kickside_component_meta SET value = $1 WHERE component_id = $2 AND key = $3 RETURNING value",
+                    { "99", cid, key }
+                )
+                test.is_nil(err, tostring(err))
+                test.eq(#rows, 1)
+                test.eq(rows[1].value, "99")
+            end
+
             test.it("SurveyKB maps every concept and names the BrowseKB call for the rest", function()
                 local cid, store_id = seeded_wiki("survey")
                 for index = 1, 40 do
@@ -471,8 +503,10 @@ local function define_tests()
                         node_type = "concept", content = "Topic " .. index, metadata = { label = string.format("Topic %02d", index) } } })
                     test.is_nil(insert_err)
                 end
+                seed_stale_count(cid, "concept_count")
                 local text, err = exec:call("kickside.kb10.traits:kb_summaries_tool", { kb_id = cid, limit = 35 })
                 test.is_nil(err)
+                test.eq(text:match("^[^\n]+"), "# 40 concepts")
                 test.contains(text, "## Concept map (35)")
                 test.contains(text, "Topic 30")
                 test.contains(text, "more concepts: list them with BrowseKB node_type=concept")
@@ -528,14 +562,27 @@ local function define_tests()
                     metadata = { role = "summary" },
                 })
                 test.is_nil(summary_err)
+                seed_stale_count(cid, "document_count")
+                seed_stale_count(cid, "summary_count")
                 local text, err = exec:call("kickside.kb10.traits:kb_summaries_tool", { kb_id = cid })
                 test.is_nil(err)
+                test.eq(text:match("^[^\n]+"), "# 1 documents · 1 summaries")
                 test.contains(text, "- " .. summary_id .. " [summary]")
                 test.contains(text, "document " .. doc_id)
                 test.is_nil((text:find(summary, 1, true)))
                 local detail, detail_err = exec:call("kickside.kb10.traits:kb_get_node_tool", {kb_id = cid, node_id = summary_id})
                 test.is_nil(detail_err)
                 test.contains(detail, summary)
+
+                local reader_id = prefix .. "outside"
+                local user_err = ensure_test_user(db, reader_id)
+                test.is_nil(user_err, tostring(user_err))
+                local unauthorized, denied = new_executor(reader_id):call(
+                    "kickside.kb10.traits:kb_summaries_tool", { kb_id = cid }
+                )
+                test.is_nil(unauthorized)
+                test.is_true(errors.is(denied, errors.PERMISSION_DENIED), tostring(denied))
+
                 call(exec, "kb_delete", { component_id = cid })
             end)
 

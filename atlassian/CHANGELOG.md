@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.1.35](https://github.com/kicksideai/providers/compare/atlassian-v0.1.34...atlassian-v0.1.35) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ui:** adopt SDK 0.0.71 lifecycle helpers ([#122](https://github.com/kicksideai/providers/issues/122)) ([ff78052](https://github.com/kicksideai/providers/commit/ff78052d535c03ba6be92979f1792f475724b8e0))
+
+## [0.1.34](https://github.com/kicksideai/providers/compare/atlassian-v0.1.33...atlassian-v0.1.34) (2026-11-19)
+
+
+### Bug Fixes
+
+* require compatible encrypted provider dependencies ([#173](https://github.com/kicksideai/providers/issues/173)) ([508276b](https://github.com/kicksideai/providers/commit/508276b3183236b644609b48eae680e671fa6b89))
+
+## [0.1.33](https://github.com/kicksideai/providers/compare/atlassian-v0.1.32...atlassian-v0.1.33) (2026-11-18)
+
+
+### Bug Fixes
+
+* declare encrypted provider credentials and trusted runtime access ([#105](https://github.com/kicksideai/providers/issues/105)) ([42cab0e](https://github.com/kicksideai/providers/commit/42cab0e6f4ddd00da4d56e3d2ab48b18cabe41ba))
+
+## [0.1.32](https://github.com/kicksideai/providers/compare/atlassian-v0.1.31...atlassian-v0.1.32) (2026-11-17)
+
+
+### Bug Fixes
+
+* preserve web component host contracts and eager bundles ([#73](https://github.com/kicksideai/providers/issues/73)) ([1a81d7c](https://github.com/kicksideai/providers/commit/1a81d7cfc40dc9b85e44705f3cf0e5ae4acde29a))
+
+## [0.1.31](https://github.com/kicksideai/providers/compare/atlassian-v0.1.30...atlassian-v0.1.31) (2026-11-09)
+
+
+### Bug Fixes
+
+* **providers:** clarify knowledge search and Atlassian picker controls ([#80](https://github.com/kicksideai/providers/issues/80)) ([e610bea](https://github.com/kicksideai/providers/commit/e610bea71e9ee30baf719d7797ccfa4d7001e037))
+
+## [0.1.30](https://github.com/kicksideai/providers/compare/atlassian-v0.1.29...atlassian-v0.1.30) (2026-11-06)
+
+
+### Features
+
+* **memory:** typed long-term memory configured by the Memory trait ([#53](https://github.com/kicksideai/providers/issues/53)) ([9e5d646](https://github.com/kicksideai/providers/commit/9e5d6468593148ab57ae1b7bfe856b518aaec16f))
+
+## [0.1.29](https://github.com/kicksideai/providers/compare/atlassian-v0.1.28...atlassian-v0.1.29) (2026-11-04)
+
+
+### Bug Fixes
+
+* **mcp-client:** show the MCP icon on OAuth connections ([ac820ae](https://github.com/kicksideai/providers/commit/ac820ae648f2a7cb1f1d8f90045aea937ba538f3))
+
+## [0.1.28](https://github.com/kicksideai/providers/compare/atlassian-v0.1.27...atlassian-v0.1.28) (2026-10-23)
+
+
+### Bug Fixes
+
+* **atlassian:** require the capacity connection contract ([#41](https://github.com/kicksideai/providers/issues/41)) ([f7a8c3f](https://github.com/kicksideai/providers/commit/f7a8c3fd0f8d1b979185f04c68ab0f5f79e39c39))
+
 ## 0.1.27 (2026-10-17)
 
 - Declare registry entry requirements with value_kind and default bindings.

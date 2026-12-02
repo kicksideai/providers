@@ -1,0 +1,30 @@
+# Changelog
+
+## [0.1.3](https://github.com/kicksideai/providers/compare/linear-v0.1.2...linear-v0.1.3) (2026-11-19)
+
+
+### Bug Fixes
+
+* require compatible encrypted provider dependencies ([#173](https://github.com/kicksideai/providers/issues/173)) ([508276b](https://github.com/kicksideai/providers/commit/508276b3183236b644609b48eae680e671fa6b89))
+
+## [0.1.2](https://github.com/kicksideai/providers/compare/linear-v0.1.1...linear-v0.1.2) (2026-11-18)
+
+
+### Bug Fixes
+
+* declare encrypted provider credentials and trusted runtime access ([#105](https://github.com/kicksideai/providers/issues/105)) ([42cab0e](https://github.com/kicksideai/providers/commit/42cab0e6f4ddd00da4d56e3d2ab48b18cabe41ba))
+* **test:** expose get_runtime_context in HTTP connection fixtures ([#126](https://github.com/kicksideai/providers/issues/126)) ([016066a](https://github.com/kicksideai/providers/commit/016066a02e1254f9c63aba938359b7a82fa7617e))
+
+## [0.1.1](https://github.com/kicksideai/providers/compare/linear-v0.1.0...linear-v0.1.1) (2026-10-24)
+
+
+### Bug Fixes
+
+* **providers:** declare Connection capability floors ([#45](https://github.com/kicksideai/providers/issues/45)) ([84c3562](https://github.com/kicksideai/providers/commit/84c3562b06d6c4fe18b2a43be7eac01fab32b814))
+
+## 0.1.0 (2026-10-21)
+
+
+### Features
+
+* add native Notion Linear Airtable Dropbox and Box providers ([#12](https://github.com/kicksideai/providers/issues/12)) ([ed0c853](https://github.com/kicksideai/providers/commit/ed0c85389f9b245df2837e708f70e40f2a4c4943))

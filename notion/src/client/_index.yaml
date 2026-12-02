@@ -1,0 +1,27 @@
+version: '1.0'
+namespace: kickside.notion.client
+entries:
+  - name: config
+    kind: library.lua
+    source: file://config.lua
+    modules:
+      - json
+    imports:
+      endpoints: kickside.connection:endpoints
+      types: kickside.connection.client:types
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    imports:
+      wire: kickside.notion.client:wire
+      driver: kickside.connection.client:driver
+      config: kickside.notion.client:config
+      types: kickside.connection.client:types
+  - name: wire
+    kind: library.lua
+    meta: {private: true}
+    source: file://wire.lua
+    modules: [uuid]
+    imports:
+      driver: kickside.connection.client:driver
+      types: kickside.connection.client:types

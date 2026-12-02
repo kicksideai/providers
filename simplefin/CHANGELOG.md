@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.1.22](https://github.com/kicksideai/providers/compare/simplefin-v0.1.21...simplefin-v0.1.22) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ui:** adopt SDK 0.0.71 lifecycle helpers ([#122](https://github.com/kicksideai/providers/issues/122)) ([ff78052](https://github.com/kicksideai/providers/commit/ff78052d535c03ba6be92979f1792f475724b8e0))
+
+## [0.1.21](https://github.com/kicksideai/providers/compare/simplefin-v0.1.20...simplefin-v0.1.21) (2026-11-19)
+
+
+### Bug Fixes
+
+* require compatible encrypted provider dependencies ([#173](https://github.com/kicksideai/providers/issues/173)) ([508276b](https://github.com/kicksideai/providers/commit/508276b3183236b644609b48eae680e671fa6b89))
+
+## [0.1.20](https://github.com/kicksideai/providers/compare/simplefin-v0.1.19...simplefin-v0.1.20) (2026-11-18)
+
+
+### Bug Fixes
+
+* declare encrypted provider credentials and trusted runtime access ([#105](https://github.com/kicksideai/providers/issues/105)) ([42cab0e](https://github.com/kicksideai/providers/commit/42cab0e6f4ddd00da4d56e3d2ab48b18cabe41ba))
+
+## [0.1.19](https://github.com/kicksideai/providers/compare/simplefin-v0.1.18...simplefin-v0.1.19) (2026-11-17)
+
+
+### Bug Fixes
+
+* preserve web component host contracts and eager bundles ([#73](https://github.com/kicksideai/providers/issues/73)) ([1a81d7c](https://github.com/kicksideai/providers/commit/1a81d7cfc40dc9b85e44705f3cf0e5ae4acde29a))
+
+## [0.1.18](https://github.com/kicksideai/providers/compare/simplefin-v0.1.17...simplefin-v0.1.18) (2026-11-10)
+
+
+### Bug Fixes
+
+* rebuild packages without baked default bindings ([#86](https://github.com/kicksideai/providers/issues/86)) ([9aa1692](https://github.com/kicksideai/providers/commit/9aa1692de34f52ccbeedc6e8630907867e831b70))
+
+## [0.1.17](https://github.com/kicksideai/providers/compare/simplefin-v0.1.16...simplefin-v0.1.17) (2026-11-06)
+
+
+### Features
+
+* **memory:** typed long-term memory configured by the Memory trait ([#53](https://github.com/kicksideai/providers/issues/53)) ([9e5d646](https://github.com/kicksideai/providers/commit/9e5d6468593148ab57ae1b7bfe856b518aaec16f))
+
+## [0.1.16](https://github.com/kicksideai/providers/compare/simplefin-v0.1.15...simplefin-v0.1.16) (2026-11-04)
+
+
+### Bug Fixes
+
+* **mcp-client:** show the MCP icon on OAuth connections ([ac820ae](https://github.com/kicksideai/providers/commit/ac820ae648f2a7cb1f1d8f90045aea937ba538f3))
+
+## [0.1.15](https://github.com/kicksideai/providers/compare/simplefin-v0.1.14...simplefin-v0.1.15) (2026-10-24)
+
+
+### Bug Fixes
+
+* **providers:** declare Connection capability floors ([#45](https://github.com/kicksideai/providers/issues/45)) ([84c3562](https://github.com/kicksideai/providers/commit/84c3562b06d6c4fe18b2a43be7eac01fab32b814))
+
 ## 0.1.14 (2026-10-17)
 
 - Declare registry entry requirements with value_kind and default bindings.
