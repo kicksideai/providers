@@ -125,6 +125,15 @@ entries:
     modules: [ctx, hash]
     imports: *drive_imports
 
+  - name: resolve_drive_item
+    kind: function.lua
+    meta:
+      comment: Resolve a pasted Google Drive file or folder link for a selected connection.
+    source: file://drive_folder.lua
+    method: resolve
+    modules: [ctx, hash]
+    imports: *drive_imports
+
   - name: pull_drive_folder_keys
     kind: function.lua
     source: file://drive_folder.lua
@@ -185,8 +194,9 @@ entries:
       folder_id:
         picker: wc-schema-form
         type: string
-        required: true
+        required: false
         title: Drive folder ID
+        description: Select exactly one Drive folder or file.
       propagate_removals:
         picker: wc-schema-form
         type: boolean
@@ -194,13 +204,24 @@ entries:
         default: false
         title: Propagate removed files
         description: Emit delete operations when files leave this folder. Enable only for a destination that supports deletion.
+      file_id:
+        picker: wc-schema-form
+        type: string
+        required: false
+        title: Drive file ID
+        description: Select exactly one Drive folder or file.
+      source_url:
+        picker: wc-schema-form
+        type: string
+        required: false
+        title: Original Google Drive URL
     output_schema: |
       {"type":"object","properties":{
         "source_version":{"type":"string"},
         "attachment":{"type":"object","properties":{
           "source":{"const":"google"},"component_id":{"type":"string"},
           "ref":{"type":"object","properties":{"file_id":{"type":"string"},
-            "drive_id":{"type":"string"},"folder_id":{"type":"string"},"version":{"type":"string"}},
-            "required":["file_id","drive_id","folder_id","version"]}},
+            "drive_id":{"type":"string"},"folder_id":{"type":"string"},"source_url":{"type":"string"},"version":{"type":"string"}},
+            "required":["file_id","drive_id","version"]}},
           "required":["source","component_id","ref"]}},
         "required":["attachment","source_version"]}
