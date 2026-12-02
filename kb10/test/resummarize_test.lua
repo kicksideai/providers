@@ -254,6 +254,15 @@ local function define_tests()
             test.eq((before :: any).metadata.contextual_prefix, (after :: any).metadata.contextual_prefix)
             test.eq(1, embedding_count(d, component_id, chunk_id))
 
+            local document, document_err = kb10_store.get_node(component_id, doc_id)
+            test.is_nil(document_err, "get_node document: " .. tostring(document_err))
+            -- A maintenance refresh stamps coverage from the one child page it
+            -- already loaded, without losing canonical source metadata.
+            test.eq("resummarize.test", (document :: any).metadata.external_source)
+            test.eq("doc-1", (document :: any).metadata.external_id)
+            test.eq(1, (document :: any).metadata.contextual_prefix_chunks)
+            test.eq(1, (document :: any).metadata.contextual_prefix_total_chunks)
+
             fixtures.teardown_kb10_store(d, component_id)
         end)
 

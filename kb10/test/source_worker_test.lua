@@ -484,6 +484,10 @@ local function define_tests()
             local stored_ref = doc_meta and doc_meta.source_ref or {}
             test.eq("url", stored_ref.kind)
             test.eq("https://example.test/source", stored_ref.source_url)
+            -- The ordinary document row carries producer-written coverage; a
+            -- list never needs to read this document's child chunks.
+            test.eq(0, doc_meta.contextual_prefix_chunks)
+            test.eq(1, doc_meta.contextual_prefix_total_chunks)
 
             teardown_kb10_store(db, cid)
         end)

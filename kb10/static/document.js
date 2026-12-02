@@ -1,8 +1,8 @@
 import { _ as ue, u as xe, a as ye, d as we, W as _e, c as $e } from "./styles-CpBFKx7r.js";
-import { ref as v, computed as y, onBeforeUnmount as le, watch as H, defineComponent as se, openBlock as s, createElementBlock as p, createElementVNode as c, createTextVNode as S, toDisplayString as b, createCommentVNode as C, renderSlot as ge, createBlock as Q, Transition as Ce, withCtx as G, withModifiers as Ee, normalizeClass as te, createVNode as f, unref as a, nextTick as pe, Fragment as ne, renderList as ie, onMounted as Se } from "vue";
-import { Icon as I } from "@iconify/vue";
-import { api as ae, host as de, loadByTagName as De, define as Te } from "@wippy-fe/proxy";
-import { c as Me, E as fe, i as ve, s as Ne, a as me, _ as Z, u as Le, b as ze, n as ee, d as Ie, e as Oe, f as Be, g as Pe, h as Re, j as je, k as Ve, l as Ke, m as Ue, o as Xe, p as qe, q as Ae } from "./package-C_BpCnAM.js";
+import { ref as g, computed as w, onBeforeUnmount as se, watch as H, defineComponent as de, openBlock as d, createElementBlock as p, createElementVNode as u, createTextVNode as S, toDisplayString as b, createCommentVNode as E, renderSlot as ge, createBlock as Y, Transition as Ce, withCtx as G, withModifiers as Ee, normalizeClass as ae, createVNode as m, unref as a, nextTick as pe, Fragment as J, renderList as le, onMounted as Se } from "vue";
+import { Icon as z } from "@iconify/vue";
+import { api as oe, host as ce, loadByTagName as De, define as Te } from "@wippy-fe/proxy";
+import { c as Me, E as fe, i as ve, s as Ne, a as me, _ as te, u as Ie, b as Le, n as ne, d as ze, e as Oe, f as Pe, g as Be, h as Re, j as je, k as Ve, l as Ke, m as Ue, o as Xe, p as qe, q as Ae } from "./package-C_BpCnAM.js";
 const he = {
   "text/markdown": "MD",
   "text/plain": "TXT",
@@ -17,37 +17,37 @@ const he = {
   "application/vnd.ms-powerpoint": "PPT",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PPTX"
 };
-function Fe(i) {
-  const l = i.content_type || "";
-  if (he[l]) return he[l];
-  const k = i.metadata || {}, d = String(k.filename || k.source_url || k.title || ""), g = d.lastIndexOf(".");
-  if (g > 0 && g < d.length - 1) {
-    const u = d.slice(g + 1).split(/[?#]/)[0];
-    if (u.length <= 5) return u.toUpperCase();
+function Fe(r) {
+  const o = r.content_type || "";
+  if (he[o]) return he[o];
+  const v = r.metadata || {}, l = String(v.filename || v.source_url || v.title || ""), x = l.lastIndexOf(".");
+  if (x > 0 && x < l.length - 1) {
+    const f = l.slice(x + 1).split(/[?#]/)[0];
+    if (f.length <= 5) return f.toUpperCase();
   }
-  return k.source_url ? "URL" : l.startsWith("image/") ? "IMG" : "DOC";
+  return v.source_url ? "URL" : o.startsWith("image/") ? "IMG" : "DOC";
 }
-function be(i) {
-  const l = i.content_type || "";
-  return (i.metadata || {}).source_url ? "tabler:world" : l === "application/pdf" ? "tabler:file-type-pdf" : l === "text/markdown" ? "tabler:markdown" : l === "text/csv" || l.includes("spreadsheet") || l.includes("excel") ? "tabler:table" : l === "application/json" ? "tabler:json" : l.includes("word") || l.includes("document") ? "tabler:file-text" : l.includes("presentation") || l.includes("powerpoint") ? "tabler:presentation" : l === "text/html" ? "tabler:file-code" : l.startsWith("image/") ? "tabler:photo" : "tabler:file-text";
+function be(r) {
+  const o = r.content_type || "";
+  return (r.metadata || {}).source_url ? "tabler:world" : o === "application/pdf" ? "tabler:file-type-pdf" : o === "text/markdown" ? "tabler:markdown" : o === "text/csv" || o.includes("spreadsheet") || o.includes("excel") ? "tabler:table" : o === "application/json" ? "tabler:json" : o.includes("word") || o.includes("document") ? "tabler:file-text" : o.includes("presentation") || o.includes("powerpoint") ? "tabler:presentation" : o === "text/html" ? "tabler:file-code" : o.startsWith("image/") ? "tabler:photo" : "tabler:file-text";
 }
-function ke(i) {
-  if (!i) return "";
-  const l = new Date(i), k = l.getTime();
-  if (Number.isNaN(k)) return "";
-  const d = Date.now() - k, g = Math.round(d / 1e3);
-  if (g < 45) return "just now";
-  const u = Math.round(g / 60);
-  if (u < 60) return `${u}m ago`;
-  const m = Math.round(u / 60);
-  if (m < 24) return `${m}h ago`;
-  const w = Math.round(m / 24);
-  return w < 7 ? `${w}d ago` : l.toLocaleDateString(void 0, { year: "numeric", month: "short", day: "numeric" });
+function ke(r) {
+  if (!r) return "";
+  const o = new Date(r), v = o.getTime();
+  if (Number.isNaN(v)) return "";
+  const l = Date.now() - v, x = Math.round(l / 1e3);
+  if (x < 45) return "just now";
+  const f = Math.round(x / 60);
+  if (f < 60) return `${f}m ago`;
+  const k = Math.round(f / 60);
+  if (k < 24) return `${k}h ago`;
+  const _ = Math.round(k / 24);
+  return _ < 7 ? `${_}d ago` : o.toLocaleDateString(void 0, { year: "numeric", month: "short", day: "numeric" });
 }
-function Ge(i) {
-  if (!i) return "";
-  const l = new Date(i);
-  return Number.isNaN(l.getTime()) ? "" : l.toLocaleString(void 0, {
+function Ge(r) {
+  if (!r) return "";
+  const o = new Date(r);
+  return Number.isNaN(o.getTime()) ? "" : o.toLocaleString(void 0, {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -55,187 +55,191 @@ function Ge(i) {
     minute: "2-digit"
   });
 }
-function He(i, l = {}) {
-  const k = v(!1), d = v(""), g = v([]), u = v(0), m = v(50), w = v(0), D = y(() => Math.max(1, Math.ceil(w.value / m.value))), N = y(() => u.value > 0), O = y(() => u.value < D.value - 1), _ = v({}), E = v({}), B = 2e4, M = /* @__PURE__ */ new Map();
+function He(r) {
+  const o = r.metadata || {}, v = o.contextual_prefix_chunks, l = o.contextual_prefix_total_chunks;
+  return !Number.isInteger(v) || !Number.isInteger(l) || v < 0 || l < 0 || v > l ? null : { prefixed: v, total: l };
+}
+function We(r, o = {}) {
+  const v = g(!1), l = g(""), x = g([]), f = g(0), k = g(50), _ = g(0), T = w(() => Math.max(1, Math.ceil(_.value / k.value))), I = w(() => f.value > 0), O = w(() => f.value < T.value - 1), $ = g({}), D = g({}), P = 2e4, N = /* @__PURE__ */ new Map();
   function j(e) {
-    const r = { ..._.value };
-    delete r[e], _.value = r;
-    const n = { ...E.value };
-    delete n[e], E.value = n;
-    const t = M.get(e);
-    t && (clearTimeout(t), M.delete(e));
+    const i = { ...$.value };
+    delete i[e], $.value = i;
+    const c = { ...D.value };
+    delete c[e], D.value = c;
+    const n = N.get(e);
+    n && (clearTimeout(n), N.delete(e));
   }
-  const Y = /* @__PURE__ */ new Set(["concept", "edge", "chunk", "summary"]);
+  const Z = /* @__PURE__ */ new Set(["concept", "edge", "chunk", "summary"]);
   function K(e) {
     return Date.parse(e.updated_at || e.created_at || "") || 0;
   }
-  function oe(e) {
-    const r = /* @__PURE__ */ new Map(), n = [];
-    for (const t of e) {
-      const o = Me(t);
-      if (!o) {
-        n.push(t);
+  function re(e) {
+    const i = /* @__PURE__ */ new Map(), c = [];
+    for (const n of e) {
+      const t = Me(n);
+      if (!t) {
+        c.push(n);
         continue;
       }
-      const z = r.get(o);
-      if (z === void 0) {
-        r.set(o, n.length), n.push(t);
+      const s = i.get(t);
+      if (s === void 0) {
+        i.set(t, c.length), c.push(n);
         continue;
       }
-      K(t) >= K(n[z]) && (n[z] = t);
+      K(n) >= K(c[s]) && (c[s] = n);
     }
-    return n;
+    return c;
   }
-  const U = y(() => oe(g.value.filter((e) => !Y.has(e.node_type || ""))));
-  function P(e) {
-    return U.value.find((r) => r.id === e);
+  const U = w(() => re(x.value.filter((e) => !Z.has(e.node_type || ""))));
+  function B(e) {
+    return U.value.find((i) => i.id === e);
   }
   let R = 0;
   async function X() {
-    const e = i();
+    const e = r();
     if (!e) return;
-    const r = ++R;
-    k.value = !0, d.value = "";
+    const i = ++R;
+    v.value = !0, l.value = "";
     try {
-      const n = u.value * m.value, { data: t } = await ae.get(`/api/v1/kb10/${e}/browse?limit=${m.value}&offset=${n}`);
-      if (r !== R || i() !== e) return;
-      if (!t?.success) {
-        d.value = t?.error && ve(t.error) ? fe : t?.error || "";
+      const c = f.value * k.value, { data: n } = await oe.get(`/api/v1/kb10/${e}/browse?limit=${k.value}&offset=${c}`);
+      if (i !== R || r() !== e) return;
+      if (!n?.success) {
+        l.value = n?.error && ve(n.error) ? fe : n?.error || "";
         return;
       }
-      g.value = t.nodes || [], w.value = Number(t.total) || 0;
-    } catch (n) {
-      if (r !== R) return;
-      const t = n?.response?.data?.error || n?.message || "could not load contents";
-      d.value = ve(t) ? fe : t, de.handleError(n?.response?.status === 401 ? "auth-expired" : "other", n);
+      x.value = n.nodes || [], _.value = Number(n.total) || 0;
+    } catch (c) {
+      if (i !== R) return;
+      const n = c?.response?.data?.error || c?.message || "could not load contents";
+      l.value = ve(n) ? fe : n, ce.handleError(c?.response?.status === 401 ? "auth-expired" : "other", c);
     } finally {
-      r === R && (k.value = !1);
+      i === R && (v.value = !1);
     }
   }
   function q(e) {
-    const r = Math.max(0, Math.min(e, D.value - 1));
-    r !== u.value && (u.value = r, X());
+    const i = Math.max(0, Math.min(e, T.value - 1));
+    i !== f.value && (f.value = i, X());
   }
-  function x() {
-    O.value && q(u.value + 1);
+  function y() {
+    O.value && q(f.value + 1);
   }
   function V() {
-    N.value && q(u.value - 1);
+    I.value && q(f.value - 1);
   }
   async function A(e) {
-    const r = i();
-    if (!r || _.value[e.id]) return !1;
-    const n = me(e);
-    if (!n)
-      return d.value = "This document has no durable source identity and cannot be deleted here.", !1;
-    _.value = { ..._.value, [e.id]: !0 }, E.value = { ...E.value, [e.id]: String(n.external_id || "") };
-    let t = !1;
+    const i = r();
+    if (!i || $.value[e.id]) return !1;
+    const c = me(e);
+    if (!c)
+      return l.value = "This document has no durable source identity and cannot be deleted here.", !1;
+    $.value = { ...$.value, [e.id]: !0 }, D.value = { ...D.value, [e.id]: String(c.external_id || "") };
+    let n = !1;
     try {
-      const { data: o } = await ae.delete(`/api/v1/knowledge/${r}/content`, { data: n });
-      o?.success ? (t = !0, d.value = "Delete queued. The row clears once indexing catches up.") : d.value = o?.error || "could not queue delete";
-    } catch (o) {
-      d.value = o?.response?.data?.error || o?.message || "could not queue delete", de.handleError(o?.response?.status === 401 ? "auth-expired" : "other", o);
+      const { data: t } = await oe.delete(`/api/v1/knowledge/${i}/content`, { data: c });
+      t?.success ? (n = !0, l.value = "Delete queued. The row clears once indexing catches up.") : l.value = t?.error || "could not queue delete";
+    } catch (t) {
+      l.value = t?.response?.data?.error || t?.message || "could not queue delete", ce.handleError(t?.response?.status === 401 ? "auth-expired" : "other", t);
     } finally {
-      if (!t)
+      if (!n)
         j(e.id);
       else {
-        const o = e.id;
-        M.set(o, setTimeout(() => {
-          _.value[o] && (j(o), d.value = "Delete is taking longer than expected — refresh to verify, then retry if it is still listed.");
-        }, B));
+        const t = e.id;
+        N.set(t, setTimeout(() => {
+          $.value[t] && (j(t), l.value = "Delete is taking longer than expected — refresh to verify, then retry if it is still listed.");
+        }, P));
       }
     }
-    return t;
+    return n;
   }
   function W(e) {
     return String(me(e)?.external_id || "");
   }
   function F() {
-    if (Object.keys(E.value).length === 0) return;
-    const e = new Set(U.value.map(W).filter(Boolean)), r = { ..._.value }, n = { ...E.value };
-    let t = !1;
-    for (const [o, z] of Object.entries(E.value))
-      if (z && !e.has(z)) {
-        delete r[o], delete n[o];
-        const ce = M.get(o);
-        ce && (clearTimeout(ce), M.delete(o)), t = !0;
+    if (Object.keys(D.value).length === 0) return;
+    const e = new Set(U.value.map(W).filter(Boolean)), i = { ...$.value }, c = { ...D.value };
+    let n = !1;
+    for (const [t, s] of Object.entries(D.value))
+      if (s && !e.has(s)) {
+        delete i[t], delete c[t];
+        const ee = N.get(t);
+        ee && (clearTimeout(ee), N.delete(t)), n = !0;
       }
-    t && (_.value = r, E.value = n, Object.keys(r).length || (d.value = ""), l.onChanged?.());
+    n && ($.value = i, D.value = c, Object.keys(i).length || (l.value = ""), o.onChanged?.());
   }
-  let T = !1, $ = !1;
-  async function re() {
-    if (T) {
-      $ = !0;
+  let M = !1, C = !1;
+  async function ie() {
+    if (M) {
+      C = !0;
       return;
     }
-    T = !0;
+    M = !0;
     try {
       do
-        $ = !1, await X(), F();
-      while ($);
+        C = !1, await X(), F();
+      while (C);
     } finally {
-      T = !1;
+      M = !1;
     }
   }
-  let L = null, J = 0;
+  let L = null, Q = 0;
   function h(e) {
-    const r = ++J;
+    const i = ++Q;
     if (L && (L(), L = null), !e) return;
-    const n = Ne(e, () => {
-      re();
+    const c = Ne(e, () => {
+      ie();
     });
-    if (r !== J) {
-      n && n();
+    if (i !== Q) {
+      c && c();
       return;
     }
-    L = n;
+    L = c;
   }
-  return le(() => {
-    J++, R++, L && L(), M.forEach((e) => clearTimeout(e)), M.clear();
-  }), H(i, (e) => {
-    u.value = 0, w.value = 0, X(), h(e);
+  return se(() => {
+    Q++, R++, L && L(), N.forEach((e) => clearTimeout(e)), N.clear();
+  }), H(r, (e) => {
+    f.value = 0, _.value = 0, X(), h(e);
   }, { immediate: !0 }), {
-    loading: k,
-    notice: d,
-    nodes: g,
+    loading: v,
+    notice: l,
+    nodes: x,
     documents: U,
-    deleting: _,
+    deleting: $,
     load: X,
     reload: X,
     remove: A,
-    findDoc: P,
-    page: u,
-    pageSize: m,
-    total: w,
-    pageCount: D,
-    hasPrev: N,
+    findDoc: B,
+    page: f,
+    pageSize: k,
+    total: _,
+    pageCount: T,
+    hasPrev: I,
     hasNext: O,
-    next: x,
+    next: y,
     prev: V,
     goToPage: q
   };
 }
-const We = { class: "kc-railhead" }, Je = { class: "kc-railhead-title" }, Qe = { key: 0 }, Ye = { class: "kc-railhead-acts" }, Ze = /* @__PURE__ */ se({
+const Je = { class: "kc-railhead" }, Qe = { class: "kc-railhead-title" }, Ye = { key: 0 }, Ze = { class: "kc-railhead-acts" }, et = /* @__PURE__ */ de({
   __name: "RailHeader",
   props: {
     title: {},
     count: {}
   },
-  setup(i) {
-    return (l, k) => (s(), p("div", We, [
-      c("span", Je, [
-        S(b(i.title), 1),
-        i.count !== void 0 ? (s(), p("b", Qe, b(i.count), 1)) : C("", !0)
+  setup(r) {
+    return (o, v) => (d(), p("div", Je, [
+      u("span", Qe, [
+        S(b(r.title), 1),
+        r.count !== void 0 ? (d(), p("b", Ye, b(r.count), 1)) : E("", !0)
       ]),
-      c("div", Ye, [
-        ge(l.$slots, "actions")
+      u("div", Ze, [
+        ge(o.$slots, "actions")
       ])
     ]));
   }
-}), et = ["aria-label"], tt = { class: "kc-modal-h" }, nt = { class: "kc-modal-h-ico" }, at = { class: "kc-modal-h-text" }, ot = { class: "kc-modal-h-title" }, rt = {
+}), tt = ["aria-label"], nt = { class: "kc-modal-h" }, at = { class: "kc-modal-h-ico" }, ot = { class: "kc-modal-h-text" }, rt = { class: "kc-modal-h-title" }, it = {
   key: 0,
   class: "kc-modal-h-sub"
-}, it = { class: "kc-modal-body" }, lt = { class: "kc-modal-foot" }, st = /* @__PURE__ */ se({
+}, lt = { class: "kc-modal-body" }, st = { class: "kc-modal-foot" }, dt = /* @__PURE__ */ de({
   __name: "KbConfirm",
   props: {
     open: { type: Boolean },
@@ -248,135 +252,135 @@ const We = { class: "kc-railhead" }, Je = { class: "kc-railhead-title" }, Qe = {
     cancelLabel: { default: "Cancel" }
   },
   emits: ["confirm", "cancel"],
-  setup(i, { emit: l }) {
-    const k = i, d = l;
-    function g(u) {
-      u.key === "Escape" && !k.busy && d("cancel");
+  setup(r, { emit: o }) {
+    const v = r, l = o;
+    function x(f) {
+      f.key === "Escape" && !v.busy && l("cancel");
     }
-    return H(() => k.open, (u) => {
-      u ? window.addEventListener("keydown", g) : window.removeEventListener("keydown", g);
-    }), le(() => window.removeEventListener("keydown", g)), (u, m) => (s(), Q(Ce, { name: "kc-modal" }, {
+    return H(() => v.open, (f) => {
+      f ? window.addEventListener("keydown", x) : window.removeEventListener("keydown", x);
+    }), se(() => window.removeEventListener("keydown", x)), (f, k) => (d(), Y(Ce, { name: "kc-modal" }, {
       default: G(() => [
-        i.open ? (s(), p("div", {
+        r.open ? (d(), p("div", {
           key: 0,
           class: "kc-modal-mask",
-          onClick: m[3] || (m[3] = Ee((w) => !i.busy && d("cancel"), ["self"]))
+          onClick: k[3] || (k[3] = Ee((_) => !r.busy && l("cancel"), ["self"]))
         }, [
-          c("div", {
-            class: te(["kc-modal", { danger: i.danger }]),
+          u("div", {
+            class: ae(["kc-modal", { danger: r.danger }]),
             role: "dialog",
             "aria-modal": "true",
-            "aria-label": i.title
+            "aria-label": r.title
           }, [
-            c("div", tt, [
-              c("span", nt, [
-                f(a(I), {
-                  icon: i.icon,
+            u("div", nt, [
+              u("span", at, [
+                m(a(z), {
+                  icon: r.icon,
                   "aria-hidden": "true"
                 }, null, 8, ["icon"])
               ]),
-              c("span", at, [
-                c("span", ot, b(i.title), 1),
-                i.subtitle ? (s(), p("span", rt, b(i.subtitle), 1)) : C("", !0)
+              u("span", ot, [
+                u("span", rt, b(r.title), 1),
+                r.subtitle ? (d(), p("span", it, b(r.subtitle), 1)) : E("", !0)
               ]),
-              f(Z, {
+              m(te, {
                 icon: "tabler:x",
                 label: "Close",
-                disabled: i.busy,
-                onClick: m[0] || (m[0] = (w) => d("cancel"))
+                disabled: r.busy,
+                onClick: k[0] || (k[0] = (_) => l("cancel"))
               }, null, 8, ["disabled"])
             ]),
-            c("div", it, [
-              ge(u.$slots, "default")
+            u("div", lt, [
+              ge(f.$slots, "default")
             ]),
-            c("div", lt, [
-              f(ue, {
+            u("div", st, [
+              m(ue, {
                 variant: "ghost",
-                disabled: i.busy,
-                onClick: m[1] || (m[1] = (w) => d("cancel"))
+                disabled: r.busy,
+                onClick: k[1] || (k[1] = (_) => l("cancel"))
               }, {
                 default: G(() => [
-                  S(b(i.cancelLabel), 1)
+                  S(b(r.cancelLabel), 1)
                 ]),
                 _: 1
               }, 8, ["disabled"]),
-              f(ue, {
-                variant: i.danger ? "danger" : "primary",
-                loading: i.busy,
-                disabled: i.busy,
-                onClick: m[2] || (m[2] = (w) => d("confirm"))
+              m(ue, {
+                variant: r.danger ? "danger" : "primary",
+                loading: r.busy,
+                disabled: r.busy,
+                onClick: k[2] || (k[2] = (_) => l("confirm"))
               }, {
                 default: G(() => [
-                  S(b(i.confirmLabel), 1)
+                  S(b(r.confirmLabel), 1)
                 ]),
                 _: 1
               }, 8, ["variant", "loading", "disabled"])
             ])
-          ], 10, et)
-        ])) : C("", !0)
+          ], 10, tt)
+        ])) : E("", !0)
       ]),
       _: 3
     }));
   }
-}), dt = { class: "dr" }, ct = { class: "dr-head" }, ut = { class: "dr-badge" }, pt = { class: "dr-head-body" }, ft = { class: "dr-head-top" }, vt = { class: "dr-title" }, mt = { class: "dr-facts" }, ht = {
+}), ct = { class: "dr" }, ut = { class: "dr-head" }, pt = { class: "dr-badge" }, ft = { class: "dr-head-body" }, vt = { class: "dr-head-top" }, mt = { class: "dr-title" }, ht = { class: "dr-facts" }, gt = {
   key: 0,
   class: "dr-fact"
-}, gt = {
+}, bt = {
   key: 1,
   class: "dr-fact"
-}, bt = ["title"], kt = ["href"], xt = {
+}, kt = ["title"], xt = ["href"], yt = {
   key: 0,
   class: "dr-skel"
-}, yt = {
+}, wt = {
   key: 1,
   class: "dr-state err"
-}, wt = {
+}, _t = {
   key: 0,
   class: "dr-doc"
-}, _t = { class: "dr-doc-main" }, $t = ["content-type", "source", "filename"], Ct = {
+}, $t = { class: "dr-doc-main" }, Ct = ["content-type", "source", "filename"], Et = {
   key: 0,
   class: "dr-clamp-fade",
   "aria-hidden": "true"
-}, Et = ["aria-expanded"], St = {
+}, St = ["aria-expanded"], Dt = {
   key: 3,
   class: "dr-state"
-}, Dt = {
+}, Tt = {
   key: 1,
   class: "dr-chunks"
-}, Tt = {
+}, Mt = {
   key: 0,
   class: "dr-state"
-}, Mt = ["aria-expanded", "onClick"], Nt = { class: "dr-chunk-n" }, Lt = { class: "dr-chunk-label" }, zt = {
+}, Nt = ["aria-expanded", "onClick"], It = { class: "dr-chunk-n" }, Lt = { class: "dr-chunk-label" }, zt = {
   key: 0,
   class: "dr-chunk-cx"
-}, It = 720, Ot = /* @__PURE__ */ se({
+}, Ot = 720, Pt = /* @__PURE__ */ de({
   __name: "DocReader",
   props: {
     kbId: {},
     node: {}
   },
-  setup(i) {
-    const l = i, k = v(!1), d = v(""), g = v(""), u = v(""), m = v([]), w = v(0), D = v(""), N = v("read"), O = v(!1), _ = v({});
-    function E(h) {
+  setup(r) {
+    const o = r, v = g(!1), l = g(""), x = g(""), f = g(""), k = g([]), _ = g(0), T = g(""), I = g("read"), O = g(!1), $ = g({});
+    function D(h) {
       return String((h.metadata || {}).contextual_prefix || "");
     }
-    const B = y(() => l.node.metadata || {}), M = y(() => B.value.source_url), j = y(() => u.value || l.node.content_type || "text/markdown"), Y = y(() => String(B.value.original_mime_type || B.value.source_mime || "")), K = y(() => Le(B.value) ? ze(Y.value || l.node.content_type || "") : !1), oe = y(() => `/api/v1/kb10/${l.kbId}/nodes/${l.node.id}/source`), U = y(() => String(B.value.filename || B.value.original_filename || "")), P = y(() => g.value ? g.value : m.value.map((h) => h.content).filter(Boolean).join(`
+    const P = w(() => o.node.metadata || {}), N = w(() => P.value.source_url), j = w(() => f.value || o.node.content_type || "text/markdown"), Z = w(() => String(P.value.original_mime_type || P.value.source_mime || "")), K = w(() => Ie(P.value) ? Le(Z.value || o.node.content_type || "") : !1), re = w(() => `/api/v1/kb10/${o.kbId}/nodes/${o.node.id}/source`), U = w(() => String(P.value.filename || P.value.original_filename || "")), B = w(() => x.value ? x.value : k.value.map((h) => h.content).filter(Boolean).join(`
 
-`)), R = y(() => {
-      const h = P.value.trim();
+`)), R = w(() => {
+      const h = B.value.trim();
       return h ? h.split(/\s+/).length : 0;
     });
     function X() {
       K.value && (O.value = !O.value);
     }
-    const q = v(null), x = v(!1), V = v(!1);
+    const q = g(null), y = g(!1), V = g(!1);
     function A() {
       const h = q.value;
       if (!h) {
         V.value = !1;
         return;
       }
-      V.value = h.scrollHeight - It > 24;
+      V.value = h.scrollHeight - Ot > 24;
     }
     let W = null;
     function F() {
@@ -384,418 +388,426 @@ const We = { class: "kc-railhead" }, Je = { class: "kc-railhead-title" }, Qe = {
       const h = q.value;
       h && (W = new ResizeObserver(() => A()), W.observe(h), pe(A));
     }
-    const T = y(() => V.value && !x.value);
-    let $ = 0;
-    async function re() {
-      if (!l.kbId || !l.node?.id) return;
-      const h = ++$;
-      k.value = !0, d.value = "", g.value = "", u.value = "", m.value = [], w.value = 0, D.value = "", N.value = "read", _.value = {}, x.value = !1, V.value = !1;
+    const M = w(() => V.value && !y.value);
+    let C = 0;
+    async function ie() {
+      if (!o.kbId || !o.node?.id) return;
+      const h = ++C;
+      v.value = !0, l.value = "", x.value = "", f.value = "", k.value = [], _.value = 0, T.value = "", I.value = "read", $.value = {}, y.value = !1, V.value = !1;
       try {
-        const [{ data: e }, { data: r }, { data: n }] = await Promise.all([
-          ae.get(`/api/v1/kb10/${l.kbId}/browse?node_id=${l.node.id}`),
-          ae.get(`/api/v1/kb10/${l.kbId}/browse?parent_id=${l.node.id}&node_type=chunk&include_content=true&limit=200`),
-          ae.get(`/api/v1/kb10/${l.kbId}/browse?parent_id=${l.node.id}&node_type=summary&include_content=true&limit=1`)
+        const [{ data: e }, { data: i }, { data: c }] = await Promise.all([
+          oe.get(`/api/v1/kb10/${o.kbId}/browse?node_id=${o.node.id}`),
+          oe.get(`/api/v1/kb10/${o.kbId}/browse?parent_id=${o.node.id}&node_type=chunk&include_content=true&limit=200`),
+          oe.get(`/api/v1/kb10/${o.kbId}/browse?parent_id=${o.node.id}&node_type=summary&include_content=true&limit=1`)
         ]);
-        if (h !== $) return;
-        if (e?.success && e.node && (g.value = String(e.node.content || ""), u.value = String(e.node.content_type || "")), r?.success) {
-          if (!Number.isInteger(r.total) || r.total < 0) throw new Error("Invalid chunk total");
-          w.value = r.total;
-          const t = r.nodes;
-          if (m.value = t.filter((o) => o.node_type === "chunk").sort((o, z) => Number((o.metadata || {}).index ?? (o.metadata || {}).chunk_index ?? 0) - Number((z.metadata || {}).index ?? (z.metadata || {}).chunk_index ?? 0)), !n?.success) throw new Error(n?.error || "could not load summary");
-          D.value = n.nodes[0]?.content || "", g.value || (g.value = D.value || l.node.content || "");
+        if (h !== C) return;
+        if (e?.success && e.node && (x.value = String(e.node.content || ""), f.value = String(e.node.content_type || "")), i?.success) {
+          if (!Number.isInteger(i.total) || i.total < 0) throw new Error("Invalid chunk total");
+          _.value = i.total;
+          const n = i.nodes;
+          if (k.value = n.filter((t) => t.node_type === "chunk").sort((t, s) => Number((t.metadata || {}).index ?? (t.metadata || {}).chunk_index ?? 0) - Number((s.metadata || {}).index ?? (s.metadata || {}).chunk_index ?? 0)), !c?.success) throw new Error(c?.error || "could not load summary");
+          T.value = c.nodes[0]?.content || "", x.value || (x.value = T.value || o.node.content || "");
         }
-        !e?.success && !r?.success && (d.value = e?.error || r?.error || "could not load document");
+        !e?.success && !i?.success && (l.value = e?.error || i?.error || "could not load document");
       } catch (e) {
-        if (h !== $) return;
-        d.value = e?.response?.data?.error || e?.message || "could not load document", de.handleError(e?.response?.status === 401 ? "auth-expired" : "other", e);
+        if (h !== C) return;
+        l.value = e?.response?.data?.error || e?.message || "could not load document", ce.handleError(e?.response?.status === 401 ? "auth-expired" : "other", e);
       } finally {
-        h === $ && (k.value = !1);
+        h === C && (v.value = !1);
       }
     }
-    const L = y(() => [
+    const L = w(() => [
       { id: "read", label: "Read", icon: "tabler:book-2" },
-      { id: "chunks", label: "Chunks", icon: "tabler:layout-grid", count: w.value || void 0 }
+      { id: "chunks", label: "Chunks", icon: "tabler:layout-grid", count: _.value || void 0 }
     ]);
-    function J(h) {
-      _.value = { ..._.value, [h.id]: !_.value[h.id] };
+    function Q(h) {
+      $.value = { ...$.value, [h.id]: !$.value[h.id] };
     }
-    return H([P, N, k], () => {
-      N.value === "read" && !k.value && pe(F);
+    return H([B, I, v], () => {
+      I.value === "read" && !v.value && pe(F);
     }), H(K, (h) => {
       h || (O.value = !1);
-    }), H(() => l.node?.id, () => re(), { immediate: !0 }), le(() => {
+    }), H(() => o.node?.id, () => ie(), { immediate: !0 }), se(() => {
       W?.disconnect();
-    }), (h, e) => (s(), p("div", dt, [
-      c("header", ct, [
-        c("span", ut, [
-          f(a(I), {
-            icon: a(be)(i.node),
+    }), (h, e) => (d(), p("div", ct, [
+      u("header", ut, [
+        u("span", pt, [
+          m(a(z), {
+            icon: a(be)(r.node),
             "aria-hidden": "true"
           }, null, 8, ["icon"])
         ]),
-        c("div", pt, [
-          c("div", ft, [
-            c("h2", vt, b(a(ee)(i.node)), 1),
-            K.value ? (s(), Q(a(Ie), {
+        u("div", ft, [
+          u("div", vt, [
+            u("h2", mt, b(a(ne)(r.node)), 1),
+            K.value ? (d(), Y(a(ze), {
               key: 0,
-              class: te(["dr-orig-btn", { on: O.value }]),
+              class: ae(["dr-orig-btn", { on: O.value }]),
               label: O.value ? "Hide original" : "View original",
               onOpen: X
-            }, null, 8, ["class", "label"])) : C("", !0)
+            }, null, 8, ["class", "label"])) : E("", !0)
           ]),
-          c("div", mt, [
-            w.value ? (s(), p("span", ht, [
-              f(a(I), { icon: "tabler:layout-grid" }),
-              S(b(w.value.toLocaleString()) + " chunks", 1)
-            ])) : C("", !0),
-            R.value ? (s(), p("span", gt, [
-              f(a(I), { icon: "tabler:align-left" }),
+          u("div", ht, [
+            _.value ? (d(), p("span", gt, [
+              m(a(z), { icon: "tabler:layout-grid" }),
+              S(b(_.value.toLocaleString()) + " chunks", 1)
+            ])) : E("", !0),
+            R.value ? (d(), p("span", bt, [
+              m(a(z), { icon: "tabler:align-left" }),
               S(b(R.value.toLocaleString()) + " words", 1)
-            ])) : C("", !0),
-            i.node.created_at ? (s(), p("span", {
+            ])) : E("", !0),
+            r.node.created_at ? (d(), p("span", {
               key: 2,
               class: "dr-fact",
-              title: a(Ge)(i.node.created_at)
+              title: a(Ge)(r.node.created_at)
             }, [
-              f(a(I), { icon: "tabler:clock" }),
-              S(b(a(ke)(i.node.created_at)), 1)
-            ], 8, bt)) : C("", !0),
-            M.value ? (s(), p("a", {
+              m(a(z), { icon: "tabler:clock" }),
+              S(b(a(ke)(r.node.created_at)), 1)
+            ], 8, kt)) : E("", !0),
+            N.value ? (d(), p("a", {
               key: 3,
               class: "dr-fact link",
-              href: M.value,
+              href: N.value,
               target: "_blank",
               rel: "noopener"
             }, [
-              f(a(I), { icon: "tabler:external-link" }),
+              m(a(z), { icon: "tabler:external-link" }),
               e[3] || (e[3] = S("Source", -1))
-            ], 8, kt)) : C("", !0)
+            ], 8, xt)) : E("", !0)
           ])
         ])
       ]),
-      f(a(Oe), {
+      m(a(Oe), {
         tabs: L.value,
-        active: N.value,
-        onSelect: e[0] || (e[0] = (r) => N.value = r)
+        active: I.value,
+        onSelect: e[0] || (e[0] = (i) => I.value = i)
       }, null, 8, ["tabs", "active"]),
-      k.value ? (s(), p("div", xt, [
-        (s(), p(ne, null, ie(6, (r) => c("div", {
-          key: r,
+      v.value ? (d(), p("div", yt, [
+        (d(), p(J, null, le(6, (i) => u("div", {
+          key: i,
           class: "dr-skel-line"
         })), 64))
-      ])) : d.value ? (s(), p("div", yt, [
-        f(a(I), {
+      ])) : l.value ? (d(), p("div", wt, [
+        m(a(z), {
           icon: "tabler:alert-circle",
           "aria-hidden": "true"
         }),
-        S(" " + b(d.value), 1)
-      ])) : (s(), p(ne, { key: 2 }, [
-        N.value === "read" ? (s(), p("div", wt, [
-          c("div", _t, [
-            D.value ? (s(), Q(a(Be), {
+        S(" " + b(l.value), 1)
+      ])) : (d(), p(J, { key: 2 }, [
+        I.value === "read" ? (d(), p("div", _t, [
+          u("div", $t, [
+            T.value ? (d(), Y(a(Pe), {
               key: 0,
-              text: D.value
-            }, null, 8, ["text"])) : C("", !0),
-            P.value ? (s(), p("div", {
+              text: T.value
+            }, null, 8, ["text"])) : E("", !0),
+            B.value ? (d(), p("div", {
               key: 1,
-              class: te(["dr-clamp", { clamped: T.value }])
+              class: ae(["dr-clamp", { clamped: M.value }])
             }, [
-              c("div", {
+              u("div", {
                 ref_key: "bodyRef",
                 ref: q,
                 class: "dr-clamp-inner"
               }, [
-                c("wc-resource-view", {
+                u("wc-resource-view", {
                   class: "dr-rv",
                   "content-type": j.value,
-                  source: P.value,
+                  source: B.value,
                   filename: U.value
-                }, null, 8, $t)
+                }, null, 8, Ct)
               ], 512),
-              T.value ? (s(), p("div", Ct)) : C("", !0)
-            ], 2)) : C("", !0),
-            V.value ? (s(), p("button", {
+              M.value ? (d(), p("div", Et)) : E("", !0)
+            ], 2)) : E("", !0),
+            V.value ? (d(), p("button", {
               key: 2,
               type: "button",
               class: "dr-more",
-              "aria-expanded": x.value,
-              onClick: e[1] || (e[1] = (r) => x.value = !x.value)
+              "aria-expanded": y.value,
+              onClick: e[1] || (e[1] = (i) => y.value = !y.value)
             }, [
-              f(a(I), {
-                icon: x.value ? "tabler:chevron-up" : "tabler:chevron-down",
+              m(a(z), {
+                icon: y.value ? "tabler:chevron-up" : "tabler:chevron-down",
                 "aria-hidden": "true"
               }, null, 8, ["icon"]),
-              S(" " + b(x.value ? "Show less" : "Show more"), 1)
-            ], 8, Et)) : C("", !0),
-            P.value ? C("", !0) : (s(), p("div", St, [
-              f(a(I), {
+              S(" " + b(y.value ? "Show less" : "Show more"), 1)
+            ], 8, St)) : E("", !0),
+            B.value ? E("", !0) : (d(), p("div", Dt, [
+              m(a(z), {
                 icon: "tabler:file-off",
                 "aria-hidden": "true"
               }),
               e[4] || (e[4] = S(" No readable content was indexed for this document.", -1))
             ]))
           ])
-        ])) : (s(), p("div", Dt, [
-          m.value.length ? C("", !0) : (s(), p("div", Tt, [
-            f(a(I), {
+        ])) : (d(), p("div", Tt, [
+          k.value.length ? E("", !0) : (d(), p("div", Mt, [
+            m(a(z), {
               icon: "tabler:layout-grid",
               "aria-hidden": "true"
             }),
             e[5] || (e[5] = S(" This document has no chunks.", -1))
           ])),
-          (s(!0), p(ne, null, ie(m.value, (r, n) => (s(), p("div", {
-            key: r.id,
-            class: te(["dr-chunk", { open: _.value[r.id] }])
+          (d(!0), p(J, null, le(k.value, (i, c) => (d(), p("div", {
+            key: i.id,
+            class: ae(["dr-chunk", { open: $.value[i.id] }])
           }, [
-            c("button", {
+            u("button", {
               type: "button",
               class: "dr-chunk-h",
-              "aria-expanded": !!_.value[r.id],
-              onClick: (t) => J(r)
+              "aria-expanded": !!$.value[i.id],
+              onClick: (n) => Q(i)
             }, [
-              c("span", Nt, b(n + 1), 1),
-              c("span", Lt, "Chunk " + b(n + 1), 1),
-              f(a(I), {
+              u("span", It, b(c + 1), 1),
+              u("span", Lt, "Chunk " + b(c + 1), 1),
+              m(a(z), {
                 class: "dr-chunk-chev",
-                icon: _.value[r.id] ? "tabler:chevron-up" : "tabler:chevron-down",
+                icon: $.value[i.id] ? "tabler:chevron-up" : "tabler:chevron-down",
                 "aria-hidden": "true"
               }, null, 8, ["icon"])
-            ], 8, Mt),
-            E(r) ? (s(), p("p", zt, [
-              f(a(I), {
+            ], 8, Nt),
+            D(i) ? (d(), p("p", zt, [
+              m(a(z), {
                 icon: "tabler:sparkles",
                 "aria-hidden": "true"
               }),
-              c("span", null, b(E(r)), 1)
-            ])) : C("", !0),
-            c("p", {
-              class: te(["dr-chunk-body", { clamp: !_.value[r.id] }])
-            }, b(r.content), 3)
+              u("span", null, b(D(i)), 1)
+            ])) : E("", !0),
+            u("p", {
+              class: ae(["dr-chunk-body", { clamp: !$.value[i.id] }])
+            }, b(i.content), 3)
           ], 2))), 128))
         ]))
       ], 64)),
-      f(a(Pe), {
+      m(a(Be), {
         contained: "",
         open: O.value && K.value,
         title: U.value || "Original",
-        "content-type": Y.value || i.node.content_type || "",
-        "source-url": oe.value,
+        "content-type": Z.value || r.node.content_type || "",
+        "source-url": re.value,
         filename: U.value,
-        onClose: e[2] || (e[2] = (r) => O.value = !1)
+        onClose: e[2] || (e[2] = (i) => O.value = !1)
       }, null, 8, ["open", "title", "content-type", "source-url", "filename"])
     ]));
   }
-}), Bt = { class: "kb-page kd" }, Pt = { class: "kd-filter" }, Rt = {
+}), Bt = { class: "kb-page kd" }, Rt = { class: "kd-filter" }, jt = {
   class: "kd-list",
   "aria-label": "Documents"
-}, jt = {
+}, Vt = {
   key: 0,
   class: "kd-list-skel"
-}, Vt = ["onClick"], Kt = { class: "kd-row-ic" }, Ut = { class: "kd-row-main" }, Xt = { class: "kd-row-title" }, qt = { class: "kd-row-sub" }, At = {
+}, Kt = ["onClick"], Ut = { class: "kd-row-ic" }, Xt = { class: "kd-row-main" }, qt = { class: "kd-row-title" }, At = { class: "kd-row-sub" }, Ft = {
   key: 1,
   class: "kd-list-empty"
-}, Ft = {
+}, Gt = {
   key: 0,
   class: "kd-pager"
-}, Gt = { class: "kd-pager-label" }, Ht = { class: "kc-main-scroll kd-reader" }, Wt = /* @__PURE__ */ se({
+}, Ht = { class: "kd-pager-label" }, Wt = { class: "kc-main-scroll kd-reader" }, Jt = /* @__PURE__ */ de({
   __name: "KbDocument",
-  setup(i) {
-    const l = xe(), k = ye(), d = y(() => l.value.config?.kb_id || ""), g = y(() => l.value.config?.route || "");
-    let u = !1;
+  setup(r) {
+    const o = xe(), v = ye(), l = w(() => o.value.config?.kb_id || ""), x = w(() => o.value.config?.route || "");
+    let f = !1;
     const {
-      loading: m,
-      notice: w,
-      documents: D,
-      deleting: N,
+      loading: k,
+      notice: _,
+      documents: T,
+      deleting: I,
       reload: O,
-      remove: _,
-      findDoc: E,
-      page: B,
-      pageSize: M,
+      remove: $,
+      findDoc: D,
+      page: P,
+      pageSize: N,
       total: j,
-      hasPrev: Y,
+      hasPrev: Z,
       hasNext: K,
-      next: oe,
+      next: re,
       prev: U
-    } = He(() => d.value), P = v(""), R = y(() => {
-      const n = P.value.trim().toLowerCase();
-      return n ? D.value.filter((t) => ee(t).toLowerCase().includes(n)) : D.value;
-    }), X = y(() => j.value === 0 ? 0 : B.value * M.value + 1), q = y(() => Math.min((B.value + 1) * M.value, j.value)), x = v(""), V = y(() => E(x.value) || null), A = v(!1);
+    } = We(() => l.value), B = g(""), R = w(() => {
+      const n = B.value.trim().toLowerCase();
+      return n ? T.value.filter((t) => ne(t).toLowerCase().includes(n)) : T.value;
+    }), X = w(() => j.value === 0 ? 0 : P.value * N.value + 1), q = w(() => Math.min((P.value + 1) * N.value, j.value)), y = g(""), V = w(() => D(y.value) || null), A = g(!1);
     async function W() {
-      if (!d.value) {
+      if (!l.value) {
         A.value = !1;
         return;
       }
       try {
-        const { data: n } = await ae.get(`/api/v1/knowledge/${d.value}`), t = n?.config || {};
+        const { data: n } = await oe.get(`/api/v1/knowledge/${l.value}`), t = n?.config || {};
         A.value = we(t);
       } catch {
         A.value = !1;
       }
     }
-    H(d, W, { immediate: !0 });
-    const F = v(!1), T = v(!1), $ = v(null), re = y(() => !!$.value && !!N.value[$.value.id]);
+    H(l, W, { immediate: !0 });
+    const F = g(!1), M = g(!1), C = g(null), ie = w(() => !!C.value && !!I.value[C.value.id]);
     function L(n) {
-      const t = x.value !== n.id;
-      x.value = n.id, t && !u && k("navigate", n.id);
+      const t = y.value !== n.id;
+      y.value = n.id, t && !f && v("navigate", n.id);
     }
-    function J(n) {
-      const t = E(n);
-      t && (L(t), T.value = !1);
+    function Q(n) {
+      const t = D(n);
+      t && (L(t), M.value = !1);
     }
     function h(n) {
-      $.value = n;
+      return He(n);
     }
-    async function e() {
-      const n = $.value;
+    function e(n) {
+      C.value = n;
+    }
+    async function i() {
+      const n = C.value;
       if (!n) return;
-      await _(n) && (x.value === n.id && (x.value = ""), $.value = null);
+      await $(n) && (y.value === n.id && (y.value = ""), C.value = null);
     }
-    function r(n) {
-      n.key === "Escape" && T.value && (T.value = !1);
+    function c(n) {
+      n.key === "Escape" && M.value && (M.value = !1);
     }
     return Se(() => {
-      window.addEventListener("keydown", r), De("wc-resource-view", { timeoutMs: 1e4 }).catch(() => {
+      window.addEventListener("keydown", c), De("wc-resource-view", { timeoutMs: 1e4 }).catch(() => {
       });
-    }), le(() => window.removeEventListener("keydown", r)), H(D, (n) => {
+    }), se(() => window.removeEventListener("keydown", c)), H(T, (n) => {
       if (!n.length) {
-        x.value && !E(x.value) && (x.value = "");
+        y.value && !D(y.value) && (y.value = "");
         return;
       }
-      if (x.value && E(x.value)) return;
-      const o = (g.value ? n.find((z) => z.id === g.value) : null) || n[0];
-      if (o) {
-        u = !0;
+      if (y.value && D(y.value)) return;
+      const s = (x.value ? n.find((ee) => ee.id === x.value) : null) || n[0];
+      if (s) {
+        f = !0;
         try {
-          L(o);
+          L(s);
         } finally {
-          u = !1;
+          f = !1;
         }
       }
-    }), H(d, () => {
-      x.value = "";
-    }), H(g, (n) => {
-      if (!n || n === x.value) return;
-      const t = E(n);
+    }), H(l, () => {
+      y.value = "";
+    }), H(x, (n) => {
+      if (!n || n === y.value) return;
+      const t = D(n);
       if (t) {
-        u = !0;
+        f = !0;
         try {
           L(t);
         } finally {
-          u = !1;
+          f = !1;
         }
       }
-    }), (n, t) => (s(), p("div", Bt, [
-      a(w) ? (s(), Q(a(Re), {
+    }), (n, t) => (d(), p("div", Bt, [
+      a(_) ? (d(), Y(a(Re), {
         key: 0,
         class: "kd-notice"
       }, {
         default: G(() => [
-          S(b(a(w)), 1)
+          S(b(a(_)), 1)
         ]),
         _: 1
-      })) : C("", !0),
-      f(a(je), null, {
+      })) : E("", !0),
+      m(a(je), null, {
         rail: G(() => [
-          f(a(Ze), {
+          m(a(et), {
             title: "Documents",
             count: a(j)
           }, {
             actions: G(() => [
-              f(a(Z), {
+              m(a(te), {
                 icon: "tabler:search",
                 label: "Search",
-                active: T.value,
-                onClick: t[0] || (t[0] = (o) => T.value = !T.value)
+                active: M.value,
+                onClick: t[0] || (t[0] = (s) => M.value = !M.value)
               }, null, 8, ["active"]),
-              f(a(Z), {
+              m(a(te), {
                 icon: "tabler:plus",
                 label: "Add document",
                 active: F.value,
-                onClick: t[1] || (t[1] = (o) => F.value = !0)
+                onClick: t[1] || (t[1] = (s) => F.value = !0)
               }, null, 8, ["active"])
             ]),
             _: 1
           }, 8, ["count"]),
-          c("div", Pt, [
-            f(a(Ue), {
-              modelValue: P.value,
-              "onUpdate:modelValue": t[2] || (t[2] = (o) => P.value = o),
+          u("div", Rt, [
+            m(a(Ue), {
+              modelValue: B.value,
+              "onUpdate:modelValue": t[2] || (t[2] = (s) => B.value = s),
               placeholder: "Filter documents…"
             }, null, 8, ["modelValue"])
           ]),
-          c("nav", Rt, [
-            a(m) && !a(D).length ? (s(), p("div", jt, [
-              (s(), p(ne, null, ie(6, (o) => c("div", {
-                key: o,
+          u("nav", jt, [
+            a(k) && !a(T).length ? (d(), p("div", Vt, [
+              (d(), p(J, null, le(6, (s) => u("div", {
+                key: s,
                 class: "kd-skel-row"
               })), 64))
-            ])) : C("", !0),
-            (s(!0), p(ne, null, ie(R.value, (o) => (s(), p("button", {
-              key: o.id,
-              class: te(["kd-row", { on: x.value === o.id }]),
-              onClick: (z) => L(o)
+            ])) : E("", !0),
+            (d(!0), p(J, null, le(R.value, (s) => (d(), p("button", {
+              key: s.id,
+              class: ae(["kd-row", { on: y.value === s.id }]),
+              onClick: (ee) => L(s)
             }, [
-              c("span", Kt, [
-                f(a(I), {
-                  icon: a(be)(o),
+              u("span", Ut, [
+                m(a(z), {
+                  icon: a(be)(s),
                   "aria-hidden": "true"
                 }, null, 8, ["icon"])
               ]),
-              c("span", Ut, [
-                c("span", Xt, b(a(ee)(o)), 1),
-                c("span", qt, [
-                  S(b(a(Fe)(o)), 1),
-                  o.created_at ? (s(), p(ne, { key: 0 }, [
-                    S(" · " + b(a(ke)(o.created_at)), 1)
-                  ], 64)) : C("", !0)
+              u("span", Xt, [
+                u("span", qt, b(a(ne)(s)), 1),
+                u("span", At, [
+                  S(b(a(Fe)(s)), 1),
+                  s.created_at ? (d(), p(J, { key: 0 }, [
+                    S(" · " + b(a(ke)(s.created_at)), 1)
+                  ], 64)) : E("", !0),
+                  h(s) ? (d(), p(J, { key: 1 }, [
+                    S(" · " + b(h(s).prefixed) + "/" + b(h(s).total) + " contextual", 1)
+                  ], 64)) : (d(), p(J, { key: 2 }, [
+                    S(" · Context unknown")
+                  ], 64))
                 ])
               ]),
-              f(a(Z), {
+              m(a(te), {
                 class: "kd-row-del",
                 icon: "tabler:trash",
-                label: `Delete ${a(ee)(o)}`,
+                label: `Delete ${a(ne)(s)}`,
                 variant: "danger",
                 size: "sm",
-                spin: !!a(N)[o.id],
-                disabled: !!a(N)[o.id],
-                onClick: (z) => h(o)
+                spin: !!a(I)[s.id],
+                disabled: !!a(I)[s.id],
+                onClick: (ee) => e(s)
               }, null, 8, ["label", "spin", "disabled", "onClick"])
-            ], 10, Vt))), 128)),
-            !a(m) && !R.value.length ? (s(), p("div", At, b(a(D).length ? "No documents match." : "No documents yet — add one with +."), 1)) : C("", !0)
+            ], 10, Kt))), 128)),
+            !a(k) && !R.value.length ? (d(), p("div", Ft, b(a(T).length ? "No documents match." : "No documents yet — add one with +."), 1)) : E("", !0)
           ]),
-          a(j) > a(M) ? (s(), p("div", Ft, [
-            f(a(Z), {
+          a(j) > a(N) ? (d(), p("div", Gt, [
+            m(a(te), {
               icon: "tabler:chevron-left",
               label: "Previous page",
               size: "sm",
-              disabled: !a(Y),
+              disabled: !a(Z),
               onClick: a(U)
             }, null, 8, ["disabled", "onClick"]),
-            c("span", Gt, b(X.value) + "–" + b(q.value) + " of " + b(a(j)), 1),
-            f(a(Z), {
+            u("span", Ht, b(X.value) + "–" + b(q.value) + " of " + b(a(j)), 1),
+            m(a(te), {
               icon: "tabler:chevron-right",
               label: "Next page",
               size: "sm",
               disabled: !a(K),
-              onClick: a(oe)
+              onClick: a(re)
             }, null, 8, ["disabled", "onClick"])
-          ])) : C("", !0)
+          ])) : E("", !0)
         ]),
         default: G(() => [
-          c("div", Ht, [
-            T.value ? (s(), Q(a(Ve), {
+          u("div", Wt, [
+            M.value ? (d(), Y(a(Ve), {
               key: 0,
-              "kb-id": d.value,
+              "kb-id": l.value,
               layout: "panel",
               ask: A.value,
-              onOpen: t[3] || (t[3] = (o) => o.parent_id && J(o.parent_id)),
-              onClose: t[4] || (t[4] = (o) => T.value = !1)
-            }, null, 8, ["kb-id", "ask"])) : V.value ? (s(), Q(Ot, {
+              onOpen: t[3] || (t[3] = (s) => s.parent_id && Q(s.parent_id)),
+              onClose: t[4] || (t[4] = (s) => M.value = !1)
+            }, null, 8, ["kb-id", "ask"])) : V.value ? (d(), Y(Pt, {
               key: 1,
-              "kb-id": d.value,
+              "kb-id": l.value,
               node: V.value
-            }, null, 8, ["kb-id", "node"])) : (s(), Q(Ke, {
+            }, null, 8, ["kb-id", "node"])) : (d(), Y(Ke, {
               key: 2,
               class: "kd-empty",
               icon: "tabler:files",
@@ -807,55 +819,55 @@ const We = { class: "kc-railhead" }, Je = { class: "kc-railhead-title" }, Qe = {
         ]),
         _: 1
       }),
-      f(a(Xe), {
+      m(a(Xe), {
         open: F.value,
         title: "Add to library",
         icon: "tabler:plus",
-        onClose: t[6] || (t[6] = (o) => F.value = !1)
+        onClose: t[6] || (t[6] = (s) => F.value = !1)
       }, {
         default: G(() => [
-          f(qe, {
-            "kb-id": d.value,
+          m(qe, {
+            "kb-id": l.value,
             noun: "document",
-            onChanged: t[5] || (t[5] = (o) => {
+            onChanged: t[5] || (t[5] = (s) => {
               F.value = !1, a(O)();
             })
           }, null, 8, ["kb-id"])
         ]),
         _: 1
       }, 8, ["open"]),
-      f(a(st), {
-        open: !!$.value,
+      m(a(dt), {
+        open: !!C.value,
         danger: "",
         icon: "tabler:trash",
         title: "Delete document",
-        subtitle: $.value ? a(ee)($.value) : "",
+        subtitle: C.value ? a(ne)(C.value) : "",
         "confirm-label": "Delete",
-        busy: re.value,
-        onCancel: t[7] || (t[7] = (o) => $.value = null),
-        onConfirm: e
+        busy: ie.value,
+        onCancel: t[7] || (t[7] = (s) => C.value = null),
+        onConfirm: i
       }, {
         default: G(() => [
           t[8] || (t[8] = S(" Remove ", -1)),
-          c("strong", null, b($.value ? a(ee)($.value) : ""), 1),
+          u("strong", null, b(C.value ? a(ne)(C.value) : ""), 1),
           t[9] || (t[9] = S(" from this library? It and its indexed chunks are deleted; the change applies once indexing catches up. ", -1))
         ]),
         _: 1
       }, 8, ["open", "subtitle", "busy"])
     ]));
   }
-}), Jt = ".kx-doc{--doc-radius: 14px;gap:18px;padding:6px 20px 20px}.dr{display:flex;flex-direction:column;gap:18px}.dr-head{display:flex;align-items:flex-start;gap:16px}.dr-badge{width:52px;height:60px;flex-shrink:0;border-radius:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;background:var(--kb-primary-soft);color:var(--kb-primary);border:1px solid color-mix(in srgb,var(--p-primary-color) 22%,transparent)}.dr-badge svg{width:24px;height:24px}.dr-badge .dr-badge-t{background:transparent;border-color:transparent;padding:0;color:inherit}.dr-head-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}.dr-head-top{display:flex;align-items:flex-start;gap:14px}.dr-title{margin:0;flex:1;min-width:0;font-size:21px;font-weight:700;line-height:1.25;color:var(--kb-text);letter-spacing:-.01em}.dr-orig-btn{flex:none}.dr-orig-btn.on{border-color:var(--kb-primary);color:var(--kb-primary);background:var(--kb-primary-soft)}.dr-facts{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.dr-fact{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--kb-muted);text-decoration:none}button.dr-fact{appearance:none;background:none;border:0;margin:0;padding:0;font-family:inherit;line-height:inherit;cursor:pointer}.dr-fact svg{width:14px;height:14px}.dr-fact.link{color:var(--kb-primary);font-weight:600}.dr-fact.link:hover{text-decoration:underline}.dr-chip{font-family:JetBrains Mono,SF Mono,Menlo,monospace;font-size:9px;font-weight:600;padding:2px 6px;border-radius:6px;background:var(--kb-surface-2);color:var(--kb-muted);border:1px solid var(--kb-border)}.dr-paper{max-width:720px;background:var(--kb-surface);border:1px solid var(--kb-border);border-radius:var(--doc-radius);padding:28px 32px}.dr-prose{margin:0;font-size:14.5px;line-height:1.75;color:var(--kb-text);white-space:pre-wrap}.dr-state{display:flex;align-items:center;gap:8px;padding:28px 8px;color:var(--kb-faint);font-size:13px;font-style:italic}.dr-state svg{width:16px;height:16px}.dr-state.err{color:var(--kb-danger);font-style:normal}.dr-skel{display:flex;flex-direction:column;gap:12px;max-width:720px}.dr-skel-line{height:14px;border-radius:6px;background:var(--kb-surface-2);position:relative;overflow:hidden}.dr-skel-line:nth-child(2n){width:92%}.dr-skel-line:nth-child(3n){width:78%}.dr-chunks{display:flex;flex-direction:column;gap:10px;max-width:760px}.dr-cx-note{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:10px;font-size:12px;line-height:1.45;background:var(--kb-primary-soft);color:var(--kb-primary);border:1px solid color-mix(in srgb,var(--p-primary-color) 26%,transparent)}.dr-cx-note svg{width:15px;height:15px;flex:none;margin-top:1px}.dr-chunk-cx{display:flex;align-items:flex-start;gap:7px;margin:9px 0 0;padding:8px 10px;border-radius:8px;font-size:11.5px;line-height:1.5;font-style:italic;background:color-mix(in srgb,var(--p-primary-color) 6%,transparent);color:var(--kb-muted)}.dr-chunk-cx svg{width:13px;height:13px;flex:none;margin-top:2px;color:var(--kb-primary)}.dr-chunk{cursor:pointer;background:var(--kb-surface);border:1px solid var(--kb-border);border-radius:14px;padding:14px 16px;transition:border-color .14s,box-shadow .14s}.dr-chunk:hover{border-color:var(--kb-border-strong)}.dr-chunk.open{box-shadow:0 2px 10px color-mix(in srgb,var(--p-text-color) 7%,transparent)}.dr-chunk-h{width:100%;border:0;padding:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px}.dr-chunk-n{width:24px;height:24px;flex-shrink:0;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;background:var(--kb-primary-soft);color:var(--kb-primary)}.dr-chunk-label{font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--kb-muted)}.dr-chunk-chev{width:16px;height:16px;margin-left:auto;color:var(--kb-faint)}.dr-chunk-body{margin:10px 0 0;font-size:12.5px;line-height:1.65;color:var(--kb-muted);white-space:pre-wrap}.dr-chunk-body.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}:host{display:block;height:100%;min-height:0}.kd{height:100%;min-height:calc(100vh - 96px);display:flex;flex-direction:column;gap:0;padding:0}.kd-notice{margin:12px 16px 0}.kd-filter{padding:10px}.kd-list{flex:1;min-height:0;overflow-y:auto;padding:4px 8px 12px}.kd-row{position:relative;display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 8px;border-radius:8px;cursor:pointer;border:none;background:transparent;font:inherit;transition:background .12s}.kd-row:hover{background:var(--kb-surface-2)}.kd-row.on{background:var(--wk-trail, color-mix(in srgb, var(--p-primary-color) 9%, transparent));box-shadow:inset 2px 0 0 var(--kb-primary)}.kd-row.on .kd-row-title{color:var(--kb-primary);font-weight:700}.kd-row-ic{width:28px;height:28px;flex:none;border-radius:8px;display:grid;place-items:center;background:color-mix(in srgb,var(--p-primary-color) 11%,transparent);color:var(--kb-primary)}.kd-row-ic svg{width:16px;height:16px}.kd-row-main{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}.kd-row-title{font-size:12.8px;font-weight:600;color:var(--kb-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kd-row-sub{font-size:10.5px;color:var(--kb-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kd-row-del{flex:none;opacity:0;transition:opacity .12s}.kd-row:hover .kd-row-del,.kd-row-del:disabled{opacity:1}.kd-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-top:1px solid var(--kb-border, var(--kb-surface-2))}.kd-pager-label{font-size:11.5px;color:var(--kb-faint);white-space:nowrap}.kd-list-empty{padding:24px 12px;text-align:center;font-size:12.5px;color:var(--kb-faint)}.kd-list-skel{display:flex;flex-direction:column;gap:6px;padding:6px}.kd-skel-row{height:42px;border-radius:8px;background:var(--kb-surface-2);animation:kd-pulse 1.3s ease-in-out infinite}@keyframes kd-pulse{0%,to{opacity:.5}50%{opacity:1}}.kd-reader{display:flex;flex-direction:column;min-height:0}.kd-empty{margin:auto 0}.dr{max-width:1100px}.dr-doc{margin-top:18px;display:flex;flex-direction:column;gap:14px}.dr-rv{display:block}.dr-clamp{position:relative}.dr-clamp.clamped{max-height:720px;overflow:hidden}.dr-clamp-fade{position:absolute;left:0;right:0;bottom:0;height:96px;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--kb-bg) 92%)}.dr-more{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:var(--kb-ctl-sm, 30px);padding:0 14px;border-radius:8px;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;background:var(--kb-surface-2);color:var(--kb-text);border:1px solid var(--kb-border);transition:border-color .14s,background .14s}.dr-more:hover{border-color:var(--kb-primary);color:var(--kb-primary)}.dr-more svg{width:15px;height:15px}.dr-doc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}@media(max-width:760px){.dr-paper{padding:18px 16px}.dr-chunks,.dr-skel{max-width:100%}}", Qt = $e + Jt;
-class Yt extends _e {
+}), Qt = ".kx-doc{--doc-radius: 14px;gap:18px;padding:6px 20px 20px}.dr{display:flex;flex-direction:column;gap:18px}.dr-head{display:flex;align-items:flex-start;gap:16px}.dr-badge{width:52px;height:60px;flex-shrink:0;border-radius:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;background:var(--kb-primary-soft);color:var(--kb-primary);border:1px solid color-mix(in srgb,var(--p-primary-color) 22%,transparent)}.dr-badge svg{width:24px;height:24px}.dr-badge .dr-badge-t{background:transparent;border-color:transparent;padding:0;color:inherit}.dr-head-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}.dr-head-top{display:flex;align-items:flex-start;gap:14px}.dr-title{margin:0;flex:1;min-width:0;font-size:21px;font-weight:700;line-height:1.25;color:var(--kb-text);letter-spacing:-.01em}.dr-orig-btn{flex:none}.dr-orig-btn.on{border-color:var(--kb-primary);color:var(--kb-primary);background:var(--kb-primary-soft)}.dr-facts{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.dr-fact{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--kb-muted);text-decoration:none}button.dr-fact{appearance:none;background:none;border:0;margin:0;padding:0;font-family:inherit;line-height:inherit;cursor:pointer}.dr-fact svg{width:14px;height:14px}.dr-fact.link{color:var(--kb-primary);font-weight:600}.dr-fact.link:hover{text-decoration:underline}.dr-chip{font-family:JetBrains Mono,SF Mono,Menlo,monospace;font-size:9px;font-weight:600;padding:2px 6px;border-radius:6px;background:var(--kb-surface-2);color:var(--kb-muted);border:1px solid var(--kb-border)}.dr-paper{max-width:720px;background:var(--kb-surface);border:1px solid var(--kb-border);border-radius:var(--doc-radius);padding:28px 32px}.dr-prose{margin:0;font-size:14.5px;line-height:1.75;color:var(--kb-text);white-space:pre-wrap}.dr-state{display:flex;align-items:center;gap:8px;padding:28px 8px;color:var(--kb-faint);font-size:13px;font-style:italic}.dr-state svg{width:16px;height:16px}.dr-state.err{color:var(--kb-danger);font-style:normal}.dr-skel{display:flex;flex-direction:column;gap:12px;max-width:720px}.dr-skel-line{height:14px;border-radius:6px;background:var(--kb-surface-2);position:relative;overflow:hidden}.dr-skel-line:nth-child(2n){width:92%}.dr-skel-line:nth-child(3n){width:78%}.dr-chunks{display:flex;flex-direction:column;gap:10px;max-width:760px}.dr-cx-note{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;border-radius:10px;font-size:12px;line-height:1.45;background:var(--kb-primary-soft);color:var(--kb-primary);border:1px solid color-mix(in srgb,var(--p-primary-color) 26%,transparent)}.dr-cx-note svg{width:15px;height:15px;flex:none;margin-top:1px}.dr-chunk-cx{display:flex;align-items:flex-start;gap:7px;margin:9px 0 0;padding:8px 10px;border-radius:8px;font-size:11.5px;line-height:1.5;font-style:italic;background:color-mix(in srgb,var(--p-primary-color) 6%,transparent);color:var(--kb-muted)}.dr-chunk-cx svg{width:13px;height:13px;flex:none;margin-top:2px;color:var(--kb-primary)}.dr-chunk{cursor:pointer;background:var(--kb-surface);border:1px solid var(--kb-border);border-radius:14px;padding:14px 16px;transition:border-color .14s,box-shadow .14s}.dr-chunk:hover{border-color:var(--kb-border-strong)}.dr-chunk.open{box-shadow:0 2px 10px color-mix(in srgb,var(--p-text-color) 7%,transparent)}.dr-chunk-h{width:100%;border:0;padding:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px}.dr-chunk-n{width:24px;height:24px;flex-shrink:0;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;background:var(--kb-primary-soft);color:var(--kb-primary)}.dr-chunk-label{font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--kb-muted)}.dr-chunk-chev{width:16px;height:16px;margin-left:auto;color:var(--kb-faint)}.dr-chunk-body{margin:10px 0 0;font-size:12.5px;line-height:1.65;color:var(--kb-muted);white-space:pre-wrap}.dr-chunk-body.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}:host{display:block;height:100%;min-height:0}.kd{height:100%;min-height:calc(100vh - 96px);display:flex;flex-direction:column;gap:0;padding:0}.kd-notice{margin:12px 16px 0}.kd-filter{padding:10px}.kd-list{flex:1;min-height:0;overflow-y:auto;padding:4px 8px 12px}.kd-row{position:relative;display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 8px;border-radius:8px;cursor:pointer;border:none;background:transparent;font:inherit;transition:background .12s}.kd-row:hover{background:var(--kb-surface-2)}.kd-row.on{background:var(--wk-trail, color-mix(in srgb, var(--p-primary-color) 9%, transparent));box-shadow:inset 2px 0 0 var(--kb-primary)}.kd-row.on .kd-row-title{color:var(--kb-primary);font-weight:700}.kd-row-ic{width:28px;height:28px;flex:none;border-radius:8px;display:grid;place-items:center;background:color-mix(in srgb,var(--p-primary-color) 11%,transparent);color:var(--kb-primary)}.kd-row-ic svg{width:16px;height:16px}.kd-row-main{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}.kd-row-title{font-size:12.8px;font-weight:600;color:var(--kb-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kd-row-sub{font-size:10.5px;color:var(--kb-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kd-row-del{flex:none;opacity:0;transition:opacity .12s}.kd-row:hover .kd-row-del,.kd-row-del:disabled{opacity:1}.kd-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-top:1px solid var(--kb-border, var(--kb-surface-2))}.kd-pager-label{font-size:11.5px;color:var(--kb-faint);white-space:nowrap}.kd-list-empty{padding:24px 12px;text-align:center;font-size:12.5px;color:var(--kb-faint)}.kd-list-skel{display:flex;flex-direction:column;gap:6px;padding:6px}.kd-skel-row{height:42px;border-radius:8px;background:var(--kb-surface-2);animation:kd-pulse 1.3s ease-in-out infinite}@keyframes kd-pulse{0%,to{opacity:.5}50%{opacity:1}}.kd-reader{display:flex;flex-direction:column;min-height:0}.kd-empty{margin:auto 0}.dr{max-width:1100px}.dr-doc{margin-top:18px;display:flex;flex-direction:column;gap:14px}.dr-rv{display:block}.dr-clamp{position:relative}.dr-clamp.clamped{max-height:720px;overflow:hidden}.dr-clamp-fade{position:absolute;left:0;right:0;bottom:0;height:96px;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--kb-bg) 92%)}.dr-more{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:var(--kb-ctl-sm, 30px);padding:0 14px;border-radius:8px;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;background:var(--kb-surface-2);color:var(--kb-text);border:1px solid var(--kb-border);transition:border-color .14s,background .14s}.dr-more:hover{border-color:var(--kb-primary);color:var(--kb-primary)}.dr-more svg{width:15px;height:15px}.dr-doc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}@media(max-width:760px){.dr-paper{padding:18px 16px}.dr-chunks,.dr-skel{max-width:100%}}", Yt = $e + Qt;
+class Zt extends _e {
   static get wippyConfig() {
     return {
       propsSchema: Ae.wippy.props,
       hostCssKeys: ["themeConfigUrl"],
-      inlineCss: Qt
+      inlineCss: Yt
     };
   }
   static get vueConfig() {
-    return { rootComponent: Wt };
+    return { rootComponent: Jt };
   }
 }
-Te(import.meta.url, Yt);
+Te(import.meta.url, Zt);
 //# sourceMappingURL=document.js.map

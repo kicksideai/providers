@@ -4,7 +4,7 @@ import { Icon } from '@iconify/vue'
 import { loadByTagName, api } from '@wippy-fe/proxy'
 import { useProps, useEvents } from '@wippy-fe/webcomponent-vue'
 import { type BrowseNode, nodeLabel } from './types'
-import { docIcon, docBadge, relativeTime } from './docMeta'
+import { contextualPrefixCoverage, docIcon, docBadge, relativeTime } from './docMeta'
 import { useKbBrowse } from './useKbBrowse'
 import {
   KbShell, RailHeader, IconButton, SearchField, KbNotice, KbDrawer, KbConfirm, KbSearch,
@@ -81,6 +81,7 @@ function selectById(id: string) {
   const n = findDoc(id)
   if (n) { select(n); searchOpen.value = false }
 }
+function contextualCoverage(n: BrowseNode) { return contextualPrefixCoverage(n) }
 
 function askRemove(n: BrowseNode) { confirmTarget.value = n }
 async function doRemove() {
@@ -152,7 +153,11 @@ watch(routeParam, (r) => {
             <span class="kd-row-ic"><Icon :icon="docIcon(n)" aria-hidden="true" /></span>
             <span class="kd-row-main">
               <span class="kd-row-title">{{ nodeLabel(n) }}</span>
-              <span class="kd-row-sub">{{ docBadge(n) }}<template v-if="n.created_at"> · {{ relativeTime(n.created_at) }}</template></span>
+              <span class="kd-row-sub">
+                {{ docBadge(n) }}<template v-if="n.created_at"> · {{ relativeTime(n.created_at) }}</template>
+                <template v-if="contextualCoverage(n)"> · {{ contextualCoverage(n)!.prefixed }}/{{ contextualCoverage(n)!.total }} contextual</template>
+                <template v-else> · Context unknown</template>
+              </span>
             </span>
             <IconButton
               class="kd-row-del"

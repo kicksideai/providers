@@ -1058,6 +1058,18 @@ function M.ingest_documents_into_store(component_id: string, target, documents, 
         -- the doc's outcome is queryable on the KB and re-ingestion replaces it.
         doc_meta.status = "completed"
         doc_meta.error = nil
+        -- This is a producer-known coverage summary, not a browse-time
+        -- aggregation. It includes an upstream-supplied prefix even when no
+        -- enrichment model is configured, and records the final non-empty
+        -- prefixes after the bounded enrichment pass.
+        local contextual_prefix_chunks = 0
+        for _, prefix in ipairs(plan.chunk_prefixes or {}) do
+            if type(prefix) == "string" and trim(prefix) ~= "" then
+                contextual_prefix_chunks = contextual_prefix_chunks + 1
+            end
+        end
+        doc_meta.contextual_prefix_chunks = contextual_prefix_chunks
+        doc_meta.contextual_prefix_total_chunks = #(plan.chunk_texts or {})
 
         local children = {}
         local invalid_vector = nil

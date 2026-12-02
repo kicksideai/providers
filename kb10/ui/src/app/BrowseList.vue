@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '@wippy-fe/proxy'
 import { type BrowseNode, nodeLabel, truncate } from './types'
+import { contextualPrefixCoverage } from './docMeta'
 import { useKbBrowse } from './useKbBrowse'
 import { KbNotice, KbLoading } from './shared'
 import EmptyState from './EmptyState.vue'
@@ -75,6 +76,10 @@ function chunkCount(n: BrowseNode): number {
   return preview.value[n.id]?.chunks || 0
 }
 
+function contextualCoverage(n: BrowseNode) {
+  return contextualPrefixCoverage(n)
+}
+
 async function toggle(n: BrowseNode) {
   const next = !expanded.value[n.id]
   expanded.value = { ...expanded.value, [n.id]: next }
@@ -115,6 +120,10 @@ defineExpose({ reload })
             <span class="bl-title">{{ nodeLabel(n) }}</span>
             <span class="bl-meta">
               <span v-if="chunkCount(n)" class="bl-m"><Icon icon="tabler:puzzle" />{{ chunkCount(n) }} chunks</span>
+              <span v-if="contextualCoverage(n)" class="bl-m" :title="'Producer-recorded contextual-prefix coverage'">
+                <Icon icon="tabler:sparkles" />{{ contextualCoverage(n)!.prefixed }}/{{ contextualCoverage(n)!.total }} contextual
+              </span>
+              <span v-else class="bl-m" title="This legacy document has no recorded contextual-prefix coverage"><Icon icon="tabler:sparkles-off" />Context unknown</span>
               <span v-if="n.content_type" class="bl-m mono">{{ n.content_type }}</span>
               <span v-if="meta(n).source_url" class="bl-m mono">{{ truncate(meta(n).source_url, 48) }}</span>
               <span v-if="fmtDate(n.created_at)" class="bl-m"><Icon icon="tabler:calendar" />{{ fmtDate(n.created_at) }}</span>
