@@ -95,8 +95,8 @@ function drive.list_changes(conn: google_types.Connection, drive_id: string?, pa
         max_results: number, fields: string): (google_types.Result?, error?)
     return transport.get(conn, api() .. "/changes", {
         driveId = drive_id, supportsAllDrives = true, includeItemsFromAllDrives = true,
-        includeRemoved = false, pageToken = page_token, pageSize = max_results,
-        fields = "nextPageToken,newStartPageToken,changes(file(" .. fields .. "))",
+        includeRemoved = true, pageToken = page_token, pageSize = max_results,
+        fields = "nextPageToken,newStartPageToken,changes(changeType,fileId,removed,file(" .. fields .. "))",
     })
 end
 

@@ -136,6 +136,20 @@ local function define_tests()
             transport.get = get
         end)
 
+        test.it("requests removed Drive changes and stable file identities", function()
+            local seen
+            local get = stub(transport, "get", function(_, _, query)
+                seen = query
+                return {success = true, data = {changes = {}, newStartPageToken = "next"}}
+            end)
+            local result = drive.list_changes({} :: any, nil, "anchor", 100, "id,version,parents,trashed")
+            transport.get = get
+            test.is_true(result.success)
+            test.is_true(seen.includeRemoved)
+            test.eq(seen.pageToken, "anchor")
+            test.eq(seen.fields, "nextPageToken,newStartPageToken,changes(changeType,fileId,removed,file(id,version,parents,trashed))")
+        end)
+
         test.it("finds a spreadsheet by name through the Drive metadata listing", function()
             local seen_url, seen_query
             local get = stub(transport, "get", function(_, url, query)
