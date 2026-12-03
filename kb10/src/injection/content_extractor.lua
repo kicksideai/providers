@@ -46,6 +46,37 @@ local function external_tuple(event, metadata)
     return source, id, version
 end
 
+-- A versioned Upload deletion has two deliberately different tuples.  Its
+-- event tuple is a unique tombstone key (so repeats are idempotent); its
+-- source_ref tuple is the identity of the document that the materializer must
+-- delete.  Keep the former as transport evidence, but hand the latter to the
+-- storage DTO so its canonical lineage remains internally consistent.
+local function versioned_delete_lineage(event, source_ref, source, external_id, transport_version)
+    if type(event.external) ~= "table" or event.external.external_source ~= VERSIONED_DELETE_SOURCE then
+        return source, external_id, transport_version, nil
+    end
+    local transport = {
+        external_source = trim(event.external.external_source),
+        external_id = trim(event.external.external_id),
+        external_version = transport_version,
+    }
+    -- Old tombstones predate source_ref lineage.  Keep accepting their
+    -- transport tuple: expected_publication_id still fences their deletion.
+    if type(source_ref) ~= "table" then
+        return source, external_id, transport_version, transport
+    end
+    local lineage_source = trim(source_ref.external_source)
+    local lineage_id = trim(source_ref.external_id)
+    local lineage_version = trim(source_ref.external_version)
+    if lineage_source == "" or lineage_id == "" or lineage_version == "" then
+        return source, external_id, transport_version, transport
+    end
+    if source ~= lineage_source or external_id ~= lineage_id then
+        return nil, nil, nil, "versioned delete contains contradictory source lineage"
+    end
+    return lineage_source, lineage_id, lineage_version, transport
+end
+
 local function extract(input)
     input = type(input) == "table" and input or {}
     local event = type(input.event) == "table" and input.event or {}
@@ -63,11 +94,15 @@ local function extract(input)
     if tuple_err then return { documents = {}, deletes = {}, error = tuple_err } end
     if event.type == EVENT_CONTENT_DELETED then
         local expected
+        local transport
         if type(event.external) == "table" and event.external.external_source == VERSIONED_DELETE_SOURCE then
             expected = body.expected_publication_id
             if type(expected) ~= "string" or not uuid.validate(expected) then
                 return {documents = {}, deletes = {}, error = "versioned delete requires an upload publication ID"}
             end
+            source, external_id, external_version, transport = versioned_delete_lineage(
+                event, source_ref, source, external_id, external_version)
+            if not source then return {documents = {}, deletes = {}, error = transport} end
         end
         if external_id == "" then
             return { documents = {}, deletes = {}, error = "delete event missing external_id" }
@@ -90,6 +125,7 @@ local function extract(input)
                     thread_event_id = metadata.thread_event_id,
                     thread_event_seq = metadata.thread_event_seq,
                     expected_publication_id = expected,
+                    transport = transport,
                     user_id = user_id ~= "" and user_id or nil,
                 },
             },
