@@ -204,6 +204,39 @@ local function define_tests()
             test.eq(deleted.transport.external_version, transport_version)
         end)
 
+        test.it("reports contradictory versioned source lineage as a string error", function()
+            local publication_id, publication_err = crypto.random.uuid()
+            test.is_nil(publication_err)
+            local result, err = call({
+                id = "versioned-delete-contradictory-lineage",
+                seq = 4,
+                type = "kickside.knowledge.events:content.deleted",
+                external = {
+                    external_source = "knowledge.kb.versioned_delete",
+                    external_id = "upload:original",
+                    external_version = "upload-link:" .. publication_id,
+                },
+                body = {
+                    expected_publication_id = publication_id,
+                    metadata = {
+                        external_source = "knowledge.kb",
+                        external_id = "upload:original",
+                    },
+                    source_ref = {
+                        kind = "upload",
+                        external_source = "knowledge.kb",
+                        external_id = "upload:replacement",
+                        external_version = "replacement-content-hash",
+                    },
+                },
+            })
+
+            test.is_nil(err)
+            test.eq(type(result.error), "string")
+            test.contains(result.error, "contradictory source lineage")
+            test.eq(#result.deletes, 0)
+        end)
+
         test.it("keeps legacy versioned upload tombstones without source lineage readable", function()
             local publication_id, publication_err = crypto.random.uuid()
             test.is_nil(publication_err)

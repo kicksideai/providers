@@ -53,7 +53,7 @@ end
 -- storage DTO so its canonical lineage remains internally consistent.
 local function versioned_delete_lineage(event, source_ref, source, external_id, transport_version)
     if type(event.external) ~= "table" or event.external.external_source ~= VERSIONED_DELETE_SOURCE then
-        return source, external_id, transport_version, nil
+        return source, external_id, transport_version, nil, nil
     end
     local transport = {
         external_source = trim(event.external.external_source),
@@ -63,18 +63,18 @@ local function versioned_delete_lineage(event, source_ref, source, external_id, 
     -- Old tombstones predate source_ref lineage.  Keep accepting their
     -- transport tuple: expected_publication_id still fences their deletion.
     if type(source_ref) ~= "table" then
-        return source, external_id, transport_version, transport
+        return source, external_id, transport_version, transport, nil
     end
     local lineage_source = trim(source_ref.external_source)
     local lineage_id = trim(source_ref.external_id)
     local lineage_version = trim(source_ref.external_version)
     if lineage_source == "" or lineage_id == "" or lineage_version == "" then
-        return source, external_id, transport_version, transport
+        return source, external_id, transport_version, transport, nil
     end
     if source ~= lineage_source or external_id ~= lineage_id then
-        return nil, nil, nil, "versioned delete contains contradictory source lineage"
+        return nil, nil, nil, nil, "versioned delete contains contradictory source lineage"
     end
-    return lineage_source, lineage_id, lineage_version, transport
+    return lineage_source, lineage_id, lineage_version, transport, nil
 end
 
 local function extract(input)
@@ -95,14 +95,15 @@ local function extract(input)
     if event.type == EVENT_CONTENT_DELETED then
         local expected
         local transport
+        local lineage_err
         if type(event.external) == "table" and event.external.external_source == VERSIONED_DELETE_SOURCE then
             expected = body.expected_publication_id
             if type(expected) ~= "string" or not uuid.validate(expected) then
                 return {documents = {}, deletes = {}, error = "versioned delete requires an upload publication ID"}
             end
-            source, external_id, external_version, transport = versioned_delete_lineage(
+            source, external_id, external_version, transport, lineage_err = versioned_delete_lineage(
                 event, source_ref, source, external_id, external_version)
-            if not source then return {documents = {}, deletes = {}, error = transport} end
+            if lineage_err then return {documents = {}, deletes = {}, error = lineage_err} end
         end
         if external_id == "" then
             return { documents = {}, deletes = {}, error = "delete event missing external_id" }
