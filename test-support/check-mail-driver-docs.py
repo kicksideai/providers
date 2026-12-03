@@ -129,9 +129,9 @@ def check_guide(guide):
 def main():
     module = Path(sys.argv[1]).resolve()
     providers = module.parent
-    mail = providers.parent / 'components/mail/src'
-    check_error_table(module, mail)
-    check_guide(mail / 'driver-authoring.md')
+    mail = providers.parent / 'components/mail'
+    check_error_table(module, mail / 'src')
+    check_guide(mail / 'docs/DRIVERS.md')
 
 
 if __name__ == '__main__':
