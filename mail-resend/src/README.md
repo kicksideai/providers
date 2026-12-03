@@ -57,7 +57,7 @@ sender_or_recipient_not_allowed    PermissionDenied   No
 settings_read_failed               Internal           No
 ```
 
-[Mail’s driver authoring guide](https://github.com/kicksideai/components/blob/main/mail/src/driver-authoring.md) covers the transport contract, policies, helpers, and runnable example.
+[Mail’s driver authoring guide](https://github.com/kicksideai/components/blob/main/mail/docs/DRIVERS.md) covers the transport contract, policies, helpers, and runnable example.
 
 ## Development
 
