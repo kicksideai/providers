@@ -1,6 +1,6 @@
 directories:
     modules: .wippy
-    src: ./src
+    src: .
 modules:
     - name: kickside/component
       version: 0.3.35
