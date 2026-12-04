@@ -226,10 +226,10 @@ watch([kbId, routeParam], async ([id, route]) => {
               <span class="kd-row-main">
                 <span class="kd-row-title">{{ nodeLabel(n) }}</span>
                 <span class="kd-row-sub">{{ docBadge(n) }}<template v-if="n.created_at"> · {{ relativeTime(n.created_at) }}</template></span>
-                <span v-if="contextualCoverage(n)" class="kd-row-sub">
+                <span v-if="contextualCoverage(n)" class="kd-row-sub kd-row-coverage">
                   {{ contextualCoverage(n)!.prefixed }}/{{ contextualCoverage(n)!.total }} contextual
                 </span>
-                <span v-else class="kd-row-sub">Context unknown</span>
+                <span v-else class="kd-row-sub kd-row-coverage">Context unknown</span>
               </span>
             </button>
             <IconButton

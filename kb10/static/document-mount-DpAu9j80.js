@@ -592,10 +592,10 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
   class: "kd-list-skel"
 }, Jt = ["disabled", "onClick"], Qt = { class: "kd-row-ic" }, Yt = { class: "kd-row-main" }, Zt = { class: "kd-row-title" }, en = { class: "kd-row-sub" }, tn = {
   key: 0,
-  class: "kd-row-sub"
+  class: "kd-row-sub kd-row-coverage"
 }, nn = {
   key: 1,
-  class: "kd-row-sub"
+  class: "kd-row-sub kd-row-coverage"
 }, an = {
   key: 1,
   class: "kd-list-empty"
