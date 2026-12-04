@@ -16,7 +16,7 @@ local UPSERT = "kickside.knowledge.events:content.upserted"
 local DELETE = "kickside.knowledge.events:content.deleted"
 type CheckpointWriter = (sql.Transaction, string) -> (boolean?, error?)
 
-local function invalid(message)
+local function invalid(message: string): error
     return errors.new({kind = errors.INVALID, retryable = false, message = message})
 end
 
