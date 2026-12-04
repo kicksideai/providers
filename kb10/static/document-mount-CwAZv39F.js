@@ -1,4 +1,4 @@
-import { ref as k, computed as $, onBeforeUnmount as pe, watch as te, defineComponent as ke, openBlock as a, createElementBlock as c, createElementVNode as v, createTextVNode as w, toDisplayString as g, createCommentVNode as _, renderSlot as Ne, createBlock as X, Transition as Re, withCtx as F, withModifiers as Le, normalizeClass as de, createVNode as b, unref as e, nextTick as _e, Fragment as K, renderList as me, onMounted as Me } from "vue";
+import { ref as k, computed as w, onBeforeUnmount as pe, watch as te, defineComponent as ke, openBlock as a, createElementBlock as c, createElementVNode as v, createTextVNode as $, toDisplayString as g, createCommentVNode as _, renderSlot as Ne, createBlock as X, Transition as Re, withCtx as F, withModifiers as Le, normalizeClass as de, createVNode as b, unref as e, nextTick as _e, Fragment as J, renderList as me, onMounted as Me } from "vue";
 import { Icon as U } from "@iconify/vue";
 import { api as se, host as ye, loadByTagName as Oe } from "@wippy-fe/proxy";
 import { u as Pe, a as Be } from "./wc-runtime-CuuaQDIp.js";
@@ -62,7 +62,7 @@ function et(l) {
 }
 const tt = 400;
 function nt(l, n = {}) {
-  const h = k(!1), d = k(""), C = k(""), x = k(!1), y = k([]), m = k(0), V = k(50), P = k(0), B = $(() => Math.max(1, Math.ceil(P.value / V.value))), R = $(() => m.value > 0), J = $(() => m.value < B.value - 1), N = k({}), W = 2e4, D = /* @__PURE__ */ new Map(), Q = /* @__PURE__ */ new Map();
+  const h = k(!1), d = k(""), C = k(""), x = k(!1), y = k([]), m = k(0), V = k(50), P = k(0), B = w(() => Math.max(1, Math.ceil(P.value / V.value))), R = w(() => m.value > 0), G = w(() => m.value < B.value - 1), N = k({}), K = 2e4, D = /* @__PURE__ */ new Map(), Q = /* @__PURE__ */ new Map();
   function ne(u) {
     const t = { ...N.value };
     delete t[u], N.value = t;
@@ -73,37 +73,37 @@ function nt(l, n = {}) {
   function Y(u) {
     return j.value.find((t) => t.id === u);
   }
-  let A = 0;
+  let W = 0;
   async function L() {
     const u = l();
     if (!u) return;
-    const t = ++A;
+    const t = ++W;
     h.value = !0, d.value = "";
     try {
       const o = m.value * V.value, i = n.includeIndexing ? "&include_indexing=true" : "", p = n.scope?.(), ue = p ? `scope=${p}` : "node_type=document", { data: S } = await se.get(`/api/v1/kb10/${u}/browse?${ue}&limit=${V.value}&offset=${o}${i}`);
-      if (t !== A || l() !== u) return;
+      if (t !== W || l() !== u) return;
       if (!S?.success) {
         d.value = S?.error && we(S.error) ? xe : S?.error || "Could not load contents";
         return;
       }
       return y.value = S.nodes || [], P.value = Number(S.total) || 0, C.value = qe(S.pending_source), x.value = S.pending_source?.retrying === !0, !0;
     } catch (o) {
-      if (t !== A) return;
+      if (t !== W) return;
       const i = o?.response?.data?.error || o?.message || "could not load contents";
       d.value = we(i) ? xe : i, ye.handleError(o?.response?.status === 401 ? "auth-expired" : "other", o);
     } finally {
-      t === A && (h.value = !1);
+      t === W && (h.value = !1);
     }
   }
-  function H(u) {
+  function A(u) {
     const t = Math.max(0, Math.min(u, B.value - 1));
     t !== m.value && (m.value = t, T(), L());
   }
   function re() {
-    J.value && H(m.value + 1);
+    G.value && A(m.value + 1);
   }
   function ce() {
-    R.value && H(m.value - 1);
+    R.value && A(m.value - 1);
   }
   async function ae(u) {
     const t = l();
@@ -123,7 +123,7 @@ function nt(l, n = {}) {
         const p = u.id;
         D.set(p, setTimeout(() => {
           N.value[p] && (ne(p), d.value = "Delete is taking longer than expected — refresh to verify, then retry if it is still listed.");
-        }, W));
+        }, K));
       }
     }
     return i;
@@ -140,14 +140,14 @@ function nt(l, n = {}) {
       Object.keys(N.value).length || (d.value = ""), n.onChanged?.();
     }
   }
-  let M, ee = !1, G = !1;
+  let M, ee = !1, H = !1;
   function T() {
-    M !== void 0 && clearTimeout(M), M = void 0, G = !1;
+    M !== void 0 && clearTimeout(M), M = void 0, H = !1;
   }
   function I() {
     if (l()) {
       if (ee) {
-        G = !0;
+        H = !0;
         return;
       }
       M === void 0 && (M = setTimeout(async () => {
@@ -156,8 +156,8 @@ function nt(l, n = {}) {
           await L() && q();
         } finally {
           ee = !1;
-          const u = G;
-          G = !1, u && I();
+          const u = H;
+          H = !1, u && I();
         }
       }, tt));
     }
@@ -176,7 +176,7 @@ function nt(l, n = {}) {
     O = o;
   }
   return pe(() => {
-    z++, T(), A++, O && O(), D.forEach((u) => clearTimeout(u)), D.clear();
+    z++, T(), W++, O && O(), D.forEach((u) => clearTimeout(u)), D.clear();
   }), te([l, () => n.scope?.()], ([u], [t]) => {
     T(), m.value = 0, P.value = 0, y.value = [], C.value = "", x.value = !1, L(), u !== t && Z(u);
   }, { immediate: !0 }), {
@@ -196,10 +196,10 @@ function nt(l, n = {}) {
     total: P,
     pageCount: B,
     hasPrev: R,
-    hasNext: J,
+    hasNext: G,
     next: re,
     prev: ce,
-    goToPage: H,
+    goToPage: A,
     scheduleRefresh: I
   };
 }
@@ -212,7 +212,7 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
   setup(l) {
     return (n, h) => (a(), c("div", at, [
       v("span", lt, [
-        w(g(l.title), 1),
+        $(g(l.title), 1),
         l.count !== void 0 ? (a(), c("b", ot, g(l.count), 1)) : _("", !0)
       ]),
       v("div", it, [
@@ -284,7 +284,7 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
                 onClick: y[1] || (y[1] = (m) => d("cancel"))
               }, {
                 default: F(() => [
-                  w(g(l.cancelLabel), 1)
+                  $(g(l.cancelLabel), 1)
                 ]),
                 _: 1
               }, 8, ["disabled"]),
@@ -295,7 +295,7 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
                 onClick: y[2] || (y[2] = (m) => d("confirm"))
               }, {
                 default: F(() => [
-                  w(g(l.confirmLabel), 1)
+                  $(g(l.confirmLabel), 1)
                 ]),
                 _: 1
               }, 8, ["variant", "loading", "disabled"])
@@ -349,13 +349,13 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
   },
   setup(l) {
     const n = l, h = k(!1), d = k(""), C = k(""), x = k(""), y = k([]), m = k(0), V = k(""), P = k("read"), B = k(!1), R = k({});
-    function J(t) {
+    function G(t) {
       return String((t.metadata || {}).contextual_prefix || "");
     }
-    const N = $(() => n.node.metadata || {}), W = $(() => N.value.status === "failed"), D = $(() => typeof N.value.error == "string" ? N.value.error.trim() : ""), Q = $(() => N.value.source_url), ne = $(() => x.value || n.node.content_type || "text/markdown"), j = $(() => String(N.value.original_mime_type || N.value.source_mime || "")), Y = $(() => je(N.value) ? ze(j.value || n.node.content_type || "") : !1), A = $(() => `/api/v1/kb10/${n.kbId}/nodes/${n.node.id}/source`), L = $(() => String(N.value.filename || N.value.original_filename || "")), H = $(() => C.value ? C.value : y.value.map((t) => t.content).filter(Boolean).join(`
+    const N = w(() => n.node.metadata || {}), K = w(() => N.value.status === "failed"), D = w(() => typeof N.value.error == "string" ? N.value.error.trim() : ""), Q = w(() => N.value.source_url), ne = w(() => x.value || n.node.content_type || "text/markdown"), j = w(() => String(N.value.original_mime_type || N.value.source_mime || "")), Y = w(() => je(N.value) ? ze(j.value || n.node.content_type || "") : !1), W = w(() => `/api/v1/kb10/${n.kbId}/nodes/${n.node.id}/source`), L = w(() => String(N.value.filename || N.value.original_filename || "")), A = w(() => C.value ? C.value : y.value.map((t) => t.content).filter(Boolean).join(`
 
-`)), re = $(() => {
-      const t = H.value.trim();
+`)), re = w(() => {
+      const t = A.value.trim();
       return t ? t.split(/\s+/).length : 0;
     });
     function ce() {
@@ -370,13 +370,13 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
       }
       M.value = t.scrollHeight - Ft > 24;
     }
-    let G = null;
+    let H = null;
     function T() {
-      G?.disconnect();
+      H?.disconnect();
       const t = ae.value;
-      t && (G = new ResizeObserver(() => ee()), G.observe(t), _e(ee));
+      t && (H = new ResizeObserver(() => ee()), H.observe(t), _e(ee));
     }
-    const I = $(() => M.value && !q.value);
+    const I = w(() => M.value && !q.value);
     let O = 0;
     async function z() {
       if (!n.kbId || !n.node?.id) return;
@@ -404,19 +404,19 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
         t === O && (h.value = !1);
       }
     }
-    const Z = $(() => [
+    const Z = w(() => [
       { id: "read", label: "Read", icon: "tabler:book-2" },
       { id: "chunks", label: "Chunks", icon: "tabler:layout-grid", count: m.value || void 0 }
     ]);
     function u(t) {
       R.value = { ...R.value, [t.id]: !R.value[t.id] };
     }
-    return te([H, P, h], () => {
+    return te([A, P, h], () => {
       P.value === "read" && !h.value && _e(T);
     }), te(Y, (t) => {
       t || (B.value = !1);
     }), te(() => n.node?.id, () => z(), { immediate: !0 }), pe(() => {
-      G?.disconnect();
+      H?.disconnect();
     }), (t, o) => (a(), c("div", ht, [
       v("header", yt, [
         v("span", bt, [
@@ -438,11 +438,11 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
           v("div", wt, [
             m.value ? (a(), c("span", $t, [
               b(e(U), { icon: "tabler:layout-grid" }),
-              w(g(m.value.toLocaleString()) + " chunks", 1)
+              $(g(m.value.toLocaleString()) + " chunks", 1)
             ])) : _("", !0),
             re.value ? (a(), c("span", Ct, [
               b(e(U), { icon: "tabler:align-left" }),
-              w(g(re.value.toLocaleString()) + " words", 1)
+              $(g(re.value.toLocaleString()) + " words", 1)
             ])) : _("", !0),
             l.node.created_at ? (a(), c("span", {
               key: 2,
@@ -450,7 +450,7 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
               title: e(Ze)(l.node.created_at)
             }, [
               b(e(U), { icon: "tabler:clock" }),
-              w(g(e(Se)(l.node.created_at)), 1)
+              $(g(e(Se)(l.node.created_at)), 1)
             ], 8, Nt)) : _("", !0),
             Q.value ? (a(), c("a", {
               key: 3,
@@ -460,18 +460,18 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
               rel: "noopener"
             }, [
               b(e(U), { icon: "tabler:external-link" }),
-              o[3] || (o[3] = w("Source", -1))
+              o[3] || (o[3] = $("Source", -1))
             ], 8, Tt)) : _("", !0)
           ])
         ])
       ]),
-      W.value ? (a(), c("div", It, [
+      K.value ? (a(), c("div", It, [
         b(e(U), {
           icon: "tabler:alert-circle",
           "aria-hidden": "true"
         }),
         v("span", null, [
-          o[4] || (o[4] = w("Indexing failed", -1)),
+          o[4] || (o[4] = $("Indexing failed", -1)),
           D.value ? (a(), c("span", St, ": " + g(D.value), 1)) : _("", !0)
         ])
       ])) : _("", !0),
@@ -481,7 +481,7 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
         onSelect: o[0] || (o[0] = (i) => P.value = i)
       }, null, 8, ["tabs", "active"]),
       h.value ? (a(), c("div", Et, [
-        (a(), c(K, null, me(6, (i) => v("div", {
+        (a(), c(J, null, me(6, (i) => v("div", {
           key: i,
           class: "dr-skel-line"
         })), 64))
@@ -490,15 +490,15 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
           icon: "tabler:alert-circle",
           "aria-hidden": "true"
         }),
-        w(" " + g(d.value), 1)
-      ])) : (a(), c(K, { key: 3 }, [
+        $(" " + g(d.value), 1)
+      ])) : (a(), c(J, { key: 3 }, [
         P.value === "read" ? (a(), c("div", Rt, [
           v("div", Lt, [
             V.value ? (a(), X(e(Fe), {
               key: 0,
               text: V.value
             }, null, 8, ["text"])) : _("", !0),
-            H.value ? (a(), c("div", {
+            A.value ? (a(), c("div", {
               key: 1,
               class: de(["dr-clamp", { clamped: I.value }])
             }, [
@@ -510,7 +510,7 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
                 v("wc-resource-view", {
                   class: "dr-rv",
                   "content-type": ne.value,
-                  source: H.value,
+                  source: A.value,
                   filename: L.value
                 }, null, 8, Mt)
               ], 512),
@@ -527,14 +527,14 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
                 icon: q.value ? "tabler:chevron-up" : "tabler:chevron-down",
                 "aria-hidden": "true"
               }, null, 8, ["icon"]),
-              w(" " + g(q.value ? "Show less" : "Show more"), 1)
+              $(" " + g(q.value ? "Show less" : "Show more"), 1)
             ], 8, Pt)) : _("", !0),
-            !H.value && !W.value ? (a(), c("div", Bt, [
+            !A.value && !K.value ? (a(), c("div", Bt, [
               b(e(U), {
                 icon: "tabler:file-off",
                 "aria-hidden": "true"
               }),
-              o[5] || (o[5] = w(" No readable content was indexed for this document.", -1))
+              o[5] || (o[5] = $(" No readable content was indexed for this document.", -1))
             ])) : _("", !0)
           ])
         ])) : (a(), c("div", qt, [
@@ -543,9 +543,9 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
               icon: "tabler:layout-grid",
               "aria-hidden": "true"
             }),
-            o[6] || (o[6] = w(" This document has no chunks.", -1))
+            o[6] || (o[6] = $(" This document has no chunks.", -1))
           ])),
-          (a(!0), c(K, null, me(y.value, (i, p) => (a(), c("div", {
+          (a(!0), c(J, null, me(y.value, (i, p) => (a(), c("div", {
             key: i.id,
             class: de(["dr-chunk", { open: R.value[i.id] }])
           }, [
@@ -563,12 +563,12 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
                 "aria-hidden": "true"
               }, null, 8, ["icon"])
             ], 8, Vt),
-            J(i) ? (a(), c("p", Xt, [
+            G(i) ? (a(), c("p", Xt, [
               b(e(U), {
                 icon: "tabler:sparkles",
                 "aria-hidden": "true"
               }),
-              v("span", null, g(J(i)), 1)
+              v("span", null, g(G(i)), 1)
             ])) : _("", !0),
             v("p", {
               class: de(["dr-chunk-body", { clamp: !R.value[i.id] }])
@@ -581,7 +581,7 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
         open: B.value && Y.value,
         title: L.value || "Original",
         "content-type": j.value || l.node.content_type || "",
-        "source-url": A.value,
+        "source-url": W.value,
         filename: L.value,
         onClose: o[2] || (o[2] = (i) => B.value = !1)
       }, null, 8, ["open", "title", "content-type", "source-url", "filename"])
@@ -591,42 +591,48 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
   key: 0,
   class: "kd-list-skel"
 }, Jt = ["disabled", "onClick"], Qt = { class: "kd-row-ic" }, Yt = { class: "kd-row-main" }, Zt = { class: "kd-row-title" }, en = { class: "kd-row-sub" }, tn = {
+  key: 0,
+  class: "kd-row-sub"
+}, nn = {
+  key: 1,
+  class: "kd-row-sub"
+}, an = {
   key: 1,
   class: "kd-list-empty"
-}, nn = {
+}, ln = {
   key: 0,
   class: "kd-pager"
-}, an = { class: "kd-pager-label" }, ln = { class: "kx-main-scroll kd-reader" }, on = /* @__PURE__ */ ke({
+}, on = { class: "kd-pager-label" }, sn = { class: "kx-main-scroll kd-reader" }, rn = /* @__PURE__ */ ke({
   __name: "KbDocument",
   setup(l) {
-    const n = Pe(), h = Be(), d = $(() => n.value.config?.kb_id || ""), C = $(() => n.value.config?.route || "");
+    const n = Pe(), h = Be(), d = w(() => n.value.config?.kb_id || ""), C = w(() => n.value.config?.route || "");
     let x = "", y = !1;
     const m = k("documents"), V = [
       { id: "documents", label: "Documents" },
       { id: "failures", label: "Indexing failures" }
-    ], P = $(() => m.value === "documents" ? "Documents" : "Indexing failures"), {
+    ], P = w(() => m.value === "documents" ? "Documents" : "Indexing failures"), {
       loading: B,
       notice: R,
-      indexingNotice: J,
+      indexingNotice: G,
       indexingRetrying: N,
-      documents: W,
+      documents: K,
       deleting: D,
       scheduleRefresh: Q,
       remove: ne,
       findDoc: j,
       page: Y,
-      pageSize: A,
+      pageSize: W,
       total: L,
-      hasPrev: H,
+      hasPrev: A,
       hasNext: re,
       next: ce,
       prev: ae
-    } = nt(() => d.value, { includeIndexing: !0, scope: () => m.value }), q = k(""), M = $(() => {
+    } = nt(() => d.value, { includeIndexing: !0, scope: () => m.value }), q = k(""), M = w(() => {
       const f = q.value.trim().toLowerCase();
-      return f ? W.value.filter((s) => ie(s).toLowerCase().includes(f)) : W.value;
-    }), ee = $(() => L.value === 0 ? 0 : Y.value * A.value + 1), G = $(() => Math.min((Y.value + 1) * A.value, L.value)), T = k(""), I = k(null), O = $(() => D.value[T.value] ? null : j(T.value) || (I.value?.id === T.value ? I.value : null));
+      return f ? K.value.filter((s) => ie(s).toLowerCase().includes(f)) : K.value;
+    }), ee = w(() => L.value === 0 ? 0 : Y.value * W.value + 1), H = w(() => Math.min((Y.value + 1) * W.value, L.value)), T = k(""), I = k(null), O = w(() => D.value[T.value] ? null : j(T.value) || (I.value?.id === T.value ? I.value : null));
     let z = 0;
-    const Z = k(!1), u = k(!1), t = k(null), o = $(() => !!t.value && !!D.value[t.value.id]), i = k(""), p = k({});
+    const Z = k(!1), u = k(!1), t = k(null), o = w(() => !!t.value && !!D.value[t.value.id]), i = k(""), p = k({});
     async function ue(f) {
       const s = d.value, r = f.retry_source_event_id;
       if (!(!s || !r || p.value[r])) {
@@ -678,7 +684,7 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
       });
     }), pe(() => {
       z++, window.removeEventListener("keydown", ge);
-    }), te(W, (f) => {
+    }), te(K, (f) => {
       if (I.value && j(I.value.id) && (I.value = null), O.value) return;
       const s = f.filter((le) => !D.value[le.id]), E = s.find((le) => le.id === x) || s[0];
       if (E) {
@@ -716,27 +722,27 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
         class: "kd-notice"
       }, {
         default: F(() => [
-          w(g(e(R)), 1)
+          $(g(e(R)), 1)
         ]),
         _: 1
       })) : _("", !0),
-      e(J) ? (a(), X(e(fe), {
+      e(G) ? (a(), X(e(fe), {
         key: 1,
         class: "kd-notice",
         role: "status"
       }, {
         default: F(() => [
-          w(g(e(J)), 1)
+          $(g(e(G)), 1)
         ]),
         _: 1
       })) : _("", !0),
-      e(J) && e(N) ? (a(), X(e(fe), {
+      e(G) && e(N) ? (a(), X(e(fe), {
         key: 2,
         class: "kd-notice",
         role: "status"
       }, {
         default: F(() => [...s[8] || (s[8] = [
-          w("Work is delayed and will retry automatically.", -1)
+          $("Work is delayed and will retry automatically.", -1)
         ])]),
         _: 1
       })) : _("", !0),
@@ -746,7 +752,7 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
         role: "status"
       }, {
         default: F(() => [
-          w(g(i.value), 1)
+          $(g(i.value), 1)
         ]),
         _: 1
       })) : _("", !0),
@@ -789,13 +795,13 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
             class: "kd-list",
             "aria-label": P.value
           }, [
-            e(B) && !e(W).length ? (a(), c("div", Gt, [
-              (a(), c(K, null, me(6, (r) => v("div", {
+            e(B) && !e(K).length ? (a(), c("div", Gt, [
+              (a(), c(J, null, me(6, (r) => v("div", {
                 key: r,
                 class: "kd-skel-row"
               })), 64))
             ])) : _("", !0),
-            (a(!0), c(K, null, me(M.value, (r) => (a(), c("div", {
+            (a(!0), c(J, null, me(M.value, (r) => (a(), c("div", {
               key: r.id,
               class: de(["kd-row", { on: T.value === r.id }])
             }, [
@@ -814,16 +820,12 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
                 v("span", Yt, [
                   v("span", Zt, g(e(ie)(r)), 1),
                   v("span", en, [
-                    w(g(e(Ye)(r)), 1),
-                    r.created_at ? (a(), c(K, { key: 0 }, [
-                      w(" · " + g(e(Se)(r.created_at)), 1)
-                    ], 64)) : _("", !0),
-                    he(r) ? (a(), c(K, { key: 1 }, [
-                      w(" · " + g(he(r).prefixed) + "/" + g(he(r).total) + " contextual ", 1)
-                    ], 64)) : (a(), c(K, { key: 2 }, [
-                      w(" · Context unknown")
-                    ], 64))
-                  ])
+                    $(g(e(Ye)(r)), 1),
+                    r.created_at ? (a(), c(J, { key: 0 }, [
+                      $(" · " + g(e(Se)(r.created_at)), 1)
+                    ], 64)) : _("", !0)
+                  ]),
+                  he(r) ? (a(), c("span", tn, g(he(r).prefixed) + "/" + g(he(r).total) + " contextual ", 1)) : (a(), c("span", nn, "Context unknown"))
                 ])
               ], 8, Jt),
               r.retry_source_event_id ? (a(), X(e(oe), {
@@ -846,27 +848,27 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
                 onClick: (E) => Ee(r)
               }, null, 8, ["label", "spin", "disabled", "onClick"])
             ], 2))), 128)),
-            !e(B) && !e(R) && !M.value.length ? (a(), c("div", tn, [
-              m.value === "failures" ? (a(), c(K, { key: 0 }, [
-                w(g(e(W).length ? "No indexing failures match." : "No indexing failures."), 1)
-              ], 64)) : e(W).length ? (a(), c(K, { key: 1 }, [
-                w("No documents match.")
-              ], 64)) : e(J) ? (a(), c(K, { key: 2 }, [
-                w("Documents appear here after indexing.")
-              ], 64)) : (a(), c(K, { key: 3 }, [
-                w("No documents yet.")
+            !e(B) && !e(R) && !M.value.length ? (a(), c("div", an, [
+              m.value === "failures" ? (a(), c(J, { key: 0 }, [
+                $(g(e(K).length ? "No indexing failures match." : "No indexing failures."), 1)
+              ], 64)) : e(K).length ? (a(), c(J, { key: 1 }, [
+                $("No documents match.")
+              ], 64)) : e(G) ? (a(), c(J, { key: 2 }, [
+                $("Documents appear here after indexing.")
+              ], 64)) : (a(), c(J, { key: 3 }, [
+                $("No documents yet.")
               ], 64))
             ])) : _("", !0)
           ], 8, Ht),
-          e(L) > e(A) ? (a(), c("div", nn, [
+          e(L) > e(W) ? (a(), c("div", ln, [
             b(e(oe), {
               icon: "tabler:chevron-left",
               label: "Previous page",
               size: "sm",
-              disabled: !e(H),
+              disabled: !e(A),
               onClick: e(ae)
             }, null, 8, ["disabled", "onClick"]),
-            v("span", an, g(ee.value) + "–" + g(G.value) + " of " + g(e(L)), 1),
+            v("span", on, g(ee.value) + "–" + g(H.value) + " of " + g(e(L)), 1),
             b(e(oe), {
               icon: "tabler:chevron-right",
               label: "Next page",
@@ -877,7 +879,7 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
           ])) : _("", !0)
         ]),
         default: F(() => [
-          v("div", ln, [
+          v("div", sn, [
             u.value ? (a(), X(e(Ae), {
               key: 0,
               "kb-id": d.value,
@@ -930,17 +932,17 @@ const at = { class: "kx-railhead" }, lt = { class: "kx-railhead-title" }, ot = {
         onConfirm: De
       }, {
         default: F(() => [
-          s[9] || (s[9] = w(" Remove ", -1)),
+          s[9] || (s[9] = $(" Remove ", -1)),
           v("strong", null, g(t.value ? e(ie)(t.value) : ""), 1),
-          s[10] || (s[10] = w(" from this library? It and its indexed chunks are deleted; the change applies once indexing catches up. ", -1))
+          s[10] || (s[10] = $(" from this library? It and its indexed chunks are deleted; the change applies once indexing catches up. ", -1))
         ]),
         _: 1
       }, 8, ["open", "subtitle", "busy"])
     ]));
   }
-}), fn = {
-  rootComponent: on
+}), pn = {
+  rootComponent: rn
 };
 export {
-  fn as mountConfig
+  pn as mountConfig
 };
