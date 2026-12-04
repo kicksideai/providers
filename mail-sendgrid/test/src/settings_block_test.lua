@@ -15,6 +15,18 @@ return {run = test.run_cases(function()
             end
         end)
 
+        test.it("declares its namespace for discovery by composite Mail settings", function()
+            local descriptors = assert(registry.find({["meta.type"] = "kickside.mail.driver"}))
+            local count = 0
+            for _, descriptor in ipairs(descriptors) do
+                if descriptor.data.settings_ns == NAMESPACE then
+                    count = count + 1
+                    test.is_nil(descriptor.data.ui_component)
+                end
+            end
+            test.eq(1, count)
+        end)
+
         test.it("leaves its settings namespace for the composite Mail block", function()
             for _, block in ipairs(blocks.declared()) do
                 test.neq(NAMESPACE, block.namespace)

@@ -13,7 +13,7 @@ entries:
         - kickside.mail.sendgrid.security:module_runtime
     groups: []
     policy:
-      resources: [kickside.mail.sendgrid:definition]
+      resources: [kickside.mail.sendgrid:definition, kickside.mail.sendgrid:driver]
       actions: [registry.get, registry.find]
       effect: allow
   - name: module_runtime

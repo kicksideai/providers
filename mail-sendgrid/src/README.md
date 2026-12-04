@@ -9,7 +9,7 @@ Install `kickside/mail-sendgrid` alongside KickSide Mail and Settings. `api_base
 
 ## Settings
 
-The driver declares Settings definitions only. They appear in Mail’s one block, **Settings → Integrations → Mail**, which claims the `kickside.mail.sendgrid` namespace. Select **SendGrid** there and set `api_key`, an encrypted secret. The **Administer SendGrid mail delivery** capability grants access to the driver’s registry declarations for its settings. Platform Settings controls authorization to edit settings.
+The driver declares `kickside.mail.sendgrid` as its settings namespace in its Mail driver descriptor. Mail discovers the descriptor and shows the namespace with the shared settings card in **Settings → Integrations → Mail**. Select **SendGrid** there and set `api_key`, an encrypted secret. The **Administer SendGrid mail delivery** capability grants access to the driver’s registry declarations for its settings. Platform Settings controls authorization to edit settings.
 
 ## Contract and tools
 

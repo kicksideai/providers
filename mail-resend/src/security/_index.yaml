@@ -13,7 +13,7 @@ entries:
         - kickside.mail.resend.security:module_runtime
     groups: []
     policy:
-      resources: [kickside.mail.resend:definition]
+      resources: [kickside.mail.resend:definition, kickside.mail.resend:driver]
       actions: [registry.get, registry.find]
       effect: allow
   - name: module_runtime

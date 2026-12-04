@@ -13,7 +13,7 @@ entries:
         - kickside.mail.mailgun.security:module_runtime
     groups: []
     policy:
-      resources: [kickside.mail.mailgun:definition]
+      resources: [kickside.mail.mailgun:definition, kickside.mail.mailgun:driver]
       actions: [registry.get, registry.find]
       effect: allow
   - name: module_runtime

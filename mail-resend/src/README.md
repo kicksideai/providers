@@ -9,7 +9,7 @@ Install `kickside/mail-resend` alongside KickSide Mail and Settings. `api_base_u
 
 ## Settings
 
-The driver declares Settings definitions only. They appear in Mail’s one block, **Settings → Integrations → Mail**, which claims the `kickside.mail.resend` namespace. Select **Resend** there and set `api_key`, an encrypted secret. The **Administer Resend mail delivery** capability grants access to the driver’s registry declarations for its settings. Platform Settings controls authorization to edit settings.
+The driver declares `kickside.mail.resend` as its settings namespace in its Mail driver descriptor. Mail discovers the descriptor and shows the namespace with the shared settings card in **Settings → Integrations → Mail**. Select **Resend** there and set `api_key`, an encrypted secret. The **Administer Resend mail delivery** capability grants access to the driver’s registry declarations for its settings. Platform Settings controls authorization to edit settings.
 
 ## Contract and tools
 

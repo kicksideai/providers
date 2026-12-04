@@ -89,9 +89,10 @@ verify_module sso-github kickside/sso kickside/settings
 verify_module sso-google kickside/sso kickside/settings
 verify_module sso-microsoft kickside/sso kickside/settings
 verify_module sso-oidc kickside/sso kickside/settings
-verify_module mail-resend kickside/mail kickside/settings
-verify_module mail-sendgrid kickside/mail kickside/settings
-verify_module mail-mailgun kickside/mail kickside/settings
+for driver in "$root"/mail-*/src/_index.yaml; do
+  module_dir=${driver%/src/_index.yaml}
+  verify_module "${module_dir##*/}" kickside/mail kickside/settings
+done
 
 for service_file in \
   slack/src/socket/_index.yaml \
