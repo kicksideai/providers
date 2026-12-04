@@ -89,10 +89,12 @@ verify_module sso-github kickside/sso kickside/settings
 verify_module sso-google kickside/sso kickside/settings
 verify_module sso-microsoft kickside/sso kickside/settings
 verify_module sso-oidc kickside/sso kickside/settings
-for driver in "$root"/mail-*/src/_index.yaml; do
-  module_dir=${driver%/src/_index.yaml}
-  verify_module "${module_dir##*/}" kickside/mail kickside/settings
-done
+drivers="$(python3 -B "$root/scripts/mail_driver_modules.py" "$root"/*)"
+while IFS= read -r driver; do
+  if [[ -n "$driver" ]]; then
+    verify_module "${driver##*/}" kickside/mail kickside/settings
+  fi
+done <<<"$drivers"
 
 for service_file in \
   slack/src/socket/_index.yaml \
@@ -113,4 +115,4 @@ if [[ "$failed" != 0 ]]; then
   exit 1
 fi
 
-printf 'provider dependency declarations verified (27 modules)\n'
+printf 'provider dependency declarations verified\n'
