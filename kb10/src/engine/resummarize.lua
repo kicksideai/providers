@@ -192,7 +192,8 @@ local function refresh_prefix_coverage(ctx: RunCtx, doc: any, nodes: {any}): str
     local _, write_err = kb10_store.update_node(ctx.store_id, (doc :: any).id, {
         metadata = { contextual_prefix_chunks = prefixed, contextual_prefix_total_chunks = total },
     })
-    return write_err
+    if write_err then return tostring(write_err) end
+    return nil
 end
 
 -- The summary child's metadata for a document being regenerated: the document's
