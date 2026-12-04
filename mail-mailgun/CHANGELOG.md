@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/kicksideai/providers/compare/mail-mailgun-v0.1.0...mail-mailgun-v0.1.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **mail:** follow the relocated driver guide ([#266](https://github.com/kicksideai/providers/issues/266)) ([221f1c6](https://github.com/kicksideai/providers/commit/221f1c687bd309dbc67a513626efd00a23f4531b))
+
 ## 0.1.0 (2026-11-29)
 
 
