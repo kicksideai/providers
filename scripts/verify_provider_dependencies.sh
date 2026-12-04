@@ -92,6 +92,7 @@ verify_module sso-oidc kickside/sso kickside/settings
 verify_module mail-resend kickside/mail kickside/settings
 verify_module mail-sendgrid kickside/mail kickside/settings
 verify_module mail-mailgun kickside/mail kickside/settings
+verify_module mail-ses kickside/mail kickside/settings
 
 for service_file in \
   slack/src/socket/_index.yaml \

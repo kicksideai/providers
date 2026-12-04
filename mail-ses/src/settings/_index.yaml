@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.mail.ses.settings
+entries:
+  - name: setting_access_key_id
+    kind: registry.entry
+    meta: { type: "kickside.settings:definition", comment: Stores the IAM access key ID for SES delivery. }
+    namespace: kickside.mail.ses
+    key: access_key_id
+    title: Access key ID
+    description: Access key ID of an IAM user allowed to call ses:SendEmail.
+    scope: global
+    value_type: string
+    read_access: admin
+    default: ""
+    order: 10
+    validate_func: kickside.mail.ses.settings:validate_access_key_id
+  - name: setting_secret_access_key
+    kind: registry.entry
+    meta: { type: "kickside.settings:definition", comment: Stores the IAM secret access key for SES delivery. }
+    namespace: kickside.mail.ses
+    key: secret_access_key
+    title: Secret access key
+    description: Secret access key that belongs to the access key ID.
+    scope: global
+    value_type: secret
+    read_access: admin
+    default: ""
+    order: 20
+    validate_func: kickside.mail.ses.settings:validate_secret_access_key
+  - name: setting_configuration_set
+    kind: registry.entry
+    meta: { type: "kickside.settings:definition", comment: Names the optional SES configuration set for event tracking. }
+    namespace: kickside.mail.ses
+    key: configuration_set
+    title: Configuration set
+    description: Optional SES configuration set applied to every message. Leave empty for none.
+    scope: global
+    value_type: string
+    read_access: admin
+    default: ""
+    order: 30
+    validate_func: kickside.mail.ses.settings:validate_configuration_set
+  - name: validate
+    kind: library.lua
+    meta: { comment: Shares SES setting validation with the transport. }
+    source: file://validate.lua
+    imports: &validation_imports
+      mail_types: kickside.mail:types
+      config: kickside.mail.driver:config
+  - name: validate_access_key_id
+    kind: function.lua
+    meta: { comment: Checks the AWS access key ID format. }
+    source: file://validate.lua
+    method: access_key_id
+    imports: *validation_imports
+  - name: validate_secret_access_key
+    kind: function.lua
+    meta: { comment: Checks the AWS secret access key format. }
+    source: file://validate.lua
+    method: secret_access_key
+    imports: *validation_imports
+  - name: validate_configuration_set
+    kind: function.lua
+    meta: { comment: Checks the SES configuration set name. }
+    source: file://validate.lua
+    method: configuration_set
+    imports: *validation_imports
