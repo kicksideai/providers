@@ -128,8 +128,7 @@ def check_guide(guide):
 
 def main():
     module = Path(sys.argv[1]).resolve()
-    providers = module.parent
-    mail = providers.parent / 'components/mail'
+    mail = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else module.parent.parent / 'components/mail'
     check_error_table(module, mail / 'src')
     check_guide(mail / 'docs/DRIVERS.md')
 

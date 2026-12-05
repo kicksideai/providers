@@ -59,9 +59,14 @@ settings_read_failed               Internal           No
 Use Wippy v0.3.70a, Make, and Python 3 with PyYAML. The harness uses the sibling `components/mail`, `kickside`, and `converters` checkouts. Delivery goes to a loopback HTTPS SendGrid stub.
 
 ```sh
+make setup
 make verify
+make postgres-up
+make test-pg
+make postgres-down
 ```
 
-`make verify` uses the pinned harness lock and runs validation and the SQLite harness. Use `make lockrefresh` to update the lock explicitly. For PostgreSQL, create a dedicated test database and run
-`make test-pg WIPPY_ARGS="--set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$PGDATABASE"`.
+`make setup` resolves dependencies from Hub and loads the driver from this checkout. `make verify` checks the declarations and runs the SQLite harness. `make release-check` also dry-runs the Hub package. To use a separate PostgreSQL instance, pass its connection values through `WIPPY_ARGS`.
+
+The documentation and structure checks use the Components checkout to compare against Mail’s public driver guide. Set `COMPONENTS_DIR` if that checkout uses a different path. The SQLite and PostgreSQL harnesses use the published Mail package.
 Drop the database after the run.

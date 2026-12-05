@@ -1,0 +1,13 @@
+{
+  "templateVersion": 1,
+  "initialized": true,
+  "identity": {
+    "organization": "kickside",
+    "module": "mail-mailgun",
+    "namespace": "kickside.mail.mailgun",
+    "tag": "kickside-mail-mailgun",
+    "route": "mail-mailgun",
+    "title": "KickSide Mail Mailgun",
+    "githubOwner": "kickside"
+  }
+}

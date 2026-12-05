@@ -1,0 +1,13 @@
+{
+  "templateVersion": 1,
+  "initialized": true,
+  "identity": {
+    "organization": "kickside",
+    "module": "mail-resend",
+    "namespace": "kickside.mail.resend",
+    "tag": "kickside-mail-resend",
+    "route": "mail-resend",
+    "title": "KickSide Mail Resend",
+    "githubOwner": "kickside"
+  }
+}
