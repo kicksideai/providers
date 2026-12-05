@@ -27,6 +27,23 @@ beforeEach(() => {
   proxy.get.mockResolvedValue({ data: { success: true, nodes, total: nodes.length } })
 })
 
+it('shows the stored path on the matching document row', async () => {
+  const nodes = [
+    { id: 'nested', node_type: 'document', metadata: { title: 'Spec', relative_path: 'Design/Spec.txt' } },
+    { id: 'direct', node_type: 'document', metadata: { title: 'Spec' } },
+  ]
+  proxy.get.mockResolvedValue({ data: { success: true, nodes, total: nodes.length } })
+  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false } } })
+  try {
+    await flushPromises()
+    const [nested, direct] = wrapper.findAll('.kd-row-select')
+    expect(nested.get('[title="Design/Spec.txt"]').text()).toBe('Design/Spec.txt')
+    expect(direct.text()).not.toContain('Design/Spec.txt')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 it.each([
   { target: 'second', accepted: true, routes: ['second', ''] },
   { target: 'first', accepted: true, routes: ['second'] },

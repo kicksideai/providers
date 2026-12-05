@@ -125,7 +125,6 @@ defineExpose({ reload })
               </span>
               <span v-else class="bl-m" title="This legacy document has no recorded contextual-prefix coverage"><Icon icon="tabler:sparkles-off" />Context unknown</span>
               <span v-if="n.content_type" class="bl-m mono">{{ n.content_type }}</span>
-              <span v-if="meta(n).relative_path" class="bl-m">{{ meta(n).relative_path }}</span>
               <span v-if="meta(n).source_url" class="bl-m mono">{{ truncate(meta(n).source_url, 48) }}</span>
               <span v-if="fmtDate(n.created_at)" class="bl-m"><Icon icon="tabler:calendar" />{{ fmtDate(n.created_at) }}</span>
               <span v-if="n.node_type && n.node_type !== 'document'" class="bl-kind">{{ n.node_type }}</span>
