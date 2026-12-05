@@ -9,7 +9,7 @@
   "gitlab": "0.1.11",
   "google": "0.1.35",
   "hubspot": "0.1.53",
-  "kb10": "0.2.58",
+  "kb10": "0.2.59",
   "llm-ocr": "0.1.30",
   "mcp-client": "0.2.12",
   "memory": "0.1.26",
@@ -32,7 +32,7 @@
   "search-index": "0.1.4",
   "memory-kb": "0.1.0",
   "provider-text": "0.1.0",
-  "mail-mailgun": "0.1.0",
-  "mail-sendgrid": "0.1.0",
-  "mail-resend": "0.1.0"
+  "mail-mailgun": "0.1.1",
+  "mail-sendgrid": "0.1.1",
+  "mail-resend": "0.1.1"
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.59](https://github.com/kicksideai/providers/compare/kb10-v0.2.58...kb10-v0.2.59) (2026-12-04)
+
+
+### Bug Fixes
+
+* **kb10:** preserve source lineage for upload deletes ([#265](https://github.com/kicksideai/providers/issues/265)) ([4671699](https://github.com/kicksideai/providers/commit/46716990394f385350571dfcf866c94cc21ca842))
+
 ## [0.2.58](https://github.com/kicksideai/providers/compare/kb10-v0.2.57...kb10-v0.2.58) (2026-11-28)
 
 
