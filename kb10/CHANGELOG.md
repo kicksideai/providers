@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.60](https://github.com/kicksideai/providers/compare/kb10-v0.2.59...kb10-v0.2.60) (2026-12-05)
+
+
+### Features
+
+* **kb10:** expose contextual prefix coverage ([#261](https://github.com/kicksideai/providers/issues/261)) ([c76c3da](https://github.com/kicksideai/providers/commit/c76c3dabcc5fed7b41515f8c9889c0cb814fb290))
+
 ## [0.2.59](https://github.com/kicksideai/providers/compare/kb10-v0.2.58...kb10-v0.2.59) (2026-12-04)
 
 
