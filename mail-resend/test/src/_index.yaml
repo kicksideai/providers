@@ -13,10 +13,6 @@ entries:
         methods:
           broadcast: test.mail_driver_fixture.testing:broadcast
           notify: test.mail_driver_fixture.testing:notify
-  - name: dep.fixture
-    kind: ns.dependency
-    component: kickside/mail-driver-fixture
-    version: "*"
   - name: dep.driver
     kind: ns.dependency
     component: kickside/mail-resend

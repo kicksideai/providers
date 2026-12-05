@@ -2,20 +2,7 @@
 version: "1.0"
 workspace:
   replacements:
-    kickside/mail-driver-fixture: ../../test-support/mail-driver-fixture
-    kickside/mail: ../../../components/mail
     kickside/mail-resend: ..
-    kickside/component: ../../../kickside/core/component
-    kickside/contract: ../../../kickside/core/contract
-    kickside/core: ../../../kickside/core/core
-    kickside/execution: ../../../kickside/core/execution
-    kickside/jobs: ../../../kickside/core/jobs
-    kickside/realtime-dispatch: ../../../kickside/core/realtime-dispatch
-    kickside/security: ../../../kickside/platform/security
-    kickside/settings: ../../../kickside/platform/settings
-    kickside/uploads: ../../../kickside/platform/uploads
-    kickside/users: ../../../kickside/platform/users
-    kickside/doc2md: ../../../converters/doc2md
 disable:
   entries: [kickside.realtime:realtime_binding]
 override:
