@@ -610,6 +610,7 @@ local function define_tests()
                                 title = "Source ref",
                                 content = "Source ref\n\nDurable metadata check",
                                 metadata = {
+                                    contextual_prefix = "source metadata only",
                                     external_source = "fixture",
                                     external_id = "source-ref-doc",
                                 },
@@ -631,14 +632,9 @@ local function define_tests()
             test.is_nil(err)
             test.eq(result.body.last_status, "completed")
 
-            local nodes = fetch_kb10_nodes(db, cid)
-            local doc_meta
-            for _, n in ipairs(nodes) do
-                if n.node_type == "document" then
-                    doc_meta = decode_metadata(n.metadata)
-                    break
-                end
-            end
+            local nodes, browse_err = kb10_store.browse_nodes(cid, {node_type = "document"})
+            test.is_nil(browse_err)
+            local doc_meta = nodes[1].metadata
             test.not_nil(doc_meta)
             local stored_ref = doc_meta and doc_meta.source_ref or {}
             test.eq("url", stored_ref.kind)
@@ -647,6 +643,8 @@ local function define_tests()
             -- list never needs to read this document's child chunks.
             test.eq(0, doc_meta.contextual_prefix_chunks)
             test.eq(1, doc_meta.contextual_prefix_total_chunks)
+            local children = assert((kb10_store.browse_nodes(cid, {parent_id = nodes[1].id, node_type = "chunk"})))
+            test.is_nil(children[1].metadata.contextual_prefix)
 
             teardown_kb10_store(db, cid)
         end)
@@ -2030,7 +2028,7 @@ local function define_tests()
                 if db:type() == sql.type.SQLITE then
                     local tx = assert(db:begin())
                     local plans = {}
-                    local observed_tx = {
+                    local observed_tx = setmetatable({
                         query = function(_, statement, params) return tx:query(statement, params) end,
                         execute = function(_, statement, params)
                             if statement:find("DELETE FROM kb10_embeddings", 1, true)
@@ -2040,7 +2038,7 @@ local function define_tests()
                             end
                             return tx:execute(statement, params)
                         end,
-                    }
+                    }, {__index = tx}) :: sql.Transaction
                     local _, delete_err = kb10_writer.delete_documents_by_external_id_tx(
                         observed_tx, sql.type.SQLITE, store_id, "fixture", "side-rows")
                     local _, rollback_err = tx:rollback()

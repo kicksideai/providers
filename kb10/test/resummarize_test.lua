@@ -302,14 +302,114 @@ local function define_tests()
 
             local document, document_err = kb10_store.get_node(component_id, doc_id)
             test.is_nil(document_err, "get_node document: " .. tostring(document_err))
-            -- A maintenance refresh stamps coverage from the one child page it
-            -- already loaded, without losing canonical source metadata.
-            test.eq("resummarize.test", (document :: any).metadata.external_source)
-            test.eq("doc-1", (document :: any).metadata.external_id)
-            test.eq(1, (document :: any).metadata.contextual_prefix_chunks)
-            test.eq(1, (document :: any).metadata.contextual_prefix_total_chunks)
+            -- Summary-only maintenance leaves the writer-owned coverage intact.
+            local metadata = assert(document and document.metadata)
+            test.eq("resummarize.test", metadata.external_source)
+            test.eq("doc-1", metadata.external_id)
+            test.eq(1, metadata.contextual_prefix_chunks)
+            test.eq(1, metadata.contextual_prefix_total_chunks)
 
             fixtures.teardown_kb10_store(d, component_id)
+        end)
+
+        test.it("preserves current coverage when ingestion replaces a document during enrichment", function()
+            local component_id, d = bootstrap({ chunk_enrichment_model = "class:fast" })
+            local doc_id = insert_document(component_id, "original document body")
+            insert_summary(component_id, doc_id, "original summary")
+            insert_chunk(component_id, doc_id, 1, "original chunk", "original prefix")
+            local replacement_id: string?
+
+            local result, err = resummarize.run_with_deps(component_id, {
+                summarizer = stub_summarizer,
+                embedder = fixtures.fake_embedder,
+                enricher = function()
+                    local replacement, replacement_err = kb10_store.replace_document(component_id, {
+                        document = {
+                            node_type = "document", content = "replacement body",
+                            metadata = {
+                                external_source = "resummarize.test", external_id = "doc-1",
+                                contextual_prefix_chunks = 99, contextual_prefix_total_chunks = 99,
+                            },
+                        },
+                        children = {
+                            { node = { node_type = "chunk", content = "first chunk" }, embedding = zero_vector() },
+                            { node = { node_type = "chunk", content = "second chunk" }, embedding = zero_vector() },
+                        },
+                    })
+                    assert(replacement, tostring(replacement_err))
+                    replacement_id = tostring(replacement.document_node_id)
+                    return nil, "enrichment unavailable"
+                end,
+            })
+            local document, read_err = kb10_store.get_node(component_id, doc_id)
+            fixtures.teardown_kb10_store(d, component_id)
+
+            test.eq(doc_id, replacement_id)
+            test.contains(tostring(err), "1 chunks failed")
+            test.eq(1, result.chunks_failed)
+            test.is_nil(read_err, tostring(read_err))
+            assert(document and document.metadata)
+            test.eq("replacement body", document.content)
+            test.eq(document.metadata.contextual_prefix_chunks, 0, "replacement prefixed chunks")
+            test.eq(document.metadata.contextual_prefix_total_chunks, 2, "replacement text chunks")
+        end)
+
+        test.it("updates stored coverage across retries, rollback, role changes and deletion", function()
+            local store_id, d = bootstrap({})
+            local doc_id = insert_document(store_id, "source")
+            local chunk = insert_chunk(store_id, doc_id, 1, "text", "   ")
+            local function check(prefixed: integer, total: integer)
+                local doc = assert((kb10_store.get_node(store_id, doc_id)))
+                test.is_nil(doc.contextual_prefix_chunks)
+                test.is_nil(doc.contextual_prefix_total_chunks)
+                test.eq(doc.metadata.contextual_prefix_chunks, prefixed)
+                test.eq(doc.metadata.contextual_prefix_total_chunks, total)
+                local nodes = assert((kb10_store.find_by_external_id(store_id, "resummarize.test", "doc-1")))
+                test.eq(nodes[1].id, doc_id)
+                test.is_nil(nodes[1].contextual_prefix_chunks)
+                test.is_nil(nodes[1].contextual_prefix_total_chunks)
+                test.eq(nodes[1].metadata.contextual_prefix_chunks, prefixed)
+                test.eq(nodes[1].metadata.contextual_prefix_total_chunks, total)
+            end
+            check(0, 1)
+            local patch = {id = chunk, metadata = {contextual_prefix = "prefix"}}
+            local _, invalid = kb10_store.write_node_with_embedding(store_id, patch, {1})
+            test.not_nil(invalid)
+            check(0, 1)
+            assert((kb10_store.write_node_with_embedding(store_id, patch, zero_vector())))
+            assert((kb10_store.write_node_with_embedding(store_id, patch, zero_vector())))
+            check(1, 1)
+            assert((kb10_store.update_node(store_id, chunk, {metadata = {role = "image"}})))
+            check(0, 0)
+            assert((kb10_store.update_node(store_id, chunk, {metadata = {role = "chunk"}})))
+            check(1, 1)
+            assert((kb10_store.delete_node(store_id, chunk)))
+            check(0, 0)
+            fixtures.teardown_kb10_store(d, store_id)
+        end)
+
+        test.it("keeps legacy coverage unknown until a complete generation replaces it", function()
+            local store_id, d = bootstrap({chunk_enrichment_model = "class:fast"})
+            local doc_id = insert_document(store_id, "legacy body")
+            insert_chunk(store_id, doc_id, 1, "legacy chunk")
+            local _, reset_err = d:execute([[UPDATE kb10_nodes SET contextual_prefix_chunks = NULL,
+                contextual_prefix_total_chunks = NULL WHERE id = $1]], {doc_id})
+            test.is_nil(reset_err)
+            local result, err = resummarize.run_with_deps(store_id, {
+                summarizer = stub_summarizer, enricher = stub_enricher, embedder = fixtures.fake_embedder,
+            })
+            test.is_nil(err, tostring(err))
+            test.eq(result.chunks_reenriched, 1)
+            local node = assert((kb10_store.get_node(store_id, doc_id)))
+            test.is_nil(node.metadata.contextual_prefix_chunks)
+            test.is_nil(node.metadata.contextual_prefix_total_chunks)
+            assert((kb10_store.replace_document(store_id, {document = {
+                node_type = "document", content = "new", metadata = {external_source = "resummarize.test", external_id = "doc-1"},
+            }, children = {}})))
+            local replaced = assert((kb10_store.get_node(store_id, doc_id)))
+            test.eq(replaced.metadata.contextual_prefix_chunks, 0)
+            test.eq(replaced.metadata.contextual_prefix_total_chunks, 0)
+            fixtures.teardown_kb10_store(d, store_id)
         end)
 
         test.it("a failing chunk enrichment keeps the old chunk content and counts against chunks, not documents", function()

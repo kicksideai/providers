@@ -1070,18 +1070,6 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
     -- the doc's outcome is queryable on the KB and re-ingestion replaces it.
     doc_meta.status = "completed"
     doc_meta.error = nil
-    -- This is a producer-known coverage summary, not a browse-time
-    -- aggregation. It includes upstream-supplied context even when no
-    -- enrichment model is configured, and records the final non-empty prefixes
-    -- after the bounded enrichment pass.
-    local contextual_prefix_chunks = 0
-    for _, prefix in ipairs(plan.chunk_prefixes or {}) do
-        if type(prefix) == "string" and trim(prefix) ~= "" then
-            contextual_prefix_chunks = contextual_prefix_chunks + 1
-        end
-    end
-    doc_meta.contextual_prefix_chunks = contextual_prefix_chunks
-    doc_meta.contextual_prefix_total_chunks = #(plan.chunk_texts or {})
 
     local children = {}
     local invalid_vector = nil
@@ -1123,9 +1111,7 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
                 c_meta[key] = value
             end
             local prefix = plan.chunk_prefixes and plan.chunk_prefixes[chunk_idx]
-            if type(prefix) == "string" and prefix ~= "" then
-                c_meta.contextual_prefix = prefix
-            end
+            c_meta.contextual_prefix = prefix ~= "" and prefix or nil
             children[#children + 1] = {
                 node = {
                     node_type = kb_types.NODE_TYPE.CHUNK,

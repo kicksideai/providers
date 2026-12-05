@@ -96,14 +96,14 @@ end
 -- prefix, and vector untouched and counts as failed -- never store an empty or
 -- partial prefix over a good one. Chunks the enrichment budget never reached are
 -- left as they are and are not failures: the budget is a deliberate ceiling.
--- Returns (reenriched, failed, nodes, err); err means the document's chunks could not
+-- Returns (reenriched, failed, err); err means the document's chunks could not
 -- be read at all.
 local function reenrich_chunks(browse: any, store_id: string, doc: any, summary: string, opts: MaterializationOptions,
-    enrich: any?, enrich_batch: any?, embed_model: any, dims: any, embed_one: any): (integer, integer, {any}?, string?)
+    enrich: any?, enrich_batch: any?, embed_model: any, dims: any, embed_one: any): (integer, integer, string?)
     local doc_id = (doc :: any).id
-    if type(doc_id) ~= "string" or doc_id == "" then return 0, 0, nil, "document node has no id" end
+    if type(doc_id) ~= "string" or doc_id == "" then return 0, 0, "document node has no id" end
     local nodes, load_err = load_chunk_nodes(browse, store_id, doc_id :: string)
-    if load_err then return 0, 0, nil, load_err end
+    if load_err then return 0, 0, load_err end
 
     local targets: { any } = {}
     local texts: { string } = {}
@@ -117,7 +117,7 @@ local function reenrich_chunks(browse: any, store_id: string, doc: any, summary:
             texts[#texts + 1] = chunk_content :: string
         end
     end
-    if #texts == 0 then return 0, failed, nodes, nil end
+    if #texts == 0 then return 0, failed, nil end
 
     local enrichment, enrich_err = materializer.enrich_chunk_prefixes(doc, summary, texts, opts, enrich, enrich_batch)
     if enrich_err then
@@ -162,38 +162,11 @@ local function reenrich_chunks(browse: any, store_id: string, doc: any, summary:
                     failed = failed + 1
                 else
                     reenriched = reenriched + 1
-                    local stored = chunk_node :: any
-                    local metadata = type(stored.metadata) == "table" and stored.metadata or {}
-                    metadata.contextual_prefix = prefix
-                    stored.metadata = metadata
                 end
             end
         end
     end
-    return reenriched, failed, nodes, nil
-end
-
--- Maintenance may scan a document's children, unlike an ordinary browse page.
--- Stamp the aggregate after any refresh so legacy rows become explicit and a
--- disabled model still preserves producer-supplied context.
-local function refresh_prefix_coverage(ctx: RunCtx, doc: any, nodes: {any}): string?
-    local prefixed, total = 0, 0
-    for _, node in ipairs(nodes) do
-        local metadata = type((node :: any).metadata) == "table" and (node :: any).metadata or {}
-        if metadata.role ~= "image" then
-            total = total + 1
-            if type(metadata.contextual_prefix) == "string" and trim(metadata.contextual_prefix) ~= "" then
-                prefixed = prefixed + 1
-            end
-        end
-    end
-    local metadata = type((doc :: any).metadata) == "table" and (doc :: any).metadata or {}
-    if metadata.contextual_prefix_chunks == prefixed and metadata.contextual_prefix_total_chunks == total then return nil end
-    local _, write_err = kb10_store.update_node(ctx.store_id, (doc :: any).id, {
-        metadata = { contextual_prefix_chunks = prefixed, contextual_prefix_total_chunks = total },
-    })
-    if write_err then return tostring(write_err) end
-    return nil
+    return reenriched, failed, nil
 end
 
 -- The summary child's metadata for a document being regenerated: the document's
@@ -295,21 +268,15 @@ local function resummarize_document(ctx: RunCtx, doc: any): (DocOutcome, string?
     end
     outcome.resummarized = true
 
-    local chunks: {any}?, chunk_err: string?
     if ctx.enrich or ctx.enrich_batch then
-        local reenriched, failed, loaded, err = reenrich_chunks(
+        local reenriched, failed, chunk_err = reenrich_chunks(
             ctx.browse, ctx.store_id, doc, summary :: string, ctx.materialization,
             ctx.enrich, ctx.enrich_batch, ctx.embed_model, ctx.dims, ctx.embed_one
         )
-        chunks, chunk_err = loaded, err
         if chunk_err then return outcome, "browse chunks: " .. tostring(chunk_err) end
         outcome.chunks_reenriched = reenriched
         outcome.chunks_failed = failed
     end
-    if not chunks then chunks, chunk_err = load_chunk_nodes(ctx.browse, ctx.store_id, doc_id) end
-    if chunk_err or not chunks then return outcome, "browse chunks: " .. tostring(chunk_err or "no chunk list") end
-    local coverage_err = refresh_prefix_coverage(ctx, doc, chunks)
-    if coverage_err then return outcome, "refresh contextual prefix coverage: " .. tostring(coverage_err) end
     return outcome, nil
 end
 
