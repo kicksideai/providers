@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/kicksideai/providers/compare/mail-sendgrid-v0.1.2...mail-sendgrid-v0.1.3) (2026-12-05)
+
+
+### Bug Fixes
+
+* **mail:** make provider harnesses resolve from Hub ([#274](https://github.com/kicksideai/providers/issues/274)) ([352ecdf](https://github.com/kicksideai/providers/commit/352ecdfe5d0754dba829f52053639ba7578227fb))
+
 ## [0.1.2](https://github.com/kicksideai/providers/compare/mail-sendgrid-v0.1.1...mail-sendgrid-v0.1.2) (2026-12-05)
 
 
