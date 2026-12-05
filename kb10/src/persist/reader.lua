@@ -216,8 +216,24 @@ local function browse_filter(db_type: any, store_id: any, opts: kb10.BrowseNodes
     return clause, params
 end
 
+-- Keep the existing document metadata API while reading both values from
+-- their authoritative columns on the same row, including NULL on old stores.
+type StoredNode = kb10.NodeRow & {contextual_prefix_chunks: integer?, contextual_prefix_total_chunks: integer?}
+local function decode_node_rows(rows: {StoredNode})
+    ops.decode_metadata(rows)
+    for _, row in ipairs(rows) do
+        if row.node_type == kb10.NODE_TYPE.DOCUMENT then
+            local metadata = type(row.metadata) == "table" and row.metadata or {}
+            metadata.contextual_prefix_chunks = row.contextual_prefix_chunks
+            metadata.contextual_prefix_total_chunks = row.contextual_prefix_total_chunks
+            row.metadata = metadata
+        end
+        row.contextual_prefix_chunks, row.contextual_prefix_total_chunks = nil, nil
+    end
+end
+
 local function read_nodes(handle: any, db_type: any, store_id: any, browse_opts: kb10.BrowseNodesOptions)
-    local fields = "id, store_id, parent_id, node_type, content_type, metadata, created_at, updated_at, external_source, external_id"
+    local fields = "id, store_id, parent_id, node_type, content_type, metadata, contextual_prefix_chunks, contextual_prefix_total_chunks, created_at, updated_at, external_source, external_id"
     if browse_opts.include_content then fields = fields .. ", content" end
     local clause, params = browse_filter(db_type, store_id, browse_opts)
 
@@ -269,7 +285,7 @@ function reader.browse_nodes(store_id: any, opts: any)
     db:release()
     if query_err then return nil, query_err end
     rows = rows or {}
-    ops.decode_metadata(rows)
+    decode_node_rows(rows :: {StoredNode})
     return rows
 end
 
@@ -325,7 +341,7 @@ function reader.browse_page(store_id: any, opts: any)
     db:release()
     if query_err or finish_err then return nil, query_err or finish_err end
     rows = rows or {}
-    ops.decode_metadata(rows)
+    decode_node_rows(rows :: {StoredNode})
     return { nodes = rows, total = total }
 end
 
@@ -390,7 +406,7 @@ function reader.get_node(store_id: any, node_id: any)
     if err then return nil, err end
 
     local rows, query_err = db:query(
-        "SELECT id, store_id, parent_id, node_type, content, content_type, metadata, created_at, updated_at FROM kb10_nodes WHERE store_id = $1 AND id = $2",
+        "SELECT id, store_id, parent_id, node_type, content, content_type, metadata, contextual_prefix_chunks, contextual_prefix_total_chunks, created_at, updated_at FROM kb10_nodes WHERE store_id = $1 AND id = $2",
         { store_id, node_id }
     )
     db:release()
@@ -398,15 +414,8 @@ function reader.get_node(store_id: any, node_id: any)
     if query_err then return nil, query_err end
     if not rows or #rows == 0 then return nil, errors.new({ message = "node not found", kind = errors.NOT_FOUND }) end
 
-    local row = rows[1]
-    if row.metadata and type(row.metadata) == "string" then
-        local parsed, parse_err = json.decode(row.metadata)
-        row.metadata = parse_err and {} or parsed
-    elseif not row.metadata then
-        row.metadata = {}
-    end
-
-    return row
+    decode_node_rows(rows :: {StoredNode})
+    return rows[1]
 end
 
 -- Batch form of get_node: fetch many nodes in one query. Avoids the per-node
@@ -420,13 +429,13 @@ function reader.get_nodes(store_id: any, node_ids: any)
     for _, id in ipairs(node_ids :: { any }) do params[#params + 1] = id end
 
     local rows, query_err = db:query(
-        "SELECT id, store_id, parent_id, node_type, content, content_type, metadata, created_at, updated_at FROM kb10_nodes WHERE store_id = $1 AND id IN (" .. ops.placeholders(#node_ids, 2) .. ")",
+        "SELECT id, store_id, parent_id, node_type, content, content_type, metadata, contextual_prefix_chunks, contextual_prefix_total_chunks, created_at, updated_at FROM kb10_nodes WHERE store_id = $1 AND id IN (" .. ops.placeholders(#node_ids, 2) .. ")",
         params
     )
     db:release()
 
     if query_err then return nil, query_err end
-    ops.decode_metadata(rows)
+    decode_node_rows(rows :: {StoredNode})
     return rows or {}
 end
 
@@ -601,13 +610,13 @@ function reader.graph_traverse(store_id: any, start_node_id: any, opts: any)
     local params: { any } = { store_id }
     for _, nid in ipairs(node_ids) do params[#params + 1] = nid end
     local node_rows, node_err = db:query(
-        "SELECT id, store_id, parent_id, node_type, content, content_type, metadata, created_at FROM kb10_nodes WHERE store_id = $1 AND id IN (" ..
+        "SELECT id, store_id, parent_id, node_type, content, content_type, metadata, contextual_prefix_chunks, contextual_prefix_total_chunks, created_at FROM kb10_nodes WHERE store_id = $1 AND id IN (" ..
         ops.placeholders(#node_ids, 2) .. ")",
         params
     )
     db:release()
     if node_err then return nil, node_err end
-    ops.decode_metadata(node_rows)
+    decode_node_rows((node_rows or {}) :: {StoredNode})
 
     return { nodes = node_rows or {}, edges = collected_edges, truncated = truncated }
 end
@@ -627,12 +636,7 @@ function reader.find_by_external_id(store_id: any, external_source: any, externa
     if query_err then return nil, query_err end
     if not rows then return {}, nil end
 
-    for _, row in ipairs(rows) do
-        if row.metadata and type(row.metadata) == "string" then
-            local parsed, perr = json.decode(row.metadata)
-            row.metadata = perr and {} or parsed
-        end
-    end
+    decode_node_rows(rows :: {StoredNode})
     return rows, nil
 end
 

@@ -9,7 +9,7 @@ Install `kickside/mail-mailgun` alongside KickSide Mail and Settings. The US and
 
 ## Settings
 
-The driver declares Settings definitions only. They appear in Mail’s one block, **Settings → Integrations → Mail**, which claims the `kickside.mail.mailgun` namespace. Select **Mailgun** there and set `api_key` as an encrypted secret, `domain` as the verified sending domain (defaults to the installation’s `sending_domain`), and `region` as `us` or `eu` (default `us`). The **Administer Mailgun mail delivery** capability grants access to the driver’s registry declarations for its settings. Platform Settings controls authorization to edit settings.
+The driver declares `kickside.mail.mailgun` as its settings namespace in its Mail driver descriptor. Mail discovers the descriptor and shows the namespace with the shared settings card in **Settings → Integrations → Mail**. Select **Mailgun** there and set `api_key` as an encrypted secret, `domain` as the verified sending domain (defaults to the installation’s `sending_domain`), and `region` as `us` or `eu` (default `us`). The **Administer Mailgun mail delivery** capability grants access to the driver’s registry declarations for its settings. Platform Settings controls authorization to edit settings.
 
 ## Contract and tools
 
