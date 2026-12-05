@@ -66,4 +66,6 @@ make postgres-down
 ```
 
 `make setup` resolves dependencies from Hub and loads the driver from this checkout. `make verify` checks the declarations and runs the SQLite harness. The default-install profile checks readiness and policy admission without making HTTP requests. `make release-check` also dry-runs the Hub package. To use a separate PostgreSQL instance, pass its connection values through `WIPPY_ARGS`.
+
+The documentation and structure checks use the Components checkout to compare against Mail’s public driver guide. Set `COMPONENTS_DIR` if that checkout uses a different path. The SQLite and PostgreSQL harnesses use the published Mail package.
 Drop the database after the run.

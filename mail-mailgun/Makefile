@@ -29,7 +29,7 @@ check-dependencies:
 	bash ../scripts/verify_provider_dependencies.sh
 
 check-docs:
-	python3 -B ../test-support/check-mail-driver-docs.py .
+	python3 -B ../test-support/check-mail-driver-docs.py . "$(COMPONENTS_DIR)/mail"
 
 verify:
 	$(MAKE) lint check test test-defaults
