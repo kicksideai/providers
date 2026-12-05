@@ -18,10 +18,10 @@ entries:
       effect: allow
   - name: module_runtime
     kind: security.policy
-    meta: { private: true, comment: Lets application members discover this driver’s transport entries. }
-    groups: []
+    meta: { private: true, comment: Lets members and Mail transports discover this driver. }
+    groups: [kickside.mail.security:transports]
     policy:
-      resources: [kickside.mail.ses:transport, kickside.mail.ses.transport:send, kickside.mail.ses.transport:status]
+      resources: [kickside.mail.ses:driver, kickside.mail.ses:transport, kickside.mail.ses.transport:send, kickside.mail.ses.transport:status]
       actions: [registry.get, registry.find]
       effect: allow
   - name: driver_admin
@@ -34,6 +34,7 @@ entries:
     groups: []
     policy:
       resources:
+        - kickside.mail.ses:driver
         - kickside.mail.ses.settings:setting_access_key_id
         - kickside.mail.ses.settings:setting_secret_access_key
         - kickside.mail.ses.settings:setting_configuration_set
