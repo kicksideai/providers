@@ -14,7 +14,7 @@ local BINDING = "kickside.mail.ses:transport"
 local ADMISSION = "kickside.mail.ses.security:transport_open"
 local ENDPOINTS = "kickside.mail.ses:endpoints"
 local ACCESS_KEY_ID = "AKIAFIXTUREKEY000001"
-local SECRET = "fixture/Secret+Key0123456789abcdefghijklm"
+local SECRET = "ses_fixture"
 
 local function admin()
     return fixture.member("app:fixture_admins")

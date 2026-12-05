@@ -33,7 +33,7 @@ local function handle()
         return refuse(res, 429, "TooManyRequestsException", "Maximum sending rate exceeded.")
     end
     if subject:match("^Unsafe provider detail") then
-        return refuse(res, 400, nil, "Fixture refusal\nAKIAFIXTUREKEY000001 fixture/Secret+Key0123456789abcdefghijklm "
+        return refuse(res, 400, nil, "Fixture refusal\nAKIAFIXTUREKEY000001 ses_fixture "
             .. string.rep("é", 512))
     end
     local status, error_type, message = subject:match("^HTTP (%d+) ?([%w]*) ?(.*)$")
