@@ -118,16 +118,17 @@ const hasOriginal = computed(() => !!primaryOriginal.value)
 // The header trigger is open when its primary page's overlay is the one showing.
 const primaryOriginalOpen = computed(() => !!primaryOriginal.value && origPage.value?.id === primaryOriginal.value.id)
 
-function provenanceItems(p: DocPage) {
+function provenanceItems(p: DocPage, showDetails: boolean) {
   const m = p.metadata || {}
   const filename = m.filename || m.original_filename
   const url = m.source_url
   const page = m.page ?? m.page_number
   const hasPage = page !== undefined && page !== null && page !== ''
-  // Only surface provenance for ingested files/URLs — not plain pasted text,
-  // where a bare "MIME: text/plain" row is just noise.
-  if (!filename && !url && !hasPage) return []
+  const relativePath = typeof m.relative_path === 'string' && m.relative_path.trim() ? m.relative_path : ''
   const out: { key: string; label: string; value: string; href?: string }[] = []
+  // Keep the path visible so collapsed documents with the same title can be distinguished.
+  if (relativePath) out.push({ key: 'path', label: 'Path', value: relativePath })
+  if (!showDetails || (!filename && !url && !hasPage)) return out
   const mime = m.original_mime_type || m.source_mime
   if (filename) out.push({ key: 'filename', label: 'File', value: String(filename) })
   if (mime) out.push({ key: 'mime', label: 'Type', value: String(mime) })
@@ -254,11 +255,11 @@ watch(() => props.concept?.id, () => { origPage.value = null })
           </div>
           <KbSummary v-if="summaryById.get(p.id)" :text="summaryById.get(p.id) as string" />
           <wc-resource-view v-if="pageOpen(p.id)" class="wr-rv" content-type="text/markdown" :source="p.content" />
-          <div v-if="pageOpen(p.id) && provenanceItems(p).length" class="wr-prov">
-            <div v-for="item in provenanceItems(p)" :key="item.key" class="wr-prov-row">
+          <div v-if="provenanceItems(p, pageOpen(p.id)).length" class="wr-prov">
+            <div v-for="item in provenanceItems(p, pageOpen(p.id))" :key="item.key" class="wr-prov-row">
               <span class="wr-prov-k">{{ item.label }}</span>
               <a v-if="item.href" class="wr-prov-v" :href="item.href" target="_blank" rel="noopener noreferrer">{{ item.value }}</a>
-              <span v-else class="wr-prov-v">{{ item.value }}</span>
+              <span v-else class="wr-prov-v" :title="item.key === 'path' ? item.value : undefined">{{ item.value }}</span>
             </div>
           </div>
           <hr v-if="idx < pages.length - 1" class="wr-doc-rule" />
