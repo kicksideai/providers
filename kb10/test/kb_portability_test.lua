@@ -36,6 +36,21 @@ local function runtime_identity(): (any, any)
     return security.new_actor("kb_portability_user", {}), security.named_scope("wippy.security:process")
 end
 
+local function transfer(name: string, store: string, path: string)
+    local actor, scope = runtime_identity()
+    local result, err = funcs.new():with_actor(actor):with_scope(scope):with_context({component_id = store})
+        :call("kickside.kb10.portability:" .. name, {storage_id = SCRATCH, path = path})
+    test.is_nil(err, tostring(err))
+    return result
+end
+
+local function remove_archive(path: string)
+    local storage = assert(fs.get(SCRATCH))
+    for _, file in ipairs({"store.jsonl", "nodes.jsonl", "edges.jsonl", "embeddings.jsonl"}) do
+        storage:remove(path .. "/data/" .. file)
+    end
+end
+
 -- A distinct but cheap 512-dim vector per node (verbatim carry, no embedding cost).
 local function vec_for(i: number): { number }
     local v: { number } = {}
@@ -113,6 +128,118 @@ local function define_tests()
     end)
 
     test.describe("kb10 portability round-trip", function()
+        test.it("keeps valid forward references within a bulk node insert", function()
+            local store, parent = uuid.v7(), uuid.v7()
+            assert((kb10_store.create_store(store, "class:embed", {})))
+            local nodes = {}
+            for _ = 1, 86 do
+                nodes[#nodes + 1] = {id = uuid.v7(), parent_id = parent, node_type = "chunk"}
+            end
+            nodes[#nodes + 1] = {id = parent, node_type = "document"}
+            assert((kb10_store.insert_nodes(store, nodes)))
+            local doc = assert((kb10_store.get_node(store, parent)))
+            test.eq(doc.metadata.contextual_prefix_total_chunks, 86)
+            assert((kb10_store.delete_store(store)))
+        end)
+
+        test.it("restores nested forward links at a physical INSERT boundary", function()
+            local db = assert(sql.get(APP_DB))
+            local group = db:type() == sql.type.SQLITE and 90 or 99
+            db:release()
+            local src, dst = uuid.v7(), uuid.v7()
+            local path = "portability/nested-" .. src
+            local function node_id(i: integer): string
+                return string.format("00000000-0000-4000-8000-%012x", i)
+            end
+            assert((kb10_store.create_store(src, "class:embed", {})))
+            local nodes = {
+                {id = node_id(2), node_type = "concept"},
+                {id = node_id(1), node_type = "concept", parent_id = node_id(2)},
+            }
+            for i = 3, group do nodes[#nodes + 1] = {id = node_id(i), node_type = "concept"} end
+            assert((kb10_store.insert_nodes(src, nodes)))
+            assert((kb10_store.insert_nodes(src, {
+                {id = node_id(group + 2), node_type = "concept", parent_id = node_id(3)},
+                {id = node_id(group + 1), node_type = "concept", parent_id = node_id(group + 2)},
+            })))
+            local exported = transfer("export_func", src, path)
+            test.is_true(exported.success, tostring(exported.error))
+            local imported = transfer("import_into_func", dst, path)
+            test.is_true(imported.success, tostring(imported.error))
+            local ids = imported.id_map.rows.kb10_nodes
+            local leaf = assert((kb10_store.get_node(dst, ids[node_id(group + 1)])))
+            test.eq(leaf.parent_id, ids[node_id(group + 2)])
+            assert((kb10_store.delete_store(src)))
+            assert((kb10_store.delete_store(dst)))
+            remove_archive(path)
+        end)
+
+        test.it("combines parent references according to the engine's stored identifier", function()
+            local store = uuid.v7()
+            local lower = "abcd" .. uuid.v7():sub(5)
+            local upper = lower:upper()
+            local db = assert(sql.get(APP_DB))
+            local postgres = db:type() == sql.type.POSTGRES
+            db:release()
+            assert((kb10_store.create_store(store, "class:embed", {})))
+            local nodes = {{id = upper, node_type = "document"}}
+            if not postgres then nodes[#nodes + 1] = {id = lower, node_type = "document"} end
+            local children = {
+                {node_type = "chunk", parent_id = lower, metadata = {contextual_prefix = "context"}},
+                {node_type = "chunk", parent_id = upper},
+            }
+            for _, node in ipairs(children) do nodes[#nodes + 1] = node end
+            assert((kb10_store.insert_nodes(store, nodes)))
+            if postgres then
+                -- Alternate UUID syntax in a later batch resolves to that same row.
+                children[1].parent_id = "{" .. lower:gsub("-", "") .. "}"
+            end
+            assert((kb10_store.insert_nodes(store, children)))
+            local first = assert((kb10_store.get_node(store, lower)))
+            local second = assert((kb10_store.get_node(store, upper)))
+            test.eq(first.metadata.contextual_prefix_chunks, 2)
+            test.eq(first.metadata.contextual_prefix_total_chunks, postgres and 4 or 2)
+            test.eq(second.metadata.contextual_prefix_chunks, postgres and 2 or 0)
+            test.eq(second.metadata.contextual_prefix_total_chunks, postgres and 4 or 2)
+            assert((kb10_store.delete_store(store)))
+        end)
+
+        test.it("preserves FK admission and coverage for 501 children before their document", function()
+            local src, dst = uuid.v7(), uuid.v7()
+            local parent = "ffffffff-ffff-ffff-ffff-fffffffffffe"
+            local path = "portability/late-parent-" .. src
+            assert((kb10_store.create_store(src, "class:embed", {})))
+            local nodes = {{id = parent, node_type = "document", content = "parent",
+                metadata = {external_source = "fixture", external_id = "archive-order"}}}
+            for _ = 1, 501 do
+                nodes[#nodes + 1] = {id = uuid.v7(), node_type = "chunk", parent_id = parent,
+                    metadata = {contextual_prefix = "context"}}
+            end
+            assert((kb10_store.insert_nodes(src, nodes)))
+            local exported = transfer("export_func", src, path)
+            test.is_true(exported.success, tostring(exported.error))
+            local imported = transfer("import_into_func", dst, path)
+            local db = assert(sql.get(APP_DB))
+            local enforced = true
+            if db:type() == sql.type.SQLITE then
+                local flags = assert(db:query("PRAGMA foreign_keys"))
+                enforced = flags[1].foreign_keys == 1
+            end
+            db:release()
+            if enforced then
+                test.is_false(imported.success)
+                test.contains(tostring(imported.error):lower(), "foreign key")
+            else
+                test.is_true(imported.success, tostring(imported.error))
+                local doc = assert((kb10_store.get_node(dst, imported.id_map.rows.kb10_nodes[parent])))
+                test.eq(doc.metadata.contextual_prefix_chunks, 501)
+                test.eq(doc.metadata.contextual_prefix_total_chunks, 501)
+            end
+            assert((kb10_store.delete_store(src)))
+            assert((kb10_store.delete_store(dst)))
+            remove_archive(path)
+        end)
+
         test.it("keeps all imported addresses and binds the exact legacy spelling first", function()
             local dst = uuid.v7()
             local path = "portability/duplicates-" .. dst
@@ -141,6 +268,11 @@ local function define_tests()
                 json.encode({ id = child, node_type = "chunk", parent_id = first, content = "public child", metadata = metadata }),
                 (json.encode({ id = foreign, node_type = "document", content = "another source", metadata = foreign_metadata })),
             }
+            -- The children of one document can span several restore batches.
+            for i = 1, 501 do
+                rows[#rows + 1] = json.encode({id = uuid.v7(), node_type = "chunk", parent_id = first,
+                    metadata = {role = i == 501 and "image" or "chunk", contextual_prefix = "source context"}})
+            end
             local _, store_err = storage:writefile(base .. "store.jsonl", '{"embedding_model":"class:embed"}\n')
             test.is_nil(store_err)
             local _, nodes_err = storage:writefile(base .. "nodes.jsonl", table.concat(rows, "\n") .. "\n")
@@ -157,6 +289,9 @@ local function define_tests()
             local failed_page = assert(kb10_store.browse_page(dst, {scope = "failures"}))
             test.eq(failed_page.total, 1)
             test.eq(failed_page.nodes[1].id, ids[foreign])
+            local restored = assert((kb10_store.get_node(dst, ids[first])))
+            test.eq(restored.metadata.contextual_prefix_chunks, 500)
+            test.eq(restored.metadata.contextual_prefix_total_chunks, 501)
             document.id = nil
             document.content = "new generation"
             local replaced = assert(kb10_store.replace_document(dst, { document = document }))
@@ -246,9 +381,9 @@ local function define_tests()
                 test.eq(replace(dst, src, "upstream replay"), projected)
                 local removed = assert(kb10_store.delete_document(dst, {node_id = ids[unbound]}))
                 test.eq(removed.document_node_id, ids[unbound])
-                test.not_nil(kb10_store.get_node(dst, ids[local_root]))
-                test.not_nil(kb10_store.get_node(dst, ids[incoming]))
-                test.not_nil(kb10_store.get_node(dst, projected))
+                test.not_nil((kb10_store.get_node(dst, ids[local_root])))
+                test.not_nil((kb10_store.get_node(dst, ids[incoming])))
+                test.not_nil((kb10_store.get_node(dst, projected)))
                 prior_map = ids
                 assert(kb10_store.delete_store(dst))
             end

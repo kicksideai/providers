@@ -80,3 +80,17 @@ export function chunkCount(n: BrowseNode): number | null {
   if (typeof m.chunk_count === 'number') return m.chunk_count
   return null
 }
+
+export type ContextualPrefixCoverage = { prefixed: number; total: number }
+
+// Document rows carry these producer-written counts, so a browse page can show
+// coverage without reading children. Missing or malformed values are legacy or
+// unknown data, never evidence that a document has zero contextual prefixes.
+export function contextualPrefixCoverage(n: BrowseNode): ContextualPrefixCoverage | null {
+  const m = n.metadata || {}
+  const prefixed = m.contextual_prefix_chunks
+  const total = m.contextual_prefix_total_chunks
+  if (!Number.isInteger(prefixed) || !Number.isInteger(total)
+    || prefixed < 0 || total < 0 || prefixed > total) return null
+  return { prefixed, total }
+}
