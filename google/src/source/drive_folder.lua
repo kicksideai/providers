@@ -2,6 +2,7 @@
 local ctx = require("ctx")
 local drive = require("drive")
 local transport = require("transport")
+local hash = require("hash")
 
 local M = {}
 
@@ -284,6 +285,62 @@ local function read_items(selection: Map, rows: { any }): ({ Map }?, error?)
     return items, nil
 end
 
+-- Changes cover the whole Drive, so delete candidates may name files this
+-- sync never imported. Data Sync only deletes destinations receipted under
+-- its own automation and source; unknown item keys are skipped.
+local function change_items(selection: Map, changes: { any }, token: string, propagate_removals: boolean): ({ Map }?, error?)
+    local latest: { [string]: integer } = {}
+    for index, change in ipairs(changes) do
+        if type(change) ~= "table" then
+            return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an invalid change", true)
+        end
+        if change.changeType ~= nil and change.changeType ~= "file" and change.changeType ~= "drive" then
+            return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an unknown change type", true)
+        end
+        if change.changeType ~= "drive" then
+            local id = drive_id(change.fileId)
+            if not id then
+                return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned a change without a valid file ID", true)
+            end
+            local file = change.file
+            if file ~= nil and (type(file) ~= "table" or file.id ~= id) then
+                return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned inconsistent change metadata", true)
+            end
+            if file == nil and change.removed ~= true then
+                return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an incomplete file change", true)
+            end
+            latest[id] = index
+        end
+    end
+    local items: { Map } = {}
+    for index, change in ipairs(changes) do
+        local id = change.fileId
+        if id and latest[id] == index then
+            local file = change.file
+            local removed = change.removed == true
+            if type(file) == "table" and file.trashed == true then removed = true end
+            if type(file) == "table" and file.mimeType ~= FOLDER and type(file.parents) == "table"
+                and not same_folder(file, selection) then removed = true end
+            if removed and propagate_removals then
+                -- A page token and file ID give retries a stable identity while
+                -- later removals of a restored file remain distinct.
+                local digest, digest_err = hash.sha256(token .. "\0" .. id)
+                if digest_err then return nil, digest_err end
+                if not digest then
+                    return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Could not identify the Drive change", true)
+                end
+                items[#items + 1] = {item_key = item_key(id), dedup_key = "drive-change:" .. tostring(digest),
+                    op = "delete", payload = {}}
+            elseif not removed and type(file) == "table" and file.mimeType ~= FOLDER and same_folder(file, selection) then
+                local item, item_err = item_from(selection, file)
+                if item_err or not item then return nil, item_err end
+                items[#items + 1] = item
+            end
+        end
+    end
+    return items, nil
+end
+
 local function change_position(api: any, conn: any, shared_drive: string?): (string?, error?)
     local result, request_err = api.start_changes(conn, shared_drive)
     local start, err = answer(result, request_err, "Capture Drive changes position")
@@ -297,7 +354,8 @@ end
 
 -- Capture a change token before listing the folder so concurrent changes are
 -- observable after the final listing page. Drive deltas are for an entire
--- drive, so absence/removal is decided by Data Sync's keys-only reconciliation.
+-- drive; receipt-scoped deletes handle observed removals, and keys-only
+-- reconciliation remains the fallback for changes without enough metadata.
 function M.pull(req: Map, deps: any?): (Map?, error?)
     local api = deps and deps.drive or drive
     local conn, selection, selection_err = selected(req, api, deps and deps.connect or transport.connect)
@@ -319,6 +377,7 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
 
     local next_cursor: Map
     local rows: { any } = {}
+    local items: { Map }?
     local has_more: boolean
     if not cursor or cursor.phase == "listing" then
         local page, err = list_folder(api, conn, selection, page_token, limit)
@@ -328,7 +387,9 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
         rows = page.files
         has_more = true
     else
-        local result, request_err = api.list_changes(conn, shared_drive, change_token, limit, FILE_FIELDS)
+        local config = type(req.config) == "table" and req.config or {}
+        local propagate_removals = config.propagate_removals == true
+        local result, request_err = api.list_changes(conn, shared_drive, change_token, limit, FILE_FIELDS, propagate_removals)
         local page, err = answer(result, request_err, "Read Drive changes")
         if err or not page then return nil, err end
         local later = nonempty(page.nextPageToken)
@@ -336,17 +397,17 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
         if not next_change or (page.changes ~= nil and (type(page.changes) ~= "table" or #page.changes > limit)) then
             return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an incomplete changes page", true)
         end
-        for _, change in ipairs(page.changes or {}) do
-            if type(change) ~= "table" then
-                return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an invalid change", true)
-            end
-            if type(change.file) == "table" then rows[#rows + 1] = change.file end
-        end
+        local change_err
+        items, change_err = change_items(selection, page.changes or {}, change_token :: string, propagate_removals)
+        if change_err or not items then return nil, change_err end
         next_cursor = position(selection, "changes", nil, next_change)
         has_more = later ~= nil
     end
-    local items, err = read_items(selection, rows)
-    if err or not items then return nil, err end
+    if not items then
+        local err
+        items, err = read_items(selection, rows)
+        if err or not items then return nil, err end
+    end
     return {success = true, items = items, next_cursor = next_cursor, has_more = has_more,
         retry_after_ms = has_more and #items == 0 and 1000 or nil}, nil
 end
