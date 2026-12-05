@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/kicksideai/providers/compare/mail-sendgrid-v0.1.1...mail-sendgrid-v0.1.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **mail:** expose delivery driver settings to delegated administrators ([#269](https://github.com/kicksideai/providers/issues/269)) ([c7539b9](https://github.com/kicksideai/providers/commit/c7539b9e8cd8830148b07d119a00b0538cdaea28))
+
 ## [0.1.1](https://github.com/kicksideai/providers/compare/mail-sendgrid-v0.1.0...mail-sendgrid-v0.1.1) (2026-12-04)
 
 
