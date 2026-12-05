@@ -135,6 +135,27 @@ jobs:
             createdb "$database"
             trap 'dropdb "$database"' EXIT
             make -C mail-resend verify WIPPY_ARGS="--profile postgres --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$database"
+        - module: mail-ses
+          wippy_version: 0.3.70a
+          engine: sqlite
+          commands: |
+            set -euo pipefail
+            export TMPDIR="$PWD/mail-ses/test/.wippy/tmp"
+            mkdir -p "$TMPDIR"
+            make -C mail-ses verify
+            version=$(jq -er '.["mail-ses"] // "0.1.0"' .release-please-manifest.json)
+            wippy publish --config mail-ses --version "$version" --dry-run --create --module-visibility public --module-type plugin
+        - module: mail-ses
+          wippy_version: 0.3.70a
+          engine: postgres
+          commands: |
+            set -euo pipefail
+            export TMPDIR="$PWD/mail-ses/test/.wippy/tmp"
+            mkdir -p "$TMPDIR"
+            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_mail_ses"
+            createdb "$database"
+            trap 'dropdb "$database"' EXIT
+            make -C mail-ses verify WIPPY_ARGS="--profile postgres --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$database"
         - module: asr
           engine: sqlite
           commands: |

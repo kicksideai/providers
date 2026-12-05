@@ -32,6 +32,8 @@ def driver_codes(source, mail):
         'settings': exported_functions((mail / 'driver/config.lua').read_text()),
         'config': exported_functions((mail / 'domain/config.lua').read_text()),
     }
+    # The driver config library exports config.setup_error as `missing`.
+    libraries['settings']['missing'] = libraries['config']['setup_error']
     intercepted = re.findall(r'if response\.status_code == (\d+) then return nil, delivery\.authorization_refused\(\1,', source)
     status = libraries['delivery']['status_error']
     for value in intercepted:
