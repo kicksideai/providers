@@ -30,7 +30,7 @@ check-dependencies:
 check-docs:
 	python3 -B ../test-support/check-mail-driver-docs.py . "$(COMPONENTS_DIR)/mail"
 
-verify:
+verify: setup
 	$(MAKE) lint check test
 
 postgres-up:
