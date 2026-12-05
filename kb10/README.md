@@ -90,6 +90,13 @@ Tuning updates guidance for future retrieval and ingestion. Existing documents, 
 
 Install with Knowledge and select an embedding model, then create a document or wiki knowledge base. For `summary_model` and `chunk_enrichment_model`, an omitted or empty value uses the engine default and `false` disables that model. On upgrade, KB10 converts previously stored empty summary and chunk enrichment settings to `false` to preserve generation behavior. Wiki offers Wiki and Graph views. Ingest through Knowledge’s content interfaces and inspect processing before query. KB10 owns materialization, retrieval, graph views, and maintenance. Knowledge owns base lifecycle and answer generation.
 
+During indexing and re-summarization, KB10 enriches chunks in batches of 32
+by default. It covers the admitted document through its last chunk when the
+model succeeds. An explicit `max_chunk_enrichment_batches` in KB or worker
+configuration limits the model work per document. During ingestion, chunks
+with producer-supplied context keep their prefixes without a model call.
+
+
 Search uses the named `analysis_model` for query analysis. Empty, false, and omitted settings leave analysis off. Reranking applies in Single-shot mode. Agentic mode retains the stored reranking preference for use when switching back.
 
 When an explicit analysis class has no enabled models, search returns plain matches and `retrieval.analysis = { status: "unavailable", reason: "no_models_for_class", model: "<configured class>" }` with `retrieval.strategy = "plain"`. HyDE and autonomous tuning stay inactive when Search has no available model. Catalog and provider failures remain errors. Knowledge uses Fast for Ask when `analysis_model` is omitted or empty. With `analysis_model: false` or an unassigned Fast class, Ask returns ranked passages with an explanation.
