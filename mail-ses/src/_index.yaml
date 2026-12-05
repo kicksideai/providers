@@ -16,6 +16,10 @@ entries:
     meta: { comment: Imports Settings for provider configuration. }
     component: kickside/settings
     version: "*"
+  - name: driver
+    kind: registry.entry
+    meta: { type: kickside.mail.driver }
+    settings_ns: kickside.mail.ses
   - name: endpoints
     kind: registry.entry
     meta: { comment: Holds the linked HTTPS delivery destination and its signing region. }

@@ -9,7 +9,7 @@ Install `kickside/mail-ses` alongside KickSide Mail and Settings. `api_base_url`
 
 ## Settings
 
-The driver declares Settings definitions only, in the `kickside.mail.ses` namespace. Mail’s block, **Settings → Integrations → Mail**, shows them for every admitted driver. Settings also gives the namespace a generated entry of its own while Mail’s block does not claim it. Set `access_key_id` and `secret_access_key` for an IAM user allowed to call `ses:SendEmail`; the secret is stored encrypted. `configuration_set` optionally names an SES configuration set for every message. The **Administer Amazon SES mail delivery** capability grants access to the driver’s registry declarations for its settings. Platform Settings controls authorization to edit settings.
+The driver declares `kickside.mail.ses:driver` with `settings_ns: kickside.mail.ses`. Mail Admin versions that support driver discovery group the SES settings under **Settings → Integrations → Mail** and render the shared Settings editor. Set `access_key_id` and `secret_access_key` for an IAM user allowed to call `ses:SendEmail`; the secret is stored encrypted. `configuration_set` optionally names an SES configuration set for every message. The **Administer Amazon SES mail delivery** capability grants access to the driver’s registry declarations for its settings. Platform Settings controls authorization to edit settings.
 
 The sender address must be a verified SES identity in the sending region. While the account is in the SES sandbox, recipients must be verified as well.
 

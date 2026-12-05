@@ -125,10 +125,9 @@ entries:
     meta: { type: test, suite: mail_ses_settings }
     source: file://settings_block_test.lua
     method: run
-    modules: [registry]
+    modules: [registry, security]
     imports:
       test: wippy.test:test
-      settings_blocks: kickside.settings:settings_blocks
   - name: driver_test
     kind: function.lua
     meta: { type: test, suite: mail_ses }
