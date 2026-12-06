@@ -15,6 +15,7 @@ local llm = require("llm")
 local ops = require("kb10_ops")
 local search_index = require("search_index")
 local kb10 = require("kb10")
+local trim = require("text_trim").trim
 
 local writer = {}
 
@@ -69,7 +70,89 @@ end
 
 local insert_rows_tx = search_index.insert_rows_tx
 
-function writer.insert_nodes_tx(tx: any, db_type: any, store_id: any, nodes: {any}, bindings: any?): ({string}?, any?)
+-- These metadata keys belong to the public document view. Counters are owned
+-- by the writer and must not enter a row from source metadata or an archive.
+local function node_metadata(node_type: string?, metadata: kb10.Map?): kb10.Map
+    if type(metadata) ~= "table" then return {} end
+    if node_type ~= kb10.NODE_TYPE.DOCUMENT or
+            (metadata.contextual_prefix_chunks == nil and metadata.contextual_prefix_total_chunks == nil) then return metadata end
+    local clean = {}
+    for key, value in pairs(metadata) do
+        if key ~= "contextual_prefix_chunks" and key ~= "contextual_prefix_total_chunks" then clean[key] = value end
+    end
+    return clean
+end
+
+local function chunk_coverage(metadata: kb10.Map): (integer, integer)
+    if metadata.role == "image" then return 0, 0 end
+    local prefix = metadata.contextual_prefix
+    if trim(prefix) ~= "" then return 1, 1 end
+    return 0, 1
+end
+
+-- The child and its parent delta share the transaction and the store lock.
+-- NULL stays unknown until a complete new document generation is installed.
+local function adjust_coverage_tx(tx: sql.Transaction, store_id: string, parent_id: string,
+        prefixed: integer, total: integer): error?
+    if prefixed == 0 and total == 0 then return nil end
+    local _, err = tx:execute([[UPDATE kb10_nodes SET contextual_prefix_chunks = contextual_prefix_chunks + $1,
+        contextual_prefix_total_chunks = contextual_prefix_total_chunks + $2
+        WHERE store_id = $3 AND id = $4 AND contextual_prefix_chunks IS NOT NULL]], {prefixed, total, store_id, parent_id})
+    if err then return errors.wrap(err, "update document prefix coverage") end
+    return nil
+end
+
+type DocumentCoverage = {prefixed: integer, total: integer, initialize: boolean?}
+type CoverageMap = {[string]: DocumentCoverage}
+type ImportCoverage = {pending: CoverageMap, batch: CoverageMap}
+
+-- PostgreSQL casts UUID input before it compares keys. SQLite compares the
+-- original TEXT. Match each engine when combining changes for a document.
+local function coverage_key(dialect: string, id: string): string
+    if dialect ~= sql.type.POSTGRES then return id end
+    -- PostgreSQL also accepts braces and hyphens after any four hex digits.
+    local compact = id:gsub("[{}%-]", "")
+    return uuid.format(compact) or id
+end
+
+-- Keep node INSERTs at their existing width. Archives with caller-supplied
+-- UUIDs can put a parent after its children in one FK-checked SQL statement.
+-- Apply the prepared document contributions together after all nodes exist.
+local function write_insert_coverage_tx(tx: sql.Transaction, dialect: string, store_id: string,
+        coverage: CoverageMap): error?
+    local params: {string | integer} = {}
+    local values: {string} = {}
+    local function flush(): error?
+        if #values == 0 then return nil end
+        params[#params + 1] = store_id
+        local _, err = tx:execute("WITH changes(id, prefixed, total, initialize) AS (VALUES " ..
+            table.concat(values, ",") .. [[) UPDATE kb10_nodes AS n SET
+            contextual_prefix_chunks = CASE WHEN changes.initialize THEN changes.prefixed
+                ELSE n.contextual_prefix_chunks + changes.prefixed END,
+            contextual_prefix_total_chunks = CASE WHEN changes.initialize THEN changes.total
+                ELSE n.contextual_prefix_total_chunks + changes.total END
+            FROM changes WHERE n.id = changes.id AND n.node_type = 'document' AND n.store_id = $]] .. #params, params)
+        if err then return errors.wrap(err, "record inserted document prefix coverage") end
+        params, values = {}, {}
+        return nil
+    end
+    for id, change in pairs(coverage) do
+        local start = #params + 1
+        local key = "$" .. start
+        if dialect == sql.type.POSTGRES then key = key .. "::uuid" end
+        values[#values + 1] = "(" .. key .. ", CAST($" .. (start + 1) .. " AS INTEGER), CAST($" ..
+            (start + 2) .. " AS INTEGER), " .. (change.initialize and "TRUE" or "FALSE") .. ")"
+        params[start], params[start + 1], params[start + 2] = id, change.prefixed, change.total
+        if #values == 300 then
+            local err = flush()
+            if err then return err end
+        end
+    end
+    return flush()
+end
+
+function writer.insert_nodes_tx(tx: sql.Transaction, db_type: string, store_id: string, nodes: {kb10.NodeInput}, bindings: {kb10.Map}?,
+        importing: ImportCoverage?): ({string}?, any?)
     local sqlite = db_type == sql.type.SQLITE
     local columns = { "id", "store_id", "parent_id", "node_type", "content", "content_type",
         "external_source", "external_id", "source_scope" }
@@ -77,10 +160,10 @@ function writer.insert_nodes_tx(tx: any, db_type: any, store_id: any, nodes: {an
     columns[#columns + 1] = "metadata"
     local ids: {string} = {}
     local rows: {any} = {}
+    local coverage: CoverageMap = importing and importing.batch or {}
     local fts: {any} = {}
     local last_fts_rowid: number? = nil
-    for i, node in ipairs(nodes) do
-        local input = node :: kb10.NodeInput
+    for i, input in ipairs(nodes) do
         local id = input.id or uuid.v7()
         ids[i] = id
         local binding
@@ -103,23 +186,44 @@ function writer.insert_nodes_tx(tx: any, db_type: any, store_id: any, nodes: {an
             last_fts_rowid = fts_rowid
             fts[#fts + 1] = { fts_rowid, id, input.content, input.node_type }
         end
+        local metadata = node_metadata(input.node_type, input.metadata)
+        if input.node_type == kb10.NODE_TYPE.DOCUMENT and metadata.status ~= "failed" then
+            local key = coverage_key(db_type, id)
+            local change = coverage[key] or {prefixed = 0, total = 0}
+            local earlier = importing and importing.pending[key]
+            if earlier then
+                change.prefixed, change.total = change.prefixed + earlier.prefixed, change.total + earlier.total
+            end
+            change.initialize = true
+            coverage[key] = change
+        elseif input.node_type == kb10.NODE_TYPE.CHUNK and input.parent_id then
+            local prefixed, total = chunk_coverage(metadata)
+            if total > 0 then
+                local key = coverage_key(db_type, input.parent_id)
+                local change = coverage[key] or {prefixed = 0, total = 0}
+                change.prefixed, change.total = change.prefixed + prefixed, change.total + total
+                coverage[key] = change
+            end
+        end
         local row = { id, store_id, input.parent_id, input.node_type, input.content,
             input.content_type, binding and binding.external_source,
             binding and binding.external_id, binding and binding.source_scope }
         if sqlite then row[#columns - 1] = fts_rowid end
-        row[#columns] = json.encode(input.metadata or {})
+        row[#columns] = json.encode(metadata)
         rows[i] = row
     end
     local err = insert_rows_tx(tx, "kb10_nodes", columns, rows)
     if err then return nil, err end
     local fts_err = insert_rows_tx(tx, "kb10_nodes_fts", { "rowid", "node_id", "content", "node_type" }, fts)
     if fts_err then return nil, errors.wrap(fts_err, "fts insert failed") end
+    local coverage_err = write_insert_coverage_tx(tx, db_type, store_id, coverage)
+    if coverage_err then return nil, coverage_err end
     return ids, nil
 end
 
-local function insert_node_tx(tx: any, db_type: any, store_id: any, node: any, binding: any?): (string?, any?)
+local function insert_node_tx(tx: sql.Transaction, db_type: string, store_id: string, node: kb10.NodeInput, binding: kb10.Map?): (string?, any?)
     local ids, err = writer.insert_nodes_tx(tx, db_type, store_id,
-        { type(node) == "table" and node or {} }, binding and {binding})
+        {node}, binding and {binding} or nil)
     if err or not ids then return nil, err end
     return ids[1], nil
 end
@@ -401,7 +505,7 @@ end
 -- collects every descendant id, so deleting a document with thousands of chunks
 -- is 4 statements, not O(nodes) Lua round-trips. Postgres relies on its
 -- ON DELETE CASCADE: explicit edge cleanup for the node, then one node delete.
-local function delete_node_tx(tx: any, db_type: any, store_id: any, node_id: any,
+local function delete_node_tx(tx: sql.Transaction, db_type: string, store_id: string, node_id: string,
         removed_counts: kb10.Map?): (boolean, any?, kb10.Map?)
     if not removed_counts then
         local count_err
@@ -410,6 +514,19 @@ local function delete_node_tx(tx: any, db_type: any, store_id: any, node_id: any
     end
     if tonumber(removed_counts.root_count) > 0 then
         return false, errors.new({ message = "root concept cannot be deleted", kind = errors.INVALID })
+    end
+
+    -- Descendants lose their parents in the same delete. Only the subtree
+    -- root can contribute to a surviving document outside that subtree.
+    if tonumber(removed_counts.chunk_count) ~= 0 then
+        local rows, err = tx:query([[SELECT parent_id, metadata FROM kb10_nodes
+            WHERE store_id = $1 AND id = $2 AND node_type = 'chunk' AND parent_id IS NOT NULL]], {store_id, node_id})
+        if err then return false, err end
+        if rows[1] then
+            local prefixed, total = chunk_coverage(decode_metadata(rows[1].metadata))
+            local delta_err = adjust_coverage_tx(tx, store_id, tostring(rows[1].parent_id), -prefixed, -total)
+            if delta_err then return false, delta_err end
+        end
     end
 
     if db_type == sql.type.SQLITE then
@@ -474,13 +591,14 @@ end
 -- lineage and status are the whole truth about the document, so a prior
 -- status=failed and its error do not survive into a completed materialization.
 -- node_type is not written — the row was selected as a document and stays one.
-local function overwrite_document_tx(tx: any, db_type: any, store_id: any, node_id: any, document: any): any?
-    local node_input = (type(document) == "table" and document or {}) :: kb10.NodeInput
-    local metadata_json = json.encode(node_input.metadata or {})
+local function overwrite_document_tx(tx: sql.Transaction, db_type: string, store_id: string, node_id: string, node_input: kb10.NodeInput): any?
+    local metadata = node_metadata(node_input.node_type, node_input.metadata)
+    local metadata_json = json.encode(metadata)
+    local baseline = metadata.status ~= "failed" and 0 or nil
 
     local _, exec_err = tx:execute(
-        "UPDATE kb10_nodes SET content = $1, content_type = $2, metadata = $3, parent_id = $4, updated_at = CURRENT_TIMESTAMP WHERE store_id = $5 AND id = $6",
-        { node_input.content, node_input.content_type, metadata_json, node_input.parent_id, store_id, node_id }
+        "UPDATE kb10_nodes SET content = $1, content_type = $2, metadata = $3, parent_id = $4, contextual_prefix_chunks = $5, contextual_prefix_total_chunks = $5, updated_at = CURRENT_TIMESTAMP WHERE store_id = $6 AND id = $7",
+        { node_input.content, node_input.content_type, metadata_json, node_input.parent_id, baseline, store_id, node_id }
     )
     if exec_err then return exec_err end
 
@@ -565,7 +683,7 @@ end
 -- underneath it — content, children, vectors. Children re-mint their ids; they
 -- are content. A caller-supplied document.id only seeds a first
 -- materialization: on replacement the stored identity wins.
-local function replace_document_tx(tx: any, db_type: any, store_id: any, replacement: any, before: table?,
+local function replace_document_tx(tx: sql.Transaction, db_type: string, store_id: string, replacement: any, before: table?,
         encoded_embeddings: boolean?)
     if not is_str(store_id) then return nil, errors.new({ message = "store_id is required", kind = errors.INVALID }) end
     local spec = type(replacement) == "table" and replacement or {}
@@ -626,7 +744,7 @@ local function replace_document_tx(tx: any, db_type: any, store_id: any, replace
     local summary_count = 0
     local chunk_count = 0
     local children = type(spec.children) == "table" and spec.children or {}
-    local nodes: {any} = {}
+    local nodes: {kb10.NodeInput} = {}
     for _, child_spec in ipairs(children) do
         local child_node = type(child_spec.node) == "table" and child_spec.node or child_spec
         child_node.parent_id = doc_id
@@ -661,7 +779,7 @@ local function replace_document_tx(tx: any, db_type: any, store_id: any, replace
     }, nil
 end
 
-function writer.replace_document_tx(tx: any, db_type: any, store_id: any, replacement: any)
+function writer.replace_document_tx(tx: sql.Transaction, db_type: string, store_id: string, replacement: any)
     return replace_document_tx(tx, db_type, store_id, replacement)
 end
 
@@ -674,7 +792,7 @@ function writer.encode_source_fanout_embeddings(replacement: any)
     end
 end
 
-function writer.replace_source_fanout_document_tx(tx: any, db_type: any, store_id: any, replacement: any)
+function writer.replace_source_fanout_document_tx(tx: sql.Transaction, db_type: string, store_id: string, replacement: any)
     return replace_document_tx(tx, db_type, store_id, replacement, nil, true)
 end
 
@@ -705,7 +823,7 @@ local SOURCE_REJECTIONS = {
     artifact_digest_mismatch = {kind = errors.INVALID, message = "The selected artifact's checksum does not match this revision."},
 }
 
-local function reject_source_revision_tx(tx: any, db_type: any, store_id: any, source_thread_id: string,
+local function reject_source_revision_tx(tx: sql.Transaction, db_type: string, store_id: string, source_thread_id: string,
         metadata: kb10.Map, code: string, before: table?, planned_id: string?): (any?, any?, table?)
     local binding = ops.source_binding(store_id, metadata.external_source, metadata.external_id, source_thread_id)
     if not binding then
@@ -756,7 +874,7 @@ local function reject_source_revision_tx(tx: any, db_type: any, store_id: any, s
     local failed_delta = id and 0 or 1
     rejection.failed_delta = failed_delta
     if not retained then
-        stored = metadata
+        stored = node_metadata(kb10.NODE_TYPE.DOCUMENT, metadata)
         stored.role = kb10.NODE_TYPE.DOCUMENT
         stored.status = "failed"
         stored.source_title = stored.title
@@ -790,7 +908,7 @@ function writer.reject_source_revision(store_id: string, source_thread_id: strin
     end)
 end
 
-function writer.reject_source_revision_tx(tx: any, db_type: any, store_id: any, source_thread_id: string,
+function writer.reject_source_revision_tx(tx: sql.Transaction, db_type: string, store_id: string, source_thread_id: string,
         metadata: kb10.Map, code: string): (any?, any?)
     return reject_source_revision_tx(tx, db_type, store_id, source_thread_id, metadata, code)
 end
@@ -923,6 +1041,7 @@ function writer.delete_store(component_id: any)
 end
 
 function writer.insert_node(store_id: any, node: any)
+    if type(store_id) ~= "string" then return nil, errors.new({message = "store_id is required", kind = errors.INVALID}) end
     local node_input = (type(node) == "table" and node or {}) :: kb10.NodeInput
     local db, err = ops.get_db()
     if err then return nil, err end
@@ -943,6 +1062,7 @@ function writer.insert_node(store_id: any, node: any)
 end
 
 function writer.insert_graph_node(store_id: any, node: any, parent_edge: any)
+    if type(store_id) ~= "string" then return nil, errors.new({message = "store_id is required", kind = errors.INVALID}) end
     local node_input = (type(node) == "table" and node or {}) :: kb10.NodeInput
     local db, err = ops.get_db()
     if err then return nil, err end
@@ -971,15 +1091,7 @@ function writer.insert_graph_node(store_id: any, node: any, parent_edge: any)
     return id
 end
 
-local function merged_metadata(raw_metadata: any, patch: kb10.Map?)
-    local current = {}
-    if raw_metadata and type(raw_metadata) == "string" then
-        local parsed, parse_err = json.decode(raw_metadata)
-        if not parse_err and type(parsed) == "table" then current = parsed end
-    elseif type(raw_metadata) == "table" then
-        current = raw_metadata
-    end
-
+local function merged_metadata(current: kb10.Map, patch: kb10.Map?)
     local out = {}
     for k, v in pairs(current) do out[k] = v end
     if type(patch) == "table" then
@@ -992,8 +1104,7 @@ end
 -- update inside a caller's transaction, answering the node as it stood before
 -- the patch so the caller reads its node_type and parent_id without a second
 -- query. The caller owns the transaction and rolls it back on an error.
-local function update_node_tx(tx: any, db_type: any, store_id: any, node_id: any, patch: any): (any?, any?)
-    local node_patch = (type(patch) == "table" and patch or {}) :: kb10.NodePatch
+local function update_node_tx(tx: sql.Transaction, db_type: string, store_id: string, node_id: string, node_patch: kb10.NodePatch): (any?, any?)
 
     local rows, query_err = tx:query(
         "SELECT id, node_type, parent_id, content, content_type, metadata FROM kb10_nodes WHERE store_id = $1 AND id = $2",
@@ -1010,7 +1121,15 @@ local function update_node_tx(tx: any, db_type: any, store_id: any, node_id: any
     if type(node_patch.metadata) == "table" then
         -- json.encode returns (string, err); bind to a local so table.insert gets
         -- a single value, not the 2-value expansion (which Lua reads as pos+value).
-        local meta_json = json.encode(merged_metadata(node.metadata, node_patch.metadata))
+        local previous = decode_metadata(node.metadata)
+        local metadata = node_metadata(tostring(node.node_type), merged_metadata(previous, node_patch.metadata))
+        if node.node_type == kb10.NODE_TYPE.CHUNK and node.parent_id then
+            local old_prefixed, old_total = chunk_coverage(previous)
+            local prefixed, total = chunk_coverage(metadata)
+            local err = adjust_coverage_tx(tx, store_id, tostring(node.parent_id), prefixed - old_prefixed, total - old_total)
+            if err then return nil, err end
+        end
+        local meta_json = json.encode(metadata)
         idx = idx + 1
         table.insert(sets, "metadata = $" .. idx)
         table.insert(params, meta_json)
@@ -1049,7 +1168,7 @@ local function update_node_tx(tx: any, db_type: any, store_id: any, node_id: any
 end
 
 function writer.update_node(store_id: any, node_id: any, patch: any)
-    if not store_id or store_id == "" or not node_id or node_id == "" then
+    if type(store_id) ~= "string" or store_id == "" or type(node_id) ~= "string" or node_id == "" then
         return nil, errors.new({ message = "store_id and node_id are required", kind = errors.INVALID })
     end
 
@@ -1063,7 +1182,7 @@ function writer.update_node(store_id: any, node_id: any, patch: any)
     local _, lock_err = lock_store_tx(tx, db_type, store_id)
     if lock_err then return fail_tx(tx, db, lock_err) end
 
-    local _, update_err = update_node_tx(tx, db_type, store_id, node_id, patch)
+    local _, update_err = update_node_tx(tx, db_type, store_id, node_id, type(patch) == "table" and patch or {})
     if update_err then return fail_tx(tx, db, update_err) end
 
     return commit_tx(tx, db, "node update")
@@ -1083,8 +1202,8 @@ end
 -- and parent_id index the vector unless the caller names others. Without an id
 -- the node is inserted. The embedding replaces whatever vector the node carries.
 function writer.write_node_with_embedding(store_id: any, node: any, embedding: any): (string?, any?)
-    local input = (type(node) == "table" and node or {}) :: any
-    if not is_str(store_id) then return nil, errors.new({ message = "store_id is required", kind = errors.INVALID }) end
+    local input = (type(node) == "table" and node or {}) :: kb10.NodeInput
+    if type(store_id) ~= "string" or store_id == "" then return nil, errors.new({ message = "store_id is required", kind = errors.INVALID }) end
     if type(embedding) ~= "table" then return nil, errors.new({ message = "embedding is required", kind = errors.INVALID }) end
 
     local db, err = ops.get_db()
@@ -1097,11 +1216,11 @@ function writer.write_node_with_embedding(store_id: any, node: any, embedding: a
     local lock_err = require_store_tx(tx, db_type, store_id)
     if lock_err then return fail_tx(tx, db, lock_err) end
 
-    local node_id: any = input.id
+    local node_id = input.id
     local node_type: any = input.node_type
     local parent_id: any = input.parent_id
 
-    if is_str(node_id) then
+    if type(node_id) == "string" and node_id ~= "" then
         local existing, update_err = update_node_tx(tx, db_type, store_id, node_id, input)
         if update_err then return fail_tx(tx, db, update_err) end
         if not is_str(node_type) then node_type = (existing :: any).node_type end
@@ -1138,6 +1257,9 @@ function writer.insert_embedding(store_id: any, node_id: any, node_type: any, pa
 end
 
 function writer.delete_node(store_id: any, node_id: any)
+    if type(store_id) ~= "string" or type(node_id) ~= "string" then
+        return false, errors.new({message = "store_id and node_id are required", kind = errors.INVALID})
+    end
     local db, err = ops.get_db()
     if err then return false, err end
 
@@ -1161,7 +1283,7 @@ function writer.delete_node(store_id: any, node_id: any)
     return true
 end
 
-local function delete_documents_tx(tx: any, db_type: any, store_id: any, rows: any)
+local function delete_documents_tx(tx: sql.Transaction, db_type: string, store_id: string, rows: any)
     local removed = 0
     local removed_completed_documents = 0
     local removed_failed_documents = 0
@@ -1185,7 +1307,7 @@ local function delete_documents_tx(tx: any, db_type: any, store_id: any, rows: a
     }
 end
 
-function writer.delete_documents_by_external_id_tx(tx: any, db_type: any, store_id: any, external_source: any, external_id: any)
+function writer.delete_documents_by_external_id_tx(tx: sql.Transaction, db_type: string, store_id: string, external_source: any, external_id: any)
     if not is_str(store_id) or not is_str(external_id) then
         return nil, errors.new({ kind = errors.INVALID, retryable = false, message = "store_id and external_id are required" })
     end
@@ -1214,7 +1336,7 @@ local function find_document_tx(tx: any, db_type: any, store_id: any, selector: 
     return id, nil, err
 end
 
-local function delete_document_tx(tx: any, db_type: any, store_id: any, selector: any, before: table?)
+local function delete_document_tx(tx: sql.Transaction, db_type: string, store_id: string, selector: any, before: table?)
     local lock_err
     if before then
         lock_err = require_store_tx(tx, db_type, store_id)
@@ -1240,7 +1362,7 @@ local function delete_document_tx(tx: any, db_type: any, store_id: any, selector
     return result, nil
 end
 
-function writer.delete_document_tx(tx: any, db_type: any, store_id: any, selector: any)
+function writer.delete_document_tx(tx: sql.Transaction, db_type: string, store_id: string, selector: any)
     return delete_document_tx(tx, db_type, store_id, selector)
 end
 
@@ -1298,7 +1420,7 @@ function writer.source_checkpoint_outcome(before: table, change: table): table
     return delta
 end
 
-function writer.write_source_checkpoint_tx(tx: any, dialect: string, store_id: string, selector: table,
+function writer.write_source_checkpoint_tx(tx: sql.Transaction, dialect: string, store_id: string, selector: table,
         before: table, change: table, expected: table, encoded_embeddings: boolean?): (boolean?, any?)
     if change.kind == "reject" then
         local id, err = reject_source_revision_tx(tx, dialect, store_id, selector.source_thread_id, change.metadata,
@@ -1415,13 +1537,12 @@ end
 -- between a minute and an hour, so the portability adapter streams fixed-size batches
 -- through these. The caller bounds memory by the batch size; this bounds commit cost.
 
--- Insert many nodes in file (parent-first) order. The export emits nodes ORDER BY id
--- (uuid v7 == insert order), and a child's parent always pre-existed it, so the parent
--- carries the smaller id and lands in this batch or an earlier one -- the self-FK is
--- satisfied within the transaction without any per-row deferral.
-function writer.insert_nodes(store_id: any, nodes: any, bindings: any?): (boolean?, any?)
-    local list = (type(nodes) == "table" and nodes or {}) :: { any }
+-- Preserve the archive's physical insert order. Portability may supply
+-- pending counters for documents referenced before their archived row.
+function writer.insert_nodes(store_id: any, nodes: any, bindings: any?, deferred: CoverageMap?): (boolean?, any?)
+    local list = (type(nodes) == "table" and nodes or {}) :: {kb10.NodeInput}
     if #list == 0 then return true end
+    if type(store_id) ~= "string" then return nil, errors.new({message = "store_id is required", kind = errors.INVALID}) end
     local db, err = ops.get_db()
     if err then return nil, err end
     local db_type, dt_err = ops.get_db_type(db)
@@ -1430,9 +1551,24 @@ function writer.insert_nodes(store_id: any, nodes: any, bindings: any?): (boolea
     if tx_err then db:release(); return nil, errors.wrap(tx_err, "failed to begin transaction") end
     local lock_err = require_store_tx(tx, db_type, store_id)
     if lock_err then return fail_tx(tx, db, lock_err) end
-    local _, insert_err = writer.insert_nodes_tx(tx, db_type, store_id, list, bindings)
+    local importing: ImportCoverage? = nil
+    if deferred and next(deferred) then importing = {pending = deferred, batch = {}} end
+    local _, insert_err = writer.insert_nodes_tx(tx, db_type, store_id, list, bindings :: {kb10.Map}?, importing)
     if insert_err then return fail_tx(tx, db, insert_err) end
-    return commit_tx(tx, db, "node batch insert")
+    local ok, commit_err = commit_tx(tx, db, "node batch insert")
+    if ok and importing then
+        for id, change in pairs(importing.batch) do
+            local pending = importing.pending[id]
+            if pending then
+                if change.initialize then
+                    importing.pending[id] = nil
+                else
+                    pending.prefixed, pending.total = pending.prefixed + change.prefixed, pending.total + change.total
+                end
+            end
+        end
+    end
+    return ok, commit_err
 end
 
 -- Insert embeddings for newly imported nodes in one transaction.
@@ -1521,7 +1657,7 @@ local function taxonomy_cycle_tx(tx: any, store_id: string, from_id: string, int
     return #ancestors > 0, nil
 end
 
-local function merge_concepts_tx(tx: any, db_type: any, store_id: string, from_id: string, into_id: string)
+local function merge_concepts_tx(tx: sql.Transaction, db_type: string, store_id: string, from_id: string, into_id: string)
     local lock_err = require_store_tx(tx, db_type, store_id)
     if lock_err then return nil, lock_err end
     local nodes, read_err = tx:query([[SELECT id, metadata FROM kb10_nodes
@@ -1681,7 +1817,7 @@ function writer.categorize_automatically(store_id: string, document_id: string, 
 end
 
 function writer.apply_graph_patch(store_id: any, patch: any)
-    if not store_id or store_id == "" then return nil, errors.new({ message = "store_id is required", kind = errors.INVALID }) end
+    if type(store_id) ~= "string" or store_id == "" then return nil, errors.new({ message = "store_id is required", kind = errors.INVALID }) end
     local spec = type(patch) == "table" and patch or {}
     local delete_edge_ids = type(spec.delete_edge_ids) == "table" and spec.delete_edge_ids or {}
     local insert_edges = type(spec.insert_edges) == "table" and spec.insert_edges or {}
@@ -1742,7 +1878,7 @@ function writer.apply_graph_patch(store_id: any, patch: any)
     end
 
     local deleted_node = false
-    if is_str(spec.delete_node_id) then
+    if type(spec.delete_node_id) == "string" and spec.delete_node_id ~= "" then
         local ok, del_err = delete_node_tx(tx, db_type, store_id, spec.delete_node_id)
         if not ok then return fail_tx(tx, db, errors.wrap(del_err, "node delete failed")) end
         deleted_node = true

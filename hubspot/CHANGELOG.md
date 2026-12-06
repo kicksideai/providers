@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.54](https://github.com/kicksideai/providers/compare/hubspot-v0.1.53...hubspot-v0.1.54) (2026-12-05)
+
+
+### Bug Fixes
+
+* **hubspot:** declare attachment parser for CRM retention ([b8d664e](https://github.com/kicksideai/providers/commit/b8d664e8f8e8782a3688df357292ea2bccc0931e))
+* **hubspot:** declare attachment parser for CRM retention ([142fc4e](https://github.com/kicksideai/providers/commit/142fc4ee22536fe181c0c63f14e6ce5f6484e294))
+
 ## [0.1.53](https://github.com/kicksideai/providers/compare/hubspot-v0.1.52...hubspot-v0.1.53) (2026-11-28)
 
 

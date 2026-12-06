@@ -60,13 +60,16 @@ local function define_tests()
             for i = checkpoint, #ids do migrate(ids[i], "up") end
             db = assert(sql.get(DATABASE))
             local rows, read_err = db:query(
-                [[SELECT s.embedding_model, s.document_count, s.failed_count, n.content
+                [[SELECT s.embedding_model, s.document_count, s.failed_count, n.content,
+                    n.contextual_prefix_chunks, n.contextual_prefix_total_chunks
                     FROM kb10_stores s JOIN kb10_nodes n ON n.store_id=s.id WHERE s.id=$1]], {store_id})
             db:release()
             test.is_nil(read_err, tostring(read_err))
             test.eq(#rows, 1)
             test.eq(rows[1].embedding_model, "class:embed")
             test.eq(rows[1].content, "Durable document")
+            test.is_nil(rows[1].contextual_prefix_chunks)
+            test.is_nil(rows[1].contextual_prefix_total_chunks)
             test.eq(tonumber(rows[1].document_count), 1)
             test.eq(tonumber(rows[1].failed_count), 0)
 

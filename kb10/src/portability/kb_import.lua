@@ -73,10 +73,21 @@ function M.handler(args: any): any
     -- Pass one remaps UUIDs and elects the bound root in legacy archives.
     local node_map: { [string]: string } = {}
     local legacy_roots, legacy_winners = {}, {}
-    local _, scan_err = pio.scan_jsonl(storage, nodes_path, function(n: any)
+    -- FK-disabled SQLite can accept earlier archive batches whose document
+    -- has not arrived yet. The writer carries only their committed deltas.
+    local referenced_documents, deferred_coverage = {}, {}
+    local _, scan_err = pio.scan_jsonl(storage, nodes_path, function(n: table)
         if type(n.id) ~= "string" then return end
         local id = n.id :: string
+        if n.node_type == "chunk" and type(n.parent_id) == "string" and not node_map[n.parent_id] then
+            referenced_documents[n.parent_id] = true
+        end
         node_map[id] = uuid.v7()
+        if referenced_documents[id] and n.node_type == "document" and
+                (type(n.metadata) ~= "table" or n.metadata.status ~= "failed") then
+            deferred_coverage[node_map[id]] = {prefixed = 0, total = 0}
+        end
+        referenced_documents[id] = nil
         if n.node_type ~= "document" or n.parent_id ~= nil or n.source_binding ~= nil then return end
         local binding, exact = ops.legacy_source_binding(store.component_id or store.id, n.metadata)
         if not binding then return end
@@ -92,16 +103,12 @@ function M.handler(args: any): any
         legacy_winners[id] = true
     end)
     if scan_err then return { success = false, error = "read nodes.jsonl: " .. tostring(scan_err) } end
-    legacy_roots = nil
+    legacy_roots, referenced_documents = nil, nil
 
-    -- 3. Pass two: insert in file order, BATCHED -- one commit per BATCH, not one per
-    --    row (a per-row commit turns a multi-million-node restore into hours). nodes.jsonl
-    --    is exported ORDER BY id (uuid v7 == insert order) and a child's parent always
-    --    pre-existed it (so it carries the smaller id and lands in this batch or an
-    --    earlier one), so the self-FK holds within the transaction without per-row
-    --    deferral. The node bodies and explicit bindings stay in the current batch.
+    -- Preserve archive order and the existing physical INSERT groups. Even
+    -- explicit UUIDs with forward links may depend on a statement's FK boundary.
     local BATCH = 500
-    local function build(n: any): any
+    local function build(n: table)
         return {
             id = node_map[(n.id :: string)],
             parent_id = (type(n.parent_id) == "string") and node_map[n.parent_id] or nil,
@@ -112,11 +119,11 @@ function M.handler(args: any): any
     local node_batch, bindings = {}, {}
     local function flush_nodes()
         if #node_batch == 0 then return end
-        local _, err = store_lib.insert_nodes(component_id, node_batch, bindings)
+        local _, err = store_lib.insert_nodes(component_id, node_batch, bindings, deferred_coverage)
         node_batch, bindings = {}, {}
         return err
     end
-    local _, insert_err = pio.scan_jsonl(storage, nodes_path, function(n: any)
+    local _, insert_err = pio.scan_jsonl(storage, nodes_path, function(n: table)
         if type(n.id) ~= "string" then return end
         local archived = n.source_binding
         local binding

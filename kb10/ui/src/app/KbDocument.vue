@@ -4,7 +4,7 @@ import { Icon } from '@iconify/vue'
 import { api, loadByTagName } from '@wippy-fe/proxy'
 import { useProps, useEvents } from '@wippy-fe/webcomponent-vue'
 import { type BrowseNode, nodeLabel } from './types'
-import { docIcon, docBadge, relativeTime } from './docMeta'
+import { contextualPrefixCoverage, docIcon, docBadge, relativeTime } from './docMeta'
 import { useKbBrowse, type DocumentScope } from './useKbBrowse'
 import {
   KbShell, RailHeader, IconButton, SearchField, KbNotice, KbDrawer, KbConfirm, KbSearch, KbTabs,
@@ -107,6 +107,7 @@ function selectById(id: string) {
   const n = findDoc(id)
   if (n) { select(n); searchOpen.value = false }
 }
+function contextualCoverage(n: BrowseNode) { return contextualPrefixCoverage(n) }
 
 function selectScope(id: string) {
   if (id === scope.value) return
@@ -227,6 +228,10 @@ watch([kbId, routeParam], async ([id, route]) => {
                 <span v-if="typeof n.metadata?.relative_path === 'string' && n.metadata.relative_path"
                   class="kd-row-sub" :title="n.metadata.relative_path">{{ n.metadata.relative_path }}</span>
                 <span class="kd-row-sub">{{ docBadge(n) }}<template v-if="n.created_at"> · {{ relativeTime(n.created_at) }}</template></span>
+                <span v-if="contextualCoverage(n)" class="kd-row-sub kd-row-coverage">
+                  {{ contextualCoverage(n)!.prefixed }}/{{ contextualCoverage(n)!.total }} contextual
+                </span>
+                <span v-else class="kd-row-sub kd-row-coverage">Context unknown</span>
               </span>
             </button>
             <IconButton

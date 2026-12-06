@@ -181,3 +181,16 @@ entries:
     imports:
       migration: wippy.migration:migration
     method: migrate
+
+  - name: 17_document_prefix_coverage
+    kind: function.lua
+    meta:
+      type: migration
+      tags: [kickside, kb10, schema]
+      target_db: ""
+      timestamp: "2026-12-04T12:00:00Z"
+    source: file://17_document_prefix_coverage.lua
+    modules: [sql]
+    imports:
+      migration: wippy.migration:migration
+    method: migrate

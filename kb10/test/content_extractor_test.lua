@@ -158,6 +158,118 @@ local function define_tests()
             test.eq(result.deletes[1].metadata.external_version, "v2")
             test.eq(result.deletes[1].user_id, "user-1")
         end)
+
+        test.it("maps versioned upload tombstones to their canonical source lineage", function()
+            local publication_id, publication_err = crypto.random.uuid()
+            test.is_nil(publication_err)
+            local event_id, event_err = crypto.random.uuid()
+            test.is_nil(event_err)
+            local transport_version = "upload-link:" .. publication_id
+            local result, err = call({
+                id = event_id,
+                seq = 3,
+                type = "kickside.knowledge.events:content.deleted",
+                external = {
+                    external_source = "knowledge.kb.versioned_delete",
+                    external_id = "upload:original",
+                    external_version = transport_version,
+                },
+                body = {
+                    expected_publication_id = publication_id,
+                    metadata = {
+                        external_source = "knowledge.kb",
+                        external_id = "upload:original",
+                        external_version = transport_version,
+                    },
+                    source_ref = {
+                        kind = "upload",
+                        external_source = "knowledge.kb",
+                        external_id = "upload:original",
+                        external_version = "original-content-hash",
+                    },
+                },
+            })
+
+            test.is_nil(err)
+            test.is_nil(result.error)
+            test.eq(#result.deletes, 1)
+            local deleted = result.deletes[1]
+            test.eq(deleted.external_source, "knowledge.kb")
+            test.eq(deleted.external_id, "upload:original")
+            test.eq(deleted.external_version, "original-content-hash")
+            test.eq(deleted.metadata.external_version, "original-content-hash")
+            test.eq(deleted.source_ref.external_version, "original-content-hash")
+            test.eq(deleted.expected_publication_id, publication_id)
+            test.eq(deleted.transport.external_source, "knowledge.kb.versioned_delete")
+            test.eq(deleted.transport.external_version, transport_version)
+        end)
+
+        test.it("reports contradictory versioned source lineage as a string error", function()
+            local publication_id, publication_err = crypto.random.uuid()
+            test.is_nil(publication_err)
+            local result, err = call({
+                id = "versioned-delete-contradictory-lineage",
+                seq = 4,
+                type = "kickside.knowledge.events:content.deleted",
+                external = {
+                    external_source = "knowledge.kb.versioned_delete",
+                    external_id = "upload:original",
+                    external_version = "upload-link:" .. publication_id,
+                },
+                body = {
+                    expected_publication_id = publication_id,
+                    metadata = {
+                        external_source = "knowledge.kb",
+                        external_id = "upload:original",
+                    },
+                    source_ref = {
+                        kind = "upload",
+                        external_source = "knowledge.kb",
+                        external_id = "upload:replacement",
+                        external_version = "replacement-content-hash",
+                    },
+                },
+            })
+
+            test.is_nil(err)
+            test.eq(type(result.error), "string")
+            test.contains(result.error, "contradictory source lineage")
+            test.eq(#result.deletes, 0)
+        end)
+
+        test.it("keeps legacy versioned upload tombstones without source lineage readable", function()
+            local publication_id, publication_err = crypto.random.uuid()
+            test.is_nil(publication_err)
+            local transport_version = "upload-link:" .. publication_id
+            local result, err = call({
+                id = "legacy-versioned-delete",
+                seq = 4,
+                type = "kickside.knowledge.events:content.deleted",
+                external = {
+                    external_source = "knowledge.kb.versioned_delete",
+                    external_id = "upload:legacy",
+                    external_version = transport_version,
+                },
+                body = {
+                    expected_publication_id = publication_id,
+                    metadata = {
+                        external_source = "knowledge.kb",
+                        external_id = "upload:legacy",
+                        external_version = transport_version,
+                    },
+                },
+            })
+
+            test.is_nil(err)
+            test.is_nil(result.error)
+            test.eq(#result.deletes, 1)
+            local deleted = result.deletes[1]
+            test.eq(deleted.external_source, "knowledge.kb")
+            test.eq(deleted.external_version, transport_version)
+            test.is_nil(deleted.source_ref)
+            test.eq(deleted.expected_publication_id, publication_id)
+            test.eq(deleted.transport.external_version, transport_version)
+        end)
     end)
 end
 

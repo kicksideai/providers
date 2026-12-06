@@ -914,7 +914,7 @@ local function define_tests()
                 for _, selection in ipairs({{id = incoming, external = external_id}, {id = unowned, external = external_id}, {id = manual}}) do
                     local id = selection.id
                     test.eq(selected_delete(id, selection.external), 1)
-                    test.is_nil(kb10_store.get_node(store.id, id))
+                    test.is_nil((kb10_store.get_node(store.id, id)))
                     test.eq(#assert(kb10_store.get_edges(store.id, id, {direction = "out"})), 0)
                     test.eq(assert(kb10_store.get_node(store.id, local_root)).content, "local root")
                     test.eq(#assert(kb10_store.get_edges(store.id, local_root, {direction = "out"})), 1)
@@ -925,8 +925,8 @@ local function define_tests()
                 test.eq(assert(kb10_store.get_node(store.id, recreated)).content, "recreated root")
                 test.eq(selected_delete(child, external_id), 0)
                 test.eq(selected_delete(foreign, external_id), 0)
-                test.not_nil(kb10_store.get_node(store.id, child))
-                test.not_nil(kb10_store.get_node(foreign_store, foreign))
+                test.not_nil((kb10_store.get_node(store.id, child)))
+                test.not_nil((kb10_store.get_node(foreign_store, foreign)))
                 local malformed, malformed_err = exec:call(DELETE_CONTENT_METHOD, {
                     external_id = external_id, metadata = {node_id = "bad selector"},
                 })
