@@ -26,14 +26,15 @@ local EXPORTS = {
 }
 
 type Map = { [string]: any }
+type JsonMap = { [string]: unknown }
 type FolderPage = { files: { unknown }, nextPageToken: string? }
 
-local function nonempty(value: any): string?
+local function nonempty(value: unknown): string?
     if type(value) == "string" and value ~= "" then return value end
     return nil
 end
 
-local function drive_id(value: any): string?
+local function drive_id(value: unknown): string?
     local id = nonempty(value)
     if id and #id <= 256 and id:match("^[%w_-]+$") then return id end
     return nil
@@ -160,7 +161,7 @@ local function page_limit(value: any): integer
     return math.floor(math.max(1, math.min(MAX_ITEMS, tonumber(value) or MAX_ITEMS)))
 end
 
-local function same_folder(file: Map, selection: Map): boolean
+local function same_folder(file: JsonMap, selection: Map): boolean
     if file.trashed == true or (file.driveId or "") ~= selection.drive_id or type(file.parents) ~= "table" then return false end
     for _, id in ipairs(file.parents) do if id == selection.folder_id then return true end end
     return false
@@ -245,13 +246,13 @@ local function item_key(id: string): string
     return "google:drive:" .. id
 end
 
-local function valid_version(value: any): string?
+local function valid_version(value: unknown): string?
     local version = nonempty(value)
     if version and #version <= 20 and version:match("^%d+$") then return version end
     return nil
 end
 
-local function item_from(selection: Map, file: Map): (Map?, error?)
+local function item_from(selection: Map, file: JsonMap): (Map?, error?)
     local id = drive_id(file.id)
     local version = valid_version(file.version)
     if not id or not version then
@@ -270,16 +271,20 @@ end
 
 local function read_items(selection: Map, rows: { unknown }): ({ Map }?, error?)
     local latest: { [string]: integer } = {}
-    for index, file in ipairs(rows) do
-        local id = type(file) == "table" and drive_id(file.id) or nil
-        if not id then
+    local files: { {id: string, metadata: JsonMap} } = {}
+    for index, row in ipairs(rows) do
+        local file = type(row) == "table" and row :: JsonMap or nil
+        local id = file and drive_id(file.id)
+        if not file or not id then
             return nil, failure(errors.UNAVAILABLE, "google_drive_file_metadata", "Drive returned a file without a valid ID", true)
         end
         latest[id] = index
+        files[index] = {id = id, metadata = file}
     end
     local items: { Map } = {}
-    for index, file in ipairs(rows) do
-        if latest[file.id] == index and file.mimeType ~= FOLDER and same_folder(file, selection) then
+    for index, listed in ipairs(files) do
+        local file = listed.metadata
+        if latest[listed.id] == index and file.mimeType ~= FOLDER and same_folder(file, selection) then
             local item, err = item_from(selection, file)
             if err or not item then return nil, err end
             items[#items + 1] = item
@@ -291,12 +296,14 @@ end
 -- Changes cover the whole Drive, so delete candidates may name files this
 -- sync never imported. Data Sync only deletes destinations receipted under
 -- its own automation and source; unknown item keys are skipped.
-local function change_items(selection: Map, changes: { any }, token: string, propagate_removals: boolean): ({ Map }?, error?)
+local function change_items(selection: Map, changes: { unknown }, token: string, propagate_removals: boolean): ({ Map }?, error?)
     local latest: { [string]: integer } = {}
-    for index, change in ipairs(changes) do
-        if type(change) ~= "table" then
+    local files: { {id: string, file: JsonMap?, removed: boolean} } = {}
+    for _, row in ipairs(changes) do
+        if type(row) ~= "table" then
             return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an invalid change", true)
         end
+        local change = row :: JsonMap
         if change.changeType ~= nil and change.changeType ~= "file" and change.changeType ~= "drive" then
             return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an unknown change type", true)
         end
@@ -305,24 +312,25 @@ local function change_items(selection: Map, changes: { any }, token: string, pro
             if not id then
                 return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned a change without a valid file ID", true)
             end
-            local file = change.file
-            if file ~= nil and (type(file) ~= "table" or file.id ~= id) then
+            local file = type(change.file) == "table" and change.file :: JsonMap or nil
+            if change.file ~= nil and (not file or file.id ~= id) then
                 return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned inconsistent change metadata", true)
             end
             if file == nil and change.removed ~= true then
                 return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an incomplete file change", true)
             end
-            latest[id] = index
+            latest[id] = #files + 1
+            files[#files + 1] = {id = id, file = file, removed = change.removed == true}
         end
     end
     local items: { Map } = {}
-    for index, change in ipairs(changes) do
-        local id = change.fileId
-        if id and latest[id] == index then
+    for index, change in ipairs(files) do
+        local id = change.id
+        if latest[id] == index then
             local file = change.file
-            local removed = change.removed == true
-            if type(file) == "table" and file.trashed == true then removed = true end
-            if type(file) == "table" and file.mimeType ~= FOLDER and type(file.parents) == "table"
+            local removed = change.removed
+            if file and file.trashed == true then removed = true end
+            if file and file.mimeType ~= FOLDER and type(file.parents) == "table"
                 and not same_folder(file, selection) then removed = true end
             if removed and propagate_removals then
                 -- A page token and file ID give retries a stable identity while
@@ -334,7 +342,7 @@ local function change_items(selection: Map, changes: { any }, token: string, pro
                 end
                 items[#items + 1] = {item_key = item_key(id), dedup_key = "drive-change:" .. tostring(digest),
                     op = "delete", payload = {}}
-            elseif not removed and type(file) == "table" and file.mimeType ~= FOLDER and same_folder(file, selection) then
+            elseif not removed and file and file.mimeType ~= FOLDER and same_folder(file, selection) then
                 local item, item_err = item_from(selection, file)
                 if item_err or not item then return nil, item_err end
                 items[#items + 1] = item
@@ -397,11 +405,13 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
         if err or not page then return nil, err end
         local later = nonempty(page.nextPageToken)
         local next_change = later or nonempty(page.newStartPageToken)
-        if not next_change or (page.changes ~= nil and (type(page.changes) ~= "table" or #page.changes > limit)) then
+        local changes: unknown = page.changes
+        if not next_change or (changes ~= nil and (type(changes) ~= "table" or #changes > limit)) then
             return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an incomplete changes page", true)
         end
         local change_err
-        items, change_err = change_items(selection, page.changes or {}, change_token :: string, propagate_removals)
+        local rows = type(changes) == "table" and changes :: { unknown } or {}
+        items, change_err = change_items(selection, rows, change_token :: string, propagate_removals)
         if change_err or not items then return nil, change_err end
         next_cursor = position(selection, "changes", nil, next_change)
         has_more = later ~= nil
