@@ -5,6 +5,7 @@ local calendar = require("calendar")
 local sheets = require("sheets")
 local slides = require("slides")
 local drive = require("drive")
+local google_types = require("types")
 local docs = require("docs")
 local contacts = require("contacts")
 local analytics = require("analytics")
@@ -142,9 +143,14 @@ local function define_tests()
                 seen = query
                 return {success = true, data = {changes = {}, newStartPageToken = "next"}}
             end)
-            drive.list_changes({} :: any, nil, "anchor", 100, "id,version,parents,trashed")
+            local connection: google_types.Connection = {
+                get_access_token = function(_request: google_types.TokenRequest?): (google_types.AccessToken?, error?)
+                    return {success = true, access_token = "token"}, nil
+                end,
+            }
+            drive.list_changes(connection, nil, "anchor", 100, "id,version,parents,trashed")
             test.eq(seen.includeRemoved, false)
-            local result = drive.list_changes({} :: any, nil, "anchor", 100, "id,version,parents,trashed", true)
+            local result = drive.list_changes(connection, nil, "anchor", 100, "id,version,parents,trashed", true)
             transport.get = get
             test.is_true(result.success)
             test.is_true(seen.includeRemoved)

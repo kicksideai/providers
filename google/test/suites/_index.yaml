@@ -69,6 +69,7 @@ entries:
       sheets: kickside.google.client:sheets
       slides: kickside.google.client:slides
       drive: kickside.google.client:drive
+      types: kickside.google:types
       docs: kickside.google.client:docs
       contacts: kickside.google.client:contacts
       analytics: kickside.google.client:analytics
@@ -124,6 +125,7 @@ entries:
     imports:
       test: wippy.test:test
       drive_folder: kickside.google.source:drive_folder_runtime
+      types: kickside.google:types
 
   - name: drive_recursive_test
     kind: function.lua
