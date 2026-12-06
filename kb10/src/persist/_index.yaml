@@ -57,6 +57,7 @@ entries:
       - uuid
       - time
     imports:
+      text_trim: kickside.contract:text_trim
       kb10_ops: kickside.kb10.persist:ops
       llm: wippy.llm:llm
       kb10: kickside.kb10:types

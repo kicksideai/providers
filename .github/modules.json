@@ -68,6 +68,28 @@
       "pg_database": "kickside_test_mail_resend",
       "extra_tests": []
     },
+    "mail-ses": {
+      "path": "mail-ses",
+      "organization": "kickside",
+      "module": "mail-ses",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lockrefresh",
+        "lint",
+        "check-dependencies",
+        "test",
+        "verify",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_mail_ses",
+      "extra_tests": []
+    },
     "airtable": {
       "path": "airtable",
       "organization": "kickside",

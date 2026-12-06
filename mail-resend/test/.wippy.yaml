@@ -2,20 +2,7 @@
 version: "1.0"
 workspace:
   replacements:
-    kickside/mail-driver-fixture: ../../test-support/mail-driver-fixture
-    kickside/mail: ../../../components/mail
     kickside/mail-resend: ..
-    kickside/component: ../../../kickside/core/component
-    kickside/contract: ../../../kickside/core/contract
-    kickside/core: ../../../kickside/core/core
-    kickside/execution: ../../../kickside/core/execution
-    kickside/jobs: ../../../kickside/core/jobs
-    kickside/realtime-dispatch: ../../../kickside/core/realtime-dispatch
-    kickside/security: ../../../kickside/platform/security
-    kickside/settings: ../../../kickside/platform/settings
-    kickside/uploads: ../../../kickside/platform/uploads
-    kickside/users: ../../../kickside/platform/users
-    kickside/doc2md: ../../../converters/doc2md
 disable:
   entries: [kickside.realtime:realtime_binding]
 override:
@@ -34,7 +21,6 @@ override:
       - { name: "kickside.mail.security:user_security_scope", value: "test.mail_driver_fixture.host:user" }
       - { name: "kickside.mail:realtime_binding", value: "app:realtime_binding" }
       - { name: "kickside.mail:target_db", value: "test.mail_driver_fixture.host:db" }
-      - { name: "kickside.mail:process_host", value: "test.mail_driver_fixture.host:processes" }
       - { name: "kickside.mail:api_router", value: "test.mail_driver_fixture.host:api" }
       - { name: "kickside.mail.resend.security:user_security_scope", value: "test.mail_driver_fixture.host:user" }
   app:resend_gateway:addr: "127.0.0.1:${stub_port}"

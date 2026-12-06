@@ -9,7 +9,7 @@ Install `kickside/mail-resend` alongside KickSide Mail and Settings. `api_base_u
 
 ## Settings
 
-The driver declares Settings definitions only. They appear in Mail’s one block, **Settings → Integrations → Mail**, which claims the `kickside.mail.resend` namespace. Select **Resend** there and set `api_key`, an encrypted secret. The **Administer Resend mail delivery** capability grants access to the driver’s registry declarations for its settings. Platform Settings controls authorization to edit settings.
+The driver declares `kickside.mail.resend` as its settings namespace in its Mail driver descriptor. Mail discovers the descriptor and shows the namespace with the shared settings card in **Settings → Integrations → Mail**. Select **Resend** there and set `api_key`, an encrypted secret. The **Administer Resend mail delivery** capability grants access to the driver’s registry declarations for its settings. Platform Settings controls authorization to edit settings.
 
 ## Contract and tools
 
@@ -57,16 +57,21 @@ sender_or_recipient_not_allowed    PermissionDenied   No
 settings_read_failed               Internal           No
 ```
 
-[Mail’s driver authoring guide](https://github.com/kicksideai/components/blob/main/mail/src/driver-authoring.md) covers the transport contract, policies, helpers, and runnable example.
+[Mail’s driver authoring guide](https://github.com/kicksideai/components/blob/main/mail/docs/DRIVERS.md) covers the transport contract, policies, helpers, and runnable example.
 
 ## Development
 
 Use Wippy v0.3.70a, Make, and Python 3 with PyYAML. The harness uses the sibling `components/mail`, `kickside`, and `converters` checkouts. Delivery goes to a loopback HTTPS Resend stub.
 
 ```sh
+make setup
 make verify
+make postgres-up
+make test-pg
+make postgres-down
 ```
 
-`make verify` uses the pinned harness lock and runs validation and the fresh SQLite harness. Use `make lockrefresh` to update the lock explicitly. For PostgreSQL, create a dedicated test database and run
-`make test-pg WIPPY_ARGS="--set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$PGDATABASE"`.
+`make setup` resolves dependencies from Hub and loads the driver from this checkout. `make verify` checks the declarations and runs the SQLite harness. `make release-check` also dry-runs the Hub package. To use a separate PostgreSQL instance, pass its connection values through `WIPPY_ARGS`.
+
+The documentation and structure checks use the Components checkout to compare against Mail’s public driver guide. Set `COMPONENTS_DIR` if that checkout uses a different path. The SQLite and PostgreSQL harnesses use the published Mail package.
 Drop the database after the run.

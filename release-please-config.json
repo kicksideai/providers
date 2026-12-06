@@ -37,6 +37,16 @@
         "mail-resend/wippy.lock"
       ]
     },
+    "mail-ses": {
+      "component": "mail-ses",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "mail-ses/test",
+        "mail-ses/.wippy",
+        "mail-ses/wippy.lock"
+      ]
+    },
     "asr": {
       "component": "asr",
       "changelog-path": "CHANGELOG.md"

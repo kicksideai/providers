@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.mail.ses
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta: { title: Amazon SES Mail, comment: Declares the Amazon SES Mail delivery module. }
+  - name: dep.mail
+    kind: ns.dependency
+    meta: { comment: Imports the Mail transport contract and driver helpers. }
+    component: kickside/mail
+    version: "*"
+  - name: dep.settings
+    kind: ns.dependency
+    meta: { comment: Imports Settings for provider configuration. }
+    component: kickside/settings
+    version: "*"
+  - name: driver
+    kind: registry.entry
+    meta: { type: kickside.mail.driver, comment: Contributes the driver settings to Mail. }
+    settings_ns: kickside.mail.ses
+  - name: endpoints
+    kind: registry.entry
+    meta: { comment: Holds the linked HTTPS delivery destination and its signing region. }
+    endpoints: {}
+    signing_region: ""
+  - name: api_base_url
+    kind: ns.requirement
+    meta:
+      value_type: string
+      comment: Sets the delivery URL and its outbound HTTP grant.
+      description: Complete HTTPS URL of the SES v2 SendEmail endpoint in the sending region.
+    default: https://email.us-east-1.amazonaws.com/v2/email/outbound-emails
+    targets:
+      - { entry: "kickside.mail.ses:endpoints", path: ".endpoints.api" }
+      - { entry: kickside.mail.ses.security:http_access, path: ".policy.resources +=" }
+  - name: signing_region
+    kind: ns.requirement
+    meta:
+      value_type: string
+      comment: Supplies the SigV4 signing region for an endpoint host that names none.
+      description: AWS region to sign requests for when the delivery URL host does not name one.
+    default: ""
+    targets:
+      - { entry: "kickside.mail.ses:endpoints", path: ".signing_region" }
+  - name: transport
+    kind: contract.binding
+    meta: { comment: Binds the Amazon SES implementation to the Mail transport contract. }
+    contracts:
+      - contract: kickside.mail:transport
+        methods:
+          send: kickside.mail.ses.transport:send
+          status: kickside.mail.ses.transport:status

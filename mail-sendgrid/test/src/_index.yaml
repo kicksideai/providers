@@ -13,10 +13,6 @@ entries:
         methods:
           broadcast: test.mail_driver_fixture.testing:broadcast
           notify: test.mail_driver_fixture.testing:notify
-  - name: dep.fixture
-    kind: ns.dependency
-    component: kickside/mail-driver-fixture
-    version: "*"
   - name: dep.driver
     kind: ns.dependency
     component: kickside/mail-sendgrid
@@ -118,7 +114,7 @@ entries:
     meta: { type: test, suite: mail_sendgrid_settings }
     source: file://settings_block_test.lua
     method: run
-    modules: [registry]
+    modules: [registry, security]
     imports:
       test: wippy.test:test
       settings_blocks: kickside.settings:settings_blocks
