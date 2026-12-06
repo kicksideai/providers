@@ -1,23 +1,68 @@
-local test=require("test")
-local source=require("source")
-local F="application/vnd.google-apps.folder"
+local test = require("test")
+local source = require("source")
+local google_types = require("types")
+local F = "application/vnd.google-apps.folder"
+
+type Connection = google_types.Connection
+type Result = google_types.Result
+type File = {id: string, name: string, mimeType: string, driveId: string, parents: {string}?, version: string?}
+type FixtureState = {
+    token: string, gets: integer, lists: integer, changes: integer, events: {unknown},
+    root_files: {unknown}?, child_files: {unknown}?, expired: boolean?, pages: {[string]: unknown}?,
+}
+
 local function fixture()
- local state={token="anchor",gets=0,lists=0,changes=0,events={}}
- local root={id="root",mimeType=F,driveId="shared",capabilities={canListChildren=true}}
- local folder={id="child",name="Child",mimeType=F,driveId="shared",parents={"root"}}
- local file={id="doc",name="Spec",mimeType="application/vnd.google-apps.document",version="1",driveId="shared",parents={"child"}}
- local api={
-  get_file=function(_,id) state.gets=state.gets+1; return {success=true,data=id=="root" and root or (id=="child" and folder or (id=="outside" and {id="outside",name="Outside",mimeType=F,driveId="shared"} or file))} end,
-  list_files=function(_,q) state.lists=state.lists+1; return {success=true,data={files=q:find("root",1,true) and (state.root_files or {folder}) or (state.child_files or {file})}} end,
-  list_changes=function(_,_,token) state.changes=state.changes+1; if state.expired then return {success=false,status_code=410} end;
-   if state.pages then return {success=true,data=assert(state.pages[token])} end
-   return {success=true,data={changes=state.events,newStartPageToken="next"}} end,
-  start_changes=function() return {success=true,data={startPageToken=state.token}} end,
-  export_file=function() return {success=true,data={text="body"}} end,
- }
- local deps={drive=api,connect=function()return {get_info=function()return {provider="google",scopes_granted="https://www.googleapis.com/auth/drive.readonly"} end}end}
- local config={connection_id="conn",folder_id="root",include_subfolders=true}
- return state,deps,config,file,folder
+    local state: FixtureState = {token = "anchor", gets = 0, lists = 0, changes = 0, events = {}}
+    local root = {id = "root", mimeType = F, driveId = "shared", capabilities = {canListChildren = true}}
+    local folder: File = {id = "child", name = "Child", mimeType = F, driveId = "shared", parents = {"root"}}
+    local file: File = {id = "doc", name = "Spec", mimeType = "application/vnd.google-apps.document",
+        version = "1", driveId = "shared", parents = {"child"}}
+    local outside = {id = "outside", name = "Outside", mimeType = F, driveId = "shared"}
+    local api = {
+        get_file = function(_conn: Connection, id: string, _fields: string?): (Result?, error?)
+            state.gets = state.gets + 1
+            local item = id == "root" and root or (id == "child" and folder or (id == "outside" and outside or file))
+            return {success = true, data = item}, nil
+        end,
+        list_files = function(_conn: Connection, query: string?, _limit: number?, _token: string?,
+                _fields: string?, _corpus: string?): (Result?, error?)
+            state.lists = state.lists + 1
+            local at_root = query and query:find("root", 1, true)
+            local rows = at_root and (state.root_files or {folder}) or (state.child_files or {file})
+            return {success = true, data = {files = rows}}, nil
+        end,
+        list_changes = function(_conn: Connection, _drive: string?, token: string, _limit: number,
+                _fields: string, _removed: boolean?): (Result?, error?)
+            state.changes = state.changes + 1
+            if state.expired then return {success = false, status_code = 410}, nil end
+            if state.pages then return {success = true, data = assert(state.pages[token])}, nil end
+            return {success = true, data = {changes = state.events, newStartPageToken = "next"}}, nil
+        end,
+        start_changes = function(_conn: Connection, _drive: string?): (Result?, error?)
+            return {success = true, data = {startPageToken = state.token}}, nil
+        end,
+        export_file = function(_conn: Connection, _id: string, _mime: string, _max: number?): (Result?, error?)
+            return {success = true, data = {text = "body"}}, nil
+        end,
+        read_file = function(_conn: Connection, _id: string, _mime: string?, _max: number?): (Result?, error?)
+            error("Unexpected raw file read in recursive Drive fixture")
+        end,
+        list_shared_drives = function(_conn: Connection, _limit: number, _token: string?): (Result?, error?)
+            error("Unexpected shared drive listing in recursive Drive fixture")
+        end,
+    }
+    local deps = {drive = api, connect = function(_id: string?): (Connection?, error?)
+        return {
+            get_access_token = function(_request: google_types.TokenRequest?): (google_types.AccessToken?, error?)
+                error("Unexpected OAuth token request in Drive fixture")
+            end,
+            get_info = function(_request: unknown?): (unknown?, error?)
+                return {provider = "google", scopes_granted = "https://www.googleapis.com/auth/drive.readonly"}, nil
+            end,
+        }, nil
+    end}
+    local config = {connection_id = "conn", folder_id = "root", include_subfolders = true}
+    return state, deps, config, file, folder
 end
 return {run=test.run_cases(function()
  test.describe("recursive Drive source",function()
@@ -28,6 +73,16 @@ return {run=test.run_cases(function()
    local item=second.items[1];test.eq(item.payload.attachment.ref.relative_path,"Child/Spec")
    local fetched,err=source.fetch({component_id="conn",ref=item.payload.attachment.ref},deps)
    test.is_nil(err,tostring(err));test.eq(fetched.bytes,"body");test.eq(fetched.relative_path,"Child/Spec")
+  end)
+  test.it("rejects a malformed saved walk before requesting its next Drive page", function()
+   local state, deps, config = fixture()
+   local first = assert(source.pull({config = config}, deps))
+   first.next_cursor.walk.path = {false}
+   local previous_lists = state.lists
+   local resumed, err = source.pull({config = config, cursor = first.next_cursor}, deps)
+   test.is_nil(resumed)
+   test.eq(err:details().code, "google_drive_cursor")
+   test.eq(state.lists, previous_lists)
   end)
   test.it("keeps single-file and recursive folder selectors distinct",function()
    local _,deps,config=fixture()

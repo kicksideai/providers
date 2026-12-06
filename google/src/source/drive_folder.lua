@@ -43,6 +43,7 @@ type DriveAPI = {
     read_file: (Connection, string, string?, number?) -> (Result?, error?),
 }
 type Dependencies = { drive: DriveAPI, connect: Connect }
+type FileChange = { id: string, file: JsonMap?, removed: boolean }
 type ResolvedItem = { id: string, kind: "folder" | "file", name: string, source_url: string }
 
 local function nonempty(value: unknown): string?
@@ -368,7 +369,7 @@ local function item_key(id: string): string
     return "google:drive:" .. id
 end
 
-local function item_from(selection: Map, file: JsonMap): (Map?, error?)
+local function item_from(selection: Map, file: JsonMap, path: {string}?): (Map?, error?)
     local id = drive_id(file.id)
     local version = valid_version(file.version)
     if not id or not version then
@@ -380,7 +381,20 @@ local function item_from(selection: Map, file: JsonMap): (Map?, error?)
     local ref: Map = {file_id = id, version = version, drive_id = selection.drive_id}
     if selection.folder_id then ref.folder_id = selection.folder_id end
     if selection.source_url then ref.source_url = selection.source_url end
-    return { item_key = key, dedup_key = key .. ":" .. ordered_version, source_version = ordered_version,
+    local dedup_key = key .. ":" .. ordered_version
+    if path then
+        local name = nonempty(file.name)
+        if not name then
+            return nil, failure(errors.UNAVAILABLE, "google_drive_file_metadata", "Drive returned an unnamed file", true)
+        end
+        local directory = table.concat(path, "/")
+        local digest, digest_err = hash.sha256(directory)
+        if digest_err or not digest then return nil, digest_err end
+        dedup_key = dedup_key .. ":path:" .. tostring(digest)
+        ref.include_subfolders = true
+        ref.relative_path = (directory ~= "" and directory .. "/" or "") .. name
+    end
+    return { item_key = key, dedup_key = dedup_key, source_version = ordered_version,
         occurred_at = nonempty(file.modifiedTime), op = "upsert",
         payload = {source_version = version, attachment = {
             source = "google", component_id = selection.connection_id,
@@ -412,12 +426,9 @@ local function read_items(selection: Map, rows: { unknown }): ({ Map }?, error?)
     return items, nil
 end
 
--- Changes cover the whole Drive, so delete candidates may name files this
--- sync never imported. Data Sync only deletes destinations receipted under
--- its own automation and source; unknown item keys are skipped.
-local function change_items(selection: Map, changes: { unknown }, token: string, propagate_removals: boolean): ({ Map }?, error?)
+local function validated_changes(changes: {unknown}): ({FileChange}?, error?)
     local latest: { [string]: integer } = {}
-    local files: { {id: string, file: JsonMap?, removed: boolean} } = {}
+    local files: {FileChange} = {}
     for _, row in ipairs(changes) do
         if type(row) ~= "table" then
             return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an invalid change", true)
@@ -442,30 +453,41 @@ local function change_items(selection: Map, changes: { unknown }, token: string,
             files[#files + 1] = {id = id, file = file, removed = change.removed == true}
         end
     end
-    local items: { Map } = {}
+    local latest_files: {FileChange} = {}
     for index, change in ipairs(files) do
+        if latest[change.id] == index then latest_files[#latest_files + 1] = change end
+    end
+    return latest_files, nil
+end
+
+-- Changes cover the whole Drive, so delete candidates may name files this
+-- sync never imported. Data Sync only deletes destinations receipted under
+-- its own automation and source; unknown item keys are skipped.
+local function change_items(selection: Map, changes: {unknown}, token: string, propagate_removals: boolean): ({Map}?, error?)
+    local files, err = validated_changes(changes)
+    if err or not files then return nil, err end
+    local items: { Map } = {}
+    for _, change in ipairs(files) do
         local id = change.id
-        if latest[id] == index then
-            local file = change.file
-            local removed = change.removed
-            if file and file.trashed == true then removed = true end
-            if file and file.mimeType ~= FOLDER and type(file.parents) == "table"
-                and not same_folder(file, selection) then removed = true end
-            if removed and propagate_removals then
-                -- A page token and file ID give retries a stable identity while
-                -- later removals of a restored file remain distinct.
-                local digest, digest_err = hash.sha256(token .. "\0" .. id)
-                if digest_err then return nil, digest_err end
-                if not digest then
-                    return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Could not identify the Drive change", true)
-                end
-                items[#items + 1] = {item_key = item_key(id), dedup_key = "drive-change:" .. tostring(digest),
-                    op = "delete", payload = {}}
-            elseif not removed and file and file.mimeType ~= FOLDER and same_folder(file, selection) then
-                local item, item_err = item_from(selection, file)
-                if item_err or not item then return nil, item_err end
-                items[#items + 1] = item
+        local file = change.file
+        local removed = change.removed
+        if file and file.trashed == true then removed = true end
+        if file and file.mimeType ~= FOLDER and type(file.parents) == "table"
+            and not same_folder(file, selection) then removed = true end
+        if removed and propagate_removals then
+            -- A page token and file ID give retries a stable identity while
+            -- later removals of a restored file remain distinct.
+            local digest, digest_err = hash.sha256(token .. "\0" .. id)
+            if digest_err then return nil, digest_err end
+            if not digest then
+                return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Could not identify the Drive change", true)
             end
+            items[#items + 1] = {item_key = item_key(id), dedup_key = "drive-change:" .. tostring(digest),
+                op = "delete", payload = {}}
+        elseif not removed and file and file.mimeType ~= FOLDER and same_folder(file, selection) then
+            local item, item_err = item_from(selection, file)
+            if item_err or not item then return nil, item_err end
+            items[#items + 1] = item
         end
     end
     return items, nil
@@ -482,18 +504,57 @@ local function change_position(api: DriveAPI, conn: Connection, shared_drive: st
     return token, nil
 end
 
+local function within_tree(api: DriveAPI, conn: Connection, selection: Map, file: JsonMap): (boolean?, error?, {string}?)
+    if file.trashed == true or (file.driveId or "") ~= selection.drive_id then return false, nil end
+    local node = file
+    local seen: {[string]: boolean} = {}
+    local reverse_path: {string} = {}
+    for _ = 1, 128 do
+        -- An omitted or ambiguous parent list does not prove that an item left
+        -- the tree; reconciliation handles it after a complete key listing.
+        if type(node.parents) ~= "table" or #node.parents ~= 1 then return nil, nil end
+        local parent = drive_id(node.parents[1])
+        if not parent or seen[parent] then return nil, nil end
+        if parent == selection.folder_id then
+            local path: {string} = {}
+            for index = #reverse_path, 1, -1 do path[#path + 1] = reverse_path[index] end
+            return true, nil, path
+        end
+        seen[parent] = true
+        local result, request_err = api.get_file(conn, parent, FILE_FIELDS)
+        local status = type(result) == "table" and tonumber(result.status_code) or nil
+        if not request_err and (status == 403 or status == 404) then return nil, nil end
+        local folder, read_err = answer(result, request_err, "Read Drive ancestor")
+        if read_err or not folder then return nil, read_err end
+        if folder.id ~= parent or folder.mimeType ~= FOLDER then
+            return nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive returned inconsistent ancestor metadata", true)
+        end
+        if folder.trashed == true or (folder.driveId or "") ~= selection.drive_id then return false, nil end
+        if type(folder.name) ~= "string" or folder.name == "" then
+            return nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive returned an unnamed ancestor", true)
+        end
+        reverse_path[#reverse_path + 1] = folder.name
+        node = folder
+    end
+    return nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive folder ancestry exceeds the limit", true)
+end
+
 -- Every recursive collection is a complete, paginated tree walk. It trades
 -- extra Drive reads for safe discovery of whole subtrees moved into the root.
-local within_tree: any
-local function tree_page(api: any, conn: any, selection: Map, walk: Map, limit: integer): (Map?, {Map}?, error?)
-    if walk.current ~= selection.folder_id then
-        local result, request_err = api.get_file(conn, walk.current, FILE_FIELDS)
+local function tree_page(api: DriveAPI, conn: Connection, selection: Map, walk: tree.State, limit: integer):
+        (tree.State?, {tree.Row}?, error?)
+    local current = walk.current
+    if not current then
+        return nil, nil, failure(errors.INVALID, "google_drive_cursor", "Invalid Drive tree cursor", false)
+    end
+    if current ~= selection.folder_id then
+        local result, request_err = api.get_file(conn, current, FILE_FIELDS)
         if not request_err and type(result) == "table" and tonumber(result.status_code) == 404 then
             return nil, nil, failure(errors.UNAVAILABLE, "google_drive_tree_ancestry", "Drive could not verify a queued folder", true)
         end
         local folder, folder_err = answer(result, request_err, "Read Drive folder tree")
         if folder_err or not folder then return nil, nil, folder_err end
-        if folder.id ~= walk.current or folder.mimeType ~= FOLDER then
+        if folder.id ~= current or folder.mimeType ~= FOLDER then
             return nil, nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive returned inconsistent folder metadata", true)
         end
         local member, member_err = within_tree(api, conn, selection, folder)
@@ -503,29 +564,33 @@ local function tree_page(api: any, conn: any, selection: Map, walk: Map, limit: 
         end
         if not member then return tree.advance(walk, {}, nil) end
     end
-    local query = "'" .. walk.current .. "' in parents and trashed = false"
-    local result, request_err = api.list_files(conn, query, limit, walk.page_token, FILE_FIELDS, selection.drive_id)
+    local query = "'" .. current .. "' in parents and trashed = false"
+    local corpus = nonempty(selection.drive_id) or ""
+    local result, request_err = api.list_files(conn, query, limit, walk.page_token, FILE_FIELDS, corpus)
     local page, page_err = answer(result, request_err, "List Drive folder tree")
     if page_err or not page then return nil, nil, page_err end
-    if page.incompleteSearch == true or type(page.files) ~= "table" or #page.files > limit
-        or (page.nextPageToken ~= nil and (not nonempty(page.nextPageToken) or page.nextPageToken == walk.page_token)) then
+    local files: unknown = page.files
+    local next_token = nonempty(page.nextPageToken)
+    if page.incompleteSearch == true or type(files) ~= "table" or #files > limit
+        or (page.nextPageToken ~= nil and (not next_token or next_token == walk.page_token)) then
         return nil, nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive returned an incomplete tree page", true)
     end
-    for _, file in ipairs(page.files) do
-        if type(file) ~= "table" or (file.driveId or "") ~= selection.drive_id then
+    local rows = files :: {unknown}
+    for _, file in ipairs(rows) do
+        if type(file) ~= "table" or ((file :: JsonMap).driveId or "") ~= selection.drive_id then
             return nil, nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive returned a file from another drive", true)
         end
     end
-    return tree.advance(walk, page.files, nonempty(page.nextPageToken))
+    return tree.advance(walk, rows, next_token)
 end
 
-local function tree_cursor(selection: Map, phase: string, walk: Map?, anchor: string?): Map
+local function tree_cursor(selection: Map, phase: string, walk: tree.State?, anchor: string?): Map
     return {connection_id = selection.connection_id, folder_id = selection.folder_id, drive_id = selection.drive_id,
         phase = phase, walk = walk, change_token = anchor, recursive = true}
 end
 
-local function recursive_pull(req: Map, api: any, conn: any, selection: Map): (Map?, error?)
-    local cursor = type(req.cursor) == "table" and req.cursor or nil
+local function recursive_pull(req: Map, api: DriveAPI, conn: Connection, selection: Map, root: string): (Map?, error?)
+    local cursor = type(req.cursor) == "table" and req.cursor :: JsonMap or nil
     if cursor and cursor.recursive ~= true then cursor = nil end
     if cursor and cursor.phase ~= "tree_listing" and cursor.phase ~= "tree_changes" then
         return nil, failure(errors.INVALID, "google_drive_cursor_scope", "Invalid Drive tree cursor. Resync the automation.", false)
@@ -538,8 +603,12 @@ local function recursive_pull(req: Map, api: any, conn: any, selection: Map): (M
         if err or not anchor then return nil, err end
     end
     if phase == "tree_listing" then
-        local walk = cursor and cursor.walk or tree.start(selection.folder_id)
-        if type(walk) ~= "table" then return nil, failure(errors.INVALID, "google_drive_cursor", "Invalid Drive tree cursor", false) end
+        local saved = cursor and cursor.walk
+        local walk = tree.start(root)
+        if saved then
+            walk = tree.restore(saved)
+            if not walk then return nil, failure(errors.INVALID, "google_drive_cursor", "Invalid Drive tree cursor", false) end
+        end
         local next_walk, rows, walk_err = tree_page(api, conn, selection, walk, page_limit(req.limit))
         local walk_details = walk_err and walk_err:details() or nil
         if type(walk_details) == "table" and walk_details.code == "google_drive_tree_ancestry" then
@@ -547,20 +616,14 @@ local function recursive_pull(req: Map, api: any, conn: any, selection: Map): (M
             if latest_err then return nil, latest_err end
             if latest ~= anchor then
                 return {success = true, items = {}, has_more = true, retry_after_ms = 1000,
-                    next_cursor = tree_cursor(selection, "tree_listing", tree.start(selection.folder_id), anchor)}, nil
+                    next_cursor = tree_cursor(selection, "tree_listing", tree.start(root), anchor)}, nil
             end
         end
         if walk_err or not next_walk or not rows then return nil, walk_err end
         local items: {Map} = {}
         for _, row in ipairs(rows) do
-            local item, item_err = item_from(selection, row.file)
+            local item, item_err = item_from(selection, row.file, row.path)
             if item_err or not item then return nil, item_err end
-            local path = table.concat(row.path, "/")
-            local digest, digest_err = hash.sha256(path)
-            if digest_err or not digest then return nil, digest_err end
-            item.dedup_key = item.dedup_key .. ":path:" .. tostring(digest)
-            item.payload.attachment.ref.include_subfolders = true
-            item.payload.attachment.ref.relative_path = (path ~= "" and path .. "/" or "") .. row.file.name
             items[#items + 1] = item
         end
         local more = next_walk.current ~= nil
@@ -569,72 +632,54 @@ local function recursive_pull(req: Map, api: any, conn: any, selection: Map): (M
             next_cursor = next_cursor,
             retry_after_ms = #items == 0 and 1000 or nil}, nil
     end
-    local config = type(req.config) == "table" and req.config or {}
-    local result, request_err = api.list_changes(conn, nonempty(selection.drive_id), anchor, page_limit(req.limit), FILE_FIELDS, config.propagate_removals == true)
+    local config = type(req.config) == "table" and req.config :: JsonMap or {}
+    local limit = page_limit(req.limit)
+    local propagate_removals = config.propagate_removals == true
+    local result, request_err = api.list_changes(conn, nonempty(selection.drive_id), anchor, limit, FILE_FIELDS, propagate_removals)
     local page, page_err = answer(result, request_err, "Read Drive changes")
     if page_err or not page then return nil, page_err end
     local later = nonempty(page.nextPageToken)
     local next_token = later or nonempty(page.newStartPageToken)
-    if not next_token or (later ~= nil and later == anchor)
-        or (page.changes ~= nil and (type(page.changes) ~= "table" or #page.changes > page_limit(req.limit))) then
+    local raw_changes: unknown = page.changes
+    if not next_token or later == anchor
+        or (raw_changes ~= nil and (type(raw_changes) ~= "table" or #raw_changes > limit)) then
         return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an incomplete changes page", true)
     end
-    local latest: {[string]: integer} = {}
-    for index, change in ipairs(page.changes or {}) do
-        if type(change) ~= "table" then return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an invalid change", true) end
-        if change.changeType ~= nil and change.changeType ~= "file" and change.changeType ~= "drive" then
-            return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an unknown change type", true)
-        end
-        if change.changeType ~= "drive" then
-            local id = drive_id(change.fileId)
-            if not id or (change.file ~= nil and (type(change.file) ~= "table" or change.file.id ~= id))
-                or (change.file == nil and change.removed ~= true) then
-                return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned incomplete change metadata", true)
-            end
-            latest[id] = index
-        end
-    end
+    local rows = type(raw_changes) == "table" and raw_changes :: {unknown} or {}
+    local changes, change_err = validated_changes(rows)
+    if change_err or not changes then return nil, change_err end
     local items: {Map} = {}
     local rebuild = cursor and cursor.rebuild == true or false
-    for index, change in ipairs(page.changes or {}) do
-        local id = change.fileId
-        if id and latest[id] == index then
-            local file = change.file
-            if type(file) == "table" and file.mimeType == FOLDER and file.trashed ~= true then
+    for _, change in ipairs(changes) do
+        local file, id = change.file, change.id
+        if file and file.mimeType == FOLDER then
+            if file.trashed ~= true then
                 local member, member_err
-                if id == selection.folder_id then member = true
+                if id == root then member = true
                 else member, member_err = within_tree(api, conn, selection, file) end
                 if member_err then return nil, member_err end
                 if member then rebuild = true end
             end
-            if not (type(file) == "table" and file.mimeType == FOLDER) then
+        else
             local member, member_err, names
-            if type(file) == "table" and change.removed ~= true and file.trashed ~= true then
+            if file and not change.removed and file.trashed ~= true then
                 member, member_err, names = within_tree(api, conn, selection, file)
                 if member_err then return nil, member_err end
             end
-            if member then
-                local item, item_err = item_from(selection, file)
+            if member and file then
+                local item, item_err = item_from(selection, file, names or {})
                 if item_err or not item then return nil, item_err end
-                local path = table.concat(names or {}, "/")
-                local digest, digest_err = hash.sha256(path)
-                if digest_err or not digest then return nil, digest_err end
-                item.dedup_key = item.dedup_key .. ":path:" .. tostring(digest)
-                item.payload.attachment.ref.include_subfolders = true
-                item.payload.attachment.ref.relative_path = (path ~= "" and path .. "/" or "") .. file.name
                 items[#items + 1] = item
-            elseif config.propagate_removals == true and (change.removed == true or (type(file) == "table"
-                    and (file.trashed == true or member == false))) then
+            elseif propagate_removals and (change.removed or (file and (file.trashed == true or member == false))) then
                 local digest, digest_err = hash.sha256(anchor .. "\0" .. id)
                 if digest_err or not digest then return nil, digest_err end
                 items[#items + 1] = {item_key = item_key(id), dedup_key = "drive-change:" .. tostring(digest), op = "delete", payload = {}}
-            end
             end
         end
     end
     local start_rebuild = rebuild and later == nil
     local next_cursor = tree_cursor(selection, start_rebuild and "tree_listing" or "tree_changes",
-        start_rebuild and tree.start(selection.folder_id) or nil, next_token)
+        start_rebuild and tree.start(root) or nil, next_token)
     if rebuild and later ~= nil then next_cursor.rebuild = true end
     return {success = true, items = items, has_more = rebuild or later ~= nil,
         next_cursor = next_cursor,
@@ -661,7 +706,11 @@ function M.pull(req: Map, deps: Dependencies?): (Map?, error?)
         if item_err or not item then return nil, item_err end
         return {success = true, items = {item}, has_more = false}, nil
     end
-    if config.include_subfolders == true then return recursive_pull(req, api, conn, selection) end
+    if config.include_subfolders == true then
+        local root = drive_id(selection.folder_id)
+        if not root then return nil, failure(errors.INVALID, "google_drive_config", "Select a Drive folder", false) end
+        return recursive_pull(req, api, conn, selection, root)
+    end
     if cursor and cursor.recursive == true then cursor = nil end
     local shared_drive = nonempty(selection.drive_id)
     local limit = page_limit(req.limit)
@@ -727,22 +776,26 @@ function M.pull_keys(req: Map, deps: Dependencies?): (Map?, error?)
         end
         return {success = true, keys = {item_key(direct_id)}, has_more = false}, nil
     end
-    local config = type(req.config) == "table" and req.config or {}
+    local config = type(req.config) == "table" and req.config :: JsonMap or {}
     if config.include_subfolders == true then
-        local cursor = type(req.cursor) == "table" and req.cursor or nil
+        local root = drive_id(selection.folder_id)
+        if not root then return nil, failure(errors.INVALID, "google_drive_config", "Select a Drive folder", false) end
+        local cursor = type(req.cursor) == "table" and req.cursor :: JsonMap or nil
         if cursor and cursor.recursive ~= true then cursor = nil end
         if cursor and cursor.phase ~= "tree_keys" and cursor.phase ~= "tree_restart" then
             return nil, failure(errors.INVALID, "google_drive_cursor", "Invalid Drive tree reconciliation cursor", false)
         end
         local anchor = cursor and cursor.phase == "tree_keys" and nonempty(cursor.change_token) or nil
-        local walk = cursor and cursor.phase == "tree_keys" and cursor.walk or nil
-        if not anchor then
+        local walk: tree.State?
+        if anchor then
+            walk = cursor and tree.restore(cursor.walk) or nil
+        else
             local err
             anchor, err = change_position(api, conn, nonempty(selection.drive_id))
             if err or not anchor then return nil, err end
-            walk = tree.start(selection.folder_id :: string)
+            walk = tree.start(root)
         end
-        if type(walk) ~= "table" then return nil, failure(errors.INVALID, "google_drive_cursor", "Invalid Drive tree cursor", false) end
+        if not walk then return nil, failure(errors.INVALID, "google_drive_cursor", "Invalid Drive tree cursor", false) end
         local next_walk, rows, walk_err = tree_page(api, conn, selection, walk, page_limit(req.limit))
         local walk_details = walk_err and walk_err:details() or nil
         if type(walk_details) == "table" and walk_details.code == "google_drive_tree_ancestry" then
@@ -755,7 +808,7 @@ function M.pull_keys(req: Map, deps: Dependencies?): (Map?, error?)
         end
         if walk_err or not next_walk or not rows then return nil, walk_err end
         local keys: {string} = {}
-        for _, row in ipairs(rows) do keys[#keys + 1] = item_key(row.file.id) end
+        for _, row in ipairs(rows) do keys[#keys + 1] = item_key(row.id) end
         local more = next_walk.current ~= nil
         if not more then
             local latest, change_err = change_position(api, conn, nonempty(selection.drive_id))
@@ -805,41 +858,6 @@ function M.pull_keys(req: Map, deps: Dependencies?): (Map?, error?)
         end
     end
     return {success = true, keys = keys, next_cursor = position(selection, "keys", later, anchor), has_more = later ~= nil}, nil
-end
-
-within_tree = function(api: any, conn: any, selection: Map, file: Map): (boolean?, error?, {string}?)
-    if file.trashed == true or (file.driveId or "") ~= selection.drive_id then return false, nil end
-    local node = file
-    local seen: {[string]: boolean} = {}
-    local reverse_path: {string} = {}
-    for _ = 1, 128 do
-        -- An omitted or ambiguous parent list does not prove that an item left
-        -- the tree; reconciliation handles it after a complete key listing.
-        if type(node.parents) ~= "table" or #node.parents ~= 1 then return nil, nil end
-        local parent = drive_id(node.parents[1])
-        if not parent or seen[parent] then return nil, nil end
-        if parent == selection.folder_id then
-            local path: {string} = {}
-            for index = #reverse_path, 1, -1 do path[#path + 1] = reverse_path[index] end
-            return true, nil, path
-        end
-        seen[parent] = true
-        local result, request_err = api.get_file(conn, parent, FILE_FIELDS)
-        local status = type(result) == "table" and tonumber(result.status_code) or nil
-        if not request_err and (status == 403 or status == 404) then return nil, nil end
-        local folder, read_err = answer(result, request_err, "Read Drive ancestor")
-        if read_err or not folder then return nil, read_err end
-        if folder.id ~= parent or folder.mimeType ~= FOLDER then
-            return nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive returned inconsistent ancestor metadata", true)
-        end
-        if folder.trashed == true or (folder.driveId or "") ~= selection.drive_id then return false, nil end
-        if type(folder.name) ~= "string" or folder.name == "" then
-            return nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive returned an unnamed ancestor", true)
-        end
-        reverse_path[#reverse_path + 1] = folder.name
-        node = folder
-    end
-    return nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive folder ancestry exceeds the limit", true)
 end
 
 local function current_file(req: Map, api: DriveAPI, connect: Connect): (Connection?, Map?, error?)
@@ -953,7 +971,8 @@ function M.fetch(req: Map, deps: Dependencies?): (Map?, error?)
     if requested and (requested:match("^https://drive%.google%.com/") or requested:match("^https://docs%.google%.com/")) then
         url = requested
     end
-    local relative_path = type(req.ref) == "table" and req.ref.include_subfolders == true and req.ref.relative_path or nil
+    local ref = type(req.ref) == "table" and req.ref :: JsonMap or {}
+    local relative_path = ref.include_subfolders == true and nonempty(ref.relative_path) or nil
     return {bytes = raw.text, filename = name, content_type = mime, source_url = url,
         relative_path = relative_path}, nil
 end
