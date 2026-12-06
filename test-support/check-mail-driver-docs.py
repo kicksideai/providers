@@ -32,6 +32,8 @@ def driver_codes(source, mail):
         'settings': exported_functions((mail / 'driver/config.lua').read_text()),
         'config': exported_functions((mail / 'domain/config.lua').read_text()),
     }
+    # The driver config library exports config.setup_error as `missing`.
+    libraries['settings']['missing'] = libraries['config']['setup_error']
     intercepted = re.findall(r'if response\.status_code == (\d+) then return nil, delivery\.authorization_refused\(\1,', source)
     status = libraries['delivery']['status_error']
     for value in intercepted:
@@ -128,10 +130,9 @@ def check_guide(guide):
 
 def main():
     module = Path(sys.argv[1]).resolve()
-    providers = module.parent
-    mail = providers.parent / 'components/mail/src'
-    check_error_table(module, mail)
-    check_guide(mail / 'driver-authoring.md')
+    mail = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else module.parent.parent / 'components/mail'
+    check_error_table(module, mail / 'src')
+    check_guide(mail / 'docs/DRIVERS.md')
 
 
 if __name__ == '__main__':

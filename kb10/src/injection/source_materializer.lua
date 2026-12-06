@@ -1111,9 +1111,7 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
                 c_meta[key] = value
             end
             local prefix = plan.chunk_prefixes and plan.chunk_prefixes[chunk_idx]
-            if type(prefix) == "string" and prefix ~= "" then
-                c_meta.contextual_prefix = prefix
-            end
+            c_meta.contextual_prefix = prefix ~= "" and prefix or nil
             children[#children + 1] = {
                 node = {
                     node_type = kb_types.NODE_TYPE.CHUNK,

@@ -1,0 +1,13 @@
+{
+  "templateVersion": 1,
+  "initialized": true,
+  "identity": {
+    "organization": "kickside",
+    "module": "mail-sendgrid",
+    "namespace": "kickside.mail.sendgrid",
+    "tag": "kickside-mail-sendgrid",
+    "route": "mail-sendgrid",
+    "title": "KickSide Mail SendGrid",
+    "githubOwner": "kickside"
+  }
+}

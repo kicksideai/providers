@@ -52,3 +52,21 @@ entries:
     provider: hubspot
     fetch_func: kickside.hubspot.files:fetch_attachment
     parse_func: kickside.hubspot.files:parse_refs
+
+  - name: crm_attachment_parser_declaration
+    kind: security.policy
+    meta: { private: true }
+    groups: [kickside.crm.files:attachment_parsers]
+    policy:
+      resources: kickside.hubspot.files:attachment_fetcher
+      actions: [registry.get]
+      effect: allow
+
+  - name: crm_attachment_parser_call
+    kind: security.policy
+    meta: { private: true }
+    groups: [kickside.crm.files:attachment_parsers]
+    policy:
+      resources: kickside.hubspot.files:parse_refs
+      actions: [funcs.call]
+      effect: allow

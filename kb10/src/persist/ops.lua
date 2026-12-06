@@ -35,7 +35,7 @@ end
 function ops.get_db()
     local db, err = (mod("sql") :: any).get(ops.db_id())
     if err then return nil, errors.wrap(err, "failed to connect to database") end
-    return db
+    return db :: sql.DB
 end
 
 -- Resolve the dialect of an acquired connection so callers can branch between
@@ -43,7 +43,7 @@ end
 function ops.get_db_type(db: any)
     local db_type, err = db:type()
     if err then return nil, errors.wrap(err, "failed to get database type") end
-    return db_type
+    return db_type :: string
 end
 
 -- Vector literal and IN-clause placeholders come from the shared search index
@@ -142,9 +142,10 @@ function ops.source_member_key(db_type: any): (string, string)
         source .. " IS NOT NULL AND " .. id .. " IS NOT NULL"
 end
 
-function ops.find_source_nodes_tx(tx: any, db_type: any, store_id: any, source: any, id: any, documents: boolean?)
+function ops.find_source_nodes_tx(tx: sql.DB | sql.Transaction, db_type: string, store_id: any, source: any, id: any, documents: boolean?)
     local key, predicate = ops.source_member_key(db_type)
-    local fields = documents and "id" or "id, store_id, parent_id, node_type, content, content_type, metadata"
+    local fields = documents and "id" or "id, store_id, parent_id, node_type, content, content_type, metadata," ..
+        " contextual_prefix_chunks, contextual_prefix_total_chunks"
     return tx:query("SELECT " .. fields .. " FROM kb10_nodes WHERE " .. predicate ..
         " AND " .. key .. " = " .. index_tuple(db_type, "$1, $2, $3", "kb10_source_pair") ..
         (documents and " AND node_type = 'document'" or ""), {store_id, source or "", id})
