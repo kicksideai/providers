@@ -26,6 +26,7 @@ local EXPORTS = {
 }
 
 type Map = { [string]: any }
+type FolderPage = { files: { unknown }, nextPageToken: string? }
 
 local function nonempty(value: any): string?
     if type(value) == "string" and value ~= "" then return value end
@@ -133,7 +134,7 @@ local function position(selection: Map, phase: string, page_token: string?, chan
         phase = phase, page_token = page_token, change_token = change_token}
 end
 
-local function list_folder(api: any, conn: any, selection: Map, token: string?, limit: number): (Map?, error?)
+local function list_folder(api: any, conn: any, selection: Map, token: string?, limit: number): (FolderPage?, error?)
     local query = "'" .. selection.folder_id .. "' in parents and mimeType != '" .. FOLDER .. "'"
     local result, request_err = api.list_files(conn, query, limit, token, FILE_FIELDS, selection.drive_id)
     local status = type(result) == "table" and tonumber(result.status_code) or nil
@@ -143,14 +144,16 @@ local function list_folder(api: any, conn: any, selection: Map, token: string?, 
     end
     local page, err = answer(result, request_err, "List selected folder")
     if err or not page then return nil, err end
-    if page.incompleteSearch == true or type(page.files) ~= "table" or #page.files > limit then
+    local files: unknown = page.files
+    if page.incompleteSearch == true or type(files) ~= "table" or #files > limit then
         return nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing",
             "Drive did not return a complete folder page", true)
     end
-    if page.nextPageToken ~= nil and not nonempty(page.nextPageToken) then
+    local next_token = nonempty(page.nextPageToken)
+    if page.nextPageToken ~= nil and not next_token then
         return nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive returned an invalid folder page token", true)
     end
-    return page, nil
+    return {files = files :: { unknown }, nextPageToken = next_token}, nil
 end
 
 local function page_limit(value: any): integer
@@ -265,7 +268,7 @@ local function item_from(selection: Map, file: Map): (Map?, error?)
         }} }, nil
 end
 
-local function read_items(selection: Map, rows: { any }): ({ Map }?, error?)
+local function read_items(selection: Map, rows: { unknown }): ({ Map }?, error?)
     local latest: { [string]: integer } = {}
     for index, file in ipairs(rows) do
         local id = type(file) == "table" and drive_id(file.id) or nil
@@ -376,7 +379,6 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
     end
 
     local next_cursor: Map
-    local rows: { any } = {}
     local items: { Map }?
     local has_more: boolean
     if not cursor or cursor.phase == "listing" then
@@ -384,7 +386,8 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
         if err or not page then return nil, err end
         local later = nonempty(page.nextPageToken)
         next_cursor = position(selection, later and "listing" or "changes", later, change_token)
-        rows = page.files
+        items, err = read_items(selection, page.files)
+        if err or not items then return nil, err end
         has_more = true
     else
         local config = type(req.config) == "table" and req.config or {}
@@ -402,11 +405,6 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
         if change_err or not items then return nil, change_err end
         next_cursor = position(selection, "changes", nil, next_change)
         has_more = later ~= nil
-    end
-    if not items then
-        local err
-        items, err = read_items(selection, rows)
-        if err or not items then return nil, err end
     end
     return {success = true, items = items, next_cursor = next_cursor, has_more = has_more,
         retry_after_ms = has_more and #items == 0 and 1000 or nil}, nil
