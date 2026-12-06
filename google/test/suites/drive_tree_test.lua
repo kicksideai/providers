@@ -18,6 +18,23 @@ return {run = test.run_cases(function()
             s, rows, err = tree.advance(s, {}, nil)
             test.is_nil(err); test.is_nil(s.current)
         end)
+        test.it("restores empty paths and queues and rejects inconsistent seen folders", function()
+            local state = assert(tree.restore(json.decode(
+                '{"current":"root","path":[],"pending":{},"seen":{"root":true},"count":1}')))
+            test.eq(state.current, "root")
+            test.eq(#state.path, 0)
+            test.eq(#state.pending, 0)
+            test.not_nil(tree.restore(json.decode(
+                '{"current":"root","path":{},"pending":[],"seen":{"root":true},"count":1}')))
+            state.count = 2
+            test.is_nil(tree.restore(state))
+            state.count = 1
+            state.pending = {{id = "child", path = {"Child"}}}
+            test.is_nil(tree.restore(state))
+            state.seen.child = true
+            state.count = 2
+            test.not_nil(tree.restore(state))
+        end)
         test.it("refuses repeated folders and wrong parents", function()
             local s = tree.start("root")
             local _, _, err = tree.advance(s, {{id="root",name="cycle",mimeType=folder,parents={"root"}}}, nil)

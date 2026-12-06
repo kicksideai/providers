@@ -589,7 +589,14 @@ local function tree_cursor(selection: Map, phase: string, walk: tree.State?, anc
         phase = phase, walk = walk, change_token = anchor, recursive = true}
 end
 
-local function recursive_pull(req: Map, api: DriveAPI, conn: Connection, selection: Map, root: string): (Map?, error?)
+local function restore_walk(value: unknown): (tree.State?, error?)
+    local walk = tree.restore(value)
+    if not walk then return nil, failure(errors.INVALID, "google_drive_cursor", "Invalid Drive tree cursor", false) end
+    return walk, nil
+end
+
+local function recursive_pull(req: Map, api: DriveAPI, conn: Connection, selection: Map, root: string,
+        walk: tree.State?): (Map?, error?)
     local cursor = type(req.cursor) == "table" and req.cursor :: JsonMap or nil
     if cursor and cursor.recursive ~= true then cursor = nil end
     if cursor and cursor.phase ~= "tree_listing" and cursor.phase ~= "tree_changes" then
@@ -603,13 +610,7 @@ local function recursive_pull(req: Map, api: DriveAPI, conn: Connection, selecti
         if err or not anchor then return nil, err end
     end
     if phase == "tree_listing" then
-        local saved = cursor and cursor.walk
-        local walk = tree.start(root)
-        if saved then
-            walk = tree.restore(saved)
-            if not walk then return nil, failure(errors.INVALID, "google_drive_cursor", "Invalid Drive tree cursor", false) end
-        end
-        local next_walk, rows, walk_err = tree_page(api, conn, selection, walk, page_limit(req.limit))
+        local next_walk, rows, walk_err = tree_page(api, conn, selection, walk or tree.start(root), page_limit(req.limit))
         local walk_details = walk_err and walk_err:details() or nil
         if type(walk_details) == "table" and walk_details.code == "google_drive_tree_ancestry" then
             local latest, latest_err = change_position(api, conn, nonempty(selection.drive_id))
@@ -691,11 +692,18 @@ end
 -- drive; receipt-scoped deletes handle observed removals, and keys-only
 -- reconciliation remains the fallback for changes without enough metadata.
 function M.pull(req: Map, deps: Dependencies?): (Map?, error?)
+    local config = type(req.config) == "table" and req.config :: JsonMap or {}
+    local cursor = type(req.cursor) == "table" and req.cursor :: JsonMap or nil
+    local walk: tree.State?
+    if config.include_subfolders == true and cursor and cursor.recursive == true
+        and cursor.phase == "tree_listing" and cursor.walk then
+        local err
+        walk, err = restore_walk(cursor.walk)
+        if err then return nil, err end
+    end
     local api = deps and deps.drive or drive
     local conn, selection, selection_err = selected(req, api, deps and deps.connect or transport.connect)
     if selection_err or not conn or not selection then return nil, selection_err end
-    local config = type(req.config) == "table" and req.config :: JsonMap or {}
-    local cursor: Map? = type(req.cursor) == "table" and req.cursor or nil
     local direct = selection.file
     if type(direct) == "table" then
         if config.include_subfolders == true then return nil, failure(errors.INVALID, "google_drive_config", "A single file cannot include sub-folders", false) end
@@ -709,7 +717,7 @@ function M.pull(req: Map, deps: Dependencies?): (Map?, error?)
     if config.include_subfolders == true then
         local root = drive_id(selection.folder_id)
         if not root then return nil, failure(errors.INVALID, "google_drive_config", "Select a Drive folder", false) end
-        return recursive_pull(req, api, conn, selection, root)
+        return recursive_pull(req, api, conn, selection, root, walk)
     end
     if cursor and cursor.recursive == true then cursor = nil end
     local shared_drive = nonempty(selection.drive_id)
@@ -763,12 +771,21 @@ function M.pull(req: Map, deps: Dependencies?): (Map?, error?)
 end
 
 function M.pull_keys(req: Map, deps: Dependencies?): (Map?, error?)
+    local config = type(req.config) == "table" and req.config :: JsonMap or {}
+    local cursor = type(req.cursor) == "table" and req.cursor :: JsonMap or nil
+    local walk: tree.State?
+    if config.include_subfolders == true and cursor and cursor.recursive == true
+        and cursor.phase == "tree_keys" and nonempty(cursor.change_token) then
+        local err
+        walk, err = restore_walk(cursor.walk)
+        if err then return nil, err end
+    end
     local api = deps and deps.drive or drive
     local conn, selection, selection_err = selected(req, api, deps and deps.connect or transport.connect)
     if selection_err or not conn or not selection then return nil, selection_err end
     local direct_id = drive_id(selection.file_id)
     if direct_id then
-        if type(req.config) == "table" and req.config.include_subfolders == true then
+        if config.include_subfolders == true then
             return nil, failure(errors.INVALID, "google_drive_config", "A single file cannot include sub-folders", false)
         end
         if req.cursor ~= nil then
@@ -776,20 +793,15 @@ function M.pull_keys(req: Map, deps: Dependencies?): (Map?, error?)
         end
         return {success = true, keys = {item_key(direct_id)}, has_more = false}, nil
     end
-    local config = type(req.config) == "table" and req.config :: JsonMap or {}
     if config.include_subfolders == true then
         local root = drive_id(selection.folder_id)
         if not root then return nil, failure(errors.INVALID, "google_drive_config", "Select a Drive folder", false) end
-        local cursor = type(req.cursor) == "table" and req.cursor :: JsonMap or nil
         if cursor and cursor.recursive ~= true then cursor = nil end
         if cursor and cursor.phase ~= "tree_keys" and cursor.phase ~= "tree_restart" then
             return nil, failure(errors.INVALID, "google_drive_cursor", "Invalid Drive tree reconciliation cursor", false)
         end
         local anchor = cursor and cursor.phase == "tree_keys" and nonempty(cursor.change_token) or nil
-        local walk: tree.State?
-        if anchor then
-            walk = cursor and tree.restore(cursor.walk) or nil
-        else
+        if not anchor then
             local err
             anchor, err = change_position(api, conn, nonempty(selection.drive_id))
             if err or not anchor then return nil, err end
@@ -822,7 +834,6 @@ function M.pull_keys(req: Map, deps: Dependencies?): (Map?, error?)
             next_cursor = tree_cursor(selection, "tree_keys", more and next_walk or nil, anchor)}, nil
 
     end
-    local cursor: Map? = type(req.cursor) == "table" and req.cursor or nil
     if cursor and cursor.recursive == true then cursor = nil end
     local token = cursor and nonempty(cursor.page_token) or nil
     local anchor = cursor and nonempty(cursor.change_token) or nil

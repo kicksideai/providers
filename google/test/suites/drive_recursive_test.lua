@@ -74,15 +74,27 @@ return {run=test.run_cases(function()
    local fetched,err=source.fetch({component_id="conn",ref=item.payload.attachment.ref},deps)
    test.is_nil(err,tostring(err));test.eq(fetched.bytes,"body");test.eq(fetched.relative_path,"Child/Spec")
   end)
-  test.it("rejects a malformed saved walk before requesting its next Drive page", function()
+  test.it("rejects persisted path and pending objects before any Drive request", function()
    local state, deps, config = fixture()
    local first = assert(source.pull({config = config}, deps))
-   first.next_cursor.walk.path = {false}
-   local previous_lists = state.lists
+   first.next_cursor.walk.path = {folder = "Child"}
+   local gets, lists, changes = state.gets, state.lists, state.changes
    local resumed, err = source.pull({config = config, cursor = first.next_cursor}, deps)
    test.is_nil(resumed)
    test.eq(err:details().code, "google_drive_cursor")
-   test.eq(state.lists, previous_lists)
+   test.eq(state.gets, gets)
+   test.eq(state.lists, lists)
+   test.eq(state.changes, changes)
+
+   local first_keys = assert(source.pull_keys({config = config}, deps))
+   first_keys.next_cursor.walk.pending = {later = {id = "later", path = {"Later"}}}
+   gets, lists, changes = state.gets, state.lists, state.changes
+   resumed, err = source.pull_keys({config = config, cursor = first_keys.next_cursor}, deps)
+   test.is_nil(resumed)
+   test.eq(err:details().code, "google_drive_cursor")
+   test.eq(state.gets, gets)
+   test.eq(state.lists, lists)
+   test.eq(state.changes, changes)
   end)
   test.it("keeps single-file and recursive folder selectors distinct",function()
    local _,deps,config=fixture()

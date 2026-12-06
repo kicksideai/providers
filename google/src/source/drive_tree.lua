@@ -39,10 +39,22 @@ local function copy_path(value: {string}): {string}
     return result
 end
 
-local function read_path(value: unknown): {string}?
+local function array(value: unknown): {unknown}?
     if type(value) ~= "table" then return nil end
+    local length, count = #value, 0
+    for key in pairs(value :: {[unknown]: unknown}) do
+        if type(key) ~= "number" or key % 1 ~= 0 or key < 1 or key > length then return nil end
+        count = count + 1
+    end
+    if count ~= length then return nil end
+    return value :: {unknown}
+end
+
+local function read_path(value: unknown): {string}?
+    local names = array(value)
+    if not names then return nil end
     local path: {string} = {}
-    for _, name in ipairs(value :: {unknown}) do
+    for _, name in ipairs(names) do
         if type(name) ~= "string" or name == "" then return nil end
         path[#path + 1] = name
     end
@@ -59,25 +71,34 @@ function M.restore(value: unknown): State?
     local raw = value :: JsonMap
     local current = id(raw.current)
     local path = read_path(raw.path)
+    local queued = array(raw.pending)
     local count, page_token = raw.count, raw.page_token
-    if not current or not path or type(raw.pending) ~= "table" or type(raw.seen) ~= "table"
+    if not current or not path or not queued or type(raw.seen) ~= "table"
         or type(count) ~= "number" or count % 1 ~= 0 or count < 1 or count > MAX_FOLDERS
         or (page_token ~= nil and (type(page_token) ~= "string" or page_token == "")) then
         return nil
     end
-    local pending: {Folder} = {}
-    for _, value in ipairs(raw.pending :: {unknown}) do
-        if type(value) ~= "table" then return nil end
-        local entry = value :: JsonMap
-        local folder, folder_path = id(entry.id), read_path(entry.path)
-        if not folder or not folder_path then return nil end
-        pending[#pending + 1] = {id = folder, path = folder_path}
-    end
-    local seen: { [string]: boolean } = {}
+    -- Every discovered folder, including the current and queued ones, is
+    -- marked seen and counted before it can be persisted.
+    local seen: {[string]: boolean} = {}
+    local seen_count = 0
     for key, value in pairs(raw.seen :: {[unknown]: unknown}) do
         local folder = id(key)
         if not folder or value ~= true then return nil end
         seen[folder] = true
+        seen_count = seen_count + 1
+    end
+    if seen_count ~= count or not seen[current] then return nil end
+
+    local pending: {Folder} = {}
+    local scheduled: {[string]: boolean} = {[current] = true}
+    for _, value in ipairs(queued) do
+        if type(value) ~= "table" then return nil end
+        local entry = value :: JsonMap
+        local folder, folder_path = id(entry.id), read_path(entry.path)
+        if not folder or not folder_path or not seen[folder] or scheduled[folder] then return nil end
+        scheduled[folder] = true
+        pending[#pending + 1] = {id = folder, path = folder_path}
     end
     return {current = current, page_token = page_token, path = path, pending = pending, seen = seen, count = count}
 end
