@@ -224,6 +224,8 @@ watch([kbId, routeParam], async ([id, route]) => {
               <span class="kd-row-ic"><Icon :icon="docIcon(n)" aria-hidden="true" /></span>
               <span class="kd-row-main">
                 <span class="kd-row-title">{{ nodeLabel(n) }}</span>
+                <span v-if="typeof n.metadata?.relative_path === 'string' && n.metadata.relative_path"
+                  class="kd-row-sub" :title="n.metadata.relative_path">{{ n.metadata.relative_path }}</span>
                 <span class="kd-row-sub">{{ docBadge(n) }}<template v-if="n.created_at"> · {{ relativeTime(n.created_at) }}</template></span>
               </span>
             </button>
