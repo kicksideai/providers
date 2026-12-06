@@ -2,6 +2,7 @@
 local ctx = require("ctx")
 local drive = require("drive")
 local transport = require("transport")
+local google_types = require("types")
 local hash = require("hash")
 
 local M = {}
@@ -28,6 +29,20 @@ local EXPORTS = {
 type Map = { [string]: any }
 type JsonMap = { [string]: unknown }
 type FolderPage = { files: { unknown }, nextPageToken: string? }
+type Connection = google_types.Connection
+type Result = google_types.Result
+type Connect = (string?) -> (Connection?, error?)
+type DriveAPI = {
+    get_file: (Connection, string, string?) -> (Result?, error?),
+    list_files: (Connection, string?, number?, string?, string?, string?) -> (Result?, error?),
+    list_shared_drives: (Connection, number, string?) -> (Result?, error?),
+    start_changes: (Connection, string?) -> (Result?, error?),
+    list_changes: (Connection, string?, string, number, string, boolean?) -> (Result?, error?),
+    export_file: (Connection, string, string, number?) -> (Result?, error?),
+    read_file: (Connection, string, string?, number?) -> (Result?, error?),
+}
+type Dependencies = { drive: DriveAPI, connect: Connect }
+type ResolvedItem = { id: string, kind: "folder" | "file", name: string, source_url: string }
 
 local function nonempty(value: unknown): string?
     if type(value) == "string" and value ~= "" then return value end
@@ -43,24 +58,24 @@ end
 -- Links are intentionally parsed here, next to the Google API boundary.  The
 -- UI is a convenience; callers must not be able to turn an arbitrary URL into
 -- a persisted source link or use the provider as an open URL fetcher.
-local function linked_id(value: any): (string?, string?)
+local function linked_id(value: unknown): (string?, string?)
     if type(value) ~= "string" then return nil, "Paste a Google Drive folder or file link" end
-    local input = value:match("^%s*(.-)%s*$")
+    local input = nonempty(value:match("^%s*(.-)%s*$")) or value
     local id = drive_id(input)
     if id then return id, nil end
-    id = input:match("^https://drive%.google%.com/file/d/([%w_-]+)")
+    id = drive_id(input:match("^https://drive%.google%.com/file/d/([%w_-]+)")
         or input:match("^https://drive%.google%.com/drive/folders/([%w_-]+)")
         or input:match("^https://drive%.google%.com/drive/u/%d+/folders/([%w_-]+)")
         or input:match("^https://docs%.google%.com/document/d/([%w_-]+)")
         or input:match("^https://docs%.google%.com/spreadsheets/d/([%w_-]+)")
         or input:match("^https://docs%.google%.com/presentation/d/([%w_-]+)")
         or input:match("^https://drive%.google%.com/open%?id=([%w_-]+)")
-        or input:match("^https://drive%.google%.com/open%?[^#]-&id=([%w_-]+)")
-    if drive_id(id) then return id, nil end
+        or input:match("^https://drive%.google%.com/open%?[^#]-&id=([%w_-]+)"))
+    if id then return id, nil end
     return nil, "Paste a Google Drive folder or file link, or its Drive ID"
 end
 
-local function source_url(file: Map, id: string): string
+local function source_url(file: JsonMap, id: string): string
     local url = nonempty(file.webViewLink)
     if url and (url:match("^https://drive%.google%.com/") or url:match("^https://docs%.google%.com/")) then return url end
     return "https://drive.google.com/open?id=" .. id
@@ -76,10 +91,10 @@ local function failure(kind: string, code: string, message: string, retryable: b
     return errors.new({kind = kind, message = message, retryable = retryable, details = {code = code}})
 end
 
-local function answer(result: any, err: error?, operation: string): (Map?, error?)
+local function answer(result: Result?, err: error?, operation: string): (Map?, error?)
     if err then return nil, err end
     if type(result) == "table" and result.success == true and type(result.data) == "table" then return result.data, nil end
-    local raw: Map = type(result) == "table" and result or {}
+    local raw: Result = type(result) == "table" and result or {success = false}
     if type(raw.kind) == "string" and type(raw.details) == "table" then
         return nil, errors.new({kind = raw.kind, message = raw.message or operation,
             retryable = raw.retryable, details = raw.details})
@@ -101,20 +116,21 @@ local function answer(result: any, err: error?, operation: string): (Map?, error
     return nil, failure(errors.UNAVAILABLE, "google_drive_provider_error", operation .. ": Google Drive returned no valid result", true)
 end
 
-local function open_drive(connection: string, connect: any): (any?, error?)
+local function open_drive(connection: string?, connect: Connect): (Connection?, error?)
     local conn, conn_err = connect(connection)
     if conn_err then return nil, conn_err end
-    if not conn then
+    if not conn or not conn.get_info then
         return nil, failure(errors.PERMISSION_DENIED, "google_drive_connection", "Google connection is unavailable", false)
     end
     -- Verify the OAuth provider before using the token against a Google host.
-    local info, info_err = conn:get_info({})
+    local info, info_err = (conn :: {get_info: (unknown?) -> (unknown?, error?)}):get_info({})
     if info_err then return nil, info_err end
-    if type(info) ~= "table" or info.provider ~= "google" then
+    local metadata = type(info) == "table" and info :: JsonMap or {}
+    if metadata.provider ~= "google" then
         return nil, failure(errors.INVALID, "google_drive_connection", "Select a Google OAuth connection", false)
     end
     local readable = false
-    for scope in tostring(info.scopes_granted or ""):gmatch("%S+") do
+    for scope in tostring(metadata.scopes_granted or ""):gmatch("%S+") do
         if scope == DRIVE_SCOPE or scope == DRIVE_SCOPE .. ".readonly" then readable = true; break end
     end
     if not readable then
@@ -123,7 +139,7 @@ local function open_drive(connection: string, connect: any): (any?, error?)
     return conn, nil
 end
 
-local function read_folder(api: any, conn: any, folder: string, fields: string, root_alias: boolean?): (Map?, error?)
+local function read_folder(api: DriveAPI, conn: Connection, folder: string, fields: string, root_alias: boolean?): (Map?, error?)
     local result, request_err = api.get_file(conn, folder, fields)
     local meta, meta_err = answer(result, request_err, "Read selected folder")
     if meta_err or not meta then return nil, meta_err end
@@ -139,7 +155,7 @@ local function read_folder(api: any, conn: any, folder: string, fields: string, 
     return meta, nil
 end
 
-local function read_file(api: any, conn: any, id: string): (Map?, error?)
+local function read_file(api: DriveAPI, conn: Connection, id: string): (JsonMap?, error?)
     local result, request_err = api.get_file(conn, id, FILE_FIELDS)
     local file, read_err = answer(result, request_err, "Read selected Drive file")
     if read_err or not file then return nil, read_err end
@@ -158,8 +174,8 @@ local function read_file(api: any, conn: any, id: string): (Map?, error?)
     return file, nil
 end
 
-local function selected(req: Map, api: any, connect: any): (any?, Map?, error?)
-    local config: Map = type(req.config) == "table" and req.config or {}
+local function selected(req: Map, api: DriveAPI, connect: Connect): (Connection?, Map?, error?)
+    local config = type(req.config) == "table" and req.config :: JsonMap or {}
     local connection = nonempty(config.connection_id)
     local folder = drive_id(config.folder_id)
     local file = drive_id(config.file_id)
@@ -187,7 +203,7 @@ local function selected(req: Map, api: any, connect: any): (any?, Map?, error?)
         end
         return conn, selection, nil
     end
-    local meta, meta_err = read_folder(api, conn, folder, FOLDER_FIELDS)
+    local meta, meta_err = read_folder(api, conn, folder :: string, FOLDER_FIELDS)
     if meta_err or not meta then return nil, nil, meta_err end
     local selection: Map = {connection_id = connection, folder_id = folder, drive_id = meta.driveId or ""}
     local cursor = req.cursor
@@ -204,13 +220,14 @@ local function position(selection: Map, phase: string, page_token: string?, chan
         phase = phase, page_token = page_token, change_token = change_token}
 end
 
-local function list_folder(api: any, conn: any, selection: Map, token: string?, limit: number): (FolderPage?, error?)
+local function list_folder(api: DriveAPI, conn: Connection, selection: Map, token: string?, limit: number): (FolderPage?, error?)
     local query = "'" .. selection.folder_id .. "' in parents and mimeType != '" .. FOLDER .. "'"
-    local result, request_err = api.list_files(conn, query, limit, token, FILE_FIELDS, selection.drive_id)
+    local corpus = nonempty(selection.drive_id) or ""
+    local result, request_err = api.list_files(conn, query, limit, token, FILE_FIELDS, corpus)
     local status = type(result) == "table" and tonumber(result.status_code) or nil
     if token and not request_err and (status == 400 or status == 410) then
         -- Drive rejects expired listing tokens. Restart once from the first page.
-        result, request_err = api.list_files(conn, query, limit, nil, FILE_FIELDS, selection.drive_id)
+        result, request_err = api.list_files(conn, query, limit, nil, FILE_FIELDS, corpus)
     end
     local page, err = answer(result, request_err, "List selected folder")
     if err or not page then return nil, err end
@@ -236,7 +253,7 @@ local function same_folder(file: JsonMap, selection: Map): boolean
     return false
 end
 
-function M.browse(input: any, deps: any?): (Map?, error?)
+function M.browse(input: any, deps: Dependencies?): (Map?, error?)
     local request: Map = type(input) == "table" and input or {}
     local action = request.action
     local connection = nonempty(request.connection_id)
@@ -245,9 +262,9 @@ function M.browse(input: any, deps: any?): (Map?, error?)
         or (action ~= "list_folders" and action ~= "list_shared_drives") then
         return nil, failure(errors.INVALID, "google_drive_browse", "Select a Google connection and a Drive listing action", false)
     end
-    local shared = request.drive_id == nil and "" or request.drive_id
-    local parent = request.parent_id
-    if (shared ~= "" and not drive_id(shared)) or (parent ~= nil and not drive_id(parent))
+    local shared = (request.drive_id == nil or request.drive_id == "") and "" or drive_id(request.drive_id)
+    local parent = drive_id(request.parent_id)
+    if shared == nil or (request.parent_id ~= nil and not parent)
         or (action == "list_shared_drives" and (shared ~= "" or parent ~= nil)) then
         return nil, failure(errors.INVALID, "google_drive_browse", "Invalid Drive listing location", false)
     end
@@ -259,7 +276,7 @@ function M.browse(input: any, deps: any?): (Map?, error?)
             or (action == "list_shared_drives" and cursor.parent_id ~= nil) then
             return nil, failure(errors.INVALID, "google_drive_cursor_scope", "The page belongs to another Drive listing", false)
         end
-        page_token = cursor.page_token
+        page_token = nonempty(cursor.page_token)
     end
 
     local api = deps and deps.drive or drive
@@ -314,8 +331,8 @@ end
 -- Resolve before an automation is installed. This is deliberately one
 -- metadata read, not a Drive listing, so linking a single document remains
 -- bounded even for large shared drives and "Shared with me" files.
-function M.resolve(input: any, deps: any?): (Map?, error?)
-    local request: Map = type(input) == "table" and input or {}
+function M.resolve(input: unknown, deps: Dependencies?): (ResolvedItem?, error?)
+    local request = type(input) == "table" and input :: JsonMap or {}
     local connection = nonempty(request.connection_id)
     local bound = ctx.get("component_id")
     local id, locator_err = linked_id(request.value)
@@ -329,7 +346,8 @@ function M.resolve(input: any, deps: any?): (Map?, error?)
     local result, request_err = api.get_file(conn, id, FILE_FIELDS .. ",capabilities(canListChildren)")
     local item, read_err = answer(result, request_err, "Read selected Drive item")
     if read_err or not item then return nil, read_err end
-    if item.id ~= id or item.trashed == true or not nonempty(item.name) then
+    local name = nonempty(item.name)
+    if item.id ~= id or item.trashed == true or not name then
         return nil, failure(errors.NOT_FOUND, "google_drive_link", "The selected Drive item is unavailable", false)
     end
     if item.mimeType == FOLDER then
@@ -337,12 +355,12 @@ function M.resolve(input: any, deps: any?): (Map?, error?)
             return nil, failure(errors.PERMISSION_DENIED, "google_drive_folder",
                 "The selected connection cannot list the folder", false)
         end
-        return {id = id, kind = "folder", name = item.name, source_url = source_url(item, id)}, nil
+        return {id = id, kind = "folder", name = name, source_url = source_url(item, id)}, nil
     end
     if not valid_version(item.version) then
         return nil, failure(errors.UNAVAILABLE, "google_drive_file_metadata", "Drive returned incomplete file metadata", true)
     end
-    return {id = id, kind = "file", name = item.name, source_url = source_url(item, id)}, nil
+    return {id = id, kind = "file", name = name, source_url = source_url(item, id)}, nil
 end
 
 local function item_key(id: string): string
@@ -452,7 +470,7 @@ local function change_items(selection: Map, changes: { unknown }, token: string,
     return items, nil
 end
 
-local function change_position(api: any, conn: any, shared_drive: string?): (string?, error?)
+local function change_position(api: DriveAPI, conn: Connection, shared_drive: string?): (string?, error?)
     local result, request_err = api.start_changes(conn, shared_drive)
     local start, err = answer(result, request_err, "Capture Drive changes position")
     if err or not start then return nil, err end
@@ -467,16 +485,17 @@ end
 -- observable after the final listing page. Drive deltas are for an entire
 -- drive; receipt-scoped deletes handle observed removals, and keys-only
 -- reconciliation remains the fallback for changes without enough metadata.
-function M.pull(req: Map, deps: any?): (Map?, error?)
+function M.pull(req: Map, deps: Dependencies?): (Map?, error?)
     local api = deps and deps.drive or drive
     local conn, selection, selection_err = selected(req, api, deps and deps.connect or transport.connect)
-    if selection_err or not selection then return nil, selection_err end
+    if selection_err or not conn or not selection then return nil, selection_err end
     local cursor: Map? = type(req.cursor) == "table" and req.cursor or nil
-    if selection.file_id then
+    local direct = selection.file
+    if type(direct) == "table" then
         if cursor then
             return nil, failure(errors.INVALID, "google_drive_cursor", "Single-file Drive sources do not use a cursor. Resync the automation.", false)
         end
-        local item, item_err = item_from(selection, selection.file)
+        local item, item_err = item_from(selection, direct :: JsonMap)
         if item_err or not item then return nil, item_err end
         return {success = true, items = {item}, has_more = false}, nil
     end
@@ -506,6 +525,9 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
         if err or not items then return nil, err end
         has_more = true
     else
+        if not change_token then
+            return nil, failure(errors.INVALID, "google_drive_cursor", "Invalid Drive cursor. Resync the automation.", false)
+        end
         local config = type(req.config) == "table" and req.config or {}
         local propagate_removals = config.propagate_removals == true
         local result, request_err = api.list_changes(conn, shared_drive, change_token, limit, FILE_FIELDS, propagate_removals)
@@ -519,7 +541,7 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
         end
         local change_err
         local rows = type(changes) == "table" and changes :: { unknown } or {}
-        items, change_err = change_items(selection, rows, change_token :: string, propagate_removals)
+        items, change_err = change_items(selection, rows, change_token, propagate_removals)
         if change_err or not items then return nil, change_err end
         next_cursor = position(selection, "changes", nil, next_change)
         has_more = later ~= nil
@@ -528,15 +550,16 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
         retry_after_ms = has_more and #items == 0 and 1000 or nil}, nil
 end
 
-function M.pull_keys(req: Map, deps: any?): (Map?, error?)
+function M.pull_keys(req: Map, deps: Dependencies?): (Map?, error?)
     local api = deps and deps.drive or drive
     local conn, selection, selection_err = selected(req, api, deps and deps.connect or transport.connect)
-    if selection_err or not selection then return nil, selection_err end
-    if selection.file_id then
+    if selection_err or not conn or not selection then return nil, selection_err end
+    local direct_id = drive_id(selection.file_id)
+    if direct_id then
         if req.cursor ~= nil then
             return nil, failure(errors.INVALID, "google_drive_cursor", "Single-file Drive sources do not use a cursor. Resync the automation.", false)
         end
-        return {success = true, keys = {item_key(selection.file_id)}, has_more = false}, nil
+        return {success = true, keys = {item_key(direct_id)}, has_more = false}, nil
     end
     local cursor: Map? = type(req.cursor) == "table" and req.cursor or nil
     local token = cursor and nonempty(cursor.page_token) or nil
@@ -575,7 +598,7 @@ function M.pull_keys(req: Map, deps: any?): (Map?, error?)
     return {success = true, keys = keys, next_cursor = position(selection, "keys", later, anchor), has_more = later ~= nil}, nil
 end
 
-local function current_file(req: Map, api: any, connect: any): (any?, Map?, error?)
+local function current_file(req: Map, api: DriveAPI, connect: Connect): (Connection?, Map?, error?)
     local ref = type(req.ref) == "table" and req.ref or {}
     local id = drive_id(ref.file_id)
     local version = valid_version(ref.version)
@@ -593,9 +616,14 @@ local function current_file(req: Map, api: any, connect: any): (any?, Map?, erro
             return nil, nil, failure(errors.NOT_FOUND, "google_drive_folder_moved", "The Drive folder changed drives", false)
         end
     else
-        conn, folder_err = open_drive(req.component_id, connect)
+        local component_id = req.component_id
+        if component_id ~= nil and type(component_id) ~= "string" then
+            return nil, nil, failure(errors.INVALID, "google_drive_reference", "Invalid Drive connection reference", false)
+        end
+        conn, folder_err = open_drive(component_id, connect)
         if folder_err or not conn then return nil, nil, folder_err end
     end
+    if not conn then return nil, nil, folder_err end
     local result, get_err = api.get_file(conn, id, FILE_FIELDS)
     local file, read_err = answer(result, get_err, "Read Drive file " .. id)
     if read_err or not file then return nil, nil, read_err end
@@ -616,20 +644,21 @@ local function current_file(req: Map, api: any, connect: any): (any?, Map?, erro
     return conn, file, nil
 end
 
-function M.verify(req: Map, deps: any?): (Map?, error?)
+function M.verify(req: Map, deps: Dependencies?): (Map?, error?)
     local _, file, err = current_file(req, deps and deps.drive or drive, deps and deps.connect or transport.connect)
     if err or not file then return nil, err end
     return {current = true}, nil
 end
 
-function M.fetch(req: Map, deps: any?): (Map?, error?)
+function M.fetch(req: Map, deps: Dependencies?): (Map?, error?)
     local api = deps and deps.drive or drive
     local connect = deps and deps.connect or transport.connect
     local conn, file, err = current_file(req, api, connect)
-    if err or not file then return nil, err end
+    if err or not conn or not file then return nil, err end
+    local id = drive_id(file.id)
     local mime = nonempty(file.mimeType)
     local name = nonempty(file.name)
-    if not mime or not name then
+    if not id or not mime or not name then
         return nil, failure(errors.UNAVAILABLE, "google_drive_file_metadata", "Drive returned incomplete file metadata", true)
     end
     local format = EXPORTS[mime]
@@ -641,11 +670,11 @@ function M.fetch(req: Map, deps: any?): (Map?, error?)
     end
     local result, request_err
     if format then
-        result, request_err = api.export_file(conn, file.id, format.mime, MAX_EXPORT_BYTES)
+        result, request_err = api.export_file(conn, id, format.mime, MAX_EXPORT_BYTES)
         if name:lower():sub(-#format.extension) ~= format.extension then name = name .. format.extension end
         mime = format.mime
     else
-        result, request_err = api.read_file(conn, file.id, mime, MAX_DOWNLOAD_BYTES)
+        result, request_err = api.read_file(conn, id, mime, MAX_DOWNLOAD_BYTES)
     end
     if not request_err and type(result) == "table" and tonumber(result.status_code) == 403 then
         local remote = type(result.data) == "table" and result.data.error or nil
@@ -655,12 +684,12 @@ function M.fetch(req: Map, deps: any?): (Map?, error?)
             end
         end
     end
-    local raw, bytes_err = answer(result, request_err, "Download Drive file " .. file.id)
+    local raw, bytes_err = answer(result, request_err, "Download Drive file " .. id)
     if bytes_err or not raw then return nil, bytes_err end
     local current, verify_err = M.verify(req, deps)
     if verify_err or not current then return nil, verify_err end
 
-    local url = source_url(file, file.id)
+    local url = source_url(file, id)
     local requested = nonempty((type(req.ref) == "table" and req.ref or {}).source_url)
     if requested and (requested:match("^https://drive%.google%.com/") or requested:match("^https://docs%.google%.com/")) then
         url = requested

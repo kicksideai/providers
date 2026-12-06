@@ -108,6 +108,7 @@ entries:
     imports: &drive_imports
       drive: kickside.google.client:drive
       transport: kickside.google.client:transport
+      types: kickside.google:types
 
   - name: pull_drive_folder
     kind: function.lua
