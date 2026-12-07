@@ -54,7 +54,7 @@ entries:
   - name: dep.kickside.execution
     kind: ns.dependency
     component: kickside/execution
-    version: "*"
+    version: ">=0.2.11"
     meta:
       comment: Captures and re-admits the requester's identity for deferred KB work.
 
