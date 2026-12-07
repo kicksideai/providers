@@ -325,5 +325,4 @@ entries:
       test: wippy.test:test
       projection_owner: app:projection_owner_fixture
       models: kickside.models.persist:repo
-      jobs: kickside.core.jobs:jobs
       store: kickside.kb10.persist:store

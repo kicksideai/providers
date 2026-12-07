@@ -12,7 +12,7 @@ local function upgrade_cases()
     test.describe("KB10 projection workload upgrade", function()
         test.it("indexes 8 waiting documents through the original source, digest and graph jobs", function()
             local process, time = require("process"), require("time")
-            local models, jobs = require("models"), require("jobs")
+            local models = require("models")
             local kb, user, missing = uuid.v7(), uuid.v7(), uuid.v7()
             local threads = owner.create(user,kb,"kickside.kb10:embeddable","kickside.kb10:embeddable",{class="knowledge_base"})
             assert(store.create_store(kb,kb,{summary_model=false,chunk_enrichment_model=false}))
@@ -52,13 +52,12 @@ local function upgrade_cases()
                     assert(db:execute("UPDATE kickside_projection SET state='invalid',actor_context=$1 WHERE id=$2",
                         {legacy(row.actor_context),row.projection_id}))
                 end
+                scheduler = assert(process.spawn_monitored("kickside.core.jobs.service:worker","app:processes"))
                 for pass=1,2 do
                     local applied = assert(funcs.call("kickside.core.migrations:24_workload_identity",
                         {database_id="app:db",id=uuid.v7()}))
                     test.eq(applied.status,"complete",tostring(applied.error))
                 end
-                scheduler = assert(process.spawn_monitored("kickside.core.jobs.service:worker","app:processes"))
-                assert(jobs.nudge_workers())
                 local deadline = time.now():add("75s")
                 repeat
                     rows = assert(db:query([[SELECT c.cursor_key,c.last_seq,c.last_error,c.job_id,c.status,
