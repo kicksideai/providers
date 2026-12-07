@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.61](https://github.com/kicksideai/providers/compare/kb10-v0.2.60...kb10-v0.2.61) (2026-12-07)
+
+
+### Bug Fixes
+
+* preserve admitted authority for KB maintenance ([#279](https://github.com/kicksideai/providers/issues/279)) ([3593d22](https://github.com/kicksideai/providers/commit/3593d22c26063da55f3e6b3b613fd8e928ba70cf))
+* show stopped indexing ahead of queued work ([#280](https://github.com/kicksideai/providers/issues/280)) ([ceb19fb](https://github.com/kicksideai/providers/commit/ceb19fb7ce97afe596b42d358ff8482ad59848b9))
+
 ## [0.2.60](https://github.com/kicksideai/providers/compare/kb10-v0.2.59...kb10-v0.2.60) (2026-12-05)
 
 
