@@ -70,7 +70,7 @@ local OPS: { [string]: (any) -> (any, any) } = {
             return nil, reconcile.decide(d, a.candidates, a.opts)
         end)
     end,
-    settle = function(a: any) return ledger.settled_head(a.component_id) end,
+    settle = function(a: any) return ledger.settled_head(a.component_id, a.deadline) end,
     apply = function(a: any) return funcs.call("kickside.memory.agent:lifecycle", a.payload) end,
     store = function(a: any): (any, any)
         local def, def_err = contract.get("kickside.knowledge:kb_store_lifecycle")
