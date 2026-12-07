@@ -47,13 +47,24 @@ local function upgrade_cases()
                 local refusals = {"credential not found","credential expired","credential revoked"}
                 for index, row in ipairs(rows) do
                     originals[row.cursor_key] = row.job_id
-                    assert(db:execute([[UPDATE kickside_projection_cursor SET status='invalid',
-                        last_error=$3,execution_identity_json=$1 WHERE id=$2]],
-                        {legacy(row.execution_identity_json),row.id,refusals[index]}))
+                    local stopped = assert(db:execute([[UPDATE kickside_projection_cursor SET status='invalid',
+                        execution_identity_json=$1,last_error=$2 WHERE id=$3]],
+                        {legacy(row.execution_identity_json),refusals[index],row.id}))
+                    test.eq(tonumber(stopped.rows_affected),1)
                     assert(db:execute("UPDATE kickside_projection SET state='invalid',actor_context=$1 WHERE id=$2",
                         {legacy(row.actor_context),row.projection_id}))
+                    local parked = assert(db:execute([[UPDATE kickside_job SET scheduled_at=NULL,wake_enabled=FALSE
+                        WHERE id=$1 AND status='pending']], {row.job_id}))
+                    test.eq(tonumber(parked.rows_affected),1)
                 end
                 scheduler = assert(process.spawn_monitored("kickside.core.jobs.service:worker","app:processes"))
+                local start_deadline = time.now():add("8s")
+                while not process.registry.lookup("kickside.core.jobs.worker_pool", process.registry.CONSISTENT) do
+                    if time.now():after(start_deadline) then error("test Jobs pool did not register") end
+                    time.sleep("10ms")
+                end
+                -- Allow the pool's initial dispatch to finish with the jobs parked.
+                time.sleep("400ms")
                 for pass=1,2 do
                     local applied = assert(funcs.call("kickside.core.migrations:24_workload_identity",
                         {database_id="app:db",id=uuid.v7()}))
