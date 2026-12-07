@@ -2,10 +2,12 @@
 
 export function formatIndexingNotice(pending: unknown): string {
   if (typeof pending !== 'object' || !pending) return ''
-  const { count, truncated } = pending as { count?: unknown; truncated?: unknown }
-  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) return ''
-  if (count === 0) return truncated === true ? 'Indexing — waiting count unknown' : ''
+  const { count, truncated, status } = pending as { count?: unknown; truncated?: unknown; status?: unknown }
+  const state = status === 'invalid' ? 'Indexing stopped' : status === 'paused' ? 'Indexing paused' : 'Indexing'
+  const idle = state === 'Indexing' ? '' : state
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) return idle
+  if (count === 0) return truncated === true ? `${state} — waiting count unknown` : idle
   const capped = count > 100 || truncated === true
   const waiting = `${Math.min(count, 100)}${capped ? '+' : ''}`
-  return `Indexing — ${waiting} ${count === 1 && !capped ? 'change' : 'changes'} waiting`
+  return `${state} — ${waiting} ${count === 1 && !capped ? 'change' : 'changes'} waiting`
 }
