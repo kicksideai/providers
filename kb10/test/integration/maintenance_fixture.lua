@@ -68,7 +68,7 @@ end
 
 local function fake_identity(): any
     return {
-        capture = function(): (any?, string?)
+        capture_workload = function(): (any?, string?)
             return { principal = { kind = "user", id = "actor-under-test" } }, nil
         end,
         to_row = function(_identity: any): (any?, string?)

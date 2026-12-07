@@ -198,6 +198,8 @@ entries:
         path: .meta.target_db
       - entry: kickside.kb10.migrations:17_document_prefix_coverage
         path: .meta.target_db
+      - entry: kickside.kb10.migrations:18_maintenance_workload_identity
+        path: .meta.target_db
       - entry: kickside.kb10:db_config
         path: .meta.db_id
 
