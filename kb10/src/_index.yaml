@@ -54,7 +54,7 @@ entries:
   - name: dep.kickside.execution
     kind: ns.dependency
     component: kickside/execution
-    version: "*"
+    version: ">=0.2.11"
     meta:
       comment: Captures and re-admits the requester's identity for deferred KB work.
 
@@ -197,6 +197,8 @@ entries:
       - entry: kickside.kb10.migrations:16_export_page_indexes
         path: .meta.target_db
       - entry: kickside.kb10.migrations:17_document_prefix_coverage
+        path: .meta.target_db
+      - entry: kickside.kb10.migrations:18_maintenance_workload_identity
         path: .meta.target_db
       - entry: kickside.kb10:db_config
         path: .meta.db_id
