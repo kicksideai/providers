@@ -12,8 +12,8 @@ modules:
       version: 0.5.8
       hash: ea82b5e6a35ec42ed6090cb538dc9c1579d0bec5c0113d275e277cead42814a5
     - name: kickside/contract
-      version: 0.3.8
-      hash: c297c02ca276a5963bd688b6b022e54fcfe03450e30cf496481c14f963ae8134
+      version: 0.3.13
+      hash: a13d0a4d5f949d6d75aeaaf2fa9d14b25fb95acdaca31d03df56ff193ed4ac57
     - name: kickside/core
       version: 0.3.21
       hash: 95528870ccc4463aa2784d8a75b4a41796f84a28ac7e31dfe8e6669ddbf4627c
@@ -21,8 +21,8 @@ modules:
       version: 0.8.28
       hash: 075f61918db65641b3d7a0a625e2715a1b4c64462c6a6f1edf7d3d8d3c3e8b0a
     - name: kickside/execution
-      version: 0.2.8
-      hash: 7ffa847541cce7d03424bad43828fb08e9b077b6a08b3fe857cd0a22fa589e97
+      version: 0.2.11
+      hash: 8739657ac9be5ad65c3a7ff87905c3ae2cbda421b5762abc2d31280f8dfebf7c
     - name: kickside/jobs
       version: 0.1.82
       hash: ceaf5cfe99bf608238a714f910398782b92f8c965794088202cbdfbd7104b198
