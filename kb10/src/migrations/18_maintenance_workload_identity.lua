@@ -26,6 +26,8 @@ return require("migration").define(function()
                     end
                     if #rows == 100 then return tostring(rows[#rows].id) end
                 end, "batch")
+                -- A data-only upgrade. Keep identities detached from setup keys on rollback.
+                down(function() end)
             end)
         end
     end)
