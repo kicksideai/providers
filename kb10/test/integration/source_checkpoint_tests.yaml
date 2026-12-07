@@ -314,3 +314,16 @@ entries:
       projections: kickside.core.projections.persist:writer
       store: kickside.kb10.persist:store
       test: wippy.test:test
+
+  - name: kb_workload_upgrade_test
+    kind: function.lua
+    meta: {type: test, suite: kb10_source_checkpoint, timeout: 120s}
+    source: file://workload_upgrade_test.lua
+    method: run
+    modules: [sql, json, uuid, funcs, security, process, time]
+    imports:
+      test: wippy.test:test
+      projection_owner: app:projection_owner_fixture
+      models: kickside.models.persist:repo
+      jobs: kickside.core.jobs:jobs
+      store: kickside.kb10.persist:store
