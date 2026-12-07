@@ -52,13 +52,16 @@ it.each(['document', 'wiki', 'graph'] as const)('shows waiting work in the %s vi
   expect(proxy.on).toHaveBeenCalledExactlyOnceWith('component.kb', expect.any(Function))
   const send = proxy.on.mock.calls[0][1]
 
-  for (const [index, { count, truncated, text }] of [
+  for (const [index, { count, truncated, status, text }] of [
     { count: 1, truncated: false, text: 'Indexing — 1 change waiting' },
+    { count: 19, truncated: false, status: 'invalid', text: 'Indexing stopped — 19 changes waiting' },
+    { count: 0, truncated: false, status: 'invalid', text: 'Indexing stopped' },
+    { count: 2, truncated: false, status: 'paused', text: 'Indexing paused — 2 changes waiting' },
     { count: 145, truncated: true, text: 'Indexing — 100+ changes waiting' },
     { count: 0, truncated: true, text: 'Indexing — waiting count unknown' },
     { count: 0, truncated: false, text: '' },
   ].entries()) {
-    proxy.get.mockResolvedValueOnce({ data: { success: true, pending_source: { count, truncated } } })
+    proxy.get.mockResolvedValueOnce({ data: { success: true, pending_source: { count, truncated, status } } })
     send({ event: 'component.meta.changed', component_id: 'kb', meta: {} })
     await vi.advanceTimersByTimeAsync(400)
     await flushPromises()
