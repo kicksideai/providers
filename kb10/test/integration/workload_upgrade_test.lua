@@ -44,11 +44,12 @@ local function upgrade_cases()
                         external_version="1",title="Pending document " .. i, content="Upgrade document number " .. i}))
                     assert(result.success,tostring(result.error))
                 end
-                for _, row in ipairs(rows) do
+                local refusals = {"credential not found","credential expired","credential revoked"}
+                for index, row in ipairs(rows) do
                     originals[row.cursor_key] = row.job_id
                     assert(db:execute([[UPDATE kickside_projection_cursor SET status='invalid',
-                        last_error='credential not found',execution_identity_json=$1 WHERE id=$2]],
-                        {legacy(row.execution_identity_json),row.id}))
+                        last_error=$3,execution_identity_json=$1 WHERE id=$2]],
+                        {legacy(row.execution_identity_json),row.id,refusals[index]}))
                     assert(db:execute("UPDATE kickside_projection SET state='invalid',actor_context=$1 WHERE id=$2",
                         {legacy(row.actor_context),row.projection_id}))
                 end
