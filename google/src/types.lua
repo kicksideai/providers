@@ -43,7 +43,7 @@ type TokenRequest = { rejected_access_token: string? }
 type Connection = {
     component_id: string?,
     get_access_token: ((TokenRequest?) -> (AccessToken?, any?)),
-    get_info: ((any?) -> (any?, any?))?,
+    get_info: ((unknown?) -> (unknown?, error?))?,
 }
 
 M.TokenRequest = TokenRequest
