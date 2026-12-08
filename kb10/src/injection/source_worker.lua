@@ -707,7 +707,7 @@ local function request_graph_placement(deps: any, kb_id: string, target: any, re
 
     local identity_row = type(deps.execution_identity_row) == "table" and deps.execution_identity_row or nil
     if not identity_row then
-        local frozen, capture_err = execution_identity.capture()
+        local frozen, capture_err = execution_identity.capture_workload()
         if capture_err or not frozen then
             return nil, "graph placement identity capture failed: " .. tostring(capture_err)
         end

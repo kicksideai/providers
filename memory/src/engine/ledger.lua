@@ -12,7 +12,7 @@ local M = {}
 
 local THREADS_CONTRACT = "kickside.core:threads"
 
-local CATCH_UP_SECONDS = 60
+local DEFAULT_DEADLINE_SECONDS = 60
 
 local function threads(): (any?, error?)
     local actor = security.actor()
@@ -45,12 +45,25 @@ function M.settled_head(component_id: string, deadline: string?): (integer?, err
     if err then return nil, err end
     local head, head_err = head_of(inst, component_id)
     if head_err then return nil, head_err end
-    local _, wait_err = (inst :: any):catch_up_projection({
+    local wait_deadline = deadline or types.after_seconds(DEFAULT_DEADLINE_SECONDS)
+    local observation, observe_err = (inst :: any):observe_projection({
         thread_id = component_id,
         kind = types.THREAD_KIND,
-        deadline = deadline or types.after_seconds(CATCH_UP_SECONDS),
+        projection_key = "ledger",
+        cursor_key = "ledger",
+        through = "head",
+    })
+    if observe_err then return nil, observe_err end
+    local result, wait_err = (inst :: any):await_projection({
+        token = observation.token,
+        thread_id = component_id,
+        kind = types.THREAD_KIND,
+        deadline = wait_deadline,
     })
     if wait_err then return nil, wait_err end
+    if not result.covered then
+        return nil, types.unavailable("projection catch-up reached the caller's deadline before the cursor reached the thread head")
+    end
     return head, nil
 end
 

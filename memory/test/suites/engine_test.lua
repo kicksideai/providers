@@ -582,6 +582,42 @@ local function define_tests()
             test.eq(item.version, 1)
         end)
 
+        test.it("reports an uncovered ledger at the deadline and preserves inactive cursor conflicts", function()
+            local user = fixture.user()
+            local id = fixture.memory(user)
+            local address = { thread_id = id, kind = "kickside.memory.ledger", projection_key = "ledger", cursor_key = "ledger" }
+            local db = fixture.db()
+            local _, park_err = db:execute([[UPDATE kickside_job
+                SET dispatch_requested_at=NULL, wake_enabled=FALSE, scheduled_at='2099-01-01'
+                WHERE id IN (SELECT c.job_id FROM kickside_projection_cursor c
+                    JOIN kickside_projection p ON p.id=c.projection_id WHERE p.thread_id=$1 AND p.kind=$2)]],
+                { id, address.kind })
+            db:release()
+            test.is_nil(park_err)
+
+            local head, empty_err = fixture.op(user, "settle", { component_id = id })
+            test.is_nil(empty_err)
+            test.eq(head, 0)
+            fixture.remember(user, id, { fixture.candidate("fact", "interest", "music", "Studies music.") }, "uncovered")
+
+            local pending, deadline_err = fixture.op(user, "settle", {
+                component_id = id, deadline = "2000-01-01T00:00:00Z",
+            })
+            test.is_nil(pending)
+            test.is_true(errors.is(deadline_err, errors.UNAVAILABLE), tostring(deadline_err))
+            test.is_true(deadline_err:retryable())
+            test.eq(deadline_err:message(), "projection catch-up reached the caller's deadline before the cursor reached the thread head")
+
+            local paused, pause_err = fixture.call_as(user, "kickside.core.threads:pause_projection_method", address)
+            test.is_nil(pause_err, tostring(pause_err))
+            test.eq(paused.status, "paused")
+            local settled, conflict = fixture.op(user, "settle", { component_id = id })
+            test.is_nil(settled)
+            test.is_true(errors.is(conflict, errors.CONFLICT), tostring(conflict))
+            test.is_true(conflict:retryable())
+            test.eq(conflict:details().reason, "cursor_inactive")
+        end)
+
         test.it("edits values as new versions and presentation text as revisions of the same claim", function()
             local user = fixture.user()
             local id = fixture.memory(user)

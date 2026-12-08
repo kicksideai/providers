@@ -47,7 +47,7 @@ entries:
       comment: Implements embeddable, queryable and deletable; shared error helpers.
 
   - name: dep.kickside.core
-    version: '*'
+    version: '>=0.3.64'
     kind: ns.dependency
     component: kickside/core
     meta:
@@ -61,7 +61,7 @@ entries:
       comment: Derive, consolidation and re-embed runs execute as jobs.
 
   - name: dep.kickside.execution
-    version: '*'
+    version: '>=0.2.11'
     kind: ns.dependency
     component: kickside/execution
     meta:
@@ -124,6 +124,8 @@ entries:
       - entry: kickside.memory.migrations:01_memory_schema
         path: .meta.target_db
       - entry: kickside.memory.migrations:05_memory_upgrade
+        path: .meta.target_db
+      - entry: kickside.memory.migrations:06_workload_identity
         path: .meta.target_db
       - entry: kickside.memory:db_config
         path: .meta.db_id

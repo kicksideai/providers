@@ -889,3 +889,15 @@ entries:
       test: wippy.test:test
       store: kickside.kb10.persist:store
       writer: kickside.kb10.persist:writer
+
+  - name: maintenance_identity_upgrade_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_maintenance_upgrade
+    source: file://maintenance_identity_upgrade_test.lua
+    method: run
+    modules: [uuid, sql, funcs]
+    imports:
+      test: wippy.test:test
+      identity: kickside.execution:execution_identity

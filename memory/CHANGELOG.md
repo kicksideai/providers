@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.28](https://github.com/kicksideai/providers/compare/memory-v0.1.27...memory-v0.1.28) (2026-12-08)
+
+
+### Bug Fixes
+
+* **memory:** wait for ledger projection coverage ([#281](https://github.com/kicksideai/providers/issues/281)) ([7403eb1](https://github.com/kicksideai/providers/commit/7403eb1c3cd90eda93353e6357a59e3b8db18543))
+
+## [0.1.27](https://github.com/kicksideai/providers/compare/memory-v0.1.26...memory-v0.1.27) (2026-12-07)
+
+
+### Bug Fixes
+
+* **memory:** preserve durable run authority after setup ([#282](https://github.com/kicksideai/providers/issues/282)) ([7deba4e](https://github.com/kicksideai/providers/commit/7deba4ef41f18db107ce46dc8fb7ca4505f759c8))
+
 ## [0.1.26](https://github.com/kicksideai/providers/compare/memory-v0.1.25...memory-v0.1.26) (2026-11-28)
 
 
