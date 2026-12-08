@@ -6,8 +6,8 @@ modules:
       version: 0.2.18
       hash: 974b78fc5536861a21589358738dcc828cfb4a8c4336b7fd7e157ced7d720860
     - name: kickside/component
-      version: 0.3.22
-      hash: e9713a4e86b1e0655bcb56e3d024a52188d3ee2b209f625be83b38a501671db4
+      version: 0.3.36
+      hash: 7ba32d6cc4d10a071d019be97dfe7e98eed42aa54b2014f49c9be113600c2241
     - name: kickside/connection
       version: 0.5.8
       hash: ea82b5e6a35ec42ed6090cb538dc9c1579d0bec5c0113d275e277cead42814a5
@@ -15,8 +15,8 @@ modules:
       version: 0.3.13
       hash: a13d0a4d5f949d6d75aeaaf2fa9d14b25fb95acdaca31d03df56ff193ed4ac57
     - name: kickside/core
-      version: 0.3.21
-      hash: 95528870ccc4463aa2784d8a75b4a41796f84a28ac7e31dfe8e6669ddbf4627c
+      version: 0.3.64
+      hash: a1d9ece4b7f836d738441311ee1bb5d7ea9cb55b24fba55ec797b8c2815d9638
     - name: kickside/doc2md
       version: 0.8.28
       hash: 075f61918db65641b3d7a0a625e2715a1b4c64462c6a6f1edf7d3d8d3c3e8b0a
@@ -24,8 +24,8 @@ modules:
       version: 0.2.11
       hash: 8739657ac9be5ad65c3a7ff87905c3ae2cbda421b5762abc2d31280f8dfebf7c
     - name: kickside/jobs
-      version: 0.1.82
-      hash: ceaf5cfe99bf608238a714f910398782b92f8c965794088202cbdfbd7104b198
+      version: 0.1.105
+      hash: d613a47a8a89b143df67d08e998cc61f229b82e359301ae3f6ad13264bb346a6
     - name: kickside/knowledge
       version: 0.1.87
       hash: 0fe430df402f9bfd85bc3b947ee5b73acee0f478df0975ced320c68d6d2694fd
