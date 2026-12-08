@@ -145,7 +145,7 @@ local function current_execution_identity_row(deps: DigestWorkerDeps?): (any?, s
     if deps and type(deps.execution_identity_row) == "table" then
         return deps.execution_identity_row, nil
     end
-    local frozen, capture_err = execution_identity.capture()
+    local frozen, capture_err = execution_identity.capture_workload()
     if capture_err or not frozen then
         return nil, tostring(capture_err or "capture failed")
     end

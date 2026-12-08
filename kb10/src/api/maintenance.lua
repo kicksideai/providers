@@ -237,7 +237,7 @@ function M.start(kb_id: string, run_type: string): (any?, string?, number?)
     -- The run happens as the caller, not as the queue: the identity is frozen
     -- while the request still carries it and before anything durable exists, so
     -- a freeze that fails leaves no record standing in the knowledge base's way.
-    local identity, capture_err = M._identity.capture()
+    local identity, capture_err = M._identity.capture_workload()
     if not identity then
         return nil, "the requester's identity could not be frozen: " .. tostring(capture_err),
             http.STATUS.INTERNAL_ERROR

@@ -44,3 +44,21 @@ entries:
     source: file://05_memory_upgrade.lua
     imports:
       migration: wippy.migration:migration
+
+  - name: 06_workload_identity
+    kind: function.lua
+    meta:
+      type: migration
+      tags: [kickside, memory, data]
+      comment: Restore the admitted authority for durable Memory runs.
+      target_db: ""
+      timestamp: "2026-12-07T00:00:00Z"
+    source: file://06_workload_identity.lua
+    modules: [json, sql]
+    imports:
+      execution_identity: kickside.execution:execution_identity
+      legacy_workload: kickside.execution:legacy_workload
+      memory_db: kickside.memory.persist:db
+      jobs_wake: kickside.core.jobs.persist:wake
+      migration: wippy.migration:migration
+    method: migrate
