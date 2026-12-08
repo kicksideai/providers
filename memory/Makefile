@@ -3,7 +3,7 @@ export VERSION
 MODULE := memory
 WIPPY_BIN ?= wippy
 
-.PHONY: build dev lint typecheck test-ui test test-pg lockrefresh verify publish
+.PHONY: build dev lint typecheck test-ui test test-pg lockrefresh lockrefresh-test verify publish
 build: ui-install
 	cd ui && npm run build
 dev:
@@ -20,6 +20,8 @@ test:
 test-pg:
 	cd test && wippy test --profile postgres $(WIPPY_TEST_ARGS)
 lockrefresh: ui-kit-refresh
+	$(MAKE) lockrefresh-test
+lockrefresh-test:
 	cd test && wippy update $(WIPPY_UPDATE_ARGS)
 verify: lockrefresh lint typecheck build test
 publish:

@@ -103,8 +103,8 @@ local function handler()
     end
 
     -- Placement runs deferred in the enrichment service, so it needs the frozen
-    -- identity of the requesting actor (same capture tag as ingest-time requests).
-    local frozen, capture_err = execution_identity.capture()
+    -- workload identity of the requesting actor.
+    local frozen, capture_err = execution_identity.capture_workload()
     if capture_err or not frozen then
         res:set_status(http.STATUS.INTERNAL_ERROR)
         res:write_json({ success = false, error = "identity capture failed: " .. tostring(capture_err) })

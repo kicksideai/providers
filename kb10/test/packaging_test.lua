@@ -18,7 +18,7 @@ local REQUIRED_DEPENDENCIES = {
     ["kickside.kb10:dep.kickside.search_index"] = { "kickside/search-index", "*" },
     -- Page and slide locators read the markers API introduced in 0.8.15.
     ["kickside.kb10:dep.kickside.doc2md"] = { "kickside/doc2md", ">=0.8.15" },
-    ["kickside.kb10:dep.kickside.execution"] = { "kickside/execution", "*" },
+    ["kickside.kb10:dep.kickside.execution"] = { "kickside/execution", ">=0.2.11" },
     ["kickside.kb10:dep.kickside.jobs"] = { "kickside/jobs", ">=0.1.87" },
     ["kickside.kb10:dep.kickside.knowledge"] = { "kickside/knowledge", ">=0.1.93" },
     ["kickside.kb10:dep.kickside.models"] = { "kickside/models", "*" },

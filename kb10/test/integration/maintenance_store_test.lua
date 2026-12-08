@@ -327,7 +327,7 @@ local function define_tests()
             local queue = fake_jobs()
             install(queue)
             maintenance._identity = {
-                capture = function(_tag: string): (any?, string?)
+                capture_workload = function(_tag: string): (any?, string?)
                     return nil, "no actor on this request"
                 end,
                 to_row = function(_identity: any): (any?, string?)

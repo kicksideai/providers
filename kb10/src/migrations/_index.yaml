@@ -194,3 +194,18 @@ entries:
     imports:
       migration: wippy.migration:migration
     method: migrate
+
+  - name: 18_maintenance_workload_identity
+    kind: function.lua
+    meta:
+      type: migration
+      tags: [kickside, kb10, schema]
+      target_db: ""
+      timestamp: "2026-12-07T12:00:26Z"
+    source: file://18_maintenance_workload_identity.lua
+    method: migrate
+    imports:
+      migration: wippy.migration:migration
+      ops: kickside.kb10.persist:ops
+      execution_identity: kickside.execution:execution_identity
+      legacy_workload: kickside.execution:legacy_workload

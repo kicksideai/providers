@@ -65,7 +65,7 @@ type Capture = {
 }
 
 local function frozen_identity(): (any?, any?, error?)
-    local identity, err = execution_identity.capture()
+    local identity, err = execution_identity.capture_workload()
     if err or not identity then return nil, nil, types.internal("the requester's identity could not be frozen: " .. tostring(err)) end
     local row, row_err = execution_identity.to_row(identity)
     if row_err or not row then return nil, nil, types.internal("the requester's identity is not storable: " .. tostring(row_err)) end
