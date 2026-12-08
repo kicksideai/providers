@@ -128,11 +128,88 @@ return {run = test.run_cases(function()
 
         test.it("does not emit subfolders observed in the changes feed", function()
             local state, deps, config = fixture()
-            state.changes = {{file = {id = "child-folder", driveId = "shared", parents = {"folder"}, mimeType = FOLDER}}}
+            state.changes = {{fileId = "child-folder", file = {id = "child-folder", driveId = "shared", parents = {"folder"}, mimeType = FOLDER}}}
             local first = assert(source.pull({config = config}, deps))
             local changes = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
             test.eq(#changes.items, 0)
             test.eq(changes.next_cursor.change_token, "next")
+        end)
+
+        test.it("does not emit deletions unless explicitly enabled", function()
+            local state, deps, config = fixture()
+            local first = assert(source.pull({config = config}, deps))
+            state.changes = {{fileId = "file", removed = true}}
+            local page = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
+            test.eq(#page.items, 0)
+        end)
+
+        test.it("emits stable, page-specific deletes for removed and trashed files", function()
+            local state, deps, config = fixture()
+            config.propagate_removals = true
+            local first = assert(source.pull({config = config}, deps))
+            state.changes = {{fileId = "file", removed = true}}
+            local removed = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
+            test.eq(#removed.items, 1)
+            test.eq(removed.items[1].item_key, "google:drive:file")
+            test.eq(removed.items[1].op, "delete")
+            local replay = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
+            test.eq(replay.items[1].dedup_key, removed.items[1].dedup_key)
+            local later = assert(source.pull({config = config, cursor = removed.next_cursor}, deps))
+            test.is_true(later.items[1].dedup_key ~= removed.items[1].dedup_key)
+            state.file.trashed = true
+            state.changes = {{fileId = "file", file = state.file}}
+            local trashed = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
+            test.eq(trashed.items[1].op, "delete")
+        end)
+
+        test.it("emits a delete for a move out and the last change for a move back", function()
+            local state, deps, config = fixture()
+            config.propagate_removals = true
+            local first = assert(source.pull({config = config}, deps))
+            local moved = {id = "file", parents = {"elsewhere"}, driveId = "shared", mimeType = DOC}
+            state.changes = {{fileId = "file", file = moved}}
+            local out = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
+            test.eq(out.items[1].op, "delete")
+            state.changes = {{fileId = "file", file = moved}, {fileId = "file", file = state.file}}
+            local back = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
+            test.eq(#back.items, 1)
+            test.eq(back.items[1].op, "upsert")
+            state.changes = {{fileId = "file", file = state.file}, {fileId = "file", file = moved}}
+            local out_again = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
+            test.eq(#out_again.items, 1)
+            test.eq(out_again.items[1].op, "delete")
+        end)
+
+        test.it("does not delete on ambiguous membership and rejects malformed file changes", function()
+            local state, deps, config = fixture()
+            local first = assert(source.pull({config = config}, deps))
+            state.changes = {{fileId = "file", file = {id = "file", mimeType = DOC}}}
+            local unknown = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
+            test.eq(#unknown.items, 0)
+            state.changes = {{changeType = "drive", removed = true}}
+            local drive_change = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
+            test.eq(#drive_change.items, 0)
+            state.changes = {{fileId = "file", file = {id = "other"}}}
+            local bad, err = source.pull({config = config, cursor = first.next_cursor}, deps)
+            test.is_nil(bad); test.is_true(errors.is(err, errors.UNAVAILABLE))
+            state.changes = {{fileId = "file"}}
+            bad, err = source.pull({config = config, cursor = first.next_cursor}, deps)
+            test.is_nil(bad); test.is_true(errors.is(err, errors.UNAVAILABLE))
+        end)
+
+        test.it("rejects a superseded version and accepts a later descriptor", function()
+            local state, deps, config, request = fixture()
+            local first = assert(source.pull({config = config}, deps))
+            state.file.version = "9007199254740994"
+            local old, err = source.fetch(request, deps)
+            test.is_nil(old); test.is_true(errors.is(err, errors.INVALID))
+            test.eq(err:details().code, "google_drive_file_changed")
+            state.changes = {{fileId = "file", file = state.file}}
+            local page = assert(source.pull({config = config, cursor = first.next_cursor}, deps))
+            local ref = page.items[1].payload.attachment.ref
+            test.eq(ref.version, "9007199254740994")
+            local fresh = assert(source.fetch({component_id = "connection", ref = ref}, deps))
+            test.eq(fresh.bytes, "Discovered contents")
         end)
 
         test.it("keeps quota responses retryable without treating genuine access failures as quota", function()

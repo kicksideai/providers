@@ -92,11 +92,11 @@ function drive.start_changes(conn: google_types.Connection, drive_id: string?): 
 end
 
 function drive.list_changes(conn: google_types.Connection, drive_id: string?, page_token: string,
-        max_results: number, fields: string): (google_types.Result?, error?)
+        max_results: number, fields: string, include_removed: boolean?): (google_types.Result?, error?)
     return transport.get(conn, api() .. "/changes", {
         driveId = drive_id, supportsAllDrives = true, includeItemsFromAllDrives = true,
-        includeRemoved = false, pageToken = page_token, pageSize = max_results,
-        fields = "nextPageToken,newStartPageToken,changes(file(" .. fields .. "))",
+        includeRemoved = include_removed == true, pageToken = page_token, pageSize = max_results,
+        fields = "nextPageToken,newStartPageToken,changes(changeType,fileId,removed,file(" .. fields .. "))",
     })
 end
 

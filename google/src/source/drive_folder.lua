@@ -2,6 +2,7 @@
 local ctx = require("ctx")
 local drive = require("drive")
 local transport = require("transport")
+local hash = require("hash")
 
 local M = {}
 
@@ -25,13 +26,15 @@ local EXPORTS = {
 }
 
 type Map = { [string]: any }
+type JsonMap = { [string]: unknown }
+type FolderPage = { files: { unknown }, nextPageToken: string? }
 
-local function nonempty(value: any): string?
+local function nonempty(value: unknown): string?
     if type(value) == "string" and value ~= "" then return value end
     return nil
 end
 
-local function drive_id(value: any): string?
+local function drive_id(value: unknown): string?
     local id = nonempty(value)
     if id and #id <= 256 and id:match("^[%w_-]+$") then return id end
     return nil
@@ -132,7 +135,7 @@ local function position(selection: Map, phase: string, page_token: string?, chan
         phase = phase, page_token = page_token, change_token = change_token}
 end
 
-local function list_folder(api: any, conn: any, selection: Map, token: string?, limit: number): (Map?, error?)
+local function list_folder(api: any, conn: any, selection: Map, token: string?, limit: number): (FolderPage?, error?)
     local query = "'" .. selection.folder_id .. "' in parents and mimeType != '" .. FOLDER .. "'"
     local result, request_err = api.list_files(conn, query, limit, token, FILE_FIELDS, selection.drive_id)
     local status = type(result) == "table" and tonumber(result.status_code) or nil
@@ -142,21 +145,23 @@ local function list_folder(api: any, conn: any, selection: Map, token: string?, 
     end
     local page, err = answer(result, request_err, "List selected folder")
     if err or not page then return nil, err end
-    if page.incompleteSearch == true or type(page.files) ~= "table" or #page.files > limit then
+    local files: unknown = page.files
+    if page.incompleteSearch == true or type(files) ~= "table" or #files > limit then
         return nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing",
             "Drive did not return a complete folder page", true)
     end
-    if page.nextPageToken ~= nil and not nonempty(page.nextPageToken) then
+    local next_token = nonempty(page.nextPageToken)
+    if page.nextPageToken ~= nil and not next_token then
         return nil, failure(errors.UNAVAILABLE, "google_drive_incomplete_listing", "Drive returned an invalid folder page token", true)
     end
-    return page, nil
+    return {files = files :: { unknown }, nextPageToken = next_token}, nil
 end
 
 local function page_limit(value: any): integer
     return math.floor(math.max(1, math.min(MAX_ITEMS, tonumber(value) or MAX_ITEMS)))
 end
 
-local function same_folder(file: Map, selection: Map): boolean
+local function same_folder(file: JsonMap, selection: Map): boolean
     if file.trashed == true or (file.driveId or "") ~= selection.drive_id or type(file.parents) ~= "table" then return false end
     for _, id in ipairs(file.parents) do if id == selection.folder_id then return true end end
     return false
@@ -241,13 +246,13 @@ local function item_key(id: string): string
     return "google:drive:" .. id
 end
 
-local function valid_version(value: any): string?
+local function valid_version(value: unknown): string?
     local version = nonempty(value)
     if version and #version <= 20 and version:match("^%d+$") then return version end
     return nil
 end
 
-local function item_from(selection: Map, file: Map): (Map?, error?)
+local function item_from(selection: Map, file: JsonMap): (Map?, error?)
     local id = drive_id(file.id)
     local version = valid_version(file.version)
     if not id or not version then
@@ -264,21 +269,84 @@ local function item_from(selection: Map, file: Map): (Map?, error?)
         }} }, nil
 end
 
-local function read_items(selection: Map, rows: { any }): ({ Map }?, error?)
+local function read_items(selection: Map, rows: { unknown }): ({ Map }?, error?)
     local latest: { [string]: integer } = {}
-    for index, file in ipairs(rows) do
-        local id = type(file) == "table" and drive_id(file.id) or nil
-        if not id then
+    local files: { {id: string, metadata: JsonMap} } = {}
+    for index, row in ipairs(rows) do
+        local file = type(row) == "table" and row :: JsonMap or nil
+        local id = file and drive_id(file.id)
+        if not file or not id then
             return nil, failure(errors.UNAVAILABLE, "google_drive_file_metadata", "Drive returned a file without a valid ID", true)
         end
         latest[id] = index
+        files[index] = {id = id, metadata = file}
     end
     local items: { Map } = {}
-    for index, file in ipairs(rows) do
-        if latest[file.id] == index and file.mimeType ~= FOLDER and same_folder(file, selection) then
+    for index, listed in ipairs(files) do
+        local file = listed.metadata
+        if latest[listed.id] == index and file.mimeType ~= FOLDER and same_folder(file, selection) then
             local item, err = item_from(selection, file)
             if err or not item then return nil, err end
             items[#items + 1] = item
+        end
+    end
+    return items, nil
+end
+
+-- Changes cover the whole Drive, so delete candidates may name files this
+-- sync never imported. Data Sync only deletes destinations receipted under
+-- its own automation and source; unknown item keys are skipped.
+local function change_items(selection: Map, changes: { unknown }, token: string, propagate_removals: boolean): ({ Map }?, error?)
+    local latest: { [string]: integer } = {}
+    local files: { {id: string, file: JsonMap?, removed: boolean} } = {}
+    for _, row in ipairs(changes) do
+        if type(row) ~= "table" then
+            return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an invalid change", true)
+        end
+        local change = row :: JsonMap
+        if change.changeType ~= nil and change.changeType ~= "file" and change.changeType ~= "drive" then
+            return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an unknown change type", true)
+        end
+        if change.changeType ~= "drive" then
+            local id = drive_id(change.fileId)
+            if not id then
+                return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned a change without a valid file ID", true)
+            end
+            local file = type(change.file) == "table" and change.file :: JsonMap or nil
+            if change.file ~= nil and (not file or file.id ~= id) then
+                return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned inconsistent change metadata", true)
+            end
+            if file == nil and change.removed ~= true then
+                return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an incomplete file change", true)
+            end
+            latest[id] = #files + 1
+            files[#files + 1] = {id = id, file = file, removed = change.removed == true}
+        end
+    end
+    local items: { Map } = {}
+    for index, change in ipairs(files) do
+        local id = change.id
+        if latest[id] == index then
+            local file = change.file
+            local removed = change.removed
+            if file and file.trashed == true then removed = true end
+            if file and file.mimeType ~= FOLDER and type(file.parents) == "table"
+                and not same_folder(file, selection) then removed = true end
+            if removed and propagate_removals then
+                -- A page token and file ID give retries a stable identity while
+                -- later removals of a restored file remain distinct.
+                local digest, digest_err = hash.sha256(token .. "\0" .. id)
+                if digest_err then return nil, digest_err end
+                if not digest then
+                    return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Could not identify the Drive change", true)
+                end
+                items[#items + 1] = {item_key = item_key(id), dedup_key = "drive-change:" .. tostring(digest),
+                    op = "delete", payload = {}}
+            elseif not removed and file and file.mimeType ~= FOLDER and same_folder(file, selection) then
+                local item, item_err = item_from(selection, file)
+                if item_err or not item then return nil, item_err end
+                items[#items + 1] = item
+            end
         end
     end
     return items, nil
@@ -297,7 +365,8 @@ end
 
 -- Capture a change token before listing the folder so concurrent changes are
 -- observable after the final listing page. Drive deltas are for an entire
--- drive, so absence/removal is decided by Data Sync's keys-only reconciliation.
+-- drive; receipt-scoped deletes handle observed removals, and keys-only
+-- reconciliation remains the fallback for changes without enough metadata.
 function M.pull(req: Map, deps: any?): (Map?, error?)
     local api = deps and deps.drive or drive
     local conn, selection, selection_err = selected(req, api, deps and deps.connect or transport.connect)
@@ -318,35 +387,35 @@ function M.pull(req: Map, deps: any?): (Map?, error?)
     end
 
     local next_cursor: Map
-    local rows: { any } = {}
+    local items: { Map }?
     local has_more: boolean
     if not cursor or cursor.phase == "listing" then
         local page, err = list_folder(api, conn, selection, page_token, limit)
         if err or not page then return nil, err end
         local later = nonempty(page.nextPageToken)
         next_cursor = position(selection, later and "listing" or "changes", later, change_token)
-        rows = page.files
+        items, err = read_items(selection, page.files)
+        if err or not items then return nil, err end
         has_more = true
     else
-        local result, request_err = api.list_changes(conn, shared_drive, change_token, limit, FILE_FIELDS)
+        local config = type(req.config) == "table" and req.config or {}
+        local propagate_removals = config.propagate_removals == true
+        local result, request_err = api.list_changes(conn, shared_drive, change_token, limit, FILE_FIELDS, propagate_removals)
         local page, err = answer(result, request_err, "Read Drive changes")
         if err or not page then return nil, err end
         local later = nonempty(page.nextPageToken)
         local next_change = later or nonempty(page.newStartPageToken)
-        if not next_change or (page.changes ~= nil and (type(page.changes) ~= "table" or #page.changes > limit)) then
+        local changes: unknown = page.changes
+        if not next_change or (changes ~= nil and (type(changes) ~= "table" or #changes > limit)) then
             return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an incomplete changes page", true)
         end
-        for _, change in ipairs(page.changes or {}) do
-            if type(change) ~= "table" then
-                return nil, failure(errors.UNAVAILABLE, "google_drive_cursor", "Drive returned an invalid change", true)
-            end
-            if type(change.file) == "table" then rows[#rows + 1] = change.file end
-        end
+        local change_err
+        local rows = type(changes) == "table" and changes :: { unknown } or {}
+        items, change_err = change_items(selection, rows, change_token :: string, propagate_removals)
+        if change_err or not items then return nil, change_err end
         next_cursor = position(selection, "changes", nil, next_change)
         has_more = later ~= nil
     end
-    local items, err = read_items(selection, rows)
-    if err or not items then return nil, err end
     return {success = true, items = items, next_cursor = next_cursor, has_more = has_more,
         retry_after_ms = has_more and #items == 0 and 1000 or nil}, nil
 end

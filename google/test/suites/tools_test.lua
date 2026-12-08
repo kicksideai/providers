@@ -5,6 +5,7 @@ local calendar = require("calendar")
 local sheets = require("sheets")
 local slides = require("slides")
 local drive = require("drive")
+local google_types = require("types")
 local docs = require("docs")
 local contacts = require("contacts")
 local analytics = require("analytics")
@@ -134,6 +135,27 @@ local function define_tests()
             calendar.list_events({} :: any, "primary", {})
             test.is_nil(seen.fields:find("description", 1, true))
             transport.get = get
+        end)
+
+        test.it("requests removed Drive changes and stable file identities", function()
+            local seen
+            local get = stub(transport, "get", function(_, _, query)
+                seen = query
+                return {success = true, data = {changes = {}, newStartPageToken = "next"}}
+            end)
+            local connection: google_types.Connection = {
+                get_access_token = function(_request: google_types.TokenRequest?): (google_types.AccessToken?, error?)
+                    return {success = true, access_token = "token"}, nil
+                end,
+            }
+            drive.list_changes(connection, nil, "anchor", 100, "id,version,parents,trashed")
+            test.eq(seen.includeRemoved, false)
+            local result = drive.list_changes(connection, nil, "anchor", 100, "id,version,parents,trashed", true)
+            transport.get = get
+            test.is_true(result.success)
+            test.is_true(seen.includeRemoved)
+            test.eq(seen.pageToken, "anchor")
+            test.eq(seen.fields, "nextPageToken,newStartPageToken,changes(changeType,fileId,removed,file(id,version,parents,trashed))")
         end)
 
         test.it("finds a spreadsheet by name through the Drive metadata listing", function()
