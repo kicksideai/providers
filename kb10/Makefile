@@ -27,8 +27,10 @@ typecheck-ui: ui-install
 test-ui: ui-install
 	cd ui && npm run test -- $(UI_TEST_ARGS)
 
-.PHONY: lockrefresh
+.PHONY: lockrefresh lockrefresh-test
 lockrefresh: ui-kit-refresh
+	$(MAKE) lockrefresh-test
+lockrefresh-test:
 	cd test && wippy update $(WIPPY_UPDATE_ARGS)
 
 include ../ui-kit.mk
