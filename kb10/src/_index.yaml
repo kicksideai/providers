@@ -3,11 +3,6 @@ namespace: kickside.kb10
 
 entries:
 
-  - name: document_relative_path_capability
-    kind: registry.entry
-    meta:
-      comment: The KB10 document list displays stored relative paths.
-
   - name: text_limits
     kind: library.lua
     meta:
@@ -389,6 +384,7 @@ entries:
       thread:
         class: kickside.knowledge.injection
       kb_type: document
+      displays_relative_paths: true
       default: true
       label: Document
       title: Document
@@ -568,6 +564,7 @@ entries:
       thread:
         class: kickside.knowledge.injection
       kb_type: wiki
+      displays_relative_paths: true
       label: Wiki
       title: Wiki
       comment: A concept graph with a fixed default link depth — broader, pre-shaped recall.
