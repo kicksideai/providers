@@ -134,6 +134,20 @@ entries:
     value: app:gateway
   - name: kickside.knowledge.security:user_security_scope
     value: app:user
+  - name: kickside.automation:api_router
+    value: app:api
+  - name: kickside.automation:target_db
+    value: app:db
+  - name: kickside.automation:ui_server
+    value: app:gateway
+  - name: kickside.sync:ui_server
+    value: app:gateway
+  - name: kickside.transform:api_router
+    value: app:api
+  - name: kickside.transform:ui_server
+    value: app:gateway
+  - name: kickside.transform.security:user_security_scope
+    value: app:user
   - name: kickside.settings:target_db
     value: app:db
   - name: kickside.settings:api_router
