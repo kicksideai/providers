@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.55](https://github.com/kicksideai/providers/compare/hubspot-v0.1.54...hubspot-v0.1.55) (2026-12-09)
+
+
+### Bug Fixes
+
+* **hubspot:** pass a property cleared in HubSpot as an empty field ([#291](https://github.com/kicksideai/providers/issues/291)) ([ae52efb](https://github.com/kicksideai/providers/commit/ae52efb914a740b5b51b7ba56da5a5ed9ea59df5))
+
 ## [0.1.54](https://github.com/kicksideai/providers/compare/hubspot-v0.1.53...hubspot-v0.1.54) (2026-12-05)
 
 
