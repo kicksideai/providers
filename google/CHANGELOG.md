@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.37](https://github.com/kicksideai/providers/compare/google-v0.1.36...google-v0.1.37) (2026-12-09)
+
+
+### Features
+
+* **google:** support individual Drive file sources ([#263](https://github.com/kicksideai/providers/issues/263)) ([#288](https://github.com/kicksideai/providers/issues/288)) ([61ecc83](https://github.com/kicksideai/providers/commit/61ecc83b5a9f481cc5b1fb62ec1da5863b015fca))
+
 ## [0.1.36](https://github.com/kicksideai/providers/compare/google-v0.1.35...google-v0.1.36) (2026-12-08)
 
 
