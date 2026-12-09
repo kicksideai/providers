@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.36](https://github.com/kicksideai/providers/compare/google-v0.1.35...google-v0.1.36) (2026-12-08)
+
+
+### Bug Fixes
+
+* **google:** support scoped Drive folder removals ([#262](https://github.com/kicksideai/providers/issues/262)) ([467ccae](https://github.com/kicksideai/providers/commit/467ccaeec3375b976aad7bb4968028f96976711d))
+
 ## [0.1.35](https://github.com/kicksideai/providers/compare/google-v0.1.34...google-v0.1.35) (2026-11-28)
 
 
