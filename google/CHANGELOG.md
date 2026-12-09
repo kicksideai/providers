@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.38](https://github.com/kicksideai/providers/compare/google-v0.1.37...google-v0.1.38) (2026-12-09)
+
+
+### Features
+
+* sync nested Drive folders and show paths ([#264](https://github.com/kicksideai/providers/issues/264)) ([135dc91](https://github.com/kicksideai/providers/commit/135dc91a57ff79b79741c7068a454c4a71e0be6a))
+
 ## [0.1.37](https://github.com/kicksideai/providers/compare/google-v0.1.36...google-v0.1.37) (2026-12-09)
 
 
