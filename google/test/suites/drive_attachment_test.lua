@@ -1,35 +1,69 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local test = require("test")
 local source = require("drive_folder")
+local google_types = require("types")
 
 local DOC = "application/vnd.google-apps.document"
 local FOLDER = "application/vnd.google-apps.folder"
 local VERSION = "9007199254740993"
 
+type Connection = google_types.Connection
+type Result = google_types.Result
+type FixtureFile = {
+    id: string, parents: {string}, driveId: string, name: string,
+    version: string, mimeType: string, webViewLink: string, trashed: boolean?,
+}
+type FixtureState = {
+    file: FixtureFile, start: string, exports: integer, move_during_export: boolean,
+    files: {unknown}, changes: {unknown}?, get_failure: Result?, list_failure: Result?,
+    change_during_listing: boolean?, reject_page: boolean?, next_page: string?,
+}
+type BrowseRequest = {
+    id: string?, q: string?, limit: number?, token: string?, fields: string?, corpus: string?,
+}
+type BrowseState = { scope: string, provider: string, requests: {BrowseRequest}, files: unknown? }
+
+local function unexpected_request(): (Result?, error?)
+    error("Unexpected Drive API request in fixture")
+end
+
+local function unexpected_token(_request: google_types.TokenRequest?): (google_types.AccessToken?, error?)
+    error("Unexpected OAuth token request in Drive fixture")
+end
+
 local function fixture()
-    local file = {id = "file", parents = {"folder"}, driveId = "shared", name = "Spec",
+    local file: FixtureFile = {id = "file", parents = {"folder"}, driveId = "shared", name = "Spec",
         version = VERSION, mimeType = DOC, webViewLink = "https://docs.google.com/document/d/file/edit"}
-    local selected = {id = "folder", mimeType = FOLDER, driveId = "shared", capabilities = {canListChildren = true}}
-    local state = {file = file, start = "token", exports = 0, move_during_export = false, files = {file}}
+    local selected = {id = "folder", name = "Folder", mimeType = FOLDER, driveId = "shared", capabilities = {canListChildren = true}}
+    local state: FixtureState = {file = file, start = "token", exports = 0, move_during_export = false, files = {file}}
     local api = {
-        list_changes = function()
+        list_shared_drives = function(_conn: Connection, _limit: number, _token: string?): (Result?, error?)
+            return unexpected_request()
+        end,
+        read_file = function(_conn: Connection, _id: string, _mime: string?, _max: number?): (Result?, error?)
+            return unexpected_request()
+        end,
+        list_changes = function(_conn: Connection, _drive: string?, _anchor: string, _limit: number,
+                _fields: string, _removed: boolean?): (Result?, error?)
             return {success = true, data = {changes = state.changes or {}, newStartPageToken = "next"}}
         end,
-        start_changes = function(_, shared)
+        start_changes = function(_conn: Connection, shared: string?): (Result?, error?)
             test.eq(shared, "shared")
             return {success = true, data = {startPageToken = state.start}}
         end,
-        get_file = function(_, id)
+        get_file = function(_conn: Connection, id: string, _fields: string?): (Result?, error?)
+            if state.get_failure then return state.get_failure end
             return {success = true, data = id == "folder" and selected or file}
         end,
-        list_files = function(_, _, _, token, _, shared)
+        list_files = function(_conn: Connection, _query: string?, _limit: number?, token: string?,
+                _fields: string?, shared: string?): (Result?, error?)
             test.eq(shared, "shared")
             if state.change_during_listing then state.start = "advanced" end
             if token and state.reject_page then return {success = false, status_code = 400} end
             if state.list_failure then return state.list_failure end
             return {success = true, data = {files = state.files, nextPageToken = not token and state.next_page or nil}}
         end,
-        export_file = function(_, id, mime, max)
+        export_file = function(_conn: Connection, id: string, mime: string, max: number?): (Result?, error?)
             test.eq(id, "file")
             test.eq(mime, "text/plain")
             test.eq(max, 10 * 1024 * 1024)
@@ -40,9 +74,9 @@ local function fixture()
     }
     local deps = {
         drive = api,
-        connect = function(id)
+        connect = function(id: string?): (Connection?, error?)
             test.eq(id, "connection")
-            return {get_info = function()
+            return {get_access_token = unexpected_token, get_info = function(_request: unknown?): (unknown?, error?)
                 return {provider = "google", scopes_granted = "https://www.googleapis.com/auth/drive.readonly"}
             end}
         end,
@@ -53,11 +87,11 @@ local function fixture()
 end
 
 local function browse_fixture()
-    local function folder(id, name, parent, drive_id, can_list)
+    local function folder(id: string, name: string, parent: string?, drive_id: string?, can_list: boolean)
         return {id = id, name = name, mimeType = FOLDER, parents = parent and {parent} or nil,
             driveId = drive_id, capabilities = {canListChildren = can_list}}
     end
-    local state = {scope = "https://www.googleapis.com/auth/drive.readonly", provider = "google", requests = {}}
+    local state: BrowseState = {scope = "https://www.googleapis.com/auth/drive.readonly", provider = "google", requests = {}}
     local parents = {
         root = folder("my-root", "My Drive", nil, nil, true),
         ["personal-folder"] = folder("personal-folder", "Personal folder", "my-root", nil, true),
@@ -65,11 +99,25 @@ local function browse_fixture()
         ["team-folder"] = folder("team-folder", "Team folder", "team", "team", true),
     }
     local api = {
-        get_file = function(_, id, fields)
+        start_changes = function(_conn: Connection, _drive: string?): (Result?, error?)
+            return unexpected_request()
+        end,
+        list_changes = function(_conn: Connection, _drive: string?, _token: string, _limit: number,
+                _fields: string, _removed: boolean?): (Result?, error?)
+            return unexpected_request()
+        end,
+        read_file = function(_conn: Connection, _id: string, _mime: string?, _max: number?): (Result?, error?)
+            return unexpected_request()
+        end,
+        export_file = function(_conn: Connection, _id: string, _mime: string, _max: number?): (Result?, error?)
+            return unexpected_request()
+        end,
+        get_file = function(_conn: Connection, id: string, fields: string?): (Result?, error?)
             state.requests[#state.requests + 1] = {id = id, fields = fields}
             return {success = true, data = assert(parents[id])}
         end,
-        list_files = function(_, q, limit, token, fields, corpus)
+        list_files = function(_conn: Connection, q: string?, limit: number?, token: string?,
+                fields: string?, corpus: string?): (Result?, error?)
             state.requests[#state.requests + 1] = {q = q, limit = limit, token = token, fields = fields, corpus = corpus}
             if state.files then return {success = true, data = state.files} end
             if corpus == "team" then return {success = true, data = {files = {parents["team-folder"]}}} end
@@ -77,15 +125,17 @@ local function browse_fixture()
             return {success = true, data = {nextPageToken = "next-folders",
                 files = {parents["personal-folder"], folder("locked", "Locked", "my-root", nil, false)}}}
         end,
-        list_shared_drives = function(_, limit, token)
+        list_shared_drives = function(_conn: Connection, limit: number, token: string?): (Result?, error?)
             state.requests[#state.requests + 1] = {limit = limit, token = token}
             if token then return {success = true, data = {drives = {}}} end
             return {success = true, data = {drives = {{id = "team", name = "Team Drive"}}, nextPageToken = "next-drives"}}
         end,
     }
-    local deps = {drive = api, connect = function(id)
+    local deps = {drive = api, connect = function(id: string?): (Connection?, error?)
         test.eq(id, "connection")
-        return {get_info = function() return {provider = state.provider, scopes_granted = state.scope} end}
+        return {get_access_token = unexpected_token, get_info = function(_request: unknown?): (unknown?, error?)
+            return {provider = state.provider, scopes_granted = state.scope}, nil
+        end}, nil
     end}
     return state, deps
 end
@@ -103,6 +153,68 @@ return {run = test.run_cases(function()
             test.eq(result.filename, "Spec.txt")
             test.eq(result.source_url, "https://docs.google.com/document/d/file/edit")
             test.eq(result.bytes, "Discovered contents")
+        end)
+
+        test.it("syncs one selected file by its immutable Drive ID without a folder listing", function()
+            local state, deps = fixture()
+            local config = {connection_id = "connection", file_id = "file", source_url = "https://docs.google.com/document/d/file/edit"}
+            local page = assert(source.pull({config = config}, deps))
+            test.eq(#page.items, 1)
+            test.eq(page.items[1].item_key, "google:drive:file")
+            test.eq(page.items[1].payload.attachment.ref.file_id, "file")
+            test.is_nil(page.items[1].payload.attachment.ref.folder_id)
+            test.eq(page.items[1].payload.attachment.ref.source_url, config.source_url)
+            test.eq(state.exports, 0)
+            local result = assert(source.fetch({component_id = "connection", ref = {
+                file_id = "file", version = VERSION, drive_id = "shared", source_url = config.source_url,
+            }}, deps))
+            test.eq(result.source_url, "https://docs.google.com/document/d/file/edit")
+            state.file.version = "9007199254740994"
+            local changed = assert(source.pull({config = config}, deps))
+            test.eq(changed.items[1].item_key, page.items[1].item_key)
+            test.is_true(changed.items[1].dedup_key ~= page.items[1].dedup_key)
+            local keys = assert(source.pull_keys({config = config}, deps))
+            test.eq(keys.keys[1], "google:drive:file")
+        end)
+
+        test.it("keeps a direct-file source stable across moves and reports loss or access failure", function()
+            local state, deps = fixture()
+            local config = {connection_id = "connection", file_id = "file"}
+            state.file.parents = {"a-different-folder"}
+            local direct = assert(source.pull({config = config}, deps))
+            test.eq(direct.items[1].item_key, "google:drive:file")
+            state.file.trashed = true
+            local result, err = source.pull({config = config}, deps)
+            test.is_nil(result)
+            test.is_true(errors.is(err, errors.NOT_FOUND))
+            state.file.trashed = nil
+            state.get_failure = {success = false, status_code = 403}
+            result, err = source.pull({config = config}, deps)
+            test.is_nil(result)
+            test.is_true(errors.is(err, errors.PERMISSION_DENIED))
+        end)
+
+        test.it("keeps direct and folder sources on one document identity without scanning the folder", function()
+            local state, deps, folder_config = fixture()
+            local folder = assert(source.pull({config = folder_config}, deps))
+            local direct = assert(source.pull({config = {connection_id = "connection", file_id = "file"}}, deps))
+            test.eq(folder.items[1].item_key, direct.items[1].item_key)
+            test.eq(state.exports, 0)
+        end)
+
+        test.it("resolves file links, Docs links, folder links and bare IDs before installation", function()
+            local _, deps = fixture()
+            local file = assert(source.resolve({connection_id = "connection", value = "https://docs.google.com/document/d/file/edit"}, deps))
+            test.eq(file.kind, "file")
+            test.eq(file.id, "file")
+            test.eq(file.name, "Spec")
+            local by_id = assert(source.resolve({connection_id = "connection", value = "file"}, deps))
+            test.eq(by_id.source_url, "https://docs.google.com/document/d/file/edit")
+            local folder = assert(source.resolve({connection_id = "connection", value = "https://drive.google.com/drive/folders/folder"}, deps))
+            test.eq(folder.kind, "folder")
+            local result, err = source.resolve({connection_id = "connection", value = "https://example.test/not-drive"}, deps)
+            test.is_nil(result)
+            test.eq(err:details().code, "google_drive_link")
         end)
 
         test.it("refuses bytes after the file moves during export", function()

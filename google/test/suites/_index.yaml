@@ -125,3 +125,4 @@ entries:
     imports:
       test: wippy.test:test
       drive_folder: kickside.google.source:drive_folder_runtime
+      types: kickside.google:types
