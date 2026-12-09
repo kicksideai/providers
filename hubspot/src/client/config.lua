@@ -291,16 +291,57 @@ function M.properties_for(config: unknown, object_type: string): ({ string }?, C
     return out
 end
 
+-- Each canonical field's HubSpot properties, in property-name order, so that
+-- every process picks the same one when several map to one field (#1295).
+local function sources_by_field(field_map: { [string]: string }): { [string]: { string } }
+    local names: { string } = {}
+    for hubspot_property, _ in pairs(field_map) do names[#names + 1] = hubspot_property end
+    table.sort(names)
+    local out: { [string]: { string } } = {}
+    for _, hubspot_property in ipairs(names) do
+        local field = field_map[hubspot_property]
+        out[field] = out[field] or {}
+        table.insert(out[field], hubspot_property)
+    end
+    return out
+end
+
+-- The properties a read asks HubSpot for, or nil when it mirrors them all:
+-- only an asked property that comes back empty says the property is empty.
+local function requested_properties(config: unknown, object_type: string): ({ [string]: boolean }?, ConfigError?)
+    local mirror, mirror_err = M.mirrors_all_properties(config, object_type)
+    if mirror_err then return nil, mirror_err end
+    if mirror then return nil end
+    local names, err = M.properties_for(config, object_type)
+    if err then return nil, err end
+    local out: { [string]: boolean } = {}
+    for _, name in ipairs(names :: { string }) do out[name] = true end
+    return out
+end
+
+--- Maps a HubSpot object's properties onto canonical fields.
+--- A field takes the first non-empty value of its properties in property-name
+--- order. A field whose asked properties are all empty is "", so a property
+--- cleared in HubSpot reaches the CRM as cleared; a field none of whose
+--- properties was asked is left out.
 function M.apply_field_map(config: unknown, object_type: string, properties: unknown): (JsonObject?, ConfigError?)
     local out: JsonObject = {}
     local field_map, err = M.field_map_for(config, object_type)
     if err then return nil, err end
     if type(properties) ~= "table" then return out end
+    local requested, requested_err = requested_properties(config, object_type)
+    if requested_err then return nil, requested_err end
     local source = properties :: UnknownMap
-    for hubspot_property, canonical_field in pairs(field_map) do
-        local value = source[hubspot_property]
-        if value ~= nil and value ~= "" and is_json(value, 0) then
-            out[canonical_field] = value :: JsonValue
+    for canonical_field, hubspot_properties in pairs(sources_by_field(field_map :: { [string]: string })) do
+        for _, hubspot_property in ipairs(hubspot_properties) do
+            local value = source[hubspot_property]
+            if value ~= nil and value ~= "" and is_json(value, 0) then
+                out[canonical_field] = value :: JsonValue
+                break
+            end
+            if requested == nil or (requested :: { [string]: boolean })[hubspot_property] then
+                out[canonical_field] = ""
+            end
         end
     end
     return out
