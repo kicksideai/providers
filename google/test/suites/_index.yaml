@@ -126,3 +126,23 @@ entries:
       test: wippy.test:test
       drive_folder: kickside.google.source:drive_folder_runtime
       types: kickside.google:types
+
+  - name: drive_recursive_test
+    kind: function.lua
+    meta: {type: test, suite: google}
+    source: file://drive_recursive_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      source: kickside.google.source:drive_folder_runtime
+      types: kickside.google:types
+
+  - name: drive_tree_test
+    kind: function.lua
+    meta: {type: test, suite: google}
+    source: file://drive_tree_test.lua
+    method: run
+    modules: [json]
+    imports:
+      test: wippy.test:test
+      tree: kickside.google.source:drive_tree
