@@ -1204,15 +1204,15 @@ local function define_tests()
                 local before = cursor_for_projection(first.projection_id)
                 test.not_nil(before)
 
-                -- Legacy cursor-tuning arguments ride along to prove they are inert:
-                -- cursors are declared (meta.projections), configure only persists the
-                -- per-KB materialization config on the store row.
+                -- Verify configure persists the per-KB materialization config
+                -- and preserves the cursor settings from meta.projections.
                 local configured, configure_err = exec:call(INGEST_CONTROL_METHOD, {
                     kb_id = test_kb_id,
                     action = "configure",
                     config = { chunk_max_tokens = 512 },
                     batch_size = 7,
-                    window_max_events = 3,
+                    debounce_idle_ms = 1000,
+                    debounce_max_ms = 5000,
                 })
                 test.is_nil(configure_err)
                 test.is_true(configured.success, "configure: " .. tostring(configured.error))
