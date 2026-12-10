@@ -28,6 +28,8 @@ local function define_tests()
             local headers = api.headers(CONN)
             test.eq(headers.Authorization, "Basic " .. base64.encode("editor:abcd efgh ijkl"))
             test.eq(headers.Accept, "application/json")
+            -- Site firewalls (e.g. on spiralscout.com) block Go's default User-Agent; keep ours explicit.
+            test.eq(headers["User-Agent"], "kickside-wordpress-provider")
             local _, err = api.headers({ component_id = "c1", mode = "credential", site_url = "https://example.com", username = "", application_password = "x" })
             test.not_nil(err)
         end)
