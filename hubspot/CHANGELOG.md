@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.56](https://github.com/kicksideai/providers/compare/hubspot-v0.1.55...hubspot-v0.1.56) (2026-12-10)
+
+
+### Bug Fixes
+
+* **hubspot:** emit field clears only after a complete property read ([#296](https://github.com/kicksideai/providers/issues/296)) ([b09bbcc](https://github.com/kicksideai/providers/commit/b09bbcc9c63d75949a62517729fbd32d380b478f))
+
 ## [0.1.55](https://github.com/kicksideai/providers/compare/hubspot-v0.1.54...hubspot-v0.1.55) (2026-12-09)
 
 
