@@ -1,6 +1,7 @@
 local test = require("test")
 local transport = require("transport")
 local read_tool = require("read_tool")
+local api = require("api")
 local json = require("json")
 local registry = require("registry")
 local funcs = require("funcs")
@@ -184,6 +185,29 @@ local function define_tests()
             test.eq(seen.search.after, "5")
             test.eq(search.results[1].properties.firstname, "Ada")
             test.eq(record.properties.notes, long)
+        end)
+
+        test.it("preserves the Reader's JSON shape for null HubSpot properties and paging", function()
+            local saved = transport.connect
+            transport.connect = function() return { api_key = "stub" } end
+            api._set_http_client_for_test({ request = function(_method, url)
+                local row = [[{"id":"1","properties":{"firstname":"Ada","lastname":null}}]]
+                local page = '{"paging":null,"results":[' .. row .. ']}'
+                return { status_code = 200, body = url:find("/contacts/1", 1, true) and row or page }
+            end })
+            local responses = {}
+            for _, action in ipairs({ "list_objects", "search_objects", "get_object" }) do
+                responses[action] = read_tool.handler({ action = action, object_type = "contacts",
+                    object_id = "1", properties = { "firstname", "lastname" } })
+            end
+            api._set_http_client_for_test(nil)
+            transport.connect = saved
+            for action, result in pairs(responses) do
+                local row = action == "get_object" and result or result.results[1]
+                test.eq(row.properties.firstname, "Ada", action)
+                test.is_nil(row.properties.lastname, action)
+                test.is_nil(result.paging, action)
+            end
         end)
 
         test.it("pages compact property definitions", function()

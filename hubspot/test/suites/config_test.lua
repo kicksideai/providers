@@ -246,7 +246,7 @@ local function define_tests()
                 email = "contact@example.invalid", jobtitle = "",
             })
             test.eq(mapped.email, "contact@example.invalid")
-            test.eq(mapped.lead_status, "")
+            test.is_nil(mapped.lead_status)
             test.eq(mapped.title, "")
         end)
 
@@ -259,12 +259,30 @@ local function define_tests()
             test.is_nil(mapped.lead_status)
         end)
 
-        test.it("passes an empty field for a property a full mirror did not return", function()
-            local mapped = config.apply_field_map({
+        test.it("uses the actual property read to recognize a clear in a full mirror", function()
+            local selection = {
                 property_selection = { contacts = { "*" } },
                 field_map = { contacts = { email = "email", hs_lead_status = "lead_status" } },
-            }, "contacts", { email = "contact@example.invalid" })
+            }
+            local properties = { email = "contact@example.invalid", hs_lead_status = "" }
+            test.is_nil(config.apply_field_map(selection, "contacts", properties).lead_status)
+            local mapped = config.apply_field_map(selection, "contacts", properties, { email = true, hs_lead_status = true })
             test.eq(mapped.lead_status, "")
+        end)
+
+        test.it("preserves the destination when an unread fallback might hold its value", function()
+            local cfg = {
+                field_map = { deals = { a = "name", b = "name" } },
+                property_selection = { deals = { "a" } },
+            }
+            local incomplete = config.apply_field_map(cfg, "deals", { a = "" })
+            test.is_nil(incomplete.name)
+            local present = config.apply_field_map(cfg, "deals", { a = "Known" })
+            test.eq(present.name, "Known")
+            local complete = config.apply_field_map(cfg, "deals", { a = "" }, { a = true })
+            test.is_nil(complete.name)
+            local all_empty = config.apply_field_map(cfg, "deals", { a = "", b = "" }, { a = true, b = true })
+            test.eq(all_empty.name, "")
         end)
 
         test.it("fills a field from its first non-empty property in property-name order", function()
@@ -278,7 +296,7 @@ local function define_tests()
             test.eq(both.name, "Renewal")
             local second = config.apply_field_map(source_config, "deals", { dealname = "", hs_deal_title = "Renewal 2027" })
             test.eq(second.name, "Renewal 2027")
-            local none = config.apply_field_map(source_config, "deals", { amount = "10" })
+            local none = config.apply_field_map(source_config, "deals", { amount = "10", dealname = "", hs_deal_title = "" })
             test.eq(none.name, "")
             test.eq(none.amount, "10")
         end)

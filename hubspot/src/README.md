@@ -31,7 +31,11 @@ Private-app-token connection provider for the [HubSpot](https://hubspot.com) CRM
   `lastmodifieddate`; all other object types use `hs_lastmodifieddate`.
   Set `all_properties: true` (or select `["*"]` for one object) for a portal
   schema mirror. The source discovers every readable property and hydrates
-  records with bounded batch reads.
+  records with bounded batch reads. An explicit JSON null or blank string
+  clears a mapped field when every mapped source property is explicitly empty.
+  A missing property preserves the field, including when it was requested or
+  appeared in discovery. A batch must complete successfully for every object
+  before the source advances its cursor.
 - **Reader trait** (`HubSpot Reader`) — `HubSpotRead`: list, get, and search all
   eight object types (contacts / companies / deals / tasks / meetings / notes /
   emails / calls), plus owners and paged property schemas.

@@ -1,5 +1,7 @@
 local test = require("test")
 local core = require("pull_core")
+local api = require("api")
+local transport = require("transport")
 local config = require("config")
 local conformance = require("conformance")
 
@@ -575,17 +577,13 @@ local function define_tests()
 
         test.it("resolves account owner and deal pipeline labels without hardcoded identifiers", function()
             local fake = new_fake()
-            function fake.search_objects(_conn: any, _object_type: string, _body: any): any
-                return { success = true, data = { results = {
-                    { id = "deal-1", properties = {
-                        dealname = "Synthetic opportunity",
-                        hubspot_owner_id = "owner-1",
-                        pipeline = "pipeline-1",
-                        dealstage = "stage-1",
-                        hs_lastmodifieddate = "2026-07-26T10:00:00Z",
-                    } },
-                } } }
-            end
+            fake.connect = function() return { api_key = "stub" } end
+            fake.search_objects = api.search_objects
+            api._set_http_client_for_test({ request = function() return { status_code = 200, body = [[{
+                "results":[{"id":"deal-1","properties":{"dealname":"Synthetic opportunity",
+                  "hubspot_owner_id":"owner-1","pipeline":"pipeline-1","dealstage":"stage-1",
+                  "owner_name":null,"owner_email":null,"pipeline_name":null,"stage_name":null,
+                  "hs_lastmodifieddate":"2026-07-26T10:00:00Z"}}]}]] } end })
             function fake.list_owners(_conn: any, query: any): any
                 test.eq(query.limit, 500)
                 return { success = true, data = { results = {
@@ -617,6 +615,7 @@ local function define_tests()
                 limit = 10,
             }, { object_type = "deals" }, { transport = fake })
 
+            api._set_http_client_for_test(nil)
             test.eq(result.success, true)
             local fields = result.items[1].payload.record.fields
             test.eq(fields.name, "Synthetic opportunity")
@@ -624,6 +623,143 @@ local function define_tests()
             test.eq(fields.owner_email, "owner@example.invalid")
             test.eq(fields.pipeline_name, "Opportunity")
             test.eq(fields.stage_name, "Discovery")
+        end)
+
+        test.it("distinguishes missing, null and blank properties in HubSpot wire responses", function()
+            local names = { "missing_status", "jobtitle", "phone", "email", "backup_status", "deleted_custom" }
+            local saved_connect = transport.connect
+            local cfg = { connection_id = "conn1", properties = names, field_map = { contacts = {
+                email = "email", jobtitle = "title", missing_status = "status", backup_status = "status",
+                phone = "phone", deleted_custom = "custom",
+            } } }
+            local response = [[{"status":"COMPLETE","paging":null,"results":[{"id":"1","createdAt":null,"properties":{"email":"a@example.test","jobtitle":null,"backup_status":"","phone":"","details":{"empty":null,"keep":"ok"},"lastmodifieddate":"2026-06-01T10:00:00Z"}}]}]]
+            local schema = [[{"results":[{"name":"email"},{"name":"jobtitle"},{"name":"phone"},{"name":"backup_status"},{"name":"missing_status"},{"name":"deleted_custom"}]}]]
+            for _, mode in ipairs({ "backfill_active", "keyset", "backfill_archived", "mirror" }) do
+                cfg.properties = mode == "mirror" and { "*" } or names
+                local cursor = { phase = mode == "backfill_archived" and mode or "backfill_active", object_type = "contacts", connection_id = "conn1" }
+                if mode == "keyset" then cursor.resume_ts = "2026-05-01T00:00:00Z" end
+                transport.connect = function() return { api_key = "stub" } end
+                api._set_http_client_for_test({ request = function(_method, url)
+                    local body = url:find("/properties/", 1, true) and schema or response
+                    return { status_code = 200, body = body }
+                end })
+                local result = core.pull({ config = cfg, cursor = cursor, limit = 2 }, { object_type = "contacts" })
+                api._set_http_client_for_test(nil)
+                transport.connect = saved_connect
+                test.eq(result.success, true, mode)
+                local payload = result.items[1].payload
+                test.is_nil(payload.properties.jobtitle, mode)
+                test.is_nil(payload.raw.properties.jobtitle, mode)
+                test.is_nil(payload.raw.createdAt, mode)
+                test.is_nil(payload.properties.details.empty, mode)
+                test.eq(payload.properties.details.keep, "ok", mode)
+                local fields = payload.record.fields
+                test.eq(fields.email, "a@example.test", mode)
+                test.eq(fields.title, "", mode .. " must preserve an explicit null")
+                test.eq(fields.phone, "", mode .. " must preserve an explicit blank")
+                test.is_nil(fields.status, mode .. " did not return every alternative")
+                test.is_nil(fields.custom, mode .. " omitted a selected property")
+            end
+        end)
+
+        test.it("maps the latest batch evidence by object ID and preserves the raw mirror", function()
+            local saved_connect = transport.connect
+            transport.connect = function() return { api_key = "stub" } end
+            local search = [[{"results":[
+              {"id":"1","properties":{"status":"earlier","old":"archived","blank":null}},
+              {"id":"2","properties":{"status":"unmodified","old":"existing"}}
+            ]}]]
+            local batch = [[{"status":"COMPLETE","results":[
+              {"id":"2","properties":{"old":null,"status":"current"}},
+              {"id":"1","properties":{"status":null}}
+            ]}]]
+            local schema = [[{"results":[{"name":"status"},{"name":"old"},{"name":"blank"}]}]]
+            api._set_http_client_for_test({ request = function(_method, url)
+                local body = url:find("/properties/", 1, true) and schema
+                    or (url:find("/batch/read", 1, true) and batch or search)
+                return { status_code = 200, body = body }
+            end })
+            local result = core.pull({ config = { connection_id = "conn1", properties = { "*" },
+                field_map = { contacts = { status = "status", old = "old", blank = "blank" } } }, limit = 10 },
+                { object_type = "contacts" })
+            api._set_http_client_for_test(nil)
+            transport.connect = saved_connect
+            test.eq(result.success, true)
+            local first, second = result.items[1].payload, result.items[2].payload
+            test.eq(first.record.fields.status, "")
+            test.is_nil(first.record.fields.old)
+            test.is_nil(first.record.fields.blank)
+            test.eq(first.raw.properties.status, "earlier")
+            test.eq(first.properties.old, "archived")
+            test.eq(second.record.fields.status, "current")
+            test.eq(second.record.fields.old, "")
+            test.eq(second.properties.status, "current")
+            test.eq(second.raw.properties.old, "existing")
+        end)
+
+        test.it("emits clears only for fields covered by a wildcard read", function()
+            local fake = new_fake()
+            local definitions = { { name = "status" }, { name = "backup" } }
+            function fake.list_properties(...): any
+                return { success = true, data = { results = definitions } }
+            end
+            function fake.batch_read_objects(_conn: any, _kind: string, ids: any, names: any): any
+                test.eq(table.concat(names, ","), "backup,status")
+                local results: { any } = {}
+                for _, id in ipairs(ids) do
+                    results[#results + 1] = { id = id, properties = { backup = "fallback", status = "" } }
+                end
+                return { success = true, data = { status = "COMPLETE", results = results } }
+            end
+            local req = { config = { connection_id = "conn1", properties = { "*" }, field_map = { contacts = {
+                status = "lead_status", absent_in_portal = "title", backup = "name", absent_alias = "name",
+            } } }, limit = 2 }
+            local result = core.pull(req, { object_type = "contacts" }, { transport = fake })
+            test.eq(result.success, true)
+            local fields = result.items[1].payload.record.fields
+            test.eq(fields.lead_status, "")
+            test.is_nil(fields.title)
+            test.eq(fields.name, "fallback")
+            definitions = {}
+            local empty = core.pull(req, { object_type = "contacts" }, { transport = fake })
+            test.eq(empty.success, true)
+            test.is_nil(empty.items[1].payload.record.fields.lead_status)
+            test.is_nil(empty.items[1].payload.record.fields.title)
+        end)
+
+        test.it("retries an incomplete wildcard batch without delivering clears or advancing the cursor", function()
+            local fake = new_fake()
+            function fake.list_properties(...): any
+                return { success = true, data = { results = { { name = "jobtitle" } } } }
+            end
+            function fake.batch_read_objects(...): any
+                return { success = true, data = { status = "COMPLETE", results = { { id = "1", properties = {} } } } }
+            end
+            local result = core.pull({ config = { connection_id = "conn1", properties = { "*" } }, limit = 2 },
+                { object_type = "contacts" }, { transport = fake })
+            test.eq(result.success, false)
+            test.eq(result.error.retriable, true)
+            test.is_nil(result.items)
+            test.is_nil(result.next_cursor)
+        end)
+
+        test.it("retries a non-complete HubSpot batch even when every row is present", function()
+            local fake = new_fake()
+            function fake.list_properties(...): any
+                return { success = true, data = { results = { { name = "jobtitle" } } } }
+            end
+            for _, status in ipairs({ "PENDING", "PROCESSING", "CANCELED", "" }) do
+                function fake.batch_read_objects(...): any
+                    return { success = true, data = { status = status, results = {
+                        {id = "1", properties = { jobtitle = "" }}, {id = "2", properties = { jobtitle = "" }},
+                    } } }
+                end
+                local result = core.pull({ config = { connection_id = "conn1", properties = { "*" } }, limit = 2 },
+                    { object_type = "contacts" }, { transport = fake })
+                test.eq(result.success, false, status)
+                test.eq(result.error.retriable, true, status)
+                test.is_nil(result.next_cursor, status)
+            end
         end)
 
         test.it("discovers and batch-hydrates every readable portal property", function()
@@ -651,7 +787,7 @@ local function define_tests()
                     end
                     results[#results + 1] = { id = id, properties = values }
                 end
-                return { success = true, data = { results = results } }
+                return { success = true, data = { status = "COMPLETE", results = results } }
             end
 
             local result = core.pull({

@@ -64,11 +64,11 @@ type Connection = { component_id: unknown }
 type Transport = {
     connect: fun(string?): (Connection?, unknown?),
     watermark_value: fun(unknown): string?,
-    search_objects: fun(Connection, string, SearchBody): (TransportResult?, unknown?),
-    search_incremental: fun(Connection, string, { string }, string?, number, string?, string): (TransportResult?, unknown?),
-    list_objects: fun(Connection, string, Properties): (TransportResult?, unknown?),
+    search_objects: fun(Connection, string, SearchBody, config_helper.PageEvidence?): (TransportResult?, unknown?),
+    search_incremental: fun(Connection, string, { string }, string?, number, string?, string, config_helper.PageEvidence?): (TransportResult?, unknown?),
+    list_objects: fun(Connection, string, Properties, config_helper.PageEvidence?): (TransportResult?, unknown?),
     list_properties: fun(Connection, string): (TransportResult?, unknown?),
-    batch_read_objects: fun(Connection, string, { string }, { string }): (TransportResult?, unknown?),
+    batch_read_objects: fun(Connection, string, { string }, { string }, config_helper.PageEvidence?): (TransportResult?, unknown?),
     list_owners: fun(Connection, Properties?): (TransportResult?, unknown?),
     list_pipelines: fun(Connection, string): (TransportResult?, unknown?),
 }
@@ -167,7 +167,8 @@ local function search_active(
     config: Config,
     limit: number,
     cursor: Cursor,
-    since: string?
+    since: string?,
+    evidence: config_helper.PageEvidence
 ): (TransportResult?, unknown?)
     local watermark_property = config_helper.watermark_property_for(config, object_type)
     local body, body_err = search_body(tp, object_type, config, limit, cursor, since, watermark_property)
@@ -183,10 +184,11 @@ local function search_active(
             watermark_from(request_body, watermark_property),
             request_body.limit,
             request_body.after,
-            watermark_property
+            watermark_property,
+            evidence
         )
     end
-    return tp.search_objects(conn, object_type, request_body)
+    return tp.search_objects(conn, object_type, request_body, evidence)
 end
 
 local function string_set(values: unknown): { [string]: boolean }
@@ -307,21 +309,22 @@ local function pull_active(
     since: string?,
     keys_only: boolean
 ): (PullResult?, PullError?)
-    local res, search_err = search_active(tp, conn, object_type, config, limit, cursor, since)
+    local evidence: config_helper.PageEvidence = {}
+    local res, search_err = search_active(tp, conn, object_type, config, limit, cursor, since, evidence)
     if search_err then return nil, search_err end
     if type(res) ~= "table" or not res.success then
         return data_error.from_result(res, "search " .. object_type)
     end
     local rows, rows_err = rows_helper.rows_from(res.data)
     if not rows then return data_error.invalid_request("invalid HubSpot " .. object_type .. " response: " .. tostring(rows_err)) end
-    local hydrated, hydrate_err = hydration.hydrate(tp, conn, object_type, config, rows)
+    local hydrated, hydrate_err, requested = hydration.hydrate(tp, conn, object_type, config, rows, evidence)
     if not hydrated then
         if type(hydrate_err) == "table" and hydrate_err.success == false then
             return data_error.from_result(hydrate_err, "hydrate " .. object_type)
         end
         return nil, hydrate_err
     end
-    local labelled_rows, labels_err = labels.enrich(tp, conn, object_type, config, hydrated)
+    local labelled_rows, labels_err = labels.enrich(tp, conn, object_type, config, hydrated, evidence)
     if labels_err then
         if type(labels_err) == "table" and labels_err.success == false then
             return data_error.from_result(labels_err, "resolve " .. object_type .. " labels")
@@ -350,12 +353,12 @@ local function pull_active(
     local origin_mode = cursor.phase == "live_active" and "live" or "backfill"
     local emitted: { [string]: boolean } = {}
     local watermark_property = config_helper.watermark_property_for(config, object_type)
-    for _, row in ipairs(type(rows) == "table" and rows or {}) do
+    for i, row in ipairs(type(rows) == "table" and rows or {}) do
         local row_associations = associations_by_id ~= nil
             and associations_by_id[tostring(row.id or "")]
             or nil
         local item, item_err = item_builder.from_row(
-            row, object_type, "upsert", origin_mode, watermark_property, config, row_associations
+            row, object_type, "upsert", origin_mode, watermark_property, config, row_associations, requested, evidence[i]
         )
         if item_err then return nil, item_err end
         local external_id = external_id_of(item :: PullItem)
