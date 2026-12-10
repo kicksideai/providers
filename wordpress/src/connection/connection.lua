@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local base = require("base")
 local transport = require("transport")
 local types = require("types")

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 organization: kickside
 module: wordpress-test
 description: Standalone runnable harness that boots kickside/wordpress and runs its packaging and unit suites.

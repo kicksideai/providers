@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 # KickSide WordPress
 
 WordPress as a KickSide connection provider for self-hosted WordPress sites
