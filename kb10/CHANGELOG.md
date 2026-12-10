@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.63](https://github.com/kicksideai/providers/compare/kb10-v0.2.62...kb10-v0.2.63) (2026-12-10)
+
+
+### Bug Fixes
+
+* **kb10:** declare digest projection debounce fields ([#294](https://github.com/kicksideai/providers/issues/294)) ([706d064](https://github.com/kicksideai/providers/commit/706d0649ec23a7d182c2528634c78ba0e4c01b11))
+
 ## [0.2.62](https://github.com/kicksideai/providers/compare/kb10-v0.2.61...kb10-v0.2.62) (2026-12-09)
 
 
