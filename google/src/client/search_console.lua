@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local endpoints = require("endpoints")
 -- Google Search Console read-only domain service over the transport: verified
 -- sites, search analytics queries and sitemaps (Search Console API v3).

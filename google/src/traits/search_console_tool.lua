@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local transport = require("transport")
 local search_console = require("search_console")
 local ctx = require("ctx")
