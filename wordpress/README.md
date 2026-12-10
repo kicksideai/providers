@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 # kickside/wordpress
 
 WordPress application-password connections with reader tools for posts,

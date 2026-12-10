@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local component = require("component")
 local api = require("api")
 local types = require("types")
