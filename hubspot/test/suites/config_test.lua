@@ -259,11 +259,14 @@ local function define_tests()
             test.is_nil(mapped.lead_status)
         end)
 
-        test.it("passes an empty field for a property a full mirror did not return", function()
-            local mapped = config.apply_field_map({
+        test.it("uses the actual property read to recognize a clear in a full mirror", function()
+            local selection = {
                 property_selection = { contacts = { "*" } },
                 field_map = { contacts = { email = "email", hs_lead_status = "lead_status" } },
-            }, "contacts", { email = "contact@example.invalid" })
+            }
+            local properties = { email = "contact@example.invalid" }
+            test.is_nil(config.apply_field_map(selection, "contacts", properties).lead_status)
+            local mapped = config.apply_field_map(selection, "contacts", properties, { email = true, hs_lead_status = true })
             test.eq(mapped.lead_status, "")
         end)
 

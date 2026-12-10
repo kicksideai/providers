@@ -148,7 +148,8 @@ function M.from_row(
     origin_mode: string,
     watermark_property: string,
     source_config: SourceConfig,
-    associations: Associations?
+    associations: Associations?,
+    requested: { [string]: boolean }?
 ): (Item?, config.ConfigError?)
     local properties = type(row.properties) == "table" and row.properties or {}
     local id = tostring(row.id or properties.hs_object_id or "")
@@ -156,7 +157,7 @@ function M.from_row(
     local occurred_at = version ~= "" and version or row.updatedAt or row.createdAt or created_of(row)
     local external_id = object_type .. "/" .. id
     local key = "hubspot:" .. object_type .. ":" .. id
-    local fields, mapping_err = config.apply_field_map(source_config, object_type, properties)
+    local fields, mapping_err = config.apply_field_map(source_config, object_type, row.properties, requested)
     if mapping_err then return nil, mapping_err end
     local payload: Payload = {
         id=id, object_type=object_type, entity=object_type,

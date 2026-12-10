@@ -37,19 +37,23 @@ function M.hydrate(tp: Transport, conn: Connection, object_type: string, source_
     local schema_data = type(schema.data) == "table" and schema.data :: { results: unknown } or {}
     local definitions = type(schema_data.results) == "table" and schema_data.results :: { Properties } or {}
     local property_names: { string } = {}
+    local requested: { [string]: boolean } = {}
     for _, definition in ipairs(definitions) do
         local name = trim(definition.name)
-        if name ~= "" then property_names[#property_names + 1] = name end
+        if name ~= "" then
+            property_names[#property_names + 1] = name
+            requested[name] = true
+        end
     end
     table.sort(property_names)
 
     local by_id: { [string]: Row } = {}
     local ids: { string } = {}
     for _, row in ipairs(rows) do
-        local id = trim(row.id)
+        local id = trim(tostring(row.id or ""))
         if id ~= "" then by_id[id], ids[#ids + 1] = row, id end
     end
-    if #ids == 0 or #property_names == 0 then return rows, nil end
+    if #ids == 0 or #property_names == 0 then return rows, nil, requested end
 
     for id_start = 1, #ids, 100 do
         local id_chunk = slice(ids, id_start, id_start + 99)
@@ -60,18 +64,26 @@ function M.hydrate(tp: Transport, conn: Connection, object_type: string, source_
             if type(batch) ~= "table" or batch.success ~= true then return nil, batch end
             local batch_data = type(batch.data) == "table" and batch.data :: { results: unknown } or {}
             local results = type(batch_data.results) == "table" and batch_data.results :: { Row } or {}
+            local received: { [string]: boolean } = {}
             for _, result in ipairs(results) do
-                local target = by_id[trim(result.id)]
-                if target then
-                    target.properties = type(target.properties) == "table" and target.properties or {}
-                    for key, value in pairs(type(result.properties) == "table" and result.properties or {}) do
-                        target.properties[key] = value
+                local id = trim(tostring(result.id or ""))
+                local target = by_id[id]
+                if target and type(result.properties) == "table" then
+                    received[id] = true
+                    target.properties = target.properties or {}
+                    for _, name in ipairs(property_chunk) do
+                        target.properties[name] = result.properties[name]
                     end
+                end
+            end
+            for _, id in ipairs(id_chunk) do
+                if not received[id] then
+                    return nil, { success = false, error = "incomplete HubSpot property batch for object " .. id }
                 end
             end
         end
     end
-    return rows, nil
+    return rows, nil, requested
 end
 
 return M

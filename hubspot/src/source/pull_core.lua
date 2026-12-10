@@ -314,7 +314,7 @@ local function pull_active(
     end
     local rows, rows_err = rows_helper.rows_from(res.data)
     if not rows then return data_error.invalid_request("invalid HubSpot " .. object_type .. " response: " .. tostring(rows_err)) end
-    local hydrated, hydrate_err = hydration.hydrate(tp, conn, object_type, config, rows)
+    local hydrated, hydrate_err, requested = hydration.hydrate(tp, conn, object_type, config, rows)
     if not hydrated then
         if type(hydrate_err) == "table" and hydrate_err.success == false then
             return data_error.from_result(hydrate_err, "hydrate " .. object_type)
@@ -355,7 +355,7 @@ local function pull_active(
             and associations_by_id[tostring(row.id or "")]
             or nil
         local item, item_err = item_builder.from_row(
-            row, object_type, "upsert", origin_mode, watermark_property, config, row_associations
+            row, object_type, "upsert", origin_mode, watermark_property, config, row_associations, requested
         )
         if item_err then return nil, item_err end
         local external_id = external_id_of(item :: PullItem)

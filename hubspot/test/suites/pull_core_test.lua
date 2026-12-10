@@ -626,6 +626,67 @@ local function define_tests()
             test.eq(fields.stage_name, "Discovery")
         end)
 
+        test.it("maps the narrow property list actually sent on active and archived reads", function()
+            local fake = new_fake()
+            local cfg = { connection_id = "conn1", properties = { "email", "jobtitle" }, field_map = { contacts = {
+                email = "name", jobtitle = "title", missing_status = "lead_status",
+            } } }
+            for _, phase in ipairs({ "backfill_active", "backfill_archived" }) do
+                local result = core.pull({ config = cfg, cursor = { phase = phase, object_type = "contacts", connection_id = "conn1" }, limit = 2 },
+                    { object_type = "contacts" }, { transport = fake })
+                test.eq(result.success, true)
+                local fields = result.items[1].payload.record.fields
+                test.eq(fields.title, "")
+                test.is_nil(fields.lead_status)
+            end
+        end)
+
+        test.it("emits clears only for fields covered by a wildcard read", function()
+            local fake = new_fake()
+            local definitions = { { name = "status" }, { name = "backup" } }
+            function fake.list_properties(...): any
+                return { success = true, data = { results = definitions } }
+            end
+            function fake.batch_read_objects(_conn: any, _kind: string, ids: any, names: any): any
+                test.eq(table.concat(names, ","), "backup,status")
+                local results: { any } = {}
+                for _, id in ipairs(ids) do
+                    results[#results + 1] = { id = id, properties = { backup = "fallback" } }
+                end
+                return { success = true, data = { results = results } }
+            end
+            local req = { config = { connection_id = "conn1", properties = { "*" }, field_map = { contacts = {
+                status = "lead_status", absent_in_portal = "title", backup = "name", absent_alias = "name",
+            } } }, limit = 2 }
+            local result = core.pull(req, { object_type = "contacts" }, { transport = fake })
+            test.eq(result.success, true)
+            local fields = result.items[1].payload.record.fields
+            test.eq(fields.lead_status, "")
+            test.is_nil(fields.title)
+            test.eq(fields.name, "fallback")
+            definitions = {}
+            local empty = core.pull(req, { object_type = "contacts" }, { transport = fake })
+            test.eq(empty.success, true)
+            test.is_nil(empty.items[1].payload.record.fields.lead_status)
+            test.is_nil(empty.items[1].payload.record.fields.title)
+        end)
+
+        test.it("retries an incomplete wildcard batch without delivering clears or advancing the cursor", function()
+            local fake = new_fake()
+            function fake.list_properties(...): any
+                return { success = true, data = { results = { { name = "jobtitle" } } } }
+            end
+            function fake.batch_read_objects(...): any
+                return { success = true, data = { results = { { id = "1", properties = {} } } } }
+            end
+            local result = core.pull({ config = { connection_id = "conn1", properties = { "*" } }, limit = 2 },
+                { object_type = "contacts" }, { transport = fake })
+            test.eq(result.success, false)
+            test.eq(result.error.retriable, true)
+            test.is_nil(result.items)
+            test.is_nil(result.next_cursor)
+        end)
+
         test.it("discovers and batch-hydrates every readable portal property", function()
             local fake = new_fake()
             fake.batch_reads = {}
