@@ -33,7 +33,9 @@ Private-app-token connection provider for the [HubSpot](https://hubspot.com) CRM
   schema mirror. The source discovers every readable property and hydrates
   records with bounded batch reads. An empty property from a completed read
   emits an empty mapped field. Properties absent from the discovered schema
-  stay omitted. An incomplete batch retries the page before advancing its cursor.
+  stay omitted. On a narrow read, an unread alternative mapping preserves the
+  destination field when every returned alternative is empty. An incomplete
+  batch retries the page before advancing its cursor.
 - **Reader trait** (`HubSpot Reader`) — `HubSpotRead`: list, get, and search all
   eight object types (contacts / companies / deals / tasks / meetings / notes /
   emails / calls), plus owners and paged property schemas.

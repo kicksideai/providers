@@ -270,6 +270,19 @@ local function define_tests()
             test.eq(mapped.lead_status, "")
         end)
 
+        test.it("preserves the destination when an unread fallback might hold its value", function()
+            local cfg = {
+                field_map = { deals = { a = "name", b = "name" } },
+                property_selection = { deals = { "a" } },
+            }
+            local incomplete = config.apply_field_map(cfg, "deals", { a = "" })
+            test.is_nil(incomplete.name)
+            local present = config.apply_field_map(cfg, "deals", { a = "Known" })
+            test.eq(present.name, "Known")
+            local complete = config.apply_field_map(cfg, "deals", { a = "" }, { a = true })
+            test.eq(complete.name, "")
+        end)
+
         test.it("fills a field from its first non-empty property in property-name order", function()
             local source_config = {
                 field_map = { deals = { dealname = "name", hs_deal_title = "name", amount = "amount" } },

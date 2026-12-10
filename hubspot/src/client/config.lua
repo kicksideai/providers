@@ -308,15 +308,16 @@ end
 
 --- Maps a HubSpot object's properties onto canonical fields.
 --- A field takes the first non-empty value of its properties in property-name
---- order. A field whose asked properties are all empty is "", so a property
---- cleared in HubSpot reaches the CRM as cleared; a field none of whose
---- properties was asked is left out.
+--- order. A clear requires an observed empty value and coverage of every
+--- possible fallback. A completed full mirror knows the portal's readable
+--- properties, while a narrow read leaves unrequested alternatives unknown.
 function M.apply_field_map(config: unknown, object_type: string, properties: unknown,
     requested: { [string]: boolean }?): (JsonObject?, ConfigError?)
     local out: JsonObject = {}
     local field_map, err = M.field_map_for(config, object_type)
     if err then return nil, err end
     if type(properties) ~= "table" then return out end
+    local discovered = requested ~= nil
     if not requested then
         -- Search and archived list both send this exact selection. A wildcard
         -- is expanded only by active hydration, which supplies its own set.
@@ -327,16 +328,20 @@ function M.apply_field_map(config: unknown, object_type: string, properties: unk
     end
     local source = properties :: UnknownMap
     for canonical_field, hubspot_properties in pairs(sources_by_field(field_map :: { [string]: string })) do
+        local saw_empty, unresolved = false, false
         for _, hubspot_property in ipairs(hubspot_properties) do
             local value = source[hubspot_property]
             if value ~= nil and value ~= "" and is_json(value, 0) then
                 out[canonical_field] = value :: JsonValue
                 break
             end
-            if requested[hubspot_property] then
-                out[canonical_field] = ""
+            if requested[hubspot_property] and (value == nil or value == "") then
+                saw_empty = true
+            elseif not discovered or value ~= nil then
+                unresolved = true
             end
         end
+        if out[canonical_field] == nil and saw_empty and not unresolved then out[canonical_field] = "" end
     end
     return out
 end
