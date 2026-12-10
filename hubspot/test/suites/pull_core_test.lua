@@ -1,6 +1,7 @@
 local test = require("test")
 local core = require("pull_core")
 local api = require("api")
+local transport = require("transport")
 local config = require("config")
 local conformance = require("conformance")
 
@@ -576,17 +577,13 @@ local function define_tests()
 
         test.it("resolves account owner and deal pipeline labels without hardcoded identifiers", function()
             local fake = new_fake()
-            function fake.search_objects(_conn: any, _object_type: string, _body: any): any
-                return { success = true, data = { results = {
-                    { id = "deal-1", properties = {
-                        dealname = "Synthetic opportunity",
-                        hubspot_owner_id = "owner-1",
-                        pipeline = "pipeline-1",
-                        dealstage = "stage-1",
-                        hs_lastmodifieddate = "2026-07-26T10:00:00Z",
-                    } },
-                } } }
-            end
+            fake.connect = function() return { api_key = "stub" } end
+            fake.search_objects = api.search_objects
+            api._set_http_client_for_test({ request = function() return { status_code = 200, body = [[{
+                "results":[{"id":"deal-1","properties":{"dealname":"Synthetic opportunity",
+                  "hubspot_owner_id":"owner-1","pipeline":"pipeline-1","dealstage":"stage-1",
+                  "owner_name":null,"owner_email":null,"pipeline_name":null,"stage_name":null,
+                  "hs_lastmodifieddate":"2026-07-26T10:00:00Z"}}]}]] } end })
             function fake.list_owners(_conn: any, query: any): any
                 test.eq(query.limit, 500)
                 return { success = true, data = { results = {
@@ -618,6 +615,7 @@ local function define_tests()
                 limit = 10,
             }, { object_type = "deals" }, { transport = fake })
 
+            api._set_http_client_for_test(nil)
             test.eq(result.success, true)
             local fields = result.items[1].payload.record.fields
             test.eq(fields.name, "Synthetic opportunity")
@@ -628,36 +626,75 @@ local function define_tests()
         end)
 
         test.it("distinguishes missing, null and blank properties in HubSpot wire responses", function()
-            local fake = new_fake()
-            fake.connect = function() return { api_key = "stub" } end
-            fake.search_objects, fake.list_objects = api.search_objects, api.list_objects
-            fake.batch_read_objects = api.batch_read_objects
             local names = { "missing_status", "jobtitle", "phone", "email", "backup_status", "deleted_custom" }
-            function fake.list_properties(...): any
-                local definitions: { any } = {}
-                for _, name in ipairs(names) do definitions[#definitions + 1] = { name = name } end
-                return { success = true, data = { results = definitions } }
-            end
+            local saved_connect = transport.connect
             local cfg = { connection_id = "conn1", properties = names, field_map = { contacts = {
                 email = "email", jobtitle = "title", missing_status = "status", backup_status = "status",
                 phone = "phone", deleted_custom = "custom",
             } } }
-            local response = [[{"status":"COMPLETE","results":[{"id":"1","properties":{"email":"a@example.test","jobtitle":null,"backup_status":"","phone":"","lastmodifieddate":"2026-06-01T10:00:00Z"}}]}]]
-            for _, mode in ipairs({ "backfill_active", "backfill_archived", "mirror" }) do
+            local response = [[{"status":"COMPLETE","paging":null,"results":[{"id":"1","createdAt":null,"properties":{"email":"a@example.test","jobtitle":null,"backup_status":"","phone":"","details":{"empty":null,"keep":"ok"},"lastmodifieddate":"2026-06-01T10:00:00Z"}}]}]]
+            local schema = [[{"results":[{"name":"email"},{"name":"jobtitle"},{"name":"phone"},{"name":"backup_status"},{"name":"missing_status"},{"name":"deleted_custom"}]}]]
+            for _, mode in ipairs({ "backfill_active", "keyset", "backfill_archived", "mirror" }) do
                 cfg.properties = mode == "mirror" and { "*" } or names
-                local phase = mode == "mirror" and "backfill_active" or mode
-                api._set_http_client_for_test({ request = function() return { status_code = 200, body = response } end })
-                local result = core.pull({ config = cfg, cursor = { phase = phase, object_type = "contacts", connection_id = "conn1" }, limit = 2 },
-                    { object_type = "contacts" }, { transport = fake })
+                local cursor = { phase = mode == "backfill_archived" and mode or "backfill_active", object_type = "contacts", connection_id = "conn1" }
+                if mode == "keyset" then cursor.resume_ts = "2026-05-01T00:00:00Z" end
+                transport.connect = function() return { api_key = "stub" } end
+                api._set_http_client_for_test({ request = function(_method, url)
+                    local body = url:find("/properties/", 1, true) and schema or response
+                    return { status_code = 200, body = body }
+                end })
+                local result = core.pull({ config = cfg, cursor = cursor, limit = 2 }, { object_type = "contacts" })
                 api._set_http_client_for_test(nil)
+                transport.connect = saved_connect
                 test.eq(result.success, true, mode)
-                local fields = result.items[1].payload.record.fields
+                local payload = result.items[1].payload
+                test.is_nil(payload.properties.jobtitle, mode)
+                test.is_nil(payload.raw.properties.jobtitle, mode)
+                test.is_nil(payload.raw.createdAt, mode)
+                test.is_nil(payload.properties.details.empty, mode)
+                test.eq(payload.properties.details.keep, "ok", mode)
+                local fields = payload.record.fields
                 test.eq(fields.email, "a@example.test", mode)
                 test.eq(fields.title, "", mode .. " must preserve an explicit null")
                 test.eq(fields.phone, "", mode .. " must preserve an explicit blank")
                 test.is_nil(fields.status, mode .. " did not return every alternative")
                 test.is_nil(fields.custom, mode .. " omitted a selected property")
             end
+        end)
+
+        test.it("maps the latest batch evidence by object ID and preserves the raw mirror", function()
+            local saved_connect = transport.connect
+            transport.connect = function() return { api_key = "stub" } end
+            local search = [[{"results":[
+              {"id":"1","properties":{"status":"earlier","old":"archived","blank":null}},
+              {"id":"2","properties":{"status":"unmodified","old":"existing"}}
+            ]}]]
+            local batch = [[{"status":"COMPLETE","results":[
+              {"id":"2","properties":{"old":null,"status":"current"}},
+              {"id":"1","properties":{"status":null}}
+            ]}]]
+            local schema = [[{"results":[{"name":"status"},{"name":"old"},{"name":"blank"}]}]]
+            api._set_http_client_for_test({ request = function(_method, url)
+                local body = url:find("/properties/", 1, true) and schema
+                    or (url:find("/batch/read", 1, true) and batch or search)
+                return { status_code = 200, body = body }
+            end })
+            local result = core.pull({ config = { connection_id = "conn1", properties = { "*" },
+                field_map = { contacts = { status = "status", old = "old", blank = "blank" } } }, limit = 10 },
+                { object_type = "contacts" })
+            api._set_http_client_for_test(nil)
+            transport.connect = saved_connect
+            test.eq(result.success, true)
+            local first, second = result.items[1].payload, result.items[2].payload
+            test.eq(first.record.fields.status, "")
+            test.is_nil(first.record.fields.old)
+            test.is_nil(first.record.fields.blank)
+            test.eq(first.raw.properties.status, "earlier")
+            test.eq(first.properties.old, "archived")
+            test.eq(second.record.fields.status, "current")
+            test.eq(second.record.fields.old, "")
+            test.eq(second.properties.status, "current")
+            test.eq(second.raw.properties.old, "existing")
         end)
 
         test.it("emits clears only for fields covered by a wildcard read", function()

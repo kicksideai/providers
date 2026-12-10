@@ -1,3 +1,4 @@
+local api = require("api")
 local conformance = require("conformance")
 local source = require("source")
 local test = require("test")
@@ -124,6 +125,24 @@ end
 
 local function define_tests()
     test.describe("HubSpot association source", function()
+
+        test.it("accepts an explicitly null final object-list paging response", function()
+            for _, paging in ipairs({ "null", '{"next":null}' }) do
+                api._set_http_client_for_test({ request = function()
+                    return { status_code = 200, body = '{"results":[{"id":"30"}],"paging":' .. paging .. '}' }
+                end })
+                local fake = fake_transport({ list_objects = function(_conn, object_type, query)
+                    return api.list_objects({ api_key = "stub" }, object_type, query)
+                end })
+                local ok, result = pcall(source.pull, {
+                    config = { connection_id = "conn-a", from_object_type = "contacts", to_object_type = "companies" },
+                }, nil, { transport = fake })
+                api._set_http_client_for_test(nil)
+                test.eq(ok, true, tostring(result))
+                test.eq(result.success, true)
+                test.eq(result.has_more, false)
+            end
+        end)
         test.it("bounds flattened fan-out and resumes by stable association identity", function()
             local batch_calls = 0
             local fake = fake_transport({

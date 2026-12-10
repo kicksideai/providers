@@ -172,13 +172,30 @@ local function ok(ok_codes: StatusSet?, status: integer): boolean
     return status == 200 or status == 201 or status == 204
 end
 
-local function decode_success(response: Response, preserve_nulls: boolean?): unknown
+local function decode_success(response: Response, evidence: config.PageEvidence?): unknown
     if response.status_code == 204 or response.body == nil or response.body == "" then
         return nil
     end
-    local decode = preserve_nulls and json.decode_with_nulls or json.decode
-    local parsed, decode_err = decode(response.body :: string)
+    local body = response.body :: string
+    local parsed, decode_err = json.decode(body)
     if decode_err or parsed == nil then return response.body end
+    -- Source mapping needs to distinguish a null property from an omitted one.
+    -- Keep the usual decode for readers, raw payloads, nested JSON and paging.
+    if evidence and body:find("null", 1, true) then
+        local wire = json.decode_with_nulls(body)
+        if type(wire) == "table" and type(wire.results) == "table" then
+            for i, row in ipairs(wire.results) do
+                if type(row) == "table" and type(row.properties) == "table" then
+                    for name, value in pairs(row.properties) do
+                        if value == json.null and type(name) == "string" then
+                            evidence[i] = evidence[i] or {}
+                            evidence[i][name] = true
+                        end
+                    end
+                end
+            end
+        end
+    end
     return parsed
 end
 
@@ -199,7 +216,7 @@ end
 -- status and error body); a request that cannot be encoded or sent, or whose
 -- caller's deadline has passed, is a typed error. request_json runs it under
 -- the connection's provider capacity.
-function M.request(conn: types.Conn, method: string, path: string, body: JsonValue, query: Query?, ok_codes: StatusSet?, max_retries: number?, preserve_nulls: boolean?): (types.Result?, error?)
+function M.request(conn: types.Conn, method: string, path: string, body: JsonValue, query: Query?, ok_codes: StatusSet?, max_retries: number?, evidence: config.PageEvidence?): (types.Result?, error?)
     if conn.component_id then max_retries = 0 end
     local opts: RequestOptions = { headers = headers(conn.api_key) }
     if body ~= nil then
@@ -221,7 +238,7 @@ function M.request(conn: types.Conn, method: string, path: string, body: JsonVal
         if not response then return nil, response_err end
 
         if ok(ok_codes, response.status_code) then
-            return ({ success = true, data = decode_success(response, preserve_nulls), status_code = response.status_code :: integer } :: types.Result)
+            return ({ success = true, data = decode_success(response, evidence), status_code = response.status_code :: integer } :: types.Result)
         end
 
         local wait_ms = M.retry_after_ms(response)
@@ -306,15 +323,15 @@ function M.test_connection(conn: types.Conn): (types.Result?, error?)
     return M.account_info(conn)
 end
 
-function M.list_objects(conn: types.Conn, object_type: string, query: Query?): (types.Result?, error?)
-    return M.request_json(conn, "GET", "/crm/v3/objects/" .. object_type, nil, query, { [200] = true }, nil, true)
+function M.list_objects(conn: types.Conn, object_type: string, query: Query?, evidence: config.PageEvidence?): (types.Result?, error?)
+    return M.request_json(conn, "GET", "/crm/v3/objects/" .. object_type, nil, query, { [200] = true }, nil, evidence)
 end
 
 function M.get_object(conn: types.Conn, object_type: string, object_id: string, query: Query?): (types.Result?, error?)
     return M.get(conn, "/crm/v3/objects/" .. object_type .. "/" .. encode_segment(object_id), query)
 end
 
-function M.batch_read_objects(conn: types.Conn, object_type: string, object_ids: { string }, properties: { string }): (types.Result?, error?)
+function M.batch_read_objects(conn: types.Conn, object_type: string, object_ids: { string }, properties: { string }, evidence: config.PageEvidence?): (types.Result?, error?)
     local inputs: { ObjectInput } = {}
     for _, id in ipairs(object_ids or {}) do
         if type(id) == "string" and id ~= "" then inputs[#inputs + 1] = { id = id } end
@@ -322,7 +339,7 @@ function M.batch_read_objects(conn: types.Conn, object_type: string, object_ids:
     return M.request_json(conn, "POST", "/crm/v3/objects/" .. object_type .. "/batch/read", {
         inputs = inputs,
         properties = properties or {},
-    }, nil, { [200] = true }, nil, true)
+    }, nil, { [200] = true }, nil, evidence)
 end
 
 function M.batch_read_associations(
@@ -366,16 +383,16 @@ function M.batch_read_associations(
     return result :: types.AssociationBatchResult?, err
 end
 
-function M.search_objects(conn: types.Conn, object_type: string, body: unknown): (types.Result?, error?)
+function M.search_objects(conn: types.Conn, object_type: string, body: unknown, evidence: config.PageEvidence?): (types.Result?, error?)
     local payload = object_body(body)
     if not payload then
         return ({ success = false, error = "search body must be a JSON object", status_code = 0 } :: types.Result)
     end
-    return M.request_json(conn, "POST", "/crm/v3/objects/" .. object_type .. "/search", payload, nil, { [200] = true }, nil, true)
+    return M.request_json(conn, "POST", "/crm/v3/objects/" .. object_type .. "/search", payload, nil, { [200] = true }, nil, evidence)
 end
 
-function M.search_incremental(conn: types.Conn, object_type: string, properties: { string }, watermark: string?, limit: number?, after: string?, watermark_property: string?): (types.Result?, error?)
-    return M.search_objects(conn, object_type, M.incremental_search_body(object_type, properties, watermark, limit, after, watermark_property))
+function M.search_incremental(conn: types.Conn, object_type: string, properties: { string }, watermark: string?, limit: number?, after: string?, watermark_property: string?, evidence: config.PageEvidence?): (types.Result?, error?)
+    return M.search_objects(conn, object_type, M.incremental_search_body(object_type, properties, watermark, limit, after, watermark_property), evidence)
 end
 
 function M.list_owners(conn: types.Conn, query: Query?): (types.Result?, error?)

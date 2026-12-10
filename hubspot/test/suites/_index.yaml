@@ -16,6 +16,7 @@ entries:
     method: run
     imports:
       api: kickside.hubspot.client:api
+      transport: kickside.hubspot.client:transport
       config: kickside.hubspot.client:config
       pull_core: kickside.hubspot.source:pull_core
       conformance: kickside.automation.testing:pullable_conformance
@@ -43,6 +44,7 @@ entries:
     imports:
       conformance: kickside.automation.testing:pullable_conformance
       source: kickside.hubspot.source:association_pull
+      api: kickside.hubspot.client:api
       test: wippy.test:test
       types: kickside.hubspot.client:types
     method: run
@@ -94,6 +96,7 @@ entries:
     imports:
       test: wippy.test:test
       transport: kickside.hubspot.client:transport
+      api: kickside.hubspot.client:api
       read_tool: kickside.hubspot.traits:read_tool
     method: run
 

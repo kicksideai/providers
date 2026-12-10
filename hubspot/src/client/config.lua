@@ -1,10 +1,13 @@
 local registry = require("registry")
-local json = require("json")
 
 local M = {}
 
 type JsonValue = nil | boolean | number | string | { JsonValue } | { [string]: JsonValue }
 type JsonObject = { [string]: JsonValue }
+-- A true entry records an explicit wire null. A false entry records an omitted
+-- batch property whose earlier search value remains in the public raw payload.
+type PropertyEvidence = { [string]: boolean }
+type PageEvidence = { [integer]: PropertyEvidence }
 type UnknownMap = { [string]: unknown }
 type ConfigError = string | error
 type PropertySelection = { values: { string }, explicit: boolean }
@@ -312,7 +315,7 @@ end
 --- order. Only an explicit null or blank on every mapped source can clear
 --- the field. HubSpot omits undefined or unavailable properties.
 function M.apply_field_map(config: unknown, object_type: string, properties: unknown,
-    requested: { [string]: boolean }?): (JsonObject?, ConfigError?)
+    requested: { [string]: boolean }?, evidence: PropertyEvidence?): (JsonObject?, ConfigError?)
     local out: JsonObject = {}
     local field_map, err = M.field_map_for(config, object_type)
     if err then return nil, err end
@@ -330,11 +333,14 @@ function M.apply_field_map(config: unknown, object_type: string, properties: unk
         local all_empty = true
         for _, hubspot_property in ipairs(hubspot_properties) do
             local value = source[hubspot_property]
-            if value ~= nil and value ~= json.null and value ~= "" and is_json(value, 0) then
+            if evidence and evidence[hubspot_property] ~= nil then
+                value = evidence[hubspot_property] and "" or nil
+            end
+            if value ~= nil and value ~= "" and is_json(value, 0) then
                 out[canonical_field] = value :: JsonValue
                 break
             end
-            if not requested[hubspot_property] or value == nil or (value ~= json.null and value ~= "") then
+            if not requested[hubspot_property] or value ~= "" then
                 all_empty = false
             end
         end
@@ -343,6 +349,8 @@ function M.apply_field_map(config: unknown, object_type: string, properties: unk
     return out
 end
 
+M.PropertyEvidence = PropertyEvidence
+M.PageEvidence = PageEvidence
 M.ConfigError = ConfigError
 M.JsonObject = JsonObject
 

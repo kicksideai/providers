@@ -9,7 +9,7 @@ type Result = { success: boolean?, data: unknown?, error: unknown? }
 type Connection = { component_id: unknown }
 type Transport = {
     list_properties: fun(Connection, string): (Result?, unknown?),
-    batch_read_objects: fun(Connection, string, { string }, { string }): (Result?, unknown?),
+    batch_read_objects: fun(Connection, string, { string }, { string }, config.PageEvidence?): (Result?, unknown?),
 }
 
 local function trim(value: unknown): string
@@ -23,7 +23,7 @@ local function slice(values: { string }, first: number, last: number): { string 
     return out
 end
 
-function M.hydrate(tp: Transport, conn: Connection, object_type: string, source_config: Config, rows: { Row })
+function M.hydrate(tp: Transport, conn: Connection, object_type: string, source_config: Config, rows: { Row }, evidence: config.PageEvidence)
     local mirror, config_err = config.mirrors_all_properties(source_config, object_type)
     if config_err then return nil, config_err end
     if not mirror then return rows, nil end
@@ -47,11 +47,11 @@ function M.hydrate(tp: Transport, conn: Connection, object_type: string, source_
     end
     table.sort(property_names)
 
-    local by_id: { [string]: Row } = {}
+    local row_index: { [string]: integer } = {}
     local ids: { string } = {}
-    for _, row in ipairs(rows) do
+    for i, row in ipairs(rows) do
         local id = trim(tostring(row.id or ""))
-        if id ~= "" then by_id[id], ids[#ids + 1] = row, id end
+        if id ~= "" then row_index[id], ids[#ids + 1] = i, id end
     end
     if #ids == 0 or #property_names == 0 then return rows, nil, requested end
 
@@ -59,7 +59,8 @@ function M.hydrate(tp: Transport, conn: Connection, object_type: string, source_
         local id_chunk = slice(ids, id_start, id_start + 99)
         for property_start = 1, #property_names, 100 do
             local property_chunk = slice(property_names, property_start, property_start + 99)
-            local batch, batch_err = tp.batch_read_objects(conn, object_type, id_chunk, property_chunk)
+            local batch_evidence: config.PageEvidence = {}
+            local batch, batch_err = tp.batch_read_objects(conn, object_type, id_chunk, property_chunk, batch_evidence)
             if batch_err then return nil, batch_err end
             if type(batch) ~= "table" or batch.success ~= true then return nil, batch end
             local batch_data = type(batch.data) == "table" and batch.data :: Properties or {}
@@ -69,14 +70,26 @@ function M.hydrate(tp: Transport, conn: Connection, object_type: string, source_
             end
             local results = type(batch_data.results) == "table" and batch_data.results :: { Row } or {}
             local received: { [string]: boolean } = {}
-            for _, result in ipairs(results) do
+            for i, result in ipairs(results) do
                 local id = trim(tostring(result.id or ""))
-                local target = by_id[id]
-                if target and type(result.properties) == "table" then
+                local index = row_index[id]
+                if index and type(result.properties) == "table" then
+                    local target = rows[index]
                     received[id] = true
                     target.properties = target.properties or {}
+                    local observed = evidence[index] or {}
+                    evidence[index] = observed
                     for _, name in ipairs(property_chunk) do
-                        target.properties[name] = result.properties[name]
+                        if batch_evidence[i] and batch_evidence[i][name] then
+                            observed[name] = true
+                        elseif result.properties[name] == nil and target.properties[name] ~= nil then
+                            observed[name] = false
+                        else
+                            observed[name] = nil
+                        end
+                    end
+                    for name, value in pairs(result.properties) do
+                        target.properties[name] = value
                     end
                 end
             end

@@ -22,7 +22,7 @@ type Config = {
 type Connection = { component_id: unknown }
 type TransportResult = { success: boolean?, data: unknown?, error: unknown?, status_code: number? }
 type Transport = {
-    list_objects: fun(Connection, string, Properties): (TransportResult?, unknown?),
+    list_objects: fun(Connection, string, Properties, config_helper.PageEvidence?): (TransportResult?, unknown?),
 }
 type PullItem = item_builder.Item
 type Coverage = { mode: string }
@@ -73,7 +73,8 @@ function M.pull(
     if type(cursor.after) == "string" and cursor.after ~= "" then
         query.after = cursor.after
     end
-    local res, list_err = tp.list_objects(conn, object_type, query)
+    local evidence: config_helper.PageEvidence = {}
+    local res, list_err = tp.list_objects(conn, object_type, query, evidence)
     if list_err then return nil, list_err end
     if type(res) ~= "table" or not res.success then
         return data_error.from_result(res, "list archived " .. object_type)
@@ -83,8 +84,8 @@ function M.pull(
     local items: { PullItem } = {}
     local origin_mode = cursor.phase == "live_archived" and "live" or "backfill"
     local watermark_property = config_helper.watermark_property_for(config, object_type)
-    for _, row in ipairs(type(rows) == "table" and rows or {}) do
-        local item, item_err = item_builder.from_row(row, object_type, "delete", origin_mode, watermark_property, config)
+    for i, row in ipairs(type(rows) == "table" and rows or {}) do
+        local item, item_err = item_builder.from_row(row, object_type, "delete", origin_mode, watermark_property, config, nil, nil, evidence[i])
         if item_err then return nil, item_err end
         local archived_hw = cursor.archived_hw
         if

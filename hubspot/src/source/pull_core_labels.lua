@@ -90,7 +90,7 @@ local function pipeline_labels(tp: Transport, conn: Connection): ({ [string]: st
     return pipelines, stages, nil
 end
 
-function M.enrich(tp: Transport, conn: Connection, object_type: string, source_config: unknown, rows: { Row }): ({ Row }?, unknown?)
+function M.enrich(tp: Transport, conn: Connection, object_type: string, source_config: unknown, rows: { Row }, evidence: config.PageEvidence): ({ Row }?, unknown?)
     if not config.resolves_labels(source_config, object_type) then return rows end
 
     local owners, owners_err = owner_labels(tp, conn)
@@ -106,7 +106,8 @@ function M.enrich(tp: Transport, conn: Connection, object_type: string, source_c
         stages = resolved_stages :: { [string]: StageLabel }
     end
 
-    for _, row in ipairs(rows) do
+    for i, row in ipairs(rows) do
+        local observed = evidence[i]
         local properties = type(row.properties) == "table" and row.properties or {}
         row.properties = properties
 
@@ -115,6 +116,7 @@ function M.enrich(tp: Transport, conn: Connection, object_type: string, source_c
         if owner then
             properties.owner_name = owner.name
             properties.owner_email = owner.email
+            if observed then observed.owner_name, observed.owner_email = nil, nil end
         end
 
         if object_type == "deals" then
@@ -123,6 +125,7 @@ function M.enrich(tp: Transport, conn: Connection, object_type: string, source_c
             local stage = stages[pipeline_id .. "\0" .. stage_id]
             properties.pipeline_name = stage and stage.pipeline_name or pipelines[pipeline_id]
             properties.stage_name = stage and stage.name or nil
+            if observed then observed.pipeline_name, observed.stage_name = nil, nil end
         end
     end
     return rows, nil
