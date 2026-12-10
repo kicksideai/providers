@@ -1315,3 +1315,102 @@ entries:
       transport: kickside.google.client:transport
       analytics: kickside.google.client:analytics
       pagination: kickside.google.client:pagination
+
+  # ─── Search Console (read-only) ──────────────────────────────────────
+  - name: search_console_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Google Search Console Reader
+      public: true
+      icon: tabler:brand-google
+      comment: Reads Search Console sites, search analytics and sitemaps.
+      tags: [google, search-console, seo, reporting, read-only]
+      web_component: kickside-google-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Google connection component id selected by the trait picker.
+        additionalProperties: false
+    prompt: |
+      You can read Google Search Console with the GoogleSearchConsoleRead tool:
+      list_sites to find the verified properties (https://example.com/ or
+      sc-domain:example.com), query for clicks, impressions, CTR and position by
+      query, page, country, device or date, compare_periods for the last N days
+      against the N days before by page or query, and list_sitemaps. Data is
+      final about three days late, so default ranges end three days ago. The
+      Google connection needs the Read Search Console scope.
+    tools:
+      - kickside.google.traits:search_console_read_tool
+
+  - name: search_console_tool_implementation
+    kind: library.lua
+    meta: { comment: Shared implementation behind the Search Console read tool. }
+    source: file://search_console_tool.lua
+    modules: [ctx, time]
+    imports:
+      tool_result: kickside.contract:tool_result
+      transport: kickside.google.client:transport
+      search_console: kickside.google.client:search_console
+
+  - name: search_console_read_tool
+    kind: function.lua
+    meta:
+      type: tool
+      mcp:
+        required_scopes: [state.read]
+      title: Google Search Console Read
+      llm_alias: GoogleSearchConsoleRead
+      llm_description: "Read Google Search Console. list_sites returns verified properties. query returns clicks, impressions, ctr and position by the requested dimensions with row_limit/start_row and next_start_row. compare_periods returns the last N days against the N days before by page or query, with deltas. list_sitemaps returns submitted sitemaps."
+      input_schema: |
+        {
+          "type": "object",
+          "properties": {
+            "action": {"type": "string", "description": "The read action to perform", "enum": ["list_sites", "query", "compare_periods", "list_sitemaps"]},
+            "site_url": {"type": "string", "description": "Search Console property exactly as list_sites returns it, e.g. https://example.com/ or sc-domain:example.com"},
+            "date_start": {"type": "string", "description": "query start date YYYY-MM-DD (default: 28 days ending three days ago)"},
+            "date_end": {"type": "string", "description": "Last date YYYY-MM-DD for query or for the current period of compare_periods (default: three days ago)"},
+            "days": {"type": "integer", "description": "compare_periods period length in days (default 28, max 180)", "minimum": 1, "maximum": 180},
+            "dimensions": {"type": "array", "description": "query dimensions (default [query])", "items": {"type": "string", "enum": ["query", "page", "country", "device", "date", "searchAppearance"]}},
+            "dimension": {"type": "string", "description": "compare_periods grouping (default page)", "enum": ["page", "query"]},
+            "search_type": {"type": "string", "description": "Search type (default web)", "enum": ["web", "image", "video", "news", "discover", "googleNews"]},
+            "page_contains": {"type": "string", "description": "Only pages whose URL contains this text"},
+            "query_contains": {"type": "string", "description": "Only queries containing this text"},
+            "country": {"type": "string", "description": "ISO 3166-1 alpha-3 country code, e.g. usa"},
+            "device": {"type": "string", "description": "Device filter", "enum": ["DESKTOP", "MOBILE", "TABLET"]},
+            "row_limit": {"type": "integer", "description": "Rows to return: query default 100 (max 25000), compare_periods default 25 (max 250)", "minimum": 1, "maximum": 25000},
+            "start_row": {"type": "integer", "description": "query row offset; pass next_start_row from the previous page (default 0)", "minimum": 0}
+          },
+          "required": ["action"],
+          "additionalProperties": false
+        }
+      output_schema: |
+        {
+          "type": "object",
+          "description": "A provider rejection returns {success:false,error,status_code,data}; infrastructure failures return (nil, typed error).",
+          "properties": {
+            "success": {"type": "boolean"},
+            "error": {"type": "string"},
+            "status_code": {"type": "integer"},
+            "data": {},
+            "sites": {"type": "array", "items": {"type": "object", "properties": {"site_url": {"type": "string"}, "permission_level": {"type": "string"}}}},
+            "sitemaps": {"type": "array", "items": {"type": "object"}},
+            "site_url": {"type": "string"},
+            "date_start": {"type": "string"},
+            "date_end": {"type": "string"},
+            "dimensions": {"type": "array", "items": {"type": "string"}},
+            "dimension": {"type": "string"},
+            "rows": {"type": "array", "items": {"type": "object"}},
+            "row_count": {"type": "integer"},
+            "start_row": {"type": "integer"},
+            "next_start_row": {"type": "integer"},
+            "current": {"type": "object"},
+            "previous": {"type": "object"}
+          }
+        }
+    source: file://search_console_read_tool.lua
+    method: handler
+    imports:
+      implementation: kickside.google.traits:search_console_tool_implementation

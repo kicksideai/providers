@@ -122,6 +122,7 @@ local function define_tests()
                 "kickside.google.traits:docs_writer",
                 "kickside.google.traits:contacts_reader",
                 "kickside.google.traits:analytics_reader",
+                "kickside.google.traits:search_console_reader",
             }) do
                 local t = get(id)
                 test.eq(meta(t).type, "agent.trait")
@@ -145,6 +146,7 @@ local function define_tests()
                 "kickside.google.traits:docs_write_tool",
                 "kickside.google.traits:contacts_read_tool",
                 "kickside.google.traits:analytics_read_tool",
+                "kickside.google.traits:search_console_read_tool",
             }) do
                 local schema = tostring(value(get(id), "input_schema") or "")
                 test.is_nil(schema:find("component_id", 1, true), id .. " exposes component_id")
@@ -172,6 +174,7 @@ local function define_tests()
                 "kickside.google.traits:docs_write_tool",
                 "kickside.google.traits:contacts_read_tool",
                 "kickside.google.traits:analytics_read_tool",
+                "kickside.google.traits:search_console_read_tool",
             }) do
                 local imports = value(get(id), "imports") or {}
                 test.is_nil(imports.tool_results, id .. " imports result_window")
@@ -204,6 +207,7 @@ local function define_tests()
                 "https://www.googleapis.com/auth/presentations",
                 "https://www.googleapis.com/auth/contacts.readonly",
                 "https://www.googleapis.com/auth/analytics.readonly",
+                "https://www.googleapis.com/auth/webmasters.readonly",
             }) do
                 test.is_true(scopes[scope] == true, "missing Google scope: " .. scope)
             end
