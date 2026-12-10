@@ -172,9 +172,24 @@ module's namespaces.
 Bind these exact requirement IDs through the module’s dependency declaration
 or Hub plan. Existing explicit bindings take precedence over defaults.
 
+On hosts with [port field editor support](https://github.com/kicksideai/kickside/pull/1151), set the following parameter to enable the Drive picker in the Sync and Automations forms. The picker uses the selected Google connection to browse folders and resolve Drive links. The API router must serve authenticated requests under `/api/v1`.
+
+```yaml
+parameters:
+  - name: kickside.google:drive_folder_picker
+    value: kickside-google-drive-folder-picker
+  - name: kickside.google:api_router
+    value: app:api
+```
+
+Older hosts use the default raw `folder_id` field. Previously saved `folder_id` and `file_id` values still work. The picker stores a file selection as `file:<id>` in `folder_id` and uses `folder:<id>` when replacing a legacy file selection with a folder.
+
 | Requirement | Declared default |
 | --- | --- |
 | [`kickside.google:ui_server`](src/_index.yaml) | Host supplies the value |
+| [`kickside.google:api_router`](src/_index.yaml) | `app:api` |
+| [`kickside.google:drive_folder_picker`](src/_index.yaml) | `wc-schema-form` |
+| [`kickside.google.security:user_security_scope`](src/security/module_access/_index.yaml) | `kickside.security.groups:members` |
 | [`kickside.google:env_storage`](src/_index.yaml) | Host supplies the value |
 | [`kickside.google:import_administrator_binding`](src/_index.yaml) | `""` |
 | [`kickside.google:import_receiver_binding`](src/_index.yaml) | `""` |

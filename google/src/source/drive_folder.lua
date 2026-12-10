@@ -179,8 +179,13 @@ end
 local function selected(req: Map, api: DriveAPI, connect: Connect): (Connection?, Map?, error?)
     local config = type(req.config) == "table" and req.config :: JsonMap or {}
     local connection = nonempty(config.connection_id)
-    local folder = drive_id(config.folder_id)
-    local file = drive_id(config.file_id)
+    local value = nonempty(config.folder_id)
+    local kind, id
+    if value then kind, id = value:match("^(%a+):(.*)$") end
+    -- A field editor can only write folder_id. Typed choices supersede the
+    -- legacy file_id field when editing a previously installed file source.
+    local folder = kind == "folder" and drive_id(id) or drive_id(value)
+    local file = kind == "file" and drive_id(id) or (not kind and drive_id(config.file_id) or nil)
     local bound = req.component_id or ctx.get("component_id")
     if not connection or (folder and file) or (not folder and not file) or (bound ~= nil and bound ~= connection) then
         return nil, nil, failure(errors.INVALID, "google_drive_config",
@@ -191,7 +196,7 @@ local function selected(req: Map, api: DriveAPI, connect: Connect): (Connection?
     if file then
         local direct, direct_err = read_file(api, conn, file)
         if direct_err or not direct then return nil, nil, direct_err end
-        local requested = nonempty(config.source_url)
+        local requested = not kind and nonempty(config.source_url) or nil
         if requested and not (requested:match("^https://drive%.google%.com/") or requested:match("^https://docs%.google%.com/")) then
             requested = nil
         end
@@ -378,9 +383,9 @@ local function item_from(selection: Map, file: JsonMap, path: {string}?): (Map?,
 
     local key = item_key(id)
     local ordered_version = string.rep("0", 20 - #version) .. version
-    local ref: Map = {file_id = id, version = version, drive_id = selection.drive_id}
+    local url = selection.source_url or source_url(file, id)
+    local ref: Map = {file_id = id, version = version, drive_id = selection.drive_id, source_url = url}
     if selection.folder_id then ref.folder_id = selection.folder_id end
-    if selection.source_url then ref.source_url = selection.source_url end
     local dedup_key = key .. ":" .. ordered_version
     if path then
         local name = nonempty(file.name)
@@ -396,7 +401,7 @@ local function item_from(selection: Map, file: JsonMap, path: {string}?): (Map?,
     end
     return { item_key = key, dedup_key = dedup_key, source_version = ordered_version,
         occurred_at = nonempty(file.modifiedTime), op = "upsert",
-        payload = {source_version = version, attachment = {
+        payload = {source_version = version, source_url = url, attachment = {
             source = "google", component_id = selection.connection_id,
             ref = ref,
         }} }, nil

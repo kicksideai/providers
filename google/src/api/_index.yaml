@@ -1,0 +1,43 @@
+version: "1.0"
+namespace: kickside.google.api
+
+entries:
+  - name: drive_picker_call
+    kind: security.policy
+    meta: {private: true}
+    policy:
+      resources: [kickside.google.source:browse_drive_folders, kickside.google.source:resolve_drive_item]
+      actions: [funcs.call, funcs.security]
+      effect: allow
+
+  - name: browse_drive_folders
+    kind: function.lua
+    security: &drive_picker_security
+      policies: [kickside.google.api:drive_picker_call]
+    source: file://drive_picker.lua
+    modules: &drive_picker_modules [http, security, funcs]
+    imports: &drive_picker_imports
+      http_errors: kickside.contract:http_errors
+    method: browse
+
+  - name: browse_drive_folders.endpoint
+    kind: http.endpoint
+    meta: {}
+    method: POST
+    func: browse_drive_folders
+    path: /google/drive-folders
+
+  - name: resolve_drive_item
+    kind: function.lua
+    security: *drive_picker_security
+    source: file://drive_picker.lua
+    modules: *drive_picker_modules
+    imports: *drive_picker_imports
+    method: resolve
+
+  - name: resolve_drive_item.endpoint
+    kind: http.endpoint
+    meta: {}
+    method: POST
+    func: resolve_drive_item
+    path: /google/drive-items

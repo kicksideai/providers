@@ -9,7 +9,7 @@ entries:
   - name: ui_fs
     kind: fs.directory
     meta:
-      comment: Built Google trait picker web component bundle.
+      comment: Built Google connection and Drive folder picker bundles.
     directory: ./static
 
   - name: ui_static
@@ -28,5 +28,17 @@ entries:
       tag_name: kickside-google-picker
       base_path: kickside-google
       entry_point: google_picker.js
+      announced: true
+      auto_register: false
+
+  - name: drive_folder_picker_view
+    kind: registry.entry
+    meta:
+      type: view.component
+      name: drive_folder_picker_view
+      title: Google Drive Folder Picker
+      tag_name: kickside-google-drive-folder-picker
+      base_path: kickside-google
+      entry_point: drive_folder_picker.js
       announced: true
       auto_register: false

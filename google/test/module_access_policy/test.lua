@@ -8,8 +8,6 @@ local function define_tests()
             local declaration, declaration_err = registry.get(policy_id)
             test.is_nil(declaration_err)
             test.not_nil(declaration)
-            local expected = {
-            }
             local runtime, runtime_err = registry.get(declaration.meta.includes[1])
             test.is_nil(runtime_err)
             test.not_nil(runtime)
@@ -37,34 +35,34 @@ local function define_tests()
                         runtime_policy:evaluate(actor, action, tostring(entry.id)), tostring(entry.id))
                 end
             end
-            local policy, policy_err = security.policy(policy_id)
-            test.is_nil(policy_err)
-            local actor = security.new_actor("listed-endpoint-member", {})
             local endpoints, find_err = registry.find({[".kind"] = "http.endpoint"})
             test.is_nil(find_err)
             for _, entry in ipairs(endpoints) do
                 local id = tostring(entry.id)
-                test.eq(policy:evaluate(actor, "access", id), expected[id] and "allow" or "undefined", id)
-            end
-            for id in pairs(expected) do
-                test.eq(policy:evaluate(actor, "access", id .. ".unlisted"), "undefined", id)
+                test.eq(member_policy:evaluate(actor, "access", id), "undefined", id)
             end
         end)
         test.it("admits owned member endpoints and rejects other modules", function()
-            local policy, err = security.policy("kickside.google.security:module_access")
+            local id = "kickside.google.security:drive_picker_access"
+            local policy, err = security.policy(id)
             test.is_nil(err)
             test.not_nil(policy)
+            local declaration = registry.get("kickside.google.security:module_access")
+            test.eq(declaration.meta.includes[2], id)
             local actor = security.new_actor("module-member", {})
-            for _, id in ipairs({
-
-            }) do
-                test.not_nil(registry.get(id), id)
-                test.eq(policy:evaluate(actor, "access", id), "allow", id)
-                test.eq(policy:evaluate(actor, "access", (id .. ".unlisted")), "undefined", id)
-                test.eq(policy:evaluate(actor, "funcs.call", id), "undefined", id)
+            local expected = {
+                ["kickside.google.api:browse_drive_folders.endpoint"] = true,
+                ["kickside.google.api:resolve_drive_item.endpoint"] = true,
+            }
+            local endpoints = assert(registry.find({[".kind"] = "http.endpoint"}))
+            for _, endpoint in ipairs(endpoints) do
+                local endpoint_id = tostring(endpoint.id)
+                test.eq(policy:evaluate(actor, "access", endpoint_id), expected[endpoint_id] and "allow" or "undefined", endpoint_id)
+                test.eq(policy:evaluate(actor, "funcs.call", endpoint_id), "undefined", endpoint_id)
             end
-            for _, id in ipairs({ "unrelated.module:list.endpoint", "kickside.google_extension:list.endpoint" }) do
-                test.eq(policy:evaluate(actor, "access", id), "undefined", id)
+            for endpoint_id in pairs(expected) do
+                test.not_nil(registry.get(endpoint_id), endpoint_id)
+                test.eq(policy:evaluate(actor, "access", endpoint_id .. ".unlisted"), "undefined", endpoint_id)
             end
         end)
         test.it("includes module discovery without an application blanket grant", function()

@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => ({
     lib: {
       entry: {
         google_picker: resolve(__dirname, "src/google_picker.ts"),
+        drive_folder_picker: resolve(__dirname, "src/drive_folder_picker.ts"),
       },
       name: "KicksideGoogle",
       formats: ["es"],
@@ -30,6 +31,7 @@ export default defineConfig(({ mode }) => ({
       preserveEntrySignatures: "strict",
       input: {
         google_picker: resolve(__dirname, "src/google_picker.ts"),
+        drive_folder_picker: resolve(__dirname, "src/drive_folder_picker.ts"),
       },
       external: proxyExternals,
       output: {

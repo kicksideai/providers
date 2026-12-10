@@ -149,6 +149,8 @@ return {run = test.run_cases(function()
             test.eq(page.items[1].item_key, "google:drive:file")
             test.eq(page.items[1].payload.source_version, VERSION)
             test.eq(page.items[1].payload.attachment.ref.version, VERSION)
+            test.eq(page.items[1].payload.source_url, state.file.webViewLink)
+            test.eq(page.items[1].payload.attachment.ref.source_url, state.file.webViewLink)
             local result = assert(source.fetch(request, deps))
             test.eq(result.filename, "Spec.txt")
             test.eq(result.source_url, "https://docs.google.com/document/d/file/edit")
@@ -192,6 +194,26 @@ return {run = test.run_cases(function()
             result, err = source.pull({config = config}, deps)
             test.is_nil(result)
             test.is_true(errors.is(err, errors.PERMISSION_DENIED))
+        end)
+
+        test.it("accepts the field editor's file and folder selections through the same string field", function()
+            local _, deps = fixture()
+            local config = {connection_id = "connection", folder_id = "file:file", file_id = "previous",
+                source_url = "https://drive.google.com/open?id=previous"}
+            local file = assert(source.pull({config = config}, deps))
+            test.is_nil(file.items[1].payload.attachment.ref.folder_id)
+            test.eq(file.items[1].payload.source_url, "https://docs.google.com/document/d/file/edit")
+            local keys = assert(source.pull_keys({config = config}, deps))
+            test.eq(keys.keys[1], "google:drive:file")
+
+            config.folder_id = "folder:folder"
+            local folder = assert(source.pull({config = config}, deps))
+            test.eq(folder.items[1].payload.attachment.ref.folder_id, "folder")
+
+            config.folder_id = "folder"
+            local ambiguous, err = source.pull({config = config}, deps)
+            test.is_nil(ambiguous)
+            test.is_true(errors.is(err, errors.INVALID))
         end)
 
         test.it("keeps direct and folder sources on one document identity without scanning the folder", function()

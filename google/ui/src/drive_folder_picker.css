@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+.drive-picker,
+.drive-browser {
+  display: grid;
+  gap: 8px;
+}
+
+.drive-picker {
+  font: inherit;
+  color: var(--p-text-color);
+}
+
+.drive-browser {
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--p-content-border-radius);
+  padding: 8px;
+}
+
+.drive-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.drive-picker p,
+.drive-picker ul {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.drive-picker ul {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+  max-height: 15rem;
+  overflow: auto;
+}
+
+.drive-picker button,
+.drive-picker input {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 6px 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--p-content-background);
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--p-content-border-radius);
+  overflow-wrap: anywhere;
+}
+
+.drive-picker input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.drive-picker button:not(:disabled) {
+  cursor: pointer;
+}
+
+.drive-picker button:disabled {
+  opacity: 0.55;
+}
+
+.drive-picker button:focus-visible,
+.drive-picker input:focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 1px;
+}

@@ -105,6 +105,25 @@ local function define_tests()
             test.eq(m.entry_point, "google_picker.js")
         end)
 
+        test.it("registers the Drive editor and preserves the default raw folder field", function()
+            local view = meta(get("kickside.google.ui:drive_folder_picker_view"))
+            test.eq(view.type, "view.component")
+            test.eq(view.tag_name, "kickside-google-drive-folder-picker")
+            test.eq(view.entry_point, "drive_folder_picker.js")
+
+            local enabled = meta(get("app:google_smoke_test")).drive_picker_enabled == true
+            local schema: any = value(get("kickside.google.source:drive_folder"), "config_schema")
+            test.eq(schema.connection_id.picker, "kickside-connection-trait-picker")
+            test.eq(schema.folder_id.type, "string")
+            test.eq(schema.folder_id.role, "editor")
+            test.eq(schema.folder_id.picker, enabled and view.tag_name or "wc-schema-form")
+            for _, name in ipairs({"browse_drive_folders", "resolve_drive_item"}) do
+                local endpoint = get("kickside.google.api:" .. name .. ".endpoint")
+                test.eq(value(endpoint, "method"), "POST")
+                test.eq(meta(endpoint).router, "app:api")
+            end
+        end)
+
         test.it("exposes the UI static mount through the host requirement", function()
             local targets: any = value(get("kickside.google:ui_server"), "targets")
             test.eq(#targets, 1)

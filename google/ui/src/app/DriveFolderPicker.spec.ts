@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MPL-2.0
+import { flushPromises } from "@vue/test-utils";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { webComponent, type DrivePickerProps } from "../drive_folder_picker";
+
+const { post } = vi.hoisted(() => ({ post: vi.fn() }));
+vi.mock("@wippy-fe/proxy", () => ({
+  api: { post },
+  define: vi.fn(),
+  hostCss: { themeConfigUrl: "theme.css" },
+  loadCss: vi.fn().mockResolvedValue(""),
+  config: {},
+  host: {},
+  on: vi.fn(),
+  addIcons: vi.fn(),
+  applyThemeMode: vi.fn(),
+}));
+
+const tag = "kickside-google-drive-folder-picker";
+const folders = "/api/v1/google/drive-folders";
+const items = "/api/v1/google/drive-items";
+
+beforeAll(async () => {
+  // Happy DOM does not implement the ElementInternals state set.
+  if (!HTMLElement.prototype.attachInternals) {
+    Object.defineProperty(HTMLElement.prototype, "attachInternals", { value: () => ({ states: new Set() }) });
+  }
+  customElements.define(tag, await webComponent());
+});
+afterEach(() => { document.body.replaceChildren(); post.mockReset(); });
+
+async function mountPicker(config: DrivePickerProps["config"] = {}) {
+  const element = document.createElement(tag);
+  const change = vi.fn();
+  element.addEventListener("config-changed", event => change((event as CustomEvent).detail));
+  const setConfig = (value: DrivePickerProps["config"]) => element.setAttribute("config", JSON.stringify(value));
+  setConfig(config);
+  document.body.append(element);
+  await flushPromises();
+  return { root: element.shadowRoot!, change, setConfig };
+}
+
+function button(root: ShadowRoot, label: string) {
+  const result = [...root.querySelectorAll("button")].find(node => node.textContent === label);
+  if (!result) throw new Error(`Missing button ${label}`);
+  return result;
+}
+
+function paste(root: ShadowRoot, value: string) {
+  const input = root.querySelector("input")!;
+  input.value = value;
+  input.dispatchEvent(new Event("input"));
+}
+
+describe("Google Drive folder field editor", () => {
+  it("uses the live connection, browses My Drive, and submits only the folder ID", async () => {
+    const next = { page_token: "next-page" };
+    post.mockResolvedValueOnce({ data: { success: true, parent: { id: "root-id", name: "My Drive" }, items: [], next_cursor: next } });
+    post.mockResolvedValueOnce({ data: { success: true, parent: { id: "root-id", name: "My Drive" }, items: [{ id: "design", name: "Design" }] } });
+    post.mockResolvedValueOnce({ data: { success: true, parent: { id: "design", name: "Design" }, items: [] } });
+    const { root, change, setConfig } = await mountPicker();
+    expect(root.textContent).toContain("Select a Google Drive connection first");
+    expect(post).not.toHaveBeenCalled();
+    setConfig({ connection_id: "current" });
+    await flushPromises();
+    button(root, "My Drive").click();
+    await flushPromises();
+    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ connection_id: "current", action: "list_folders" }));
+    button(root, "Load more").click();
+    await flushPromises();
+    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ cursor: next }));
+    button(root, "Design").click();
+    await flushPromises();
+    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ parent_id: "design" }));
+    button(root, "Choose this folder").click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({ folder_id: "design" });
+    setConfig({ connection_id: "current", folder_id: "design" });
+    await flushPromises();
+    expect(root.querySelector(".drive-selected")?.textContent).toBe("Selected: Design");
+    expect(post).toHaveBeenCalledTimes(3);
+  });
+
+  it("browses a shared drive and lets the user go back", async () => {
+    post.mockResolvedValueOnce({ data: { success: true, items: [{ id: "shared", name: "Engineering" }] } });
+    post.mockResolvedValueOnce({ data: { success: true, parent: { id: "shared", name: "Engineering" }, items: [] } });
+    post.mockResolvedValueOnce({ data: { success: true, items: [{ id: "shared", name: "Engineering" }] } });
+    const { root } = await mountPicker({ connection_id: "current" });
+    button(root, "Shared drives").click();
+    await flushPromises();
+    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ action: "list_shared_drives" }));
+    button(root, "Engineering").click();
+    await flushPromises();
+    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ action: "list_folders", drive_id: "shared" }));
+    button(root, "Back").click();
+    await flushPromises();
+    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ action: "list_shared_drives" }));
+  });
+
+  it.each(["file", "folder"] as const)("shows the saved item and resolves a replacement %s link", async kind => {
+    post.mockResolvedValueOnce({ data: { success: true, item: { id: "old", name: "Old plan", kind: "file" } } });
+    post.mockResolvedValueOnce({ data: { success: true, item: { id: "new", name: "New plan", kind } } });
+    const { root, change, setConfig } = await mountPicker({ connection_id: "current", file_id: "old" });
+    expect(post).toHaveBeenLastCalledWith(items, { connection_id: "current", value: "old" });
+    expect(root.querySelector(".drive-selected")?.textContent).toBe("Selected: Old plan");
+    const link = kind === "file" ? "https://docs.google.com/document/d/new/edit" : "https://drive.google.com/drive/folders/new";
+    paste(root, ` ${link} `);
+    await flushPromises();
+    button(root, "Look up").click();
+    await flushPromises();
+    expect(post).toHaveBeenLastCalledWith(items, { connection_id: "current", value: link });
+    expect(root.textContent).toContain("New plan");
+    expect(change).not.toHaveBeenCalled();
+    button(root, `Choose this ${kind}`).click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({ folder_id: `${kind}:new` });
+    setConfig({ connection_id: "current", file_id: "old", folder_id: `${kind}:new` });
+    await flushPromises();
+    expect(root.querySelector(".drive-selected")?.textContent).toBe("Selected: New plan");
+  });
+
+  it("discards responses for a previous connection and keeps later lookup errors visible", async () => {
+    let finishBrowse!: (response: unknown) => void;
+    let finishLookup!: (response: unknown) => void;
+    post.mockImplementationOnce(() => new Promise(resolve => { finishBrowse = resolve; }));
+    post.mockImplementationOnce(() => new Promise(resolve => { finishLookup = resolve; }));
+    const { root, setConfig, change } = await mountPicker({ connection_id: "old" });
+    button(root, "My Drive").click();
+    paste(root, "old-item");
+    await flushPromises();
+    button(root, "Look up").click();
+    setConfig({ connection_id: "new" });
+    finishBrowse({ data: { success: true, items: [{ id: "old", name: "Old folder" }] } });
+    finishLookup({ data: { success: true, item: { id: "old", name: "Old file", kind: "file" } } });
+    await flushPromises();
+    expect(root.textContent).not.toContain("Old folder");
+    expect(root.textContent).not.toContain("Old file");
+    expect(change).not.toHaveBeenCalled();
+
+    post.mockRejectedValueOnce({ response: { data: { error: "Drive access denied" } } });
+    paste(root, "new-item");
+    await flushPromises();
+    button(root, "Look up").click();
+    await flushPromises();
+    expect(post).toHaveBeenLastCalledWith(items, { connection_id: "new", value: "new-item" });
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe("Drive access denied");
+  });
+});

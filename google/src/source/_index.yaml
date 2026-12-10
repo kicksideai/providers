@@ -204,6 +204,7 @@ entries:
         title: Google Drive connection
       folder_id:
         picker: wc-schema-form
+        role: editor
         type: string
         required: false
         title: Drive folder ID
@@ -218,12 +219,14 @@ entries:
       file_id:
         picker: wc-schema-form
         type: string
+        group: advanced
         required: false
         title: Drive file ID
         description: Select exactly one Drive folder or file.
       source_url:
         picker: wc-schema-form
         type: string
+        group: advanced
         required: false
         title: Original Google Drive URL
       include_subfolders:
@@ -235,7 +238,7 @@ entries:
         description: Include files at every depth below this folder.
     output_schema: |
       {"type":"object","properties":{
-        "source_version":{"type":"string"},
+        "source_version":{"type":"string"},"source_url":{"type":"string"},
         "attachment":{"type":"object","properties":{
           "source":{"const":"google"},"component_id":{"type":"string"},
           "ref":{"type":"object","properties":{"file_id":{"type":"string"},
