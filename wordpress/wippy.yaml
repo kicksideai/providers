@@ -1,0 +1,26 @@
+organization: kickside
+module: wordpress
+type: plugin
+description: WordPress application-password connections with post and page reader tools and a draft-only writer.
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - wordpress
+  - connection
+  - cms
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - test/**
+  - test:**
+  - .wippy/**
+  - .wippy:**
+  - '**/*.map'
+  - '**/node_modules/**'
+  - app:**
+  - app.**:**

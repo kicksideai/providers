@@ -1,0 +1,36 @@
+version: "1.0"
+namespace: kickside.wordpress
+
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide WordPress
+      comment: WordPress application-password connections with post and page reader tools and a draft-only writer.
+
+  - name: dep.kickside.provider_text
+    kind: ns.dependency
+    component: kickside/provider-text
+    version: "*"
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+    meta:
+      comment: Resolves WordPress connection components through the component service.
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.1.8'
+    meta:
+      comment: Implements the shared connection contract and base connection helpers.
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.8'
+    meta:
+      comment: Implements the component and deletable contracts and the agent tool result helpers.

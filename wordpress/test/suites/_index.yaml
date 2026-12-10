@@ -1,0 +1,71 @@
+version: "1.0"
+namespace: app.suites
+
+# Suites for kickside/wordpress. They live in the harness because the module
+# is loaded through a workspace replacement, which applies the module's
+# exclude_meta and drops meta.type=test entries from its own tree.
+
+entries:
+  - name: packaging_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_packaging
+      comment: Connection binding, secret field, credential schema, traits and tool schemas.
+    source: file://packaging_test.lua
+    method: run
+    modules: [registry, json]
+    imports:
+      test: wippy.test:test
+
+  - name: api_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_api
+      comment: Site URL normalization, Basic auth, URL building, error mapping and pagination.
+    source: file://api_test.lua
+    method: run
+    modules: [base64]
+    imports:
+      test: wippy.test:test
+      api: kickside.wordpress.client:api
+
+  - name: transport_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_transport
+      comment: Credential connection resolution in the WordPress transport.
+    source: file://transport_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      transport: kickside.wordpress.client:transport
+
+  - name: connection_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_connection
+      comment: Connection contract methods over a fake transport.
+    source: file://connection_test.lua
+    method: run
+    imports:
+      text_trim: kickside.provider_text:trim
+      test: wippy.test:test
+      connection: kickside.wordpress.connection:connection_lib
+
+  - name: content_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_content_tools
+      comment: Reader and draft-only writer tools over a fake HTTP layer.
+    source: file://content_test.lua
+    method: run
+    modules: [json]
+    imports:
+      test: wippy.test:test
+      content: kickside.wordpress.content:service
+      api: kickside.wordpress.client:api
