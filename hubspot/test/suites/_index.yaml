@@ -15,6 +15,7 @@ entries:
     source: file://pull_core_test.lua
     method: run
     imports:
+      api: kickside.hubspot.client:api
       config: kickside.hubspot.client:config
       pull_core: kickside.hubspot.source:pull_core
       conformance: kickside.automation.testing:pullable_conformance

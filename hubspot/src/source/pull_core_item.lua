@@ -85,18 +85,18 @@ local function clean_text(value: unknown): string
     return trim(text)
 end
 
-local function version_of(row: Row, watermark_property: string): string
+function M.version_of(row: Row, watermark_property: string): string
     local props = type(row.properties) == "table" and row.properties or {}
     local value = props[watermark_property]
-    if value == nil or value == "" then return "" end
+    if type(value) ~= "number" and type(value) ~= "string" then return "" end
     return tostring(value)
 end
 
 local function created_of(row: Row): string?
     local props = type(row.properties) == "table" and row.properties or {}
-    local value = row.createdAt or props.createdate or props.hs_createdate
-    if type(value) == "string" then return value end
-    return nil
+    if type(row.createdAt) == "string" then return row.createdAt end
+    if type(props.createdate) == "string" then return props.createdate end
+    return type(props.hs_createdate) == "string" and props.hs_createdate or nil
 end
 
 local function labelize(key: string): string
@@ -153,8 +153,8 @@ function M.from_row(
 ): (Item?, config.ConfigError?)
     local properties = type(row.properties) == "table" and row.properties or {}
     local id = tostring(row.id or properties.hs_object_id or "")
-    local version = version_of(row, watermark_property)
-    local occurred_at = version ~= "" and version or row.updatedAt or row.createdAt or created_of(row)
+    local version = M.version_of(row, watermark_property)
+    local occurred_at = version ~= "" and version or (type(row.updatedAt) == "string" and row.updatedAt) or created_of(row)
     local external_id = object_type .. "/" .. id
     local key = "hubspot:" .. object_type .. ":" .. id
     local fields, mapping_err = config.apply_field_map(source_config, object_type, row.properties, requested)

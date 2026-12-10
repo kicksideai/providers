@@ -319,7 +319,7 @@ local function define_tests()
             end
             function fake.batch_read_objects(_conn: any, object_type: string, ids: any, properties: any): any
                 fake.batches[#fake.batches + 1] = { object_type = object_type, ids = ids, properties = properties }
-                return { success = true, data = { results = {
+                return { success = true, data = { status = "COMPLETE", results = {
                     { id = "1", properties = { custom_intent_signal = "high" } },
                 } } }
             end

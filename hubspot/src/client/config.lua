@@ -1,4 +1,5 @@
 local registry = require("registry")
+local json = require("json")
 
 local M = {}
 
@@ -308,16 +309,14 @@ end
 
 --- Maps a HubSpot object's properties onto canonical fields.
 --- A field takes the first non-empty value of its properties in property-name
---- order. A clear requires an observed empty value and coverage of every
---- possible fallback. A completed full mirror knows the portal's readable
---- properties, while a narrow read leaves unrequested alternatives unknown.
+--- order. Only an explicit null or blank on every mapped source can clear
+--- the field. HubSpot omits undefined or unavailable properties.
 function M.apply_field_map(config: unknown, object_type: string, properties: unknown,
     requested: { [string]: boolean }?): (JsonObject?, ConfigError?)
     local out: JsonObject = {}
     local field_map, err = M.field_map_for(config, object_type)
     if err then return nil, err end
     if type(properties) ~= "table" then return out end
-    local discovered = requested ~= nil
     if not requested then
         -- Search and archived list both send this exact selection. A wildcard
         -- is expanded only by active hydration, which supplies its own set.
@@ -328,20 +327,18 @@ function M.apply_field_map(config: unknown, object_type: string, properties: unk
     end
     local source = properties :: UnknownMap
     for canonical_field, hubspot_properties in pairs(sources_by_field(field_map :: { [string]: string })) do
-        local saw_empty, unresolved = false, false
+        local all_empty = true
         for _, hubspot_property in ipairs(hubspot_properties) do
             local value = source[hubspot_property]
-            if value ~= nil and value ~= "" and is_json(value, 0) then
+            if value ~= nil and value ~= json.null and value ~= "" and is_json(value, 0) then
                 out[canonical_field] = value :: JsonValue
                 break
             end
-            if requested[hubspot_property] and (value == nil or value == "") then
-                saw_empty = true
-            elseif not discovered or value ~= nil then
-                unresolved = true
+            if not requested[hubspot_property] or value == nil or (value ~= json.null and value ~= "") then
+                all_empty = false
             end
         end
-        if out[canonical_field] == nil and saw_empty and not unresolved then out[canonical_field] = "" end
+        if out[canonical_field] == nil and all_empty then out[canonical_field] = "" end
     end
     return out
 end

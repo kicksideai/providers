@@ -172,11 +172,12 @@ local function ok(ok_codes: StatusSet?, status: integer): boolean
     return status == 200 or status == 201 or status == 204
 end
 
-local function decode_success(response: Response): unknown
+local function decode_success(response: Response, preserve_nulls: boolean?): unknown
     if response.status_code == 204 or response.body == nil or response.body == "" then
         return nil
     end
-    local parsed, decode_err = json.decode(response.body :: string)
+    local decode = preserve_nulls and json.decode_with_nulls or json.decode
+    local parsed, decode_err = decode(response.body :: string)
     if decode_err or parsed == nil then return response.body end
     return parsed
 end
@@ -198,7 +199,7 @@ end
 -- status and error body); a request that cannot be encoded or sent, or whose
 -- caller's deadline has passed, is a typed error. request_json runs it under
 -- the connection's provider capacity.
-function M.request(conn: types.Conn, method: string, path: string, body: JsonValue, query: Query?, ok_codes: StatusSet?, max_retries: number?): (types.Result?, error?)
+function M.request(conn: types.Conn, method: string, path: string, body: JsonValue, query: Query?, ok_codes: StatusSet?, max_retries: number?, preserve_nulls: boolean?): (types.Result?, error?)
     if conn.component_id then max_retries = 0 end
     local opts: RequestOptions = { headers = headers(conn.api_key) }
     if body ~= nil then
@@ -220,7 +221,7 @@ function M.request(conn: types.Conn, method: string, path: string, body: JsonVal
         if not response then return nil, response_err end
 
         if ok(ok_codes, response.status_code) then
-            return ({ success = true, data = decode_success(response), status_code = response.status_code :: integer } :: types.Result)
+            return ({ success = true, data = decode_success(response, preserve_nulls), status_code = response.status_code :: integer } :: types.Result)
         end
 
         local wait_ms = M.retry_after_ms(response)
@@ -306,7 +307,7 @@ function M.test_connection(conn: types.Conn): (types.Result?, error?)
 end
 
 function M.list_objects(conn: types.Conn, object_type: string, query: Query?): (types.Result?, error?)
-    return M.get(conn, "/crm/v3/objects/" .. object_type, query)
+    return M.request_json(conn, "GET", "/crm/v3/objects/" .. object_type, nil, query, { [200] = true }, nil, true)
 end
 
 function M.get_object(conn: types.Conn, object_type: string, object_id: string, query: Query?): (types.Result?, error?)
@@ -321,7 +322,7 @@ function M.batch_read_objects(conn: types.Conn, object_type: string, object_ids:
     return M.request_json(conn, "POST", "/crm/v3/objects/" .. object_type .. "/batch/read", {
         inputs = inputs,
         properties = properties or {},
-    }, nil, { [200] = true })
+    }, nil, { [200] = true }, nil, true)
 end
 
 function M.batch_read_associations(
@@ -370,7 +371,7 @@ function M.search_objects(conn: types.Conn, object_type: string, body: unknown):
     if not payload then
         return ({ success = false, error = "search body must be a JSON object", status_code = 0 } :: types.Result)
     end
-    return M.request_json(conn, "POST", "/crm/v3/objects/" .. object_type .. "/search", payload, nil, { [200] = true })
+    return M.request_json(conn, "POST", "/crm/v3/objects/" .. object_type .. "/search", payload, nil, { [200] = true }, nil, true)
 end
 
 function M.search_incremental(conn: types.Conn, object_type: string, properties: { string }, watermark: string?, limit: number?, after: string?, watermark_property: string?): (types.Result?, error?)

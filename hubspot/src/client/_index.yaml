@@ -195,7 +195,7 @@ entries:
       name: config
       comment: Config-owned HubSpot CRM object, direction, property-selection, and field-map defaults.
     source: file://config.lua
-    modules: [registry]
+    modules: [json, registry]
 
   - name: api
     kind: library.lua

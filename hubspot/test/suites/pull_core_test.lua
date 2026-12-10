@@ -1,5 +1,6 @@
 local test = require("test")
 local core = require("pull_core")
+local api = require("api")
 local config = require("config")
 local conformance = require("conformance")
 
@@ -626,18 +627,36 @@ local function define_tests()
             test.eq(fields.stage_name, "Discovery")
         end)
 
-        test.it("maps the narrow property list actually sent on active and archived reads", function()
+        test.it("distinguishes missing, null and blank properties in HubSpot wire responses", function()
             local fake = new_fake()
-            local cfg = { connection_id = "conn1", properties = { "email", "jobtitle" }, field_map = { contacts = {
-                email = "name", jobtitle = "title", missing_status = "lead_status",
+            fake.connect = function() return { api_key = "stub" } end
+            fake.search_objects, fake.list_objects = api.search_objects, api.list_objects
+            fake.batch_read_objects = api.batch_read_objects
+            local names = { "missing_status", "jobtitle", "phone", "email", "backup_status", "deleted_custom" }
+            function fake.list_properties(...): any
+                local definitions: { any } = {}
+                for _, name in ipairs(names) do definitions[#definitions + 1] = { name = name } end
+                return { success = true, data = { results = definitions } }
+            end
+            local cfg = { connection_id = "conn1", properties = names, field_map = { contacts = {
+                email = "email", jobtitle = "title", missing_status = "status", backup_status = "status",
+                phone = "phone", deleted_custom = "custom",
             } } }
-            for _, phase in ipairs({ "backfill_active", "backfill_archived" }) do
+            local response = [[{"status":"COMPLETE","results":[{"id":"1","properties":{"email":"a@example.test","jobtitle":null,"backup_status":"","phone":"","lastmodifieddate":"2026-06-01T10:00:00Z"}}]}]]
+            for _, mode in ipairs({ "backfill_active", "backfill_archived", "mirror" }) do
+                cfg.properties = mode == "mirror" and { "*" } or names
+                local phase = mode == "mirror" and "backfill_active" or mode
+                api._set_http_client_for_test({ request = function() return { status_code = 200, body = response } end })
                 local result = core.pull({ config = cfg, cursor = { phase = phase, object_type = "contacts", connection_id = "conn1" }, limit = 2 },
                     { object_type = "contacts" }, { transport = fake })
-                test.eq(result.success, true)
+                api._set_http_client_for_test(nil)
+                test.eq(result.success, true, mode)
                 local fields = result.items[1].payload.record.fields
-                test.eq(fields.title, "")
-                test.is_nil(fields.lead_status)
+                test.eq(fields.email, "a@example.test", mode)
+                test.eq(fields.title, "", mode .. " must preserve an explicit null")
+                test.eq(fields.phone, "", mode .. " must preserve an explicit blank")
+                test.is_nil(fields.status, mode .. " did not return every alternative")
+                test.is_nil(fields.custom, mode .. " omitted a selected property")
             end
         end)
 
@@ -651,9 +670,9 @@ local function define_tests()
                 test.eq(table.concat(names, ","), "backup,status")
                 local results: { any } = {}
                 for _, id in ipairs(ids) do
-                    results[#results + 1] = { id = id, properties = { backup = "fallback" } }
+                    results[#results + 1] = { id = id, properties = { backup = "fallback", status = "" } }
                 end
-                return { success = true, data = { results = results } }
+                return { success = true, data = { status = "COMPLETE", results = results } }
             end
             local req = { config = { connection_id = "conn1", properties = { "*" }, field_map = { contacts = {
                 status = "lead_status", absent_in_portal = "title", backup = "name", absent_alias = "name",
@@ -677,7 +696,7 @@ local function define_tests()
                 return { success = true, data = { results = { { name = "jobtitle" } } } }
             end
             function fake.batch_read_objects(...): any
-                return { success = true, data = { results = { { id = "1", properties = {} } } } }
+                return { success = true, data = { status = "COMPLETE", results = { { id = "1", properties = {} } } } }
             end
             local result = core.pull({ config = { connection_id = "conn1", properties = { "*" } }, limit = 2 },
                 { object_type = "contacts" }, { transport = fake })
@@ -685,6 +704,25 @@ local function define_tests()
             test.eq(result.error.retriable, true)
             test.is_nil(result.items)
             test.is_nil(result.next_cursor)
+        end)
+
+        test.it("retries a non-complete HubSpot batch even when every row is present", function()
+            local fake = new_fake()
+            function fake.list_properties(...): any
+                return { success = true, data = { results = { { name = "jobtitle" } } } }
+            end
+            for _, status in ipairs({ "PENDING", "PROCESSING", "CANCELED", "" }) do
+                function fake.batch_read_objects(...): any
+                    return { success = true, data = { status = status, results = {
+                        {id = "1", properties = { jobtitle = "" }}, {id = "2", properties = { jobtitle = "" }},
+                    } } }
+                end
+                local result = core.pull({ config = { connection_id = "conn1", properties = { "*" } }, limit = 2 },
+                    { object_type = "contacts" }, { transport = fake })
+                test.eq(result.success, false, status)
+                test.eq(result.error.retriable, true, status)
+                test.is_nil(result.next_cursor, status)
+            end
         end)
 
         test.it("discovers and batch-hydrates every readable portal property", function()
@@ -712,7 +750,7 @@ local function define_tests()
                     end
                     results[#results + 1] = { id = id, properties = values }
                 end
-                return { success = true, data = { results = results } }
+                return { success = true, data = { status = "COMPLETE", results = results } }
             end
 
             local result = core.pull({

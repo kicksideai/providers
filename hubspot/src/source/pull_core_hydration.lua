@@ -62,7 +62,11 @@ function M.hydrate(tp: Transport, conn: Connection, object_type: string, source_
             local batch, batch_err = tp.batch_read_objects(conn, object_type, id_chunk, property_chunk)
             if batch_err then return nil, batch_err end
             if type(batch) ~= "table" or batch.success ~= true then return nil, batch end
-            local batch_data = type(batch.data) == "table" and batch.data :: { results: unknown } or {}
+            local batch_data = type(batch.data) == "table" and batch.data :: Properties or {}
+            if batch_data.status ~= "COMPLETE" or (tonumber(batch_data.numErrors) or 0) > 0
+                or (type(batch_data.errors) == "table" and next(batch_data.errors :: Properties) ~= nil) then
+                return nil, { success = false, error = "HubSpot property batch did not complete successfully" }
+            end
             local results = type(batch_data.results) == "table" and batch_data.results :: { Row } or {}
             local received: { [string]: boolean } = {}
             for _, result in ipairs(results) do

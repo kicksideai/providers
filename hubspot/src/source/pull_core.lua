@@ -261,9 +261,7 @@ local function keyset_after_page(cursor: Cursor, rows: { Row }, limit: number, w
     -- from its start (already delivered rows dedup by id) before resuming.
     local max_ts = ""
     for _, row in ipairs(rows) do
-        local props = type(row.properties) == "table" and row.properties or {}
-        local v = props[watermark_property]
-        local ts = type(v) == "string" and v or (v ~= nil and tostring(v) or "")
+        local ts = item_builder.version_of(row, watermark_property)
         if ts > max_ts then max_ts = ts end
     end
     if max_ts == "" then return nil, nil, nil end
