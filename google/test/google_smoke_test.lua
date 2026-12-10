@@ -64,6 +64,12 @@ local function define_tests()
             test.eq(meta(binding).delivery, "at_most_once")
             test.eq(meta(binding).input_shape, "record")
         end)
+
+        test.it("declares that disabling Drive subfolders narrows the source scope", function()
+            local port = get("kickside.google.source:drive_folder")
+            test.eq(meta(port).scope_narrowing.fields.include_subfolders.narrows_when, false)
+        end)
+
         test.it("publishes a discoverable OAuth provider declaration", function()
             local provider = get("kickside.google:google")
             local m = meta(provider)

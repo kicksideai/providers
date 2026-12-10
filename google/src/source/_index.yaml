@@ -189,6 +189,10 @@ entries:
       title: Google Drive folder
       comment: Read versioned files directly inside a My Drive or shared drive folder.
       icon: tabler:brand-google-drive
+      scope_narrowing:
+        fields:
+          include_subfolders:
+            narrows_when: false
     binding: kickside.google.source:drive_folder_source
     reconcile:
       pull_keys: kickside.google.source:pull_drive_folder_keys
