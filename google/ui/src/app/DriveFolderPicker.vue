@@ -1,12 +1,14 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { api } from "@wippy-fe/proxy";
 import { useEvents, useProps } from "@wippy-fe/webcomponent-vue";
 import type { DrivePickerEvents, DrivePickerProps } from "../drive_folder_picker";
+import { Icon } from "@iconify/vue";
 
+type Kind = "folder" | "file";
 interface Folder { id: string; name: string }
-interface DriveItem extends Folder { kind: "folder" | "file" }
+interface DriveItem extends Folder { kind: Kind }
 interface Location {
   action: "list_folders" | "list_shared_drives";
   label: string;
@@ -20,24 +22,36 @@ interface FolderPage {
   next_cursor?: Record<string, unknown>;
   error?: string;
 }
+interface Named extends DriveItem { connection: string; path: string }
+
+const MY_DRIVE: Location = { action: "list_folders", label: "My Drive" };
+const SHARED_DRIVES: Location = { action: "list_shared_drives", label: "Shared drives" };
 
 const props = useProps<DrivePickerProps>();
 const emit = useEvents<DrivePickerEvents>();
-const inputId = useId();
+const uid = useId();
 const connection = computed(() => props.value.config?.connection_id || "");
-const selectedId = computed(() => {
+const selection = computed<{ id: string; kind: Kind } | undefined>(() => {
   const { folder_id, file_id } = props.value.config ?? {};
-  return (typeof folder_id === "string" && folder_id.replace(/^(folder|file):/, "")) ||
-    (typeof file_id === "string" ? file_id : "");
+  const typed = typeof folder_id === "string" ? /^(folder|file):(.+)$/.exec(folder_id) : null;
+  if (typed) return { id: typed[2], kind: typed[1] as Kind };
+  if (typeof folder_id === "string" && folder_id) return { id: folder_id, kind: "folder" };
+  if (typeof file_id === "string" && file_id) return { id: file_id, kind: "file" };
+  return undefined;
 });
-const named = ref<{ connection: string; id: string; name: string }>();
-const selectedName = computed(() => {
+const named = ref<Named>();
+const naming = ref(false);
+const selected = computed(() => {
   const item = named.value;
-  return item && item.connection === connection.value && item.id === selectedId.value ? item.name : "";
+  const current = selection.value;
+  return item && current && item.connection === connection.value && item.id === current.id ? item : undefined;
 });
 
+const choosing = ref(false);
+const mode = ref<"browse" | "link">("browse");
 const locations = ref<Location[]>([]);
 const location = computed(() => locations.value.at(-1));
+const root = computed(() => locations.value[0]?.action);
 const parent = ref<Folder>();
 const items = ref<Folder[]>([]);
 const cursor = ref<FolderPage["next_cursor"]>();
@@ -48,8 +62,24 @@ const driveLink = ref("");
 const resolving = ref(false);
 const resolved = ref<DriveItem>();
 const linkError = ref("");
+const list = ref<HTMLElement>();
+const linkInput = ref<HTMLInputElement>();
+const changeButton = ref<HTMLButtonElement>();
 let browseGeneration = 0;
 let resolveGeneration = 0;
+
+const ICONS = {
+  folder: "tabler:folder",
+  file: "tabler:file-text",
+  drive: "tabler:brand-google-drive",
+  shared: "tabler:folders",
+  link: "tabler:link",
+  chevron: "tabler:chevron-right",
+} as const;
+
+function kindLabel(kind: Kind) {
+  return kind === "file" ? "Google Drive file" : "Google Drive folder";
+}
 
 function errorMessage(cause: unknown, fallback: string) {
   const response = (cause as { response?: { data?: { error?: unknown } } } | null)?.response;
@@ -73,17 +103,24 @@ function resetLink() {
   linkError.value = "";
 }
 
-watch(connection, () => {
+function close() {
+  choosing.value = false;
+  mode.value = "browse";
   locations.value = [];
   resetPage();
   driveLink.value = "";
-  resetLink();
-}, { flush: "sync" });
+}
+
+watch(connection, close, { flush: "sync" });
 watch(driveLink, resetLink, { flush: "sync" });
 onBeforeUnmount(() => {
   browseGeneration += 1;
   resolveGeneration += 1;
 });
+
+function focusWithin(target: () => HTMLElement | undefined) {
+  void nextTick(() => target()?.focus());
+}
 
 async function loadPage(append = false) {
   const target = location.value;
@@ -116,24 +153,46 @@ async function loadPage(append = false) {
   }
 }
 
-function navigate(next?: Location) {
+function go(next: Location[]) {
+  mode.value = "browse";
   resetPage();
-  if (next) locations.value.push(next);
-  else locations.value.pop();
+  locations.value = next;
   void loadPage();
+  focusWithin(() => list.value);
 }
 
-function openRoot(next: Location) {
-  locations.value = [];
-  navigate(next);
+function open() {
+  choosing.value = true;
+  go([MY_DRIVE]);
+}
+
+function cancel() {
+  close();
+  focusWithin(() => changeButton.value);
 }
 
 function openFolder(folder: Folder) {
-  if (location.value?.action === "list_shared_drives") {
-    navigate({ action: "list_folders", label: folder.name, drive_id: folder.id });
+  const current = location.value;
+  if (current?.action === "list_shared_drives") {
+    go([...locations.value, { action: "list_folders", label: folder.name, drive_id: folder.id }]);
   } else {
-    navigate({ action: "list_folders", label: folder.name, drive_id: location.value?.drive_id, parent_id: folder.id });
+    go([...locations.value, { action: "list_folders", label: folder.name, drive_id: current?.drive_id, parent_id: folder.id }]);
   }
+}
+
+function showLink() {
+  mode.value = "link";
+  focusWithin(() => linkInput.value);
+}
+
+function moveFocus(event: KeyboardEvent) {
+  const rows = [...(list.value?.querySelectorAll<HTMLButtonElement>(".dp-row") ?? [])];
+  if (!rows.length) return;
+  const index = rows.indexOf(event.target as HTMLButtonElement);
+  const step = event.key === "ArrowDown" ? 1 : -1;
+  const next = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : Math.min(Math.max(index + step, 0), rows.length - 1);
+  event.preventDefault();
+  rows[next].focus();
 }
 
 async function lookup(connectionId: string, value: string) {
@@ -147,14 +206,16 @@ async function lookup(connectionId: string, value: string) {
   return item;
 }
 
-watch([connection, selectedId], async ([connectionId, id], _, onCleanup) => {
-  if (!connectionId || !id || selectedName.value) return;
+watch([connection, selection], async ([connectionId, current], _, onCleanup) => {
+  if (!connectionId || !current || selected.value) return;
   let active = true;
-  onCleanup(() => { active = false; });
+  onCleanup(() => { active = false; naming.value = false; });
+  naming.value = true;
   try {
-    const item = await lookup(connectionId, id);
-    if (active && item.id === id) named.value = { connection: connectionId, id, name: item.name };
-  } catch { /* Keep the saved ID visible when the name cannot be retrieved. */ }
+    const item = await lookup(connectionId, current.id);
+    if (active && item.id === current.id) named.value = { ...item, connection: connectionId, path: "" };
+  } catch { /* The saved ID stays visible when its name cannot be retrieved. */ }
+  if (active) naming.value = false;
 }, { immediate: true });
 
 async function resolveDriveItem() {
@@ -174,54 +235,117 @@ async function resolveDriveItem() {
   }
 }
 
-function choose(item: DriveItem) {
-  named.value = { connection: connection.value, id: item.id, name: item.name };
+function choose(item: DriveItem, path = "") {
+  named.value = { ...item, connection: connection.value, path };
   const value = item.kind === "file" || props.value.config?.file_id ? `${item.kind}:${item.id}` : item.id;
   emit("config-changed", { folder_id: value });
-  locations.value = [];
-  resetPage();
-  driveLink.value = "";
+  cancel();
 }
+
+function useCurrentFolder() {
+  if (!parent.value) return;
+  choose({ ...parent.value, kind: "folder" }, locations.value.slice(0, -1).map(entry => entry.label).join(" / "));
+}
+
+const emptyText = computed(() => location.value?.action === "list_shared_drives"
+  ? "No shared drives are available to this connection."
+  : "This folder has no sub-folders. You can still use it.");
 </script>
 
 <template>
-  <div class="drive-picker">
-    <p v-if="selectedId" class="drive-selected" aria-live="polite">Selected: <strong>{{ selectedName || selectedId }}</strong></p>
-    <p v-if="!connection">Select a Google Drive connection first.</p>
-    <template v-else>
-      <div class="drive-row">
-        <button type="button" @click="openRoot({ action: 'list_folders', label: 'My Drive' })">My Drive</button>
-        <button type="button" @click="openRoot({ action: 'list_shared_drives', label: 'Shared drives' })">Shared drives</button>
-      </div>
-      <div v-if="location" class="drive-browser" :aria-busy="loading">
-        <div class="drive-row">
-          <button type="button" @click="navigate()">Back</button>
-          <span>{{ locations.map(entry => entry.label).join(' / ') }}</span>
+  <div class="dp">
+    <div v-if="!connection" class="dp-value dp-value-off">
+      <Icon :icon="ICONS.folder" aria-hidden="true" class="dp-value-ico" />
+      <span class="dp-value-main"><span class="dp-value-sub">Select a Google Drive connection first.</span></span>
+    </div>
+
+    <div v-else-if="!choosing" class="dp-value" :class="selection && 'dp-value-on'" aria-live="polite">
+      <Icon :icon="ICONS[selection?.kind ?? 'folder']" aria-hidden="true" class="dp-value-ico" />
+      <span v-if="selection" class="dp-value-main">
+        <span class="dp-value-name" data-test="selected-name">{{ selected?.name || (naming ? "Loading name…" : selection.id) }}</span>
+        <span class="dp-value-sub">{{ selected?.path || kindLabel(selection.kind) }}</span>
+      </span>
+      <span v-else class="dp-value-main">
+        <span class="dp-value-name dp-muted">No folder selected</span>
+        <span class="dp-value-sub">Browse your Drive or paste a link.</span>
+      </span>
+      <button ref="changeButton" type="button" class="dp-btn" @click="open">{{ selection ? "Change" : "Choose folder" }}</button>
+    </div>
+
+    <div v-else class="dp-panel" role="group" :aria-label="'Choose a Drive folder'" @keydown.esc.stop="cancel">
+      <div class="dp-head">
+        <div class="dp-seg" role="group" aria-label="Location">
+          <button type="button" class="dp-seg-btn" :aria-pressed="mode === 'browse' && root === 'list_folders'" @click="go([MY_DRIVE])">
+            <Icon :icon="ICONS.drive" aria-hidden="true" />My Drive
+          </button>
+          <button type="button" class="dp-seg-btn" :aria-pressed="mode === 'browse' && root === 'list_shared_drives'" @click="go([SHARED_DRIVES])">
+            <Icon :icon="ICONS.shared" aria-hidden="true" />Shared drives
+          </button>
+          <button type="button" class="dp-seg-btn" :aria-pressed="mode === 'link'" @click="showLink">
+            <Icon :icon="ICONS.link" aria-hidden="true" />Paste a link
+          </button>
         </div>
-        <p v-if="browseError" role="alert">{{ browseError }}</p>
-        <button v-if="browseError" type="button" @click="loadPage(failedAppend)">Retry</button>
-        <p v-if="loading" role="status">Loading Drive folders…</p>
-        <p v-if="!items.length && !loading && !browseError">{{ parent ? 'No subfolders' : 'No shared drives' }}</p>
-        <ul v-if="items.length">
-          <li v-for="folder in items" :key="folder.id">
-            <button type="button" @click="openFolder(folder)">{{ folder.name }}</button>
-          </li>
-        </ul>
-        <div class="drive-row">
-          <button v-if="parent" type="button" :disabled="loading" @click="choose({ ...parent, kind: 'folder' })">Choose this folder</button>
-          <button v-if="cursor && !browseError" type="button" :disabled="loading" @click="loadPage(true)">Load more</button>
+        <button type="button" class="dp-text-btn" @click="cancel">Cancel</button>
+      </div>
+
+      <template v-if="mode === 'browse'">
+        <nav class="dp-crumbs" aria-label="Folder path">
+          <template v-for="(entry, index) in locations" :key="index">
+            <Icon v-if="index" :icon="ICONS.chevron" aria-hidden="true" class="dp-crumb-sep" />
+            <button v-if="index < locations.length - 1" type="button" class="dp-crumb" @click="go(locations.slice(0, index + 1))">{{ entry.label }}</button>
+            <span v-else class="dp-crumb dp-crumb-here" aria-current="location">{{ entry.label }}</span>
+          </template>
+        </nav>
+        <div ref="list" class="dp-body" tabindex="-1" :aria-busy="loading" aria-label="Folders"
+          @keydown.down="moveFocus" @keydown.up="moveFocus" @keydown.home="moveFocus" @keydown.end="moveFocus">
+          <div v-if="browseError && !items.length" class="dp-alert" role="alert">
+            <span class="dp-alert-text">{{ browseError }}</span>
+            <button type="button" class="dp-text-btn" @click="loadPage(failedAppend)">Retry</button>
+          </div>
+          <div v-else-if="loading && !items.length" class="dp-state" role="status"><Icon icon="tabler:loader-2" class="dp-spin" aria-hidden="true" />Loading folders…</div>
+          <p v-else-if="!items.length" class="dp-state">{{ emptyText }}</p>
+          <ul v-else class="dp-list">
+            <li v-for="folder in items" :key="folder.id">
+              <button type="button" class="dp-row" @click="openFolder(folder)">
+                <Icon :icon="ICONS[location?.action === 'list_shared_drives' ? 'shared' : 'folder']" aria-hidden="true" class="dp-row-ico" />
+                <span class="dp-row-name">{{ folder.name }}</span>
+                <Icon :icon="ICONS.chevron" aria-hidden="true" class="dp-row-go" />
+              </button>
+            </li>
+            <li v-if="browseError" class="dp-alert" role="alert">
+              <span class="dp-alert-text">{{ browseError }}</span>
+              <button type="button" class="dp-text-btn" @click="loadPage(failedAppend)">Retry</button>
+            </li>
+          </ul>
         </div>
-      </div>
-      <label :for="inputId">Google Drive link or ID</label>
-      <div class="drive-row">
-        <input :id="inputId" v-model="driveLink" type="text" @keydown.enter.prevent="resolveDriveItem" />
-        <button type="button" :disabled="resolving || !driveLink.trim()" @click="resolveDriveItem">{{ resolving ? 'Looking up…' : 'Look up' }}</button>
-      </div>
-      <p v-if="linkError" role="alert">{{ linkError }}</p>
-      <div v-if="resolved" class="drive-row" aria-live="polite">
-        <strong>{{ resolved.name }}</strong>
-        <button type="button" @click="choose(resolved)">Choose this {{ resolved.kind }}</button>
-      </div>
-    </template>
+        <div class="dp-foot">
+          <button v-if="cursor && !browseError" type="button" class="dp-btn" :disabled="loading" @click="loadPage(true)">Load more</button>
+          <button type="button" class="dp-btn dp-primary" :disabled="loading || !parent" @click="useCurrentFolder">Use this folder</button>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="dp-body dp-link">
+          <label :for="uid" class="dp-label">Drive link or ID</label>
+          <div class="dp-link-row">
+            <input :id="uid" ref="linkInput" v-model="driveLink" class="dp-input" type="text" spellcheck="false"
+              placeholder="https://drive.google.com/drive/folders/…" :aria-describedby="uid + '-hint'" @keydown.enter.prevent="resolveDriveItem" />
+            <button type="button" class="dp-btn" :disabled="resolving || !driveLink.trim()" @click="resolveDriveItem">{{ resolving ? "Finding…" : "Find" }}</button>
+          </div>
+          <p :id="uid + '-hint'" class="dp-hint">A link to a folder syncs its files; a link to a file syncs that file.</p>
+          <p v-if="linkError" class="dp-alert" role="alert"><span class="dp-alert-text">{{ linkError }}</span></p>
+          <div v-if="resolved" class="dp-value dp-value-on" aria-live="polite">
+            <Icon :icon="ICONS[resolved.kind]" aria-hidden="true" class="dp-value-ico" />
+            <span class="dp-value-main">
+              <span class="dp-value-name">{{ resolved.name }}</span>
+              <span class="dp-value-sub">{{ kindLabel(resolved.kind) }}</span>
+            </span>
+          </div>
+        </div>
+        <div class="dp-foot">
+          <button type="button" class="dp-btn dp-primary" :disabled="!resolved" @click="resolved && choose(resolved)">Use this {{ resolved?.kind ?? "item" }}</button>
+        </div>
+      </template>
+    </div>
   </div>
 </template>

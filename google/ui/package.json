@@ -12,6 +12,7 @@
   ],
   "type": "module",
   "dependencies": {
+    "@iconify/vue": "^5.0.6",
     "@wippy-fe/theme": "0.0.71",
     "@wippy-fe/webcomponent-core": "0.0.71",
     "@wippy-fe/webcomponent-vue": "0.0.71"

@@ -207,8 +207,8 @@ entries:
         role: editor
         type: string
         required: false
-        title: Drive folder ID
-        description: Select exactly one Drive folder or file.
+        title: Folder
+        description: Sync the files in one Drive folder, or one file.
       propagate_removals:
         picker: wc-schema-form
         type: boolean
