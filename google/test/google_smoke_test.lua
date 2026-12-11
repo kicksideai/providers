@@ -67,7 +67,11 @@ local function define_tests()
 
         test.it("declares that disabling Drive subfolders narrows the source scope", function()
             local port = get("kickside.google.source:drive_folder")
-            test.eq(meta(port).scope_narrowing.fields.include_subfolders.narrows_when, false)
+            local fields = meta(port).scope_narrowing.fields
+            test.eq(fields.include_subfolders.narrows_when, false)
+            test.is_true(fields.drive_selection.narrows_on_change)
+            test.is_true(fields.folder_id.narrows_on_change)
+            test.is_true(fields.file_id.narrows_on_change)
         end)
 
         test.it("publishes a discoverable OAuth provider declaration", function()

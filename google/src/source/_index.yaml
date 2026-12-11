@@ -195,6 +195,10 @@ entries:
             narrows_when: false
           drive_selection:
             narrows_on_change: true
+          folder_id:
+            narrows_on_change: true
+          file_id:
+            narrows_on_change: true
     binding: kickside.google.source:drive_folder_source
     reconcile:
       pull_keys: kickside.google.source:pull_drive_folder_keys
