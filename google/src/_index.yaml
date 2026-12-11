@@ -320,6 +320,7 @@ entries:
       analytics_admin: https://analyticsadmin.googleapis.com/v1beta
       analytics_data: https://analyticsdata.googleapis.com/v1beta
       search_console: https://www.googleapis.com/webmasters/v3
+      search_console_inspection: https://searchconsole.googleapis.com/v1
       gmail: https://gmail.googleapis.com/gmail/v1/users/me
       contacts: https://people.googleapis.com/v1
       docs: https://docs.googleapis.com/v1
@@ -373,6 +374,15 @@ entries:
     targets:
     - entry: kickside.google:endpoints
       path: .endpoints.search_console
+  - name: endpoint_search_console_inspection
+    kind: ns.requirement
+    meta:
+      comment: Instance Search Console URL Inspection endpoint.
+      description: Instance Search Console URL Inspection endpoint.
+    default: https://searchconsole.googleapis.com/v1
+    targets:
+    - entry: kickside.google:endpoints
+      path: .endpoints.search_console_inspection
   - name: endpoint_gmail
     kind: ns.requirement
     meta:

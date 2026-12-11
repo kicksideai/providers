@@ -46,6 +46,9 @@ type Connection = {
     get_info: ((unknown?) -> (unknown?, error?))?,
 }
 
+type RequestOptions = {deadline: string?, safe_errors: boolean?}
+
+M.RequestOptions = RequestOptions
 M.TokenRequest = TokenRequest
 M.Connection = Connection
 M.Result = Result

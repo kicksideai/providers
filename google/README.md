@@ -78,7 +78,20 @@ resource access determine which tools are available.
 | [`GoogleDocsWrite`](src/traits/_index.yaml) | See the operation schema |
 | [`GoogleContactsRead`](src/traits/_index.yaml) | `fields`, `max_results`, `page_token` |
 | [`GoogleAnalyticsRead`](src/traits/_index.yaml) | `fields`, `limit`, `max_results`, `page_token`, `offset` |
-| [`GoogleSearchConsoleRead`](src/traits/_index.yaml) | `row_limit`, `start_row`, `next_start_row` |
+| [`GoogleSearchConsoleRead`](src/traits/_index.yaml) | `site_url`, `row_limit`, `start_row`, `next_start_row` |
+
+### Read Search Console
+
+Attach the Google Search Console Reader trait and select a Google connection
+with **Read Search Console** (`https://www.googleapis.com/auth/webmasters.readonly`).
+Reconnect an existing account to grant that optional scope. Use `list_sites`
+to get the exact property ID for `query`, `compare_periods`, `list_sitemaps`,
+`get_sitemap`, or `inspect_url`. Inspection reports the indexed URL.
+
+Search Analytics pagination returns rows within Google's limits. Period totals
+come from dimensionless aggregate queries. The grouped comparison samples up
+to 1,000 rows per period, and computes row deltas when both periods return the
+key.
 
 ### Import a Sheets dataset
 
@@ -185,6 +198,7 @@ or Hub plan. Existing explicit bindings take precedence over defaults.
 | [`kickside.google:endpoint_analytics_admin`](src/_index.yaml) | `https://analyticsadmin.googleapis.com/v1beta` |
 | [`kickside.google:endpoint_analytics_data`](src/_index.yaml) | `https://analyticsdata.googleapis.com/v1beta` |
 | [`kickside.google:endpoint_search_console`](src/_index.yaml) | `https://www.googleapis.com/webmasters/v3` |
+| [`kickside.google:endpoint_search_console_inspection`](src/_index.yaml) | `https://searchconsole.googleapis.com/v1` |
 | [`kickside.google:endpoint_gmail`](src/_index.yaml) | `https://gmail.googleapis.com/gmail/v1/users/me` |
 | [`kickside.google:endpoint_contacts`](src/_index.yaml) | `https://people.googleapis.com/v1` |
 | [`kickside.google:endpoint_docs`](src/_index.yaml) | `https://docs.googleapis.com/v1` |
