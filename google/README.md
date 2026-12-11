@@ -176,6 +176,8 @@ The Drive picker requires host Automation and Widgets versions containing
 [port field editor support](https://github.com/kicksideai/kickside/pull/1151).
 It stores one `drive_selection` object with an `id` and a `kind` of `file`
 or `folder`. Stored `folder_id`, `file_id`, and prefixed choices still load.
+Editing a selection on an installed Data Sync requires the scope confirmation
+and cursor restart in [kickside #1149](https://github.com/kicksideai/kickside/pull/1149).
 
 The picker uses the selected connection's READ access. Installed Google OAuth
 connections implement the OAuth connection contract, so the shared Connection

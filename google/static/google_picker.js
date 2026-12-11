@@ -1,5 +1,5 @@
 import { u as B, a as D, W as G } from "./index-R95R_fpu.js";
-import { defineComponent as P, ref as s, watch as T, computed as h, onMounted as M, openBlock as o, createElementBlock as r, createElementVNode as u, normalizeClass as V, toDisplayString as p, createCommentVNode as c } from "vue";
+import { defineComponent as P, ref as s, watch as T, computed as v, onMounted as M, openBlock as r, createElementBlock as o, createElementVNode as u, normalizeClass as V, toDisplayString as p, createCommentVNode as c } from "vue";
 import { loadByTagName as j, api as q, define as U } from "@wippy-fe/proxy";
 const I = { class: "gpick" }, L = { class: "gfield" }, W = ["value"], F = { key: 0 }, J = {
   key: 1,
@@ -22,9 +22,9 @@ const I = { class: "gpick" }, L = { class: "gfield" }, W = ["value"], F = { key:
       },
       { immediate: !0 }
     );
-    const a = h(
+    const a = v(
       () => d.value.find((e) => e.component_id === i.value)
-    ), w = h(
+    ), w = v(
       () => JSON.stringify({ connection_id: i.value })
     );
     function m(e) {
@@ -40,9 +40,9 @@ const I = { class: "gpick" }, L = { class: "gfield" }, W = ["value"], F = { key:
       return e?.scopes_granted ? Array.isArray(e.scopes_granted) ? e.scopes_granted : String(e.scopes_granted).split(/\s+/).filter(Boolean) : [];
     }
     function S(e) {
-      return e === "openid" ? "Sign in" : e.includes("/auth/gmail") ? "Gmail" : e.includes("/auth/drive") ? "Drive" : e.includes("/auth/calendar") ? "Calendar" : e.includes("/auth/documents") ? "Docs" : e.includes("/auth/spreadsheets") ? "Sheets" : e.includes("/auth/presentations") ? "Slides" : e.includes("/auth/contacts") ? "Contacts" : e.includes("/auth/analytics") ? "Analytics" : e.includes("/auth/userinfo.email") ? "Email" : e.includes("/auth/userinfo.profile") ? "Profile" : e.replace(/^https:\/\/www\.googleapis\.com\/auth\//, "");
+      return e === "openid" ? "Sign in" : e.includes("/auth/gmail") ? "Gmail" : e.includes("/auth/drive") ? "Drive" : e.includes("/auth/calendar") ? "Calendar" : e.includes("/auth/documents") ? "Docs" : e.includes("/auth/spreadsheets") ? "Sheets" : e.includes("/auth/presentations") ? "Slides" : e.includes("/auth/contacts") ? "Contacts" : e.includes("/auth/analytics") ? "Analytics" : e.includes("/auth/webmasters") ? "Search Console" : e.includes("/auth/userinfo.email") ? "Email" : e.includes("/auth/userinfo.profile") ? "Profile" : e.replace(/^https:\/\/www\.googleapis\.com\/auth\//, "");
     }
-    function v(e) {
+    function h(e) {
       const t = [...new Set(C(e).map(S))], n = t.length || Number(e?.scope_count || 0);
       if (!n) return "";
       if (!t.length) return `${n} scope${n === 1 ? "" : "s"}`;
@@ -76,7 +76,7 @@ const I = { class: "gpick" }, L = { class: "gfield" }, W = ["value"], F = { key:
         f.value = e instanceof Error ? e.message : "Connection picker unavailable";
       }
       await $();
-    }), (e, t) => (o(), r("div", I, [
+    }), (e, t) => (r(), o("div", I, [
       u("label", L, [
         t[0] || (t[0] = u("span", null, "Google connection", -1)),
         u("wc-connection-picker", {
@@ -88,16 +88,16 @@ const I = { class: "gpick" }, L = { class: "gfield" }, W = ["value"], F = { key:
           onChange: N
         }, null, 40, W)
       ]),
-      a.value ? (o(), r("div", {
+      a.value ? (r(), o("div", {
         key: 0,
         class: V(["gmeta", `state-${m(a.value)}`])
       }, [
         u("span", null, p(b(a.value)), 1),
-        v(a.value) ? (o(), r("span", F, " · " + p(v(a.value)), 1)) : c("", !0)
+        h(a.value) ? (r(), o("span", F, " · " + p(h(a.value)), 1)) : c("", !0)
       ], 2)) : c("", !0),
-      !d.value.length && !g.value ? (o(), r("p", J, " No Google connection yet. ")) : c("", !0),
-      f.value ? (o(), r("p", K, " Connection picker unavailable: " + p(f.value), 1)) : c("", !0),
-      l.value ? (o(), r("p", O, p(l.value), 1)) : c("", !0)
+      !d.value.length && !g.value ? (r(), o("p", J, " No Google connection yet. ")) : c("", !0),
+      f.value ? (r(), o("p", K, " Connection picker unavailable: " + p(f.value), 1)) : c("", !0),
+      l.value ? (r(), o("p", O, p(l.value), 1)) : c("", !0)
     ]));
   }
 }), H = ".gpick{display:grid;gap:8px;color:var(--p-text-color);font:13px/1.4 system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}.gfield{display:grid;gap:6px}.gfield span{font-size:12px;font-weight:650;color:var(--p-text-muted-color)}.gfield wc-connection-picker{display:block;width:100%;min-height:36px}.gmeta{width:fit-content;border-radius:6px;padding:4px 8px;font-size:12px;color:var(--p-text-muted-color);background:color-mix(in srgb,var(--p-text-color) 6%,transparent)}.gmeta.state-connected{color:var(--p-success-600);background:color-mix(in srgb,var(--p-success-500) 12%,transparent)}.gmeta.state-expired,.gmeta.state-needs_reauth,.gmeta.state-reauth_required{color:var(--p-danger-600);background:color-mix(in srgb,var(--p-danger-500) 12%,transparent)}.ghint,.gerr{margin:0;font-size:12px}.ghint{color:var(--p-text-muted-color)}.gerr{color:var(--p-danger-600)}", Q = { props: { type: "object", properties: { config: { type: "object", default: {}, description: "Trait context with optional connection_id.", properties: { connection_id: { type: "string" } } } } } }, X = {
