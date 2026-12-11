@@ -5,6 +5,7 @@ local tool_result = require("tool_result")
 
 local DEFAULT_LIMIT = 25
 local MAX_LIMIT = 100
+local MAX_FILTERS = 6
 
 type JsonValue = nil | boolean | number | string | { JsonValue } | { [string]: JsonValue }
 type Query = { [string]: string | number }
@@ -17,6 +18,15 @@ type OwnerPage = { results: { Owner }? }
 type Pipeline = { [string]: JsonValue }
 type PipelinePage = { results: { Pipeline }?, next_after: string? }
 
+type SearchFilter = {
+    property: string?,
+    operator: string?,
+    value: string?,
+    high_value: string?,
+    values: { string }?,
+}
+type SearchSort = { property: string?, direction: string? }
+
 type Args = {
     action: string,
     object_type: string?,
@@ -26,7 +36,19 @@ type Args = {
     properties: { string }?,
     limit: number?,
     after: string?,
+    filters: { SearchFilter }?,
+    sort: SearchSort?,
 }
+
+-- HubSpot CRM search operators, grouped by the value fields each one needs.
+local SINGLE_VALUE_OPERATORS = {
+    EQ = true, NEQ = true, LT = true, LTE = true, GT = true, GTE = true,
+    CONTAINS_TOKEN = true, NOT_CONTAINS_TOKEN = true,
+}
+local LIST_OPERATORS = { IN = true, NOT_IN = true }
+local PRESENCE_OPERATORS = { HAS_PROPERTY = true, NOT_HAS_PROPERTY = true }
+local OPERATOR_NAMES = "EQ, NEQ, LT, LTE, GT, GTE, BETWEEN, IN, NOT_IN, HAS_PROPERTY, NOT_HAS_PROPERTY, CONTAINS_TOKEN, NOT_CONTAINS_TOKEN"
+local SORT_DIRECTIONS = { ASCENDING = true, DESCENDING = true }
 
 local SUMMARY_PROPERTIES = {
     contacts = {"firstname", "lastname", "email", "hubspot_owner_id"},
@@ -59,6 +81,65 @@ local function props_csv(args: Args): string?
         return table.concat(args.properties :: { string }, ",")
     end
     return nil
+end
+
+local function present(value: unknown): boolean
+    return value ~= nil and tostring(value) ~= ""
+end
+
+-- Maps the tool's filters to one HubSpot AND filter group.
+local function build_filter_groups(filters: unknown): (JsonValue?, string?)
+    if filters == nil then return nil, nil end
+    if type(filters) ~= "table" then return nil, "filters must be an array of filter objects" end
+    local list = filters :: { SearchFilter }
+    if #list == 0 then return nil, nil end
+    if #list > MAX_FILTERS then return nil, "filters accepts at most " .. MAX_FILTERS .. " entries" end
+    local out: { JsonValue } = {}
+    for index, filter in ipairs(list) do
+        local label = "filters[" .. index .. "]"
+        if type(filter) ~= "table" then return nil, label .. " must be an object" end
+        if type(filter.property) ~= "string" or filter.property == "" then
+            return nil, label .. ".property is required"
+        end
+        local operator = filter.operator
+        if type(operator) ~= "string" or not (SINGLE_VALUE_OPERATORS[operator] or LIST_OPERATORS[operator]
+            or PRESENCE_OPERATORS[operator] or operator == "BETWEEN") then
+            return nil, label .. ".operator must be one of: " .. OPERATOR_NAMES
+        end
+        local row: { [string]: JsonValue } = { propertyName = filter.property, operator = operator }
+        if SINGLE_VALUE_OPERATORS[operator] then
+            if not present(filter.value) then return nil, label .. ".value is required for " .. operator end
+            row.value = tostring(filter.value)
+        elseif operator == "BETWEEN" then
+            if not present(filter.value) or not present(filter.high_value) then
+                return nil, label .. ".value and high_value are required for BETWEEN"
+            end
+            row.value = tostring(filter.value)
+            row.highValue = tostring(filter.high_value)
+        elseif LIST_OPERATORS[operator] then
+            if type(filter.values) ~= "table" or #(filter.values :: { string }) == 0 then
+                return nil, label .. ".values must be a non-empty array for " .. operator
+            end
+            local values: { JsonValue } = {}
+            for _, item in ipairs(filter.values :: { string }) do values[#values + 1] = tostring(item) end
+            row.values = values
+        end
+        out[#out + 1] = row
+    end
+    return { { filters = out } }, nil
+end
+
+local function build_sorts(sort: unknown): (JsonValue?, string?)
+    if sort == nil then return nil, nil end
+    if type(sort) ~= "table" then return nil, "sort must be an object with property and direction" end
+    local spec = sort :: SearchSort
+    if type(spec.property) ~= "string" or spec.property == "" then return nil, "sort.property is required" end
+    local direction = spec.direction
+    if direction == nil or direction == "" then direction = "DESCENDING" end
+    if type(direction) ~= "string" or not SORT_DIRECTIONS[direction] then
+        return nil, "sort.direction must be ASCENDING or DESCENDING"
+    end
+    return { { propertyName = spec.property, direction = direction } }, nil
 end
 
 local function require_type(args: Args): (string?, string?)
@@ -106,6 +187,12 @@ local function handler(args: Args): (unknown, error?)
         if args.query and args.query ~= "" then body.query = args.query end
         if args.after and args.after ~= "" then body.after = args.after end
         body.properties = args.properties or SUMMARY_PROPERTIES[ot]
+        local groups, ferr = build_filter_groups(args.filters)
+        if ferr then return tool_result.domain_error(ferr) end
+        if groups then body.filterGroups = groups end
+        local sorts, serr = build_sorts(args.sort)
+        if serr then return tool_result.domain_error(serr) end
+        if sorts then body.sorts = sorts end
         result, request_err = transport.search_objects(conn, ot, body)
     elseif action == "get_property" then
         local ot, terr = require_type(args)

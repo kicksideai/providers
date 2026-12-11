@@ -63,7 +63,7 @@ resource access determine which tools are available.
 
 | Tool | Selection and paging inputs |
 | --- | --- |
-| [`HubSpotRead`](src/traits/_index.yaml) | `limit`, `after` |
+| [`HubSpotRead`](src/traits/_index.yaml) | `limit`, `after`; `search_objects` also takes `query`, `filters` (up to 6, AND) and `sort` |
 | [`HubSpotWrite`](src/traits/_index.yaml) | See the operation schema |
 
 ### Host requirements
