@@ -89,7 +89,6 @@ function scopeName(scope: string): string {
   if (scope.includes("/auth/presentations")) return "Slides";
   if (scope.includes("/auth/contacts")) return "Contacts";
   if (scope.includes("/auth/analytics")) return "Analytics";
-  if (scope.includes("/auth/webmasters")) return "Search Console";
   if (scope.includes("/auth/userinfo.email")) return "Email";
   if (scope.includes("/auth/userinfo.profile")) return "Profile";
   return scope.replace(/^https:\/\/www\.googleapis\.com\/auth\//, "");

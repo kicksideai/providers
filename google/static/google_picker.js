@@ -1733,7 +1733,7 @@ const Un = { class: "gpick" }, Hn = { class: "gfield" }, Wn = ["value"], qn = { 
       return p?.scopes_granted ? Array.isArray(p.scopes_granted) ? p.scopes_granted : String(p.scopes_granted).split(/\s+/).filter(Boolean) : [];
     }
     function d(p) {
-      return p === "openid" ? "Sign in" : p.includes("/auth/gmail") ? "Gmail" : p.includes("/auth/drive") ? "Drive" : p.includes("/auth/calendar") ? "Calendar" : p.includes("/auth/documents") ? "Docs" : p.includes("/auth/spreadsheets") ? "Sheets" : p.includes("/auth/presentations") ? "Slides" : p.includes("/auth/contacts") ? "Contacts" : p.includes("/auth/analytics") ? "Analytics" : p.includes("/auth/webmasters") ? "Search Console" : p.includes("/auth/userinfo.email") ? "Email" : p.includes("/auth/userinfo.profile") ? "Profile" : p.replace(/^https:\/\/www\.googleapis\.com\/auth\//, "");
+      return p === "openid" ? "Sign in" : p.includes("/auth/gmail") ? "Gmail" : p.includes("/auth/drive") ? "Drive" : p.includes("/auth/calendar") ? "Calendar" : p.includes("/auth/documents") ? "Docs" : p.includes("/auth/spreadsheets") ? "Sheets" : p.includes("/auth/presentations") ? "Slides" : p.includes("/auth/contacts") ? "Contacts" : p.includes("/auth/analytics") ? "Analytics" : p.includes("/auth/userinfo.email") ? "Email" : p.includes("/auth/userinfo.profile") ? "Profile" : p.replace(/^https:\/\/www\.googleapis\.com\/auth\//, "");
     }
     function v(p) {
       const h = [...new Set(m(p).map(d))], w = h.length || Number(p?.scope_count || 0);
