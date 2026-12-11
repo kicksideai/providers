@@ -108,6 +108,8 @@ entries:
     parameters:
     - {name: target_db, value: 'app:db'}
     - {name: user_security_scope, value: 'app:user'}
+    - {name: kickside.inbox:api_router, value: app:api}
+    - {name: kickside.inbox:ui_server, value: app:gateway}
     - name: kickside.settings:target_db
       value: app:db
     - name: kickside.settings:api_router

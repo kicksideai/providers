@@ -38,6 +38,11 @@ entries:
             required: true
             placeholder: xxxx xxxx xxxx xxxx xxxx xxxx
             help: Create one under Users, Profile, Application Passwords. It is not the account's login password.
+          - key: review_required
+            label: Require Inbox approval
+            type: checkbox
+            required: false
+            help: Require an approved WordPress Inbox decision before using this connection to write.
     contracts:
       - contract: kickside.contract:component
         context_required: [component_id]
@@ -97,6 +102,7 @@ entries:
     meta: { name: connection_lib, comment: "wordpress connection - shared implementation of the connection contract methods" }
     source: file://connection.lua
     imports:
+      shapes: kickside.wordpress.connection:types
       transport: kickside.wordpress.client:transport
       types: kickside.wordpress.client:types
       base: kickside.connection:base_connection
@@ -106,8 +112,11 @@ entries:
   - name: effect
     kind: library.lua
     source: file://effect.lua
-    modules: [ctx]
+    modules: [ctx, json]
     imports:
+      shapes: kickside.wordpress.connection:types
+      types: kickside.wordpress.client:types
+      approval: kickside.wordpress.connection:approval
       account: kickside.wordpress.client:account
       api: kickside.wordpress.client:api
       canonical: kickside.contract:canonical_json
@@ -115,3 +124,19 @@ entries:
       receipts: kickside.wordpress.persist:receipts
       transport: kickside.wordpress.client:transport
       result: kickside.contract:tool_result
+
+  - name: approval
+    kind: library.lua
+    source: file://approval.lua
+    modules: [ctx, time]
+    imports:
+      canonical: kickside.contract:canonical_json
+      inbox: kickside.inbox.persist:inbox_reader
+      receipts: kickside.wordpress.persist:receipts
+      types: kickside.wordpress.client:types
+
+  - name: types
+    kind: library.lua
+    source: file://types.lua
+    imports:
+      client: kickside.wordpress.client:types

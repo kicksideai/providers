@@ -2,7 +2,7 @@
 organization: kickside
 module: wordpress
 type: plugin
-description: WordPress application-password connections, capability-scoped management tools and automation ports.
+description: Manage WordPress content and site administration through capability-scoped tools and Data Sync ports.
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

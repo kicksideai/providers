@@ -12,8 +12,9 @@ entries:
     kind: library.lua
     meta: { name: api, comment: Low-level WordPress REST API (wp/v2) client. }
     source: file://api.lua
-    modules: [http_client, json, base64, time]
+    modules: [http_client, json, base64, time, ctx]
     imports:
+      capacity_http: kickside.connection:capacity_http
       text_trim: kickside.provider_text:trim
       types: kickside.wordpress.client:types
 
@@ -30,11 +31,14 @@ entries:
     kind: library.lua
     source: file://output.lua
     modules: [base64]
+    imports:
+      types: kickside.wordpress.client:types
 
   - name: account
     kind: library.lua
     source: file://account.lua
     imports:
+      types: kickside.wordpress.client:types
       api: kickside.wordpress.client:api
       output: kickside.wordpress.client:output
 
@@ -43,6 +47,8 @@ entries:
     source: file://routes.lua
     imports:
       api: kickside.wordpress.client:api
+      output: kickside.wordpress.client:output
+      types: kickside.wordpress.client:types
 
   - name: reader
     kind: library.lua
@@ -54,3 +60,18 @@ entries:
       output: kickside.wordpress.client:output
       transport: kickside.wordpress.client:transport
       result: kickside.contract:tool_result
+      version: kickside.wordpress.client:version
+
+  - name: data_error
+    kind: library.lua
+    source: file://data_error.lua
+    imports:
+      api: kickside.wordpress.client:api
+      types: kickside.wordpress.client:types
+      writable: kickside.data:writable_sink
+
+  - name: version
+    kind: library.lua
+    source: file://version.lua
+    imports:
+      canonical: kickside.contract:canonical_json

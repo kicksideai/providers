@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local api = require("api")
 local output = require("output")
+local types = require("types")
 
 local M = {}
 
@@ -12,14 +13,15 @@ local PRIMITIVE = {
     assign_categories = "edit_posts", assign_post_tags = "edit_posts",
 }
 
-function M.get(conn: any, deadline: string?): (any?, any?)
+function M.get(conn: types.Conn, deadline: string?): (types.Account?, error?)
     local result, err = api.request_json(conn, "GET", "/users/me", {
         context = "edit", _fields = "id,name,slug,roles,capabilities",
     }, nil, deadline)
     if not result then return nil, err end
+    if not result.success then return nil, api.response_error(result) end
     local row = result.data
-    if not result.success or type(row) ~= "table" or not output.id(row.id) then
-        return nil, errors.new({kind = errors.PERMISSION_DENIED, message = result.error or "WordPress did not authenticate the connection"})
+    if type(row) ~= "table" or not output.id(row.id) then
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "WordPress returned an invalid account response"})
     end
     local account = {
         id = row.id, name = output.visible(conn, row.name, 256), slug = output.visible(conn, row.slug, 256),
@@ -42,10 +44,10 @@ function M.get(conn: any, deadline: string?): (any?, any?)
         administrator = caps.manage_options == true or caps.list_users == true or caps.activate_plugins == true
             or caps.switch_themes == true or caps.delete_others_posts == true or caps.delete_others_pages == true,
     }
-    return account
+    return account :: types.Account
 end
 
-function M.require_capability(account: any, capability: string): error?
+function M.require_capability(account: types.Account, capability: string): error?
     if account.capabilities[PRIMITIVE[capability] or capability] == true then return nil end
     return errors.new({kind = errors.PERMISSION_DENIED, message = "The connected WordPress account lacks " .. capability})
 end

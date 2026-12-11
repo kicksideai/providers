@@ -7,7 +7,7 @@ local function run(args: any, mode: string, action: string): any
     end
     local result = delivery.tool(args, mode)
     if result.success then
-        return {success = true, data = result.dest_ref, replayed = result.replayed}
+        return {success = true, data = result.dest_ref, replayed = result.result == "noop"}
     end
     return {success = false, error = result.error.message}
 end

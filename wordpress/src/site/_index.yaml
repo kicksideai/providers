@@ -7,8 +7,11 @@ entries:
     kind: library.lua
     source: file://service.lua
     imports:
+      shapes: kickside.wordpress.connection:types
       output: kickside.wordpress.client:output
       reader: kickside.wordpress.client:reader
+      version: kickside.wordpress.client:version
+      account: kickside.wordpress.client:account
       result: kickside.contract:tool_result
       api: kickside.wordpress.client:api
       effect: kickside.wordpress.connection:effect

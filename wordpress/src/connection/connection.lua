@@ -4,6 +4,7 @@ local base = require("base")
 local transport = require("transport")
 local types = require("types")
 local output = require("output")
+local shapes = require("shapes")
 
 local M = { _base = base, _transport = transport }
 
@@ -13,23 +14,23 @@ local function open(): (types.Conn?, error?)
     return M._transport.connect(tostring(id))
 end
 
-local function failure(result: any): any
-    return { success = false, error = result.error, status_code = result.status_code }
+local function failure(result: types.Result): shapes.DiscoveryResult
+    return { success = false, error = result.error }
 end
 
-function M.test_connection(_args: any): (any?, error?)
+function M.test_connection(_args: unknown): (shapes.TestResult?, error?)
     local conn, err = open()
     if not conn then return nil, err end
     local viewer, request_err = account.get(conn)
     if not viewer then return nil, request_err end
-    return { success = true, account = viewer }
+    return { success = true, account = viewer, details = {account = viewer} }
 end
 
-function M.get_status(args: any): any
+function M.get_status(args: unknown)
     return M._base.get_status(args)
 end
 
-local function route_slug(value: any): string?
+local function route_slug(value: unknown): string?
     if type(value) == "string" and #value <= 100 and value:match("^[a-zA-Z0-9_%-]+$") then return value end
     return nil
 end
@@ -38,7 +39,7 @@ local function matches(name: string, query: string): boolean
     return query == "" or name:lower():find(query, 1, true) ~= nil
 end
 
-function M.discover_resources(args: any): (any?, error?)
+function M.discover_resources(args: shapes.DiscoveryRequest?): (shapes.DiscoveryResult?, error?)
     local conn, err = open()
     if not conn then return nil, err end
     local viewer, account_err = account.get(conn)
@@ -48,21 +49,30 @@ function M.discover_resources(args: any): (any?, error?)
     local site = conn.site_url .. "#site"
     local authors = conn.site_url .. "#authors"
     local tax_prefix = conn.site_url .. "#taxonomy:"
+    local rows: {shapes.Resource} = {}
+    local function add(resource: shapes.Resource)
+        if output.contains_secret(conn, resource.id) then return end
+        local metadata = resource.metadata or {}
+        metadata.account = viewer
+        resource.metadata = metadata
+        rows[#rows + 1] = resource
+    end
     if args.parent_id == nil or args.parent_id == "" then
-        local rows = {}
         if matches(conn.site_url, search) then
-            rows[1] = { id = site, name = conn.site_url, type = "wordpress_site", url = conn.site_url, selectable = false, drillable = true, metadata = {account = viewer} }
+            add({ id = site, name = conn.site_url, type = "wordpress_site", url = conn.site_url, selectable = false, drillable = true })
         end
-        return { success = true, account = viewer, resources = rows }
+        return { success = true, resources = rows }
     end
 
-    local rows = {}
+    if type(args.parent_id) ~= "string" or output.contains_secret(conn, args.parent_id) then
+        return { success = false, error = "Invalid WordPress discovery parent" }
+    end
     if args.parent_id == site then
         for _, group in ipairs({
             {path = "/types", kind = "wordpress_post_type", prefix = conn.site_url .. "#post_type:"},
             {path = "/taxonomies", kind = "wordpress_taxonomy", prefix = tax_prefix},
         }) do
-            local result, request_err = M._transport.request(conn, "GET", group.path, { _fields = "slug,name,rest_base,rest_namespace" })
+            local result, request_err = M._transport.request(conn, "GET", group.path)
             if not result then return nil, request_err end
             if not result.success then return failure(result) end
             if type(result.data) ~= "table" then return { success = false, error = "Invalid WordPress discovery response" } end
@@ -72,21 +82,21 @@ function M.discover_resources(args: any): (any?, error?)
                     local base_name = route_slug(item.rest_base)
                     local name = output.visible(conn, item.name, 256)
                     local term_route = group.path == "/taxonomies" and (item.rest_namespace == nil or item.rest_namespace == "wp/v2")
-                    if matches(slug .. " " .. name, search) then
-                        rows[#rows + 1] = {
+                    if base_name and not output.contains_secret(conn, base_name) and matches(slug .. " " .. name, search) then
+                        add({
                             id = group.prefix .. slug .. (term_route and base_name and ":" .. base_name or ""),
                             name = name ~= "" and name or slug, parent_id = site, type = group.kind,
-                            selectable = true, drillable = term_route and base_name ~= nil or false,
-                        }
+                            selectable = true, drillable = term_route,
+                        })
                     end
                 end
             end
         end
         if matches("Authors", search) then
-            rows[#rows + 1] = { id = authors, name = "Authors", parent_id = site, type = "wordpress_authors", selectable = false, drillable = true }
+            add({ id = authors, name = "Authors", parent_id = site, type = "wordpress_authors", selectable = false, drillable = true })
         end
         table.sort(rows, function(a, b) return a.id < b.id end)
-        return { success = true, account = viewer, resources = rows }
+        return { success = true, resources = rows }
     end
 
     local path, kind
@@ -116,16 +126,16 @@ function M.discover_resources(args: any): (any?, error?)
     if type(result.data) ~= "table" then return { success = false, error = "Invalid WordPress discovery response" } end
     for _, item in ipairs(result.data) do
         if type(item) == "table" and output.id(item.id) then
-            rows[#rows + 1] = {
+            add({
                 id = args.parent_id .. ":" .. tostring(item.id), name = output.visible(conn, item.name, 256),
                 parent_id = args.parent_id, type = kind, selectable = true, drillable = false, metadata = { id = item.id },
-            }
+            })
         end
     end
-    return { success = true, account = viewer, resources = rows, next_cursor = M._transport.next_page(result.headers, page) }
+    return { success = true, resources = rows, next_cursor = M._transport.next_page(result.headers, page) }
 end
 
-function M.delete(_args: any): ({ success: boolean }?, error?)
+function M.delete(_args: unknown): ({ success: boolean }?, error?)
     return M._base.delete()
 end
 

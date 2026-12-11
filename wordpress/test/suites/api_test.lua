@@ -1,6 +1,10 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local test = require("test")
 local api = require("api")
+-- Fixtures substitute network and capacity together. Registered component tests
+-- continue to exercise the platform owner and database.
+api._capacity = {invoke = function(_, operation) return operation() end}
+
 local base64 = require("base64")
 
 local CONN = { component_id = "c1", mode = "credential", site_url = "https://example.com", username = "editor", application_password = "abcd efgh ijkl" }

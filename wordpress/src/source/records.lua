@@ -9,13 +9,13 @@ local M = {}
 M.FIELDS = "id,type,status,modified_gmt,link,title,content"
 M.KEY_FIELDS = "id,type,status,content.protected"
 
-function M.path(kind: any): string?
+function M.path(kind: unknown): string?
     if kind == "post" then return "/posts" end
     if kind == "page" then return "/pages" end
     return nil
 end
 
-function M.timestamp(raw: any): string?
+function M.timestamp(raw: unknown): string?
     if type(raw) ~= "string" or not raw:match("^%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%dZ?$") then return nil end
     if raw:sub(-1) == "Z" then return raw end
     return raw .. "Z"

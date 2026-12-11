@@ -2,6 +2,7 @@
 local account = require("account")
 local api = require("api")
 local ctx = require("ctx")
+local data_error = require("data_error")
 local hash = require("hash")
 local output = require("output")
 local records = require("records")
@@ -19,22 +20,7 @@ local FILTER_MARGIN = 24 * 60 * 60
 local FORMAT = "2006-01-02T15:04:05Z"
 local ZERO = "0001-01-01T00:00:00Z"
 
-local function failure(result: any, err: any): Map
-    if result then
-        local status = result.status_code
-        if status == 429 then
-            local out = writable.fail(result.error, "rate_limited", true, "provider", {retry_after_ms = result.retry_after_ms})
-            out.retry_after_ms = result.retry_after_ms
-            return out
-        end
-        if status == 401 then return writable.fail(result.error, "auth_expired", false, "connection") end
-        if status == 403 then return writable.fail(result.error, "permission_denied", false, "connection") end
-        return writable.fail(result.error, "wordpress_upstream", status >= 500 or status < 300, "provider")
-    end
-    local denied = err and errors.is(err, errors.PERMISSION_DENIED)
-    return writable.fail(denied and "WordPress connection or egress was denied" or "WordPress request could not complete",
-        denied and "permission_denied" or "wordpress_unavailable", not denied, denied and "connection" or "provider")
-end
+local failure = data_error.response
 
 local function selected(req: Map): (any?, any)
     local config = type(req.config) == "table" and req.config or {}
@@ -44,12 +30,12 @@ local function selected(req: Map): (any?, any)
     end
     local conn, err = transport.connect(component or config.connection_id)
     if not conn then return nil, failure(nil, err) end
-    local viewer, auth_err = account.get(conn, ctx.get("deadline"))
+    local viewer, auth_err = account.get(conn, req.deadline or ctx.get("deadline"))
     if not viewer then return nil, failure(nil, auth_err) end
     return conn
 end
 
-local function limit_for(requested: any): integer
+local function limit_for(requested: unknown): integer
     return math.min(PER_PAGE, math.max(1, math.tointeger(tonumber(requested)) or PER_PAGE)) :: integer
 end
 
@@ -78,7 +64,7 @@ local function modified_filters(conn: any, path: string, deadline: string?): (bo
     return false
 end
 
-local function page_rows(result: any, page: integer, size: integer, previous_total: any, last_id: integer, kind: string, status: string): (integer?, integer?, integer?)
+local function page_rows(result: any, page: integer, size: integer, previous_total: unknown, last_id: integer, kind: string, status: string): (integer?, integer?, integer?)
     local total = api.header_integer(result.headers, "X-WP-Total")
     local pages = api.header_integer(result.headers, "X-WP-TotalPages")
     if not total or not pages or type(result.data) ~= "table" or pages ~= math.ceil(total / size)
@@ -112,7 +98,7 @@ local function pull(req: Map, kind: string): Map
     if not conn then return failed end
     local path = records.path(kind) :: string
     local scope = conn.component_id .. "\0" .. conn.site_url .. "#" .. kind
-    local deadline = ctx.get("deadline")
+    local deadline = req.deadline or ctx.get("deadline")
     local cursor = type(req.cursor) == "table" and req.cursor or {}
     local size = limit_for(req.limit)
     if cursor.scope and cursor.scope ~= scope then return writable.fail("WordPress source scope changed; create a new Sync") end
@@ -164,7 +150,7 @@ local function pull(req: Map, kind: string): Map
     local items = {}
     for _, row in ipairs(result.data) do
         local modified = records.timestamp(row.modified_gmt)
-        if not modified then return writable.fail("WordPress returned an invalid modification time", "wordpress_response", true, "provider") end
+        if not modified then return writable.fail("WordPress returned an invalid modification time", "provider_error", true, "provider") end
         if modified >= cursor.lower and modified <= cursor.cutoff then
             local id = row.id
             if status == "trash" then
@@ -173,7 +159,7 @@ local function pull(req: Map, kind: string): Map
                     dedup_key = key .. ":delete:" .. modified, op = "delete"}
             elseif records.published(row) then
                 local data, record_err = records.compile(conn, kind, row)
-                if not data or record_err then return writable.fail("WordPress returned an invalid published record", "wordpress_response", true, "provider") end
+                if not data or record_err then return writable.fail("WordPress returned an invalid published record", "provider_error", true, "provider") end
                 items[#items + 1] = {item_key = data.key, source_version = data.version, op = "upsert",
                     dedup_key = data.key .. ":upsert:" .. data.version,
                     payload = {title = data.title, source_url = data.source_url, external_source = "wordpress",
@@ -218,12 +204,12 @@ local function reconcile(req: Map, kind: string): Map
     local keys = {}
     for _, row in ipairs(result.data) do
         if type(row.content) ~= "table" or type(row.content.protected) ~= "boolean" then
-            return writable.fail("WordPress omitted its content visibility flag", "wordpress_response", true, "provider")
+            return writable.fail("WordPress omitted its content visibility flag", "provider_error", true, "provider")
         end
         if records.published(row) then keys[#keys + 1] = records.key(conn.site_url, kind, row.id) end
     end
     local digest, digest_err = hash.sha256(cursor.digest .. "\0" .. table.concat(keys, "\0"))
-    if not digest or digest_err then return writable.fail("Could not verify WordPress reconciliation page", "wordpress_response", true, "provider") end
+    if not digest or digest_err then return writable.fail("Could not verify WordPress reconciliation page", "provider_error", true, "provider") end
     cursor.digest = digest
     local more = cursor.page < pages
     if more then

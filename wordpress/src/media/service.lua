@@ -1,24 +1,27 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local ctx = require("ctx")
+local account = require("account")
+local version = require("version")
 local writable = require("writable")
 local output = require("output")
 local reader = require("reader")
 local result = require("result")
 
 local effect = require("effect")
+local shapes = require("shapes")
 
 local api = require("api")
 local contract = require("contract")
 local hash = require("hash")
 local M = {}
-local FIELDS = "id,slug,title,caption,description,alt_text,media_type,mime_type,author,post,source_url,link,modified_gmt"
+local FIELDS = "id,slug,title,caption,description,alt_text,media_type,mime_type,author,post,source_url,link,modified_gmt,status"
 
 function M.read(args: any): any
     local conn, _, err = reader.open(args)
-    if not conn then return result.domain_error(tostring(err)) end
+    if not conn then return nil, err end
     if args.action == "list" then return reader.get(conn, "/media", reader.query(args), FIELDS) end
     local id = output.id(args.id)
-    if args.action == "get" and id then return reader.get(conn, "/media/" .. tostring(id), {}, FIELDS) end
+    if args.action == "get" and id then return reader.get(conn, "/media/" .. tostring(id), {context = args.edit_context and "edit" or "view"}, FIELDS) end
     return result.domain_error("A WordPress media ID is required")
 end
 
@@ -53,12 +56,14 @@ local function upload(args: any, delivery: any?): any
     if has_upload then file = original(args.upload_id)
     else
         if output.contains_secret(conn, args.url) then return result.domain_error("Invalid WordPress media URL") end
-        file = api.download(args.url, MAX_BYTES)
+        file = api.download(args.url, MAX_BYTES, args.deadline)
     end
     if not file or file.truncated or type(file.content) ~= "string" or #file.content == 0 or #file.content > MAX_BYTES then
         return result.domain_error("The media source is unavailable, unauthorized, or larger than 4 MiB")
     end
-    local extension = MIME_EXTENSIONS[file.content_type]
+    local mime = file.content_type
+    if type(mime) ~= "string" then return result.domain_error("Unsupported WordPress media content type") end
+    local extension = MIME_EXTENSIONS[mime]
     if not extension then return result.domain_error("Unsupported WordPress media content type") end
     local filename = args.filename or file.filename or "attachment"
     if type(filename) ~= "string" or #filename > 100 or not filename:match("^[a-zA-Z0-9_%.%-]+$")
@@ -66,8 +71,9 @@ local function upload(args: any, delivery: any?): any
     filename = filename:gsub("%.[%a%d]+$", "") .. "." .. extension
     local fingerprint = hash.sha256(file.content)
     if not fingerprint then return result.domain_error("Could not fingerprint WordPress media") end
-    return effect.perform(conn, args, "upload_media", "/media", {filename, file.content_type, fingerprint}, function()
-        return api.upload(conn, {filename = filename, mime = file.content_type, bytes = file.content})
+    return effect.perform(conn, args, "upload_media", "/media", {filename, mime, fingerprint}, function()
+        local response = api.upload(conn, {filename = filename, mime = mime, bytes = file.content}, args.deadline)
+        return response, nil, nil
     end, function(row: any)
         if type(row) ~= "table" or not output.id(row.id) then return nil end
         local record = reader.shape(conn, row, "id,status,link,source_url,modified_gmt")
@@ -93,12 +99,40 @@ function M.upload_sink(req: any): any
         return writable.fail("WordPress connection does not match its binding context")
     end
     local result = upload({connection_id = id or config.connection_id, upload_id = req.input.upload_id,
-        url = req.input.url, filename = req.input.filename, idempotency_key = req.idempotency_key},
-        {origin = origin, identity_key = req.identity_key, dest_ref = req.dest_ref})
-    if not result.success then return writable.fail(result.error, "wordpress_media_delivery") end
+        url = req.input.url, filename = req.input.filename, idempotency_key = req.idempotency_key, deadline = req.deadline, review_id = config.review_id},
+        {origin = origin, identity_key = req.identity_key, dest_ref = req.dest_ref, stable = true})
+    if not result.success then return writable.fail(result.error, result.kind == errors.PERMISSION_DENIED and "permission_denied" or "provider_error") end
     local data = result.data
-    return {success = true, replayed = result.replayed, dest_ref = {origin = origin, component_id = id or config.connection_id,
+    return {success = true, result = result.replayed and "noop" or "created", dest_ref = {origin = origin, component_id = id or config.connection_id,
         site = data.site, id = data.id, url = data.source_url}, dest_version = data.modified_gmt}
 end
+
+local function change(args: shapes.MediaMutation, delete: boolean)
+    local conn, viewer, err = effect.open(args)
+    if not conn then return nil, err end
+    local missing = account.require_capability(viewer, "upload_files")
+    if missing then return nil, missing end
+    local id = output.id(args.id)
+    if not id then return result.domain_error("A WordPress media ID is required") end
+    local body = {alt_text = args.alt_text, caption = args.caption, title = args.title}
+    if not delete and next(body) == nil then return result.domain_error("Provide media metadata to update") end
+    local cap = delete and "delete" or "edit"
+    return effect.change(conn, args, {operation = cap .. "_media", path = "/media/" .. tostring(id),
+        check_fields = FIELDS, fields = delete and "deleted" or FIELDS,
+        method = delete and "DELETE" or "POST", query = delete and {force = true} or {},
+        body = not delete and body or nil, version = function(row) return version.of(row, FIELDS) end,
+        authorize = function(row)
+            return account.require_capability(viewer, cap .. (row.author == viewer.id and "_posts" or "_others_posts"))
+        end,
+    }, function(row)
+        if type(row) ~= "table" then return nil end
+        if delete then return row.deleted == true and {id = id, deleted = true} or nil end
+        if row.id == id then return reader.shape(conn, row, FIELDS) end
+        return nil
+    end)
+end
+
+function M.update(args) return change(args, false) end
+function M.delete(args) return change(args, true) end
 
 return M

@@ -1,7 +1,12 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local api = require("api")
+-- Fixtures substitute network and capacity together. Registered component tests
+-- continue to exercise the platform owner and database.
+api._capacity = {invoke = function(_, operation) return operation() end}
+
 local json = require("json")
 local source = require("source")
+local snapshot = require("snapshot")
 local test = require("test")
 local time = require("time")
 local transport = require("transport")
@@ -73,6 +78,23 @@ local function define_tests()
                 local stable = source.post_keys({config = config, limit = 1, cursor = pass.next_cursor})
                 test.is_false(stable.has_more)
                 test.eq(stable.keys[1], "https://example.com#post:21")
+            end)
+        end)
+
+        test.it("delays an empty continuing page after filtering a protected custom post", function()
+            fixture(function(path)
+                if path == "/types/wp_block" then
+                    return {status_code = 200, body = '{"slug":"wp_block","rest_base":"blocks","rest_namespace":"wp/v2"}'}
+                end
+                local hidden = post(20, "publish", "2026-12-11T00:00:00")
+                hidden.type, hidden.content.protected = "wp_block", true
+                return page({hidden}, 2, 2)
+            end, function()
+                local result = snapshot.pull_custom_posts({config = {connection_id = "fixture", post_type = "wp_block"}, limit = 1})
+                test.is_true(result.success)
+                test.is_true(result.has_more)
+                test.eq(#result.items, 0)
+                test.eq(result.retry_after_ms, 1000)
             end)
         end)
 

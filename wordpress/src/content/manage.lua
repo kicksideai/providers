@@ -7,6 +7,7 @@ local text = require("text")
 
 local M = {}
 local FIELDS = "id,type,status,slug,author,link,date_gmt,modified_gmt,title,content,excerpt,featured_media,template,parent,sticky,categories,tags"
+M.FIELDS = FIELDS
 local REVISION_FIELDS = "id,parent,author,date_gmt,modified_gmt,title,content,excerpt"
 local STATUSES = {publish = true, draft = true, pending = true, future = true, private = true, trash = true, any = true}
 
@@ -22,11 +23,11 @@ end
 
 function M.read(args: any): any
     local conn, _, err = reader.open(args)
-    if not conn then return result.domain_error(tostring(err)) end
+    if not conn then return nil, err end
     local post_type = args.post_type or "post"
     if post_type == "attachment" then return result.domain_error("Use WordPress Media for attachments") end
-    local path, detail = routes.collection(conn, "/types", post_type)
-    if not path then return result.domain_error(detail) end
+    local path, detail, route_err = routes.collection(conn, "/types", post_type)
+    if not path then return nil, route_err end
     local view = args.edit_context == true and "edit" or "view"
     if args.action == "list" then
         local query = reader.query(args)

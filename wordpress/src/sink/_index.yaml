@@ -37,15 +37,21 @@ entries:
 
   - name: content_write
     kind: function.lua
-    source: file://entry.lua
-    method: content
+    source: file://content.lua
+    method: write
     security: *write_security
+    modules: [ctx, json]
     imports:
-      implementation: kickside.wordpress.content:delivery
+      data_error: kickside.wordpress.client:data_error
+      delivery: kickside.wordpress.content:delivery
+      mutations: kickside.wordpress.content:mutations
+      receipts: kickside.wordpress.persist:receipts
+      transport: kickside.wordpress.client:transport
+      writable: kickside.data:writable_sink
 
   - name: content_sink
     kind: contract.binding
-    meta: {title: Create WordPress Content, provider: wordpress, icon: "tabler:brand-wordpress", group: Content, delivery: at_most_once, input_shape: record, destination_slots: 1}
+    meta: {title: Upsert WordPress Content, provider: wordpress, icon: "tabler:brand-wordpress", group: Content, delivery: at_most_once, input_shape: record, destination_slots: 1}
     contracts:
       - contract: kickside.data:writable
         context_required: [component_id]
@@ -53,13 +59,13 @@ entries:
 
   - name: content
     kind: registry.entry
-    meta: {type: kickside.automation.port, title: Create WordPress Content, icon: "tabler:brand-wordpress", comment: Create draft pending or private content from a record.}
+    meta: {type: kickside.automation.port, title: Upsert WordPress Content, icon: "tabler:brand-wordpress", comment: Create or update draft, pending or private content from a record.}
     binding: kickside.wordpress.sink:content_sink
     operations: {upsert: {}}
     config_schema:
       connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
     input_schema: |
-      {"type":"object","additionalProperties":false,"required":["title","content"],"properties":{
+      {"type":"object","additionalProperties":false,"properties":{
         "title":{"type":"string","maxLength":512},"content":{"type":"string","maxLength":131072},
         "post_type":{"type":"string"},"status":{"enum":["draft","pending","private"]},"format":{"enum":["text","html"]},
         "excerpt":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":200},
@@ -94,3 +100,35 @@ entries:
     input_schema: |
       {"type":"object","additionalProperties":false,"properties":{"upload_id":{"type":"string"},"url":{"type":"string"},"filename":{"type":"string"}},
        "oneOf":[{"required":["upload_id"]},{"required":["url"]}]}
+
+  - name: assign_terms_write
+    kind: function.lua
+    source: file://term_assignment.lua
+    method: write
+    security: *write_security
+    modules: [ctx]
+    imports:
+      assignment: kickside.wordpress.taxonomy:assignment
+      data_error: kickside.wordpress.client:data_error
+      writable: kickside.data:writable_sink
+
+  - name: assign_terms_sink
+    kind: contract.binding
+    meta: {title: Assign WordPress Terms, provider: wordpress, icon: "tabler:brand-wordpress", group: Content, delivery: at_most_once, input_shape: record, destination_slots: 1}
+    contracts:
+      - contract: kickside.data:writable
+        context_required: [component_id]
+        methods: {write: "kickside.wordpress.sink:assign_terms_write"}
+
+  - name: assign_terms
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: Assign WordPress Terms, icon: "tabler:brand-wordpress", comment: Replace the term IDs assigned to a draft or other non-public record.}
+    binding: kickside.wordpress.sink:assign_terms_sink
+    operations: {upsert: {}}
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+    input_schema: |
+      {"type":"object","additionalProperties":false,"required":["id","taxonomy","terms","version"],"properties":{
+        "id":{"type":"integer","minimum":1},"taxonomy":{"type":"string","maxLength":100},
+        "post_type":{"type":"string","maxLength":100},"terms":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},
+        "version":{"type":"string","maxLength":256}}}

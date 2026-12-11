@@ -48,7 +48,7 @@ function M.fetch(req: Map): (Map?, error?)
     if data.file_url then
         local file, download_err = api.download(data.file_url, 4 * 1024 * 1024)
         if not file or not file.content_type or file.content_type ~= data.mime then
-            return nil, errors.new({kind = errors.UNAVAILABLE, message = download_err or "WordPress media type changed"})
+            return nil, download_err or errors.new({kind = errors.UNAVAILABLE, message = "WordPress media type changed"})
         end
         local path = data.file_url:match("^[^?#]+") or ""
         local extension = path:match("%.([a-zA-Z0-9]+)$")

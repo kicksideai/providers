@@ -113,7 +113,7 @@ local function define_tests()
                     payload = {title = "KickSide published " .. key, content = "Reviewed article"}}))
                 test.eq(published.status, "publish")
                 test.is_true(type(published.url) == "string")
-                local page = call("write_tool", {action = "create_draft", proposal_id = key, idempotency_key = uuid.v4(),
+                local page = call("write_tool", {action = "create_draft", proposal_id = uuid.v4(), idempotency_key = uuid.v4(),
                     payload = {post_type = "page", title = "KickSide capability page " .. key, content = "Draft page"}})
                 test.eq(page.success, fixture.privileged)
                 if not fixture.privileged then test.contains(page.error, "edit_pages") end
@@ -124,7 +124,8 @@ local function define_tests()
                 test.eq(new_user.success, fixture.privileged)
                 if fixture.privileged then
                     test.is_nil(new_user.data.email)
-                    accepted(call("user_delete", {id = new_user.data.id, reassign_user_id = 1, idempotency_key = key}))
+                    local user = accepted(call("user_read", {action = "get", id = new_user.data.id}))
+                    accepted(call("user_delete", {id = new_user.data.id, reassign_user_id = 1, idempotency_key = key, version = user.version}))
                 else
                     test.contains(new_user.error, "create_users")
                 end
@@ -158,8 +159,41 @@ local function define_tests()
                 local draft = accepted(writer:write(write))
                 test.eq(draft.dest_ref.status, "draft")
                 local replay = accepted(writer:write(write))
-                test.is_true(replay.replayed)
+                test.eq(replay.result, "noop")
                 test.eq(replay.dest_ref.id, draft.dest_ref.id)
+            end)
+            test.it(fixture.role .. " upserts existing content, assigns terms and refuses a stale version", function()
+                local id = new_connection(fixture.name, fixture.password)
+                local writable = assert(contract.get("kickside.data:writable")):with_context({component_id = id})
+                local content = assert(writable:open("kickside.wordpress.sink:content_sink"))
+                local assign = assert(writable:open("kickside.wordpress.sink:assign_terms_sink"))
+                local key = uuid.v4()
+                local req = {origin = "fixture-upsert", sink_op = "upsert", identity_key = key, idempotency_key = key,
+                    input = {title = "KickSide versioned " .. key, content = "First version"}}
+                local created = accepted(content:write(req))
+                test.eq(created.result, "created")
+                req.idempotency_key = uuid.v4()
+                local same = accepted(content:write(req))
+                test.eq(same.result, "noop")
+                test.eq(same.dest_ref.id, created.dest_ref.id)
+                req.idempotency_key, req.dest_ref, req.dest_version = uuid.v4(), created.dest_ref, created.dest_version
+                req.input = {content = "Updated version", status = "pending"}
+                local updated = accepted(content:write(req))
+                test.eq(updated.result, "updated")
+                test.eq(updated.dest_ref.id, created.dest_ref.id)
+                test.eq(updated.dest_ref.status, "pending")
+                req.idempotency_key, req.input = uuid.v4(), {content = "This stale write must not apply"}
+                local refused = content:write(req)
+                test.is_false(refused.success)
+                test.eq(refused.error.code, "conflict")
+                local assigned = accepted(assign:write({origin = "fixture-terms", sink_op = "upsert", identity_key = key,
+                    idempotency_key = key, input = {id = updated.dest_ref.id, taxonomy = "category", terms = {1},
+                        version = updated.dest_version}}))
+                test.eq(assigned.result, "updated")
+                local checked = accepted(tool(id, fixture.password, "content_read",
+                    {action = "get", id = updated.dest_ref.id, edit_context = true}))
+                test.eq(checked.categories[1], 1)
+                test.eq(checked.content.raw, "Updated version")
             end)
         end
 

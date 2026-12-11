@@ -68,6 +68,20 @@ local function define_tests()
                 test.eq(policy:evaluate(actor, "access", id), "undefined", id)
             end
         end)
+        test.it("requires the Editor grant to open and dispatch writable bindings", function()
+            local member = assert(security.policy("kickside.wordpress.security:module_access"))
+            local editor = assert(security.new_scope({
+                assert(security.policy("kickside.wordpress.security:editor_tools")),
+                assert(security.policy("kickside.wordpress.security:editor_writable_bindings")),
+            }))
+            local actor = assert(security.new_actor("module-member", {}))
+            for _, name in ipairs({"draft", "content", "media"}) do
+                local binding = "kickside.wordpress.sink:" .. name .. "_sink"
+                test.eq(member:evaluate(actor, "contract.open", binding), "undefined")
+                test.eq(editor:evaluate(actor, "contract.open", binding), "allow")
+                test.eq(member:evaluate(actor, "funcs.call", "kickside.wordpress.sink:" .. name .. "_write"), "undefined")
+            end
+        end)
         test.it("includes module discovery without an application blanket grant", function()
             local policies, seen = {}, {}
             local function include(id)

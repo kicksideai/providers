@@ -7,8 +7,27 @@ entries:
     kind: library.lua
     source: file://service.lua
     imports:
+      shapes: kickside.wordpress.connection:types
+      output: kickside.wordpress.client:output
+      reader: kickside.wordpress.client:reader
+      version: kickside.wordpress.client:version
+      account: kickside.wordpress.client:account
+      result: kickside.contract:tool_result
+      routes: kickside.wordpress.client:routes
+      effect: kickside.wordpress.connection:effect
+
+  - name: assignment
+    kind: library.lua
+    source: file://assignment.lua
+    imports:
+      shapes: kickside.wordpress.connection:types
+      account: kickside.wordpress.client:account
+      content: kickside.wordpress.content:mutations
+      content_fields: kickside.wordpress.content:fields
+      effect: kickside.wordpress.connection:effect
+      manage: kickside.wordpress.content:manage
       output: kickside.wordpress.client:output
       reader: kickside.wordpress.client:reader
       result: kickside.contract:tool_result
       routes: kickside.wordpress.client:routes
-      effect: kickside.wordpress.connection:effect
+      version: kickside.wordpress.client:version

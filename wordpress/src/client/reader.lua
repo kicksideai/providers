@@ -5,6 +5,7 @@ local ctx = require("ctx")
 local output = require("output")
 local transport = require("transport")
 local result = require("result")
+local version = require("version")
 
 local M = {}
 type Map = { [string]: any }
@@ -36,17 +37,18 @@ function M.shape(conn: any, row: Map, fields: string): Map
             out[field] = sanitize(conn, value, 0)
         end
     end
+    out.version = version.of(row, fields)
     return out
 end
 
 function M.open(args: any): (any?, any?, any?)
     local id = ctx.get("connection_id")
     if id ~= nil and args.connection_id ~= nil and args.connection_id ~= id then
-        return nil, nil, "WordPress connection does not match its bound context"
+        return nil, nil, errors.new({kind = errors.INVALID, message = "WordPress connection does not match its bound context"})
     end
     local conn, err = transport.connect(id or args.connection_id)
     if not conn then return nil, nil, err end
-    local viewer, viewer_err = account.get(conn)
+    local viewer, viewer_err = account.get(conn, args.deadline)
     if not viewer then return nil, nil, viewer_err end
     return conn, viewer
 end
@@ -54,7 +56,7 @@ end
 function M.get(conn: any, path: string, query: Map, fields: string, shape: any?): any
     query._fields = fields
     local response, err = api.request_json(conn, "GET", path, query)
-    if not response then return result.domain_error(tostring(err)) end
+    if not response then return nil, err end
     if not response.success then
         return result.domain_error(response.error, {status_code = response.status_code, retry_after_ms = response.retry_after_ms})
     end

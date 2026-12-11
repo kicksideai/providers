@@ -30,6 +30,8 @@ workspace:
     kickside/core: ../../../kickside/core/core
     kickside/doc2md: ../../../converters/doc2md
     kickside/execution: ../../../kickside/core/execution
+    kickside/inbox: ../../../kickside/platform/inbox
+    kickside/blocks: ../../../kickside/platform/blocks
     kickside/jobs: ../../../kickside/core/jobs
     kickside/settings: ../../../kickside/platform/settings
     kickside/uploads: ../../../kickside/platform/uploads

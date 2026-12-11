@@ -1,9 +1,12 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local output = require("output")
+local version = require("version")
+local account = require("account")
 local reader = require("reader")
 local result = require("result")
 
 local effect = require("effect")
+local shapes = require("shapes")
 
 local M = {}
 local FIELDS = "id,post,parent,author,author_name,date_gmt,content,link,status,type"
@@ -11,7 +14,7 @@ local STATUSES = {approve = true, hold = true, spam = true, trash = true, all = 
 
 function M.read(args: any): any
     local conn, viewer, err = reader.open(args)
-    if not conn then return result.domain_error(tostring(err)) end
+    if not conn then return nil, err end
     if args.action == "list" then
         local query = reader.query(args)
         if args.post_id ~= nil then
@@ -50,6 +53,34 @@ function M.reply(args: any): any
             if type(row) ~= "table" or not output.id(row.id) then return nil end
             return reader.shape(conn, row, "id,parent,post,status,link")
         end)
+end
+
+local MODERATION = {approve = "approve", unapprove = "hold", spam = "spam", trash = "trash"}
+
+local function moderate(args: shapes.CommentMutation, delete: boolean)
+    local conn, viewer, err = effect.open(args)
+    if not conn then return nil, err end
+    local denied = account.require_capability(viewer, "moderate_comments")
+    if denied then return nil, denied end
+    local id = output.id(args.id)
+    local status = MODERATION[args.action]
+    if not id or (not delete and not status) then return result.domain_error("Choose a WordPress comment and moderation action") end
+    return effect.change(conn, args, {operation = "comment_" .. args.action, path = "/comments/" .. tostring(id),
+        check_fields = FIELDS, fields = delete and "deleted" or FIELDS,
+        method = delete and "DELETE" or "POST", query = delete and {force = true} or {},
+        body = status and {status = status} or nil, version = function(row) return version.of(row, FIELDS) end,
+    }, function(row)
+        if type(row) ~= "table" then return nil end
+        if delete then return row.deleted == true and {id = id, deleted = true} or nil end
+        if row.id == id then return reader.shape(conn, row, FIELDS) end
+        return nil
+    end)
+end
+
+function M.moderate(args) return moderate(args, false) end
+function M.delete(args)
+    args.action = "delete"
+    return moderate(args, true)
 end
 
 return M

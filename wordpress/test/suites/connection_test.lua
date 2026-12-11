@@ -2,6 +2,10 @@
 local test = require("test")
 local connection = require("connection")
 local api = require("api")
+-- Fixtures substitute network and capacity together. Registered component tests
+-- continue to exercise the platform owner and database.
+api._capacity = {invoke = function(_, operation) return operation() end}
+
 local json = require("json")
 
 local CONN = {component_id = "c1", mode = "credential", site_url = "https://example.com/subsite", username = "editor",
@@ -13,6 +17,9 @@ local function fixture(responses: any, fn: any)
     connection._transport = {connect = function() return CONN end, request = api.request_json, next_page = api.next_page}
     api._http = {request_no_redirect = function(_, url)
         local path = url:match("/wp%-json/wp/v2([^?]+)")
+        if (path == "/types" or path == "/taxonomies") and url:find("_fields=", 1, true) then
+            return {status_code = 200, body = "{}"}
+        end
         local row = responses[path]
         if not row then return {status_code = 404, body = "{}"} end
         return {status_code = row.status or 200, body = json.encode(row.body), headers = row.headers or {}}
@@ -42,6 +49,33 @@ local function define_tests()
                 test.is_nil(status)
                 test.is_true(errors.is(err, errors.PERMISSION_DENIED))
                 test.is_false(tostring(err):find(CONN.application_password, 1, true) ~= nil)
+            end)
+        end)
+
+        test.it("keeps account throttling and outages distinct from permission denial", function()
+            for _, case in ipairs({{429, errors.RATE_LIMITED}, {503, errors.UNAVAILABLE}}) do
+                fixture({["/users/me"] = {status = case[1], body = {}}}, function()
+                    local value, err = connection.test_connection({})
+                    test.is_nil(value)
+                    test.is_true(errors.is(err, case[2]), tostring(err))
+                end)
+            end
+        end)
+
+        test.it("omits reflected route credentials from the discovery envelope", function()
+            fixture({
+                ["/users/me"] = VIEWER,
+                ["/types"] = {body = {}},
+                ["/taxonomies"] = {body = {
+                    safe = {name = "Safe", rest_base = "fixturesecret"},
+                    tag = {name = "Tags", rest_base = "tags"},
+                }},
+            }, function()
+                local result = connection.discover_resources({parent_id = CONN.site_url .. "#site"})
+                test.is_nil(result.account)
+                test.eq(result.resources[1].metadata.account.roles[1], "editor")
+                local encoded = json.encode(result)
+                test.is_false(encoded:find("fixturesecret", 1, true) ~= nil)
             end)
         end)
 

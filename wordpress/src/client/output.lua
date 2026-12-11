@@ -1,9 +1,10 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local base64 = require("base64")
+local types = require("types")
 local M = {}
 
 -- Bound untrusted strings without splitting a UTF-8 codepoint.
-function M.bound(value: any, limit: number): string
+function M.bound(value: unknown, limit: number): string
     if type(value) ~= "string" then return "" end
     if #value <= limit then return value end
     local end_at = limit
@@ -13,7 +14,7 @@ function M.bound(value: any, limit: number): string
     return value:sub(1, end_at)
 end
 
-function M.contains_secret(conn: any, value: string): boolean
+function M.contains_secret(conn: types.Conn, value: string): boolean
     local secret = conn.application_password
     if type(secret) ~= "string" or secret == "" then return false end
     local compact = secret:gsub("%s+", "")
@@ -23,12 +24,12 @@ function M.contains_secret(conn: any, value: string): boolean
         or value:find(base64.encode(conn.username .. ":" .. compact), 1, true) ~= nil
 end
 
-function M.visible(conn: any, value: any, limit: number): string
+function M.visible(conn: types.Conn, value: unknown, limit: number): string
     if type(value) ~= "string" or M.contains_secret(conn, value) then return "" end
     return M.bound(value, limit)
 end
 
-function M.id(value: any): integer?
+function M.id(value: unknown): integer?
     local id = type(value) == "number" and math.tointeger(value) or nil
     return id and id > 0 and id or nil
 end

@@ -2,6 +2,10 @@
 local test = require("test")
 local content = require("content")
 local api = require("api")
+-- Fixtures substitute network and capacity together. Registered component tests
+-- continue to exercise the platform owner and database.
+api._capacity = {invoke = function(_, operation) return operation() end}
+
 local json = require("json")
 
 local CONN = { component_id = "c1", mode = "credential", site_url = "https://example.com", username = "editor", application_password = "secret-pass" }

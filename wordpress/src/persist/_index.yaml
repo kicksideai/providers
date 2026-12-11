@@ -13,3 +13,9 @@ entries:
     modules: [json, registry, security, sql, time]
     imports:
       canonical: kickside.contract:canonical_json
+      client_types: kickside.wordpress.client:types
+      types: kickside.wordpress.persist:types
+
+  - name: types
+    kind: library.lua
+    source: file://types.lua

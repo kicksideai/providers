@@ -6,11 +6,11 @@ local types = require("types")
 local M = {}
 M._component = component
 
-local function credential_context(component_id: string, write: boolean?): (any?, error?)
+local function credential_context(component_id: string, write: boolean?): (types.CredentialContext?, error?)
     local cmp = M._component
     local ctx, err = cmp.get_runtime_context(component_id, write and cmp.ACCESS.WRITE or cmp.ACCESS.READ)
     if err then return nil, err end
-    return ctx, nil
+    return ctx :: types.CredentialContext?, nil
 end
 
 -- connect resolves a WordPress connection component into a Conn. The stored
@@ -40,6 +40,7 @@ function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?
         site_url = site_url :: string,
         username = username :: string,
         application_password = password :: string,
+        review_required = ctx.review_required == true,
     } :: types.Conn), nil
 end
 

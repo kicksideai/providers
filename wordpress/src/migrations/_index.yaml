@@ -14,3 +14,16 @@ entries:
     method: migrate
     imports:
       migration: wippy.migration:migration
+
+  - name: track_destinations
+    kind: function.lua
+    meta:
+      type: migration
+      target_db: ""
+      depends_on: ["ns:wippy.migration"]
+      timestamp: "2026-12-11T17:00:00Z"
+    source: file://destination.lua
+    method: migrate
+    modules: [sql]
+    imports:
+      migration: wippy.migration:migration

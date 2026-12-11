@@ -3,10 +3,13 @@ local http_client = require("http_client")
 local time = require("time")
 local json = require("json")
 local base64 = require("base64")
+local capacity_http = require("capacity_http")
+local ctx = require("ctx")
 local types = require("types")
 
 local M = {}
 M._http = http_client
+M._capacity = capacity_http.new()
 
 local USER_AGENT = "kickside-wordpress-provider"
 
@@ -33,7 +36,7 @@ local function private_host(host: string): boolean
         or (first == 192 and second == 168) or (first == 198 and (second == 18 or second == 19))
 end
 
-function M.normalize_site_url(raw: any): (string?, error?)
+function M.normalize_site_url(raw: unknown): (string?, error?)
     if type(raw) ~= "string" or #raw > 2048 then return nil, invalid_url() end
     local value = trim(raw)
     local scheme, rest = value:match("^(%a+)://(.+)$")
@@ -66,7 +69,7 @@ function M.normalize_site_url(raw: any): (string?, error?)
     return "https://" .. host .. (port_number == 443 and "" or ":" .. tostring(port_number)) .. path, nil
 end
 
-function M.link(conn: types.Conn, value: any): string?
+function M.link(conn: types.Conn, value: unknown): string?
     if type(value) ~= "string" or #value > 2048 or value:find("[%c%s@\\]") then return nil end
     if value == conn.site_url then return value end
     local prefix = conn.site_url .. "/"
@@ -101,25 +104,25 @@ function M.headers(conn: types.Conn): ({ [string]: string }?, error?)
     }, nil
 end
 
-function M.build_url(conn: types.Conn, path: string, query: { [string]: any }?): string
+function M.build_url(conn: types.Conn, path: string, query: types.Query?): string
     local url = M.api_base(conn) .. path
     if not query then return url end
     local keys: { string } = {}
-    for key, value in pairs(query :: { [string]: any }) do
+    for key, value in pairs(query :: types.Query) do
         if value ~= nil then keys[#keys + 1] = tostring(key) end
     end
     if #keys == 0 then return url end
     table.sort(keys)
     local params: { string } = {}
     for _, key in ipairs(keys) do
-        params[#params + 1] = key .. "=" .. encode_query(tostring((query :: { [string]: any })[key]))
+        params[#params + 1] = key .. "=" .. encode_query(tostring((query :: types.Query)[key]))
     end
     return url .. "?" .. table.concat(params, "&")
 end
 
 -- header_value reads one response header case-insensitively; a repeated
 -- header is joined with ", ".
-local function header_value(headers: any, name: string): string?
+local function header_value(headers: types.Headers?, name: string): string?
     if type(headers) ~= "table" then return nil end
     local wanted = name:lower()
     for key, value in pairs(headers) do
@@ -134,7 +137,7 @@ end
 
 M.header_value = header_value
 
-local function header_integer(headers: any, name: string): integer?
+local function header_integer(headers: types.Headers?, name: string): integer?
     local value = header_value(headers, name)
     if value == nil then return nil end
     local number = tonumber(trim(value :: string))
@@ -144,29 +147,23 @@ end
 
 M.header_integer = header_integer
 
-local function timeout(deadline: any): string?
-    local millis = 10000
-    if deadline ~= nil then
-        if type(deadline) ~= "string" then return nil end
-        local ending = time.parse(time.RFC3339, deadline)
-        if not ending then return nil end
-        millis = math.min(millis, math.floor((ending:unix_nano() - time.now():unix_nano()) / 1000000))
-    end
+local function budget(deadline: string?): number?
+    if deadline == nil then return 10000 end
+    if type(deadline) ~= "string" then return nil end
+    local ending = time.parse(time.RFC3339, deadline)
+    if not ending then return nil end
+    return math.floor((ending:unix_nano() - time.now():unix_nano()) / 1000000)
+end
+
+local function timeout(deadline: string?): string?
+    local explicit, ambient = budget(deadline), budget(ctx.get("deadline"))
+    if not explicit or not ambient then return nil end
+    local millis = math.min(10000, explicit, ambient)
     if millis < 1 then return nil end
     return tostring(millis) .. "ms"
 end
 
-local function retry_delay(headers: any): number
-    local seconds = header_integer(headers, "Retry-After")
-    if not seconds then
-        local header = header_value(headers, "Retry-After")
-        local date = header and time.parse("Mon, 02 Jan 2006 15:04:05 GMT", header)
-        if date then seconds = math.max(0, date:unix() - time.now():unix()) end
-    end
-    return seconds and math.min(seconds, 86400) * 1000 or types.RATE_LIMIT_BACKOFF_MS
-end
-
-function M.extract_error(response: any): (string, integer, string)
+function M.extract_error(response: types.HttpResponse?): (string, integer, string)
     local status = math.tointeger(tonumber(response and response.status_code)) or 0
     if status == 401 then return "WordPress rejected the application password", status, types.ERROR_UNAUTHORIZED end
     if status == 403 then return "WordPress or its firewall denied the requested action", status, types.ERROR_FORBIDDEN end
@@ -177,21 +174,21 @@ function M.extract_error(response: any): (string, integer, string)
     return "WordPress request failed (HTTP " .. tostring(status) .. ")", status, kind
 end
 
-local function send(conn: types.Conn, method: string, url: string, body: any?, deadline: string?, upload: any?): (types.Result?, error?)
+local function send(conn: types.Conn, method: string, url: string, body: unknown?, deadline: string?, upload: types.Upload?): (types.Result?, error?)
     local request_timeout = timeout(deadline)
     if not request_timeout then
-        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress request deadline elapsed", retryable = true })
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress request deadline elapsed", retryable = true, details = {code = "wordpress_deadline_elapsed"} })
     end
     -- Older runtimes follow redirects. Check for the single-hop primitive before
     -- constructing the Authorization header or submitting any network request.
-    local request: any = (M._http :: any).request_no_redirect
+    local request = (M._http :: {request_no_redirect: types.SingleHop?}).request_no_redirect
     if type(request) ~= "function" then
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress requires a runtime with single-hop HTTP support", retryable = false })
     end
     local request_headers, header_err = M.headers(conn)
     if not request_headers then return nil, header_err end
 
-    local options: any = { headers = request_headers, timeout = request_timeout, max_response_body = 4 * 1024 * 1024 }
+    local options: types.RequestOptions = { headers = request_headers, timeout = request_timeout, max_response_body = 4 * 1024 * 1024 }
     if upload ~= nil then
         options.body = upload.bytes
         request_headers["Content-Type"] = upload.mime
@@ -216,7 +213,7 @@ local function send(conn: types.Conn, method: string, url: string, body: any?, d
     end
     local status_code = tonumber(response.status_code) or 0
     if status_code >= 200 and status_code < 300 then
-        local data: any = nil
+        local data: unknown = nil
         if response.body and response.body ~= "" then
             local parsed, decode_err = json.decode(response.body :: string)
             if decode_err then
@@ -234,7 +231,7 @@ local function send(conn: types.Conn, method: string, url: string, body: any?, d
     end
     local message, code, kind = M.extract_error(response)
     local parsed = type(response.body) == "string" and json.decode(response.body) or nil
-    local upstream_code: any = type(parsed) == "table" and parsed.code or nil
+    local upstream_code = type(parsed) == "table" and parsed.code or nil
     local known_code = upstream_code == "rest_post_invalid_page_number" or upstream_code == "rest_invalid_param"
     return ({
         success = false,
@@ -242,47 +239,72 @@ local function send(conn: types.Conn, method: string, url: string, body: any?, d
         status_code = code,
         error_kind = kind,
         upstream_code = known_code and upstream_code or nil,
-        retry_after_ms = code == 429 and retry_delay(response.headers) or nil,
+        retry_after_ms = code == 429 and capacity_http.retry_after({
+            headers = {["Retry-After"] = M.header_value(response.headers, "Retry-After")},
+        }, types.RATE_LIMIT_BACKOFF_MS) or nil,
     } :: types.Result)
 end
 
-function M.request_json(conn: types.Conn, method: string, path: string, query: { [string]: any }?, body: any?, deadline: string?): (types.Result?, error?)
-    return send(conn, method, M.build_url(conn, path, query), body, deadline)
+function M.response_error(response: types.Result): error
+    local status = response.status_code or 0
+    local message = response.error or "WordPress returned an invalid response"
+    if status == 429 then
+        return capacity_http.rate_limit(message, response.retry_after_ms or types.RATE_LIMIT_BACKOFF_MS)
+    end
+    local kind = errors.INVALID
+    if status == 401 or status == 403 then kind = errors.PERMISSION_DENIED
+    elseif status == 404 then kind = errors.NOT_FOUND
+    elseif status == 409 then kind = errors.CONFLICT
+    elseif status >= 500 or status < 300 then kind = errors.UNAVAILABLE end
+    return errors.new({kind = kind, message = message, retryable = kind == errors.UNAVAILABLE,
+        details = {status_code = status, provider_code = response.upstream_code}})
 end
 
-function M.site_health(conn: types.Conn): (types.Result?, error?)
-    return send(conn, "GET", conn.site_url .. "/wp-json/wp-site-health/v1/tests/background-updates", nil)
+local function authorized_send(conn: types.Conn, method: string, url: string, body: unknown?, deadline: string?, upload: types.Upload?): (types.Result?, error?)
+    return M._capacity.invoke(conn.component_id, function()
+        return send(conn, method, url, body, deadline, upload)
+    end)
 end
 
-function M.upload(conn: types.Conn, upload: any): (types.Result?, error?)
-    return send(conn, "POST", M.build_url(conn, "/media", {_fields = "id,title,status,link,source_url,modified_gmt"}), nil, nil, upload)
+function M.request_json(conn: types.Conn, method: string, path: string, query: types.Query?, body: unknown?, deadline: string?): (types.Result?, error?)
+    return authorized_send(conn, method, M.build_url(conn, path, query), body, deadline)
 end
 
-function M.download(url: any, max_bytes: integer): (any?, string?)
+function M.site_health(conn: types.Conn, deadline: string?): (types.Result?, error?)
+    return authorized_send(conn, "GET", conn.site_url .. "/wp-json/wp-site-health/v1/tests/background-updates", nil, deadline)
+end
+
+function M.upload(conn: types.Conn, upload: types.Upload, deadline: string?): (types.Result?, error?)
+    return authorized_send(conn, "POST", M.build_url(conn, "/media", {_fields = "id,title,status,link,source_url,modified_gmt"}), nil, deadline, upload)
+end
+
+function M.download(url: unknown, max_bytes: integer, deadline: string?): (types.Download?, error?)
     if type(url) ~= "string" or #url > 2048 or url:find("[%c%s@\\?#]") then
-        return nil, "WordPress media URL must be a public HTTPS file URL"
+        return nil, errors.new({kind = errors.INVALID, message = "WordPress media URL must be a public HTTPS file URL"})
     end
     local origin = url:match("^(https://[^/]+)/.+$")
     if not origin or not M.normalize_site_url(origin) then
-        return nil, "WordPress media URL must be a public HTTPS file URL"
+        return nil, errors.new({kind = errors.INVALID, message = "WordPress media URL must be a public HTTPS file URL"})
     end
-    local request: any = (M._http :: any).request_no_redirect
-    if type(request) ~= "function" then return nil, "WordPress requires single-hop HTTP support" end
-    local response, failure = request("GET", url, {timeout = "10000ms", max_response_body = max_bytes})
+    local request = (M._http :: {request_no_redirect: types.SingleHop?}).request_no_redirect
+    if type(request) ~= "function" then return nil, errors.new({kind = errors.UNAVAILABLE, retryable = false, message = "WordPress requires single-hop HTTP support"}) end
+    local request_timeout = timeout(deadline)
+    if not request_timeout then return nil, errors.new({kind = errors.UNAVAILABLE, message = "WordPress download deadline elapsed"}) end
+    local response, failure = request("GET", url, {headers = {}, timeout = request_timeout, max_response_body = max_bytes})
     if failure or not response or response.status_code ~= 200 or type(response.body) ~= "string" then
-        return nil, "Could not download WordPress media from the specified URL"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Could not download WordPress media from the specified URL"})
     end
     local mime = header_value(response.headers, "Content-Type")
     return {content = response.body, content_type = mime and mime:match("^[^;]+")}
 end
 
-function M.get(conn: types.Conn, path: string, query: { [string]: any }?): (types.Result?, error?)
+function M.get(conn: types.Conn, path: string, query: types.Query?): (types.Result?, error?)
     return M.request_json(conn, "GET", path, query)
 end
 
 -- next_page reads WordPress pagination: X-WP-TotalPages names the last page,
 -- so the next page exists while the current one is below it.
-function M.next_page(headers: any, page: integer): string?
+function M.next_page(headers: types.Headers?, page: integer): string?
     local total_pages = header_integer(headers, "X-WP-TotalPages")
     if total_pages == nil or page >= (total_pages :: integer) then return nil end
     return tostring(page + 1)

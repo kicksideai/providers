@@ -17,6 +17,7 @@ entries:
     source: file://source.lua
     modules: [ctx, hash, time]
     imports:
+      data_error: kickside.wordpress.client:data_error
       api: kickside.wordpress.client:api
       output: kickside.wordpress.client:output
       records: kickside.wordpress.source:records
@@ -127,6 +128,8 @@ entries:
     source: file://snapshot.lua
     modules: [ctx]
     imports:
+      types: kickside.wordpress.client:types
+      data_error: kickside.wordpress.client:data_error
       account: kickside.wordpress.client:account
       api: kickside.wordpress.client:api
       canonical: kickside.contract:canonical_json

@@ -30,7 +30,7 @@ local ENTITIES: { [string]: string } = {
 -- to_text turns rendered WordPress HTML into readable plain text: scripts and
 -- styles dropped, block ends as line breaks, tags removed, common entities
 -- decoded and whitespace collapsed.
-function M.to_text(html: any): string
+function M.to_text(html: unknown): string
     if type(html) ~= "string" or html == "" then return "" end
     local s = html :: string
     s = s:gsub("<[Ss][Cc][Rr][Ii][Pp][Tt].-</[Ss][Cc][Rr][Ii][Pp][Tt]>", " ")
@@ -57,17 +57,17 @@ local function word_count(text: string): integer
     return n
 end
 
-local function rendered(value: any): any
+local function rendered(value: unknown): any
     if type(value) == "table" then return value.rendered end
     return value
 end
 
-local function safe_text(conn: any, value: any, limit: number): string
+local function safe_text(conn: any, value: unknown, limit: number): string
     if type(value) ~= "string" or output.contains_secret(conn, value) then return "" end
     return output.visible(conn, M.to_text(value), limit)
 end
 
-local function ids(value: any): { integer }?
+local function ids(value: unknown): { integer }?
     if type(value) ~= "table" then return nil end
     local result: { integer } = {}
     for index, item in ipairs(value) do

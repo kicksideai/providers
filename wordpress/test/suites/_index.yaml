@@ -95,6 +95,7 @@ entries:
       actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
       policies: [app:content_live_policy, kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
     imports:
+      approval: kickside.wordpress.connection:approval
       api: kickside.wordpress.client:api
       component: kickside.component:component
       delivery: kickside.wordpress.content:delivery
@@ -107,6 +108,7 @@ entries:
     method: run
     modules: [json, time]
     imports:
+      snapshot: kickside.wordpress.source:snapshot
       api: kickside.wordpress.client:api
       source: kickside.wordpress.source:pull_lib
       test: wippy.test:test
@@ -120,6 +122,7 @@ entries:
     security:
       policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
     imports:
+      approval: kickside.wordpress.connection:approval
       api: kickside.wordpress.client:api
       component: kickside.component:component
       delivery: kickside.wordpress.content:delivery

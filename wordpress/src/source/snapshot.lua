@@ -3,11 +3,13 @@ local account = require("account")
 local api = require("api")
 local canonical = require("canonical")
 local ctx = require("ctx")
+local data_error = require("data_error")
 local output = require("output")
 local records = require("records")
 local routes = require("routes")
 local text = require("text")
 local transport = require("transport")
+local types = require("types")
 local writable = require("writable")
 
 local M = {}
@@ -18,28 +20,20 @@ local KINDS = {
     custom_posts = {fields = records.FIELDS, query = {status = "publish"}},
 }
 
-local function failure(response: any, err: any): any
-    if not response then
-        local denied = err and errors.is(err, errors.PERMISSION_DENIED)
-        return writable.fail(denied and "WordPress connection denied" or "WordPress request could not complete",
-            denied and "permission_denied" or "wordpress_unavailable", not denied, denied and "connection" or "provider")
-    end
-    local status = response.status_code
-    local out = writable.fail(response.error or "Unexpected WordPress response",
-        status == 429 and "rate_limited" or "wordpress_response", status == 429 or status >= 500, "provider",
-        status == 429 and {retry_after_ms = response.retry_after_ms} or nil)
-    out.retry_after_ms = response.retry_after_ms
-    return out
-end
+local failure = data_error.response
 
-local function path(conn: any, kind: string, selection: any, deadline: string?): (string?, string?)
+local function path(conn: any, kind: string, selection: any, deadline: string?): (string?, error?)
     if kind == "custom_posts" then
         if selection == "post" or selection == "page" or selection == "attachment" or not routes.slug(selection) then
-            return nil, "Choose an exposed custom WordPress post type"
+            return nil, errors.new({kind = errors.INVALID, message = "Choose an exposed custom WordPress post type"})
         end
-        return routes.collection(conn, "/types", selection, false, deadline)
+        local endpoint, _, err = routes.collection(conn, "/types", selection, false, deadline)
+        return endpoint, err
     end
-    if kind == "terms" then return routes.collection(conn, "/taxonomies", selection, false, deadline) end
+    if kind == "terms" then
+        local endpoint, _, err = routes.collection(conn, "/taxonomies", selection, false, deadline)
+        return endpoint, err
+    end
     return KINDS[kind].path
 end
 
@@ -97,14 +91,14 @@ local function run(req: any, kind: string, reconcile: boolean): any
     if not viewer then return failure(nil, auth_err) end
     local selection = selection_for(req, kind)
     local endpoint, path_err = path(conn, kind, selection, deadline)
-    if not endpoint then return writable.fail(tostring(path_err)) end
+    if not endpoint then return failure(nil, path_err) end
     local scope = conn.component_id .. "#" .. conn.site_url .. "#" .. kind .. "#" .. (selection or "")
     local limit = math.min(output.id(req.limit) or 20, 20)
     local cursor = type(req.cursor) == "table" and req.cursor or {}
     if cursor.scope and cursor.scope ~= scope then return writable.fail("WordPress source scope changed; create a new Sync") end
     if cursor.size ~= limit then cursor = restart(scope, limit, reconcile).next_cursor end
     local page = cursor.page
-    local q = {orderby = "id", order = "asc", page = page, per_page = limit, _fields = spec.fields}
+    local q: types.Query = {orderby = "id", order = "asc", page = page, per_page = limit, _fields = spec.fields or ""}
     for key, value in pairs(spec.query or {}) do q[key] = value end
     local response, request_err = api.request_json(conn, "GET", endpoint, q, nil, deadline)
     if not response then return failure(nil, request_err) end
@@ -125,7 +119,7 @@ local function run(req: any, kind: string, reconcile: boolean): any
         if not row_id or row_id <= cursor.last_id then return restart(scope, limit, reconcile) end
         cursor.last_id = row_id
         local data, compile_err = compile(conn, kind, selection, row)
-        if compile_err then return writable.fail("Invalid WordPress source record", "wordpress_response", true, "provider") end
+        if compile_err then return writable.fail("Invalid WordPress source record", "provider_error", true, "provider") end
         if data then
             if reconcile then keys[#keys + 1] = data.key
             else
@@ -147,7 +141,7 @@ local function run(req: any, kind: string, reconcile: boolean): any
             if cursor.first then
                 cursor = restart(scope, limit, true).next_cursor
                 cursor.first, cursor.expected = false, digest
-                return {success = true, keys = keys, next_cursor = cursor, has_more = true}
+                return {success = true, keys = keys, next_cursor = cursor, has_more = true, retry_after_ms = #keys == 0 and 1000 or nil}
             end
             if cursor.expected ~= digest then return restart(scope, limit, true) end
         end
@@ -155,6 +149,7 @@ local function run(req: any, kind: string, reconcile: boolean): any
     cursor.page, cursor.total = page + 1, total
     local out = {success = true, has_more = page < pages, next_cursor = page < pages and cursor or {scope = scope}}
     if reconcile then out.keys = keys else out.items = items end
+    if out.has_more and #keys + #items == 0 then out.retry_after_ms = 1000 end
     return out
 end
 
