@@ -2,6 +2,8 @@ local http = require("http")
 local json = require("json")
 local component = require("component")
 local client = require("client")
+local registry = require("registry")
+local create_policy = require("create_policy")
 local CLIENT_CONTRACT = "kickside.mcp_client:client"
 
 local function write(res: any, status: any, payload: any)
@@ -32,6 +34,13 @@ local function reconnect_connection(
     normalized: any,
     name: any
 ): (any?, string?, any?)
+    local binding, binding_err = registry.get("kickside.mcp_client:remote_connection")
+    if binding_err or not binding then
+        return nil, "connection binding is unavailable", http.STATUS.INTERNAL_ERROR
+    end
+    local url_err = create_policy.validate_url_credentials(binding, normalized)
+    if url_err then return nil, url_err, http.STATUS.BAD_REQUEST end
+
     local updated, update_err = update_context(service, component_id, normalized)
     if not updated then
         return nil, tostring(update_err), http.STATUS.INTERNAL_ERROR

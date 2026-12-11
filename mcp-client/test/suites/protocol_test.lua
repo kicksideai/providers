@@ -265,6 +265,31 @@ local function run()
             test.eq(#generated, 0)
         end)
 
+        test.it("rejects credentials in the reconnect URL before writing context or probing", function()
+            local writes, probes = 0, 0
+            for _, url in ipairs({
+                "https://user:secret@example.test/mcp",
+                "https://example.test/mcp?%41ccess_Token=secret",
+            }) do
+                local result, err, status = reconnect.reconnect_connection(
+                    {},
+                    {test_connection = function()
+                        probes = probes + 1
+                        return {success = true, details = {tool_count = 1}}
+                    end},
+                    {update = function()
+                        writes = writes + 1
+                        return {success = true}
+                    end},
+                    "component-a", {}, {endpoint_url = url}, nil)
+                test.eq(writes, 0)
+                test.eq(probes, 0)
+                test.is_nil(result)
+                test.eq(err, "endpoint_url must use separate credential fields")
+                test.eq(status, 400)
+            end
+        end)
+
         test.it("reconnect returns the connection catalog count across all pages", function()
             local old_id, old_request = base.component_id, broker.request
             base.component_id = function() return "component-a" end
@@ -324,7 +349,7 @@ local function run()
                 { test_connection = function(): (any?, string?) return {success = true, details = {tool_count = 1}}, nil end },
                 service,
                 "component-a",
-                { endpoint_url = "https://old.example/mcp" },
+                { endpoint_url = "https://old.example/mcp?token=legacy-fixture" },
                 { endpoint_url = "https://new.example/mcp" },
                 "Renamed connection"
             )
@@ -336,7 +361,7 @@ local function run()
             local first = contexts[1] or {}
             local second = contexts[2] or {}
             test.eq(first.endpoint_url, "https://new.example/mcp")
-            test.eq(second.endpoint_url, "https://old.example/mcp")
+            test.eq(second.endpoint_url, "https://old.example/mcp?token=legacy-fixture")
         end)
         test.it("encodes tools/call arguments as an object even with no arguments", function()
             local seen_body = nil
