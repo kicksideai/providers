@@ -85,19 +85,6 @@ local function retry_after_ms(headers: any): integer?
     return (math.floor(seconds) :: integer) * 1000
 end
 
-local function body_message(body: any): string?
-    if type(body) ~= "string" or body == "" then return nil end
-    local parsed: any = json.decode(body :: string)
-    if type(parsed) == "table" and type(parsed.error) == "table" and type(parsed.error.message) == "string" then
-        local message = parsed.error.message :: string
-        if type(parsed.error.detail) == "string" and parsed.error.detail ~= "" then
-            message = message .. ": " .. (parsed.error.detail :: string)
-        end
-        return message
-    end
-    return body :: string
-end
-
 -- extract_error maps a failed response onto (message, status_code, error_kind).
 local function extract_error(response: any): (string, integer, string)
     local status_code = (type(response) == "table" and response.status_code or 0) :: integer
@@ -107,11 +94,10 @@ local function extract_error(response: any): (string, integer, string)
     end
     if status_code == 404 then return "not found (check the Bitbucket workspace)", status_code, types.ERROR_NOT_FOUND end
     if status_code == 429 then return "rate limited by Bitbucket", status_code, types.ERROR_RATE_LIMITED end
-    local message = body_message(type(response) == "table" and response.body or nil)
     if status_code >= 500 then
-        return "Bitbucket service error (HTTP " .. tostring(status_code) .. ")" .. (message and (": " .. message) or ""), status_code, types.ERROR_SERVER
+        return "Bitbucket service error (HTTP " .. tostring(status_code) .. ")", status_code, types.ERROR_SERVER
     end
-    return message or ("request failed (HTTP " .. tostring(status_code) .. ")"), status_code, types.ERROR_REQUEST_FAILED
+    return "request failed (HTTP " .. tostring(status_code) .. ")", status_code, types.ERROR_REQUEST_FAILED
 end
 
 -- A Bitbucket answer is a Result (a failed answer carries Bitbucket's message,
@@ -137,7 +123,7 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
         end
     end
     local response, err = M._http.request(method, build_url(path, query), options)
-    if err then return nil, errors.wrap(err, "Bitbucket " .. method .. " " .. path .. " request failed") end
+    if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "Bitbucket transport request failed"}) end
     if response and response.status_code >= 200 and response.status_code < 300 then
         local data: any = nil
         if raw then return ({success = true, data = {content = response.body or ""}, status_code = response.status_code :: integer, headers = response.headers} :: types.Result), nil end
@@ -146,10 +132,9 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
             if decode_err then
                 return ({
                     success = false,
-                    error = "invalid Bitbucket response: " .. tostring(decode_err),
+                    error = "invalid Bitbucket response",
                     status_code = response.status_code :: integer,
                     error_kind = types.ERROR_INVALID_RESPONSE,
-                    headers = response.headers,
                 } :: types.Result)
             end
             data = parsed
@@ -158,18 +143,11 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
     end
     local message, code, kind = extract_error(response)
     local response_headers = type(response) == "table" and response.headers or nil
-    local error_body: any = nil
-    if type(response) == "table" and type(response.body) == "string" and response.body ~= "" then
-        local parsed = json.decode(response.body :: string)
-        error_body = type(parsed) == "table" and parsed or response.body
-    end
     return ({
         success = false,
-        data = error_body,
         error = message,
         status_code = code,
         error_kind = kind,
-        headers = response_headers,
         retry_after_ms = retry_after_ms(response_headers) or (kind == types.ERROR_RATE_LIMITED and types.RATE_LIMIT_BACKOFF_MS or nil),
     } :: types.Result)
 end

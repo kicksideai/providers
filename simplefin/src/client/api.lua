@@ -21,7 +21,7 @@ function M.claim(claim_url: string): (types.Result?, error?)
         headers = { ["Content-Length"] = "0", ["Accept"] = "text/plain" },
         body = "",
     })
-    if err then return nil, errors.wrap(err, "SimpleFIN claim request failed") end
+    if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "SimpleFIN claim request failed"}) end
     local status = (response and response.status_code or 0) :: integer
     local body = protocol.trim(response and response.body)
     if status == 403 then
@@ -43,7 +43,7 @@ local get = capacity_http.wrap(function(conn: types.Conn, path: string): (types.
     local response, err = http_client.request("GET", conn.base_url .. path, {
         headers = { ["Authorization"] = conn.authorization, ["Accept"] = "application/json" },
     })
-    if err then return nil, errors.wrap(err, "SimpleFIN request failed") end
+    if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "SimpleFIN request failed"}) end
     local status = (response and response.status_code or 0) :: integer
     local body = (response and response.body or "") :: string
     if status < 200 or status >= 300 then
@@ -54,7 +54,7 @@ local get = capacity_http.wrap(function(conn: types.Conn, path: string): (types.
     end
     local decoded, decode_err = json.decode(body)
     if decode_err then
-        return failure("SimpleFIN answer is not JSON: " .. tostring(decode_err), "provider_error", status)
+        return failure("SimpleFIN answer is not JSON", "provider_error", status)
     end
     return { success = true, data = decoded, status_code = status } :: types.Result
 end)

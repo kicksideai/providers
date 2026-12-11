@@ -310,7 +310,7 @@ function M.run(value: unknown, injected_client: Client?, injected_key: string?):
     })
     if request_err or not response then
         local detail = request_err or "no response"
-        return nil, failure(classify_retrieval_error(detail), "Brave Search request failed: " .. tostring(detail))
+        return nil, failure(classify_retrieval_error(detail), "Brave Search request failed")
     end
     if response.status_code ~= 200 then
         return nil, failure(classify_retrieval_error({ status_code = response.status_code }), "Brave Search returned status " .. tostring(response.status_code))

@@ -39,25 +39,13 @@ function M.extract_http_error(response: any): (string, integer)
     if status_code == 429 then
         return "rate limited", status_code
     end
-    local message = "request failed"
-    if response and response.body and response.body ~= "" then
-        message = response.body :: string
-    end
-    return message, status_code
+    return "Fireflies request failed (HTTP " .. tostring(status_code) .. ")", status_code
 end
 
--- A GraphQL `errors[0].message`, if the response carried one. Fireflies returns
--- HTTP 200 with an `errors` array for query-level failures (e.g. a bad key), so
--- this is checked independently of the status code.
+-- Fireflies can report GraphQL failures with HTTP 200.
 function M.graphql_error(decoded: any): string?
-    if type(decoded) ~= "table" then
-        return nil
-    end
-    local errs: any = (decoded :: any).errors
-    if type(errs) == "table" and errs[1] then
-        local first: any = errs[1]
-        return tostring((type(first) == "table" and first.message) or first)
-    end
+    local errors = type(decoded) == "table" and (decoded :: any).errors or nil
+    if type(errors) == "table" and errors[1] then return "Fireflies GraphQL request failed" end
     return nil
 end
 
@@ -69,7 +57,7 @@ M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variabl
         body = M.build_body(query, variables),
     })
     if err then
-        return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = tostring(err),
+        return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "Fireflies transport request failed",
             details = { code = "provider_unreachable" } })
     end
 
@@ -84,7 +72,6 @@ M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variabl
             success = false,
             error = gql,
             status_code = (response and response.status_code or 0) :: integer,
-            data = decoded,
         } :: types.Result
     end
 
@@ -94,7 +81,7 @@ M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variabl
     end
 
     local message, code = M.extract_http_error(response)
-    return { success = false, error = message, status_code = code, data = decoded or (response and response.body),
+    return { success = false, error = message, status_code = code,
         retry_after_ms = code == 429 and capacity_http.retry_after(response, 60000) or nil } :: types.Result
 end)
 

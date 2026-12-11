@@ -12,6 +12,17 @@ type CapturedRequest = {
 
 local function define_tests()
     test.describe("HubSpot API client", function()
+        test.it("keeps upstream credentials out of errors", function()
+            api._set_http_client_for_test({request = function()
+                return {status_code = 400, body = '{"message":"Bearer reporter-fixture"}'}
+            end})
+            local result = api.get({api_key = "reporter-fixture"}, "/crm/v3/objects/contacts", nil)
+            api._set_http_client_for_test(nil)
+            test.is_false(result.success)
+            test.is_nil(result.error:find("reporter-fixture", 1, true), "HubSpot error contained the credential")
+            test.is_nil(result.data)
+        end)
+
         test.it("builds a bearer authorization header", function()
             local headers = api.headers("hs-token")
             test.eq(headers["Authorization"], "Bearer hs-token")
@@ -30,7 +41,7 @@ local function define_tests()
             test.eq(code, 401)
 
             msg, code = api.extract_error({ status_code = 400, body = '{"message":"Invalid object type"}' })
-            test.eq(msg, "Invalid object type")
+            test.eq(msg, "HubSpot request failed (HTTP 400)")
             test.eq(code, 400)
         end)
 
@@ -134,7 +145,7 @@ local function define_tests()
             test.is_true(tostring(err):find("deadline", 1, true) ~= nil, tostring(err))
         end)
 
-        test.it("fails an unsent request with a typed error and keeps a rejection's error body", function()
+        test.it("fails an unsent request with a typed error and shapes a rejection by HTTP status", function()
             api._set_http_client_for_test({
                 request = function(): (any, any) return nil, errors.new({ kind = errors.UNAVAILABLE, message = "dial tcp: refused" }) end,
             })
@@ -149,8 +160,8 @@ local function define_tests()
             local rejected = api.get({ api_key = "pat" }, "/crm/v3/objects/contacts", nil)
             api._set_http_client_for_test(nil)
             test.is_false(rejected.success)
-            test.eq(rejected.error, "Property values were not valid")
-            test.eq(rejected.data.category, "VALIDATION_ERROR")
+            test.eq(rejected.error, "HubSpot request failed (HTTP 400)")
+            test.is_nil(rejected.data)
         end)
 
         test.it("extracts HubSpot paging cursors", function()

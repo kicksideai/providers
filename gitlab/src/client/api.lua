@@ -94,18 +94,6 @@ function M.build_url(conn: types.Conn, path: string, query: { [string]: any }?):
     return url .. "?" .. table.concat(params, "&")
 end
 
-local function error_message(body: string): string?
-    local parsed: any = json.decode(body)
-    if type(parsed) ~= "table" then return nil end
-    local message = parsed.message or parsed.error_description or parsed.error
-    if type(message) == "string" and message ~= "" then return message end
-    if type(message) == "table" then
-        local encoded = json.encode(message)
-        if type(encoded) == "string" then return encoded end
-    end
-    return nil
-end
-
 -- header_value reads one response header case-insensitively; a repeated
 -- header is joined with ", ".
 local function header_value(headers: any, name: string): string?
@@ -162,18 +150,10 @@ function M.extract_error(response: any): (string, integer, string)
     if status_code == 429 then return "rate limited", status_code, types.ERROR_RATE_LIMITED end
 
     local kind = status_code >= 500 and types.ERROR_SERVER or types.ERROR_REQUEST_FAILED
-    local body = response and response.body
-    if type(body) == "string" and body ~= "" then
-        local message = error_message(body :: string)
-        if message then return message, status_code, kind end
-        return "GitLab request failed (HTTP " .. tostring(status_code) .. "): " .. (body :: string), status_code, kind
-    end
     return "GitLab request failed (HTTP " .. tostring(status_code) .. ")", status_code, kind
 end
 
--- A GitLab answer is a Result (a failed answer carries GitLab's message, HTTP
--- status, error kind, error body and headers); a request that cannot be
--- authorized or sent is a typed error.
+-- Rejections carry a fixed diagnosis and HTTP status. Transport failures are typed.
 function M.request_json(conn: types.Conn, method: string, path: string, query: { [string]: any }?, body: any?): (types.Result?, error?)
     local request_headers, header_err = M.headers(conn)
     if not request_headers then return nil, header_err end
@@ -186,7 +166,7 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
         request_headers["Content-Type"] = "application/json"
     end
     local response, err = M._http.request(method, M.build_url(conn, path, query), options)
-    if err then return nil, errors.wrap(err, "GitLab " .. method .. " " .. path .. " request failed") end
+    if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "GitLab transport request failed"}) end
     if not response then
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "GitLab request returned no response" })
     end
@@ -198,10 +178,9 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
             if decode_err then
                 return ({
                     success = false,
-                    error = "GitLab returned invalid JSON: " .. tostring(decode_err),
+                    error = "GitLab returned invalid JSON",
                     status_code = status_code,
                     error_kind = types.ERROR_INVALID_RESPONSE,
-                    headers = response.headers,
                 } :: types.Result)
             end
             data = parsed
@@ -209,18 +188,11 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
         return ({ success = true, data = data, status_code = status_code, headers = response.headers } :: types.Result)
     end
     local message, code, kind = M.extract_error(response)
-    local error_body: any = nil
-    if type(response.body) == "string" and response.body ~= "" then
-        local parsed = json.decode(response.body :: string)
-        error_body = type(parsed) == "table" and parsed or response.body
-    end
     return ({
         success = false,
         error = message,
         status_code = code,
         error_kind = kind,
-        data = error_body,
-        headers = response.headers,
         retry_after_ms = M.retry_after_ms(response.headers) or (kind == types.ERROR_RATE_LIMITED and types.RATE_LIMIT_BACKOFF_MS or nil),
     } :: types.Result)
 end

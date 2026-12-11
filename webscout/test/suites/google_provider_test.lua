@@ -95,6 +95,15 @@ local function define_tests()
             test.contains(no_engine, "Engine ID not configured")
         end)
 
+        test.it("keeps the Google key out of the tool transport error", function()
+            local _, err = search.search(ARGS, {
+                config = config_of(both(), {}),
+                client = {get = function(url) return nil, 'Get "' .. url .. '": timeout' end},
+            })
+            test.not_nil(err)
+            test.is_nil(tostring(err):find(API_KEY, 1, true), "tool error contained the Google key")
+        end)
+
         test.it("builds the Custom Search request from the settings and the arguments", function()
             local seen: any = {}
             local asked: any = {}
@@ -185,7 +194,7 @@ local function define_tests()
                 client = { get = function() return nil, "connection refused" end },
             })
             test.is_true(errors.is(transport_err, errors.UNAVAILABLE))
-            test.contains(transport_err:message(), "Search request failed: connection refused")
+            test.contains(transport_err:message(), "Search request failed")
 
             local _, outage_err = search.search(ARGS, {
                 config = config_of(both(), asked),

@@ -89,7 +89,7 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
     end
     local response, err = transport.get(url, options)
     if err then
-        return nil, "Search request failed: " .. err
+        return nil, "Search request failed"
     end
     if type(response) ~= "table" then
         return nil, "Search request failed: invalid response"
@@ -103,7 +103,7 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
 
     local data, decode_err = json.decode(response.body or "")
     if not data then
-        return nil, "Failed to parse search results: " .. tostring(decode_err)
+        return nil, "Failed to parse search results"
     end
 
     local results = {}

@@ -21,14 +21,17 @@ function M.open_url(app_token: string): (string?, string?)
         },
         body = "",
     })
-    if err then return nil, tostring(err) end
+    if err then return nil, "apps.connections.open transport failed" end
+    local status = response and response.status_code or 0
+    if status < 200 or status >= 300 then
+        return nil, "apps.connections.open failed (HTTP " .. tostring(status) .. ")"
+    end
     local raw = response and (response :: any).body or nil
     if type(raw) ~= "string" or (raw :: string) == "" then return nil, "apps.connections.open returned no body" end
     local parsed, derr = json.decode(raw :: string)
-    if derr then return nil, tostring(derr) end
+    if derr then return nil, "apps.connections.open returned invalid JSON" end
     if type(parsed) ~= "table" or (parsed :: any).ok ~= true then
-        local code = type(parsed) == "table" and (parsed :: any).error or nil
-        return nil, tostring(code or "apps.connections.open failed")
+        return nil, "apps.connections.open rejected the request"
     end
     local url = (parsed :: any).url
     if type(url) ~= "string" or (url :: string) == "" then return nil, "apps.connections.open returned no url" end

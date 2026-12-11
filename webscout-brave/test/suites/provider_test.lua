@@ -46,6 +46,15 @@ local BODY = [[{"web":{"results":[
 
 local function define_tests()
     test.describe("Brave search provider", function()
+        test.it("keeps upstream credentials out of errors", function()
+            local _, err = search.search(ARGS, {config = config_of("brave-reporter-fixture", {}),
+                client = {get = function(_, options)
+                    return nil, options.headers["X-Subscription-Token"]
+                end}})
+            test.not_nil(err)
+            test.is_nil(err:find("brave-reporter-fixture", 1, true), "Brave error contained the credential")
+        end)
+
         test.it("publishes module documentation through its definition", function()
             local registry = require("registry")
             local entry, err = registry.get("kickside.webscout.providers.brave:definition")

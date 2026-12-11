@@ -16,37 +16,14 @@ local atlassian_types = require("types")
 local transport = {}
 
 -- ─── error shaping ───────────────────────────────────────────────────────
--- Pull a clean message, the HTTP status and the decoded error body (the raw body
--- when it is not JSON) from an Atlassian error response. Jira returns
--- errorMessages[]/errors{}; Confluence and the gateway return message/error.
-local function extract_error(response: any): (string, integer, any)
-    local status_code: integer = (response and response.status_code or 0) :: integer
-    local error_text = "request failed"
-    local data: any = nil
-    if response and response.body and response.body ~= "" then
-        local body: string = response.body :: string
-        local parsed: any = json.decode(body)
-        data = type(parsed) == "table" and parsed or body
-        if type(parsed) == "table" then
-            local p: any = parsed
-            if type(p.errorMessages) == "table" and #p.errorMessages > 0 then
-                error_text = tostring(p.errorMessages[1])
-            elseif p.message then
-                error_text = tostring(p.message)
-            elseif p.error then
-                error_text = tostring(p.error)
-            elseif type(p.errors) == "table" and next(p.errors) then
-                local parts: { string } = {}
-                for k, v in pairs(p.errors) do parts[#parts + 1] = tostring(k) .. ": " .. tostring(v) end
-                error_text = table.concat(parts, "; ")
-            else
-                error_text = body
-            end
-        else
-            error_text = body
-        end
-    end
-    return error_text, status_code, data
+-- Shape rejected responses using the HTTP status and a fixed diagnosis.
+local function extract_error(response: any): (string, integer)
+    local status = (response and response.status_code or 0) :: integer
+    if status == 401 then return "unauthorized", status end
+    if status == 403 then return "forbidden", status end
+    if status == 404 then return "not found", status end
+    if status == 429 then return "rate limited", status end
+    return "Atlassian request failed (HTTP " .. tostring(status) .. ")", status
 end
 transport.extract_error = extract_error
 
@@ -98,14 +75,12 @@ local function send(conn: atlassian_types.Conn, method: string, url: string, bod
         options.body = encoded
     end
     local response, request_err = http_client.request(method, url, options)
-    if request_err then return nil, errors.wrap(request_err, "Atlassian " .. method .. " request failed") end
+    if request_err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "Atlassian transport request failed"}) end
     return response, nil
 end
 
 -- ─── public request surface ──────────────────────────────────────────────
--- An Atlassian answer is a Result (a failed answer carries the message, HTTP
--- status and error body); a request that cannot be authorized or sent is a typed
--- error.
+-- A rejected answer carries the HTTP status. Transport failures are typed errors.
 transport.request_json = capacity_http.wrap(function(conn: atlassian_types.Conn, method: string, url: string, body: any?): (atlassian_types.Result?, error?)
     local response, err = send(conn, method, url, body)
     if err then return nil, err end
@@ -116,8 +91,8 @@ transport.request_json = capacity_http.wrap(function(conn: atlassian_types.Conn,
         return { success = true, data = data, status_code = (response.status_code :: integer) }
     end
 
-    local message, code, error_body = extract_error(response)
-    return { success = false, error = message, status_code = code, data = error_body,
+    local message, code = extract_error(response)
+    return { success = false, error = message, status_code = code,
         retry_after_ms = code == 429 and capacity_http.retry_after(response, 60000) or nil }
 end)
 

@@ -50,7 +50,7 @@ local function post(s: any, payload: any, allow_empty: boolean?): (any?, error?,
     local body, enc_err = json.encode(payload)
     if enc_err then return nil, errors.wrap(enc_err, "MCP request is not serializable"), 0 end
     local resp, err = http.request("POST", tostring(s.endpoint_url), { headers = request_headers(s), body = body })
-    if err then return nil, errors.wrap(err, "MCP request failed"), 0 end
+    if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "MCP transport request failed"}), 0 end
     if not resp then return nil, errors.new({ kind = errors.UNAVAILABLE, message = "MCP request returned no response" }), 0 end
     local status: integer = math.floor(tonumber(resp.status_code) or 0)
     if status < 200 or status >= 300 then
@@ -115,17 +115,7 @@ function M.call_tool(s: any, name: any, args: any): (any?, error?)
     local result, err = operation(s, "tools/call", { name = name, arguments = args })
     if err then return nil, err end
     if result.isError == true then
-        local messages: { string } = {}
-        for _, block in ipairs(type(result.content) == "table" and result.content or {}) do
-            if type(block) == "table" and block.type == "text" and type(block.text) == "string" and block.text ~= "" then
-                messages[#messages + 1] = block.text
-            end
-        end
-        local outcome: { [string]: any } = {}
-        for key, value in pairs(result) do outcome[key] = value end
-        outcome.success = false
-        outcome.error = #messages > 0 and table.concat(messages, "\n") or "remote MCP tool returned an error"
-        return outcome, nil
+        return {success = false, isError = true, error = "remote MCP tool returned an error"}, nil
     end
     return result, nil
 end
