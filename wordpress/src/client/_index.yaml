@@ -12,7 +12,7 @@ entries:
     kind: library.lua
     meta: { name: api, comment: Low-level WordPress REST API (wp/v2) client. }
     source: file://api.lua
-    modules: [http_client, json, base64]
+    modules: [http_client, json, base64, env]
     imports:
       text_trim: kickside.provider_text:trim
       types: kickside.wordpress.client:types

@@ -35,3 +35,7 @@ entries:
     kind: env.variable
     storage: app:content_live_os
     variable: KICKSIDE_WORDPRESS_DEMO_POST_ID
+  - name: content_live_allow_loopback
+    kind: env.variable
+    storage: app:content_live_os
+    variable: KICKSIDE_WORDPRESS_ALLOW_LOOPBACK_HTTP

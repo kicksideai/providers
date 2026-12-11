@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local http_client = require("http_client")
+local env = require("env")
 local json = require("json")
 local base64 = require("base64")
 local types = require("types")
@@ -21,11 +22,24 @@ local function is_loopback(host: string): boolean
     return host == "localhost" or host == "127.0.0.1" or host == "[::1]" or host:sub(-10) == ".localhost"
 end
 
+-- Plain http to a loopback host exists only for local development and the live
+-- tests. It is off unless the server operator sets
+-- KICKSIDE_WORDPRESS_ALLOW_LOOPBACK_HTTP to "1" or "true"; nothing a user puts
+-- in a connection can turn it on. Unit tests may set M.allow_loopback_http.
+M.allow_loopback_http = nil
+
+local function loopback_http_allowed(): boolean
+    if M.allow_loopback_http ~= nil then return M.allow_loopback_http == true end
+    local value = env.get("KICKSIDE_WORDPRESS_ALLOW_LOOPBACK_HTTP")
+    return value == "1" or value == "true"
+end
+
 -- normalize_site_url turns the user-entered site address into the canonical
 -- site root: lowercase scheme and host, no trailing slash, no pasted
 -- /wp-json or /wp-json/wp/v2. A sub-path is kept for sites installed under
 -- one. WordPress accepts application passwords only over HTTPS, so plain http
--- is refused except for a loopback development host.
+-- is refused, except for a loopback development host when the operator has
+-- turned that on (see loopback_http_allowed).
 function M.normalize_site_url(raw: any): (string?, error?)
     if type(raw) ~= "string" then
         return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url is required" })
@@ -59,7 +73,7 @@ function M.normalize_site_url(raw: any): (string?, error?)
             return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url has an invalid port: " .. tostring(authority) })
         end
     end
-    if scheme == "http" and not is_loopback(host :: string) then
+    if scheme == "http" and not (is_loopback(host :: string) and loopback_http_allowed()) then
         return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url must use https; application passwords are sent with every request" })
     end
 
