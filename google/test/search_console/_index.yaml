@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: app.search_console
+
+entries:
+  - name: member_fixture
+    kind: security.policy
+    policy:
+      actions: '*'
+      resources: '*'
+      effect: allow
+      conditions:
+        - field: resource
+          operator: ne
+          value: kickside.google.traits:search_console_read_tool
+
+  - name: get_info
+    kind: function.lua
+    source: file://fixture.lua
+    method: get_info
+    modules: [http, json, ctx, funcs]
+
+  - name: call_reader
+    kind: function.lua
+    source: file://fixture.lua
+    method: call_reader
+    modules: [http, json, ctx, funcs]
+
+  - name: router
+    kind: http.router
+    meta: {server: 'app:token_retry_server'}
+    prefix: /search-console
+
+  - name: query.endpoint
+    kind: http.endpoint
+    meta: {router: router}
+    path: /sites/{site}/searchAnalytics/query
+    method: POST
+    func: fixture
+
+  - name: list_sites.endpoint
+    kind: http.endpoint
+    meta: {router: router}
+    path: /sites
+    method: GET
+    func: fixture
+
+  - name: list_sitemaps.endpoint
+    kind: http.endpoint
+    meta: {router: router}
+    path: /sites/{site}/sitemaps
+    method: GET
+    func: fixture
+
+  - name: get_sitemap.endpoint
+    kind: http.endpoint
+    meta: {router: router}
+    path: /sites/{site}/sitemaps/{sitemap}
+    method: GET
+    func: fixture
+
+  - name: inspect_url.endpoint
+    kind: http.endpoint
+    meta: {router: router}
+    path: /urlInspection/index:inspect
+    method: POST
+    func: fixture
+
+  - name: fixture
+    kind: function.lua
+    source: file://fixture.lua
+    method: handle
+    modules: [http, json, ctx, funcs]
+
+  - name: seed
+    kind: function.lua
+    source: file://test.lua
+    method: seed
+    modules: [funcs, security, uuid, sql, json, time, registry]
+    imports:
+      test: wippy.test:test
+      connection_manager: kickside.oauth:connection_manager
+      component: kickside.component:component
+
+  - name: test
+    kind: function.lua
+    source: file://test.lua
+    method: run
+    meta: {type: test, suite: google_search_console}
+    modules: [funcs, security, uuid, sql, json, time, registry]
+    imports:
+      test: wippy.test:test
+      connection_manager: kickside.oauth:connection_manager
+      component: kickside.component:component
+
+  - name: connection_view
+    kind: function.lua
+    source: file://test.lua
+    method: connection_view
+    modules: [funcs, security, uuid, sql, json, time, registry]
+    imports:
+      test: wippy.test:test
+      connection_manager: kickside.oauth:connection_manager
+      component: kickside.component:component

@@ -20,6 +20,7 @@ entries:
     modules:
       - http_client
       - json
+      - time
     imports:
       capacity_http: kickside.connection:capacity_http
       endpoints: kickside.connection:endpoints
@@ -128,5 +129,18 @@ entries:
     imports:
       endpoints: kickside.connection:endpoints
       pagination: kickside.google.client:pagination
+      transport: kickside.google.client:transport
+      types: kickside.google:types
+
+  - name: search_console
+    kind: library.lua
+    meta:
+      name: search_console
+      comment: Google Search Console read operations (sites, search analytics, sitemaps, URL inspection).
+    source: file://search_console.lua
+    modules: [ctx]
+    imports:
+      capacity_http: kickside.connection:capacity_http
+      endpoints: kickside.connection:endpoints
       transport: kickside.google.client:transport
       types: kickside.google:types

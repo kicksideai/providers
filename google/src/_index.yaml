@@ -19,7 +19,7 @@ entries:
     readme: file://README.md
     meta:
       title: KickSide Google
-      comment: Google OAuth connection provider (Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics). Self-declares as an oauth_provider for kickside/oauth.
+      comment: Google OAuth connection provider for Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics and Search Console.
 
   - name: dep.kickside.contract
     kind: ns.dependency
@@ -184,9 +184,9 @@ entries:
     meta:
       type: component
       title: Google
-      comment: Connect Google to sync Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts and Analytics.
+      comment: Connect Google to sync Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics and Search Console.
       group: Productivity
-      tags: [email, storage, calendar, productivity, documents, presentations, contacts, analytics]
+      tags: [email, storage, calendar, productivity, documents, presentations, contacts, analytics, search-console]
       class:
         - connection
         - oauth_connection
@@ -195,7 +195,7 @@ entries:
       component:
         icon: tabler:brand-google
       oauth_provider: google
-    description: Connect to Google services to access Gmail, Google Drive, Calendar, Docs, Sheets, Slides, Contacts and Analytics.
+    description: Connect to Google services to access Gmail, Google Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics and Search Console.
     depends_on:
       - kickside.google:client_id
       - kickside.google:client_secret
@@ -287,6 +287,9 @@ entries:
       - name: Read Google Analytics
         description: View Google Analytics data.
         scope: https://www.googleapis.com/auth/analytics.readonly
+      - name: Read Search Console
+        description: View Search Console data for your verified sites.
+        scope: https://www.googleapis.com/auth/webmasters.readonly
 
   - name: settings_block
     kind: registry.entry
@@ -316,6 +319,8 @@ entries:
       sheets: https://sheets.googleapis.com/v4/spreadsheets
       analytics_admin: https://analyticsadmin.googleapis.com/v1beta
       analytics_data: https://analyticsdata.googleapis.com/v1beta
+      search_console: https://www.googleapis.com/webmasters/v3
+      search_console_inspection: https://searchconsole.googleapis.com/v1
       gmail: https://gmail.googleapis.com/gmail/v1/users/me
       contacts: https://people.googleapis.com/v1
       docs: https://docs.googleapis.com/v1
@@ -360,6 +365,24 @@ entries:
     targets:
     - entry: kickside.google:endpoints
       path: .endpoints.analytics_data
+  - name: endpoint_search_console
+    kind: ns.requirement
+    meta:
+      comment: Instance search_console endpoint.
+      description: Instance search_console endpoint.
+    default: https://www.googleapis.com/webmasters/v3
+    targets:
+    - entry: kickside.google:endpoints
+      path: .endpoints.search_console
+  - name: endpoint_search_console_inspection
+    kind: ns.requirement
+    meta:
+      comment: Instance Search Console URL Inspection endpoint.
+      description: Instance Search Console URL Inspection endpoint.
+    default: https://searchconsole.googleapis.com/v1
+    targets:
+    - entry: kickside.google:endpoints
+      path: .endpoints.search_console_inspection
   - name: endpoint_gmail
     kind: ns.requirement
     meta:

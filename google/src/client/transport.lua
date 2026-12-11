@@ -9,6 +9,7 @@ local endpoints = require("endpoints")
 
 local http_client = require("http_client")
 local json = require("json")
+local time = require("time")
 local component = require("component")
 local google_types = require("types")
 
@@ -48,7 +49,7 @@ local function extract_error(response: any): (string, number, any)
         local body: string = response.body :: string
         local parsed: any = json.decode(body)
         data = type(parsed) == "table" and parsed or body
-        if type(parsed) == "table" and parsed.error and parsed.error.message then
+        if type(parsed) == "table" and type(parsed.error) == "table" and parsed.error.message then
             error_text = tostring(parsed.error.message)
         else
             error_text = body
@@ -58,7 +59,7 @@ local function extract_error(response: any): (string, number, any)
 end
 transport.extract_error = extract_error
 
-local function failure_result(response: any): google_types.Result
+local function failure_result(response: any, safe_errors: boolean?): google_types.Result
     local message, code, body = extract_error(response)
     local throttled = code == 429
     local remote = code == 403 and type(body) == "table" and body.error or nil
@@ -69,6 +70,14 @@ local function failure_result(response: any): google_types.Result
                 break
             end
         end
+    end
+    if safe_errors then
+        if throttled then message = "Google Search Console rate limit reached."
+        elseif code == 403 then message = "Google denied access. Check the connection's Search Console property permissions."
+        elseif code == 404 then message = "Google could not find the requested Search Console property or sitemap."
+        elseif code == 401 then message = "Google rejected the connection. Reconnect the Google account."
+        else message = "Google Search Console rejected the request (HTTP " .. tostring(code) .. ")." end
+        body = nil
     end
     return {success = false, error = message, status_code = code, data = body,
         error_kind = throttled and "rate_limited" or nil,
@@ -94,7 +103,7 @@ end
 local function connection_id(conn: google_types.Connection): (string?, error?)
     if conn.component_id then return conn.component_id, nil end
     if not conn.get_info then return nil, nil end
-    local info, info_err = (conn :: any):get_info({})
+    local info, info_err = (conn :: google_types.ConnectionWithInfo):get_info({})
     if info_err then return nil, info_err end
     if type(info) ~= "table" or type(info.component_id) ~= "string" or info.component_id == "" then
         return nil, errors.new({kind = errors.INTERNAL, retryable = false,
@@ -130,44 +139,84 @@ local function authorization(conn: google_types.Connection, request: google_type
 end
 
 local function send(conn: google_types.Connection, method: string, endpoint: string, body: any?,
-        max_response_body: number?): (any, error?)
-    local auth, err, access_token = authorization(conn)
-    if err then return nil, err end
-    local options: any = { headers = {
-        ["Authorization"] = auth :: string,
-        ["Content-Type"] = "application/json",
-    }, max_response_body = max_response_body }
+        max_response_body: number?, request_options: google_types.RequestOptions?): (any, error?, string?)
+    local deadline
+    if request_options and request_options.deadline ~= nil then
+        deadline = time.parse(time.RFC3339, request_options.deadline)
+        if not deadline then return nil, errors.new({kind = errors.INVALID, message = "Invalid caller deadline"}) end
+    end
+    local options: any = {headers = {["Content-Type"] = "application/json"}, max_response_body = max_response_body,
+        no_redirect = request_options and request_options.no_redirect}
     if body ~= nil then
         local encoded, encode_err = json.encode(body)
         if encode_err then return nil, errors.wrap(encode_err, "Google request body is not serializable") end
         options.body = encoded
     end
-    local response, request_err = http_client.request(method, endpoint, options)
-    if request_err then return nil, errors.wrap(request_err, "Google " .. method .. " request failed") end
-    if response and response.status_code == 401 then
-        auth, err = authorization(conn, { rejected_access_token = access_token :: string })
+    local access_token: string? = nil
+    for attempt = 1, 2 do
+        if deadline and not time.now():before(deadline) then
+            return nil, errors.new({kind = errors.TIMEOUT, message = "Google request deadline elapsed"})
+        end
+        local auth, err, token = authorization(conn, access_token and {rejected_access_token = access_token} or nil)
         if err then return nil, err end
+        access_token = token
+        if deadline then
+            local remaining = deadline:sub(time.now()):milliseconds()
+            if remaining < 1 then return nil, errors.new({kind = errors.TIMEOUT, message = "Google request deadline elapsed"}) end
+            options.timeout = tostring(math.floor(math.min(remaining, 30000))) .. "ms"
+        end
         options.headers.Authorization = auth
-        response, request_err = http_client.request(method, endpoint, options)
+        local response, request_err = http_client.request(method, endpoint, options)
         if request_err then return nil, errors.wrap(request_err, "Google " .. method .. " request failed") end
+        if not response or response.status_code ~= 401 or attempt == 2 then
+            return response, nil, access_token
+        end
     end
-    return response, nil
+    return nil, nil
+end
+
+local function contains_token(value: unknown, token: string): boolean
+    if type(value) == "string" then return value:find(token, 1, true) ~= nil end
+    if type(value) == "table" then
+        for key, member in pairs(value) do
+            if contains_token(key, token) or contains_token(member, token) then return true end
+        end
+    end
+    return false
+end
+
+function transport.safe_error(err: error, message: string): error
+    local details = err:details() or {}
+    local timing = {}
+    for _, key in ipairs({"retry_after_ms", "retry_at_ms"}) do
+        local value = details[key]
+        if type(value) == "number" and value >= 0 and value < math.huge then timing[key] = value end
+    end
+    return errors.new({kind = err:kind(), retryable = err:retryable(), details = timing, message = message})
 end
 
 -- A Google answer is a Result (a failed answer carries Google's message, HTTP
 -- status and error body); a request that cannot be authorized or sent is a typed
 -- error. request_json decodes the body into `data`.
-transport.request_json = capacity_http.wrap(function(conn: google_types.Connection, method: string, endpoint: string, body: any?, query: { [string]: any }?): (google_types.Result?, error?)
-    local response, err = send(conn, method, build_url(endpoint, query), body)
+transport.request_json = capacity_http.wrap(function(conn: google_types.Connection, method: string, endpoint: string, body: any?, query: { [string]: any }?, options: google_types.RequestOptions?): (google_types.Result?, error?)
+    local response, err, token = send(conn, method, build_url(endpoint, query), body, nil, options)
     if err then return nil, err end
 
     if response and response.status_code >= 200 and response.status_code < 300 then
         local data: any = nil
         if response.body and response.body ~= "" then data = json.decode(response.body :: string) end
+        if options and options.safe_errors then
+            if token and (contains_token(response.body, token) or contains_token(data, token)) then
+                return nil, errors.new({kind = errors.INTERNAL, message = "Google response contained a credential"})
+            end
+            if type(data) ~= "table" then
+                return nil, errors.new({kind = errors.UNAVAILABLE, message = "Google returned invalid Search Console JSON"})
+            end
+        end
         return { success = true, data = data, status_code = response.status_code }
     end
 
-    return failure_result(response)
+    return failure_result(response, options and options.safe_errors)
 end, connection_id)
 
 -- Raw-text request for endpoints returning non-JSON bodies (Drive export to

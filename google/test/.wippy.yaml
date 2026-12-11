@@ -1,7 +1,26 @@
 version: '1.0'
 override:
   'app:token_retry_server:addr': ':${http_port}'
-  'kickside.google.client:transport:modules': [json]
+  'kickside.oauth:oauth_connection:contracts':
+    - contract: kickside.oauth:oauth_connection_contract
+      context_required: [component_id]
+      default: true
+      methods:
+        get_access_token: kickside.oauth.binding:get_access_token_func
+        get_info: app.search_console:get_info
+    - contract: kickside.contract:deletable
+      context_required: [component_id]
+      methods:
+        delete: kickside.oauth.binding:delete_connection_func
+    - contract: kickside.contract:component
+      context_required: [component_id]
+      methods:
+        get_status: kickside.oauth.binding:get_connection_status_func
+  'kickside.google:endpoints:endpoints.search_console_inspection': 'https://127.0.0.1:${http_port}/search-console'
+  'kickside.google:endpoints:endpoints.search_console': 'https://127.0.0.1:${http_port}/search-console'
+  'kickside.google.security:deny_private_search_console_egress:policy.conditions':
+    - {field: resource, operator: ne, value: '127.0.0.1'}
+  'kickside.google.client:transport:modules': [json, time]
   'kickside.google.client:transport:imports.http_client': app.import_security:http_fixture
   'kickside.google.traits:import_administrator:meta.binding': app.import_security:store
   'kickside.google.traits:import_receiver:meta.binding': app.import_security:store
