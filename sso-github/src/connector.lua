@@ -11,12 +11,26 @@ local util = require("sso_util")
 
 local M = {}
 
-local function scopes(d: any): { string }
+type Endpoints = { authorize: string, token: string, userinfo: string, emails: string }
+type Authorization = { client_id: string, scopes: { string }?, endpoints: Endpoints }
+type Connector = { name: string, client_id: string, client_secret: string, endpoints: Endpoints }
+type AuthorizationParams = { redirect_uri: string, state: string }
+type CompletionParams = { code: string, redirect_uri: string }
+type Identity = {
+    provider: string,
+    subject: string,
+    email: string?,
+    email_verified: boolean,
+    name: string?,
+    avatar: string?,
+}
+
+local function scopes(d: Authorization): { string }
     if d.scopes and #d.scopes > 0 then return d.scopes end
     return { "read:user", "user:email" }
 end
 
-function M.build_authorize_url(d: any, p: any): string
+function M.build_authorize_url(d: Authorization, p: AuthorizationParams): string
     local q = {
         { "client_id", d.client_id },
         { "redirect_uri", p.redirect_uri },
@@ -26,22 +40,22 @@ function M.build_authorize_url(d: any, p: any): string
     return d.endpoints.authorize .. "?" .. util.query_string(q)
 end
 
-local function primary_verified_email(endpoints: any, headers: { [string]: string }): (string?, boolean)
+local function primary_verified_email(endpoints: Endpoints, headers: { [string]: string }): (string?, boolean)
     local resp, err = http_client.get(endpoints.emails, { headers = headers })
     if err or resp.status_code >= 400 then return nil, false end
     local emails = json.decode(resp.body or "")
     if type(emails) ~= "table" then return nil, false end
 
     for _, e in ipairs(emails) do
-        if e.primary and e.verified then return e.email, true end
+        if e.primary and e.verified and type(e.email) == "string" then return e.email, true end
     end
     for _, e in ipairs(emails) do
-        if e.verified then return e.email, true end
+        if e.verified and type(e.email) == "string" then return e.email, true end
     end
     return nil, false
 end
 
-local function complete(d: any, p: any): (any, string?)
+local function complete(d: Connector, p: CompletionParams): (Identity?, string?)
     local resp, err = http_client.post(d.endpoints.token, {
         headers = {
             ["Content-Type"] = "application/x-www-form-urlencoded",
@@ -90,12 +104,12 @@ local function complete(d: any, p: any): (any, string?)
         subject = tostring(u.id),
         email = email,
         email_verified = verified,
-        name = u.name or u.login,
-        avatar = u.avatar_url,
+        name = (type(u.name) == "string" and u.name) or (type(u.login) == "string" and u.login) or nil,
+        avatar = type(u.avatar_url) == "string" and u.avatar_url or nil,
     }
 end
 
-function M.complete(d: any, p: any): any
+function M.complete(d: Connector, p: CompletionParams): { identity: Identity?, error: string? }
     local identity, err = complete(d, p)
     return { identity = identity, error = err }
 end
