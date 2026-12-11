@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local types = require("types")
 local api = require("api")
 local account = require("account")
 local version = require("version")
@@ -30,7 +31,7 @@ local function plugin_row(conn, row, fields)
     return shaped
 end
 
-local function map(conn: any, data: any, fields: string, project: any?): any
+local function map(conn: types.Conn, data: table, fields: string, project: ((types.Conn, table, string) -> table?)?)
     local rows = {}
     for name, row in pairs(data) do
         if type(row) == "table" then
@@ -42,7 +43,7 @@ local function map(conn: any, data: any, fields: string, project: any?): any
     return rows
 end
 
-function M.read(args: any): any
+function M.read(args: table)
     local conn, viewer, err = reader.open(args)
     if not conn then return nil, err end
     if args.action == "info" then return result.ok({success = true, data = {site_url = conn.site_url, account = viewer}}) end
@@ -74,7 +75,7 @@ function M.read(args: any): any
     if spec.paged and args.edit_context then query.context = "edit" end
     if args.action == "themes" and not viewer.capabilities.switch_themes then query.status = "active" end
     if args.action == "settings" then
-        local function settings(c: any, row: any, fields: string): any
+        local function settings(c: types.Conn, row: table, fields: string)
             local shaped = reader.shape(c, row, fields)
             shaped.routing_fields = {"show_on_front", "page_on_front", "page_for_posts"}
             return shaped
@@ -89,7 +90,7 @@ function M.read(args: any): any
     return reader.get(conn, spec.path, query, spec.fields, spec.list and map or nil)
 end
 
-function M.plugin(args: any): any
+function M.plugin(args: table)
     local conn, viewer, err = effect.open(args)
     if not conn then return result.domain_error(err) end
     local install = args.action == "install"

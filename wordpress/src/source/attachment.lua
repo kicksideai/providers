@@ -7,13 +7,13 @@ local records = require("records")
 local transport = require("transport")
 
 local M = {}
-type Map = { [string]: any }
+type Map = table
 
 local function invalid(message: string): error
     return errors.new({kind = errors.INVALID, message = message})
 end
 
-local function current(req: Map): (any?, error?)
+local function current(req: Map): (table?, error?)
     local ref = type(req.ref) == "table" and req.ref or {}
     local id, path = output.id(ref.id), records.path(ref.kind)
     if not id or type(ref.version) ~= "string" then return nil, invalid("Invalid WordPress attachment reference") end

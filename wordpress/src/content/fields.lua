@@ -19,7 +19,7 @@ function M.term_ids(value: unknown): boolean
     return true
 end
 
-function M.compile(input: any, status: string?, partial: boolean?): (any?, string?)
+function M.compile(input: table?, status: string?, partial: boolean?): (table?, string?)
     if type(input) ~= "table" or (not partial and (input.title == nil or input.content == nil))
         or (input.title ~= nil and (not text(input.title, 512) or input.title == ""))
         or (input.content ~= nil and not text(input.content, 131072))

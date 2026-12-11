@@ -22,7 +22,7 @@ local KINDS = {
 
 local failure = data_error.response
 
-local function path(conn: any, kind: string, selection: any, deadline: string?): (string?, error?)
+local function path(conn: types.Conn, kind: string, selection: string?, deadline: string?): (string?, error?)
     if kind == "custom_posts" then
         if selection == "post" or selection == "page" or selection == "attachment" or not routes.slug(selection) then
             return nil, errors.new({kind = errors.INVALID, message = "Choose an exposed custom WordPress post type"})
@@ -37,20 +37,21 @@ local function path(conn: any, kind: string, selection: any, deadline: string?):
     return KINDS[kind].path
 end
 
-local function cleaned(conn: any, value: any, limit: integer): string
+local function cleaned(conn: types.Conn, value: unknown, limit: integer): string
     if type(value) == "table" then value = value.rendered end
     return output.visible(conn, text.to_text(output.visible(conn, value, 256 * 1024)), limit)
 end
 
-local function compile(conn: any, kind: string, selection: any, row: any): (any?, any?)
+local function compile(conn: types.Conn, kind: string, selection: string?, row: table): (table?, error?)
     local id = output.id(row.id)
-    if not id then return nil, "WordPress record has no ID" end
+    if not id then return nil, errors.new({kind = errors.INVALID, message = "WordPress record has no ID"}) end
     if kind == "custom_posts" then
         if not records.published(row) then return nil end
+        if not selection then return nil, errors.new({kind = errors.INVALID, message = "A WordPress custom post type is required"}) end
         return records.compile(conn, selection, row)
     end
-    if kind == "comments" and row.status ~= "approved" then return nil, "WordPress comment was not approved" end
-    if kind == "terms" and row.taxonomy ~= selection then return nil, "WordPress returned a term from another taxonomy" end
+    if kind == "comments" and row.status ~= "approved" then return nil, errors.new({kind = errors.INVALID, message = "WordPress comment was not approved"}) end
+    if kind == "terms" and row.taxonomy ~= selection then return nil, errors.new({kind = errors.INVALID, message = "WordPress returned a term from another taxonomy"}) end
     local title = cleaned(conn, row.title or row.name, 512)
     if title == "" then title = (kind == "comments" and "WordPress comment " or "WordPress item ") .. tostring(id) end
     local body = cleaned(conn, row.content or row.description or row.caption, 128 * 1024)
@@ -63,21 +64,21 @@ local function compile(conn: any, kind: string, selection: any, row: any): (any?
         bytes = title .. "\n\n" .. body, source_url = link, file_url = file_url, mime = output.visible(conn, row.mime_type, 128)}
 end
 
-local function selection_for(req: any, kind: string): any
+local function selection_for(req: table, kind: string): string?
     local config = type(req.config) == "table" and req.config or {}
     if kind == "custom_posts" then return config.post_type end
     if kind == "terms" then return config.taxonomy end
     return nil
 end
 
-local function restart(scope: string, limit: integer, reconcile: boolean): any
+local function restart(scope: string, limit: integer, reconcile: boolean)
     local out = {success = true, has_more = true,
         next_cursor = {scope = scope, page = 1, last_id = 0, digest = "", first = true, size = limit}, retry_after_ms = 1000}
     if reconcile then out.keys = {} else out.items = {} end
     return out
 end
 
-local function run(req: any, kind: string, reconcile: boolean): any
+local function run(req: table, kind: string, reconcile: boolean)
     local spec = KINDS[kind]
     local config = type(req.config) == "table" and req.config or {}
     local id = ctx.get("component_id") or req.component_id
@@ -153,7 +154,7 @@ local function run(req: any, kind: string, reconcile: boolean): any
     return out
 end
 
-function M.current(conn: any, ref: any): (any?, error?)
+function M.current(conn: types.Conn, ref: table): (table?, error?)
     local kind = ref.kind
     local id = output.id(ref.id)
     if not id or not KINDS[kind] then return nil, errors.new({kind = errors.INVALID, message = "Invalid WordPress attachment"}) end
@@ -169,13 +170,13 @@ function M.current(conn: any, ref: any): (any?, error?)
     return data
 end
 
-function M.pull_media(req: any): any return run(req, "media", false) end
-function M.pull_comments(req: any): any return run(req, "comments", false) end
-function M.pull_terms(req: any): any return run(req, "terms", false) end
-function M.pull_custom_posts(req: any): any return run(req, "custom_posts", false) end
-function M.media_keys(req: any): any return run(req, "media", true) end
-function M.comment_keys(req: any): any return run(req, "comments", true) end
-function M.term_keys(req: any): any return run(req, "terms", true) end
-function M.custom_post_keys(req: any): any return run(req, "custom_posts", true) end
+function M.pull_media(req: table) return run(req, "media", false) end
+function M.pull_comments(req: table) return run(req, "comments", false) end
+function M.pull_terms(req: table) return run(req, "terms", false) end
+function M.pull_custom_posts(req: table) return run(req, "custom_posts", false) end
+function M.media_keys(req: table) return run(req, "media", true) end
+function M.comment_keys(req: table) return run(req, "comments", true) end
+function M.term_keys(req: table) return run(req, "terms", true) end
+function M.custom_post_keys(req: table) return run(req, "custom_posts", true) end
 
 return M

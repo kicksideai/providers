@@ -8,6 +8,7 @@ entries:
     source: file://records.lua
     modules: [hash]
     imports:
+      types: kickside.wordpress.client:types
       api: kickside.wordpress.client:api
       content: kickside.wordpress.content:service
       output: kickside.wordpress.client:output
@@ -17,6 +18,7 @@ entries:
     source: file://source.lua
     modules: [ctx, hash, time]
     imports:
+      types: kickside.wordpress.client:types
       data_error: kickside.wordpress.client:data_error
       api: kickside.wordpress.client:api
       output: kickside.wordpress.client:output

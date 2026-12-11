@@ -55,6 +55,7 @@ entries:
     source: file://reader.lua
     modules: [ctx]
     imports:
+      types: kickside.wordpress.client:types
       account: kickside.wordpress.client:account
       api: kickside.wordpress.client:api
       output: kickside.wordpress.client:output

@@ -8,6 +8,7 @@ entries:
     source: file://service.lua
     modules: [ctx]
     imports:
+      types: kickside.wordpress.client:types
       api: kickside.wordpress.client:api
       output: kickside.wordpress.client:output
       transport: kickside.wordpress.client:transport
@@ -17,6 +18,7 @@ entries:
     kind: library.lua
     source: file://manage.lua
     imports:
+      types: kickside.wordpress.client:types
       output: kickside.wordpress.client:output
       reader: kickside.wordpress.client:reader
       result: kickside.contract:tool_result
@@ -28,6 +30,7 @@ entries:
     source: file://delivery.lua
     modules: [ctx, json]
     imports:
+      types: kickside.wordpress.client:types
       approval: kickside.wordpress.connection:approval
       account: kickside.wordpress.client:account
       api: kickside.wordpress.client:api
@@ -52,6 +55,7 @@ entries:
   - name: mutations
     kind: library.lua
     source: file://mutations.lua
+    modules: [time]
     imports:
       shapes: kickside.wordpress.connection:types
       account: kickside.wordpress.client:account

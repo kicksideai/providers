@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local types = require("types")
 local account = require("account")
 local approval = require("approval")
 local api = require("api")
@@ -20,11 +21,11 @@ local DRAFT = {draft = true, pending = true, private = true}
 local PUBLIC = {publish = true, future = true}
 local MAX_KEY = 2048
 
-local function key(value: any): boolean
+local function key(value: unknown): boolean
     return type(value) == "string" and #value > 0 and #value <= MAX_KEY and not value:find("%c")
 end
 
-local function required(account_row: any, capabilities: any, body: any): error?
+local function required(account_row: types.Account, capabilities: table?, body: table): error?
     if type(capabilities) ~= "table" or type(capabilities.create_posts) ~= "string" then
         return errors.new({kind = errors.PERMISSION_DENIED, message = "WordPress did not expose the type's create capability"})
     end
@@ -44,7 +45,7 @@ local function required(account_row: any, capabilities: any, body: any): error?
     return nil
 end
 
-local function create(req: any, mode: string, bound_connection: string?): any
+local function create(req: table, mode: string, bound_connection: string?)
     local input = req.input
     if type(input) ~= "table" then return writable.fail("WordPress content input is required") end
     if not key(req.identity_key) or not key(req.idempotency_key) then return writable.fail("WordPress delivery requires identity_key and idempotency_key") end
@@ -85,8 +86,9 @@ local function create(req: any, mode: string, bound_connection: string?): any
     if not path then return data_error.response(nil, route_err) end
     local denied = required(viewer, type_info.capabilities, body)
     if denied then return data_error.from_error(denied) end
-    req.stable = true
-    local reservation, err = receipts.reserve(conn, req, {kind, body, input.refreshes_post_id or false, mode})
+    local reservation, err = receipts.reserve(conn, {origin = req.origin, operation = req.operation,
+        identity_key = req.identity_key, idempotency_key = req.idempotency_key, stable = true},
+        {kind, body, input.refreshes_post_id or false, mode})
     if not reservation then return data_error.response(nil, err) end
     if reservation.stored then
         local prior = json.decode(reservation.stored)
@@ -126,7 +128,7 @@ local function create(req: any, mode: string, bound_connection: string?): any
     return response
 end
 
-local function write(request: any, mode: string): any
+local function write(request: table, mode: string)
     local req = type(request) == "table" and request or {}
     local origin, failed = writable.origin(req)
     if not origin then return failed end
@@ -137,10 +139,10 @@ local function write(request: any, mode: string): any
         identity_key = req.identity_key, idempotency_key = req.idempotency_key, dest_ref = req.dest_ref, deadline = req.deadline, review_id = config.review_id}, mode, bound_connection)
 end
 
-function M.draft(request: any): any return write(request, "draft") end
-function M.content(request: any): any return write(request, "editor") end
+function M.draft(request: table) return write(request, "draft") end
+function M.content(request: table) return write(request, "editor") end
 
-function M.tool(args: any, mode: string): any
+function M.tool(args: table, mode: string)
     local actor = receipts.actor()
     if not actor then return writable.fail("A live KickSide actor is required") end
     local id = ctx.get("connection_id")

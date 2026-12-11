@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local types = require("types")
 local account = require("account")
 local api = require("api")
 local ctx = require("ctx")
@@ -8,10 +9,10 @@ local result = require("result")
 local version = require("version")
 
 local M = {}
-type Map = { [string]: any }
+type Map = table
 local FREEFORM_FIELDS = {rendered = true, raw = true}
 
-local function sanitize(conn: any, value: any, depth: integer): any
+local function sanitize(conn: types.Conn, value: unknown, depth: integer): unknown
     local kind = type(value)
     if kind == "string" then return output.visible(conn, value, 131072) end
     if kind == "number" or kind == "boolean" then return value end
@@ -27,7 +28,7 @@ local function sanitize(conn: any, value: any, depth: integer): any
     return out
 end
 
-function M.shape(conn: any, row: Map, fields: string): Map
+function M.shape(conn: types.Conn, row: Map, fields: string): Map
     local out: Map = {}
     for field in fields:gmatch("[^,]+") do
         local value = row[field]
@@ -41,7 +42,7 @@ function M.shape(conn: any, row: Map, fields: string): Map
     return out
 end
 
-function M.open(args: any): (any?, any?, any?)
+function M.open(args: table): (types.Conn?, types.Account?, error?)
     local id = ctx.get("connection_id")
     if id ~= nil and args.connection_id ~= nil and args.connection_id ~= id then
         return nil, nil, errors.new({kind = errors.INVALID, message = "WordPress connection does not match its bound context"})
@@ -53,7 +54,7 @@ function M.open(args: any): (any?, any?, any?)
     return conn, viewer
 end
 
-function M.get(conn: any, path: string, query: Map, fields: string, shape: any?): any
+function M.get(conn: types.Conn, path: string, query: Map, fields: string, shape: ((types.Conn, table, string) -> table?)?)
     query._fields = fields
     local response, err = api.request_json(conn, "GET", path, query)
     if not response then return nil, err end
@@ -75,7 +76,7 @@ function M.get(conn: any, path: string, query: Map, fields: string, shape: any?)
     return result.ok({success = true, data = project(conn, response.data, fields)})
 end
 
-function M.query(args: any): Map
+function M.query(args: table): Map
     return {page = output.id(args.page) or 1, per_page = math.min(output.id(args.limit) or 20, 100),
         search = output.bound(args.search, 256) ~= "" and output.bound(args.search, 256) or nil}
 end

@@ -8,6 +8,7 @@ entries:
     source: file://service.lua
     modules: [contract, ctx, hash]
     imports:
+      data_error: kickside.wordpress.client:data_error
       shapes: kickside.wordpress.connection:types
       output: kickside.wordpress.client:output
       reader: kickside.wordpress.client:reader

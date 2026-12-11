@@ -12,7 +12,7 @@ local shapes = require("shapes")
 local M = {}
 local FIELDS = "id,name,slug,description,count,parent,link,taxonomy"
 
-function M.read(args: any): any
+function M.read(args: table)
     local conn, _, err = reader.open(args)
     if not conn then return nil, err end
     local path, detail, route_err = routes.collection(conn, "/taxonomies", args.taxonomy or "category")
@@ -23,7 +23,7 @@ function M.read(args: any): any
     return result.domain_error("A WordPress term ID is required")
 end
 
-function M.create(args: any): any
+function M.create(args: table)
     local conn, viewer, err = effect.open(args)
     if not conn then return result.domain_error(err) end
     local taxonomy = args.taxonomy or "category"
@@ -40,7 +40,7 @@ function M.create(args: any): any
     local name = output.visible(conn, args.name, 200)
     if name == "" then return result.domain_error("A WordPress term name is required") end
     local body = {name = name, slug = args.slug, parent = args.parent, description = args.description}
-    return effect.post(conn, args, "create_term", path, body, "id,taxonomy", function(row: any)
+    return effect.post(conn, args, "create_term", path, body, "id,taxonomy", function(row: table)
         if type(row) ~= "table" or not output.id(row.id) then return nil end
         return {id = row.id, taxonomy = taxonomy}
     end)

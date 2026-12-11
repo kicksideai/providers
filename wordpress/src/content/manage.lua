@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local types = require("types")
 local output = require("output")
 local reader = require("reader")
 local result = require("result")
@@ -11,7 +12,7 @@ M.FIELDS = FIELDS
 local REVISION_FIELDS = "id,parent,author,date_gmt,modified_gmt,title,content,excerpt"
 local STATUSES = {publish = true, draft = true, pending = true, future = true, private = true, trash = true, any = true}
 
-local function shape(conn: any, row: any, fields: string): any
+local function shape(conn: types.Conn, row: table, fields: string)
     local item = reader.shape(conn, row, fields)
     local content = type(row.content) == "table" and row.content
     if content then
@@ -21,7 +22,7 @@ local function shape(conn: any, row: any, fields: string): any
     return item
 end
 
-function M.read(args: any): any
+function M.read(args: table)
     local conn, _, err = reader.open(args)
     if not conn then return nil, err end
     local post_type = args.post_type or "post"

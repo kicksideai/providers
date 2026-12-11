@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local types = require("types")
 local ctx = require("ctx")
 local transport = require("transport")
 local tool_result = require("tool_result")
@@ -7,6 +8,7 @@ local api = require("api")
 local output = require("output")
 
 type Request = {
+    format: string?,
     action: string,
     id: number?, slug: string?,
     search: string?, status: string?,
@@ -57,12 +59,12 @@ local function word_count(text: string): integer
     return n
 end
 
-local function rendered(value: unknown): any
+local function rendered(value: unknown): unknown
     if type(value) == "table" then return value.rendered end
     return value
 end
 
-local function safe_text(conn: any, value: unknown, limit: number): string
+local function safe_text(conn: types.Conn, value: unknown, limit: number): string
     if type(value) ~= "string" or output.contains_secret(conn, value) then return "" end
     return output.visible(conn, M.to_text(value), limit)
 end
@@ -78,11 +80,11 @@ local function ids(value: unknown): { integer }?
     return result
 end
 
-local function shape(conn: any, item: any, with_content: boolean): any
+local function shape(conn: types.Conn, item: table, with_content: boolean)
     if type(item) ~= "table" or not output.id(item.id) then return nil end
     if (type(item.content) == "table" and item.content.protected == true)
         or (type(item.excerpt) == "table" and item.excerpt.protected == true) then return nil end
-    local out: { [string]: any } = {
+    local out: table = {
         id = item.id,
         type = output.visible(conn, item.type, 30),
         slug = output.visible(conn, item.slug, 256),
@@ -111,7 +113,7 @@ end
 
 local READ_ACTIONS = { viewer = true, list_posts = true, get_post = true, list_pages = true, get_page = true, list_categories = true, list_tags = true }
 
-local function connect(args: any): (any?, error?)
+local function connect(args: table): (types.Conn?, error?)
     local id = ctx.get("connection_id")
     if id ~= nil and args.connection_id ~= nil and id ~= args.connection_id then
         return nil, errors.new({kind = errors.INVALID, message = "WordPress connection does not match its bound context"})
@@ -119,14 +121,14 @@ local function connect(args: any): (any?, error?)
     return M._transport.connect(id or args.connection_id)
 end
 
-local function failure(result: any): any
+local function failure(result: table)
     return tool_result.domain_error(result.error, { status_code = result.status_code, error_kind = result.error_kind, retry_after_ms = result.retry_after_ms })
 end
 
-local function read(args: Request): any
+local function read(args: Request)
     local action = args.action
     if not READ_ACTIONS[action] then return tool_result.domain_error("Unsupported WordPress read action") end
-    if (args :: any).format ~= nil then return tool_result.domain_error("WordPress reads return plain text") end
+    if args.format ~= nil then return tool_result.domain_error("WordPress reads return plain text") end
     local page, limit = tonumber(args.page) or 1, tonumber(args.limit) or 20
     if page < 1 or page ~= math.floor(page) or limit < 1 or limit > 100 or limit ~= math.floor(limit) then
         return tool_result.domain_error("page must be positive and limit must be between 1 and 100")
@@ -211,8 +213,8 @@ local function read(args: Request): any
     return tool_result.ok({ success = true, data = rows, next_page = M._transport.next_page(result.headers, page) })
 end
 
-function M.read(args: Request): any
-    return read(type(args) == "table" and args or ({} :: any))
+function M.read(args: Request)
+    return read(type(args) == "table" and args or ({} :: Request))
 end
 
 return M

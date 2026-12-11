@@ -13,7 +13,7 @@ local uuid = require("uuid")
 local M = {}
 local FIELDS = "id,name,slug,roles,description,url,first_name,last_name,nickname,locale"
 
-function M.read(args: any): any
+function M.read(args: table)
     local conn, viewer, err = reader.open(args)
     if not conn then return nil, err end
     if args.action == "me" then return result.ok({success = true, data = viewer}) end
@@ -30,7 +30,7 @@ function M.read(args: any): any
     return result.domain_error("A WordPress user ID is required")
 end
 
-function M.create(args: any): any
+function M.create(args: table)
     local conn, viewer, err = effect.open(args)
     if not conn then return result.domain_error(err) end
     local denied = effect.allowed(viewer, "create_users")
@@ -50,13 +50,13 @@ function M.create(args: any): any
             password = uuid.v4() .. uuid.v4()}
         local response = api.request_json(conn, "POST", "/users", {_fields = "id,roles"}, request, args.deadline)
         return response, nil, nil
-    end, function(row: any)
+    end, function(row: table)
         if type(row) ~= "table" or not output.id(row.id) then return nil end
         return reader.shape(conn, row, "id,roles")
     end)
 end
 
-function M.delete(args: any): any
+function M.delete(args: table)
     local conn, viewer, err = effect.open(args)
     if not conn then return result.domain_error(err) end
     local denied = effect.allowed(viewer, "delete_users")

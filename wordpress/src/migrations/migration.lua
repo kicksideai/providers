@@ -1,7 +1,8 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local sql = require("sql")
 return require("migration").define(function()
     migration("Create WordPress delivery receipts", function()
-        local function create(db: any)
+        local function create(db: sql.DB)
             local _, err = db:execute([[
                 CREATE TABLE IF NOT EXISTS kickside_wordpress_receipt (
                     delivery_key TEXT PRIMARY KEY,
@@ -17,7 +18,7 @@ return require("migration").define(function()
             ]])
             if err then error(err) end
         end
-        local function drop(db: any)
+        local function drop(db: sql.DB)
             local _, err = db:execute("DROP TABLE kickside_wordpress_receipt")
             if err then error(err) end
         end

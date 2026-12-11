@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local types = require("types")
 local api = require("api")
 local content = require("content")
 local hash = require("hash")
@@ -25,11 +26,11 @@ function M.key(site: string, kind: string, id: integer): string
     return site .. "#" .. kind .. ":" .. tostring(id)
 end
 
-function M.published(item: any): boolean
+function M.published(item: table): boolean
     return item.status == "publish" and type(item.content) == "table" and item.content.protected == false
 end
 
-function M.compile(conn: any, kind: string, item: any): (any?, error?)
+function M.compile(conn: types.Conn, kind: string, item: table): (table?, error?)
     local id, modified = output.id(item.id), M.timestamp(item.modified_gmt)
     if not id or not modified or item.type ~= kind or not M.published(item)
         or type(item.content.rendered) ~= "string" then

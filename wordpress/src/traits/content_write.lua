@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local delivery = require("implementation")
 
-local function run(args: any, mode: string, action: string): any
+local function run(args: table, mode: string, action: string)
     if type(args) ~= "table" or args.action ~= action then
         return {success = false, error = "The requested WordPress write operation is unavailable"}
     end
@@ -13,6 +13,6 @@ local function run(args: any, mode: string, action: string): any
 end
 
 return {
-    editor = function(args: any): any return run(args, "editor", "create_draft") end,
-    publish = function(args: any): any return run(args, "publish", "publish") end,
+    editor = function(args: table) return run(args, "editor", "create_draft") end,
+    publish = function(args: table) return run(args, "publish", "publish") end,
 }

@@ -12,7 +12,7 @@ local M = {}
 local FIELDS = "id,post,parent,author,author_name,date_gmt,content,link,status,type"
 local STATUSES = {approve = true, hold = true, spam = true, trash = true, all = true}
 
-function M.read(args: any): any
+function M.read(args: table)
     local conn, viewer, err = reader.open(args)
     if not conn then return nil, err end
     if args.action == "list" then
@@ -39,7 +39,7 @@ function M.read(args: any): any
     return result.domain_error("A WordPress comment ID is required")
 end
 
-function M.reply(args: any): any
+function M.reply(args: table)
     local conn, viewer, err = effect.open(args)
     if not conn then return result.domain_error(err) end
     local denied = effect.allowed(viewer, "moderate_comments")
@@ -49,7 +49,7 @@ function M.reply(args: any): any
     if not post_id or not parent or content == "" then return result.domain_error("Post ID, parent comment ID and reply text are required") end
     local escaped = content:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
     return effect.post(conn, args, "reply_comment", "/comments", {post = post_id, parent = parent, content = escaped},
-        "id,parent,post,status,link", function(row: any)
+        "id,parent,post,status,link", function(row: table)
             if type(row) ~= "table" or not output.id(row.id) then return nil end
             return reader.shape(conn, row, "id,parent,post,status,link")
         end)

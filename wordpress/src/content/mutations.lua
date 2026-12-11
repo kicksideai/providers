@@ -9,6 +9,7 @@ local output = require("output")
 local reader = require("reader")
 local result = require("result")
 local routes = require("routes")
+local time = require("time")
 local version = require("version")
 
 local M = {}
@@ -108,7 +109,16 @@ local function change(args: shapes.ContentMutation, grant: string, delivery)
             if action == "restore" and row.status ~= "trash" then
                 return errors.new({kind = errors.CONFLICT, message = "The WordPress record is already out of Trash"})
             end
-            return M.authorize(viewer, info.capabilities, row, mode, status, body)
+            local denied = M.authorize(viewer, info.capabilities, row, mode, status, body)
+            if denied then return denied end
+            if status == "publish" and type(row.date_gmt) == "string" then
+                local scheduled = time.parse(time.RFC3339, row.date_gmt:gsub("Z$", "") .. "Z")
+                local now = time.now():utc()
+                if scheduled and scheduled:unix() > now:unix() then
+                    body.date_gmt = now:format("2006-01-02T15:04:05")
+                end
+            end
+            return nil
         end,
     }, function(row)
         if type(row) ~= "table" then return nil end
@@ -116,7 +126,9 @@ local function change(args: shapes.ContentMutation, grant: string, delivery)
             if row.deleted == true then return {id = id, deleted = true} end
             return nil
         end
-        if row.id ~= id then return nil end
+        if row.id ~= id or (status and row.status ~= status) or (action == "trash" and row.status ~= "trash") then
+            return nil
+        end
         local shaped = reader.shape(conn, row, manage.FIELDS)
         shaped.version = version.of(row, manage.FIELDS)
         return shaped

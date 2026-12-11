@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local ctx = require("ctx")
+local data_error = require("data_error")
 local account = require("account")
 local version = require("version")
 local writable = require("writable")
@@ -16,7 +17,7 @@ local hash = require("hash")
 local M = {}
 local FIELDS = "id,slug,title,caption,description,alt_text,media_type,mime_type,author,post,source_url,link,modified_gmt,status"
 
-function M.read(args: any): any
+function M.read(args: table)
     local conn, _, err = reader.open(args)
     if not conn then return nil, err end
     if args.action == "list" then return reader.get(conn, "/media", reader.query(args), FIELDS) end
@@ -32,7 +33,7 @@ local MIME_EXTENSIONS = {
 }
 local MAX_BYTES = 4 * 1024 * 1024
 
-local function original(upload_id: string): any
+local function original(upload_id: string)
     local definition = contract.get("kickside.contract:content_provider")
     if not definition then return nil end
     local instance = definition:with_context({upload_id = upload_id}):open("kickside.uploads:content_provider")
@@ -40,9 +41,9 @@ local function original(upload_id: string): any
     return instance:get_content({format = "raw", max_size = MAX_BYTES})
 end
 
-local function upload(args: any, delivery: any?): any
+local function upload(args: table, delivery: table?)
     local conn, viewer, err = effect.open(args)
-    if not conn then return result.domain_error(err) end
+    if not conn then return nil, err end
     if delivery and delivery.dest_ref ~= nil and (type(delivery.dest_ref) ~= "table"
         or delivery.dest_ref.site ~= conn.site_url or delivery.dest_ref.component_id ~= conn.component_id
         or delivery.dest_ref.origin ~= delivery.origin) then
@@ -74,7 +75,7 @@ local function upload(args: any, delivery: any?): any
     return effect.perform(conn, args, "upload_media", "/media", {filename, mime, fingerprint}, function()
         local response = api.upload(conn, {filename = filename, mime = mime, bytes = file.content}, args.deadline)
         return response, nil, nil
-    end, function(row: any)
+    end, function(row: table)
         if type(row) ~= "table" or not output.id(row.id) then return nil end
         local record = reader.shape(conn, row, "id,status,link,source_url,modified_gmt")
         record.site = conn.site_url
@@ -82,11 +83,11 @@ local function upload(args: any, delivery: any?): any
     end, delivery)
 end
 
-function M.upload(args: any): any
+function M.upload(args: table)
     return upload(args)
 end
 
-function M.upload_sink(req: any): any
+function M.upload_sink(req: table)
     local origin, failed = writable.origin(req)
     if not origin then return failed end
     if req.sink_op ~= "upsert" or type(req.identity_key) ~= "string" or req.identity_key == ""
@@ -98,12 +99,16 @@ function M.upload_sink(req: any): any
     if id ~= nil and config.connection_id ~= nil and id ~= config.connection_id then
         return writable.fail("WordPress connection does not match its binding context")
     end
-    local result = upload({connection_id = id or config.connection_id, upload_id = req.input.upload_id,
+    local value, upload_err = upload({connection_id = id or config.connection_id, upload_id = req.input.upload_id,
         url = req.input.url, filename = req.input.filename, idempotency_key = req.idempotency_key, deadline = req.deadline, review_id = config.review_id},
         {origin = origin, identity_key = req.identity_key, dest_ref = req.dest_ref, stable = true})
-    if not result.success then return writable.fail(result.error, result.kind == errors.PERMISSION_DENIED and "permission_denied" or "provider_error") end
-    local data = result.data
-    return {success = true, result = result.replayed and "noop" or "created", dest_ref = {origin = origin, component_id = id or config.connection_id,
+    if not value then return data_error.response(nil, upload_err) end
+    if not value.success then
+        return writable.fail(value.error or "WordPress media delivery failed",
+            value.error_kind == errors.PERMISSION_DENIED and "permission_denied" or "provider_error")
+    end
+    local data = value.data
+    return {success = true, result = value.replayed and "noop" or "created", dest_ref = {origin = origin, component_id = id or config.connection_id,
         site = data.site, id = data.id, url = data.source_url}, dest_version = data.modified_gmt}
 end
 

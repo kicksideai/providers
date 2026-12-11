@@ -194,6 +194,16 @@ local function define_tests()
                     {action = "get", id = updated.dest_ref.id, edit_context = true}))
                 test.eq(checked.categories[1], 1)
                 test.eq(checked.content.raw, "Updated version")
+                local scheduled = accepted(tool(id, fixture.password, "content_lifecycle", {
+                    id = checked.id, version = checked.version, idempotency_key = uuid.v4(),
+                    action = "status", status = "future", date_gmt = "2032-12-11T15:00:00Z",
+                }))
+                test.eq(scheduled.status, "future")
+                local published = accepted(tool(id, fixture.password, "content_lifecycle", {
+                    id = checked.id, version = scheduled.version, idempotency_key = uuid.v4(),
+                    action = "status", status = "publish",
+                }))
+                test.eq(published.status, "publish")
             end)
         end
 

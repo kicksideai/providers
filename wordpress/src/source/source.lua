@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local types = require("types")
 local account = require("account")
 local api = require("api")
 local ctx = require("ctx")
@@ -11,7 +12,7 @@ local transport = require("transport")
 local writable = require("writable")
 
 local M = {}
-type Map = { [string]: any }
+type Map = table
 local PER_PAGE = 20
 local OVERLAP_SECONDS = 60
 -- WordPress filters the site's post_modified column, not post_modified_gmt.
@@ -22,7 +23,7 @@ local ZERO = "0001-01-01T00:00:00Z"
 
 local failure = data_error.response
 
-local function selected(req: Map): (any?, any)
+local function selected(req: Map): (types.Conn?, table?)
     local config = type(req.config) == "table" and req.config or {}
     local component = ctx.get("component_id") or req.component_id
     if component ~= nil and config.connection_id ~= nil and component ~= config.connection_id then
@@ -39,7 +40,7 @@ local function limit_for(requested: unknown): integer
     return math.min(PER_PAGE, math.max(1, math.tointeger(tonumber(requested)) or PER_PAGE)) :: integer
 end
 
-local function stamp(value: any): string
+local function stamp(value: time.Time): string
     return value:utc():format(FORMAT)
 end
 
@@ -49,7 +50,7 @@ local function shifted(value: string, seconds: integer): string
     return stamp(parsed:add(seconds * time.SECOND))
 end
 
-local function modified_filters(conn: any, path: string, deadline: string?): (boolean?, Map?)
+local function modified_filters(conn: types.Conn, path: string, deadline: string?): (boolean?, Map?)
     local result, err = api.request_json(conn, "OPTIONS", path, nil, nil, deadline)
     if not result then return nil, failure(nil, err) end
     if not result.success then
@@ -64,7 +65,7 @@ local function modified_filters(conn: any, path: string, deadline: string?): (bo
     return false
 end
 
-local function page_rows(result: any, page: integer, size: integer, previous_total: unknown, last_id: integer, kind: string, status: string): (integer?, integer?, integer?)
+local function page_rows(result: types.Result, page: integer, size: integer, previous_total: unknown, last_id: integer, kind: string, status: string): (integer?, integer?, integer?)
     local total = api.header_integer(result.headers, "X-WP-Total")
     local pages = api.header_integer(result.headers, "X-WP-TotalPages")
     if not total or not pages or type(result.data) ~= "table" or pages ~= math.ceil(total / size)
@@ -95,7 +96,7 @@ end
 
 local function pull(req: Map, kind: string): Map
     local conn, failed = selected(req)
-    if not conn then return failed end
+    if not conn then return failed or writable.fail("WordPress connection is unavailable", "provider_unavailable", true, "connection") end
     local path = records.path(kind) :: string
     local scope = conn.component_id .. "\0" .. conn.site_url .. "#" .. kind
     local deadline = req.deadline or ctx.get("deadline")
@@ -184,7 +185,7 @@ end
 
 local function reconcile(req: Map, kind: string): Map
     local conn, failed = selected(req)
-    if not conn then return failed end
+    if not conn then return failed or writable.fail("WordPress connection is unavailable", "provider_unavailable", true, "connection") end
     local path = records.path(kind) :: string
     local scope = conn.component_id .. "\0" .. conn.site_url .. "#" .. kind
     local size = limit_for(req.limit)
