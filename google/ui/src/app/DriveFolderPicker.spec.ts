@@ -17,7 +17,6 @@ vi.mock("@wippy-fe/proxy", () => ({
 }));
 
 const tag = "kickside-google-drive-folder-picker";
-const folders = "/api/v1/google/drive-folders";
 const items = "/api/v1/google/drive-items";
 
 beforeAll(async () => {
@@ -62,7 +61,7 @@ function paste(root: ShadowRoot, value: string) {
 }
 
 describe("Google Drive folder field editor", () => {
-  it("uses the live connection, browses My Drive, and submits only the folder ID", async () => {
+  it("uses the live connection, browses My Drive, and submits the typed folder selection", async () => {
     const next = { page_token: "next-page" };
     post.mockResolvedValueOnce({ data: { success: true, parent: { id: "root-id", name: "My Drive" }, items: [], next_cursor: next } });
     post.mockResolvedValueOnce({ data: { success: true, parent: { id: "root-id", name: "My Drive" }, items: [{ id: "design", name: "Design" }] } });
@@ -76,20 +75,20 @@ describe("Google Drive folder field editor", () => {
     expect(post).not.toHaveBeenCalled();
     button(root, "Choose folder").click();
     await flushPromises();
-    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ connection_id: "current", action: "list_folders" }));
+    expect(post).toHaveBeenLastCalledWith(items, expect.objectContaining({ connection_id: "current", action: "list_folders" }));
     expect(button(root, "My Drive").getAttribute("aria-pressed")).toBe("true");
     expect(root.textContent).toContain("This folder has no sub-folders");
     button(root, "Load more").click();
     await flushPromises();
-    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ cursor: next }));
+    expect(post).toHaveBeenLastCalledWith(items, expect.objectContaining({ cursor: next }));
     button(root, "Design").click();
     await flushPromises();
-    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ parent_id: "design" }));
+    expect(post).toHaveBeenLastCalledWith(items, expect.objectContaining({ parent_id: "design" }));
     expect(crumbs(root)).toEqual(["My Drive", "Design"]);
     expect(root.querySelector("[aria-current=location]")?.textContent).toBe("Design");
     button(root, "Use this folder").click();
-    expect(change).toHaveBeenCalledExactlyOnceWith({ folder_id: "design" });
-    setConfig({ connection_id: "current", folder_id: "design" });
+    expect(change).toHaveBeenCalledExactlyOnceWith({ drive_selection: { kind: "folder", id: "design" } });
+    setConfig({ connection_id: "current", drive_selection: { kind: "folder", id: "design" } });
     await flushPromises();
     expect(selectedRow(root)).toEqual({ name: "Design", sub: "My Drive" });
     expect(root.querySelector(".dp-panel")).toBeNull();
@@ -106,15 +105,15 @@ describe("Google Drive folder field editor", () => {
     await flushPromises();
     button(root, "Shared drives").click();
     await flushPromises();
-    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ action: "list_shared_drives" }));
+    expect(post).toHaveBeenLastCalledWith(items, expect.objectContaining({ action: "list_shared_drives" }));
     expect(button(root, "Use this folder").disabled).toBe(true);
     button(root, "Engineering").click();
     await flushPromises();
-    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ action: "list_folders", drive_id: "shared" }));
+    expect(post).toHaveBeenLastCalledWith(items, expect.objectContaining({ action: "list_folders", drive_id: "shared" }));
     expect(root.textContent).toContain("This folder has no sub-folders");
     button(root, "Shared drives").click();
     await flushPromises();
-    expect(post).toHaveBeenLastCalledWith(folders, expect.objectContaining({ action: "list_shared_drives" }));
+    expect(post).toHaveBeenLastCalledWith(items, expect.objectContaining({ action: "list_shared_drives" }));
     expect(crumbs(root)).toEqual(["Shared drives"]);
     button(root, "Cancel").click();
     await flushPromises();
@@ -148,7 +147,7 @@ describe("Google Drive folder field editor", () => {
   it.each(["file", "folder"] as const)("shows the saved item and resolves a replacement %s link", async kind => {
     post.mockResolvedValueOnce({ data: { success: true, item: { id: "old", name: "Old plan", kind: "file" } } });
     const { root, change, setConfig } = await mountPicker({ connection_id: "current", file_id: "old" });
-    expect(post).toHaveBeenLastCalledWith(items, { connection_id: "current", value: "old" });
+    expect(post).toHaveBeenLastCalledWith(items, { action: "resolve", connection_id: "current", value: "old" });
     expect(selectedRow(root)).toEqual({ name: "Old plan", sub: "Google Drive file" });
     post.mockResolvedValueOnce({ data: { success: true, parent: { id: "root-id", name: "My Drive" }, items: [] } });
     button(root, "Change").click();
@@ -163,12 +162,12 @@ describe("Google Drive folder field editor", () => {
     expect(button(root, "Use this item").disabled).toBe(true);
     button(root, "Find").click();
     await flushPromises();
-    expect(post).toHaveBeenLastCalledWith(items, { connection_id: "current", value: link });
+    expect(post).toHaveBeenLastCalledWith(items, { action: "resolve", connection_id: "current", value: link });
     expect(root.querySelector(".dp-link .dp-value-name")?.textContent).toBe("New plan");
     expect(change).not.toHaveBeenCalled();
     button(root, `Use this ${kind}`).click();
-    expect(change).toHaveBeenCalledExactlyOnceWith({ folder_id: `${kind}:new` });
-    setConfig({ connection_id: "current", file_id: "old", folder_id: `${kind}:new` });
+    expect(change).toHaveBeenCalledExactlyOnceWith({ drive_selection: { kind, id: "new" } });
+    setConfig({ connection_id: "current", file_id: "old", drive_selection: { kind, id: "new" } });
     await flushPromises();
     expect(selectedRow(root)).toEqual({ name: "New plan", sub: kind === "file" ? "Google Drive file" : "Google Drive folder" });
   });
@@ -205,7 +204,7 @@ describe("Google Drive folder field editor", () => {
     await flushPromises();
     button(root, "Find").click();
     await flushPromises();
-    expect(post).toHaveBeenLastCalledWith(items, { connection_id: "new", value: "new-item" });
+    expect(post).toHaveBeenLastCalledWith(items, { action: "resolve", connection_id: "new", value: "new-item" });
     expect(root.querySelector('[role="alert"]')?.textContent).toBe("Drive access denied");
   });
 });

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: "1.0"
 namespace: kickside.google.api
 
@@ -10,34 +11,19 @@ entries:
       actions: [funcs.call, funcs.security]
       effect: allow
 
-  - name: browse_drive_folders
+  - name: drive_picker
     kind: function.lua
-    security: &drive_picker_security
+    security:
       policies: [kickside.google.api:drive_picker_call]
     source: file://drive_picker.lua
-    modules: &drive_picker_modules [http, security, funcs]
-    imports: &drive_picker_imports
+    modules: [http, funcs]
+    imports:
       http_errors: kickside.contract:http_errors
-    method: browse
+    method: handler
 
-  - name: browse_drive_folders.endpoint
+  - name: drive_picker.endpoint
     kind: http.endpoint
     meta: {}
     method: POST
-    func: browse_drive_folders
-    path: /google/drive-folders
-
-  - name: resolve_drive_item
-    kind: function.lua
-    security: *drive_picker_security
-    source: file://drive_picker.lua
-    modules: *drive_picker_modules
-    imports: *drive_picker_imports
-    method: resolve
-
-  - name: resolve_drive_item.endpoint
-    kind: http.endpoint
-    meta: {}
-    method: POST
-    func: resolve_drive_item
+    func: drive_picker
     path: /google/drive-items

@@ -196,9 +196,9 @@ return {run = test.run_cases(function()
             test.is_true(errors.is(err, errors.PERMISSION_DENIED))
         end)
 
-        test.it("accepts the field editor's file and folder selections through the same string field", function()
+        test.it("accepts the field editor's file and folder selections through one typed field", function()
             local _, deps = fixture()
-            local config = {connection_id = "connection", folder_id = "file:file", file_id = "previous",
+            local config = {connection_id = "connection", drive_selection = {kind = "file", id = "file"}, file_id = "previous",
                 source_url = "https://drive.google.com/open?id=previous"}
             local file = assert(source.pull({config = config}, deps))
             test.is_nil(file.items[1].payload.attachment.ref.folder_id)
@@ -206,9 +206,15 @@ return {run = test.run_cases(function()
             local keys = assert(source.pull_keys({config = config}, deps))
             test.eq(keys.keys[1], "google:drive:file")
 
-            config.folder_id = "folder:folder"
+            config.drive_selection = {kind = "folder", id = "folder"}
             local folder = assert(source.pull({config = config}, deps))
             test.eq(folder.items[1].payload.attachment.ref.folder_id, "folder")
+
+            config.drive_selection = nil
+            config.folder_id = "file:file"
+            test.is_nil(assert(source.pull({config = config}, deps)).items[1].payload.attachment.ref.folder_id)
+            config.folder_id = "folder:folder"
+            test.eq(assert(source.pull({config = config}, deps)).items[1].payload.attachment.ref.folder_id, "folder")
 
             config.folder_id = "folder"
             local ambiguous, err = source.pull({config = config}, deps)

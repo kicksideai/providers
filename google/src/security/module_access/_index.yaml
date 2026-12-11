@@ -1,6 +1,16 @@
 version: '1.0'
 namespace: kickside.google.security
 entries:
+- name: drive_picker_access
+  kind: security.policy
+  meta:
+    private: true
+  groups: []
+  policy:
+    resources:
+    - kickside.google.api:drive_picker.endpoint
+    actions: access
+    effect: allow
 - name: import_store_access
   kind: security.policy
   meta:
@@ -46,26 +56,6 @@ entries:
     - funcs.call
     - funcs.security
     effect: allow
-- name: drive_picker_access
-  kind: security.policy
-  meta:
-    private: true
-  groups: []
-  policy:
-    resources:
-    - kickside.google.api:browse_drive_folders.endpoint
-    - kickside.google.api:resolve_drive_item.endpoint
-    actions: access
-    effect: allow
-- name: user_security_scope
-  kind: ns.requirement
-  default: kickside.security.groups:members
-  meta:
-    value_kind: security.scope
-    description: Application security group allowed to use Google Drive discovery endpoints.
-  targets:
-  - entry: kickside.google.security:drive_picker_access
-    path: .groups +=
 - name: module_runtime
   kind: security.policy
   meta:

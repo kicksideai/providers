@@ -1,8 +1,8 @@
 import { u as ye, a as ke, W as we } from "./index-R95R_fpu.js";
-import { defineComponent as _e, useId as Ce, computed as $, ref as l, watch as Y, onBeforeUnmount as De, openBlock as a, createElementBlock as i, createVNode as g, unref as s, createElementVNode as n, normalizeClass as Ee, toDisplayString as d, withKeys as F, withModifiers as le, createTextVNode as P, Fragment as S, renderList as se, createBlock as ze, createCommentVNode as V, withDirectives as $e, vModelText as Fe, nextTick as Le } from "vue";
-import { api as de, define as Me } from "@wippy-fe/proxy";
+import { defineComponent as _e, useId as Ce, computed as F, ref as l, watch as O, onBeforeUnmount as De, openBlock as i, createElementBlock as a, createVNode as g, unref as s, createElementVNode as t, normalizeClass as Ee, toDisplayString as d, withKeys as L, withModifiers as le, createTextVNode as P, Fragment as $, renderList as se, createBlock as ze, createCommentVNode as V, withDirectives as Fe, vModelText as Le, nextTick as Me } from "vue";
+import { api as de, define as Se } from "@wippy-fe/proxy";
 import { Icon as u } from "@iconify/vue";
-const Se = { class: "dp" }, Ve = {
+const $e = { class: "dp" }, Ve = {
   key: 0,
   class: "dp-value dp-value-off"
 }, je = {
@@ -43,7 +43,7 @@ const Se = { class: "dp" }, Ve = {
   key: 0,
   class: "dp-alert",
   role: "alert"
-}, to = { class: "dp-alert-text" }, no = { class: "dp-foot" }, ro = ["disabled"], ao = ["disabled"], io = { class: "dp-body dp-link" }, lo = ["for"], so = { class: "dp-link-row" }, po = ["id", "aria-describedby", "onKeydown"], co = ["disabled"], uo = ["id"], vo = {
+}, to = { class: "dp-alert-text" }, no = { class: "dp-foot" }, ro = ["disabled"], io = ["disabled"], ao = { class: "dp-body dp-link" }, lo = ["for"], so = { class: "dp-link-row" }, po = ["id", "aria-describedby", "onKeydown"], co = ["disabled"], uo = ["id"], vo = {
   key: 0,
   class: "dp-alert",
   role: "alert"
@@ -54,15 +54,18 @@ const Se = { class: "dp" }, Ve = {
 }, go = { class: "dp-value-main" }, ho = { class: "dp-value-name" }, xo = { class: "dp-value-sub" }, mo = { class: "dp-foot" }, yo = ["disabled"], ko = /* @__PURE__ */ _e({
   __name: "DriveFolderPicker",
   setup(ce) {
-    const J = { action: "list_folders", label: "My Drive" }, ue = { action: "list_shared_drives", label: "Shared drives" }, G = ye(), ve = ke(), j = Ce(), v = $(() => G.value.config?.connection_id || ""), h = $(() => {
-      const { folder_id: o, file_id: e } = G.value.config ?? {}, t = typeof o == "string" ? /^(folder|file):(.+)$/.exec(o) : null;
-      if (t) return { id: t[2], kind: t[1] };
-      if (typeof o == "string" && o) return { id: o, kind: "folder" };
-      if (typeof e == "string" && e) return { id: e, kind: "file" };
-    }), R = l(), A = l(!1), T = $(() => {
-      const o = R.value, e = h.value;
-      return o && e && o.connection === v.value && o.id === e.id ? o : void 0;
-    }), U = l(!1), k = l("browse"), c = l([]), B = $(() => c.value.at(-1)), Q = $(() => c.value[0]?.action), L = l(), w = l([]), I = l(), x = l(!1), m = l(""), q = l(!1), _ = l(""), C = l(!1), p = l(), M = l(""), W = l(), X = l(), Z = l();
+    const Y = { action: "list_folders", label: "My Drive" }, ue = { action: "list_shared_drives", label: "Shared drives" }, J = ye(), ve = ke(), j = Ce(), v = F(() => J.value.config?.connection_id || ""), h = F(() => {
+      const { drive_selection: o, folder_id: e, file_id: n } = J.value.config ?? {};
+      if (o !== void 0)
+        return (o?.kind === "folder" || o?.kind === "file") && o.id ? o : void 0;
+      const r = typeof e == "string" ? /^(folder|file):(.+)$/.exec(e) : null;
+      if (r) return { id: r[2], kind: r[1] };
+      if (typeof e == "string" && e) return { id: e, kind: "folder" };
+      if (typeof n == "string" && n) return { id: n, kind: "file" };
+    }), G = l(), A = l(!1), R = F(() => {
+      const o = G.value, e = h.value;
+      return o && e && o.connection === v.value && o.id === e.id && o.kind === e.kind ? o : void 0;
+    }), T = l(!1), k = l("browse"), c = l([]), B = F(() => c.value.at(-1)), Q = F(() => c.value[0]?.action), M = l(), w = l([]), I = l(), x = l(!1), m = l(""), U = l(!1), _ = l(""), C = l(!1), p = l(), S = l(""), q = l(), X = l(), Z = l();
     let D = 0, E = 0;
     const f = {
       folder: "tabler:folder",
@@ -80,127 +83,125 @@ const Se = { class: "dp" }, Ve = {
       return typeof r == "string" ? r : o instanceof Error ? o.message : e;
     }
     function te() {
-      D += 1, L.value = void 0, w.value = [], I.value = void 0, x.value = !1, m.value = "";
+      D += 1, M.value = void 0, w.value = [], I.value = void 0, x.value = !1, m.value = "";
     }
     function fe() {
-      E += 1, p.value = void 0, C.value = !1, M.value = "";
+      E += 1, p.value = void 0, C.value = !1, S.value = "";
     }
     function ne() {
-      U.value = !1, k.value = "browse", c.value = [], te(), _.value = "";
+      T.value = !1, k.value = "browse", c.value = [], te(), _.value = "";
     }
-    Y(v, ne, { flush: "sync" }), Y(_, fe, { flush: "sync" }), De(() => {
+    O(v, ne, { flush: "sync" }), O(_, fe, { flush: "sync" }), De(() => {
       D += 1, E += 1;
     });
-    function H(o) {
-      Le(() => o()?.focus());
+    function W(o) {
+      Me(() => o()?.focus());
     }
     async function K(o = !1) {
       const e = B.value;
       if (!e || !v.value || x.value) return;
-      const t = ++D;
+      const n = ++D;
       x.value = !0, m.value = "";
       try {
-        const { data: r } = await de.post("/api/v1/google/drive-folders", {
+        const { data: r } = await de.post("/api/v1/google/drive-items", {
           connection_id: v.value,
           action: e.action,
           drive_id: e.drive_id,
           parent_id: e.parent_id,
           cursor: o ? I.value : void 0
         });
-        if (t !== D) return;
+        if (n !== D) return;
         if (!r.success) throw new Error(r.error || "Could not load Drive folders");
-        L.value = r.parent;
+        M.value = r.parent;
         const b = new Map((o ? w.value : []).map((y) => [y.id, y]));
         for (const y of Array.isArray(r.items) ? r.items : []) b.set(y.id, y);
         w.value = [...b.values()], I.value = r.next_cursor;
       } catch (r) {
-        t === D && (q.value = o, m.value = oe(r, "Could not load Drive folders"));
+        n === D && (U.value = o, m.value = oe(r, "Could not load Drive folders"));
       } finally {
-        t === D && (x.value = !1);
+        n === D && (x.value = !1);
       }
     }
     function z(o) {
-      k.value = "browse", te(), c.value = o, K(), H(() => W.value);
+      k.value = "browse", te(), c.value = o, K(), W(() => q.value);
     }
     function be() {
-      U.value = !0, z([J]);
+      T.value = !0, z([Y]);
     }
-    function O() {
-      ne(), H(() => Z.value);
+    function H() {
+      ne(), W(() => Z.value);
     }
     function ge(o) {
       const e = B.value;
       e?.action === "list_shared_drives" ? z([...c.value, { action: "list_folders", label: o.name, drive_id: o.id }]) : z([...c.value, { action: "list_folders", label: o.name, drive_id: e?.drive_id, parent_id: o.id }]);
     }
     function he() {
-      k.value = "link", H(() => X.value);
+      k.value = "link", W(() => X.value);
     }
     function N(o) {
-      const e = [...W.value?.querySelectorAll(".dp-row") ?? []];
+      const e = [...q.value?.querySelectorAll(".dp-row") ?? []];
       if (!e.length) return;
-      const t = e.indexOf(o.target), r = o.key === "ArrowDown" ? 1 : -1, b = o.key === "Home" ? 0 : o.key === "End" ? e.length - 1 : Math.min(Math.max(t + r, 0), e.length - 1);
+      const n = e.indexOf(o.target), r = o.key === "ArrowDown" ? 1 : -1, b = o.key === "Home" ? 0 : o.key === "End" ? e.length - 1 : Math.min(Math.max(n + r, 0), e.length - 1);
       o.preventDefault(), e[b].focus();
     }
     async function re(o, e) {
-      const { data: t } = await de.post(
+      const { data: n } = await de.post(
         "/api/v1/google/drive-items",
-        { connection_id: o, value: e }
-      ), r = t.item;
-      if (!t.success || !r || !r.id || !r.name || r.kind !== "folder" && r.kind !== "file")
-        throw new Error(t.error || "Could not find that Drive item");
+        { action: "resolve", connection_id: o, value: e }
+      ), r = n.item;
+      if (!n.success || !r || !r.id || !r.name || r.kind !== "folder" && r.kind !== "file")
+        throw new Error(n.error || "Could not find that Drive item");
       return r;
     }
-    Y([v, h], async ([o, e], t, r) => {
-      if (!o || !e || T.value) return;
+    O([v, h], async ([o, e], n, r) => {
+      if (!o || !e || R.value) return;
       let b = !0;
       r(() => {
         b = !1, A.value = !1;
       }), A.value = !0;
       try {
         const y = await re(o, e.id);
-        b && y.id === e.id && (R.value = { ...y, connection: o, path: "" });
+        b && y.id === e.id && (G.value = { ...y, connection: o, path: "" });
       } catch {
       }
       b && (A.value = !1);
     }, { immediate: !0 });
-    async function ae() {
+    async function ie() {
       const o = _.value.trim();
       if (C.value || !v.value || !o) return;
       const e = ++E;
-      C.value = !0, M.value = "", p.value = void 0;
+      C.value = !0, S.value = "", p.value = void 0;
       try {
-        const t = await re(v.value, o);
-        e === E && (p.value = t);
-      } catch (t) {
-        e === E && (M.value = oe(t, "Could not find that Drive item"));
+        const n = await re(v.value, o);
+        e === E && (p.value = n);
+      } catch (n) {
+        e === E && (S.value = oe(n, "Could not find that Drive item"));
       } finally {
         e === E && (C.value = !1);
       }
     }
-    function ie(o, e = "") {
-      R.value = { ...o, connection: v.value, path: e };
-      const t = o.kind === "file" || G.value.config?.file_id ? `${o.kind}:${o.id}` : o.id;
-      ve("config-changed", { folder_id: t }), O();
+    function ae(o, e = "") {
+      G.value = { ...o, connection: v.value, path: e }, ve("config-changed", { drive_selection: { kind: o.kind, id: o.id } }), H();
     }
     function xe() {
-      L.value && ie({ ...L.value, kind: "folder" }, c.value.slice(0, -1).map((o) => o.label).join(" / "));
+      M.value && ae({ ...M.value, kind: "folder" }, c.value.slice(0, -1).map((o) => o.label).join(" / "));
     }
-    const me = $(() => B.value?.action === "list_shared_drives" ? "No shared drives are available to this connection." : "This folder has no sub-folders. You can still use it.");
-    return (o, e) => (a(), i("div", Se, [
-      v.value ? U.value ? (a(), i("div", {
+    const me = F(() => B.value?.action === "list_shared_drives" ? "No shared drives are available to this connection." : "This folder has no sub-folders. You can still use it.");
+    return (o, e) => (i(), a("div", $e, [
+      v.value ? T.value ? (i(), a("div", {
         key: 2,
         class: "dp-panel",
         role: "group",
         "aria-label": "Choose a Drive folder",
-        onKeydown: F(le(O, ["stop"]), ["esc"])
+        onKeydown: L(le(H, ["stop"]), ["esc"])
       }, [
-        n("div", Ne, [
-          n("div", Pe, [
-            n("button", {
+        t("div", Ne, [
+          t("div", Pe, [
+            t("button", {
               type: "button",
               class: "dp-seg-btn",
               "aria-pressed": k.value === "browse" && Q.value === "list_folders",
-              onClick: e[0] || (e[0] = (t) => z([J]))
+              onClick: e[0] || (e[0] = (n) => z([Y]))
             }, [
               g(s(u), {
                 icon: f.drive,
@@ -208,11 +209,11 @@ const Se = { class: "dp" }, Ve = {
               }, null, 8, ["icon"]),
               e[9] || (e[9] = P("My Drive ", -1))
             ], 8, Ge),
-            n("button", {
+            t("button", {
               type: "button",
               class: "dp-seg-btn",
               "aria-pressed": k.value === "browse" && Q.value === "list_shared_drives",
-              onClick: e[1] || (e[1] = (t) => z([ue]))
+              onClick: e[1] || (e[1] = (n) => z([ue]))
             }, [
               g(s(u), {
                 icon: f.shared,
@@ -220,7 +221,7 @@ const Se = { class: "dp" }, Ve = {
               }, null, 8, ["icon"]),
               e[10] || (e[10] = P("Shared drives ", -1))
             ], 8, Re),
-            n("button", {
+            t("button", {
               type: "button",
               class: "dp-seg-btn",
               "aria-pressed": k.value === "link",
@@ -233,72 +234,72 @@ const Se = { class: "dp" }, Ve = {
               e[11] || (e[11] = P("Paste a link ", -1))
             ], 8, Te)
           ]),
-          n("button", {
+          t("button", {
             type: "button",
             class: "dp-text-btn",
-            onClick: O
+            onClick: H
           }, "Cancel")
         ]),
-        k.value === "browse" ? (a(), i(S, { key: 0 }, [
-          n("nav", Ue, [
-            (a(!0), i(S, null, se(c.value, (t, r) => (a(), i(S, { key: r }, [
-              r ? (a(), ze(s(u), {
+        k.value === "browse" ? (i(), a($, { key: 0 }, [
+          t("nav", Ue, [
+            (i(!0), a($, null, se(c.value, (n, r) => (i(), a($, { key: r }, [
+              r ? (i(), ze(s(u), {
                 key: 0,
                 icon: f.chevron,
                 "aria-hidden": "true",
                 class: "dp-crumb-sep"
               }, null, 8, ["icon"])) : V("", !0),
-              r < c.value.length - 1 ? (a(), i("button", {
+              r < c.value.length - 1 ? (i(), a("button", {
                 key: 1,
                 type: "button",
                 class: "dp-crumb",
                 onClick: (b) => z(c.value.slice(0, r + 1))
-              }, d(t.label), 9, qe)) : (a(), i("span", We, d(t.label), 1))
+              }, d(n.label), 9, qe)) : (i(), a("span", We, d(n.label), 1))
             ], 64))), 128))
           ]),
-          n("div", {
+          t("div", {
             ref_key: "list",
-            ref: W,
+            ref: q,
             class: "dp-body",
             tabindex: "-1",
             "aria-busy": x.value,
             "aria-label": "Folders",
             onKeydown: [
-              F(N, ["down"]),
-              F(N, ["up"]),
-              F(N, ["home"]),
-              F(N, ["end"])
+              L(N, ["down"]),
+              L(N, ["up"]),
+              L(N, ["home"]),
+              L(N, ["end"])
             ]
           }, [
-            m.value && !w.value.length ? (a(), i("div", Oe, [
-              n("span", Ye, d(m.value), 1),
-              n("button", {
+            m.value && !w.value.length ? (i(), a("div", Oe, [
+              t("span", Ye, d(m.value), 1),
+              t("button", {
                 type: "button",
                 class: "dp-text-btn",
-                onClick: e[2] || (e[2] = (t) => K(q.value))
+                onClick: e[2] || (e[2] = (n) => K(U.value))
               }, "Retry")
-            ])) : x.value && !w.value.length ? (a(), i("div", Je, [
+            ])) : x.value && !w.value.length ? (i(), a("div", Je, [
               g(s(u), {
                 icon: "tabler:loader-2",
                 class: "dp-spin",
                 "aria-hidden": "true"
               }),
               e[12] || (e[12] = P("Loading folders…", -1))
-            ])) : w.value.length ? (a(), i("ul", Xe, [
-              (a(!0), i(S, null, se(w.value, (t) => (a(), i("li", {
-                key: t.id
+            ])) : w.value.length ? (i(), a("ul", Xe, [
+              (i(!0), a($, null, se(w.value, (n) => (i(), a("li", {
+                key: n.id
               }, [
-                n("button", {
+                t("button", {
                   type: "button",
                   class: "dp-row",
-                  onClick: (r) => ge(t)
+                  onClick: (r) => ge(n)
                 }, [
                   g(s(u), {
                     icon: f[B.value?.action === "list_shared_drives" ? "shared" : "folder"],
                     "aria-hidden": "true",
                     class: "dp-row-ico"
                   }, null, 8, ["icon"]),
-                  n("span", eo, d(t.name), 1),
+                  t("span", eo, d(n.name), 1),
                   g(s(u), {
                     icon: f.chevron,
                     "aria-hidden": "true",
@@ -306,88 +307,88 @@ const Se = { class: "dp" }, Ve = {
                   }, null, 8, ["icon"])
                 ], 8, Ze)
               ]))), 128)),
-              m.value ? (a(), i("li", oo, [
-                n("span", to, d(m.value), 1),
-                n("button", {
+              m.value ? (i(), a("li", oo, [
+                t("span", to, d(m.value), 1),
+                t("button", {
                   type: "button",
                   class: "dp-text-btn",
-                  onClick: e[3] || (e[3] = (t) => K(q.value))
+                  onClick: e[3] || (e[3] = (n) => K(U.value))
                 }, "Retry")
               ])) : V("", !0)
-            ])) : (a(), i("p", Qe, d(me.value), 1))
+            ])) : (i(), a("p", Qe, d(me.value), 1))
           ], 40, He),
-          n("div", no, [
-            I.value && !m.value ? (a(), i("button", {
+          t("div", no, [
+            I.value && !m.value ? (i(), a("button", {
               key: 0,
               type: "button",
               class: "dp-btn",
               disabled: x.value,
-              onClick: e[4] || (e[4] = (t) => K(!0))
+              onClick: e[4] || (e[4] = (n) => K(!0))
             }, "Load more", 8, ro)) : V("", !0),
-            n("button", {
+            t("button", {
               type: "button",
               class: "dp-btn dp-primary",
-              disabled: x.value || !L.value,
+              disabled: x.value || !M.value,
               onClick: xe
-            }, "Use this folder", 8, ao)
+            }, "Use this folder", 8, io)
           ])
-        ], 64)) : (a(), i(S, { key: 1 }, [
-          n("div", io, [
-            n("label", {
+        ], 64)) : (i(), a($, { key: 1 }, [
+          t("div", ao, [
+            t("label", {
               for: s(j),
               class: "dp-label"
             }, "Drive link or ID", 8, lo),
-            n("div", so, [
-              $e(n("input", {
+            t("div", so, [
+              Fe(t("input", {
                 id: s(j),
                 ref_key: "linkInput",
                 ref: X,
-                "onUpdate:modelValue": e[5] || (e[5] = (t) => _.value = t),
+                "onUpdate:modelValue": e[5] || (e[5] = (n) => _.value = n),
                 class: "dp-input",
                 type: "text",
                 spellcheck: "false",
                 placeholder: "https://drive.google.com/drive/folders/…",
                 "aria-describedby": s(j) + "-hint",
-                onKeydown: F(le(ae, ["prevent"]), ["enter"])
+                onKeydown: L(le(ie, ["prevent"]), ["enter"])
               }, null, 40, po), [
-                [Fe, _.value]
+                [Le, _.value]
               ]),
-              n("button", {
+              t("button", {
                 type: "button",
                 class: "dp-btn",
                 disabled: C.value || !_.value.trim(),
-                onClick: ae
+                onClick: ie
               }, d(C.value ? "Finding…" : "Find"), 9, co)
             ]),
-            n("p", {
+            t("p", {
               id: s(j) + "-hint",
               class: "dp-hint"
             }, "A link to a folder syncs its files; a link to a file syncs that file.", 8, uo),
-            M.value ? (a(), i("p", vo, [
-              n("span", fo, d(M.value), 1)
+            S.value ? (i(), a("p", vo, [
+              t("span", fo, d(S.value), 1)
             ])) : V("", !0),
-            p.value ? (a(), i("div", bo, [
+            p.value ? (i(), a("div", bo, [
               g(s(u), {
                 icon: f[p.value.kind],
                 "aria-hidden": "true",
                 class: "dp-value-ico"
               }, null, 8, ["icon"]),
-              n("span", go, [
-                n("span", ho, d(p.value.name), 1),
-                n("span", xo, d(ee(p.value.kind)), 1)
+              t("span", go, [
+                t("span", ho, d(p.value.name), 1),
+                t("span", xo, d(ee(p.value.kind)), 1)
               ])
             ])) : V("", !0)
           ]),
-          n("div", mo, [
-            n("button", {
+          t("div", mo, [
+            t("button", {
               type: "button",
               class: "dp-btn dp-primary",
               disabled: !p.value,
-              onClick: e[6] || (e[6] = (t) => p.value && ie(p.value))
+              onClick: e[6] || (e[6] = (n) => p.value && ae(p.value))
             }, "Use this " + d(p.value?.kind ?? "item"), 9, yo)
           ])
         ], 64))
-      ], 40, Ke)) : (a(), i("div", {
+      ], 40, Ke)) : (i(), a("div", {
         key: 1,
         class: Ee(["dp-value", h.value && "dp-value-on"]),
         "aria-live": "polite"
@@ -397,28 +398,28 @@ const Se = { class: "dp" }, Ve = {
           "aria-hidden": "true",
           class: "dp-value-ico"
         }, null, 8, ["icon"]),
-        h.value ? (a(), i("span", je, [
-          n("span", Ae, d(T.value?.name || (A.value ? "Loading name…" : h.value.id)), 1),
-          n("span", Be, d(T.value?.path || ee(h.value.kind)), 1)
-        ])) : (a(), i("span", Ie, [...e[8] || (e[8] = [
-          n("span", { class: "dp-value-name dp-muted" }, "No folder selected", -1),
-          n("span", { class: "dp-value-sub" }, "Browse your Drive or paste a link.", -1)
+        h.value ? (i(), a("span", je, [
+          t("span", Ae, d(R.value?.name || (A.value ? "Loading name…" : h.value.id)), 1),
+          t("span", Be, d(R.value?.path || ee(h.value.kind)), 1)
+        ])) : (i(), a("span", Ie, [...e[8] || (e[8] = [
+          t("span", { class: "dp-value-name dp-muted" }, "No folder selected", -1),
+          t("span", { class: "dp-value-sub" }, "Browse your Drive or paste a link.", -1)
         ])])),
-        n("button", {
+        t("button", {
           ref_key: "changeButton",
           ref: Z,
           type: "button",
           class: "dp-btn",
           onClick: be
         }, d(h.value ? "Change" : "Choose folder"), 513)
-      ], 2)) : (a(), i("div", Ve, [
+      ], 2)) : (i(), a("div", Ve, [
         g(s(u), {
           icon: f.folder,
           "aria-hidden": "true",
           class: "dp-value-ico"
         }, null, 8, ["icon"]),
-        e[7] || (e[7] = n("span", { class: "dp-value-main" }, [
-          n("span", { class: "dp-value-sub" }, "Select a Google Drive connection first.")
+        e[7] || (e[7] = t("span", { class: "dp-value-main" }, [
+          t("span", { class: "dp-value-sub" }, "Select a Google Drive connection first.")
         ], -1))
       ]))
     ]));
@@ -439,7 +440,7 @@ class pe extends we {
 async function zo() {
   return pe;
 }
-Me(import.meta.url, pe);
+Se(import.meta.url, pe);
 export {
   zo as webComponent
 };

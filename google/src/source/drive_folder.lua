@@ -179,13 +179,22 @@ end
 local function selected(req: Map, api: DriveAPI, connect: Connect): (Connection?, Map?, error?)
     local config = type(req.config) == "table" and req.config :: JsonMap or {}
     local connection = nonempty(config.connection_id)
-    local value = nonempty(config.folder_id)
-    local kind, id
-    if value then kind, id = value:match("^(%a+):(.*)$") end
-    -- A field editor can only write folder_id. Typed choices supersede the
-    -- legacy file_id field when editing a previously installed file source.
-    local folder = kind == "folder" and drive_id(id) or drive_id(value)
-    local file = kind == "file" and drive_id(id) or (not kind and drive_id(config.file_id) or nil)
+    local kind, folder, file
+    if config.drive_selection ~= nil then
+        local choice = config.drive_selection
+        if type(choice) == "table" then
+            kind = choice.kind
+            if kind == "folder" then folder = drive_id(choice.id) end
+            if kind == "file" then file = drive_id(choice.id) end
+        end
+    else
+        -- Read the raw IDs and prefixed values stored by earlier pickers.
+        local value = nonempty(config.folder_id)
+        local id
+        if value then kind, id = value:match("^(%a+):(.*)$") end
+        folder = kind == "folder" and drive_id(id) or drive_id(value)
+        file = kind == "file" and drive_id(id) or (not kind and drive_id(config.file_id) or nil)
+    end
     local bound = req.component_id or ctx.get("component_id")
     if not connection or (folder and file) or (not folder and not file) or (bound ~= nil and bound ~= connection) then
         return nil, nil, failure(errors.INVALID, "google_drive_config",

@@ -3,10 +3,10 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { api } from "@wippy-fe/proxy";
 import { useEvents, useProps } from "@wippy-fe/webcomponent-vue";
-import type { DrivePickerEvents, DrivePickerProps } from "../drive_folder_picker";
+import type { DrivePickerEvents, DrivePickerProps, DriveSelection } from "../drive_folder_picker";
 import { Icon } from "@iconify/vue";
 
-type Kind = "folder" | "file";
+type Kind = DriveSelection["kind"];
 interface Folder { id: string; name: string }
 interface DriveItem extends Folder { kind: Kind }
 interface Location {
@@ -31,8 +31,12 @@ const props = useProps<DrivePickerProps>();
 const emit = useEvents<DrivePickerEvents>();
 const uid = useId();
 const connection = computed(() => props.value.config?.connection_id || "");
-const selection = computed<{ id: string; kind: Kind } | undefined>(() => {
-  const { folder_id, file_id } = props.value.config ?? {};
+const selection = computed<DriveSelection | undefined>(() => {
+  const { drive_selection, folder_id, file_id } = props.value.config ?? {};
+  if (drive_selection !== undefined) {
+    return (drive_selection?.kind === "folder" || drive_selection?.kind === "file") && drive_selection.id
+      ? drive_selection : undefined;
+  }
   const typed = typeof folder_id === "string" ? /^(folder|file):(.+)$/.exec(folder_id) : null;
   if (typed) return { id: typed[2], kind: typed[1] as Kind };
   if (typeof folder_id === "string" && folder_id) return { id: folder_id, kind: "folder" };
@@ -44,7 +48,7 @@ const naming = ref(false);
 const selected = computed(() => {
   const item = named.value;
   const current = selection.value;
-  return item && current && item.connection === connection.value && item.id === current.id ? item : undefined;
+  return item && current && item.connection === connection.value && item.id === current.id && item.kind === current.kind ? item : undefined;
 });
 
 const choosing = ref(false);
@@ -129,7 +133,7 @@ async function loadPage(append = false) {
   loading.value = true;
   browseError.value = "";
   try {
-    const { data } = await api.post<FolderPage>("/api/v1/google/drive-folders", {
+    const { data } = await api.post<FolderPage>("/api/v1/google/drive-items", {
       connection_id: connection.value,
       action: target.action,
       drive_id: target.drive_id,
@@ -197,7 +201,7 @@ function moveFocus(event: KeyboardEvent) {
 
 async function lookup(connectionId: string, value: string) {
   const { data } = await api.post<{ success: boolean; item?: DriveItem; error?: string }>(
-    "/api/v1/google/drive-items", { connection_id: connectionId, value },
+    "/api/v1/google/drive-items", { action: "resolve", connection_id: connectionId, value },
   );
   const item = data.item;
   if (!data.success || !item || !item.id || !item.name || (item.kind !== "folder" && item.kind !== "file")) {
@@ -237,8 +241,7 @@ async function resolveDriveItem() {
 
 function choose(item: DriveItem, path = "") {
   named.value = { ...item, connection: connection.value, path };
-  const value = item.kind === "file" || props.value.config?.file_id ? `${item.kind}:${item.id}` : item.id;
-  emit("config-changed", { folder_id: value });
+  emit("config-changed", { drive_selection: { kind: item.kind, id: item.id } });
   cancel();
 }
 

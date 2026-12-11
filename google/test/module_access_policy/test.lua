@@ -51,8 +51,7 @@ local function define_tests()
             test.eq(declaration.meta.includes[2], id)
             local actor = security.new_actor("module-member", {})
             local expected = {
-                ["kickside.google.api:browse_drive_folders.endpoint"] = true,
-                ["kickside.google.api:resolve_drive_item.endpoint"] = true,
+                ["kickside.google.api:drive_picker.endpoint"] = true,
             }
             local endpoints = assert(registry.find({[".kind"] = "http.endpoint"}))
             for _, endpoint in ipairs(endpoints) do

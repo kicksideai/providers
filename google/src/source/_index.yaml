@@ -193,6 +193,8 @@ entries:
         fields:
           include_subfolders:
             narrows_when: false
+          drive_selection:
+            narrows_on_change: true
     binding: kickside.google.source:drive_folder_source
     reconcile:
       pull_keys: kickside.google.source:pull_drive_folder_keys
@@ -202,12 +204,18 @@ entries:
         required: true
         provider: google
         title: Google Drive connection
-      folder_id:
-        picker: wc-schema-form
+      drive_selection:
+        picker: kickside-google-drive-folder-picker
         role: editor
-        type: string
+        type: object
+        properties:
+          kind:
+            type: string
+            enum: [folder, file]
+          id:
+            type: string
         required: false
-        title: Folder
+        title: Folder or file
         description: Sync the files in one Drive folder, or one file.
       propagate_removals:
         picker: wc-schema-form
@@ -216,21 +224,9 @@ entries:
         default: false
         title: Propagate removed files
         description: Emit delete operations when files leave this folder. Enable only for a destination that supports deletion.
-      file_id:
-        picker: wc-schema-form
-        type: string
-        group: advanced
-        required: false
-        title: Drive file ID
-        description: Select exactly one Drive folder or file.
-      source_url:
-        picker: wc-schema-form
-        type: string
-        group: advanced
-        required: false
-        title: Original Google Drive URL
       include_subfolders:
         picker: wc-schema-form
+        role: editor
         type: boolean
         required: false
         default: false
