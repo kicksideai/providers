@@ -219,6 +219,7 @@ entries:
     - json
     - time
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       capacity_http: kickside.connection:capacity_http
       types: kickside.hubspot.client:types
       config: kickside.hubspot.client:config

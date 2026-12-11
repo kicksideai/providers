@@ -10,6 +10,10 @@ namespace: kickside.atlassian
 # kickside.atlassian.client:transport, so the service and tool layers never branch on auth.
 
 entries:
+  - name: dep.kickside.provider_text
+    kind: ns.dependency
+    component: kickside/provider-text
+
   - name: definition
     kind: ns.definition
     readme: file://README.md

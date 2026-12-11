@@ -173,19 +173,23 @@ local function define_tests()
             local asked: any = {}
             local rejected, http_err = search.search(ARGS, {
                 config = config_of(both(), asked),
-                client = responder(429, "", {}),
+                client = responder(429, '{"error":{"message":"Quota exhausted for ' .. API_KEY .. '"}}', {}),
             })
             test.is_nil(http_err)
             test.eq(rejected.success, false)
             test.eq(rejected.status_code, 429)
-            test.contains(rejected.error, "Search API error: 429")
+            test.contains(rejected.error, "Search API error: 429: Quota exhausted for [redacted]")
+            test.is_nil((rejected.error:find(API_KEY, 1, true)))
 
             local _, transport_err = search.search(ARGS, {
                 config = config_of(both(), asked),
-                client = { get = function() return nil, "connection refused" end },
+                client = { get = function(url) return nil, "connection refused at " .. url end },
             })
             test.is_true(errors.is(transport_err, errors.UNAVAILABLE))
-            test.contains(transport_err:message(), "Search request failed: connection refused")
+            test.contains(transport_err:message(), "Search request failed: connection refused at https://")
+
+            test.contains(tostring(transport_err), "?key=[redacted]")
+            test.is_nil((tostring(transport_err):find(API_KEY, 1, true)))
 
             local _, outage_err = search.search(ARGS, {
                 config = config_of(both(), asked),

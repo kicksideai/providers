@@ -4,6 +4,40 @@ local transport = require("transport")
 
 local function define_tests()
     test.describe("Atlassian transport", function()
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local encoded = "Zml4dHVyZS11c2VyOmZpeHR1cmUva2V5"
+            local conn = {mode = "credential", deployment = "cloud", jira_base = "https://jira.example.test",
+                confluence_base = "https://wiki.example.test", header = "Basic " .. encoded}
+            local original = transport._http
+            transport._http = {request = function(): (any, any)
+                return {status_code = 400, body = string.format([=[{"errorMessages":["Issue summary required fixture/key"],"echo":"%s","context":{"field":"summary"}}]=], encoded),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = encoded}}, nil
+            end}
+            local result, request_err = transport.get(conn, "https://jira.example.test/issues")
+            transport._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = encoded, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. encoded})
+            end}
+            local missing, failure = transport.get(conn, "https://jira.example.test/issues")
+            transport._http = original
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 400)
+            test.contains(result.error, "Issue summary required")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.context.field, "summary")
+            test.eq(result.data.echo, "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(encoded, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
+        end)
+
         test.it("extracts Jira errorMessages[]", function()
             local body = '{"errorMessages":["Issue does not exist"],"errors":{}}'
             local msg, code = transport.extract_error({ status_code = 404, body = body })

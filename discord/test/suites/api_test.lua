@@ -3,6 +3,38 @@ local api = require("api")
 
 local function define_tests()
     test.describe("Discord API client", function()
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local conn = {bot_token = secret}
+            local original = api._http
+            api._http = {request = function(): (any, any)
+                return {status_code = 403, body = string.format([=[{"message":"Missing Permissions fixture/key","echo":"%s","code":50013}]=], secret),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = secret}}, nil
+            end}
+            local result, request_err = api.get(conn, "/users/@me")
+            api._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = secret, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. secret})
+            end}
+            local missing, failure = api.get(conn, "/users/@me")
+            api._http = original
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 403)
+            test.contains(result.error, "Missing Permissions")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.code, 50013)
+            test.eq(result.data.echo, "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(secret, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
+        end)
+
         test.it("builds bot-token headers", function()
             local headers = api.headers("discord-token")
             test.eq(headers["Authorization"], "Bot discord-token")

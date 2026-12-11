@@ -13,3 +13,8 @@ entries:
   - name: trim
     kind: library.lua
     source: file://trim.lua
+
+  - name: credential_redaction
+    kind: library.lua
+    source: file://credential_redaction.lua
+    modules: [base64, json]

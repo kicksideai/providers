@@ -209,6 +209,7 @@ entries:
     modules:
     - json
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       capacity_http: kickside.connection:capacity_http
       types: kickside.phantombuster.client:types
       http_client: app:capacity_http_fixture

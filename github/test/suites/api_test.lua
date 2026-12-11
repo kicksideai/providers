@@ -16,6 +16,40 @@ end
 
 local function define_tests()
     test.describe("github api", function()
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local conn = {mode = "credential", token = secret}
+            local original = api._http
+            api._http = {request = function(): (any, any)
+                return {status_code = 422, body = string.format([=[{"message":"Validation failed: title is too long fixture/key","echo":"%s","errors":[{"field":"title"}]}]=], secret),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = secret}}, nil
+            end}
+            local result, request_err = api.viewer(conn)
+            api._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = secret, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. secret})
+            end}
+            local missing, failure = api.viewer(conn)
+            api._http = original
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 422)
+            test.contains(result.error, "Validation failed: title is too long")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.errors[1].field, "title")
+            test.eq(result.data.echo, "[redacted]")
+            test.eq(result.headers["X-Request-Id"], "report-42")
+            test.eq(result.headers["X-Echo"], "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(secret, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
+        end)
+
         test.it("encodes path segments and query parameters", function()
             test.eq(api.encode_segment("a b/c"), "a%20b%2Fc")
             test.eq(api.encode_path("dir/a b.lua"), "dir/a%20b.lua")

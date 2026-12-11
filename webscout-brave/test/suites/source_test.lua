@@ -126,11 +126,20 @@ local function define_tests()
         test.it("returns bounded typed failures for throttling and access denial", function()
             local rate, rate_err = source.run(request("company_news", "Fixture Systems", {}), {
                 get = function(_url: string, _options: unknown): (HttpResponse?, string?)
-                    return { status_code = 429, body = "" }, nil
+                    return { status_code = 429, body = '{"message":"Monthly quota spent for fixture-key"}' }, nil
                 end,
             }, "fixture-key")
             test.is_nil(rate)
             test.eq(error_code(rate_err), "rate_limited")
+            test.eq(rate_err.message, "Brave Search returned status 429: Monthly quota spent for [redacted]")
+
+            local _, refused = source.run(request("company_news", "Fixture Systems", {}), {
+                get = function(url: string, _options: unknown): (HttpResponse?, string?)
+                    return nil, "dial " .. url .. "&key=fixture-key: timeout"
+                end,
+            }, "fixture-key")
+            test.eq(error_code(refused), "provider_error")
+            test.contains(refused.message, "&key=[redacted]: timeout")
 
             local denied, denied_err = source.run(request("company_news", "Fixture Systems", {}), {
                 get = function(_url: string, _options: unknown): (HttpResponse?, string?)

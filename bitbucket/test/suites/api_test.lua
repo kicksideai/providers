@@ -28,6 +28,41 @@ end
 
 local function define_tests()
     test.describe("bitbucket api", function()
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local encoded = "Zml4dHVyZS11c2VyOmZpeHR1cmUva2V5"
+            local conn = {component_id = "reporter-fixture", auth_type = "api_token", authorization = "Basic " .. encoded}
+            local original = api._http
+            api._http = {request = function(): (any, any)
+                return {status_code = 400, body = string.format([=[{"error":{"message":"Invalid pagelen fixture/key","detail":"Range is 1–100"},"echo":"%s","context":{"field":"pagelen"}}]=], encoded),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = encoded}}, nil
+            end}
+            local result, request_err = api.get(conn, "/user")
+            api._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = encoded, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. encoded})
+            end}
+            local missing, failure = api.get(conn, "/user")
+            api._http = original
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 400)
+            test.contains(result.error, "Invalid pagelen")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.context.field, "pagelen")
+            test.eq(result.data.echo, "[redacted]")
+            test.eq(result.headers["X-Request-Id"], "report-42")
+            test.eq(result.headers["X-Echo"], "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(encoded, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
+        end)
+
         test.it("targets the fixed Bitbucket Cloud REST 2.0 base", function()
             test.eq(types.API_BASE, "https://api.bitbucket.org/2.0")
             test.eq(api.build_url("/user", nil), "https://api.bitbucket.org/2.0/user")

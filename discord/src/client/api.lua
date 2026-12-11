@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local capacity_http = require("capacity_http")
 local http_client = require("http_client")
 local json = require("json")
@@ -5,6 +6,7 @@ local time = require("time")
 local types = require("types")
 
 local M = {}
+M._http = http_client :: any
 
 -- Discord REST rate limits answer with 429 + a retry window. We honour it with a
 -- bounded retry so a burst (e.g. an agent sending several messages) backs off
@@ -104,8 +106,9 @@ local do_request = capacity_http.wrap(function(conn: types.Conn, method: string,
 
     local url = build_url(path, query)
     for attempt = 0, max_retries do
-        local response, err = http_client.request(method, url, opts)
-        if err then return nil, errors.wrap(err, "Discord " .. method .. " " .. path .. " request failed") end
+        local redact = redaction.new(conn.bot_token)
+        local response, err = M._http.request(method, url, opts)
+        if err then return nil, redact.wrap(err, "Discord " .. method .. " " .. path .. " request failed") end
 
         if response and response.status_code >= 200 and response.status_code < 300 then
             local data: any = nil
@@ -125,7 +128,7 @@ local do_request = capacity_http.wrap(function(conn: types.Conn, method: string,
             time.sleep(tostring(M.retry_after_ms(response)) .. "ms")
         else
             local message, code, error_body = M.extract_error(response)
-            local result: types.Result = { success = false, error = message, status_code = code, data = error_body }
+            local result: types.Result = { success = false, error = redact.text(message), status_code = code, data = redact.value(error_body) }
             -- A final 429 carries the provider wait so no-retry callers can hand
             -- it to a durable scheduler (the data-sync poller's retry_after_ms).
             if code == 429 then result.retry_after_ms = M.retry_after_ms(response) end
