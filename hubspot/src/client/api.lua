@@ -113,7 +113,7 @@ M.build_url = build_url
 
 -- Shape rejected responses using the HTTP status and a fixed diagnosis.
 function M.extract_error(response: unknown): (string, integer)
-    local status = type(response) == "table" and (tonumber((response :: Response).status_code) or 0) or 0
+    local status = type(response) == "table" and math.floor(tonumber((response :: Response).status_code) or 0) or 0
     if status == 401 then return "unauthorized (check the HubSpot private-app token)", status end
     if status == 403 then return "forbidden (the token is missing a required scope)", status end
     if status == 404 then return "not found", status end
