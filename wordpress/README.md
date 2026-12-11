@@ -2,7 +2,7 @@
 
 Connect a self-hosted WordPress site or multisite subsite with a dedicated account and an application password. Use the canonical public HTTPS URL. KickSide stores the password as a Component secret.
 
-**Released runtime status.** Wippy v0.3.74a lacks policy-enforced `http_client.request_no_redirect`. You can install the package, assign traits and configure a connection. Connection tests, discovery, credentialed reads and writes, Sync sources and sinks, and attachment resolution fail before dispatch. A compatible release must expose the Lua single-hop request, enforce outbound policy on that hop and return redirects without following them.
+**Released runtime status.** On Wippy v0.3.66a (provider CI) and v0.3.74a, the ordinary HTTP client denies redirects to loopback, private IPs and plain HTTP under the provider policies. It strips Basic Authorization on redirects to an unrelated HTTPS host and retains it on HTTPS redirects to another port or a subdomain. Both releases lack `http_client.request_no_redirect`. You can install the package, assign traits and configure a connection. Connection tests, discovery, credentialed reads and writes, Sync sources and sinks, and attachment resolution fail before dispatch.
 
 | KickSide grant | Operations once the runtime supports single-hop HTTP |
 | --- | --- |

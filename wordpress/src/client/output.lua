@@ -24,6 +24,13 @@ function M.contains_secret(conn: types.Conn, value: string): boolean
         or value:find(base64.encode(conn.username .. ":" .. compact), 1, true) ~= nil
 end
 
+function M.url_contains_secret(conn: types.Conn, url: string): boolean
+    local decoded = url:gsub("%%(%x%x)", function(hex: string): string
+        return string.char(tonumber(hex, 16) :: number)
+    end)
+    return M.contains_secret(conn, url) or M.contains_secret(conn, decoded)
+end
+
 function M.visible(conn: types.Conn, value: unknown, limit: number): string
     if type(value) ~= "string" or M.contains_secret(conn, value) then return "" end
     return M.bound(value, limit)

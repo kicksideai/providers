@@ -98,6 +98,22 @@ local function define_tests()
             test.eq(api.build_url(CONN, "/posts", nil), "https://example.com/wp-json/wp/v2/posts")
         end)
 
+        test.it("rejects credential material in an encoded query before dispatch", function()
+            local previous = api._http
+            local calls = 0
+            api._http = {request_no_redirect = function() calls = calls + 1 end}
+            local password_response, password_err = api.get(CONN, "/posts", {search = CONN.application_password})
+            local encoded = base64.encode(CONN.username .. ":" .. CONN.application_password)
+            local encoded_response, encoded_err = api.get(CONN, "/posts", {search = encoded})
+            api._http = previous
+            test.is_nil(password_response)
+            test.is_nil(encoded_response)
+            test.contains(tostring(password_err), "URL contains credential material")
+            test.contains(tostring(encoded_err), "URL contains credential material")
+            test.eq(calls, 0)
+            test.is_nil(api.link(CONN, CONN.site_url .. "/abcd%20efgh%20ijkl.png"))
+        end)
+
         test.it("maps WordPress errors and firewall answers", function()
             local message, code, kind = api.extract_error({ status_code = 401, body = '{"code":"invalid_username","message":"Unknown username."}' })
             test.eq(code, 401)

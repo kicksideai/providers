@@ -42,7 +42,7 @@ function M.send(conn: types.Conn, args: shapes.MediaMutation, deadline: string?)
     local file, download_err
     if has_upload then file = original(args.upload_id :: string)
     else
-        if output.contains_secret(conn, args.url) then return nil, errors.new({kind = errors.INVALID, message = "Invalid WordPress media URL"}) end
+        if output.url_contains_secret(conn, args.url) then return nil, errors.new({kind = errors.INVALID, message = "Invalid WordPress media URL"}) end
         file, download_err = api.download(args.url, MAX_BYTES, deadline)
         if download_err then return nil, download_err end
     end

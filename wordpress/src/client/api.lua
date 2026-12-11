@@ -62,6 +62,7 @@ end
 
 function M.link(conn: types.Conn, value: unknown): string?
     if type(value) ~= "string" or #value > 2048 or value:find("[%c%s@\\]") then return nil end
+    if output.url_contains_secret(conn, value) then return nil end
     if value == conn.site_url then return value end
     local prefix = conn.site_url .. "/"
     if value:sub(1, #prefix) ~= prefix then return nil end
@@ -191,7 +192,7 @@ local function send(request: types.SingleHop, conn: types.Conn, method: string, 
         return nil, errors.new({kind = errors.UNAVAILABLE, message = "WordPress request deadline elapsed", retryable = true,
             details = {code = "wordpress_deadline_elapsed"}})
     end
-    if output.contains_secret(conn, url) then
+    if output.url_contains_secret(conn, url) then
         return nil, errors.new({kind = errors.INVALID, message = "WordPress request URL contains credential material"})
     end
     local request_headers, header_err = M.headers(conn)
