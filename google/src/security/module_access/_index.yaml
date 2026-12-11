@@ -101,10 +101,12 @@ entries:
     value_kind: security.scope
     description: Application security group allowed to use the standard Google module capabilities.
   targets:
-  - entry: kickside.google.security:module_access
-    path: .groups +=
-  - entry: kickside.google.security:module_runtime
-    path: .groups +=
+  - entry: kickside.google.security:user_module_access
+    path: .group_id
+- name: user_module_access
+  kind: registry.entry
+  meta: {type: kickside.security.group_composition}
+  policies: [kickside.google.security:module_access]
 - name: deny_private_search_console_egress
   kind: security.policy
   meta: {private: true, service_only: true}

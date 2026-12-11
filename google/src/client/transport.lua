@@ -186,7 +186,13 @@ local function contains_token(value: unknown, token: string): boolean
 end
 
 function transport.safe_error(err: error, message: string): error
-    return errors.new({kind = err:kind(), retryable = err:retryable(), details = err:details(), message = message})
+    local details = err:details() or {}
+    local timing = {}
+    for _, key in ipairs({"retry_after_ms", "retry_at_ms"}) do
+        local value = details[key]
+        if type(value) == "number" and value >= 0 and value < math.huge then timing[key] = value end
+    end
+    return errors.new({kind = err:kind(), retryable = err:retryable(), details = timing, message = message})
 end
 
 -- A Google answer is a Result (a failed answer carries Google's message, HTTP

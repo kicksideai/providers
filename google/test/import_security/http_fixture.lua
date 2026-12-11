@@ -14,7 +14,8 @@ return {request = function(method: string, endpoint: string, options: any): (any
     end
     if endpoint:find("transport-error.example", 1, true) then
         return nil, errors.new({kind = errors.UNAVAILABLE, message = "Fixture transport unavailable", retryable = true,
-            details = {code = "fixture_transport_unavailable", retry_after_ms = 250}})
+            details = {code = "fixture_transport_unavailable", retry_after_ms = 250,
+                upstream = options.headers.Authorization}})
     end
     if endpoint:find("private.example", 1, true) then
         endpoint = endpoint:gsub("127%.0%.0%.1", "127.0.0.2"):gsub("private%.example", "empty.example")
