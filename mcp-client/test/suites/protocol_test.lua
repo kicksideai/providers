@@ -265,28 +265,53 @@ local function run()
             test.eq(#generated, 0)
         end)
 
-        test.it("rejects credentials in the reconnect URL before writing context or probing", function()
-            local writes, probes = 0, 0
+        test.describe("Reconnect URL validation", function()
+            local written_url: string?
+            local probes = 0
+            local instance = {test_connection = function()
+                probes = probes + 1
+                return {success = true, details = {tool_count = 1}}
+            end}
+            local service = {update = function(_, request)
+                written_url = request.commands[1].payload.private_context.endpoint_url
+                return {success = true}
+            end}
+
+            test.before_each(function()
+                written_url = nil
+                probes = 0
+            end)
+
             for _, url in ipairs({
                 "https://user:secret@example.test/mcp",
-                "https://example.test/mcp?%41ccess_Token=secret",
+                "https://user@example.test?key=abc",
+                "https://user@example.test#fragment",
             }) do
-                local result, err, status = reconnect.reconnect_connection(
-                    {},
-                    {test_connection = function()
-                        probes = probes + 1
-                        return {success = true, details = {tool_count = 1}}
-                    end},
-                    {update = function()
-                        writes = writes + 1
-                        return {success = true}
-                    end},
-                    "component-a", {}, {endpoint_url = url}, nil)
-                test.eq(writes, 0)
-                test.eq(probes, 0)
-                test.is_nil(result)
-                test.eq(err, "endpoint_url must use separate credential fields")
-                test.eq(status, 400)
+                test.it("rejects userinfo before writing context or probing for " .. url, function()
+                    local result, err, status = reconnect.reconnect_connection(
+                        {}, instance, service, "component-a", {}, {endpoint_url = url}, nil)
+                    test.is_nil(written_url)
+                    test.eq(probes, 0)
+                    test.is_nil(result)
+                    test.eq(err, "endpoint_url must use separate credential fields")
+                    test.eq(status, 400)
+                end)
+            end
+
+            for _, url in ipairs({
+                "https://example.test/mcp/@alias?key=abc&code=x#fragment",
+                "https://example.test?key=abc&code=x&label=@alias#fragment",
+                "https://example.test#key=abc&label=@alias",
+            }) do
+                test.it("accepts the path, query, and fragment in " .. url, function()
+                    local result, err, status = reconnect.reconnect_connection(
+                        {}, instance, service, "component-a", {}, {endpoint_url = url}, nil)
+                    test.is_nil(err)
+                    test.is_nil(status)
+                    test.eq(result.details.tool_count, 1)
+                    test.eq(written_url, url)
+                    test.eq(probes, 1)
+                end)
             end
         end)
 

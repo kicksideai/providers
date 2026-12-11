@@ -4,31 +4,10 @@ local component = require("component")
 local client = require("client")
 local CLIENT_CONTRACT = "kickside.mcp_client:client"
 
--- Match credential query keys using the same normalization as Connection registration.
-local credential_parameters = {
-    accesskey = true, accesskeyid = true, accesstoken = true, apikey = true, apitoken = true,
-    auth = true, authorization = true, authtoken = true, bearertoken = true,
-    clientsecret = true, code = true, credential = true, idtoken = true, jwt = true, key = true,
-    passwd = true, password = true, pat = true, privatetoken = true, refreshtoken = true,
-    secret = true, secretaccesskey = true, sessionid = true, sessiontoken = true,
-    sig = true, signature = true, token = true, xapikey = true, xauthtoken = true,
-    xamzcredential = true, xamzsecuritytoken = true, xamzsignature = true,
-    xgoogcredential = true, xgoogsignature = true,
-}
-
-local function has_url_credentials(url: string): boolean
-    local authority = url:match("^https?://([^/?#]*)")
-    if authority and authority:find("@", 1, true) then return true end
-
-    local query = url:match("^[^?#]*%?([^#]*)") or ""
-    for parameter in query:gmatch("[^&;]+") do
-        local name = (parameter:match("^[^=]*") or ""):gsub("%%(%x%x)", function(hex: string): string
-            return string.char(tonumber(hex, 16) :: integer)
-        end)
-        local normalized = name:lower():gsub("[_%-]", "")
-        if credential_parameters[normalized] then return true end
-    end
-    return false
+-- Use Connection's validate_url_credentials when the release containing kickside#1167 is available.
+local function has_url_userinfo(url: string): boolean
+    local authority = url:match("^https?://([^/?#]*)") or ""
+    return authority:find("@", 1, true) ~= nil
 end
 
 local function write(res: any, status: any, payload: any)
@@ -59,7 +38,7 @@ local function reconnect_connection(
     normalized: any,
     name: any
 ): (any?, string?, any?)
-    if has_url_credentials(normalized.endpoint_url) then
+    if has_url_userinfo(normalized.endpoint_url) then
         return nil, "endpoint_url must use separate credential fields", http.STATUS.BAD_REQUEST
     end
 
