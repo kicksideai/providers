@@ -11,7 +11,18 @@ local function define_tests()
             test.eq(api.normalize_site_url("https://Example.COM/"), "https://example.com")
             test.eq(api.normalize_site_url("  https://example.com/blog/wp-json/wp/v2/ "), "https://example.com/blog")
             test.eq(api.normalize_site_url("https://example.com/wp-json"), "https://example.com")
+        end)
+
+        test.it("allows plain http to a loopback host only when the operator turns it on", function()
+            api.allow_loopback_http = false
+            local _, refused = api.normalize_site_url("http://localhost:8881")
+            test.contains(tostring(refused), "https")
+            test.is_nil((api.normalize_site_url("http://127.0.0.1:8881")))
+            api.allow_loopback_http = true
             test.eq(api.normalize_site_url("http://localhost:8881"), "http://localhost:8881")
+            local _, remote = api.normalize_site_url("http://example.com")
+            test.contains(tostring(remote), "https")
+            api.allow_loopback_http = nil
         end)
 
         test.it("refuses plain http, credentials in the URL and blanks", function()
