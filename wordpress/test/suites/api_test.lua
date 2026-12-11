@@ -13,16 +13,44 @@ local function define_tests()
             test.eq(api.normalize_site_url("https://example.com/wp-json"), "https://example.com")
         end)
 
-        test.it("allows plain http to a loopback host only when the operator turns it on", function()
-            api.allow_loopback_http = false
-            local _, refused = api.normalize_site_url("http://localhost:8881")
-            test.contains(tostring(refused), "https")
-            test.is_nil((api.normalize_site_url("http://127.0.0.1:8881")))
-            api.allow_loopback_http = true
-            test.eq(api.normalize_site_url("http://localhost:8881"), "http://localhost:8881")
-            local _, remote = api.normalize_site_url("http://example.com")
-            test.contains(tostring(remote), "https")
-            api.allow_loopback_http = nil
+        test.it("has no production loopback override", function()
+            for _, url in ipairs({"http://localhost:8881", "http://127.0.0.1:8881", "https://127.0.0.1:8881"}) do
+                test.is_nil((api.normalize_site_url(url)))
+            end
+        end)
+
+        test.it("fails closed when the runtime has no single-hop request primitive", function()
+            local previous = api._http
+            local calls = 0
+            api._http = {request = function() calls = calls + 1 end}
+            local value, err = api.get(CONN, "/users/me")
+            api._http = previous
+            test.is_nil(value)
+            test.contains(tostring(err), "single-hop HTTP")
+            test.eq(calls, 0)
+        end)
+
+        test.it("makes one bounded request and ignores the redirect location and upstream body", function()
+            local previous = api._http
+            local calls = 0
+            api._http = {request_no_redirect = function(_, _, options)
+                calls = calls + 1
+                test.eq(options.timeout, "10000ms")
+                test.eq(options.max_response_body, 4194304)
+                return {status_code = 302, headers = {Location = "http://example.com/"}, body = CONN.application_password}
+            end}
+            local found = api.get(CONN, "/users/me")
+            api._http = previous
+            test.eq(calls, 1)
+            test.eq(found.status_code, 302)
+            test.is_false(found.success)
+            test.is_nil(found.headers)
+            test.is_false(found.error:find(CONN.application_password, 1, true) ~= nil)
+        end)
+
+        test.it("honors an expired round deadline before any outbound request", function()
+            local _, err = api.request_json(CONN, "GET", "/posts", nil, nil, "2000-01-01T00:00:00Z")
+            test.contains(tostring(err), "deadline elapsed")
         end)
 
         test.it("refuses plain http, credentials in the URL and blanks", function()
@@ -33,6 +61,18 @@ local function define_tests()
             test.is_nil((api.normalize_site_url("")))
             test.is_nil((api.normalize_site_url(nil)))
             test.is_nil((api.normalize_site_url("ftp://example.com")))
+        end)
+
+        test.it("rejects ambiguous hosts and traversal without echoing the input", function()
+            for _, url in ipairs({
+                "https://example.com:/blog", "https://example.com/blog/../secret",
+                "https://example.com/blog/%2e%2e/secret", "https://127.0.0.1/",
+                "https://169.254.169.254/", "https://localhost/", "sensitive-input",
+            }) do
+                local site, err = api.normalize_site_url(url)
+                test.is_nil(site)
+                test.is_false(tostring(err):find(url, 1, true) ~= nil)
+            end
         end)
 
         test.it("sends HTTP Basic auth from the username and application password", function()
@@ -55,19 +95,19 @@ local function define_tests()
             test.eq(code, 401)
             test.eq(kind, "unauthorized")
             test.contains(message, "application password")
-            test.contains(message, "invalid_username")
+            test.is_false(message:find("invalid_username", 1, true) ~= nil)
             message, _, kind = api.extract_error({ status_code = 403, body = "<html>blocked</html>" })
             test.eq(kind, "forbidden")
             test.contains(message, "firewall")
             message, _, kind = api.extract_error({ status_code = 403, body = '{"code":"rest_cannot_create","message":"Sorry, you are not allowed to create posts as this user."}' })
-            test.contains(message, "rest_cannot_create")
+            test.is_false(message:find("rest_cannot_create", 1, true) ~= nil)
             _, _, kind = api.extract_error({ status_code = 503, body = "" })
             test.eq(kind, "server_error")
         end)
 
         test.it("reports a non-JSON success body as a failed result", function()
             local previous = api._http
-            api._http = { request = function() return { status_code = 200, headers = {}, body = "<html>challenge</html>" }, nil end }
+            api._http = { request_no_redirect = function() return { status_code = 200, headers = {}, body = "<html>challenge</html>" }, nil end }
             local result = api.get(CONN, "/posts", nil)
             api._http = previous
             test.is_false(result.success)
@@ -83,7 +123,7 @@ local function define_tests()
 
         test.it("carries Retry-After on a rate-limited answer", function()
             local previous = api._http
-            api._http = { request = function() return { status_code = 429, headers = { ["Retry-After"] = "7" }, body = "" }, nil end }
+            api._http = { request_no_redirect = function() return { status_code = 429, headers = { ["Retry-After"] = "7" }, body = "" }, nil end }
             local result = api.get(CONN, "/posts", nil)
             api._http = previous
             test.eq(result.error_kind, "rate_limited")

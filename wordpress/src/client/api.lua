@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local http_client = require("http_client")
-local env = require("env")
+local time = require("time")
 local json = require("json")
 local base64 = require("base64")
 local types = require("types")
@@ -18,77 +18,65 @@ local function encode_query(s: string): string
     end))
 end
 
-local function is_loopback(host: string): boolean
-    return host == "localhost" or host == "127.0.0.1" or host == "[::1]" or host:sub(-10) == ".localhost"
+local function invalid_url(): error
+    return errors.new({ kind = errors.INVALID, message = "WordPress site_url must be a public https site root without credentials, query, fragment or traversal" })
 end
 
--- Plain http to a loopback host exists only for local development and the live
--- tests. It is off unless the server operator sets
--- KICKSIDE_WORDPRESS_ALLOW_LOOPBACK_HTTP to "1" or "true"; nothing a user puts
--- in a connection can turn it on. Unit tests may set M.allow_loopback_http.
-M.allow_loopback_http = nil
-
-local function loopback_http_allowed(): boolean
-    if M.allow_loopback_http ~= nil then return M.allow_loopback_http == true end
-    local value = env.get("KICKSIDE_WORDPRESS_ALLOW_LOOPBACK_HTTP")
-    return value == "1" or value == "true"
+local function private_host(host: string): boolean
+    if not host:find(".", 1, true) or host:match("%.localhost$") then return true end
+    local a, b = host:match("^(%d+)%.(%d+)%.%d+%.%d+$")
+    if a == nil then return host:match("^[%d%.]+$") ~= nil end
+    local first, second = tonumber(a) or 0, tonumber(b) or 0
+    return first == 0 or first == 10 or first == 127 or first >= 224
+        or (first == 100 and second >= 64 and second <= 127)
+        or (first == 169 and second == 254) or (first == 172 and second >= 16 and second <= 31)
+        or (first == 192 and second == 168) or (first == 198 and (second == 18 or second == 19))
 end
 
--- normalize_site_url turns the user-entered site address into the canonical
--- site root: lowercase scheme and host, no trailing slash, no pasted
--- /wp-json or /wp-json/wp/v2. A sub-path is kept for sites installed under
--- one. WordPress accepts application passwords only over HTTPS, so plain http
--- is refused, except for a loopback development host when the operator has
--- turned that on (see loopback_http_allowed).
 function M.normalize_site_url(raw: any): (string?, error?)
-    if type(raw) ~= "string" then
-        return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url is required" })
-    end
-    local value = trim(raw :: string)
-    if value == "" then
-        return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url is required" })
-    end
-
-    local scheme, rest = value:match("^(%a[%w+.-]*)://(.*)$")
-    if not scheme or not rest then
-        return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url must be an absolute https URL, got " .. value })
-    end
-    scheme = (scheme :: string):lower()
-    if scheme ~= "http" and scheme ~= "https" then
-        return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url must use https, got " .. scheme })
-    end
-    if (rest :: string):find("[%s%?#@\\]") then
-        return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url must not contain credentials, a query, a fragment, or whitespace" })
+    if type(raw) ~= "string" or #raw > 2048 then return nil, invalid_url() end
+    local value = trim(raw)
+    local scheme, rest = value:match("^(%a+)://(.+)$")
+    if scheme == nil or scheme:lower() ~= "https" or rest:find("[%c%s%?#@\\%%]") then
+        return nil, invalid_url()
     end
 
-    local authority, path = (rest :: string):match("^([^/]*)(.*)$")
-    local host, port = (authority or ""):match("^([%w%.%-]+)(:?%d*)$")
-    if not host or host:find("^[%.%-]") or host:find("[%.%-]$") or host:find("%.%.") then
-        return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url has an invalid host: " .. tostring(authority) })
+    local authority, path = rest:match("^([^/]+)(.*)$")
+    if authority == nil then return nil, invalid_url() end
+    local host, port = authority:match("^([%w%.%-]+):(%d+)$")
+    host = (host or authority):lower()
+    if not host:match("^[a-z0-9][a-z0-9.%-]*[a-z0-9]$") or host:find("..", 1, true)
+        or host:find(".-", 1, true) or host:find("-.", 1, true) or private_host(host) then
+        return nil, invalid_url()
     end
-    host = (host :: string):lower()
-    if port ~= "" then
-        local number = tonumber((port :: string):sub(2))
-        if not number or number < 1 or number > 65535 then
-            return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url has an invalid port: " .. tostring(authority) })
-        end
-    end
-    if scheme == "http" and not (is_loopback(host :: string) and loopback_http_allowed()) then
-        return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url must use https; application passwords are sent with every request" })
-    end
+    local port_number = port and tonumber(port) or 443
+    if port_number < 1 or port_number > 65535 then return nil, invalid_url() end
 
-    local site_path = ((path or ""):gsub("/+$", ""))
-    local lowered = site_path:lower()
+    if path:find("//", 1, true) or path:find("[^/a-zA-Z0-9_~%.%-]") then return nil, invalid_url() end
+    for segment in path:gmatch("[^/]+") do
+        if segment == "." or segment == ".." then return nil, invalid_url() end
+    end
+    path = path:gsub("/$", "")
+    local lowered = path:lower()
     if lowered:sub(-#types.API_PATH) == types.API_PATH then
-        site_path = site_path:sub(1, #site_path - #types.API_PATH)
+        path = path:sub(1, #path - #types.API_PATH)
     elseif lowered:sub(-8) == "/wp-json" then
-        site_path = site_path:sub(1, #site_path - 8)
+        path = path:sub(1, #path - 8)
     end
-    site_path = (site_path:gsub("/+$", ""))
-    if site_path:find("//", 1, true) then
-        return nil, errors.new({ kind = errors.INVALID, message = "WordPress site_url has an invalid path: " .. site_path })
+    return "https://" .. host .. (port_number == 443 and "" or ":" .. tostring(port_number)) .. path, nil
+end
+
+function M.link(conn: types.Conn, value: any): string?
+    if type(value) ~= "string" or #value > 2048 or value:find("[%c%s@\\]") then return nil end
+    if value == conn.site_url then return value end
+    local prefix = conn.site_url .. "/"
+    if value:sub(1, #prefix) ~= prefix then return nil end
+    local path = (value:sub(#prefix + 1):match("^[^?#]*") or ""):lower()
+    if path:find("%2e", 1, true) or path:find("%2f", 1, true) or path:find("%5c", 1, true) then return nil end
+    for segment in path:gmatch("[^/]+") do
+        if segment == "." or segment == ".." then return nil end
     end
-    return scheme .. "://" .. (host :: string) .. (port :: string) .. site_path, nil
+    return value
 end
 
 function M.api_base(conn: types.Conn): string
@@ -154,57 +142,75 @@ local function header_integer(headers: any, name: string): integer?
     return math.floor(number) :: integer
 end
 
--- WordPress answers a failed REST call with {code, message, data: {status}}.
-local function error_message(body: string): string?
-    local parsed: any = json.decode(body)
-    if type(parsed) ~= "table" then return nil end
-    local message = parsed.message
-    if type(message) == "string" and message ~= "" then
-        if type(parsed.code) == "string" and parsed.code ~= "" then return message .. " (" .. parsed.code .. ")" end
-        return message
+M.header_integer = header_integer
+
+local function timeout(deadline: any): string?
+    local millis = 10000
+    if deadline ~= nil then
+        if type(deadline) ~= "string" then return nil end
+        local ending = time.parse(time.RFC3339, deadline)
+        if not ending then return nil end
+        millis = math.min(millis, math.floor((ending:unix_nano() - time.now():unix_nano()) / 1000000))
     end
-    return nil
+    if millis < 1 then return nil end
+    return tostring(millis) .. "ms"
 end
 
--- extract_error maps a failed response onto (message, status_code, error_kind).
+local function retry_delay(headers: any): number
+    local seconds = header_integer(headers, "Retry-After")
+    if not seconds then
+        local header = header_value(headers, "Retry-After")
+        local date = header and time.parse("Mon, 02 Jan 2006 15:04:05 GMT", header)
+        if date then seconds = math.max(0, date:unix() - time.now():unix()) end
+    end
+    return seconds and math.min(seconds, 86400) * 1000 or types.RATE_LIMIT_BACKOFF_MS
+end
+
 function M.extract_error(response: any): (string, integer, string)
-    local status_code = (response and tonumber(response.status_code) or 0) :: integer
-    local body = response and response.body
-    local detail = type(body) == "string" and body ~= "" and error_message(body :: string) or nil
-    if status_code == 401 then
-        return "unauthorized (check the WordPress username and application password)" .. (detail and (": " .. detail) or ""), status_code, types.ERROR_UNAUTHORIZED
-    end
-    if status_code == 403 then
-        if not detail then
-            return "forbidden by the site or its firewall (HTTP 403 without a WordPress error body)", status_code, types.ERROR_FORBIDDEN
-        end
-        return "forbidden (the WordPress user lacks permission for this action): " .. detail, status_code, types.ERROR_FORBIDDEN
-    end
-    if status_code == 404 then return "not found" .. (detail and (": " .. detail) or ""), status_code, types.ERROR_NOT_FOUND end
-    if status_code == 429 then return "rate limited", status_code, types.ERROR_RATE_LIMITED end
-
-    local kind = status_code >= 500 and types.ERROR_SERVER or types.ERROR_REQUEST_FAILED
-    if detail then return detail, status_code, kind end
-    return "WordPress request failed (HTTP " .. tostring(status_code) .. ")", status_code, kind
+    local status = math.tointeger(tonumber(response and response.status_code)) or 0
+    if status == 401 then return "WordPress rejected the application password", status, types.ERROR_UNAUTHORIZED end
+    if status == 403 then return "WordPress or its firewall denied the requested action", status, types.ERROR_FORBIDDEN end
+    if status == 404 then return "WordPress resource was not found", status, types.ERROR_NOT_FOUND end
+    if status == 429 then return "WordPress rate limited the request", status, types.ERROR_RATE_LIMITED end
+    if status >= 300 and status < 400 then return "WordPress redirected the request. Use the canonical site URL", status, types.ERROR_REQUEST_FAILED end
+    local kind = status >= 500 and types.ERROR_SERVER or types.ERROR_REQUEST_FAILED
+    return "WordPress request failed (HTTP " .. tostring(status) .. ")", status, kind
 end
 
--- A WordPress answer is a Result (a failed answer carries WordPress's message,
--- HTTP status, error kind, error body and headers); a request that cannot be
--- authorized or sent is a typed error. A 2xx body that is not JSON is almost
--- always a firewall or caching page standing in front of the REST API.
-function M.request_json(conn: types.Conn, method: string, path: string, query: { [string]: any }?, body: any?): (types.Result?, error?)
+local function send(conn: types.Conn, method: string, url: string, body: any?, deadline: string?, upload: any?): (types.Result?, error?)
+    local request_timeout = timeout(deadline)
+    if not request_timeout then
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress request deadline elapsed", retryable = true })
+    end
+    -- Older runtimes follow redirects. Check for the single-hop primitive before
+    -- constructing the Authorization header or submitting any network request.
+    local request: any = (M._http :: any).request_no_redirect
+    if type(request) ~= "function" then
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress requires a runtime with single-hop HTTP support", retryable = false })
+    end
     local request_headers, header_err = M.headers(conn)
     if not request_headers then return nil, header_err end
 
-    local options: any = { headers = request_headers }
-    if body ~= nil then
+    local options: any = { headers = request_headers, timeout = request_timeout, max_response_body = 4 * 1024 * 1024 }
+    if upload ~= nil then
+        options.body = upload.bytes
+        request_headers["Content-Type"] = upload.mime
+        request_headers["Content-Disposition"] = 'attachment; filename="' .. upload.filename .. '"'
+    elseif body ~= nil then
         local encoded, encode_err = json.encode(body)
-        if encode_err then return nil, encode_err end
+        if encode_err then return nil, errors.new({ kind = errors.INVALID, message = "Invalid WordPress request body" }) end
         options.body = encoded
         request_headers["Content-Type"] = "application/json"
     end
-    local response, err = M._http.request(method, M.build_url(conn, path, query), options)
-    if err then return nil, errors.wrap(err, "WordPress " .. method .. " " .. path .. " request failed") end
+    local response, err = request(method, url, options)
+    if err then
+        local denied = errors.is(err, errors.PERMISSION_DENIED)
+        return nil, errors.new({
+            kind = denied and errors.PERMISSION_DENIED or errors.UNAVAILABLE,
+            message = denied and "WordPress destination denied by outbound policy" or "WordPress transport failed",
+            retryable = not denied,
+        })
+    end
     if not response then
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress request returned no response" })
     end
@@ -227,21 +233,47 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
         return ({ success = true, data = data, status_code = status_code, headers = response.headers } :: types.Result)
     end
     local message, code, kind = M.extract_error(response)
-    local error_body: any = nil
-    if type(response.body) == "string" and response.body ~= "" then
-        local parsed = json.decode(response.body :: string)
-        error_body = type(parsed) == "table" and parsed or nil
-    end
-    local retry_after = header_integer(response.headers, "Retry-After")
+    local parsed = type(response.body) == "string" and json.decode(response.body) or nil
+    local upstream_code: any = type(parsed) == "table" and parsed.code or nil
+    local known_code = upstream_code == "rest_post_invalid_page_number" or upstream_code == "rest_invalid_param"
     return ({
         success = false,
         error = message,
         status_code = code,
         error_kind = kind,
-        data = error_body,
-        headers = response.headers,
-        retry_after_ms = retry_after and retry_after * 1000 or (kind == types.ERROR_RATE_LIMITED and types.RATE_LIMIT_BACKOFF_MS or nil),
+        upstream_code = known_code and upstream_code or nil,
+        retry_after_ms = code == 429 and retry_delay(response.headers) or nil,
     } :: types.Result)
+end
+
+function M.request_json(conn: types.Conn, method: string, path: string, query: { [string]: any }?, body: any?, deadline: string?): (types.Result?, error?)
+    return send(conn, method, M.build_url(conn, path, query), body, deadline)
+end
+
+function M.site_health(conn: types.Conn): (types.Result?, error?)
+    return send(conn, "GET", conn.site_url .. "/wp-json/wp-site-health/v1/tests/background-updates", nil)
+end
+
+function M.upload(conn: types.Conn, upload: any): (types.Result?, error?)
+    return send(conn, "POST", M.build_url(conn, "/media", {_fields = "id,title,status,link,source_url,modified_gmt"}), nil, nil, upload)
+end
+
+function M.download(url: any, max_bytes: integer): (any?, string?)
+    if type(url) ~= "string" or #url > 2048 or url:find("[%c%s@\\?#]") then
+        return nil, "WordPress media URL must be a public HTTPS file URL"
+    end
+    local origin = url:match("^(https://[^/]+)/.+$")
+    if not origin or not M.normalize_site_url(origin) then
+        return nil, "WordPress media URL must be a public HTTPS file URL"
+    end
+    local request: any = (M._http :: any).request_no_redirect
+    if type(request) ~= "function" then return nil, "WordPress requires single-hop HTTP support" end
+    local response, failure = request("GET", url, {timeout = "10000ms", max_response_body = max_bytes})
+    if failure or not response or response.status_code ~= 200 or type(response.body) ~= "string" then
+        return nil, "Could not download WordPress media from the specified URL"
+    end
+    local mime = header_value(response.headers, "Content-Type")
+    return {content = response.body, content_type = mime and mime:match("^[^;]+")}
 end
 
 function M.get(conn: types.Conn, path: string, query: { [string]: any }?): (types.Result?, error?)
@@ -257,7 +289,7 @@ function M.next_page(headers: any, page: integer): string?
 end
 
 function M.current_user(conn: types.Conn): (types.Result?, error?)
-    return M.get(conn, "/users/me", { context = "edit", _fields = "id,name,slug,roles" })
+    return M.get(conn, "/users/me", { context = "view", _fields = "id,name,slug" })
 end
 
 function M.list_post_types(conn: types.Conn): (types.Result?, error?)

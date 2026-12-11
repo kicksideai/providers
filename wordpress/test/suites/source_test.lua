@@ -1,0 +1,94 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local api = require("api")
+local json = require("json")
+local source = require("source")
+local test = require("test")
+local time = require("time")
+local transport = require("transport")
+
+local function post(id: integer, status: string, modified: string): any
+    return {id = id, status = status, type = "post", modified_gmt = modified, title = {rendered = "Example"},
+        content = {rendered = "<p>First version</p>", protected = false}, link = "https://example.com/post"}
+end
+
+local function page(rows: any, count: integer, pages: integer): any
+    return {status_code = 200, body = json.encode(rows), headers = {["X-WP-Total"] = tostring(count), ["X-WP-TotalPages"] = tostring(pages)}}
+end
+
+local function fixture(handler: any, run: any)
+    local old_http, old_component = api._http, transport._component
+    transport._component = {ACCESS = {READ = 1}, get_runtime_context = function()
+        return {site_url = "https://example.com", username = "fixture", application_password = "fixture secret"}
+    end}
+    api._http = {request_no_redirect = function(method: string, url: string): any
+        local path = url:match("/wp%-json/wp/v2([^?]+)")
+        if path == "/users/me" then return {status_code = 200, body = '{"id":7}'} end
+        if method == "OPTIONS" then return {status_code = 200, body = '{"endpoints":[{"args":{"modified_after":{},"modified_before":{}}}]}'} end
+        return handler(path, url)
+    end}
+    local ok, err = pcall(run)
+    api._http, transport._component = old_http, old_component
+    if not ok then error(err) end
+end
+
+local function define_tests()
+    test.describe("WordPress source cursors", function()
+        test.it("drains timestamp ties over all pages, revisits overlap and emits trash deletes", function()
+            local modified = time.now():utc():format("2006-01-02T15:04:05")
+            local row, peer = post(20, "publish", modified), post(21, "publish", modified)
+            fixture(function(_, url)
+                if url:find("status=trash", 1, true) then return page({post(22, "trash", modified)}, 1, 1) end
+                if url:find("page=2", 1, true) then return page({peer}, 2, 2) end
+                return page({row}, 2, 2)
+            end, function()
+                local config = {connection_id = "fixture"}
+                local first = source.pull_posts({config = config, limit = 1})
+                test.is_true(first.success)
+                test.eq(#first.items, 1)
+                local next_page = source.pull_posts({config = config, limit = 1, cursor = first.next_cursor})
+                test.eq(next_page.items[1].item_key, "https://example.com#post:21")
+                local trash = source.pull_posts({config = config, limit = 1, cursor = next_page.next_cursor})
+                test.eq(trash.items[1].op, "delete")
+                test.is_false(trash.has_more)
+                row.content.rendered = "Same second changed"
+                local delta = source.pull_posts({config = config, limit = 1, cursor = trash.next_cursor})
+                test.eq(delta.items[1].item_key, first.items[1].item_key)
+                test.is_true(delta.items[1].source_version ~= first.items[1].source_version)
+            end)
+        end)
+
+        test.it("reconciles only a full stable key set and refuses to finish a shifted page", function()
+            local config = {connection_id = "fixture"}
+            local answer = page({post(20, "publish", "2026-01-01T00:00:00")}, 1, 1)
+            fixture(function() return answer end, function()
+                local initial = source.post_keys({config = config, limit = 1})
+                local first = source.post_keys({config = config, limit = 1, cursor = initial.next_cursor})
+                test.is_true(first.has_more)
+                test.eq(first.keys[1], "https://example.com#post:20")
+                answer = page({post(21, "publish", "2026-01-01T00:00:00")}, 1, 1)
+                local unstable = source.post_keys({config = config, limit = 1, cursor = first.next_cursor})
+                test.is_true(unstable.has_more)
+                test.eq(#unstable.keys, 0)
+                local pass = source.post_keys({config = config, limit = 1, cursor = unstable.next_cursor})
+                local stable = source.post_keys({config = config, limit = 1, cursor = pass.next_cursor})
+                test.is_false(stable.has_more)
+                test.eq(stable.keys[1], "https://example.com#post:21")
+            end)
+        end)
+
+        test.it("honors Retry-After and keeps raw response errors out of delivery", function()
+            fixture(function()
+                return {status_code = 429, body = "fixture secret", headers = {["Retry-After"] = "9"}}
+            end, function()
+                local result = source.pull_posts({config = {connection_id = "fixture"}, limit = 1})
+                test.is_false(result.success)
+                test.eq(result.error.code, "rate_limited")
+                test.eq(result.retry_after_ms, 9000)
+                test.is_false(result.error.message:find("fixture secret", 1, true) ~= nil)
+            end)
+        end)
+    end)
+end
+
+local run_cases = test.run_cases(define_tests)
+return {run = function(options) return run_cases(options) end}

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.comments
+
+entries:
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    imports:
+      output: kickside.wordpress.client:output
+      reader: kickside.wordpress.client:reader
+      result: kickside.contract:tool_result
+      effect: kickside.wordpress.sink:effect

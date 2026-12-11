@@ -1,0 +1,53 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local api = require("api")
+local output = require("output")
+
+local M = {}
+
+-- WordPress exposes taxonomy meta-capabilities in /taxonomies, while
+-- /users/me reports the account's primitive grants.
+local PRIMITIVE = {
+    manage_post_tags = "manage_categories", edit_categories = "manage_categories", edit_post_tags = "manage_categories",
+    delete_categories = "manage_categories", delete_post_tags = "manage_categories",
+    assign_categories = "edit_posts", assign_post_tags = "edit_posts",
+}
+
+function M.get(conn: any, deadline: string?): (any?, any?)
+    local result, err = api.request_json(conn, "GET", "/users/me", {
+        context = "edit", _fields = "id,name,slug,roles,capabilities",
+    }, nil, deadline)
+    if not result then return nil, err end
+    local row = result.data
+    if not result.success or type(row) ~= "table" or not output.id(row.id) then
+        return nil, errors.new({kind = errors.PERMISSION_DENIED, message = result.error or "WordPress did not authenticate the connection"})
+    end
+    local account = {
+        id = row.id, name = output.visible(conn, row.name, 256), slug = output.visible(conn, row.slug, 256),
+        roles = {}, capabilities = table.create(0, 1),
+    }
+    for _, role in ipairs(type(row.roles) == "table" and row.roles or {}) do
+        local safe = output.visible(conn, role, 100)
+        if safe:match("^[%w_%-]+$") then account.roles[#account.roles + 1] = safe end
+    end
+    for name, allowed in pairs(type(row.capabilities) == "table" and row.capabilities or {}) do
+        local safe = output.visible(conn, name, 100)
+        if safe:match("^[%w_%-]+$") then account.capabilities[safe] = allowed == true end
+    end
+    local caps = account.capabilities
+    account.traits = {
+        reader = true,
+        editor = caps.edit_posts == true or caps.edit_pages == true or caps.upload_files == true or caps.manage_categories == true,
+        publisher = caps.publish_posts == true or caps.publish_pages == true or caps.delete_posts == true or caps.delete_pages == true,
+        moderator = caps.moderate_comments == true,
+        administrator = caps.manage_options == true or caps.list_users == true or caps.activate_plugins == true
+            or caps.switch_themes == true or caps.delete_others_posts == true or caps.delete_others_pages == true,
+    }
+    return account
+end
+
+function M.require_capability(account: any, capability: string): error?
+    if account.capabilities[PRIMITIVE[capability] or capability] == true then return nil end
+    return errors.new({kind = errors.PERMISSION_DENIED, message = "The connected WordPress account lacks " .. capability})
+end
+
+return M

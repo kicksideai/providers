@@ -106,6 +106,8 @@ entries:
     component: kickside/wordpress
     version: '*'
     parameters:
+    - {name: target_db, value: 'app:db'}
+    - {name: user_security_scope, value: 'app:user'}
     - name: kickside.settings:target_db
       value: app:db
     - name: kickside.settings:api_router

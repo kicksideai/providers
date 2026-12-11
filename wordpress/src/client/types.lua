@@ -24,6 +24,7 @@ type Result = {
     success: boolean,
     data: any?,
     error: string?,
+    upstream_code: string?,
     status_code: integer?,
     headers: { [string]: any }?,
     error_kind: string?,

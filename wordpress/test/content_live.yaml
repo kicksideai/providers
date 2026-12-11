@@ -6,8 +6,8 @@ entries:
     kind: function.lua
     source: file://content_live_test.lua
     method: run
-    meta: {type: test_helper, suite: content_live}
-    modules: [env, funcs, uuid]
+    meta: {type: test_helper, suite: wordpress_live}
+    modules: [contract, env, funcs, json, uuid]
     security:
       actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
       policies: [app:content_live_policy]
@@ -22,20 +22,16 @@ entries:
   - name: content_live_url
     kind: env.variable
     storage: app:content_live_os
-    variable: KICKSIDE_WORDPRESS_DEMO_URL
-  - name: content_live_username
+    variable: KSWP_LIVE_URL
+  - name: content_live_admin_password
     kind: env.variable
     storage: app:content_live_os
-    variable: KICKSIDE_WORDPRESS_DEMO_USERNAME
-  - name: content_live_password
+    variable: KSWP_LIVE_ADMIN
+  - name: content_live_author_password
     kind: env.variable
     storage: app:content_live_os
-    variable: KICKSIDE_WORDPRESS_DEMO_APP_PASSWORD
-  - name: content_live_post
+    variable: KSWP_LIVE_AUTHOR
+  - name: content_live_revoked_password
     kind: env.variable
     storage: app:content_live_os
-    variable: KICKSIDE_WORDPRESS_DEMO_POST_ID
-  - name: content_live_allow_loopback
-    kind: env.variable
-    storage: app:content_live_os
-    variable: KICKSIDE_WORDPRESS_ALLOW_LOOPBACK_HTTP
+    variable: KSWP_LIVE_REVOKED

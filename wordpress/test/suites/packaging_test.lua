@@ -71,26 +71,53 @@ local function define_tests()
             test.eq(conn.methods.test_connection, "kickside.wordpress.connection:test_connection")
             test.eq(conn.methods.discover_resources, "kickside.wordpress.connection:discover_resources")
             test.eq(contract(binding, "kickside.contract:deletable").context_required[1], "component_id")
-            test.not_nil(contract(binding, "kickside.contract:component"))
+            test.eq(contract(binding, "kickside.contract:component").context_required[1], "component_id")
         end)
 
-        test.it("exposes reader, writer and manager traits over the two tools", function()
-            test.eq(#value(get("kickside.wordpress.traits:reader"), "tools"), 1)
-            test.eq(#value(get("kickside.wordpress.traits:writer"), "tools"), 1)
-            test.eq(#value(get("kickside.wordpress.traits:manager"), "tools"), 2)
+        test.it("keeps the five capability grants separate", function()
+            local owners = {}
+            for _, trait in ipairs({"reader", "editor", "publisher", "moderator", "administrator"}) do
+                local entry = get("kickside.wordpress.traits:" .. trait)
+                local grant = get("kickside.wordpress.security:" .. trait .. "_tools")
+                local declared = {}
+                for _, resource in ipairs(value(grant, "policy").resources) do declared[resource] = true end
+                for _, tool in ipairs(value(entry, "tools")) do
+                    test.is_nil(owners[tool])
+                    test.is_true(declared[tool])
+                    owners[tool] = trait
+                end
+            end
+            test.eq(owners["kickside.wordpress.traits:publish_tool"], "publisher")
         end)
 
-        test.it("closes the writer schema so it has no status or publish field", function()
+        test.it("closes the editor schema and reserves publication for the Publisher", function()
             local schema = json.decode(meta(get("kickside.wordpress.traits:write_tool")).input_schema)
             test.is_false(schema.additionalProperties)
             test.is_false(schema.properties.payload.additionalProperties)
-            test.is_nil(schema.properties.payload.properties.status)
-            test.is_nil(schema.properties.status)
-            local actions = {}
-            for _, action in ipairs(schema.properties.action.enum) do actions[action] = true end
-            test.is_true(actions.create_draft)
-            test.is_true(actions.update_draft)
-            test.is_nil(actions.publish)
+            test.eq(#schema.properties.action.enum, 1)
+            test.eq(schema.properties.action.enum[1], "create_draft")
+            for _, status in ipairs(schema.properties.payload.properties.status.enum) do
+                test.is_false(status == "publish" or status == "future")
+            end
+        end)
+
+        test.it("scopes outbound denies to every authenticated entry", function()
+            for _, id in ipairs({
+                "kickside.wordpress.connection:test_connection", "kickside.wordpress.connection:discover_resources",
+                "kickside.wordpress.traits:read_tool", "kickside.wordpress.traits:write_tool",
+            }) do
+                local found = {}
+                for _, policy in ipairs(value(get(id), "security").policies) do found[policy] = true end
+                test.is_true(found["kickside.wordpress.security:deny_private_http"], id)
+                test.is_true(found["kickside.wordpress.security:deny_plain_http"], id)
+            end
+        end)
+
+        test.it("registers source and sink ports for generic automation", function()
+            test.not_nil(get("kickside.wordpress.source:posts"))
+            test.not_nil(get("kickside.wordpress.source:pages"))
+            test.not_nil(get("kickside.wordpress.source:content_attachment"))
+            test.not_nil(get("kickside.wordpress.sink:draft"))
         end)
 
         test.it("closes the reader schema", function()

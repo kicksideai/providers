@@ -9,7 +9,7 @@ entries:
       secret_fields:
         - {path: [application_password], type: string}
       title: WordPress
-      comment: Connect a self-hosted WordPress site with a username and an application password to read posts and pages and save drafts.
+      comment: Connect a self-hosted WordPress site with a username and an application password with capability-scoped content and site operations.
       icon: tabler:brand-wordpress
       provider: wordpress
       group: Content
@@ -31,7 +31,7 @@ entries:
             type: text
             required: true
             placeholder: editor
-            help: The user the application password belongs to. A Contributor or Author role keeps the connection unable to publish.
+            help: The user the application password belongs to. Use a dedicated Subscriber for reads or Contributor for post drafts. Author can publish its own posts.
           - key: application_password
             label: Application password
             type: password
@@ -40,6 +40,7 @@ entries:
             help: Create one under Users, Profile, Application Passwords. It is not the account's login password.
     contracts:
       - contract: kickside.contract:component
+        context_required: [component_id]
         methods:
           get_status: kickside.wordpress.connection:get_status
       - contract: kickside.connection:connection
@@ -66,7 +67,7 @@ entries:
   - name: test_connection
     kind: function.lua
     security:
-      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
     meta: { comment: "wordpress connection - test_connection" }
     source: file://test_connection.lua
     method: test_connection
@@ -76,7 +77,7 @@ entries:
   - name: discover_resources
     kind: function.lua
     security:
-      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
     meta: { comment: "wordpress connection - discover_resources" }
     source: file://discover_resources.lua
     method: discover_resources
@@ -99,3 +100,5 @@ entries:
       transport: kickside.wordpress.client:transport
       types: kickside.wordpress.client:types
       base: kickside.connection:base_connection
+      output: kickside.wordpress.client:output
+      account: kickside.wordpress.client:account

@@ -8,5 +8,17 @@ entries:
     source: file://service.lua
     modules: [ctx]
     imports:
+      api: kickside.wordpress.client:api
+      output: kickside.wordpress.client:output
       transport: kickside.wordpress.client:transport
       tool_result: kickside.contract:tool_result
+
+  - name: manage
+    kind: library.lua
+    source: file://manage.lua
+    imports:
+      output: kickside.wordpress.client:output
+      reader: kickside.wordpress.client:reader
+      result: kickside.contract:tool_result
+      routes: kickside.wordpress.client:routes
+      text: kickside.wordpress.content:service

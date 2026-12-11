@@ -1,84 +1,179 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
-local test = require("test")
+local component = require("component")
+local contract = require("contract")
 local env = require("env")
 local funcs = require("funcs")
+local json = require("json")
+local test = require("test")
 local uuid = require("uuid")
-local component = require("component")
 
--- Live verification against a disposable local WordPress. It registers a real
--- connection component, then drives the connection contract and both agent
--- tools through funcs, exactly as an agent would.
+local BINDING = "kickside.wordpress.connection:wordpress_connection"
+local SITE = "http://127.0.0.1:18497"
+
+local function scrub(value: any, password: string)
+    local encoded = json.encode(value)
+    test.is_false(type(encoded) == "string" and encoded:find(password, 1, true) ~= nil)
+end
+
+local function new_connection(username: string, password: string): string
+    test.is_true(type(password) == "string" and password ~= "", "Live fixture credential unavailable")
+    local service = assert(component.get_service())
+    local id = uuid.v4()
+    local registered = service:register({component_id = id, impl_id = BINDING, meta = {class = "connection", provider = "wordpress"},
+        private_context = {site_url = SITE, username = username, application_password = password}})
+    scrub(registered, password)
+    test.is_true(registered.success)
+    return id
+end
+
+local function tool(id: string, password: string, name: string, args: any): any
+    local caller = assert(funcs.new():with_context({connection_id = id}))
+    local value, err = caller:call("kickside.wordpress.traits:" .. name, args)
+    test.is_nil(err, tostring(err))
+    scrub(value, password)
+    return value
+end
+
+local function accepted(value: any): any
+    test.is_true(value and value.success == true, tostring(value and value.error))
+    return value.data or value
+end
+
+local function roles(): {any}
+    return {
+        {name = "ks-admin", role = "administrator", password = env.get("app:content_live_admin_password"), privileged = true},
+        {name = "ks-author", role = "author", password = env.get("app:content_live_author_password"), privileged = false},
+    }
+end
+
 local function define_tests()
-    test.describe("WordPress live connection and tools", function()
-        test.it("reads posts and saves drafts through a real WordPress, and cannot publish", function()
-            local site_url = env.get("KICKSIDE_WORDPRESS_DEMO_URL")
-            local username = env.get("KICKSIDE_WORDPRESS_DEMO_USERNAME")
-            local password = env.get("KICKSIDE_WORDPRESS_DEMO_APP_PASSWORD")
-            local post_id_raw = env.get("KICKSIDE_WORDPRESS_DEMO_POST_ID")
-            local post_id = tonumber(post_id_raw)
-            test.is_true(type(password) == "string" and password ~= "", "Set the demo application password")
-            test.is_true(type(site_url) == "string" and (site_url:match("^http://127%.0%.0%.1:%d+$") or site_url:match("^http://localhost:%d+$")) ~= nil,
-                "Live tests target an isolated loopback WordPress only")
+    test.describe("stock WordPress provider contracts", function()
+        for _, fixture in ipairs(roles()) do
+            test.it(fixture.role .. " connects and discovers its actual capabilities", function()
+                test.eq(env.get("app:content_live_url"), SITE)
+                local id = new_connection(fixture.name, fixture.password)
+                local connection = assert(component.open(id, component.ACCESS.READ, "kickside.connection:connection"))
+                local checked = accepted(connection:test_connection({}))
+                test.eq(checked.account.roles[1], fixture.role)
+                test.is_true(checked.account.capabilities.publish_posts)
+                test.eq(checked.account.capabilities.manage_options == true, fixture.privileged)
+                local root = accepted(connection:discover_resources({}))
+                scrub(root, fixture.password)
+                test.eq(root.resources[1].metadata.account.roles[1], fixture.role)
+                local drill = accepted(connection:discover_resources({parent_id = root.resources[1].id}))
+                test.is_true(#drill.resources > 2)
+            end)
 
-            local service, service_err = component.get_service()
-            test.is_nil(service_err)
-            if not service then error("component service is unavailable") end
-            local id = uuid.v4()
-            local registered, register_err = service:register({ component_id = id, impl_id = "kickside.wordpress.connection:wordpress_connection",
-                meta = { class = "connection", provider = "wordpress", title = "Disposable WordPress verification" },
-                private_context = { site_url = site_url, username = username, application_password = password } })
-            test.is_nil(register_err, tostring(register_err)); test.is_true(registered.success, registered.error)
+            test.it(fixture.role .. " exercises content, media, comments, terms, users and site reads", function()
+                local id = new_connection(fixture.name, fixture.password)
+                local function call(name: string, args: any): any
+                    return tool(id, fixture.password, name, args)
+                end
+                local posts = accepted(call("content_read", {action = "list", search = "KickSide Seed Public"}))
+                test.is_true(#posts >= 1)
+                local post_id = posts[1].id
+                local item = accepted(call("content_read", {action = "get", id = post_id}))
+                test.contains(item.content.rendered, "KickSide source body")
+                accepted(call("read_tool", {action = "get_post", id = post_id}))
+                accepted(call("content_read", {action = "list", post_type = "page"}))
+                accepted(call("term_read", {action = "list", taxonomy = "category"}))
+                accepted(call("media_read", {action = "list"}))
+                accepted(call("comment_read", {action = "list"}))
+                local me = accepted(call("user_read", {action = "me"}))
+                test.eq(me.roles[1], fixture.role)
+                test.is_nil(me.email)
+                accepted(call("user_read", {action = "list"}))
+                for _, action in ipairs({"info", "types", "statuses", "taxonomies", "menus", "menu_items", "navigation", "themes", "search"}) do
+                    accepted(call("site_read", {action = action, search = "KickSide"}))
+                end
+                for _, action in ipairs({"settings", "plugins", "health"}) do
+                    local result = call("site_read", {action = action})
+                    test.eq(result.success, fixture.privileged)
+                end
+            end)
 
-            local with_component = funcs.new():with_context({ component_id = id })
-            local tested, test_err = with_component:call("kickside.wordpress.connection:test_connection", {})
-            test.is_nil(test_err, tostring(test_err)); test.is_true(tested.success, tested.error)
-            local discovered = with_component:call("kickside.wordpress.connection:discover_resources", {})
-            test.is_true(discovered.success, discovered.error)
-            local types_seen = {}
-            for _, row in ipairs(discovered.resources) do types_seen[row.id] = true end
-            test.is_true(types_seen.post and types_seen.page, "post and page types are discovered")
+            test.it(fixture.role .. " creates one draft and one published item, refuses changed input, and enforces capabilities", function()
+                local id = new_connection(fixture.name, fixture.password)
+                local function call(name: string, args: any): any
+                    return tool(id, fixture.password, name, args)
+                end
+                local key = uuid.v4()
+                local proposal = {action = "create_draft", proposal_id = key, idempotency_key = key,
+                    payload = {title = "KickSide draft " .. key, content = "<strong>escaped</strong>"}}
+                local draft = accepted(call("write_tool", proposal))
+                test.eq(draft.status, "draft")
+                test.contains(draft.edit_link, "/wp-admin/post.php?post=")
+                local replay = call("write_tool", proposal)
+                test.is_true(replay.replayed)
+                test.eq(accepted(replay).id, draft.id)
+                proposal.payload.content = "Changed input"
+                test.is_false(call("write_tool", proposal).success)
+                test.is_false(call("write_tool", {action = "update_draft", id = draft.id, payload = {title = "Unsafe"}}).success)
+                local published = accepted(call("publish_tool", {action = "publish", proposal_id = key, idempotency_key = key,
+                    payload = {title = "KickSide published " .. key, content = "Reviewed article"}}))
+                test.eq(published.status, "publish")
+                test.is_true(type(published.url) == "string")
+                local page = call("write_tool", {action = "create_draft", proposal_id = key, idempotency_key = uuid.v4(),
+                    payload = {post_type = "page", title = "KickSide capability page " .. key, content = "Draft page"}})
+                test.eq(page.success, fixture.privileged)
+                if not fixture.privileged then test.contains(page.error, "edit_pages") end
+                local term = call("term_create", {name = "KickSide term " .. key, idempotency_key = key})
+                test.eq(term.success, fixture.privileged)
+                if not fixture.privileged then test.contains(term.error, "manage_categories") end
+                local new_user = call("user_create", {username = "wp-" .. key, email = key .. "@example.test", idempotency_key = key})
+                test.eq(new_user.success, fixture.privileged)
+                if fixture.privileged then
+                    test.is_nil(new_user.data.email)
+                    accepted(call("user_delete", {id = new_user.data.id, reassign_user_id = 1, idempotency_key = key}))
+                else
+                    test.contains(new_user.error, "create_users")
+                end
+            end)
 
-            local exec = funcs.new():with_context({ connection_id = id })
-            local function call(tool: string, args: any): any
-                local value, err = exec:call("kickside.wordpress.traits:" .. tool, args)
-                test.is_nil(err, tostring(err))
-                return value
-            end
+            test.it(fixture.role .. " uses real pull, attachment fetch and verify, reconcile and draft sink contracts", function()
+                local id = new_connection(fixture.name, fixture.password)
+                local pullable = assert(contract.get("kickside.data:pullable"))
+                local posts = assert(pullable:with_context({component_id = id}):open("kickside.wordpress.source:posts_source"))
+                local cursor, match, more
+                for _ = 1, 50 do
+                    local page = accepted(posts:pull({config = {connection_id = id}, limit = 2, cursor = cursor}))
+                    more, cursor = page.has_more, page.next_cursor
+                    for _, item in ipairs(page.items) do
+                        if item.payload and item.payload.title == "KickSide Seed Public" then match = item end
+                    end
+                    if match and not more then break end
+                end
+                test.not_nil(match)
+                test.is_false(more)
+                local ref = match.payload.attachment
+                local attachment = assert(funcs.call("kickside.wordpress.source:fetch_content", {component_id = id, ref = ref.ref}))
+                test.contains(attachment.bytes, "KickSide source body")
+                local verified = assert(funcs.call("kickside.wordpress.source:verify_content", {component_id = id, ref = ref.ref}))
+                test.is_true(verified.current)
+                local writable = assert(contract.get("kickside.data:writable"))
+                local writer = assert(writable:with_context({component_id = id}):open("kickside.wordpress.sink:draft_sink"))
+                local key = uuid.v4()
+                local write = {origin = "fixture", sink_op = "upsert", identity_key = key, idempotency_key = key,
+                    input = {title = "KickSide sink " .. key, content = "Approved draft"}}
+                local draft = accepted(writer:write(write))
+                test.eq(draft.dest_ref.status, "draft")
+                local replay = accepted(writer:write(write))
+                test.is_true(replay.replayed)
+                test.eq(replay.dest_ref.id, draft.dest_ref.id)
+            end)
+        end
 
-            local me = call("read_tool", { action = "viewer" })
-            test.is_true(me.success, me.error); test.eq(me.data.slug, username); test.eq(me.data.roles[1], "contributor")
-            local listed = call("read_tool", { action = "list_posts", search = "Ingestion" })
-            test.is_true(listed.success, listed.error); test.eq(listed.data[1].id, post_id)
-            local post = call("read_tool", { action = "get_post", id = post_id })
-            test.is_true(post.success, post.error)
-            test.contains(post.data.content, "Back offices read thousands of documents.")
-            test.is_true(post.data.word_count > 5)
-            local by_slug = call("read_tool", { action = "get_post", slug = "document-ingestion" })
-            test.eq(by_slug.data.id, post_id)
-            test.is_true(#call("read_tool", { action = "list_categories" }).data >= 1)
-
-            local suffix = uuid.v4()
-            local draft = call("write_tool", { action = "create_draft", payload = { title = "Live draft " .. suffix, content = "<p>Draft body.</p>", refreshes_post_id = post_id } })
-            test.is_true(draft.success, draft.error); test.eq(draft.data.status, "draft")
-            test.contains(draft.data.edit_link, "/wp-admin/post.php?post=")
-            local updated = call("write_tool", { action = "update_draft", id = draft.data.id, payload = { content = "<p>Second version.</p>" } })
-            test.is_true(updated.success, updated.error); test.eq(updated.data.status, "draft")
-            local read_back = call("read_tool", { action = "get_post", id = draft.data.id })
-            test.is_true(read_back.success, read_back.error); test.contains(read_back.data.content, "Second version.")
-            local drafts = call("read_tool", { action = "list_posts", status = "draft", search = suffix })
-            test.is_true(drafts.success, drafts.error)
-
-            local refused = call("write_tool", { action = "update_draft", id = post_id, payload = { title = "Hijack" } })
-            -- A Contributor is stopped by WordPress itself (403 on the edit read);
-            -- an Editor is stopped by the tool because the post is not a draft.
-            test.is_false(refused.success)
-            local smuggled = call("write_tool", { action = "create_draft", payload = { title = "x", content = "y", status = "publish" } })
-            test.is_false(smuggled.success)
-            local still = call("read_tool", { action = "get_post", id = post_id })
-            test.eq(still.data.title, "Document Ingestion for Back-Office Teams")
+        test.it("refuses a revoked application password", function()
+            local password = env.get("app:content_live_revoked_password")
+            local id = new_connection("ks-author", password)
+            local handle = assert(component.open(id, component.ACCESS.READ, "kickside.connection:connection"))
+            local value, denied = handle:test_connection({})
+            test.is_true(denied ~= nil or value.success == false)
+            scrub(value, password)
+            test.is_false(tostring(denied):find(password, 1, true) ~= nil)
         end)
     end)
 end
 
 local run_cases = test.run_cases(define_tests)
-return { run = function(options) return run_cases(options) end }
+return {run = function(options) return run_cases(options) end}

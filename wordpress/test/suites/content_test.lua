@@ -20,7 +20,7 @@ local POST = {
 local function fixture(routes: any, fn: any)
     local previous_http, previous_transport = api._http, content._transport
     local calls = {}
-    api._http = { request = function(method: string, url: string, options: any): (any, any)
+    api._http = { request_no_redirect = function(method: string, url: string, options: any): (any, any)
         calls[#calls + 1] = { method = method, url = url, options = options, body = options.body and json.decode(options.body) or nil }
         local path = url:gsub("^https://example%.com/wp%-json/wp/v2", ""):gsub("%?.*$", "")
         local route = routes[method .. " " .. path]
@@ -50,14 +50,14 @@ local function define_tests()
             end)
         end)
 
-        test.it("gets a post as plain text with a word count, or as html", function()
+        test.it("gets a post as plain text with a word count", function()
             fixture({ ["GET /posts/42"] = { body = POST } }, function()
                 local result = content.read({ action = "get_post", id = 42 })
                 test.is_true(result.success)
                 test.eq(result.data.content, "Why\nAgents read documents.\nTwo words.")
                 test.eq(result.data.word_count, 6)
                 local html = content.read({ action = "get_post", id = 42, format = "html" })
-                test.contains(html.data.content, "<strong>documents</strong>")
+                test.is_false(html.success)
             end)
         end)
 
@@ -78,8 +78,8 @@ local function define_tests()
                 ["GET /users/me"] = { body = { id = 3, name = "Editor", roles = { "contributor" } } },
             }, function(calls)
                 test.eq(content.read({ action = "list_categories" }).data[1].name, "AI")
-                test.eq(content.read({ action = "viewer" }).data.roles[1], "contributor")
-                test.contains(calls[2].url, "context=edit")
+                test.eq(content.read({ action = "viewer" }).data.id, 3)
+                test.contains(calls[2].url, "context=view")
             end)
         end)
 
@@ -104,68 +104,6 @@ local function define_tests()
         end)
     end)
 
-    test.describe("wordpress draft writer", function()
-        test.it("creates a draft and forces the draft status", function()
-            fixture({ ["POST /posts"] = { status = 201, body = { id = 77, status = "draft", link = "https://example.com/?p=77", title = { rendered = "New" } } } }, function(calls)
-                local result = content.write({ action = "create_draft", payload = { title = "New", content = "<p>Body</p>", categories = { 5 } } })
-                test.is_true(result.success)
-                test.eq(result.data.id, 77)
-                test.eq(result.data.edit_link, "https://example.com/wp-admin/post.php?post=77&action=edit")
-                test.eq(calls[1].method, "POST")
-                test.eq(calls[1].body.status, "draft")
-                test.eq(calls[1].body.categories[1], 5)
-            end)
-        end)
-
-        test.it("marks a refresh draft with its source post", function()
-            fixture({ ["POST /posts"] = { status = 201, body = { id = 78, status = "draft" } } }, function(calls)
-                test.is_true(content.write({ action = "create_draft", payload = { title = "Guide", content = "<p>x</p>", refreshes_post_id = 42 } }).success)
-                test.eq(calls[1].body.title, "[Refresh 42] Guide")
-                test.contains(calls[1].body.content, "post 42")
-                test.is_nil(calls[1].body.refreshes_post_id)
-            end)
-        end)
-
-        test.it("refuses status, publish and unknown fields before any HTTP call", function()
-            fixture({}, function(calls)
-                test.is_false(content.write({ action = "create_draft", payload = { title = "x", content = "y", status = "publish" } }).success)
-                test.is_false(content.write({ action = "create_draft", payload = { title = "x", content = "y", date = "2026-01-01" } }).success)
-                test.is_false(content.write({ action = "publish", id = 42, payload = {} }).success)
-                test.is_false(content.write({ action = "create_draft", payload = { title = "x" } }).success)
-                test.is_false(content.write({ action = "create_draft", payload = { title = "x", content = "y", tags = { "ai" } } }).success)
-                test.is_false(content.write({ action = "update_draft", payload = { title = "x" } }).success)
-                test.is_false(content.write({ action = "update_draft", id = 42, payload = {} }).success)
-                test.eq(#calls, 0)
-            end)
-        end)
-
-        test.it("updates a draft but refuses a published post", function()
-            fixture({
-                ["GET /posts/77"] = { body = { id = 77, status = "draft" } },
-                ["POST /posts/77"] = { body = { id = 77, status = "draft" } },
-                ["GET /posts/42"] = { body = { id = 42, status = "publish" } },
-            }, function(calls)
-                test.is_true(content.write({ action = "update_draft", id = 77, payload = { title = "Better" } }).success)
-                test.eq(calls[2].method, "POST")
-                test.eq(calls[2].body.status, "draft")
-                test.eq(calls[2].body.title, "Better")
-                local refused = content.write({ action = "update_draft", id = 42, payload = { title = "Better" } })
-                test.is_false(refused.success)
-                test.contains(refused.error, "publish")
-                test.eq(#calls, 3)
-            end)
-        end)
-
-        test.it("keeps a pending-review post pending", function()
-            fixture({
-                ["GET /posts/80"] = { body = { id = 80, status = "pending" } },
-                ["POST /posts/80"] = { body = { id = 80, status = "pending" } },
-            }, function(calls)
-                test.is_true(content.write({ action = "update_draft", id = 80, payload = { content = "<p>v2</p>" } }).success)
-                test.eq(calls[2].body.status, "pending")
-            end)
-        end)
-    end)
 end
 
 local run_cases = test.run_cases(define_tests)

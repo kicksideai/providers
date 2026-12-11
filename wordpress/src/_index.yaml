@@ -8,7 +8,7 @@ entries:
     readme: file://README.md
     meta:
       title: KickSide WordPress
-      comment: WordPress application-password connections with post and page reader tools and a draft-only writer.
+      comment: WordPress application-password connections, capability-scoped management tools and automation ports.
 
   - name: dep.kickside.provider_text
     kind: ns.dependency
@@ -35,3 +35,27 @@ entries:
     version: '>=0.3.8'
     meta:
       comment: Implements the component and deletable contracts and the agent tool result helpers.
+
+  - name: dep.wippy.migration
+    kind: ns.dependency
+    component: wippy/migration
+    version: '>=0.3.25'
+
+  - name: target_db
+    kind: ns.requirement
+    meta:
+      description: SQL database backing the WordPress delivery receipts.
+    targets:
+      - {entry: "kickside.wordpress.sink:create_receipts", path: .meta.target_db}
+      - {entry: "kickside.wordpress.sink:db", path: .meta.db_id}
+      - {entry: "kickside.wordpress.security:receipt_storage", path: .policy.resources}
+
+  - name: user_security_scope
+    kind: ns.requirement
+    meta:
+      value_kind: security.scope
+      description: Application group with access to WordPress connections and sources.
+    default: kickside.security.groups:members
+    targets:
+      - {entry: "kickside.wordpress.security:module_access", path: ".groups +="}
+      - {entry: "kickside.wordpress.security:module_runtime", path: ".groups +="}

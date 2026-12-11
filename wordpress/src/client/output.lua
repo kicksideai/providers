@@ -1,43 +1,36 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local base64 = require("base64")
 local M = {}
 
-local REDACTED = "[redacted]"
-
-local function normalized_key(key: any): string
-    return tostring(key or ""):lower():gsub("[^a-z0-9]", "")
-end
-
-local function is_sensitive_key(key: any): boolean
-    local name = normalized_key(key)
-    if name == "" then return false end
-    return name:find("token", 1, true) ~= nil
-        or name:find("secret", 1, true) ~= nil
-        or name:find("password", 1, true) ~= nil
-        or name:find("apikey", 1, true) ~= nil
-        or name:find("authorization", 1, true) ~= nil
-        or name:find("credential", 1, true) ~= nil
-        or name:find("cookie", 1, true) ~= nil
-end
-
-local function sanitize(value: any, seen: { [any]: boolean }?): any
-    if type(value) ~= "table" then return value end
-    seen = seen or {}
-    if seen[value] then return "[circular]" end
-    seen[value] = true
-
-    local out = {}
-    for key, item in pairs(value) do
-        if is_sensitive_key(key) then
-            out[key] = REDACTED
-        else
-            out[key] = sanitize(item, seen)
-        end
+-- Bound untrusted strings without splitting a UTF-8 codepoint.
+function M.bound(value: any, limit: number): string
+    if type(value) ~= "string" then return "" end
+    if #value <= limit then return value end
+    local end_at = limit
+    while end_at > 0 and (value:byte(end_at + 1) or 0) >= 128 and (value:byte(end_at + 1) or 0) <= 191 do
+        end_at = end_at - 1
     end
-
-    seen[value] = nil
-    return out
+    return value:sub(1, end_at)
 end
 
-M.sanitize = sanitize
+function M.contains_secret(conn: any, value: string): boolean
+    local secret = conn.application_password
+    if type(secret) ~= "string" or secret == "" then return false end
+    local compact = secret:gsub("%s+", "")
+    return value:find(secret, 1, true) ~= nil
+        or (compact ~= "" and value:find(compact, 1, true) ~= nil)
+        or value:find(base64.encode(conn.username .. ":" .. secret), 1, true) ~= nil
+        or value:find(base64.encode(conn.username .. ":" .. compact), 1, true) ~= nil
+end
+
+function M.visible(conn: any, value: any, limit: number): string
+    if type(value) ~= "string" or M.contains_secret(conn, value) then return "" end
+    return M.bound(value, limit)
+end
+
+function M.id(value: any): integer?
+    local id = type(value) == "number" and math.tointeger(value) or nil
+    return id and id > 0 and id or nil
+end
 
 return M

@@ -1,0 +1,266 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.source
+
+entries:
+  - name: records
+    kind: library.lua
+    source: file://records.lua
+    modules: [hash]
+    imports:
+      api: kickside.wordpress.client:api
+      content: kickside.wordpress.content:service
+      output: kickside.wordpress.client:output
+
+  - name: pull_lib
+    kind: library.lua
+    source: file://source.lua
+    modules: [ctx, hash, time]
+    imports:
+      api: kickside.wordpress.client:api
+      output: kickside.wordpress.client:output
+      records: kickside.wordpress.source:records
+      account: kickside.wordpress.client:account
+      transport: kickside.wordpress.client:transport
+      writable: kickside.data:writable_sink
+
+  - name: fetch_content
+    kind: function.lua
+    security: &outbound
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
+    source: file://attachment.lua
+    method: fetch
+    imports: &attachment_imports
+      api: kickside.wordpress.client:api
+      output: kickside.wordpress.client:output
+      records: kickside.wordpress.source:records
+      snapshot: kickside.wordpress.source:snapshot
+      account: kickside.wordpress.client:account
+      transport: kickside.wordpress.client:transport
+
+  - name: verify_content
+    kind: function.lua
+    security: *outbound
+    source: file://attachment.lua
+    method: verify
+    imports: *attachment_imports
+
+  - name: content_attachment
+    kind: registry.entry
+    meta: {type: attachment.fetcher}
+    provider: wordpress
+    fetch_func: kickside.wordpress.source:fetch_content
+    verify_func: kickside.wordpress.source:verify_content
+
+  - name: pull_posts
+    kind: function.lua
+    security: *outbound
+    source: file://entry.lua
+    method: pull_posts
+    imports: &pull_imports {implementation: "kickside.wordpress.source:pull_lib"}
+
+  - name: posts_keys
+    kind: function.lua
+    security: *outbound
+    source: file://entry.lua
+    method: post_keys
+    imports: *pull_imports
+
+  - name: posts_source
+    kind: contract.binding
+    meta: {title: WordPress Posts, provider: wordpress, icon: "tabler:brand-wordpress", group: Content}
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods: {pull: "kickside.wordpress.source:pull_posts"}
+
+  - name: posts
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: WordPress Posts, comment: "Sync published unprotected WordPress posts.", icon: "tabler:brand-wordpress"}
+    binding: kickside.wordpress.source:posts_source
+    reconcile:
+      pull_keys: kickside.wordpress.source:posts_keys
+    config_schema: &config_schema
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+    output_schema: &output_schema |
+      {"type":"object","additionalProperties":false,"required":["title","source_url","external_source","external_id","external_version","source_version","attachment"],
+        "properties":{"title":{"type":"string"},"source_url":{"type":"string"},"external_source":{"const":"wordpress"},
+        "external_id":{"type":"string"},"external_version":{"type":"string"},"source_version":{"type":"string"},
+        "attachment":{"type":"object","additionalProperties":false,"required":["source","component_id","ref"],"properties":{
+          "source":{"const":"wordpress"},"component_id":{"type":"string"},"ref":{"type":"object","additionalProperties":false,
+          "required":["id","site","kind","version"],"properties":{"id":{"type":"integer","minimum":1},"site":{"type":"string"},
+          "kind":{"type":"string"},"version":{"type":"string"},"selection":{"type":"string"}}}}}}}
+
+  - name: pull_pages
+    kind: function.lua
+    security: *outbound
+    source: file://entry.lua
+    method: pull_pages
+    imports: *pull_imports
+
+  - name: pages_keys
+    kind: function.lua
+    security: *outbound
+    source: file://entry.lua
+    method: page_keys
+    imports: *pull_imports
+
+  - name: pages_source
+    kind: contract.binding
+    meta: {title: WordPress Pages, provider: wordpress, icon: "tabler:brand-wordpress", group: Content}
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods: {pull: "kickside.wordpress.source:pull_pages"}
+
+  - name: pages
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: WordPress Pages, comment: "Sync published unprotected WordPress pages.", icon: "tabler:brand-wordpress"}
+    binding: kickside.wordpress.source:pages_source
+    reconcile:
+      pull_keys: kickside.wordpress.source:pages_keys
+    config_schema: *config_schema
+    output_schema: *output_schema
+
+  - name: snapshot
+    kind: library.lua
+    source: file://snapshot.lua
+    modules: [ctx]
+    imports:
+      account: kickside.wordpress.client:account
+      api: kickside.wordpress.client:api
+      canonical: kickside.contract:canonical_json
+      output: kickside.wordpress.client:output
+      records: kickside.wordpress.source:records
+      routes: kickside.wordpress.client:routes
+      text: kickside.wordpress.content:service
+      transport: kickside.wordpress.client:transport
+      writable: kickside.data:writable_sink
+
+  - name: pull_media
+    kind: function.lua
+    security: *outbound
+    source: file://snapshot_entry.lua
+    method: pull_media
+    imports: &snapshot_imports {implementation: "kickside.wordpress.source:snapshot"}
+
+  - name: media_keys
+    kind: function.lua
+    security: *outbound
+    source: file://snapshot_entry.lua
+    method: media_keys
+    imports: *snapshot_imports
+
+  - name: media_source
+    kind: contract.binding
+    meta: {title: WordPress Media, provider: wordpress, icon: "tabler:brand-wordpress", group: Content}
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods: {pull: "kickside.wordpress.source:pull_media"}
+
+  - name: media
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: WordPress Media, icon: "tabler:brand-wordpress"}
+    binding: kickside.wordpress.source:media_source
+    reconcile:
+      pull_keys: kickside.wordpress.source:media_keys
+    config_schema: *config_schema
+    output_schema: *output_schema
+
+  - name: pull_comments
+    kind: function.lua
+    security: *outbound
+    source: file://snapshot_entry.lua
+    method: pull_comments
+    imports: *snapshot_imports
+
+  - name: comments_keys
+    kind: function.lua
+    security: *outbound
+    source: file://snapshot_entry.lua
+    method: comment_keys
+    imports: *snapshot_imports
+
+  - name: comments_source
+    kind: contract.binding
+    meta: {title: WordPress Comments, provider: wordpress, icon: "tabler:brand-wordpress", group: Content}
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods: {pull: "kickside.wordpress.source:pull_comments"}
+
+  - name: comments
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: WordPress Comments, icon: "tabler:brand-wordpress"}
+    binding: kickside.wordpress.source:comments_source
+    reconcile:
+      pull_keys: kickside.wordpress.source:comments_keys
+    config_schema: *config_schema
+    output_schema: *output_schema
+
+  - name: pull_terms
+    kind: function.lua
+    security: *outbound
+    source: file://snapshot_entry.lua
+    method: pull_terms
+    imports: *snapshot_imports
+
+  - name: terms_keys
+    kind: function.lua
+    security: *outbound
+    source: file://snapshot_entry.lua
+    method: term_keys
+    imports: *snapshot_imports
+
+  - name: terms_source
+    kind: contract.binding
+    meta: {title: WordPress Terms, provider: wordpress, icon: "tabler:brand-wordpress", group: Content}
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods: {pull: "kickside.wordpress.source:pull_terms"}
+
+  - name: terms
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: WordPress Terms, icon: "tabler:brand-wordpress"}
+    binding: kickside.wordpress.source:terms_source
+    reconcile:
+      pull_keys: kickside.wordpress.source:terms_keys
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+      taxonomy: {picker: wc-schema-form, required: true, type: string, title: WordPress taxonomy slug}
+    output_schema: *output_schema
+
+  - name: pull_custom_posts
+    kind: function.lua
+    security: *outbound
+    source: file://snapshot_entry.lua
+    method: pull_custom_posts
+    imports: *snapshot_imports
+
+  - name: custom_posts_keys
+    kind: function.lua
+    security: *outbound
+    source: file://snapshot_entry.lua
+    method: custom_post_keys
+    imports: *snapshot_imports
+
+  - name: custom_posts_source
+    kind: contract.binding
+    meta: {title: WordPress Custom Posts, provider: wordpress, icon: "tabler:brand-wordpress", group: Content}
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods: {pull: "kickside.wordpress.source:pull_custom_posts"}
+
+  - name: custom_posts
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: WordPress Custom Posts, icon: "tabler:brand-wordpress"}
+    binding: kickside.wordpress.source:custom_posts_source
+    reconcile:
+      pull_keys: kickside.wordpress.source:custom_posts_keys
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+      post_type: {picker: wc-schema-form, required: true, type: string, title: WordPress post type slug}
+    output_schema: *output_schema

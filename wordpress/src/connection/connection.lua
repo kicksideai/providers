@@ -1,27 +1,11 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local account = require("account")
 local base = require("base")
 local transport = require("transport")
 local types = require("types")
+local output = require("output")
 
-local M = {}
-M._base = base
-M._transport = transport
-
-type StatusResult = { success: boolean, status: string?, details: any?, error: string? }
-type SimpleResult = { success: boolean, error: string?, status_code: integer?, details: any? }
-type ResourceRow = {
-    type: string,
-    id: string,
-    key: string,
-    name: string,
-    description: string?,
-    url: string?,
-    selectable: boolean,
-    metadata: { rest_base: string? },
-}
-type DiscoverResult = { success: boolean, resources: { ResourceRow }?, next_cursor: string?, error: string?, status_code: integer?, details: any? }
-
-local POST_TYPE = "wordpress_post_type"
+local M = { _base = base, _transport = transport }
 
 local function open(): (types.Conn?, error?)
     local id, err = M._base.component_id()
@@ -29,73 +13,116 @@ local function open(): (types.Conn?, error?)
     return M._transport.connect(tostring(id))
 end
 
--- A failed WordPress answer: its message, HTTP status and error body.
-local function wordpress_failure(result: any): any
-    return { success = false, error = result.error, status_code = result.status_code, details = result.data }
+local function failure(result: any): any
+    return { success = false, error = result.error, status_code = result.status_code }
 end
 
--- test_connection authenticates as the stored user. GET /users/me answers
--- 401 for a wrong username or application password, which proves the
--- credential is checked rather than the public REST API answering.
-function M.test_connection(_args: any): (SimpleResult?, error?)
+function M.test_connection(_args: any): (any?, error?)
     local conn, err = open()
     if not conn then return nil, err end
-    local result, request_err = M._transport.current_user(conn)
-    if not result then return nil, request_err end
-    if not result.success then return wordpress_failure(result) end
-    return { success = true }
+    local viewer, request_err = account.get(conn)
+    if not viewer then return nil, request_err end
+    return { success = true, account = viewer }
 end
 
-function M.get_status(args: any): (StatusResult?, error?)
+function M.get_status(args: any): any
     return M._base.get_status(args)
 end
 
-local function optional_string(value: any): string?
-    if type(value) == "string" and value ~= "" then return value end
+local function route_slug(value: any): string?
+    if type(value) == "string" and #value <= 100 and value:match("^[a-zA-Z0-9_%-]+$") then return value end
     return nil
 end
 
--- discover_resources lists the site's REST-visible post types (posts, pages
--- and any custom types). They form one flat, unpaginated list, so a
--- parent_id or cursor yields no rows.
-function M.discover_resources(args: any): (DiscoverResult?, error?)
-    args = type(args) == "table" and args or {}
-    local kind = optional_string(args.type)
-    if kind and kind ~= POST_TYPE then return { success = true, resources = {} } end
-    if optional_string(args.parent_id) or optional_string(args.cursor) then return { success = true, resources = {} } end
+local function matches(name: string, query: string): boolean
+    return query == "" or name:lower():find(query, 1, true) ~= nil
+end
 
+function M.discover_resources(args: any): (any?, error?)
     local conn, err = open()
     if not conn then return nil, err end
-    local result, request_err = M._transport.list_post_types(conn)
-    if not result then return nil, request_err end
-    if not result.success then return wordpress_failure(result) end
+    local viewer, account_err = account.get(conn)
+    if not viewer then return nil, account_err end
+    args = type(args) == "table" and args or {}
+    local search = output.bound(args.q, 200):lower()
+    local site = conn.site_url .. "#site"
+    local authors = conn.site_url .. "#authors"
+    local tax_prefix = conn.site_url .. "#taxonomy:"
+    if args.parent_id == nil or args.parent_id == "" then
+        local rows = {}
+        if matches(conn.site_url, search) then
+            rows[1] = { id = site, name = conn.site_url, type = "wordpress_site", url = conn.site_url, selectable = false, drillable = true, metadata = {account = viewer} }
+        end
+        return { success = true, account = viewer, resources = rows }
+    end
 
-    local search = type(args.q) == "string" and M._base.trim(args.q):lower() or ""
-    local slugs: { string } = {}
-    for slug, item in pairs(type(result.data) == "table" and result.data or {}) do
-        if type(slug) == "string" and type(item) == "table" and optional_string(item.rest_base) then
-            slugs[#slugs + 1] = slug
+    local rows = {}
+    if args.parent_id == site then
+        for _, group in ipairs({
+            {path = "/types", kind = "wordpress_post_type", prefix = conn.site_url .. "#post_type:"},
+            {path = "/taxonomies", kind = "wordpress_taxonomy", prefix = tax_prefix},
+        }) do
+            local result, request_err = M._transport.request(conn, "GET", group.path, { _fields = "slug,name,rest_base,rest_namespace" })
+            if not result then return nil, request_err end
+            if not result.success then return failure(result) end
+            if type(result.data) ~= "table" then return { success = false, error = "Invalid WordPress discovery response" } end
+            for key, item in pairs(result.data) do
+                local slug = route_slug(key)
+                if slug and type(item) == "table" and not output.contains_secret(conn, slug) then
+                    local base_name = route_slug(item.rest_base)
+                    local name = output.visible(conn, item.name, 256)
+                    local term_route = group.path == "/taxonomies" and (item.rest_namespace == nil or item.rest_namespace == "wp/v2")
+                    if matches(slug .. " " .. name, search) then
+                        rows[#rows + 1] = {
+                            id = group.prefix .. slug .. (term_route and base_name and ":" .. base_name or ""),
+                            name = name ~= "" and name or slug, parent_id = site, type = group.kind,
+                            selectable = true, drillable = term_route and base_name ~= nil or false,
+                        }
+                    end
+                end
+            end
+        end
+        if matches("Authors", search) then
+            rows[#rows + 1] = { id = authors, name = "Authors", parent_id = site, type = "wordpress_authors", selectable = false, drillable = true }
+        end
+        table.sort(rows, function(a, b) return a.id < b.id end)
+        return { success = true, account = viewer, resources = rows }
+    end
+
+    local path, kind
+    if args.parent_id == authors then
+        path, kind = "/users", "wordpress_author"
+    elseif type(args.parent_id) == "string" and args.parent_id:sub(1, #tax_prefix) == tax_prefix then
+        local slug, rest_base = args.parent_id:sub(#tax_prefix + 1):match("^([%w_%-]+):([%w_%-]+)$")
+        if route_slug(slug) and route_slug(rest_base) then
+            -- Resolve the registered taxonomy instead of trusting a caller's REST path.
+            local taxonomy, request_err = M._transport.request(conn, "GET", "/taxonomies/" .. slug, { _fields = "rest_base,rest_namespace" })
+            if not taxonomy then return nil, request_err end
+            if not taxonomy.success then return failure(taxonomy) end
+            local data = taxonomy.data
+            if type(data) == "table" and data.rest_base == rest_base and (data.rest_namespace == nil or data.rest_namespace == "wp/v2") then
+                path, kind = "/" .. rest_base, "wordpress_term"
+            end
         end
     end
-    table.sort(slugs)
-    local resources: { ResourceRow } = {}
-    for _, slug in ipairs(slugs) do
-        local item = result.data[slug]
-        local name = optional_string(item.name) or slug
-        if search == "" or slug:lower():find(search, 1, true) or (name :: string):lower():find(search, 1, true) then
-            resources[#resources + 1] = {
-                type = POST_TYPE,
-                id = slug,
-                key = slug,
-                name = name :: string,
-                description = optional_string(item.description),
-                url = conn.site_url,
-                selectable = true,
-                metadata = { rest_base = optional_string(item.rest_base) },
+    if not path then return { success = false, error = "Unknown WordPress discovery parent" } end
+    local page = args.cursor == nil and 1 or math.tointeger(tonumber(args.cursor))
+    if not page or page < 1 then return { success = false, error = "Invalid WordPress discovery cursor" } end
+    local result, request_err = M._transport.request(conn, "GET", path, {
+        _fields = "id,name", page = page, per_page = 50, search = search ~= "" and search or nil,
+    })
+    if not result then return nil, request_err end
+    if not result.success then return failure(result) end
+    if type(result.data) ~= "table" then return { success = false, error = "Invalid WordPress discovery response" } end
+    for _, item in ipairs(result.data) do
+        if type(item) == "table" and output.id(item.id) then
+            rows[#rows + 1] = {
+                id = args.parent_id .. ":" .. tostring(item.id), name = output.visible(conn, item.name, 256),
+                parent_id = args.parent_id, type = kind, selectable = true, drillable = false, metadata = { id = item.id },
             }
         end
     end
-    return { success = true, resources = resources }
+    return { success = true, account = viewer, resources = rows, next_cursor = M._transport.next_page(result.headers, page) }
 end
 
 function M.delete(_args: any): ({ success: boolean }?, error?)

@@ -52,8 +52,9 @@ entries:
       comment: Connection contract methods over a fake transport.
     source: file://connection_test.lua
     method: run
+    modules: [json]
     imports:
-      text_trim: kickside.provider_text:trim
+      api: kickside.wordpress.client:api
       test: wippy.test:test
       connection: kickside.wordpress.connection:connection_lib
 
@@ -70,3 +71,43 @@ entries:
       test: wippy.test:test
       content: kickside.wordpress.content:service
       api: kickside.wordpress.client:api
+
+  - name: contracts_test
+    kind: function.lua
+    meta: {type: test, suite: wordpress_contracts}
+    source: file://contracts_test.lua
+    method: run
+    modules: [contract, funcs, json, sql, uuid]
+    security:
+      actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
+      policies: [app:content_live_policy]
+    imports:
+      component: kickside.component:component
+      test: wippy.test:test
+
+  - name: delivery_test
+    kind: function.lua
+    meta: {type: test, suite: wordpress_delivery}
+    source: file://delivery_test.lua
+    method: run
+    modules: [json, uuid]
+    security:
+      actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
+      policies: [app:content_live_policy, kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
+    imports:
+      api: kickside.wordpress.client:api
+      component: kickside.component:component
+      delivery: kickside.wordpress.sink:delivery
+      test: wippy.test:test
+
+  - name: source_test
+    kind: function.lua
+    meta: {type: test, suite: wordpress_sources}
+    source: file://source_test.lua
+    method: run
+    modules: [json, time]
+    imports:
+      api: kickside.wordpress.client:api
+      source: kickside.wordpress.source:pull_lib
+      test: wippy.test:test
+      transport: kickside.wordpress.client:transport

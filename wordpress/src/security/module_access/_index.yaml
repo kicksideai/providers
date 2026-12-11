@@ -14,10 +14,16 @@ entries:
   policy:
     resources:
     - kickside.wordpress:*
+    - kickside.wordpress.source:*
+    - kickside.wordpress.sink:draft
+    - kickside.wordpress.sink:draft_sink
+    - kickside.wordpress.sink:content
+    - kickside.wordpress.sink:content_sink
+    - kickside.wordpress.sink:media
+    - kickside.wordpress.sink:media_sink
     - kickside.wordpress.content:*
     - kickside.wordpress.client:*
     - kickside.wordpress.connection:*
-    - kickside.wordpress.traits:*
     - kickside.wordpress.security:*
     actions:
     - registry.get
@@ -38,10 +44,16 @@ entries:
   policy:
     resources:
     - kickside.wordpress:*
+    - kickside.wordpress.source:*
+    - kickside.wordpress.sink:draft
+    - kickside.wordpress.sink:draft_sink
+    - kickside.wordpress.sink:content
+    - kickside.wordpress.sink:content_sink
+    - kickside.wordpress.sink:media
+    - kickside.wordpress.sink:media_sink
     - kickside.wordpress.content:*
     - kickside.wordpress.client:*
     - kickside.wordpress.connection:*
-    - kickside.wordpress.traits:*
     - kickside.wordpress.security:*
     actions:
     - registry.get
