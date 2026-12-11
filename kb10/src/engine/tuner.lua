@@ -2,6 +2,7 @@ local text_limits = require("text_limits")
 local json = require("json")
 local time = require("time")
 local llm = require("llm")
+local model_budget = require("model_budget")
 local store = require("kb10_store")
 local component = require("component")
 local analysis_model = require("analysis_model")
@@ -17,7 +18,11 @@ local MAX_RATIONALE = 2000
 
 local SCHEMA = {
     type = "object",
-    properties = { summary_prompt = { type = "string" }, extra_prompt = { type = "string" }, rationale = { type = "string" } },
+    properties = {
+        summary_prompt = { type = "string", maxLength = MAX_SUMMARY_PROMPT },
+        extra_prompt = { type = "string", maxLength = MAX_QUERY_PROMPT },
+        rationale = { type = "string", maxLength = MAX_RATIONALE },
+    },
     required = { "summary_prompt", "extra_prompt", "rationale" },
     additionalProperties = false,
 }
@@ -50,7 +55,13 @@ function M.propose(evidence: table): (any, any?)
         weak[i] = { query = text_limits.prefix(tostring(row.query), query_log.MAX_QUERY_CHARS), top_score = row.top_score, results = row.results }
     end
     local prompt = string.format(PROMPT, json.encode({ samples = samples, weak_queries = weak, stats = evidence.stats, document_count = evidence.document_count }))
-    local response, err = M._llm.structured_output(SCHEMA, prompt, { model = model, temperature = 0.3, max_tokens = 1200, timeout = 30 })
+    local response, err = M._llm.structured_output(SCHEMA, prompt, { model = model, temperature = 0.3,
+        max_tokens = 64 + MAX_SUMMARY_PROMPT + MAX_QUERY_PROMPT + MAX_RATIONALE,
+        timeout = evidence.config.retrieval_timeout_seconds or 30 })
+    if model_budget.is_length(response, err) then
+        return nil, errors.new({ kind = errors.INTERNAL, message = "tuning stopped at the model output limit",
+            details = { finish_reason = llm.FINISH_REASON.LENGTH } })
+    end
     if err then return nil, errors.new({ kind = errors.INTERNAL, message = "tuning generation failed: " .. tostring(err) }) end
     local result = response and response.result
     if type(result) ~= "table" or type(result.summary_prompt) ~= "string" or type(result.extra_prompt) ~= "string" or type(result.rationale) ~= "string" then
@@ -139,6 +150,12 @@ function M.observe(component_id: string, row: table, request: table, items: tabl
     local applied, apply_err = apply(component_id, row, token)
     local _, finish_err = M._query_log.finish(row.id, token, applied, apply_err)
     if finish_err then return nil, errors.wrap(finish_err, "finish tuning attempt: " .. tostring(apply_err or "")) end
+    if model_budget.is_length(nil, apply_err) then
+        outcome.status = "degraded"
+        outcome.reason = llm.FINISH_REASON.LENGTH
+        outcome.last_error = tostring(apply_err)
+        return outcome, nil
+    end
     if apply_err then return nil, apply_err end
     applied.status = "applied"
     applied.interval = interval

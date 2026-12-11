@@ -26,7 +26,7 @@ local REQUIRED_DEPENDENCIES = {
     ["kickside.kb10:dep.kickside.uploads"] = { "kickside/uploads", ">=0.3.29" },
     ["kickside.kb10:dep.wippy.agent"] = { "wippy/agent", "*" },
     ["kickside.kb10:dep.wippy.dataflow"] = { "wippy/dataflow", "*" },
-    ["kickside.kb10:dep.wippy.llm"] = { "wippy/llm", "*" },
+    ["kickside.kb10:dep.wippy.llm"] = { "wippy/llm", ">=0.5.30" },
     ["kickside.kb10:dep.wippy.migration"] = { "wippy/migration", "*" },
     ["kickside.kb10:dep.wippy.security"] = { "wippy/security", "*" },
 }

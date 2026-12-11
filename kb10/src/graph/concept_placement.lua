@@ -31,7 +31,8 @@ Manual or locked concepts and categorization edges are user-owned. Never rename,
 You must call AttachDocument exactly once for the target document before finishing.
 Do not attach documents to the root concept unless no other option exists.]]
 
-local MAX_ITERATIONS = 10
+local text_limits = require("text_limits")
+local model_budget = require("model_budget")
 
 local function as_string(value: any): string?
     if type(value) == "string" then return value :: string end
@@ -102,17 +103,9 @@ local function run(
         summary_text = summaries[1].content or ""
     end
 
-    if summary_text == "" then
-        summary_text = (doc_node.content or ""):sub(1, 2000)
-    end
-
-    if summary_text == "" then
-        log:warn("no summary available for concept placement", { doc = document_node_id })
-        return nil, (errors.new({ message = "no summary content", kind = errors.INVALID }) :: error)
-    end
-
     local concept_context = ""
     local concept_prompt = ""
+    local config = {}
     if component_id then
         -- A store read failure must surface (as an enrichment error) rather than
         -- silently drop the KB's concept context/prompt, which would place the
@@ -122,10 +115,18 @@ local function run(
             return nil, (errors.new({ message = "load kb store config failed: " .. tostring(store_err), kind = errors.INTERNAL }) :: error)
         end
         if store_data then
-            local config = store_data.config or {}
+            config = store_data.config or {}
             concept_context = config.concept_context or ""
             concept_prompt = config.concept_prompt or ""
         end
+    end
+
+    if summary_text == "" then
+        summary_text = text_limits.prefix(doc_node.content or "", math.floor(tonumber(config.placement_preview_bytes) or 2000))
+    end
+    if summary_text == "" then
+        log:warn("no summary available for concept placement", { doc = document_node_id })
+        return nil, (errors.new({ message = "no summary content", kind = errors.INVALID }) :: error)
     end
 
     local additional_prompt = ""
@@ -169,13 +170,18 @@ local function run(
             model = extraction_model,
             arena = {
                 prompt = additional_prompt ~= "" and (PLACEMENT_SYSTEM_PROMPT .. additional_prompt) or nil,
-                max_iterations = MAX_ITERATIONS,
+                max_iterations = tonumber(config.placement_max_iterations) or 10,
                 tool_calling = "auto",
                 tools = tools,
             },
         })
         :run()
 
+    if model_budget.is_length(result, err) then
+        return nil, errors.new({ kind = errors.INTERNAL, message = "graph placement stopped at the model output limit (length)" })
+    end
+    local result_error = type(result) == "table" and result.success == false and result.error or nil
+    err = err or result_error
     if err then
         log:error("concept placement flow failed", { store_id = store_id, error = err })
         return nil, (errors.new({ message = "placement failed: " .. tostring(err), kind = errors.INTERNAL }) :: error)

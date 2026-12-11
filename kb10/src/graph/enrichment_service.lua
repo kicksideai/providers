@@ -5,6 +5,8 @@ local process = require("process")
 local errors = require("errors")
 local agent_context = require("agent_context")
 local treatment = require("treatment")
+local model_budget = require("model_budget")
+local text_limits = require("text_limits")
 local kb_types = require("kb_types")
 local engines = require("engines")
 local node_store = require("node_store")
@@ -28,7 +30,6 @@ local DEBOUNCE_DELAY = "5s"
 -- Treatment (graph dedup) is heavier and per-KB, not per-document, so it coalesces
 -- a whole ingest session behind a much larger window than per-document enrichment.
 local TREATMENT_DEBOUNCE = "120s"
-local MAX_CONTENT_CHARS = 32000
 
 local function frozen_identity(identity_row: any): (any?, string?)
     if type(identity_row) ~= "table" then
@@ -89,21 +90,24 @@ local function run_agent_enrichment(store, store_id, component_id, document_node
         return false, tostring(doc_err)
     end
 
-    local chunks = store:browse_nodes({ store_id = store_id, opts = { parent_id = document_node_id, node_type = kb_types.NODE_TYPE.CHUNK, limit = 200 } })
-    local content_parts = {}
-    if doc_node.content and doc_node.content ~= "" then
-        table.insert(content_parts, doc_node.content)
-    else
-        for _, chunk in ipairs(chunks) do
-            if chunk.content then
-                table.insert(content_parts, chunk.content)
-            end
+    local config = store_data.config or {}
+    local content_limit = math.floor(tonumber(config.enrichment_preview_bytes) or 32000)
+    local content = doc_node.content or ""
+    if content == "" then
+        local chunks, chunk_err = store:browse_nodes({ store_id = store_id, opts = {
+            parent_id = document_node_id, node_type = kb_types.NODE_TYPE.CHUNK,
+            limit = tonumber(config.enrichment_chunk_count) or 200,
+        } })
+        if chunk_err then return false, tostring(chunk_err) end
+        local content_parts = {}
+        for _, chunk in ipairs(chunks or {}) do
+            if chunk.content then table.insert(content_parts, chunk.content) end
         end
+        content = table.concat(content_parts, "\n\n")
     end
-
-    local content = table.concat(content_parts, "\n\n")
-    if #content > MAX_CONTENT_CHARS then
-        content = content:sub(1, MAX_CONTENT_CHARS)
+    if #content > content_limit then
+        log:info("graph enrichment input limited by KB settings", { store_id = store_id, input_bytes = content_limit })
+        content = text_limits.prefix(content, content_limit)
     end
 
     if content == "" then
@@ -152,20 +156,27 @@ local function run_agent_enrichment(store, store_id, component_id, document_node
 
     agent:add_message({ role = "user", content = user_message })
 
-    local max_iterations = 25
+    local max_iterations = tonumber(config.enrichment_max_iterations) or 25
     local iterations = 0
+    local done = false
 
     while iterations < max_iterations do
         iterations = iterations + 1
         local step_result, step_err = agent:step()
+        if model_budget.is_length(step_result, step_err) then
+            return false, "graph enrichment stopped at the model output limit (length)"
+        end
         if step_err then
             log:error("agent step failed", { store_id = store_id, iteration = iterations, error = step_err })
             return false, tostring(step_err)
         end
-        if not step_result or step_result.done then
+        if not step_result or step_result.done or (step_result.finish_reason == "stop"
+            and not step_result.tool_calls and not step_result.delegate_calls) then
+            done = true
             break
         end
     end
+    if not done then return false, "graph enrichment reached the KB iteration limit" end
 
     log:info("agent enrichment completed", {
         store_id = store_id,

@@ -8,9 +8,105 @@ local store = require("store")
 local materializer = require("materializer")
 local models = require("models")
 local kb_answer = require("kb_answer")
+local source_worker = require("source_worker")
+local digest = require("digest")
 
 local function define_tests()
     test.describe("analysis availability through engine descriptors", function()
+        for _, mode in ipairs({ "legacy", "configured", "model-limited", "length", "length-error", "invalid", "rewrite-length" }) do
+            test.it("handles a 45-passage rerank request with " .. mode, function()
+                local id = uuid.v7()
+                local model = "rerank-" .. id
+                local ok, failure = pcall(function()
+                    assert(models.upsert_card({ name = model, class = {}, provider_id = "app.analysis:provider",
+                        provider_model = mode, capabilities = { "embed", "structured_output" },
+                        dimensions = 512, max_tokens = 32768, output_tokens = mode == "model-limited" and 256 or 2048 }))
+                    local config = { analysis_model = model, enable_reranking = false }
+                    if mode == "rewrite-length" then config.analysis_model = false end
+                    assert(store.create_store(id, model, config, { kb_type = "document" }))
+                    local document = assert(store.insert_node(id, { node_type = "document", content = "Reference" }))
+                    for index = 1, 45 do
+                        local kind = index == 45 and "summary" or "chunk"
+                        local node = assert(store.insert_node(id, { node_type = kind, parent_id = document,
+                            content = "Reference passage " .. tostring(index) }))
+                        local vector = { 1, index / 45 }
+                        for i = 3, 512 do vector[i] = 0 end
+                        assert(store.insert_embedding(id, node, kind, document, vector))
+                    end
+                    local definition = assert(contract.get("kickside.contract:queryable"))
+                    local descriptor = assert(registry.get("kickside.kb10:engine_document"))
+                    local engine = assert(definition:with_actor(security.new_actor("analysis-test", {}))
+                        :with_scope(security.named_scope("wippy.security:process"))
+                        :open(descriptor.meta.query_binding, { component_id = id }))
+                    local baseline = assert(engine:query({ query = "horizon", limit = 45 }))
+                    test.eq(baseline.count, 45)
+                    config.analysis_model = model
+                    config.enable_reranking = mode ~= "rewrite-length"
+                    if mode == "configured" then config.rerank_candidate_count = 32 end
+                    assert(store.update_config(id, config))
+                    if mode == "legacy" then test.is_nil(assert(store.get_store(id)).config.rerank_candidate_count) end
+                    local degraded = mode == "length" or mode == "length-error" or mode == "invalid" or mode == "rewrite-length"
+                    local result, err = engine:query({ query = "horizon", limit = degraded and 45 or 8 })
+                    test.is_nil(err, tostring(err))
+                    test.is_true(result.success)
+                    if degraded then
+                        local diagnostic = mode == "rewrite-length" and result.retrieval.analysis or result.retrieval.rerank
+                        test.eq(diagnostic.status, "degraded")
+                        test.eq(diagnostic.reason, mode == "invalid" and "invalid_output" or "length")
+                        test.eq(result.count, baseline.count)
+                        for index, item in ipairs(result.items) do test.eq(item.id, baseline.items[index].id) end
+                    else
+                        local count = mode == "configured" and 32 or mode == "model-limited" and 24 or 40
+                        test.eq(result.retrieval.rerank.candidate_count, count)
+                        test.eq(result.items[1].id, baseline.items[count].id)
+                        test.eq(result.next_offset, 8)
+                        local second = assert(engine:query({ query = "horizon", limit = 8, offset = 8 }))
+                        test.eq(second.items[1].id, baseline.items[count - 8].id)
+                    end
+                end)
+                test.is_nil(select(2, store.delete_store(id)))
+                test.is_nil(select(2, models.delete_card(model)))
+                if not ok then error(failure) end
+            end)
+        end
+        for _, mode in ipairs({ "summary-length", "batch-length", "batch-good", "digest-length" }) do
+            test.it("handles " .. mode .. " from a routed ingest model", function()
+                local id = uuid.v7()
+                local model = "ingest-budget-" .. id
+                local ok, failure = pcall(function()
+                    assert(models.upsert_card({ name = model, class = {}, provider_id = "app.analysis:provider",
+                        provider_model = mode, capabilities = { "generate" }, max_tokens = 32768, output_tokens = 4096 }))
+                    if mode == "summary-length" then
+                        local summary, err = source_worker.default_summarizer("Source text", model, 2400, "")
+                        test.is_nil(summary)
+                        test.contains(tostring(err), "length")
+                    elseif mode == "batch-length" then
+                        local prefixes, err = source_worker.default_batch_enricher("Source text", "Summary", { "Chunk" }, model)
+                        test.is_nil(prefixes)
+                        test.contains(tostring(err), "length")
+                    elseif mode == "batch-good" then
+                        local chunks = {}
+                        for i = 1, 40 do chunks[i] = "Chunk " .. tostring(i) end
+                        local prefixes, err = source_worker.default_batch_enricher("Source text", "Summary", chunks, model)
+                        test.is_nil(err, tostring(err))
+                        test.eq(#prefixes, 40)
+                        test.eq(prefixes[40], "Context")
+                    else
+                        assert(store.create_store(id, "class:embed", { summary_model = model }, { kb_type = "document" }))
+                        local document = assert(store.insert_node(id, { node_type = "document", content = "Source text" }))
+                        assert(store.insert_node(id, { node_type = "summary", parent_id = document, content = "Original content" }))
+                        assert(store.set_descriptions(id, "Prior tagline", "Prior description"))
+                        local result, err = digest.run_for_component(id)
+                        test.is_nil(result)
+                        test.contains(tostring(err), "length")
+                        test.eq(assert(store.get_store(id)).auto_description, "Prior description")
+                    end
+                end)
+                if mode == "digest-length" then test.is_nil(select(2, store.delete_store(id))) end
+                test.is_nil(select(2, models.delete_card(model)))
+                if not ok then error(failure) end
+            end)
+        end
         for _, kind in ipairs({ "document", "wiki" }) do
             test.it("retrieves, analyzes and preserves model errors for " .. kind, function()
                 local id = uuid.v7()

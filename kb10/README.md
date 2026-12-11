@@ -77,12 +77,15 @@ route, access checks and response fields.
 ## Retrieval optimization
 
 Raw question embeddings remain the default for new and existing knowledge bases.
-The create/edit settings pane declares two optional retrieval settings:
+The create and edit settings expose retrieval options under **Ask**.
 
-- `query_strategy: hyde` generates a hypothetical answer with the KB's `analysis_model` and embeds it with the original question. `plain` or an omitted field uses the raw question. HyDE uses at most 400 generation tokens and a 20-second timeout; the passage contributes at most 2,000 UTF-8 bytes without splitting a character. Provider failures and malformed answers return typed errors without a raw-query fallback.
-- `self_tuning: true` records retrieval outcomes and learns standing summary/query instructions from evenly sampled summaries and weak queries. An omitted or false field records no observations and starts no tuning. `self_tuning_query_interval` defaults to 25 and accepts integers from 5 to 500. Tuning uses the same declared `analysis_model`, at most 1,200 generation tokens, and a 30-second timeout. Each attempt reads at most 16 summary excerpts of 350 bytes and 12 weak-query excerpts of 500 bytes; the observation window holds at most 500 rows per KB.
+- **Rerank candidates** controls the number of passages sent when **Rerank results** is enabled in Single-shot mode. It defaults to 40, including for existing bases, and accepts 1 to 100. KB10 reserves 64 tokens plus 8 per candidate for the ordered positions and reduces the candidate count to fit the model's declared output limit. A failed rerank keeps the retrieval order and reports the outcome under `retrieval.rerank`.
+- **Hypothetical answer retrieval** embeds a short generated passage alongside the question. KB10 sizes generation for the requested sentences and uses up to 2,000 UTF-8 bytes from the passage by default. A typed length stop uses the original question alone and reports the reason under `retrieval.hyde`.
+- **Autonomous retrieval tuning** learns summary and query instructions from retrieval outcomes. Its interval defaults to 25 and accepts 5 to 500. The generation budget follows the proposal schema. Each attempt reads up to 16 summary excerpts of 350 bytes and 12 weak-query excerpts of 500 bytes. The observation window retains up to 500 rows per KB.
 
-A tuning attempt requires WRITE access and checks it again after generation. A durable lease admits one attempt at a time. Settings saved during generation remain intact; changing the model, opt-in setting or standing prompts cancels the proposal. All text bounds preserve complete UTF-8 characters. The query response carries optional `retrieval` metadata with the strategy, tuning admission and outcome. Read-only callers see `requires_write` plus the typed refusal classification. Generation or persistence failures return errors and a claimed tuning attempt records its failure. Successful tuning records its timestamp, rationale and evidence counts in `config.tuning`; the settings pane shows the last applied tuning.
+`retrieval_timeout_seconds` overrides the stage defaults of 20 seconds for HyDE and reranking and 30 seconds for embedding, document analysis and tuning. A document-analysis length stop uses the original retrieval candidates and reports the reason under `retrieval.analysis`.
+
+A tuning attempt requires WRITE access and checks it again after generation. A durable lease admits one attempt at a time. Settings saved during generation remain intact; changing the model, opt-in setting or standing prompts cancels the proposal. All text bounds preserve complete UTF-8 characters. The query response carries optional `retrieval` metadata with the strategy, tuning admission and outcome. Read-only callers see `requires_write` plus the typed refusal classification. A claimed tuning attempt records generation and persistence failures. A length stop keeps the search results and appears in `retrieval.tuning`. Successful tuning records its timestamp, rationale and evidence counts in `config.tuning`; the settings pane shows the last applied tuning.
 
 Tuning updates guidance for future retrieval and ingestion. Existing documents, vectors and summaries remain in place; the existing maintenance actions regenerate them when requested.
 
@@ -92,7 +95,7 @@ Install with Knowledge and select an embedding model, then create a document or 
 
 Search uses the named `analysis_model` for query analysis. Empty, false, and omitted settings leave analysis off. Reranking applies in Single-shot mode. Agentic mode retains the stored reranking preference for use when switching back.
 
-When an explicit analysis class has no enabled models, search returns plain matches and `retrieval.analysis = { status: "unavailable", reason: "no_models_for_class", model: "<configured class>" }` with `retrieval.strategy = "plain"`. HyDE and autonomous tuning stay inactive when Search has no available model. Catalog and provider failures remain errors. Knowledge uses Fast for Ask when `analysis_model` is omitted or empty. With `analysis_model: false` or an unassigned Fast class, Ask returns ranked passages with an explanation.
+When an explicit analysis class has no enabled models, search returns plain matches and `retrieval.analysis = { status: "unavailable", reason: "no_models_for_class", model: "<configured class>" }` with `retrieval.strategy = "plain"`. HyDE and autonomous tuning stay inactive when Search has no available model. Catalog lookup failures still surface as errors. Knowledge uses Fast for Ask when `analysis_model` is omitted or empty. With `analysis_model: false` or an unassigned Fast class, Ask returns ranked passages with an explanation.
 
 ## Reference
 

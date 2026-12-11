@@ -18,7 +18,7 @@ local function query(config: table, generation: any, gen_error: any): (any, any,
         generate = function(_, options: any): (any, any)
             calls.generated = calls.generated + 1
             test.eq(options.model, "class:fast")
-            test.eq(options.max_tokens, 400)
+            test.eq(options.max_tokens, 464)
             test.eq(options.timeout, 20)
             return generation, gen_error
         end,
@@ -64,6 +64,14 @@ local function define_tests()
             local result, calls = query({ query_strategy = "hyde", analysis_model = "class:fast" }, { result = string.rep("p", 1999) .. "🌱" }, nil)
             test.is_true(result.success)
             test.eq(calls.embedded[1], "How do actors communicate?\n\n" .. string.rep("p", 1999))
+        end)
+        test.it("degrades a typed HyDE length stop to the original question", function()
+            local result, calls, err = query({ query_strategy = "hyde", analysis_model = "class:fast" },
+                { result = "A partial", finish_reason = "length" }, nil)
+            test.is_nil(err)
+            test.eq(calls.embedded[1], "How do actors communicate?")
+            test.eq(result.retrieval.strategy, "plain")
+            test.eq(result.retrieval.hyde.reason, "length")
         end)
         test.it("returns a typed generation failure without embedding the raw query", function()
             local result, calls, err = query({ query_strategy = "hyde", analysis_model = "class:fast" }, nil, "provider unavailable")

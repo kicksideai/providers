@@ -42,6 +42,33 @@ local function define_tests()
             test.is_true(errors.is(err, errors.NOT_FOUND))
         end)
 
+        for _, case in ipairs({ { finish_reason = "length", message = "length" }, { finish_reason = "tool_calls", message = "iteration limit" } }) do
+            test.it("reports a graph enrichment " .. case.message .. " stop", function()
+                local steps = 0
+                local ctx = {
+                    add_tools = function() end,
+                    load_agent = function()
+                        return {
+                            add_message = function() end,
+                            step = function()
+                                steps = steps + 1
+                                return { done = case.finish_reason == "length", finish_reason = case.finish_reason }, nil
+                            end,
+                        }, nil
+                    end,
+                }
+                local store = {
+                    get_node = function() return { content = "Document body" }, nil end,
+                    browse_nodes = function() return {} end,
+                }
+                local ok, err = enrichment_service._run_agent_enrichment(store, "store", "kb", "doc",
+                    { enrichment_agent_id = "test-agent", config = { enrichment_max_iterations = 2 } }, "user", ctx)
+                test.is_false(ok)
+                test.contains(tostring(err), case.message)
+                test.eq(steps, case.finish_reason == "length" and 1 or 2)
+            end)
+        end
+
         test.it("falls back to default placement and flags the KB when the custom enrichment agent is deleted", function()
             local placement_ran = false
             local states: { any } = {}

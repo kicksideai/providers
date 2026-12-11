@@ -193,7 +193,7 @@ local function define_tests()
                     for index, id in ipairs(ids) do test.eq(enum[index], id) end
                     local documents = schema.properties.documents
                     local item = documents.items
-                    test.eq(documents.maxItems, 20)
+                    test.eq(documents.maxItems, 2)
                     test.eq(item.properties.relevant.type, "boolean")
                     test.is_nil(item.properties.reasoning)
                     test.eq(item.properties.search_query.maxLength, 64)
@@ -377,7 +377,7 @@ local function define_tests()
             test.eq(embed_calls, 1)
             test.eq(search_calls, 2)
         end)
-        test.it("returns model and scoped-search failures instead of a successful fallback", function()
+        test.it("degrades rerank failures and propagates analysis and scoped-search errors", function()
             for _, stage in ipairs({ "analysis", "rerank", "scoped_search" }) do
                 local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
                 local structured_calls = 0
@@ -407,11 +407,16 @@ local function define_tests()
                 }
                 local result, err = query_service.handle({ query = "question", limit = 3 })
                 query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
-                test.is_nil(result, stage)
-                test.is_true(errors.is(err, errors.INTERNAL), stage)
+                if stage == "rerank" then
+                    test.is_nil(err)
+                    test.eq(result.retrieval.rerank.reason, "model_error")
+                else
+                    test.is_nil(result, stage)
+                    test.is_true(errors.is(err, errors.INTERNAL), stage)
+                end
             end
         end)
-        test.it("reports a schema-violating model answer as an upstream failure, not a missing resource", function()
+        test.it("distinguishes invalid rerank output from upstream document analysis errors", function()
             for _, stage in ipairs({ "analysis", "rerank" }) do
                 local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
                 local structured_calls = 0
@@ -442,11 +447,16 @@ local function define_tests()
                 }
                 local result, err = query_service.handle({ query = "question", limit = 3 })
                 query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
-                test.is_nil(result, stage)
-                test.is_true(errors.is(err, errors.UNAVAILABLE), stage .. ": " .. tostring(err))
-                test.is_false(errors.is(err, errors.NOT_FOUND), stage)
-                test.contains(tostring(err), "Model failed to return valid JSON", stage)
-                test.contains(tostring(err), stage == "analysis" and "document analysis" or "reranking", stage)
+                if stage == "rerank" then
+                    test.is_nil(err)
+                    test.eq(result.retrieval.rerank.reason, "invalid_output")
+                else
+                    test.is_nil(result, stage)
+                    test.is_true(errors.is(err, errors.UNAVAILABLE), stage .. ": " .. tostring(err))
+                    test.is_false(errors.is(err, errors.NOT_FOUND), stage)
+                    test.contains(tostring(err), "Model failed to return valid JSON", stage)
+                    test.contains(tostring(err), "document analysis", stage)
+                end
             end
         end)
         test.it("reports HyDE and embedding model failures as classified upstream errors", function()

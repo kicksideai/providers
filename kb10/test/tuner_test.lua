@@ -9,7 +9,7 @@ local function define_tests()
             tuner._llm = { structured_output = function(schema: any, prompt: string, options: any): (any, any)
                 calls = calls + 1
                 test.eq(options.model, "class:fast")
-                test.eq(options.max_tokens, 1200)
+                test.eq(options.max_tokens, 3164)
                 test.eq(options.timeout, 30)
                 test.ok(#prompt < 14000)
                 return { result = { summary_prompt = string.rep("s", 900), extra_prompt = string.rep("q", 600), rationale = string.rep("r", 3000) } }, nil
@@ -38,6 +38,19 @@ local function define_tests()
             test.eq(proposal.summary_prompt, string.rep("s", 699))
             test.eq(proposal.extra_prompt, string.rep("q", 399))
             test.eq(proposal.rationale, string.rep("r", 1999))
+        end)
+        test.it("preserves a typed length stop even when the proposal looks complete", function()
+            local previous = tuner._llm
+            tuner._llm = { structured_output = function(): (any, any)
+                return { finish_reason = "length", result = {
+                    summary_prompt = "Summary", extra_prompt = "Query", rationale = "Reason",
+                } }, nil
+            end }
+            local proposal, err = tuner.propose({ config = { analysis_model = "class:fast" },
+                samples = { "summary" }, weak_queries = {}, stats = {}, document_count = 1 })
+            tuner._llm = previous
+            test.is_nil(proposal)
+            test.eq(err:details().finish_reason, "length")
         end)
         test.it("returns a typed model failure", function()
             local previous_llm = tuner._llm

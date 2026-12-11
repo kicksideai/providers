@@ -39,6 +39,8 @@ local trim = require("text_trim").trim
 
 local llm = require("llm")
 local prompt = require("prompt")
+local model_budget = require("model_budget")
+local text_limits = require("text_limits")
 local artifact_content_repo = require("artifact_content_repo")
 local source_materializer = require("source_materializer")
 local source_deadline = require("source_deadline")
@@ -421,7 +423,6 @@ end
 
 -- Bound the document handed to the summary model to one context window; the LLM
 -- still produces a faithful compression of the document's substance from it.
-local SUMMARY_INPUT_CHARS = 48000
 local SUMMARY_SYSTEM = "You compress a document into a dense, faithful summary. " ..
     "Capture its purpose, key topics, entities, and structure using only information present in the document. " ..
     "Output the summary prose only, no preamble or headings."
@@ -464,15 +465,21 @@ local function default_summarizer(content: any, model: any, target_chars: any, s
     if not target_raw or target_raw <= 0 then return nil, nil end
     local target = math.floor(target_raw :: number)
 
+    local extra = trim(summary_prompt)
+    local max_tokens = 64 + target
     local body = content :: string
-    if #body > SUMMARY_INPUT_CHARS then body = body:sub(1, SUMMARY_INPUT_CHARS) end
+    local input_bytes = model_budget.input_bytes(model, max_tokens, #SUMMARY_SYSTEM + #extra + 128)
+    if input_bytes and #body > input_bytes then
+        logger:warn("summary input limited by model context", { source_bytes = #body, input_bytes = input_bytes })
+        body = text_limits.prefix(body, input_bytes)
+    end
+    if body == "" then return nil, "model context has no room for document text" end
 
     local p = prompt.new()
     p:add_system(SUMMARY_SYSTEM)
     -- The KB owner's summary instructions are a standing policy for every
     -- document in this KB -- what to capture, in what voice, in what shape.
     -- They ride the system turn so the document text cannot talk over them.
-    local extra = trim(summary_prompt)
     if extra ~= "" then
         p:add_system("Additional instructions from the knowledge base owner:\n" .. extra)
     end
@@ -486,22 +493,22 @@ local function default_summarizer(content: any, model: any, target_chars: any, s
         -- prose runs well under 2 characters per token, so a budget of roughly
         -- one token per target character -- the safe end of the range -- leaves
         -- real room to wind down after reaching the target.
-        max_tokens = math.max(400, target),
+        max_tokens = max_tokens,
         timeout = budget or SUMMARY_TIMEOUT_SECONDS,
     })
+    if model_budget.is_length(response, gen_err) then return nil, "summary stopped at the model output limit (length)" end
     if gen_err or not response then return nil, budget and gen_err or tostring(gen_err or "no response") end
     local out = (response :: any).result
     if type(out) ~= "string" or trim(out) == "" then return nil, "summary model returned no text" end
     -- target is guidance for the model, never a chop: a hard sub() to target
     -- chars would end a summary mid-word, which is worse than a slightly longer
-    -- summary. A response that does hit the token ceiling is trimmed back to the
-    -- last sentence the model finished -- a stored summary never ends mid-word.
+    -- summary. An explicitly truncated response uses the caller's fallback.
     return trimmed_to_last_sentence(out :: string)
 end
 
--- Bound the document context (the summary, else the document head) handed to the
--- enrichment model.
-local ENRICH_CONTEXT_CHARS = 6000
+-- Reserve space for a short sentence and the JSON delimiters for each prefix.
+local PREFIX_SENTENCE_TOKENS = 48
+local PREFIX_RESPONSE_OVERHEAD = 64
 local ENRICH_SYSTEM = "You situate a text chunk within its source document for retrieval. " ..
     "Given the document context and a chunk, write ONE short sentence describing which part of the " ..
     "document the chunk is from and its topic. Output only that sentence, no preamble."
@@ -513,20 +520,22 @@ local ENRICH_BATCH_SYSTEM = "You situate text chunks within their source documen
 -- Contextual retrieval: produce a one-line context that situates a chunk within
 -- its document, using the KB's chunk-enrichment model. Returns nil on any failure
 -- so the chunk embeds without a prefix.
-local function default_enricher(content: any, summary: any, chunk: any, model: any): (string?, string?)
+local function default_enricher(content: any, summary: any, chunk: any, model: any, timeout: number?): (string?, string?)
     if type(chunk) ~= "string" or chunk == "" then return nil, nil end
     if type(model) ~= "string" or model == "" then return nil, nil end
-    local doc_context = (type(summary) == "string" and summary ~= "") and summary or ""
-    if doc_context == "" and type(content) == "string" and content ~= "" then
-        doc_context = (content :: string):sub(1, ENRICH_CONTEXT_CHARS)
-    end
-    if doc_context == "" then return nil, nil end
+    local doc_context = type(summary) == "string" and summary ~= "" and summary or content
+    if type(doc_context) ~= "string" or doc_context == "" then return nil, nil end
 
     local p = prompt.new()
+    local max_tokens = PREFIX_RESPONSE_OVERHEAD + PREFIX_SENTENCE_TOKENS
+    local input_bytes = model_budget.input_bytes(model, max_tokens, #ENRICH_SYSTEM + #chunk + 128)
+    if input_bytes then doc_context = text_limits.prefix(doc_context, input_bytes) end
     p:add_system(ENRICH_SYSTEM)
     p:add_user(string.format("Document context:\n%s\n\nChunk:\n%s\n\nContext sentence:", doc_context, chunk))
 
-    local response, gen_err = llm.generate(p, { model = model, temperature = 0.2, max_tokens = 120, timeout = ENRICH_TIMEOUT_SECONDS })
+    local response, gen_err = llm.generate(p, { model = model, temperature = 0.2, max_tokens = max_tokens,
+        timeout = timeout or ENRICH_TIMEOUT_SECONDS })
+    if model_budget.is_length(response, gen_err) then return nil, "prefix stopped at the model output limit (length)" end
     if gen_err or not response then return nil, tostring(gen_err or "no response") end
     local out = (response :: any).result
     if type(out) ~= "string" or trim(out) == "" then return nil, nil end
@@ -544,18 +553,21 @@ end
 local function default_batch_enricher(content: any, summary: any, chunks: any, model: any, budget: number?): (any?, any?)
     if type(chunks) ~= "table" or #chunks == 0 then return {}, nil end
     if type(model) ~= "string" or model == "" then return nil, nil end
-    local doc_context = (type(summary) == "string" and summary ~= "") and summary or ""
-    if doc_context == "" and type(content) == "string" and content ~= "" then
-        doc_context = (content :: string):sub(1, ENRICH_CONTEXT_CHARS)
-    end
-    if doc_context == "" then return nil, nil end
+    local doc_context = type(summary) == "string" and summary ~= "" and summary or content
+    if type(doc_context) ~= "string" or doc_context == "" then return nil, nil end
 
+    local max_tokens = PREFIX_RESPONSE_OVERHEAD + #chunks * PREFIX_SENTENCE_TOKENS
+    local input_bytes = model_budget.input_bytes(model, max_tokens, #ENRICH_BATCH_SYSTEM + 128 + #chunks * 32)
+    local chunk_preview_bytes = nil
+    if input_bytes then
+        doc_context = text_limits.prefix(doc_context, math.floor(input_bytes / 4))
+        chunk_preview_bytes = math.floor((input_bytes - #doc_context) / #chunks)
+        if chunk_preview_bytes < 1 then return nil, "model context has no room for chunk text" end
+    end
     local items: {any} = {}
     for i, chunk in ipairs(chunks) do
-        items[#items + 1] = {
-            index = i,
-            text = type(chunk) == "string" and chunk or "",
-        }
+        local text = type(chunk) == "string" and chunk or ""
+        items[i] = { index = i, text = chunk_preview_bytes and text_limits.prefix(text, chunk_preview_bytes) or text }
     end
     local chunks_json, enc_err = json.encode(items)
     if enc_err or type(chunks_json) ~= "string" then
@@ -569,9 +581,10 @@ local function default_batch_enricher(content: any, summary: any, chunks: any, m
     local response, gen_err = llm.generate(p, {
         model = model,
         temperature = 0.2,
-        max_tokens = math.max(256, math.min(1600, #chunks * 48)),
+        max_tokens = max_tokens,
         timeout = budget or ENRICH_TIMEOUT_SECONDS,
     })
+    if model_budget.is_length(response, gen_err) then return nil, "prefix batch stopped at the model output limit (length)" end
     if gen_err or not response then return nil, budget and gen_err or tostring(gen_err or "no response") end
     local out = (response :: any).result
     if type(out) ~= "string" or trim(out) == "" then return nil, "empty enrichment batch response" end
@@ -580,6 +593,7 @@ local function default_batch_enricher(content: any, summary: any, chunks: any, m
     if dec_err or type(decoded) ~= "table" then
         return nil, "enrichment batch returned non-json: " .. tostring(dec_err)
     end
+    if #decoded ~= #chunks then return nil, "enrichment batch returned the wrong number of prefixes" end
     local prefixes: {string} = {}
     for i = 1, #chunks do
         local value = (decoded :: any)[i]
@@ -605,7 +619,7 @@ local function default_image_loader(image: any): (string?, string?)
     return content, nil
 end
 
-local CAPTION_CONTEXT_CHARS = 4000
+local CAPTION_SENTENCES = 4
 local CAPTION_SYSTEM = "You describe a diagram or figure from a document for retrieval. " ..
     "Given the surrounding document context and the image, write a concise factual description " ..
     "of what the image shows and how it relates to the context. Output the description only, no preamble."
@@ -614,7 +628,7 @@ local CAPTION_SYSTEM = "You describe a diagram or figure from a document for ret
 -- Loads the bytes via image_loader, then sends a multimodal user message (context
 -- text + image) to a vision-capable model. Returns nil on any failure so the
 -- image yields no node.
-local function default_captioner(image: any, context: any, model: any, image_loader: any?): (string?, string?)
+local function default_captioner(image: any, context: any, model: any, image_loader: any?, timeout: number?): (string?, string?)
     if type(image) ~= "table" then return nil, nil end
     if type(model) ~= "string" or model == "" then return nil, nil end
     local mime = type(image.content_type) == "string" and image.content_type ~= "" and image.content_type or "image/png"
@@ -627,16 +641,20 @@ local function default_captioner(image: any, context: any, model: any, image_loa
     if enc_err or type(encoded) ~= "string" or encoded == "" then return nil, nil end
 
     local doc_context = type(context) == "string" and context or ""
-    if #doc_context > CAPTION_CONTEXT_CHARS then doc_context = doc_context:sub(1, CAPTION_CONTEXT_CHARS) end
+    local max_tokens = 64 + CAPTION_SENTENCES * 64
+    local input_bytes = model_budget.input_bytes(model, max_tokens, #CAPTION_SYSTEM + 128)
+    if input_bytes then doc_context = text_limits.prefix(doc_context, input_bytes) end
 
     local p = prompt.new()
     p:add_system(CAPTION_SYSTEM)
     p:add_message(prompt.ROLE.USER, {
-        prompt.text(string.format("Document context:\n%s\n\nDescribe the image:", doc_context)),
+        prompt.text(string.format("Document context:\n%s\n\nDescribe the image in at most %d sentences:", doc_context, CAPTION_SENTENCES)),
         prompt.image_base64(mime, encoded),
     })
 
-    local response, gen_err = llm.generate(p, { model = model, temperature = 0.2, max_tokens = 300, timeout = SUMMARY_TIMEOUT_SECONDS })
+    local response, gen_err = llm.generate(p, { model = model, temperature = 0.2, max_tokens = max_tokens,
+        timeout = timeout or SUMMARY_TIMEOUT_SECONDS })
+    if model_budget.is_length(response, gen_err) then return nil, "caption stopped at the model output limit (length)" end
     if gen_err or not response then return nil, tostring(gen_err or "no response") end
     local out = (response :: any).result
     if type(out) ~= "string" or trim(out) == "" then return nil, nil end
@@ -1290,10 +1308,10 @@ local function run_with_deps(input_raw, deps, defer_finalizers)
         batch_enricher = batch_enricher or default_batch_enricher
     end
     -- Captioner closes over the image loader (the upload artifact byte reader) so
-    -- the materializer's caption callback stays a pure (image, context, model) seam.
+    -- the materializer's caption callback receives the same per-KB timeout as the other model seams.
     local image_loader = deps.image_loader or default_image_loader
-    local captioner = deps.captioner or function(image: any, context: any, model: any): string?
-        return default_captioner(image, context, model, image_loader)
+    local captioner = deps.captioner or function(image: any, context: any, model: any, timeout: number?): (string?, string?)
+        return default_captioner(image, context, model, image_loader, timeout)
     end
 
     local deletes, source_deletes = {}, {}
@@ -1666,9 +1684,9 @@ local function prepare_checkpoint_document(target, doc, config, deadline)
                 return nil, errors.new({kind = errors.TIMEOUT, retryable = true,
                     message = "projection deadline reached before model request"})
             end
-            local count = select("#", ...) + 1
+            local count = select("#", ...)
             local args = {...}
-            args[count] = math.min(seconds, ceiling)
+            args[count] = math.min(seconds, tonumber(args[count]) or ceiling)
             return call(unpack(args, 1, count))
         end
     end

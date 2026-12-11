@@ -31,7 +31,7 @@ Steps:
 Never merge, move or delete anything marked metadata.manual=true or metadata.locked=true.
 Finish when no duplicates remain.]]
 
-local MAX_ITERATIONS = 30
+local model_budget = require("model_budget")
 
 local function store_for_component(component_id: string): (any, any, any)
     if component_id == "" then return nil, nil, nil end
@@ -77,19 +77,25 @@ function M.run_for_component(component_id: string, opts: TreatmentOptions?)
     }
 
     log:info("treatment run starting", { kb_id = component_id, model = treatment_model, forced = opts.force == true })
-    local _, err = flow.create()
+    local result, err = flow.create()
         :with_title("Graph Treatment")
         :with_input({ message = "Review this knowledge graph and merge any duplicate or near-duplicate concepts. Start by calling BrowseTree." })
         :agent(kb_types.AGENT_TREATMENT, {
             model = treatment_model,
             arena = {
                 prompt = treatment_prompt ~= "" and (TREATMENT_SYSTEM_PROMPT .. "\n\nAdditional rules:\n" .. treatment_prompt) or nil,
-                max_iterations = MAX_ITERATIONS,
+                max_iterations = tonumber(config.treatment_max_iterations) or 30,
                 tool_calling = "auto",
                 tools = tools,
             },
         })
         :run()
+    if model_budget.is_length(result, err) then
+        log:error("treatment stopped at the model output limit (length)", { kb_id = component_id })
+        return
+    end
+    local result_error = type(result) == "table" and result.success == false and result.error or nil
+    err = err or result_error
     if err then
         log:error("treatment flow failed", { kb_id = component_id, error = tostring(err) })
         return

@@ -99,6 +99,7 @@ entries:
     modules: [json, time]
     imports:
       llm: wippy.llm:llm
+      model_budget: kickside.kb10:model_budget
       kb10_store: kickside.kb10.persist:store
       component: kickside.component:component
       analysis_model: kickside.knowledge.retrieval:analysis_model

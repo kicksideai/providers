@@ -3,6 +3,13 @@ namespace: kickside.kb10
 
 entries:
 
+  - name: model_budget
+    kind: library.lua
+    meta: { internal: true }
+    source: file://model_budget.lua
+    imports:
+      llm: wippy.llm:llm
+
   - name: text_limits
     kind: library.lua
     meta:
@@ -101,7 +108,7 @@ entries:
   - name: dep.wippy.llm
     kind: ns.dependency
     component: wippy/llm
-    version: "*"
+    version: ">=0.5.30"
     meta:
       comment: Large language model calls for transform and agent work.
 
@@ -467,7 +474,6 @@ entries:
         embed_images: false
         image_caption_model: "class:fast"
         digest_temperature: 0.2
-        digest_max_tokens: 1000
         # The digest prompt concatenates every document summary in the knowledge
         # base, bounded by digest_context_tokens * digest_chars_per_token. The
         # budget has to hold a realistic knowledge base at the summary length
@@ -478,6 +484,7 @@ entries:
         digest_chars_per_token: 4
         extra_prompt: ""
         enable_reranking: false
+        rerank_candidate_count: 40
         query_strategy: plain
         self_tuning: false
         self_tuning_query_interval: 25
@@ -507,6 +514,44 @@ entries:
             default: false
             label: Rerank results
             description: Rerank retrieved chunks using the query analysis model.
+          rerank_candidate_count:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 40
+            label: Rerank candidates
+            description: Maximum retrieved passages to send to the reranker. The model budget may reduce this count.
+          analysis_candidate_count: &analysis_candidate_count
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            label: Document analysis candidates
+            description: Maximum summaries used for query refinement.
+          analysis_preview_bytes: &analysis_preview_bytes
+            type: integer
+            minimum: 1
+            maximum: 16000
+            default: 800
+            label: Document analysis preview bytes
+          rerank_preview_bytes: &rerank_preview_bytes
+            type: integer
+            minimum: 1
+            maximum: 16000
+            default: 400
+            label: Rerank preview bytes
+          hyde_max_bytes: &hyde_max_bytes
+            type: integer
+            minimum: 1
+            maximum: 16000
+            default: 2000
+            label: Hypothetical answer bytes
+          retrieval_timeout_seconds: &retrieval_timeout_seconds
+            type: integer
+            minimum: 1
+            maximum: 300
+            label: Retrieval model timeout in seconds
+            description: Defaults to 20 seconds for HyDE and reranking and 30 seconds for analysis and embeddings.
           query_strategy:
             type: string
             enum: [plain, hyde]
@@ -533,6 +578,24 @@ entries:
           # mirrors source_materializer's MAX_SUMMARY_CHARS, which refuses a
           # larger value at ingest; the default is what an unset knowledge base
           # resolves to.
+          materialization_timeout_seconds: &materialization_timeout_seconds
+            type: integer
+            minimum: 1
+            maximum: 300
+            label: Ingest model timeout in seconds
+            description: The projection deadline still bounds each request.
+          embed_batch_count: &embed_batch_count
+            type: integer
+            minimum: 1
+            maximum: 2048
+            default: 96
+            label: Embedding inputs per batch
+          embed_batch_max_tokens: &embed_batch_max_tokens
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 250000
+            label: Estimated embedding tokens per batch
           summary_max_chars:
             type: integer
             label: Summary length
@@ -648,7 +711,6 @@ entries:
         embed_images: false
         image_caption_model: "class:fast"
         digest_temperature: 0.2
-        digest_max_tokens: 1000
         # The digest prompt concatenates every document summary in the knowledge
         # base, bounded by digest_context_tokens * digest_chars_per_token. The
         # budget has to hold a realistic knowledge base at the summary length
@@ -662,6 +724,7 @@ entries:
         max_retrieval_iterations: 3
         extra_prompt: ""
         enable_reranking: false
+        rerank_candidate_count: 40
         query_strategy: plain
         self_tuning: false
         self_tuning_query_interval: 25
@@ -676,6 +739,42 @@ entries:
       config_schema:
         type: object
         properties:
+          placement_preview_bytes:
+            type: integer
+            minimum: 1
+            maximum: 32000
+            default: 2000
+            label: Graph placement preview bytes
+          placement_max_iterations:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+            label: Graph placement maximum rounds
+          treatment_max_iterations:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+            label: Graph treatment maximum rounds
+          enrichment_max_iterations:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+            label: Custom enrichment maximum rounds
+          enrichment_preview_bytes:
+            type: integer
+            minimum: 1
+            maximum: 256000
+            default: 32000
+            label: Custom enrichment preview bytes
+          enrichment_chunk_count:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+            label: Custom enrichment fallback chunks
           summary_model:
             type: [string, boolean]
             default: *wiki_summary_model
@@ -697,6 +796,18 @@ entries:
             default: false
             label: Rerank results
             description: Rerank retrieved chunks using the query analysis model.
+          rerank_candidate_count:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 40
+            label: Rerank candidates
+            description: Maximum retrieved passages to send to the reranker. The model budget may reduce this count.
+          analysis_candidate_count: *analysis_candidate_count
+          analysis_preview_bytes: *analysis_preview_bytes
+          rerank_preview_bytes: *rerank_preview_bytes
+          hyde_max_bytes: *hyde_max_bytes
+          retrieval_timeout_seconds: *retrieval_timeout_seconds
           query_strategy:
             type: string
             enum: [plain, hyde]
@@ -730,6 +841,9 @@ entries:
           # mirrors source_materializer's MAX_SUMMARY_CHARS, which refuses a
           # larger value at ingest; the default is what an unset knowledge base
           # resolves to.
+          materialization_timeout_seconds: *materialization_timeout_seconds
+          embed_batch_count: *embed_batch_count
+          embed_batch_max_tokens: *embed_batch_max_tokens
           summary_max_chars:
             type: integer
             label: Summary length
