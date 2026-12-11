@@ -210,6 +210,108 @@ local function define_tests()
             end
         end)
 
+        test.it("advertises search filters and sort in the read schema", function()
+            local props = decode_schema(get_entry(READ_TOOL)).properties
+            test.eq(props.filters.type, "array")
+            test.eq(props.filters.maxItems, 6)
+            for _, operator in ipairs({ "EQ", "GTE", "BETWEEN", "IN", "NOT_HAS_PROPERTY", "CONTAINS_TOKEN" }) do
+                test.is_true(enum_contains(props.filters.items.properties.operator.enum, operator), "missing operator " .. operator)
+            end
+            test.is_true(enum_contains(props.sort.properties.direction.enum, "DESCENDING"))
+        end)
+
+        test.it("maps search filters and sort to one HubSpot AND group", function()
+            local saved = { connect = transport.connect, search_objects = transport.search_objects }
+            local bodies: any = {}
+            transport.connect = function(): (any, any) return { access_token = "token" }, nil end
+            transport.search_objects = function(_conn: any, _ot: string, body: any): any
+                bodies[#bodies + 1] = body
+                return { success = true, data = { total = 0, results = {} } }
+            end
+            local filtered: any = read_tool.handler({ action = "search_objects", object_type = "contacts", limit = 10,
+                filters = {
+                    { property = "recent_conversion_date", operator = "GTE", value = "2026-12-01T00:00:00Z" },
+                    { property = "amount", operator = "BETWEEN", value = "10", high_value = "20" },
+                    { property = "lifecyclestage", operator = "IN", values = { "lead", "subscriber" } },
+                    { property = "email", operator = "HAS_PROPERTY" },
+                },
+                sort = { property = "recent_conversion_date" } })
+            local ascending: any = read_tool.handler({ action = "search_objects", object_type = "contacts",
+                sort = { property = "createdate", direction = "ASCENDING" } })
+            local plain: any = read_tool.handler({ action = "search_objects", object_type = "contacts", query = "Ada", after = "5" })
+            for key, value in pairs(saved) do transport[key] = value end
+            test.is_true(filtered.results ~= nil)
+            test.is_true(ascending.results ~= nil)
+            test.is_true(plain.results ~= nil)
+
+            local body = bodies[1]
+            test.eq(body.limit, 10)
+            test.is_nil(body.query)
+            test.eq(#body.filterGroups, 1)
+            local filters = body.filterGroups[1].filters
+            test.eq(#filters, 4)
+            test.eq(filters[1].propertyName, "recent_conversion_date")
+            test.eq(filters[1].operator, "GTE")
+            test.eq(filters[1].value, "2026-12-01T00:00:00Z")
+            test.eq(filters[2].operator, "BETWEEN")
+            test.eq(filters[2].value, "10")
+            test.eq(filters[2].highValue, "20")
+            test.eq(filters[3].operator, "IN")
+            test.eq(filters[3].values[1], "lead")
+            test.eq(filters[3].values[2], "subscriber")
+            test.is_nil(filters[3].value)
+            test.eq(filters[4].operator, "HAS_PROPERTY")
+            test.is_nil(filters[4].value)
+            test.eq(#body.sorts, 1)
+            test.eq(body.sorts[1].propertyName, "recent_conversion_date")
+            test.eq(body.sorts[1].direction, "DESCENDING")
+
+            test.eq(bodies[2].sorts[1].direction, "ASCENDING")
+            test.is_nil(bodies[2].filterGroups)
+
+            test.eq(bodies[3].query, "Ada")
+            test.eq(bodies[3].after, "5")
+            test.eq(bodies[3].limit, 25)
+            test.eq(bodies[3].properties[1], "firstname")
+            test.is_nil(bodies[3].filterGroups)
+            test.is_nil(bodies[3].sorts)
+        end)
+
+        test.it("rejects invalid search filters and sort before calling HubSpot", function()
+            local saved = { connect = transport.connect, search_objects = transport.search_objects }
+            local calls = 0
+            transport.connect = function(): (any, any) return { access_token = "token" }, nil end
+            transport.search_objects = function(): any
+                calls = calls + 1
+                return { success = true, data = { results = {} } }
+            end
+            local too_many = {}
+            for i = 1, 7 do too_many[i] = { property = "p" .. tostring(i), operator = "HAS_PROPERTY" } end
+            local cases = {
+                { filters = { { property = "email", operator = "LIKE", value = "x" } }, expect = "operator must be one of" },
+                { filters = { { property = "createdate", operator = "GTE" } }, expect = "value is required for GTE" },
+                { filters = { { property = "", operator = "EQ", value = "x" } }, expect = "property is required" },
+                { filters = { { property = "amount", operator = "BETWEEN", value = "1" } }, expect = "high_value are required for BETWEEN" },
+                { filters = { { property = "lifecyclestage", operator = "NOT_IN", values = {} } }, expect = "values must be a non-empty array for NOT_IN" },
+                { filters = too_many, expect = "at most 6" },
+                { sort = { property = "createdate", direction = "UP" }, expect = "ASCENDING or DESCENDING" },
+                { sort = { direction = "ASCENDING" }, expect = "sort.property is required" },
+            }
+            local results: any = {}
+            for index, case in ipairs(cases) do
+                results[index] = read_tool.handler({ action = "search_objects", object_type = "contacts",
+                    filters = case.filters, sort = case.sort })
+            end
+            for key, value in pairs(saved) do transport[key] = value end
+            test.eq(calls, 0)
+            for index, case in ipairs(cases) do
+                local result = results[index]
+                test.is_false(result.success, case.expect)
+                test.not_nil(tostring(result.error):find(case.expect, 1, true),
+                    "expected '" .. case.expect .. "', got: " .. tostring(result.error))
+            end
+        end)
+
         test.it("pages compact property definitions", function()
             local saved = { connect = transport.connect, list_properties = transport.list_properties }
             transport.connect = function(): (any, any) return { access_token = "token" }, nil end
