@@ -1,4 +1,6 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local test = require("test")
+local registry = require("registry")
 local contract = require("contract")
 local security = require("security")
 
@@ -7,6 +9,16 @@ local NS = "kickside.sso.providers.oidc"
 -- The provider's enable gate runs as the validate_func of its enabled setting:
 -- every case writes through the settings contract the way an operator does.
 local function define_tests()
+    test.describe("Provider descriptor", function()
+        test.it("publishes its seed bindings and settings namespace", function()
+            local d = registry.get("kickside.sso.providers.oidc:provider").data
+            test.eq(d.settings_ns, "kickside.sso.providers.oidc")
+            test.not_nil(d.seed_env)
+            test.eq(d.seed_env.client_id, "kickside.sso.env:oidc_client_id")
+            test.eq(d.seed_env.client_secret, "kickside.sso.env:oidc_client_secret")
+            test.eq(d.seed_env.issuer, "kickside.sso.env:oidc_issuer")
+        end)
+    end)
     test.describe("oidc enable gate", function()
         local settings = contract.get("kickside.settings:settings")
             :with_actor(security.new_actor("sso-admin", {}))

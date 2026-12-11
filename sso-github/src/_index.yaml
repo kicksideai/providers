@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: "1.0"
 namespace: kickside.sso.providers.github
 
@@ -24,6 +25,13 @@ entries:
       userinfo: https://api.github.com/user
       emails: https://api.github.com/user/emails
     settings_ns: kickside.sso.providers.github
+    seed_env:
+      client_id: kickside.sso.env:github_client_id
+      client_secret: kickside.sso.env:github_client_secret
+    connector:
+      authorize: kickside.sso.providers.github:sso_connector_authorize
+      complete: kickside.sso.providers.github:sso_connector_complete
+      pkce: false
     ui:
       intro: Register an OAuth App in GitHub developer settings and set its callback URL to the SSO callback. read:user and user:email are always requested.
       docs_label: GitHub OAuth apps
@@ -157,3 +165,23 @@ entries:
     targets:
     - entry: kickside.sso.providers.github:provider
       path: .endpoints.emails
+
+  - name: sso_connector_authorize
+    kind: function.lua
+    meta:
+      comment: Builds the provider authorization URL.
+    source: file://connector.lua
+    method: build_authorize_url
+    modules: [http_client, json]
+    imports:
+      sso_util: kickside.sso:util
+
+  - name: sso_connector_complete
+    kind: function.lua
+    meta:
+      comment: Exchanges a code for an identity using the provider's token and profile endpoints.
+    source: file://connector.lua
+    method: complete
+    modules: [http_client, json]
+    imports:
+      sso_util: kickside.sso:util
