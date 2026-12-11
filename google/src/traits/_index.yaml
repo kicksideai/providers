@@ -1352,6 +1352,7 @@ entries:
       tool_result: kickside.contract:tool_result
       transport: kickside.google.client:transport
       search_console: kickside.google.client:search_console
+      types: kickside.google:types
 
   - name: search_console_read_tool
     kind: function.lua
@@ -1441,5 +1442,7 @@ entries:
         }
     source: file://search_console_read_tool.lua
     method: handler
+    security:
+      policies: [kickside.google.security:deny_private_search_console_egress]
     imports:
       implementation: kickside.google.traits:search_console_tool_implementation

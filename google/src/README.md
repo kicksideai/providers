@@ -1,7 +1,7 @@
 # kickside/google
 
 Google as a KickSide OAuth connection provider: Gmail, Drive, Calendar, Docs,
-Sheets, Slides, Contacts and Analytics.
+Sheets, Slides, Contacts, Analytics and Search Console.
 
 This module declares the OAuth provider and implements service transports,
 source/sink ports, and agent tools. The shared OAuth module owns authorization:
@@ -45,9 +45,12 @@ The default Google connection requests only sign-in/profile/email scopes:
 - `https://www.googleapis.com/auth/userinfo.email`
 
 Service access is opt-in through `available_scopes`. Gmail, Drive, Calendar,
-Docs, Sheets, Slides, Contacts and Analytics scopes are advertised by the
+Docs, Sheets, Slides, Contacts, Analytics and Search Console scopes are advertised by the
 provider so the shared connection picker can request only what an automation
 needs.
+
+Select **Read Search Console** (`https://www.googleapis.com/auth/webmasters.readonly`)
+to grant the optional Search Console scope. Reconnect an existing account to add it.
 
 Existing Google connections that were created with only the default sign-in
 scopes remain authenticated, but they cannot use service APIs until the user
@@ -56,7 +59,7 @@ reauthorizes the connection and grants the required service scopes.
 ## Agent Traits
 
 The module ships agent traits for Gmail, Drive, Calendar, Docs, Sheets, Slides,
-Contacts and Analytics. Each trait uses the `kickside-google-picker`
+Contacts, Analytics and Search Console. Each trait uses the `kickside-google-picker`
 configuration component in the agent editor:
 
 - Select a specific Google connection to pin the trait to that account.
@@ -65,6 +68,11 @@ configuration component in the agent editor:
 
 Tools read the selected `connection_id` from trait context. The model-facing tool
 schemas do not expose raw connection component IDs.
+
+Enable the **Google Search Console Reader** policy and attach the trait to use
+`GoogleSearchConsoleRead`. Discover property IDs with `list_sites`, read Search
+Analytics with `query` or `compare_periods`, read submitted sitemaps with
+`list_sitemaps` or `get_sitemap`, and check Google's indexed URL with `inspect_url`.
 
 ## Customizing
 

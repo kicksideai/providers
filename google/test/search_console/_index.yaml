@@ -3,6 +3,29 @@ version: "1.0"
 namespace: app.search_console
 
 entries:
+  - name: member_fixture
+    kind: security.policy
+    policy:
+      actions: '*'
+      resources: '*'
+      effect: allow
+      conditions:
+        - field: resource
+          operator: ne
+          value: kickside.google.traits:search_console_read_tool
+
+  - name: get_info
+    kind: function.lua
+    source: file://fixture.lua
+    method: get_info
+    modules: [http, json, ctx, funcs]
+
+  - name: call_reader
+    kind: function.lua
+    source: file://fixture.lua
+    method: call_reader
+    modules: [http, json, ctx, funcs]
+
   - name: router
     kind: http.router
     meta: {server: 'app:token_retry_server'}
@@ -47,13 +70,13 @@ entries:
     kind: function.lua
     source: file://fixture.lua
     method: handle
-    modules: [http, json]
+    modules: [http, json, ctx, funcs]
 
   - name: seed
     kind: function.lua
     source: file://test.lua
     method: seed
-    modules: [funcs, security, uuid, sql, json, time]
+    modules: [funcs, security, uuid, sql, json, time, registry]
     imports:
       test: wippy.test:test
       connection_manager: kickside.oauth:connection_manager
@@ -64,7 +87,7 @@ entries:
     source: file://test.lua
     method: run
     meta: {type: test, suite: google_search_console}
-    modules: [funcs, security, uuid, sql, json, time]
+    modules: [funcs, security, uuid, sql, json, time, registry]
     imports:
       test: wippy.test:test
       connection_manager: kickside.oauth:connection_manager
@@ -74,7 +97,7 @@ entries:
     kind: function.lua
     source: file://test.lua
     method: connection_view
-    modules: [funcs, security, uuid, sql, json, time]
+    modules: [funcs, security, uuid, sql, json, time, registry]
     imports:
       test: wippy.test:test
       connection_manager: kickside.oauth:connection_manager

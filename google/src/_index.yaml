@@ -19,7 +19,7 @@ entries:
     readme: file://README.md
     meta:
       title: KickSide Google
-      comment: Google OAuth connection provider (Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics). Self-declares as an oauth_provider for kickside/oauth.
+      comment: Google OAuth connection provider for Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics and Search Console.
 
   - name: dep.kickside.contract
     kind: ns.dependency
