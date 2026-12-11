@@ -24,7 +24,7 @@ type Handler = (string, string, Options) -> (Reply?, error?)
 local function fixture(handler: Handler, run: () -> ())
     local http, capacity = api._http, api._capacity
     api._capacity = {invoke = function(_, operation) return operation() end}
-    api._http = {request_no_redirect = function(method: string, url: string, options: Options)
+    api._http = {request = function(method: string, url: string, options: Options)
         local path = url:match("/wp%-json/wp/v2([^?]+)")
         options.url = url
         if path == "/types/post" then

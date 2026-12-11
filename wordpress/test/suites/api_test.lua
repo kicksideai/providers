@@ -24,21 +24,10 @@ local function define_tests()
             test.eq(api.normalize_site_url("https://127.0.0.1:8881"), "https://127.0.0.1:8881")
         end)
 
-        test.it("fails closed when the runtime has no single-hop request primitive", function()
+        test.it("bounds HTTP requests and omits upstream error headers and body", function()
             local previous = api._http
             local calls = 0
-            api._http = {request = function() calls = calls + 1 end}
-            local value, err = api.get(CONN, "/users/me")
-            api._http = previous
-            test.is_nil(value)
-            test.contains(tostring(err), "http_client.request_no_redirect")
-            test.eq(calls, 0)
-        end)
-
-        test.it("makes one bounded request and ignores the redirect location and upstream body", function()
-            local previous = api._http
-            local calls = 0
-            api._http = {request_no_redirect = function(_, _, options)
+            api._http = {request = function(_, _, options)
                 calls = calls + 1
                 test.eq(options.timeout, "10000ms")
                 test.eq(options.max_response_body, 4194304)
@@ -55,7 +44,7 @@ local function define_tests()
 
         test.it("honors an expired round deadline before any outbound request", function()
             local previous = api._http
-            api._http = {request_no_redirect = function() error("Expired deadline dispatched") end}
+            api._http = {request = function() error("Expired deadline dispatched") end}
             local _, err = api.request_json(CONN, "GET", "/posts", nil, nil, "2000-01-01T00:00:00Z")
             api._http = previous
             test.contains(tostring(err), "deadline elapsed")
@@ -101,7 +90,7 @@ local function define_tests()
         test.it("rejects credential material in an encoded query before dispatch", function()
             local previous = api._http
             local calls = 0
-            api._http = {request_no_redirect = function() calls = calls + 1 end}
+            api._http = {request = function() calls = calls + 1 end}
             local password_response, password_err = api.get(CONN, "/posts", {search = CONN.application_password})
             local encoded = base64.encode(CONN.username .. ":" .. CONN.application_password)
             local encoded_response, encoded_err = api.get(CONN, "/posts", {search = encoded})
@@ -131,7 +120,7 @@ local function define_tests()
 
         test.it("reports a non-JSON success body as a failed result", function()
             local previous = api._http
-            api._http = { request_no_redirect = function() return { status_code = 200, headers = {}, body = "<html>challenge</html>" }, nil end }
+            api._http = { request = function() return { status_code = 200, headers = {}, body = "<html>challenge</html>" }, nil end }
             local result = api.get(CONN, "/posts", nil)
             api._http = previous
             test.is_false(result.success)
@@ -147,7 +136,7 @@ local function define_tests()
 
         test.it("carries Retry-After on a rate-limited answer", function()
             local previous = api._http
-            api._http = { request_no_redirect = function() return { status_code = 429, headers = { ["Retry-After"] = "7" }, body = "" }, nil end }
+            api._http = { request = function() return { status_code = 429, headers = { ["Retry-After"] = "7" }, body = "" }, nil end }
             local result = api.get(CONN, "/posts", nil)
             api._http = previous
             test.eq(result.error_kind, "rate_limited")

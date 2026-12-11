@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: app
+entries:
+  - name: terminal
+    kind: terminal.host
+    lifecycle: {auto_start: true}
+  - name: allow_request
+    kind: security.policy
+    policy: {resources: "*", actions: "*", effect: allow}
+  - name: probe
+    kind: process.lua
+    meta: {command: {name: probe, use_case: test}}
+    source: file://probe.lua
+    method: run
+    modules: [funcs, security]
+  - name: request
+    kind: function.lua
+    security:
+      policies: [kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
+    source: file://probe.lua
+    method: request
+    modules: [http_client]

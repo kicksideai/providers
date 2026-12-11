@@ -27,7 +27,7 @@ local function fixture(handler: (string, string) -> HttpReply, run: () -> ())
     transport._component = {ACCESS = {READ = 1}, get_runtime_context = function()
         return {site_url = "https://example.com", username = "fixture", application_password = "fixture secret"}
     end}
-    api._http = {request_no_redirect = function(method: string, url: string): HttpReply
+    api._http = {request = function(method: string, url: string): HttpReply
         local path = url:match("/wp%-json/wp/v2([^?]+)")
         if path == "/users/me" then return {status_code = 200, body = '{"id":7}'} end
         if method == "OPTIONS" then return {status_code = 200, body = '{"endpoints":[{"args":{"modified_after":{},"modified_before":{}}}]}'} end
@@ -52,6 +52,7 @@ local function define_tests()
                 local first = source.pull_posts({config = config, limit = 1})
                 test.is_true(first.success)
                 test.eq(#first.items, 1)
+                test.eq(first.items[1].payload.source_version, first.items[1].source_version)
                 local next_page = source.pull_posts({config = config, limit = 1, cursor = first.next_cursor})
                 test.eq(next_page.items[1].item_key, "https://example.com#post:21")
                 local trash = source.pull_posts({config = config, limit = 1, cursor = next_page.next_cursor})
@@ -84,19 +85,23 @@ local function define_tests()
         end)
 
         test.it("delays an empty continuing page after filtering a protected custom post", function()
-            fixture(function(path)
+            fixture(function(path, url)
                 if path == "/types/wp_block" then
                     return {status_code = 200, body = '{"slug":"wp_block","rest_base":"blocks","rest_namespace":"wp/v2"}'}
                 end
-                local hidden = post(20, "publish", "2026-12-11T00:00:00")
-                hidden.type, hidden.content.protected = "wp_block", true
-                return page({hidden}, 2, 2)
+                local second_page = url:find("page=2", 1, true) ~= nil
+                local row = post(second_page and 21 or 20, "publish", "2026-12-11T00:00:00")
+                row.type, row.content.protected = "wp_block", not second_page
+                return page({row}, 2, 2)
             end, function()
-                local result = snapshot.pull_custom_posts({config = {connection_id = "fixture", post_type = "wp_block"}, limit = 1})
+                local config = {connection_id = "fixture", post_type = "wp_block"}
+                local result = snapshot.pull_custom_posts({config = config, limit = 1})
                 test.is_true(result.success)
                 test.is_true(result.has_more)
                 test.eq(#result.items, 0)
                 test.eq(result.retry_after_ms, 1000)
+                local next_page = snapshot.pull_custom_posts({config = config, limit = 1, cursor = result.next_cursor})
+                test.eq(next_page.items[1].payload.source_version, next_page.items[1].source_version)
             end)
         end)
 

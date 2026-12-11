@@ -2,9 +2,7 @@
 
 Bind `kickside.wordpress.connection:wordpress_connection` to a canonical public HTTPS WordPress site or multisite subsite. Enter a username and application password. The password is a Component secret. The member-scope requirement defaults to platform Members. Assign the individual tool grants for Reader, Editor, Publisher, Moderator and Administrator as needed. WordPress authorizes each REST operation for the connected account.
 
-Wippy v0.3.66a and v0.3.74a can register the connection, traits and ports. The provider requires a policy-enforced single-hop request because the ordinary HTTP client forwards Basic Authorization on HTTPS redirects to another port or a subdomain. With either release, connection validation, discovery, remote tools, Sync and attachments fail before HTTP dispatch.
-
-The runtime must export and type `http_client.request_no_redirect(method, url, options)` with the same options and response shape as `http_client.request`. It must enforce the request URL, resolved address and connected peer policies before sending the initial request, and return any 3xx response directly without issuing a follow-up. This lets the provider tell users to correct the canonical site URL. The provider puts the application password in Basic Authorization and rejects URL userinfo and credential material in the request URL.
+The provider rejects URL userinfo so a pasted credential cannot be saved in the site address. It checks URL-encoded text as well as raw text to keep a pasted application password out of query strings and returned links, which can be logged or shared.
 
 ## Tools and workflow
 

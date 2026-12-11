@@ -30,7 +30,6 @@ type Account = {
     traits: {reader: boolean, editor: boolean, publisher: boolean, moderator: boolean, administrator: boolean},
 }
 type RequestOptions = {headers: {[string]: string}, timeout: string, max_response_body: integer, body: string?}
-type SingleHop = (string, string, RequestOptions) -> (HttpResponse?, error?)
 
 type Result = {
     success: boolean,
@@ -88,7 +87,6 @@ M.Upload = Upload
 M.Download = Download
 M.Account = Account
 M.RequestOptions = RequestOptions
-M.SingleHop = SingleHop
 M.Collection = Collection
 M.DataError = DataError
 M.WriteResult = WriteResult

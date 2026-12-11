@@ -167,7 +167,6 @@ local HTTP_ERRORS = {
 
 function M.extract_error(response: types.HttpResponse?): (string, integer, string)
     local status = math.tointeger(tonumber(response and response.status_code)) or 0
-    if status >= 300 and status < 400 then return "WordPress redirected the request. Use the canonical site URL", status, types.ERROR_REQUEST_FAILED end
     local info = HTTP_ERRORS[status] or {}
     return info.message or ("WordPress request failed (HTTP " .. tostring(status) .. ")"), status,
         info.tag or (status >= 500 and types.ERROR_SERVER or types.ERROR_REQUEST_FAILED)
@@ -179,14 +178,7 @@ local function retry_after(response: types.HttpResponse): integer
     }, types.RATE_LIMIT_BACKOFF_MS)
 end
 
-local function single_hop(): (types.SingleHop?, error?)
-    local request = (M._http :: {request_no_redirect: types.SingleHop?}).request_no_redirect
-    if type(request) == "function" then return request end
-    return nil, errors.new({kind = errors.UNAVAILABLE, retryable = false,
-        message = "WordPress requires Wippy http_client.request_no_redirect for outbound requests"})
-end
-
-local function send(request: types.SingleHop, conn: types.Conn, method: string, url: string, body: unknown?, deadline: string?, upload: types.Upload?): (types.Result?, error?)
+local function send(conn: types.Conn, method: string, url: string, body: unknown?, deadline: string?, upload: types.Upload?): (types.Result?, error?)
     local request_timeout = timeout(deadline)
     if not request_timeout then
         return nil, errors.new({kind = errors.UNAVAILABLE, message = "WordPress request deadline elapsed", retryable = true,
@@ -211,7 +203,8 @@ local function send(request: types.SingleHop, conn: types.Conn, method: string, 
         options.body = encoded
         request_headers["Content-Type"] = "application/json"
     end
-    local response, err = request(method, url, options)
+    local reply, err = M._http.request(method, url, options)
+    local response = reply :: types.HttpResponse?
     if err then
         local denied = errors.is(err, errors.PERMISSION_DENIED)
         return nil, errors.new({
@@ -295,10 +288,8 @@ function M.failure(response: types.Result?, err: error?): types.WriteResult
 end
 
 local function authorized_send(conn: types.Conn, method: string, url: string, body: unknown?, deadline: string?, upload: types.Upload?): (types.Result?, error?)
-    local request, err = single_hop()
-    if not request then return nil, err end
     return M._capacity.invoke(conn.component_id, function()
-        return send(request, conn, method, url, body, deadline, upload)
+        return send(conn, method, url, body, deadline, upload)
     end)
 end
 
@@ -322,11 +313,10 @@ function M.download(url: unknown, max_bytes: integer, deadline: string?): (types
     if not origin or not M.normalize_site_url(origin) then
         return nil, errors.new({kind = errors.INVALID, message = "WordPress media URL must be a public HTTPS file URL"})
     end
-    local request, err = single_hop()
-    if not request then return nil, err end
     local request_timeout = timeout(deadline)
     if not request_timeout then return nil, errors.new({kind = errors.UNAVAILABLE, message = "WordPress download deadline elapsed"}) end
-    local response, failure = request("GET", url, {headers = {}, timeout = request_timeout, max_response_body = max_bytes})
+    local reply, failure = M._http.request("GET", url, {headers = {}, timeout = request_timeout, max_response_body = max_bytes})
+    local response = reply :: types.HttpResponse?
     local message = "Could not download WordPress media from the specified URL"
     if failure and errors.is(failure, errors.PERMISSION_DENIED) then
         return nil, errors.new({kind = errors.PERMISSION_DENIED, message = "WordPress media URL denied by outbound policy"})

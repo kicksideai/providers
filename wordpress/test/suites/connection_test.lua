@@ -17,7 +17,7 @@ local function fixture(responses: {[string]: Reply}, fn: () -> ())
     local old_base, old_transport, old_http = connection._base, connection._transport, api._http
     connection._base = {component_id = function() return "c1" end}
     connection._transport = {connect = function() return CONN end, request = api.request_json, next_page = api.next_page}
-    api._http = {request_no_redirect = function(_, url)
+    api._http = {request = function(_, url)
         local path = url:match("/wp%-json/wp/v2([^?]+)")
         if (path == "/types" or path == "/taxonomies") and url:find("_fields=", 1, true) then
             return {status_code = 200, body = "{}"}

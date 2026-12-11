@@ -28,7 +28,7 @@ type Call = {method: string, url: string, options: Options}
 local function fixture(routes: {[string]: Reply}, fn: ({Call}) -> ())
     local previous_http, previous_transport = api._http, content._transport
     local calls = {}
-    api._http = { request_no_redirect = function(method: string, url: string, options: Options)
+    api._http = { request = function(method: string, url: string, options: Options)
         calls[#calls + 1] = { method = method, url = url, options = options }
         local path = url:gsub("^https://example%.com/wp%-json/wp/v2", ""):gsub("%?.*$", "")
         local route = routes[method .. " " .. path]

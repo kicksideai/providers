@@ -485,6 +485,7 @@ jobs:
             source_root="$PWD"
             export TMPDIR="$source_root/.scratch"
             mkdir -p "$TMPDIR"
+            sudo unshare --net python3 wordpress/test/redirect/check.py "$(command -v wippy)"
             make -C wordpress lockrefresh
             cd wordpress/test
             wippy lint

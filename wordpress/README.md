@@ -2,9 +2,9 @@
 
 Connect a self-hosted WordPress site or multisite subsite with a dedicated account and an application password. Use the canonical public HTTPS URL. KickSide stores the password as a Component secret.
 
-**Released runtime status.** On Wippy v0.3.66a (provider CI) and v0.3.74a, the ordinary HTTP client denies redirects to loopback, private IPs and plain HTTP under the provider policies. It strips Basic Authorization on redirects to an unrelated HTTPS host and retains it on HTTPS redirects to another port or a subdomain. Both releases lack `http_client.request_no_redirect`. You can install the package, assign traits and configure a connection. Connection tests, discovery, credentialed reads and writes, Sync sources and sinks, and attachment resolution fail before dispatch.
+Function-scoped policies deny private and loopback destinations and plain HTTP, and the HTTP client strips Basic Authorization on redirects to unrelated HTTPS hosts. The client follows same-site HTTPS redirects and can retain Authorization across ports and subdomains.
 
-| KickSide grant | Operations once the runtime supports single-hop HTTP |
+| KickSide grant | Operations |
 | --- | --- |
 | Reader | Read content, terms, media, comments and the site catalog. |
 | Editor | Create nonpublic content, edit nonpublic records, manage and assign terms, and upload or edit media. |

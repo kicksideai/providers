@@ -126,7 +126,7 @@ local function run(req: types.PullRequest, kind: string, reconcile: boolean)
                 items[#items + 1] = {item_key = data.key, source_version = data.version, op = "upsert",
                     dedup_key = data.key .. ":upsert:" .. data.version, payload = {
                         title = data.title, source_url = data.source_url,
-                        external_source = "wordpress", external_id = data.key, external_version = data.version,
+                        external_source = "wordpress", external_id = data.key, external_version = data.version, source_version = data.version,
                         attachment = {source = "wordpress", component_id = conn.component_id,
                             ref = {id = data.id, kind = kind, site = conn.site_url, version = data.version, selection = selection}},
                     }}
