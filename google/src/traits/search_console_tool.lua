@@ -4,29 +4,13 @@ local search_console = require("search_console")
 local ctx = require("ctx")
 local time = require("time")
 local tool_result = require("tool_result")
+local google_types = require("types")
 
 -- Search Console reader: verified sites, search analytics queries, a
 -- period-over-period comparison for content reviews, and sitemaps.
 
-type Args = {
-    action: string,
-    site_url: string?,
-    date_start: string?,
-    date_end: string?,
-    days: number?,
-    dimensions: any?,
-    dimension: string?,
-    search_type: string?,
-    page_contains: string?,
-    query_contains: string?,
-    country: string?,
-    device: string?,
-    row_limit: number?,
-    start_row: number?,
-    sitemap_url: string?,
-    inspection_url: string?,
-    language_code: string?,
-}
+type Args = google_types.SearchConsoleArgs
+type ToolResult = google_types.SearchConsoleToolResult
 
 local M = {}
 
@@ -49,24 +33,32 @@ local function reconnect(): error
         details = {code = "google_search_console_scope_required"}})
 end
 
-local function open_connection(): (any?, error?)
+local function open_connection(): (google_types.Connection?, error?)
     local selected = ctx.get("connection_id")
     local conn, err = transport.connect(type(selected) == "string" and selected or nil)
     if err then
-        return nil, errors.new({kind = err:kind(), message = "Could not open the Google connection."})
+        return nil, transport.safe_error(err, "Could not open the Google connection.")
     end
     if not conn then return nil, reconnect() end
-    local info, info_err = (conn :: any):get_info({})
-    if info_err or type(info) ~= "table" or info.error or info.provider ~= "google" then
-        return nil, errors.new({kind = errors.PERMISSION_DENIED, message = "Select an accessible Google OAuth connection."})
+    if not conn.get_info then
+        return nil, errors.new({kind = errors.INTERNAL, message = "Google connection does not provide metadata."})
     end
-    for scope in tostring(info.scopes_granted or ""):gmatch("%S+") do
+    local info, info_err = (conn :: google_types.ConnectionWithInfo):get_info({})
+    if info_err then return nil, transport.safe_error(info_err, "Could not read Google connection metadata.") end
+    if type(info) ~= "table" or info.error or type(info.provider) ~= "string" then
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Could not read Google connection metadata."})
+    end
+    if info.provider ~= google_types.PROVIDER then
+        return nil, errors.new({kind = errors.INVALID, message = "Select a Google OAuth connection."})
+    end
+    local scopes = type(info.scopes_granted) == "string" and info.scopes_granted or ""
+    for scope in scopes:gmatch("%S+") do
         if scope == READ_SCOPE or scope == WRITE_SCOPE then return conn, nil end
     end
     return nil, reconnect()
 end
 
-local function google_error(r: any): any
+local function google_error(r: google_types.SearchConsoleResponse): ToolResult
     return tool_result.domain_error(r.error, {status_code = r.status_code})
 end
 
@@ -112,7 +104,7 @@ local function default_end_day(): integer
     return (parse_day(local_date) :: integer) - DATA_LAG_DAYS
 end
 
-local function integer_in(value: any, default: integer, low: integer, high: integer, name: string): (integer?, string?)
+local function integer_in(value: unknown, default: integer, low: integer, high: integer, name: string): (integer?, string?)
     if value == nil then return default, nil end
     local n = tonumber(value)
     if not n or n ~= math.floor(n) or n < low or n > high then
@@ -121,7 +113,7 @@ local function integer_in(value: any, default: integer, low: integer, high: inte
     return math.floor(n) :: integer, nil
 end
 
-local function require_site(args: Args): (string?, any?)
+local function require_site(args: Args): (string?, ToolResult?)
     local site = args.site_url
     if type(site) ~= "string" or not (site:match("^https?://[^%s]+$") or site:match("^sc%-domain:[^/%s]+$")) then
         return nil, tool_result.domain_error("site_url is required: a URL-prefix property such as https://example.com/ or a domain property such as sc-domain:example.com (list_sites shows them)")
@@ -130,8 +122,8 @@ local function require_site(args: Args): (string?, any?)
 end
 
 -- filter_groups turns the convenience filters into one AND filter group.
-local function filter_groups(args: Args): ({ any }?, string?)
-    local filters: { any } = {}
+local function filter_groups(args: Args): ({ google_types.SearchConsoleFilterGroup }?, string?)
+    local filters: { google_types.SearchConsoleFilter } = {}
     if type(args.page_contains) == "string" and args.page_contains ~= "" then
         filters[#filters + 1] = { dimension = "page", operator = "contains", expression = args.page_contains }
     end
@@ -157,17 +149,35 @@ local function search_type(args: Args): (string?, string?)
     return value, nil
 end
 
-local function shaped_rows(rows: any, dimensions: { string }): { any }
-    local out: { any } = {}
+local function row_metrics(row: google_types.SearchConsoleAnalyticsRow?): google_types.SearchConsoleMetrics
+    if type(row) ~= "table" then return {} end
+    return {
+        clicks = type(row.clicks) == "number" and row.clicks or nil,
+        impressions = type(row.impressions) == "number" and row.impressions or nil,
+        ctr = type(row.ctr) == "number" and row.ctr or nil,
+        position = type(row.position) == "number" and row.position or nil,
+    }
+end
+
+local function shaped_rows(rows: { google_types.SearchConsoleAnalyticsRow }?, dimensions: { string }): { google_types.SearchConsoleQueryRow }
+    local out: { google_types.SearchConsoleQueryRow } = {}
     for _, row in ipairs(type(rows) == "table" and rows or {}) do
-        local item: { [string]: any } = { clicks = row.clicks, impressions = row.impressions, ctr = row.ctr, position = row.position }
-        for index, name in ipairs(dimensions) do item[name] = row.keys and row.keys[index] or nil end
+        local metrics = row_metrics(row)
+        local item: google_types.SearchConsoleQueryRow = {
+            clicks = metrics.clicks, impressions = metrics.impressions, ctr = metrics.ctr, position = metrics.position,
+        }
+        if type(row) == "table" and type(row.keys) == "table" then
+            for index, name in ipairs(dimensions) do
+                local key = row.keys[index]
+                if type(key) == "string" then item[name] = key end
+            end
+        end
         out[#out + 1] = item
     end
     return out
 end
 
-local function query(conn: any, args: Args): (any?, error?)
+local function query(conn: google_types.Connection, args: Args): (ToolResult?, error?)
     local site, site_err = require_site(args)
     if not site then return site_err end
     local dimensions: { string } = {}
@@ -176,7 +186,7 @@ local function query(conn: any, args: Args): (any?, error?)
     local seen = {}
     if raw ~= nil and type(raw) ~= "table" then return tool_result.domain_error("dimensions must be an array") end
     for _, name in ipairs(raw or { "query" }) do
-        if not DIMENSIONS[name] then return tool_result.domain_error("Unsupported Search Console dimension") end
+        if type(name) ~= "string" or not DIMENSIONS[name] then return tool_result.domain_error("Unsupported Search Console dimension") end
         if seen[name] then return tool_result.domain_error("dimensions must be unique") end
         seen[name] = true
         dimensions[#dimensions + 1] = name
@@ -204,12 +214,12 @@ local function query(conn: any, args: Args): (any?, error?)
     local groups, filter_err = filter_groups(args)
     if filter_err then return tool_result.domain_error(filter_err) end
 
-    local body: { [string]: any } = {
+    local body: google_types.SearchConsoleQuery = {
         startDate = civil_from_days(first), endDate = civil_from_days(last),
         dimensions = #dimensions > 0 and dimensions or nil, type = kind, rowLimit = row_limit, startRow = start_row,
         dimensionFilterGroups = groups,
     }
-    local r, r_err = search_console.query(conn, site :: string, body)
+    local r, r_err = search_console.query(conn, site, body)
     if not r then return nil, r_err end
     if not r.success then return google_error(r) end
     local rows = shaped_rows(r.data and r.data.rows, dimensions)
@@ -228,7 +238,7 @@ end
 -- compare_periods runs the same query over the last N days and the N days
 -- before, merges rows by page or query, and reports both periods with deltas,
 -- largest current impressions first. A position delta below zero is better.
-local function compare_periods(conn: any, args: Args): (any?, error?)
+local function compare_periods(conn: google_types.Connection, args: Args): (ToolResult?, error?)
     local site, site_err = require_site(args)
     if not site then return site_err end
     local dimension = args.dimension or "page"
@@ -252,9 +262,9 @@ local function compare_periods(conn: any, args: Args): (any?, error?)
     local previous_last = current_first - 1
     local previous_first = previous_last - days + 1
 
-    local periods: {[string]: any} = {}
-    local merged: {[string]: any} = {}
-    local rows: {any} = {}
+    local periods: {[string]: google_types.SearchConsolePeriod} = {}
+    local merged: {[string]: google_types.SearchConsoleComparisonRow} = {}
+    local rows: {google_types.SearchConsoleComparisonRow} = {}
     local ranges = {
         {label = "current", first = current_first, last = last},
         {label = "previous", first = previous_first, last = previous_last},
@@ -262,37 +272,39 @@ local function compare_periods(conn: any, args: Args): (any?, error?)
     for _, range in ipairs(ranges) do
         -- Use the same filters for aggregates and samples in both periods.
         -- Aggregate requests count traffic outside the sampled page/query rows.
-        local body: {[string]: any} = {
+        local body: google_types.SearchConsoleQuery = {
             startDate = civil_from_days(range.first), endDate = civil_from_days(range.last),
             type = kind, rowLimit = 1, dimensionFilterGroups = groups,
         }
-        local aggregate, aggregate_err = search_console.query(conn, site :: string, body)
+        local aggregate, aggregate_err = search_console.query(conn, site, body)
         if not aggregate then return nil, aggregate_err end
         if not aggregate.success then return google_error(aggregate) end
-        local totals = shaped_rows(aggregate.data and aggregate.data.rows, {})[1] or {}
-        totals.date_start, totals.date_end = body.startDate, body.endDate
-        totals.returned = totals.clicks ~= nil
-        totals.aggregation_type = aggregate.data and aggregate.data.responseAggregationType
-        periods[range.label] = totals
+        local aggregate_rows = aggregate.data and aggregate.data.rows
+        local totals = row_metrics(type(aggregate_rows) == "table" and aggregate_rows[1] or nil)
 
         body.dimensions, body.rowLimit = {dimension}, COMPARE_FETCH_ROWS
-        local sample, sample_err = search_console.query(conn, site :: string, body)
+        local sample, sample_err = search_console.query(conn, site, body)
         if not sample then return nil, sample_err end
         if not sample.success then return google_error(sample) end
-        local sample_rows = shaped_rows(sample.data and sample.data.rows, {dimension})
-        totals.sample_row_count = #sample_rows
-        totals.sample_limit_reached = #sample_rows == COMPARE_FETCH_ROWS
-        for _, metrics in ipairs(sample_rows) do
-            local key = metrics[dimension]
+        local sample_rows = sample.data and sample.data.rows
+        sample_rows = type(sample_rows) == "table" and sample_rows or {}
+        periods[range.label] = {
+            clicks = totals.clicks, impressions = totals.impressions, ctr = totals.ctr, position = totals.position,
+            date_start = body.startDate, date_end = body.endDate, returned = totals.clicks ~= nil,
+            aggregation_type = aggregate.data and aggregate.data.responseAggregationType,
+            sample_row_count = #sample_rows, sample_limit_reached = #sample_rows == COMPARE_FETCH_ROWS,
+        }
+        for _, row in ipairs(sample_rows) do
+            local key = type(row) == "table" and type(row.keys) == "table" and row.keys[1] or nil
             if type(key) == "string" then
                 local item = merged[key]
                 if not item then
-                    item = {[dimension] = key}
+                    item = {page = dimension == "page" and key or nil, query = dimension == "query" and key or nil}
                     merged[key] = item
                     rows[#rows + 1] = item
                 end
-                metrics[dimension] = nil
-                item[range.label] = metrics
+                if range.label == "current" then item.current = row_metrics(row)
+                else item.previous = row_metrics(row) end
             end
         end
     end
@@ -300,29 +312,29 @@ local function compare_periods(conn: any, args: Args): (any?, error?)
     for _, item in ipairs(rows) do
         local current, previous = item.current, item.previous
         if current and previous then
-            item.delta_clicks = current.clicks - previous.clicks
-            item.delta_impressions = current.impressions - previous.impressions
+            if current.clicks and previous.clicks then item.delta_clicks = current.clicks - previous.clicks end
+            if current.impressions and previous.impressions then item.delta_impressions = current.impressions - previous.impressions end
             if current.position and previous.position then
                 item.delta_position = round(current.position - previous.position, 2)
             end
         end
     end
-    table.sort(rows, function(a: any, b: any): boolean
+    table.sort(rows, function(a: google_types.SearchConsoleComparisonRow, b: google_types.SearchConsoleComparisonRow): boolean
         local a_impressions = a.current and a.current.impressions or -1
         local b_impressions = b.current and b.current.impressions or -1
         if a_impressions ~= b_impressions then return a_impressions > b_impressions end
-        return a[dimension] < b[dimension]
+        return (a.page or a.query or "") < (b.page or b.query or "")
     end)
-    local top: {any} = {}
+    local top: {google_types.SearchConsoleComparisonRow} = {}
     for index = 1, math.min(row_limit, #rows) do top[index] = rows[index] end
     return {success = true, site_url = site, dimension = dimension,
         current = periods.current, previous = periods.previous, rows = top, row_count = #rows}
 end
 
-function M.handler(args: Args): (any?, error?)
-    args = type(args) == "table" and args or ({} :: any)
+function M.handler(args: Args): (ToolResult?, error?)
+    args = type(args) == "table" and args or {}
     local action = args.action
-    if not ACTIONS[action] then
+    if type(action) ~= "string" or not ACTIONS[action] then
         return tool_result.domain_error("Use list_sites, query, compare_periods, list_sitemaps, get_sitemap, or inspect_url.")
     end
     local conn, err = open_connection()
@@ -332,9 +344,12 @@ function M.handler(args: Args): (any?, error?)
         local r, r_err = search_console.list_sites(conn)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        local sites: {any} = {}
-        for _, entry in ipairs(r.data and r.data.siteEntry or {}) do
-            sites[#sites + 1] = {site_url = entry.siteUrl, permission_level = entry.permissionLevel}
+        local sites: {{site_url: string, permission_level: string?}} = {}
+        local entries = r.data and r.data.siteEntry
+        for _, entry in ipairs(type(entries) == "table" and entries or {}) do
+            if type(entry) == "table" and type(entry.siteUrl) == "string" then
+                sites[#sites + 1] = {site_url = entry.siteUrl, permission_level = entry.permissionLevel}
+            end
         end
         return {success = true, sites = sites}
     end
@@ -345,26 +360,26 @@ function M.handler(args: Args): (any?, error?)
     if not site then return site_err end
     local r, r_err
     if action == "list_sitemaps" then
-        r, r_err = search_console.list_sitemaps(conn, site :: string)
+        r, r_err = search_console.list_sitemaps(conn, site)
     elseif action == "get_sitemap" then
         local sitemap = args.sitemap_url
         if type(sitemap) ~= "string" or not sitemap:match("^https?://[^%s]+$") then
             return tool_result.domain_error("sitemap_url must be the full URL from list_sitemaps.")
         end
-        r, r_err = search_console.get_sitemap(conn, site :: string, sitemap)
+        r, r_err = search_console.get_sitemap(conn, site, sitemap)
     else
         local url = args.inspection_url
         if type(url) ~= "string" or not url:match("^https?://[^%s]+$") then
             return tool_result.domain_error("inspection_url must be a full HTTP or HTTPS URL in the selected property.")
         end
-        r, r_err = search_console.inspect_url(conn, site :: string, url, args.language_code)
+        r, r_err = search_console.inspect_url(conn, site, url, args.language_code)
     end
     if not r then return nil, r_err end
     if not r.success then return google_error(r) end
     if action == "list_sitemaps" then
         return {success = true, site_url = site, sitemaps = r.data and r.data.sitemap or {}}
     elseif action == "get_sitemap" then
-        return {success = true, site_url = site, sitemap = r.data}
+        return {success = true, site_url = site, sitemap = r.data :: google_types.JsonObject?}
     end
     return {success = true, site_url = site, inspection_result = r.data and r.data.inspectionResult}
 end

@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local http = require("http")
 local json = require("json")
+local ctx = require("ctx")
+local funcs = require("funcs")
 
 local PROPERTY = "https://example.com/"
 local DOMAIN = "sc-domain:example.com"
@@ -78,6 +80,12 @@ local function handle(): any
     end
     if site == "sc-domain:invalid-json.example" then return res:write("not JSON") end
     if site == "sc-domain:echo.example" then return res:write_json({sitemap = {{path = ACCESS_TOKEN}}}) end
+    if site == "sc-domain:escaped-value.example" then
+        return res:write([[{"sitemap":[{"path":"\u0066ixture-gsc-access-token"}]}]])
+    end
+    if site == "sc-domain:escaped-key.example" then
+        return res:write([[{"sitemap":[{"\u0066ixture-gsc-access-token":true}]}]])
+    end
     if site == "sc-domain:empty.example" then return res:write_json({}) end
     if site ~= PROPERTY then return rejection(res, 404, "unknownProperty") end
     local entry = {path = SITEMAP, type = "sitemap", isPending = false, errors = "0"}
@@ -86,4 +94,18 @@ local function handle(): any
     return res:write_json(entry)
 end
 
-return {handle = handle}
+local function get_info(request: any): (any?, error?)
+    local fixture_error = ctx.get("gsc_info_error")
+    if fixture_error == "native" then
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Fixture metadata unavailable", retryable = true,
+            details = {code = "fixture_info_unavailable", retry_after_ms = 500}})
+    end
+    if fixture_error == "legacy" then return {error = "Fixture metadata unavailable"} end
+    return funcs.call("kickside.oauth.binding:get_info_func", request)
+end
+
+local function call_reader(args: any): (any?, error?)
+    return funcs.call("kickside.google.traits:search_console_read_tool", args)
+end
+
+return {handle = handle, get_info = get_info, call_reader = call_reader}

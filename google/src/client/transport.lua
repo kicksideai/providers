@@ -103,7 +103,7 @@ end
 local function connection_id(conn: google_types.Connection): (string?, error?)
     if conn.component_id then return conn.component_id, nil end
     if not conn.get_info then return nil, nil end
-    local info, info_err = (conn :: any):get_info({})
+    local info, info_err = (conn :: google_types.ConnectionWithInfo):get_info({})
     if info_err then return nil, info_err end
     if type(info) ~= "table" or type(info.component_id) ~= "string" or info.component_id == "" then
         return nil, errors.new({kind = errors.INTERNAL, retryable = false,
@@ -139,13 +139,14 @@ local function authorization(conn: google_types.Connection, request: google_type
 end
 
 local function send(conn: google_types.Connection, method: string, endpoint: string, body: any?,
-        max_response_body: number?, request_options: google_types.RequestOptions?): (any, error?)
+        max_response_body: number?, request_options: google_types.RequestOptions?): (any, error?, string?)
     local deadline
     if request_options and request_options.deadline ~= nil then
         deadline = time.parse(time.RFC3339, request_options.deadline)
         if not deadline then return nil, errors.new({kind = errors.INVALID, message = "Invalid caller deadline"}) end
     end
-    local options: any = {headers = {["Content-Type"] = "application/json"}, max_response_body = max_response_body}
+    local options: any = {headers = {["Content-Type"] = "application/json"}, max_response_body = max_response_body,
+        no_redirect = request_options and request_options.no_redirect}
     if body ~= nil then
         local encoded, encode_err = json.encode(body)
         if encode_err then return nil, errors.wrap(encode_err, "Google request body is not serializable") end
@@ -168,29 +169,43 @@ local function send(conn: google_types.Connection, method: string, endpoint: str
         local response, request_err = http_client.request(method, endpoint, options)
         if request_err then return nil, errors.wrap(request_err, "Google " .. method .. " request failed") end
         if not response or response.status_code ~= 401 or attempt == 2 then
-            if request_options and request_options.safe_errors and response and access_token
-                and response.status_code >= 200 and response.status_code < 300
-                and type(response.body) == "string" and response.body:find(access_token, 1, true) then
-                return nil, errors.new({kind = errors.INTERNAL, message = "Google response contained a credential"})
-            end
-            return response, nil
+            return response, nil, access_token
         end
     end
     return nil, nil
+end
+
+local function contains_token(value: unknown, token: string): boolean
+    if type(value) == "string" then return value:find(token, 1, true) ~= nil end
+    if type(value) == "table" then
+        for key, member in pairs(value) do
+            if contains_token(key, token) or contains_token(member, token) then return true end
+        end
+    end
+    return false
+end
+
+function transport.safe_error(err: error, message: string): error
+    return errors.new({kind = err:kind(), retryable = err:retryable(), details = err:details(), message = message})
 end
 
 -- A Google answer is a Result (a failed answer carries Google's message, HTTP
 -- status and error body); a request that cannot be authorized or sent is a typed
 -- error. request_json decodes the body into `data`.
 transport.request_json = capacity_http.wrap(function(conn: google_types.Connection, method: string, endpoint: string, body: any?, query: { [string]: any }?, options: google_types.RequestOptions?): (google_types.Result?, error?)
-    local response, err = send(conn, method, build_url(endpoint, query), body, nil, options)
+    local response, err, token = send(conn, method, build_url(endpoint, query), body, nil, options)
     if err then return nil, err end
 
     if response and response.status_code >= 200 and response.status_code < 300 then
         local data: any = nil
         if response.body and response.body ~= "" then data = json.decode(response.body :: string) end
-        if options and options.safe_errors and type(data) ~= "table" then
-            return nil, errors.new({kind = errors.UNAVAILABLE, message = "Google returned invalid Search Console JSON"})
+        if options and options.safe_errors then
+            if token and (contains_token(response.body, token) or contains_token(data, token)) then
+                return nil, errors.new({kind = errors.INTERNAL, message = "Google response contained a credential"})
+            end
+            if type(data) ~= "table" then
+                return nil, errors.new({kind = errors.UNAVAILABLE, message = "Google returned invalid Search Console JSON"})
+            end
         end
         return { success = true, data = data, status_code = response.status_code }
     end

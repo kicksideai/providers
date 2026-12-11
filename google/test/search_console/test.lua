@@ -8,6 +8,7 @@ local json = require("json")
 local time = require("time")
 local component = require("component")
 local connection_manager = require("connection_manager")
+local registry = require("registry")
 
 local TOOL = "kickside.google.traits:search_console_read_tool"
 local SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
@@ -81,6 +82,78 @@ end
 
 local run = test.run_cases(function()
     test.describe("Registered Google Search Console reader", function()
+        test.it("requires the exact reader policy while preserving existing trait calls", function()
+            local seed_caller, id = selected()
+            local actor = security.actor()
+            local member = security.new_scope({
+                assert(security.policy("app.search_console:member_fixture")),
+                assert(security.policy("kickside.google.security:module_access")),
+                assert(security.policy("kickside.google.security:module_runtime")),
+            })
+            test.eq(member:evaluate(actor, "funcs.call", "kickside.google.traits:drive_read_tool"), "allow")
+            test.eq(member:evaluate(actor, "funcs.call", TOOL), "undefined")
+            local args = {action = "list_sites"}
+            local denied, err = seed_caller:with_scope(member):call("app.search_console:call_reader", args)
+            test.is_nil(denied)
+            test.eq(err:kind(), errors.PERMISSION_DENIED)
+            local policy = assert(security.policy("kickside.google.security:search_console_reader_access"))
+            test.eq(policy:evaluate(actor, "funcs.call", TOOL), "allow")
+            test.eq(policy:evaluate(actor, "funcs.call", TOOL .. "_other"), "undefined")
+            test.eq(policy:evaluate(actor, "registry.get", "kickside.google.traits:search_console_reader"), "allow")
+            local result, call_err = seed_caller:with_scope(member:with(policy)):with_context({connection_id = id})
+                :call("app.search_console:call_reader", args)
+            test.is_nil(call_err, tostring(call_err))
+            test.is_true(result.success)
+            excludes_secrets(result)
+            local requirement = assert(registry.get("kickside.google.security:user_security_scope"))
+            test.eq(requirement.meta.value_kind, "security.scope")
+            test.eq(requirement.data.default, "kickside.security.groups:members")
+        end)
+
+        test.it("publishes the scope and reader in the definition README", function()
+            local definition = assert(registry.get("kickside.google:definition"))
+            test.contains(definition.data.readme, SCOPE)
+            test.contains(definition.data.readme, "Google Search Console Reader")
+            test.contains(definition.meta.comment, "Search Console")
+        end)
+
+        test.it("denies private IP requests even with a host grant", function()
+            local caller = selected()
+            local result, err = call(caller, {action = "list_sitemaps", site_url = "sc-domain:private.example"})
+            test.is_nil(result)
+            test.eq(err:kind(), errors.PERMISSION_DENIED)
+        end)
+
+        test.it("asks the HTTP client to return the first redirect response", function()
+            local result, err = call(selected(), {action = "list_sitemaps", site_url = "sc-domain:redirect.example"})
+            test.is_nil(err, tostring(err))
+            test.is_false(result.success)
+            test.eq(result.status_code, 302)
+        end)
+
+        test.it("preserves native connection info failures and treats legacy info failures as unavailable", function()
+            local caller, id = selected()
+            local args = {action = "list_sites"}
+            local result, err = call(caller:with_context({connection_id = id, gsc_info_error = "native"}), args)
+            test.is_nil(result)
+            test.eq(err:kind(), errors.UNAVAILABLE)
+            test.is_true(err:retryable())
+            test.eq(err:details().code, "fixture_info_unavailable")
+            test.eq(err:details().retry_after_ms, 500)
+            local legacy, legacy_err = call(caller:with_context({connection_id = id, gsc_info_error = "legacy"}), args)
+            test.is_nil(legacy)
+            test.eq(legacy_err:kind(), errors.UNAVAILABLE)
+        end)
+
+        test.it("preserves native transport error details", function()
+            local result, err = call(selected(), {action = "list_sitemaps", site_url = "sc-domain:transport-error.example"})
+            test.is_nil(result)
+            test.eq(err:kind(), errors.UNAVAILABLE)
+            test.is_true(err:retryable())
+            test.eq(err:details().code, "fixture_transport_unavailable")
+            test.eq(err:details().retry_after_ms, 250)
+        end)
+
         test.it("reads totals from aggregate queries when the dimension page is capped", function()
             local result = compare()
             test.eq(result.current.clicks, 5000)
@@ -216,6 +289,15 @@ local run = test.run_cases(function()
                 local result, err = call(caller, {action = "list_sitemaps", site_url = site})
                 test.is_nil(result)
                 test.not_nil(err)
+            end
+        end)
+
+        test.it("blocks credentials in decoded JSON values and property names", function()
+            local caller = selected()
+            for _, site in ipairs({"sc-domain:escaped-value.example", "sc-domain:escaped-key.example"}) do
+                local result, err = call(caller, {action = "list_sitemaps", site_url = site})
+                test.is_nil(result)
+                test.eq(err:kind(), errors.INTERNAL)
             end
         end)
 
