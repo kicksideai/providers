@@ -60,6 +60,25 @@ local function executor(context)
 end
 
 local function define_tests()
+    test.describe("Saved remote MCP connections", function()
+        test.it("still opens and calls a tool with a stored legacy query credential", function()
+            local saved, save_err = executor():call("kickside.component.binding:register_component_func", {
+                impl_id = "kickside.mcp_client:remote_connection",
+                private_context = {endpoint_url = BASE .. "/fixture/legacy-mcp?token=legacy-fixture", auth_type = "none"},
+                meta = {title = "Legacy MCP fixture", class = "connection", provider = "mcp_remote"},
+            })
+            test.is_nil(save_err, tostring(save_err))
+            test.is_true(saved.success, tostring(saved.error))
+
+            local result, err = executor({connection_id = saved.component_id, remote_tool_name = "echo"})
+                :call("kickside.mcp_client:invoke_tool", {message = "Legacy connection works"})
+            test.is_nil(err, tostring(err))
+            test.eq(result.content[1].text, "Legacy connection works")
+
+            local _, delete_err = executor({component_id = saved.component_id}):call("kickside.mcp_client:delete", {})
+            test.is_nil(delete_err, tostring(delete_err))
+        end)
+    end)
     test.describe("Remote MCP OAuth over HTTP", function()
         test.it("authorizes, discovers tools, calls a tool, refreshes, reconnects, and rejects a revoked grant", function()
             local probe = http.request("POST", BASE .. "/fixture/mcp", {headers = {["Content-Type"] = "application/json"}, body = "{}"})

@@ -76,10 +76,16 @@ local function handler()
         execute("UPDATE mcp_oauth_fixture SET access_token=$1,refresh_token=$2 WHERE code=$3", {access,refresh,grant.code})
         return res:write_json({access_token = access, refresh_token = refresh, expires_in = 3600, token_type = "Bearer", scope = "tools:read"})
     end
-    if action == "mcp" then
+    if action == "mcp" or action == "legacy-mcp" then
         local token = (req:header("Authorization") or ""):match("^Bearer (.+)$") or ""
-        local grants = query("SELECT code FROM mcp_oauth_fixture WHERE access_token=$1 AND revoked=0", {token})
-        if #grants == 0 then
+        local authorized
+        if action == "legacy-mcp" then
+            authorized = req:query("token") == "legacy-fixture"
+        else
+            local grants = query("SELECT code FROM mcp_oauth_fixture WHERE access_token=$1 AND revoked=0", {token})
+            authorized = #grants > 0
+        end
+        if not authorized then
             res:set_status(401); res:set_header("WWW-Authenticate", 'Bearer resource_metadata="' .. BASE .. '/fixture/resource", scope="tools:read"')
             return res:write_json({error = "unauthorized"})
         end

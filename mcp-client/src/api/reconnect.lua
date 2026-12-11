@@ -2,9 +2,34 @@ local http = require("http")
 local json = require("json")
 local component = require("component")
 local client = require("client")
-local registry = require("registry")
-local create_policy = require("create_policy")
 local CLIENT_CONTRACT = "kickside.mcp_client:client"
+
+-- Match credential query keys using the same normalization as Connection registration.
+local credential_parameters = {
+    accesskey = true, accesskeyid = true, accesstoken = true, apikey = true, apitoken = true,
+    auth = true, authorization = true, authtoken = true, bearertoken = true,
+    clientsecret = true, code = true, credential = true, idtoken = true, jwt = true, key = true,
+    passwd = true, password = true, pat = true, privatetoken = true, refreshtoken = true,
+    secret = true, secretaccesskey = true, sessionid = true, sessiontoken = true,
+    sig = true, signature = true, token = true, xapikey = true, xauthtoken = true,
+    xamzcredential = true, xamzsecuritytoken = true, xamzsignature = true,
+    xgoogcredential = true, xgoogsignature = true,
+}
+
+local function has_url_credentials(url: string): boolean
+    local authority = url:match("^https?://([^/?#]*)")
+    if authority and authority:find("@", 1, true) then return true end
+
+    local query = url:match("^[^?#]*%?([^#]*)") or ""
+    for parameter in query:gmatch("[^&;]+") do
+        local name = (parameter:match("^[^=]*") or ""):gsub("%%(%x%x)", function(hex: string): string
+            return string.char(tonumber(hex, 16) :: integer)
+        end)
+        local normalized = name:lower():gsub("[_%-]", "")
+        if credential_parameters[normalized] then return true end
+    end
+    return false
+end
 
 local function write(res: any, status: any, payload: any)
     res:set_status(status); res:write_json(payload)
@@ -34,12 +59,9 @@ local function reconnect_connection(
     normalized: any,
     name: any
 ): (any?, string?, any?)
-    local binding, binding_err = registry.get("kickside.mcp_client:remote_connection")
-    if binding_err or not binding then
-        return nil, "connection binding is unavailable", http.STATUS.INTERNAL_ERROR
+    if has_url_credentials(normalized.endpoint_url) then
+        return nil, "endpoint_url must use separate credential fields", http.STATUS.BAD_REQUEST
     end
-    local url_err = create_policy.validate_url_credentials(binding, normalized)
-    if url_err then return nil, url_err, http.STATUS.BAD_REQUEST end
 
     local updated, update_err = update_context(service, component_id, normalized)
     if not updated then
