@@ -11,7 +11,9 @@ local json = require("json")
 local CONN = {component_id = "c1", mode = "credential", site_url = "https://example.com/subsite", username = "editor",
     application_password = "fixture secret"}
 
-local function fixture(responses: any, fn: any)
+type Reply = {status: integer?, body: unknown, headers: {[string]: string}?}
+
+local function fixture(responses: {[string]: Reply}, fn: () -> ())
     local old_base, old_transport, old_http = connection._base, connection._transport, api._http
     connection._base = {component_id = function() return "c1" end}
     connection._transport = {connect = function() return CONN end, request = api.request_json, next_page = api.next_page}

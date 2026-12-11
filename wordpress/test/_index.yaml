@@ -59,6 +59,26 @@ entries:
       actions: '*'
       effect: allow
 
+  - name: member_call
+    kind: function.lua
+    source: file://member_call.lua
+    method: run
+    modules: [funcs]
+
+  - name: member_component_runtime
+    kind: security.policy
+    policy:
+      actions: [registry.get, db.get]
+      resources: [kickside.component:db_config, app:db]
+      effect: allow
+
+  - name: member_component_query
+    kind: security.policy
+    policy:
+      actions: contract.call
+      resources: query
+      effect: allow
+
   - name: gateway
     kind: http.service
     meta:
@@ -106,10 +126,7 @@ entries:
     component: kickside/wordpress
     version: '*'
     parameters:
-    - {name: target_db, value: 'app:db'}
     - {name: user_security_scope, value: 'app:user'}
-    - {name: kickside.inbox:api_router, value: app:api}
-    - {name: kickside.inbox:ui_server, value: app:gateway}
     - name: kickside.settings:target_db
       value: app:db
     - name: kickside.settings:api_router

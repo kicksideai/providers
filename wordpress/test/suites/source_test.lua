@@ -11,21 +11,23 @@ local test = require("test")
 local time = require("time")
 local transport = require("transport")
 
-local function post(id: integer, status: string, modified: string): any
+type HttpReply = {status_code: integer, body: string, headers: {[string]: string}?}
+
+local function post(id: integer, status: string, modified: string)
     return {id = id, status = status, type = "post", modified_gmt = modified, title = {rendered = "Example"},
         content = {rendered = "<p>First version</p>", protected = false}, link = "https://example.com/post"}
 end
 
-local function page(rows: any, count: integer, pages: integer): any
+local function page(rows: unknown, count: integer, pages: integer): HttpReply
     return {status_code = 200, body = json.encode(rows), headers = {["X-WP-Total"] = tostring(count), ["X-WP-TotalPages"] = tostring(pages)}}
 end
 
-local function fixture(handler: any, run: any)
+local function fixture(handler: (string, string) -> HttpReply, run: () -> ())
     local old_http, old_component = api._http, transport._component
     transport._component = {ACCESS = {READ = 1}, get_runtime_context = function()
         return {site_url = "https://example.com", username = "fixture", application_password = "fixture secret"}
     end}
-    api._http = {request_no_redirect = function(method: string, url: string): any
+    api._http = {request_no_redirect = function(method: string, url: string): HttpReply
         local path = url:match("/wp%-json/wp/v2([^?]+)")
         if path == "/users/me" then return {status_code = 200, body = '{"id":7}'} end
         if method == "OPTIONS" then return {status_code = 200, body = '{"endpoints":[{"args":{"modified_after":{},"modified_before":{}}}]}'} end

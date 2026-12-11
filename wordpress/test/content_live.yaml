@@ -7,7 +7,7 @@ entries:
     source: file://content_live_test.lua
     method: run
     meta: {type: test_helper, suite: wordpress_live}
-    modules: [contract, env, funcs, json, uuid]
+    modules: [env, funcs, json, security, uuid]
     security:
       actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
       policies: [app:content_live_policy]
@@ -31,7 +31,3 @@ entries:
     kind: env.variable
     storage: app:content_live_os
     variable: KSWP_LIVE_AUTHOR
-  - name: content_live_revoked_password
-    kind: env.variable
-    storage: app:content_live_os
-    variable: KSWP_LIVE_REVOKED

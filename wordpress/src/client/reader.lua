@@ -2,14 +2,14 @@
 local types = require("types")
 local account = require("account")
 local api = require("api")
-local ctx = require("ctx")
 local output = require("output")
 local transport = require("transport")
+local shapes = require("shapes")
 local result = require("result")
 local version = require("version")
 
 local M = {}
-type Map = table
+type Map = {[string]: unknown}
 local FREEFORM_FIELDS = {rendered = true, raw = true}
 
 local function sanitize(conn: types.Conn, value: unknown, depth: integer): unknown
@@ -42,24 +42,20 @@ function M.shape(conn: types.Conn, row: Map, fields: string): Map
     return out
 end
 
-function M.open(args: table): (types.Conn?, types.Account?, error?)
-    local id = ctx.get("connection_id")
-    if id ~= nil and args.connection_id ~= nil and args.connection_id ~= id then
-        return nil, nil, errors.new({kind = errors.INVALID, message = "WordPress connection does not match its bound context"})
-    end
-    local conn, err = transport.connect(id or args.connection_id)
+function M.open(args: shapes.ReadRequest): (types.Conn?, types.Account?, error?)
+    local conn, err = transport.bound(args.connection_id)
     if not conn then return nil, nil, err end
     local viewer, viewer_err = account.get(conn, args.deadline)
     if not viewer then return nil, nil, viewer_err end
     return conn, viewer
 end
 
-function M.get(conn: types.Conn, path: string, query: Map, fields: string, shape: ((types.Conn, table, string) -> table?)?)
+function M.get(conn: types.Conn, path: string, query: types.Query, fields: string, shape: ((types.Conn, Map, string) -> Map?)?, deadline: string?)
     query._fields = fields
-    local response, err = api.request_json(conn, "GET", path, query)
+    local response, err = api.request_json(conn, "GET", path, query, nil, deadline)
     if not response then return nil, err end
     if not response.success then
-        return result.domain_error(response.error, {status_code = response.status_code, retry_after_ms = response.retry_after_ms})
+        return nil, api.response_error(response)
     end
     if type(response.data) ~= "table" then return result.domain_error("Invalid WordPress read response") end
     local project = shape or M.shape
@@ -76,7 +72,7 @@ function M.get(conn: types.Conn, path: string, query: Map, fields: string, shape
     return result.ok({success = true, data = project(conn, response.data, fields)})
 end
 
-function M.query(args: table): Map
+function M.query(args: shapes.ReadRequest): types.Query
     return {page = output.id(args.page) or 1, per_page = math.min(output.id(args.limit) or 20, 100),
         search = output.bound(args.search, 256) ~= "" and output.bound(args.search, 256) or nil}
 end

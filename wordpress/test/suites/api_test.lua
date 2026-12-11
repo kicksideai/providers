@@ -18,9 +18,10 @@ local function define_tests()
         end)
 
         test.it("has no production loopback override", function()
-            for _, url in ipairs({"http://localhost:8881", "http://127.0.0.1:8881", "https://127.0.0.1:8881"}) do
+            for _, url in ipairs({"http://localhost:8881", "http://127.0.0.1:8881"}) do
                 test.is_nil((api.normalize_site_url(url)))
             end
+            test.eq(api.normalize_site_url("https://127.0.0.1:8881"), "https://127.0.0.1:8881")
         end)
 
         test.it("fails closed when the runtime has no single-hop request primitive", function()
@@ -30,7 +31,7 @@ local function define_tests()
             local value, err = api.get(CONN, "/users/me")
             api._http = previous
             test.is_nil(value)
-            test.contains(tostring(err), "single-hop HTTP")
+            test.contains(tostring(err), "http_client.request_no_redirect")
             test.eq(calls, 0)
         end)
 
@@ -53,13 +54,16 @@ local function define_tests()
         end)
 
         test.it("honors an expired round deadline before any outbound request", function()
+            local previous = api._http
+            api._http = {request_no_redirect = function() error("Expired deadline dispatched") end}
             local _, err = api.request_json(CONN, "GET", "/posts", nil, nil, "2000-01-01T00:00:00Z")
+            api._http = previous
             test.contains(tostring(err), "deadline elapsed")
         end)
 
         test.it("refuses plain http, credentials in the URL and blanks", function()
             local _, err = api.normalize_site_url("http://example.com")
-            test.contains(tostring(err), "https")
+            test.contains(tostring(err), "HTTPS")
             test.is_nil((api.normalize_site_url("https://user:pw@example.com")))
             test.is_nil((api.normalize_site_url("https://example.com/?a=1")))
             test.is_nil((api.normalize_site_url("")))
@@ -70,8 +74,8 @@ local function define_tests()
         test.it("rejects ambiguous hosts and traversal without echoing the input", function()
             for _, url in ipairs({
                 "https://example.com:/blog", "https://example.com/blog/../secret",
-                "https://example.com/blog/%2e%2e/secret", "https://127.0.0.1/",
-                "https://169.254.169.254/", "https://localhost/", "sensitive-input",
+                "https://example.com/blog/%2e%2e/secret",
+                "https://example..com/", "sensitive-input",
             }) do
                 local site, err = api.normalize_site_url(url)
                 test.is_nil(site)

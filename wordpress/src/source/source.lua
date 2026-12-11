@@ -3,7 +3,6 @@ local types = require("types")
 local account = require("account")
 local api = require("api")
 local ctx = require("ctx")
-local data_error = require("data_error")
 local hash = require("hash")
 local output = require("output")
 local records = require("records")
@@ -12,7 +11,7 @@ local transport = require("transport")
 local writable = require("writable")
 
 local M = {}
-type Map = table
+type Map = {[string]: unknown}
 local PER_PAGE = 20
 local OVERLAP_SECONDS = 60
 -- WordPress filters the site's post_modified column, not post_modified_gmt.
@@ -21,9 +20,9 @@ local FILTER_MARGIN = 24 * 60 * 60
 local FORMAT = "2006-01-02T15:04:05Z"
 local ZERO = "0001-01-01T00:00:00Z"
 
-local failure = data_error.response
+local failure = api.failure
 
-local function selected(req: Map): (types.Conn?, table?)
+local function selected(req: types.PullRequest): (types.Conn?, table?)
     local config = type(req.config) == "table" and req.config or {}
     local component = ctx.get("component_id") or req.component_id
     if component ~= nil and config.connection_id ~= nil and component ~= config.connection_id then
@@ -31,8 +30,8 @@ local function selected(req: Map): (types.Conn?, table?)
     end
     local conn, err = transport.connect(component or config.connection_id)
     if not conn then return nil, failure(nil, err) end
-    local viewer, auth_err = account.get(conn, req.deadline or ctx.get("deadline"))
-    if not viewer then return nil, failure(nil, auth_err) end
+    local auth_err = account.authenticate(conn, req.deadline or ctx.get("deadline"))
+    if auth_err then return nil, failure(nil, auth_err) end
     return conn
 end
 
@@ -81,12 +80,12 @@ local function page_rows(result: types.Result, page: integer, size: integer, pre
     return pages, total, last_id
 end
 
-local function next_page(cursor: Map, total: integer, last_id: integer): Map
-    cursor.page, cursor.total, cursor.last_id = cursor.page + 1, total, last_id
+local function next_page(cursor: types.Cursor, total: integer, last_id: integer): types.Cursor
+    cursor.page, cursor.total, cursor.last_id = (cursor.page or 1) + 1, total, last_id
     return cursor
 end
 
-local function empty_reconcile(scope: string, size: integer): Map
+local function empty_reconcile(scope: string, size: integer): types.Cursor
     return {scope = scope, size = size, page = 1, last_id = 0, digest = "", pass = 1}
 end
 
@@ -94,7 +93,7 @@ local function restart_reconcile(scope: string, size: integer): Map
     return {success = true, keys = {}, next_cursor = empty_reconcile(scope, size), has_more = true, retry_after_ms = 1000}
 end
 
-local function pull(req: Map, kind: string): Map
+local function pull(req: types.PullRequest, kind: string): Map
     local conn, failed = selected(req)
     if not conn then return failed or writable.fail("WordPress connection is unavailable", "provider_unavailable", true, "connection") end
     local path = records.path(kind) :: string
@@ -120,13 +119,13 @@ local function pull(req: Map, kind: string): Map
             filters = filters == true, status = "publish"}
     end
     if cursor.size ~= size then cursor.page, cursor.last_id, cursor.total, cursor.size = 1, 0, nil, size end
-    local status = cursor.status
-    local query: Map = {status = status, per_page = size, page = cursor.page, order = "asc", orderby = "id",
+    local page, status = cursor.page or 1, cursor.status or "publish"
+    local query: types.Query = {status = status, per_page = size, page = page, order = "asc", orderby = "id",
         _fields = status == "trash" and "id,type,status,modified_gmt" or records.FIELDS}
     if status == "trash" then query.context = "edit" end
     if cursor.filters then
-        query.modified_before = shifted(cursor.cutoff, FILTER_MARGIN)
-        if cursor.lower ~= ZERO then query.modified_after = shifted(cursor.lower, -FILTER_MARGIN) end
+        query.modified_before = shifted(cursor.cutoff or ZERO, FILTER_MARGIN)
+        if cursor.lower and cursor.lower ~= ZERO then query.modified_after = shifted(cursor.lower, -FILTER_MARGIN) end
     end
     local result, err = api.request_json(conn, "GET", path, query, nil, deadline)
     if not result then return failure(nil, err) end
@@ -141,9 +140,9 @@ local function pull(req: Map, kind: string): Map
             end
             return {success = true, items = {}, next_cursor = {scope = scope, watermark = cursor.cutoff}, has_more = false}
         end
-        if result.upstream_code ~= "rest_post_invalid_page_number" or cursor.page == 1 then return failure(result, nil) end
+        if result.upstream_code ~= "rest_post_invalid_page_number" or page == 1 then return failure(result, nil) end
     end
-    local pages, total, last_id = page_rows(result, cursor.page, size, cursor.total, cursor.last_id or 0, kind, status)
+    local pages, total, last_id = page_rows(result, page, size, cursor.total, cursor.last_id or 0, kind, status)
     if not pages or not total or not last_id then
         cursor.page, cursor.total, cursor.last_id = 1, nil, 0
         return {success = true, items = {}, next_cursor = cursor, has_more = true, retry_after_ms = 1000}
@@ -152,7 +151,7 @@ local function pull(req: Map, kind: string): Map
     for _, row in ipairs(result.data) do
         local modified = records.timestamp(row.modified_gmt)
         if not modified then return writable.fail("WordPress returned an invalid modification time", "provider_error", true, "provider") end
-        if modified >= cursor.lower and modified <= cursor.cutoff then
+        if modified >= (cursor.lower or ZERO) and modified <= (cursor.cutoff or ZERO) then
             local id = row.id
             if status == "trash" then
                 local key = records.key(conn.site_url, kind, id)
@@ -164,14 +163,14 @@ local function pull(req: Map, kind: string): Map
                 items[#items + 1] = {item_key = data.key, source_version = data.version, op = "upsert",
                     dedup_key = data.key .. ":upsert:" .. data.version,
                     payload = {title = data.title, source_url = data.source_url, external_source = "wordpress",
-                        external_id = data.key, external_version = data.version, source_version = data.version,
+                        external_id = data.key, external_version = data.version,
                         attachment = {source = "wordpress", component_id = conn.component_id,
                             ref = {id = id, kind = kind, site = conn.site_url, version = data.version}}}}
             end
         end
     end
     local next_cursor, more
-    if cursor.page < pages then
+    if page < pages then
         next_cursor, more = next_page(cursor, total, last_id), true
     elseif status == "publish" then
         cursor.status, cursor.page, cursor.total, cursor.last_id = "trash", 1, nil, 0
@@ -183,7 +182,7 @@ local function pull(req: Map, kind: string): Map
         retry_after_ms = more and #items == 0 and 0 or nil}
 end
 
-local function reconcile(req: Map, kind: string): Map
+local function reconcile(req: types.PullRequest, kind: string): Map
     local conn, failed = selected(req)
     if not conn then return failed or writable.fail("WordPress connection is unavailable", "provider_unavailable", true, "connection") end
     local path = records.path(kind) :: string
@@ -193,14 +192,15 @@ local function reconcile(req: Map, kind: string): Map
     if cursor.scope and cursor.scope ~= scope then return writable.fail("WordPress reconcile scope changed; create a new Sync") end
     if cursor.size ~= size then return restart_reconcile(scope, size) end
 
+    local page = cursor.page or 1
     local result, err = api.request_json(conn, "GET", path, {status = "publish", order = "asc", orderby = "id",
-        per_page = size, page = cursor.page, _fields = records.KEY_FIELDS}, nil, req.deadline)
+        per_page = size, page = page, _fields = records.KEY_FIELDS}, nil, req.deadline)
     if not result then return failure(nil, err) end
     if not result.success then
-        if result.upstream_code == "rest_post_invalid_page_number" and cursor.page > 1 then return restart_reconcile(scope, size) end
+        if result.upstream_code == "rest_post_invalid_page_number" and page > 1 then return restart_reconcile(scope, size) end
         return failure(result, nil)
     end
-    local pages, total, last_id = page_rows(result, cursor.page, size, cursor.total, cursor.last_id or 0, kind, "publish")
+    local pages, total, last_id = page_rows(result, page, size, cursor.total, cursor.last_id or 0, kind, "publish")
     if not pages or not total or not last_id then return restart_reconcile(scope, size) end
     local keys = {}
     for _, row in ipairs(result.data) do
@@ -209,10 +209,10 @@ local function reconcile(req: Map, kind: string): Map
         end
         if records.published(row) then keys[#keys + 1] = records.key(conn.site_url, kind, row.id) end
     end
-    local digest, digest_err = hash.sha256(cursor.digest .. "\0" .. table.concat(keys, "\0"))
+    local digest, digest_err = hash.sha256((cursor.digest or "") .. "\0" .. table.concat(keys, "\0"))
     if not digest or digest_err then return writable.fail("Could not verify WordPress reconciliation page", "provider_error", true, "provider") end
     cursor.digest = digest
-    local more = cursor.page < pages
+    local more = page < pages
     if more then
         cursor = next_page(cursor, total, last_id)
     elseif cursor.pass == 1 then
@@ -225,9 +225,9 @@ local function reconcile(req: Map, kind: string): Map
     return { success = true, keys = keys, next_cursor = cursor, has_more = more, retry_after_ms = more and #keys == 0 and 0 or nil }
 end
 
-function M.pull_posts(req: Map): Map return pull(req, "post") end
-function M.pull_pages(req: Map): Map return pull(req, "page") end
-function M.post_keys(req: Map): Map return reconcile(req, "post") end
-function M.page_keys(req: Map): Map return reconcile(req, "page") end
+function M.pull_posts(req: types.PullRequest): Map return pull(req, "post") end
+function M.pull_pages(req: types.PullRequest): Map return pull(req, "page") end
+function M.post_keys(req: types.PullRequest): Map return reconcile(req, "post") end
+function M.page_keys(req: types.PullRequest): Map return reconcile(req, "page") end
 
 return M

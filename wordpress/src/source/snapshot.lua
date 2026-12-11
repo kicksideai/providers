@@ -3,7 +3,6 @@ local account = require("account")
 local api = require("api")
 local canonical = require("canonical")
 local ctx = require("ctx")
-local data_error = require("data_error")
 local output = require("output")
 local records = require("records")
 local routes = require("routes")
@@ -20,7 +19,7 @@ local KINDS = {
     custom_posts = {fields = records.FIELDS, query = {status = "publish"}},
 }
 
-local failure = data_error.response
+local failure = api.failure
 
 local function path(conn: types.Conn, kind: string, selection: string?, deadline: string?): (string?, error?)
     if kind == "custom_posts" then
@@ -42,7 +41,7 @@ local function cleaned(conn: types.Conn, value: unknown, limit: integer): string
     return output.visible(conn, text.to_text(output.visible(conn, value, 256 * 1024)), limit)
 end
 
-local function compile(conn: types.Conn, kind: string, selection: string?, row: table): (table?, error?)
+local function compile(conn: types.Conn, kind: string, selection: string?, row: {[string]: unknown}): (types.SourceRecord?, error?)
     local id = output.id(row.id)
     if not id then return nil, errors.new({kind = errors.INVALID, message = "WordPress record has no ID"}) end
     if kind == "custom_posts" then
@@ -64,7 +63,7 @@ local function compile(conn: types.Conn, kind: string, selection: string?, row: 
         bytes = title .. "\n\n" .. body, source_url = link, file_url = file_url, mime = output.visible(conn, row.mime_type, 128)}
 end
 
-local function selection_for(req: table, kind: string): string?
+local function selection_for(req: types.PullRequest, kind: string): string?
     local config = type(req.config) == "table" and req.config or {}
     if kind == "custom_posts" then return config.post_type end
     if kind == "terms" then return config.taxonomy end
@@ -78,7 +77,7 @@ local function restart(scope: string, limit: integer, reconcile: boolean)
     return out
 end
 
-local function run(req: table, kind: string, reconcile: boolean)
+local function run(req: types.PullRequest, kind: string, reconcile: boolean)
     local spec = KINDS[kind]
     local config = type(req.config) == "table" and req.config or {}
     local id = ctx.get("component_id") or req.component_id
@@ -88,8 +87,8 @@ local function run(req: table, kind: string, reconcile: boolean)
     local conn, conn_err = transport.connect(id or config.connection_id)
     if not conn then return failure(nil, conn_err) end
     local deadline = req.deadline or ctx.get("deadline")
-    local viewer, auth_err = account.get(conn, deadline)
-    if not viewer then return failure(nil, auth_err) end
+    local auth_err = account.authenticate(conn, deadline)
+    if auth_err then return failure(nil, auth_err) end
     local selection = selection_for(req, kind)
     local endpoint, path_err = path(conn, kind, selection, deadline)
     if not endpoint then return failure(nil, path_err) end
@@ -98,7 +97,7 @@ local function run(req: table, kind: string, reconcile: boolean)
     local cursor = type(req.cursor) == "table" and req.cursor or {}
     if cursor.scope and cursor.scope ~= scope then return writable.fail("WordPress source scope changed; create a new Sync") end
     if cursor.size ~= limit then cursor = restart(scope, limit, reconcile).next_cursor end
-    local page = cursor.page
+    local page = cursor.page or 1
     local q: types.Query = {orderby = "id", order = "asc", page = page, per_page = limit, _fields = spec.fields or ""}
     for key, value in pairs(spec.query or {}) do q[key] = value end
     local response, request_err = api.request_json(conn, "GET", endpoint, q, nil, deadline)
@@ -126,7 +125,7 @@ local function run(req: table, kind: string, reconcile: boolean)
             else
                 items[#items + 1] = {item_key = data.key, source_version = data.version, op = "upsert",
                     dedup_key = data.key .. ":upsert:" .. data.version, payload = {
-                        title = data.title, source_url = data.source_url, source_version = data.version,
+                        title = data.title, source_url = data.source_url,
                         external_source = "wordpress", external_id = data.key, external_version = data.version,
                         attachment = {source = "wordpress", component_id = conn.component_id,
                             ref = {id = data.id, kind = kind, site = conn.site_url, version = data.version, selection = selection}},
@@ -154,29 +153,32 @@ local function run(req: table, kind: string, reconcile: boolean)
     return out
 end
 
-function M.current(conn: types.Conn, ref: table): (table?, error?)
+function M.current(conn: types.Conn, ref: types.AttachmentRef, deadline: string?): (types.SourceRecord?, error?)
     local kind = ref.kind
     local id = output.id(ref.id)
-    if not id or not KINDS[kind] then return nil, errors.new({kind = errors.INVALID, message = "Invalid WordPress attachment"}) end
-    local endpoint = path(conn, kind, ref.selection)
-    if not endpoint then return nil, errors.new({kind = errors.NOT_FOUND, message = "WordPress attachment collection is unavailable"}) end
-    local response = api.request_json(conn, "GET", endpoint .. "/" .. tostring(id), {_fields = KINDS[kind].fields})
+    if not id or not kind or not KINDS[kind] then return nil, errors.new({kind = errors.INVALID, message = "Invalid WordPress attachment"}) end
+    local endpoint, path_err = path(conn, kind, ref.selection, deadline)
+    if not endpoint then return nil, path_err end
+    local response, read_err = api.request_json(conn, "GET", endpoint .. "/" .. tostring(id), {_fields = KINDS[kind].fields}, nil, deadline)
+    if read_err then return nil, read_err end
+    if response and not response.success then return nil, api.response_error(response) end
     local row = response and response.success and response.data
     if type(row) ~= "table" or row.id ~= id then return nil, errors.new({kind = errors.NOT_FOUND, message = "WordPress attachment is unavailable"}) end
-    local data = compile(conn, kind, ref.selection, row)
+    local data, err = compile(conn, kind, ref.selection, row)
+    if err then return nil, err end
     if not data or data.version ~= ref.version then
         return nil, errors.new({kind = errors.CONFLICT, message = "WordPress attachment changed since it was listed"})
     end
     return data
 end
 
-function M.pull_media(req: table) return run(req, "media", false) end
-function M.pull_comments(req: table) return run(req, "comments", false) end
-function M.pull_terms(req: table) return run(req, "terms", false) end
-function M.pull_custom_posts(req: table) return run(req, "custom_posts", false) end
-function M.media_keys(req: table) return run(req, "media", true) end
-function M.comment_keys(req: table) return run(req, "comments", true) end
-function M.term_keys(req: table) return run(req, "terms", true) end
-function M.custom_post_keys(req: table) return run(req, "custom_posts", true) end
+function M.pull_media(req: types.PullRequest) return run(req, "media", false) end
+function M.pull_comments(req: types.PullRequest) return run(req, "comments", false) end
+function M.pull_terms(req: types.PullRequest) return run(req, "terms", false) end
+function M.pull_custom_posts(req: types.PullRequest) return run(req, "custom_posts", false) end
+function M.media_keys(req: types.PullRequest) return run(req, "media", true) end
+function M.comment_keys(req: types.PullRequest) return run(req, "comments", true) end
+function M.term_keys(req: types.PullRequest) return run(req, "terms", true) end
+function M.custom_post_keys(req: types.PullRequest) return run(req, "custom_posts", true) end
 
 return M

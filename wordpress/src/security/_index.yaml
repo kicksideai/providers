@@ -8,17 +8,12 @@ entries:
     title: WordPress
     surface: kickside.wordpress
     intent: module_access
-    includes:
-    - kickside.wordpress.security:module_runtime
   groups: []
   policy:
     resources:
     - kickside.wordpress:*
     - kickside.wordpress.source:*
-    - kickside.wordpress.content:*
-    - kickside.wordpress.client:*
     - kickside.wordpress.connection:*
-    - kickside.wordpress.security:*
     actions:
     - registry.get
     - registry.find
@@ -30,31 +25,6 @@ entries:
     - funcs.call
     - funcs.security
     effect: allow
-- name: module_runtime
-  kind: security.policy
-  meta:
-    private: true
-  groups: []
-  policy:
-    resources:
-    - kickside.wordpress:*
-    - kickside.wordpress.source:*
-    - kickside.wordpress.content:*
-    - kickside.wordpress.client:*
-    - kickside.wordpress.connection:*
-    - kickside.wordpress.security:*
-    actions:
-    - registry.get
-    - registry.find
-    - contract.get
-    - contract.open
-    - contract.call
-    - contract.implementations
-    - contract.security
-    - funcs.call
-    - funcs.security
-    effect: allow
-
 - name: secret_context_dispatch
   kind: security.policy
   meta: {private: true, service_only: true}
@@ -78,14 +48,6 @@ entries:
   kind: security.policy
   meta: {private: true, service_only: true}
   policy: {actions: http_client.request, resources: 'http://*', effect: deny}
-- name: receipt_storage
-  kind: security.policy
-  meta: {private: true, service_only: true}
-  policy: {actions: db.get, resources: [], effect: allow}
-- name: receipt_config_read
-  kind: security.policy
-  meta: {private: true, service_only: true}
-  policy: {actions: registry.get, resources: ["kickside.wordpress.persist:db"], effect: allow}
 
 - name: reader_tools
   kind: security.policy
@@ -104,7 +66,6 @@ entries:
       - kickside.wordpress.traits:term_read
       - kickside.wordpress.traits:media_read
       - kickside.wordpress.traits:comment_read
-      - kickside.wordpress.traits:user_read
       - kickside.wordpress.traits:site_read
     effect: allow
 
@@ -157,7 +118,7 @@ entries:
     title: WordPress Publisher
     surface: kickside.wordpress
     intent: tool_access
-    comment: Create published or scheduled content. Use the approved workflow when configured.
+    comment: Create published or scheduled content.
   groups: []
   policy:
     actions: [registry.get, registry.find, funcs.call, funcs.security]
@@ -173,7 +134,7 @@ entries:
     title: WordPress Moderator
     surface: kickside.wordpress
     intent: tool_access
-    comment: Reply to comments as the connected account.
+    comment: Reply to and moderate comments without permanently deleting them.
   groups: []
   policy:
     actions: [registry.get, registry.find, funcs.call, funcs.security]
@@ -189,12 +150,14 @@ entries:
     title: WordPress Administrator
     surface: kickside.wordpress
     intent: tool_access
-    comment: Manage accounts and plugins with the connected WordPress account.
+    comment: Manage users, settings, navigation and plugins, and permanently delete records.
   groups: []
   policy:
     actions: [registry.get, registry.find, funcs.call, funcs.security]
     resources:
       - kickside.wordpress.traits:administrator
+      - kickside.wordpress.traits:user_read
+      - kickside.wordpress.traits:site_admin_read
       - kickside.wordpress.traits:user_create
       - kickside.wordpress.traits:user_delete
       - kickside.wordpress.traits:plugin_manage

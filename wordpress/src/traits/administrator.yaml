@@ -6,8 +6,8 @@ entries:
 
   - name: user_create
     kind: function.lua
-    security: &write_security
-      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http, kickside.wordpress.security:receipt_config_read, kickside.wordpress.security:receipt_storage]
+    security: &admin_security
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
     source: file://tool.lua
     method: create
     imports:
@@ -21,13 +21,13 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"username":{"type":"string","maxLength":100},"email":{"type":"string","maxLength":256},"name":{"type":"string","maxLength":256},"role":{"type":"string","maxLength":100},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048}},"required":["username","email","idempotency_key"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"username":{"type":"string","maxLength":100},"email":{"type":"string","maxLength":256},"name":{"type":"string","maxLength":256},"role":{"type":"string","maxLength":100},"deadline":{"type":"string","format":"date-time"}},"required":["username","email"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: user_delete
     kind: function.lua
-    security: *write_security
+    security: *admin_security
     source: file://tool.lua
     method: delete
     imports:
@@ -41,13 +41,13 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"reassign_user_id":{"type":"integer","minimum":1},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"version":{"type":"string","maxLength":256}},"required":["id","reassign_user_id","idempotency_key","version"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"reassign_user_id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"deadline":{"type":"string","format":"date-time"}},"required":["id","reassign_user_id","version"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: plugin_manage
     kind: function.lua
-    security: *write_security
+    security: *admin_security
     source: file://tool.lua
     method: plugin
     imports:
@@ -61,13 +61,13 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"plugin":{"type":"string","maxLength":256},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"action":{"type":"string","enum":["install","activate","deactivate"]},"version":{"type":"string","maxLength":256}},"required":["plugin","idempotency_key","action"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"plugin":{"type":"string","maxLength":256},"action":{"type":"string","enum":["install","activate","deactivate"]},"version":{"type":"string","maxLength":256},"deadline":{"type":"string","format":"date-time"}},"required":["plugin","action"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: content_delete
     kind: function.lua
-    security: *write_security
+    security: *admin_security
     source: file://tool.lua
     method: delete
     imports:
@@ -81,13 +81,13 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"post_type":{"type":"string","maxLength":100},"action":{"type":"string","enum":["delete"]}},"required":["idempotency_key","id","version","action"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"post_type":{"type":"string","maxLength":100},"action":{"type":"string","enum":["delete"]},"deadline":{"type":"string","format":"date-time"}},"required":["id","version","action"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}
 
   - name: term_delete
     kind: function.lua
-    security: *write_security
+    security: *admin_security
     source: file://tool.lua
     method: delete
     imports:
@@ -101,13 +101,13 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"taxonomy":{"type":"string","maxLength":100}},"required":["idempotency_key","id","version"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"taxonomy":{"type":"string","maxLength":100},"deadline":{"type":"string","format":"date-time"}},"required":["id","version"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}
 
   - name: media_delete
     kind: function.lua
-    security: *write_security
+    security: *admin_security
     source: file://tool.lua
     method: delete
     imports:
@@ -121,13 +121,13 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256}},"required":["idempotency_key","id","version"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"deadline":{"type":"string","format":"date-time"}},"required":["id","version"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}
 
   - name: comment_delete
     kind: function.lua
-    security: *write_security
+    security: *admin_security
     source: file://tool.lua
     method: delete
     imports:
@@ -141,13 +141,13 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256}},"required":["idempotency_key","id","version"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"deadline":{"type":"string","format":"date-time"}},"required":["id","version"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}
 
   - name: user_update
     kind: function.lua
-    security: *write_security
+    security: *admin_security
     source: file://tool.lua
     method: update
     imports:
@@ -161,13 +161,13 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"role":{"type":"string","maxLength":100},"name":{"type":"string","maxLength":256},"first_name":{"type":"string","maxLength":100},"last_name":{"type":"string","maxLength":100},"description":{"type":"string","maxLength":2048}},"required":["idempotency_key","id","version"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"role":{"type":"string","maxLength":100},"name":{"type":"string","maxLength":256},"first_name":{"type":"string","maxLength":100},"last_name":{"type":"string","maxLength":100},"description":{"type":"string","maxLength":2048},"deadline":{"type":"string","format":"date-time"}},"required":["id","version"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}
 
   - name: settings_update
     kind: function.lua
-    security: *write_security
+    security: *admin_security
     source: file://tool.lua
     method: settings
     imports:
@@ -181,13 +181,13 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"settings":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","maxLength":256},"description":{"type":"string","maxLength":256},"timezone":{"type":"string","maxLength":256},"date_format":{"type":"string","maxLength":256},"time_format":{"type":"string","maxLength":256},"language":{"type":"string","maxLength":256},"default_post_format":{"type":"string","maxLength":256},"default_ping_status":{"type":"string","maxLength":256},"default_comment_status":{"type":"string","maxLength":256},"show_on_front":{"type":"string","maxLength":256},"start_of_week":{"type":"integer","minimum":0},"posts_per_page":{"type":"integer","minimum":0},"page_on_front":{"type":"integer","minimum":0},"page_for_posts":{"type":"integer","minimum":0},"default_category":{"type":"integer","minimum":0}}},"version":{"type":"string","maxLength":256}},"required":["idempotency_key","settings","version"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"settings":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","maxLength":256},"description":{"type":"string","maxLength":256},"timezone":{"type":"string","maxLength":256},"date_format":{"type":"string","maxLength":256},"time_format":{"type":"string","maxLength":256},"language":{"type":"string","maxLength":256},"default_post_format":{"type":"string","maxLength":256},"default_ping_status":{"type":"string","maxLength":256},"default_comment_status":{"type":"string","maxLength":256},"show_on_front":{"type":"string","maxLength":256},"start_of_week":{"type":"integer","minimum":0},"posts_per_page":{"type":"integer","minimum":0},"page_on_front":{"type":"integer","minimum":0},"page_for_posts":{"type":"integer","minimum":0},"default_category":{"type":"integer","minimum":0}}},"version":{"type":"string","maxLength":256},"deadline":{"type":"string","format":"date-time"}},"required":["settings","version"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}
 
   - name: navigation_manage
     kind: function.lua
-    security: *write_security
+    security: *admin_security
     source: file://tool.lua
     method: navigation
     imports:
@@ -201,6 +201,46 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"collection":{"type":"string","enum":["menus","menu_items","navigation"]},"action":{"type":"string","enum":["create","update","delete"]},"payload":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","maxLength":256},"description":{"type":"string","maxLength":256},"slug":{"type":"string","maxLength":256},"title":{"type":"string","maxLength":256},"status":{"type":"string","maxLength":256},"type":{"type":"string","maxLength":256},"object":{"type":"string","maxLength":256},"url":{"type":"string","maxLength":256},"object_id":{"type":"integer","minimum":0},"parent":{"type":"integer","minimum":0},"menu_order":{"type":"integer","minimum":0},"locations":{"type":"array","maxItems":100,"items":{"type":"string","maxLength":100}},"menus":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},"auto_add":{"type":"boolean"},"content":{"type":"string","maxLength":131072}}}},"required":["idempotency_key","collection","action"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"collection":{"type":"string","enum":["menus","menu_items","navigation"]},"action":{"type":"string","enum":["create","update","delete"]},"payload":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","maxLength":256},"description":{"type":"string","maxLength":256},"slug":{"type":"string","maxLength":256},"title":{"type":"string","maxLength":256},"status":{"type":"string","maxLength":256},"type":{"type":"string","maxLength":256},"object":{"type":"string","maxLength":256},"url":{"type":"string","maxLength":256},"object_id":{"type":"integer","minimum":0},"parent":{"type":"integer","minimum":0},"menu_order":{"type":"integer","minimum":0},"locations":{"type":"array","maxItems":100,"items":{"type":"string","maxLength":100}},"menus":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},"auto_add":{"type":"boolean"},"content":{"type":"string","maxLength":131072}}},"deadline":{"type":"string","format":"date-time"}},"required":["collection","action"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}
+
+  - name: user_read
+    kind: function.lua
+    security: *admin_security
+    source: file://tool.lua
+    method: read
+    imports:
+      implementation: kickside.wordpress.users:service
+    meta:
+      type: tool
+      public: true
+      title: WordPressUsers
+      llm_alias: WordPressUsers
+      llm_description: Read the connected account and WordPress user directory.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"search":{"type":"string","maxLength":256},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["list","get","me"]},"deadline":{"type":"string","format":"date-time"}},"required":["action"],"additionalProperties":false}
+      output_schema: |
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+
+  - name: site_admin_read
+    kind: function.lua
+    security: *admin_security
+    source: file://tool.lua
+    method: admin_read
+    imports:
+      implementation: kickside.wordpress.site:service
+    meta:
+      type: tool
+      public: true
+      title: WordPressSiteAdmin
+      llm_alias: WordPressSiteAdmin
+      llm_description: Read WordPress settings, installed plugins or site health.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"action":{"enum":["settings","plugins","health"]},"deadline":{"type":"string","format":"date-time"}},"required":["action"]}
+      output_schema: |
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"}},"required":["success"]}

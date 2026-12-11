@@ -5,32 +5,32 @@ local json = require("json")
 
 local BINDING = "kickside.wordpress.connection:wordpress_connection"
 
-local function value(entry: any, key: string): any
+local function value(entry: {[string]: unknown}, key: string): {[string]: unknown}
     if type(entry) ~= "table" then return nil end
     if key == "id" or key == "kind" or key == "meta" then return entry[key] end
     if type(entry.data) == "table" then return entry.data[key] end
     return nil
 end
 
-local function meta(entry: any): any
+local function meta(entry: {[string]: unknown}): {[string]: unknown}
     return type(entry) == "table" and (entry.meta or (entry.data and entry.data.meta)) or nil
 end
 
-local function get(id: string): any
+local function get(id: string): {[string]: unknown}
     local entry, err = registry.get(id)
     test.is_nil(err)
     test.not_nil(entry, id .. " is missing")
     return entry
 end
 
-local function field(schema: any, key: string): any
+local function field(schema: {[string]: unknown}, key: string): {[string]: unknown}
     for _, item in ipairs(schema.fields or {}) do
         if item.key == key then return item end
     end
     return nil
 end
 
-local function contract(binding: any, contract_id: string): any
+local function contract(binding: {[string]: unknown}, contract_id: string): {[string]: unknown}
     for _, item in ipairs(value(binding, "contracts") or {}) do
         if type(item) == "table" and item.contract == contract_id then return item end
     end
@@ -51,8 +51,8 @@ local function define_tests()
         test.it("declares site_url, username and a secret application password", function()
             local m = meta(get(BINDING))
             local schema = m.credential_schema
-            test.eq(#schema.fields, 4)
-            test.eq(field(schema, "review_required").type, "checkbox")
+            test.eq(#schema.fields, 3)
+            test.is_nil(field(schema, "review_required"))
             test.eq(field(schema, "site_url").type, "text")
             test.is_true(field(schema, "site_url").required)
             test.eq(field(schema, "username").type, "text")

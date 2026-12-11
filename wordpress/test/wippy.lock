@@ -2,8 +2,6 @@ directories:
     modules: .wippy
     src: .
 modules:
-    - name: kickside/blocks
-      version: 0.0.0
     - name: kickside/component
       version: 0.3.40
     - name: kickside/connection
@@ -16,8 +14,6 @@ modules:
       version: 0.8.28
     - name: kickside/execution
       version: 0.2.14
-    - name: kickside/inbox
-      version: 0.1.84
     - name: kickside/jobs
       version: 0.1.108
     - name: kickside/provider-text
@@ -40,9 +36,6 @@ modules:
     - name: wippy/bootloader
       version: 0.3.18
       hash: c7e71b358539b450b49b55e725f60f2dac8218e1c596cf3a473ce71e36b10a9b
-    - name: wippy/dataflow
-      version: 0.7.41
-      hash: 821ca6d965fee258028fe89779affb8d70c4a6cbc5a04781f7d48334bbb1b823
     - name: wippy/llm
       version: 0.5.32
       hash: 8ec18342e1958f8f02f6e51269edb5d79f328210910a6e98511509b2fed50bb4

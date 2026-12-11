@@ -90,15 +90,22 @@ entries:
     meta: {type: test, suite: wordpress_delivery}
     source: file://delivery_test.lua
     method: run
-    modules: [funcs, json, uuid]
+    modules: [funcs, json, security, uuid]
     security:
       actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
       policies: [app:content_live_policy, kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
     imports:
-      approval: kickside.wordpress.connection:approval
       api: kickside.wordpress.client:api
       component: kickside.component:component
+      content: kickside.wordpress.sink:content_lib
+      assignment: kickside.wordpress.taxonomy:assignment
+      comments: kickside.wordpress.comments:service
+      mutations: kickside.wordpress.content:mutations
+      site: kickside.wordpress.site:service
+      terms: kickside.wordpress.taxonomy:service
       delivery: kickside.wordpress.content:delivery
+      manage: kickside.wordpress.content:manage
+      version: kickside.wordpress.client:version
       test: wippy.test:test
 
   - name: source_test
@@ -118,12 +125,19 @@ entries:
     kind: function.lua
     source: file://delivery_test.lua
     method: call_tool
-    modules: [funcs, json, uuid]
+    modules: [funcs, json, security, uuid]
     security:
       policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
     imports:
-      approval: kickside.wordpress.connection:approval
       api: kickside.wordpress.client:api
       component: kickside.component:component
+      content: kickside.wordpress.sink:content_lib
+      assignment: kickside.wordpress.taxonomy:assignment
+      comments: kickside.wordpress.comments:service
+      mutations: kickside.wordpress.content:mutations
+      site: kickside.wordpress.site:service
+      terms: kickside.wordpress.taxonomy:service
       delivery: kickside.wordpress.content:delivery
+      manage: kickside.wordpress.content:manage
+      version: kickside.wordpress.client:version
       test: wippy.test:test

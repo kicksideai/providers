@@ -14,13 +14,16 @@ entries:
     source: file://api.lua
     modules: [http_client, json, base64, time, ctx]
     imports:
+      output: kickside.wordpress.client:output
       capacity_http: kickside.connection:capacity_http
+      writable: kickside.data:writable_sink
       text_trim: kickside.provider_text:trim
       types: kickside.wordpress.client:types
 
   - name: transport
     kind: library.lua
     meta: { name: transport, comment: WordPress connection resolver and API transport. }
+    modules: [ctx]
     source: file://transport.lua
     imports:
       component: kickside.component:component
@@ -53,8 +56,8 @@ entries:
   - name: reader
     kind: library.lua
     source: file://reader.lua
-    modules: [ctx]
     imports:
+      shapes: kickside.wordpress.connection:types
       types: kickside.wordpress.client:types
       account: kickside.wordpress.client:account
       api: kickside.wordpress.client:api
@@ -62,14 +65,6 @@ entries:
       transport: kickside.wordpress.client:transport
       result: kickside.contract:tool_result
       version: kickside.wordpress.client:version
-
-  - name: data_error
-    kind: library.lua
-    source: file://data_error.lua
-    imports:
-      api: kickside.wordpress.client:api
-      types: kickside.wordpress.client:types
-      writable: kickside.data:writable_sink
 
   - name: version
     kind: library.lua

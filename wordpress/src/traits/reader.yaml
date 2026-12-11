@@ -21,9 +21,9 @@ entries:
       mcp:
         required_scopes: [state.read]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"slug":{"type":"string","maxLength":256},"search":{"type":"string","maxLength":256},"status":{"type":"string","enum":["publish","draft","pending","future","private"]},"category":{"type":"integer","minimum":1},"tag":{"type":"integer","minimum":1},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["viewer","list_posts","list_pages","get_post","get_page","list_categories","list_tags"]}},"required":["action"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"slug":{"type":"string","maxLength":256},"search":{"type":"string","maxLength":256},"status":{"type":"string","enum":["publish","draft","pending","future","private"]},"category":{"type":"integer","minimum":1},"tag":{"type":"integer","minimum":1},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["viewer","list_posts","list_pages","get_post","get_page","list_categories","list_tags"]},"deadline":{"type":"string","format":"date-time"}},"required":["action"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: content_read
     kind: function.lua
@@ -41,9 +41,9 @@ entries:
       mcp:
         required_scopes: [state.read]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"post_type":{"type":"string","maxLength":100},"id":{"type":"integer","minimum":1},"search":{"type":"string","maxLength":256},"slug":{"type":"string","maxLength":256},"status":{"type":"string","enum":["publish","draft","pending","future","private","trash","any"]},"edit_context":{"type":"boolean"},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["list","get","revisions"]}},"required":["action"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"taxonomy":{"type":"string","maxLength":100},"post_type":{"type":"string","maxLength":100},"id":{"type":"integer","minimum":1},"search":{"type":"string","maxLength":256},"slug":{"type":"string","maxLength":256},"status":{"type":"string","enum":["publish","draft","pending","future","private","trash","any"]},"edit_context":{"type":"boolean"},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["list","get","revisions"]},"deadline":{"type":"string","format":"date-time"}},"required":["action"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: term_read
     kind: function.lua
@@ -61,9 +61,9 @@ entries:
       mcp:
         required_scopes: [state.read]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"taxonomy":{"type":"string","maxLength":100},"id":{"type":"integer","minimum":1},"search":{"type":"string","maxLength":256},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["list","get"]}},"required":["action"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"taxonomy":{"type":"string","maxLength":100},"id":{"type":"integer","minimum":1},"search":{"type":"string","maxLength":256},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["list","get"]},"deadline":{"type":"string","format":"date-time"}},"required":["action"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: media_read
     kind: function.lua
@@ -81,9 +81,9 @@ entries:
       mcp:
         required_scopes: [state.read]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"search":{"type":"string","maxLength":256},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["list","get"]},"edit_context":{"type":"boolean"}},"required":["action"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"search":{"type":"string","maxLength":256},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["list","get"]},"edit_context":{"type":"boolean"},"deadline":{"type":"string","format":"date-time"}},"required":["action"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: comment_read
     kind: function.lua
@@ -101,29 +101,9 @@ entries:
       mcp:
         required_scopes: [state.read]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"post_id":{"type":"integer","minimum":1},"status":{"type":"string","enum":["approve","hold","spam","trash","all"]},"search":{"type":"string","maxLength":256},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["list","get"]}},"required":["action"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"post_id":{"type":"integer","minimum":1},"status":{"type":"string","enum":["approve","hold","spam","trash","all"]},"search":{"type":"string","maxLength":256},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["list","get"]},"deadline":{"type":"string","format":"date-time"}},"required":["action"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
-
-  - name: user_read
-    kind: function.lua
-    security: *read_security
-    source: file://tool.lua
-    method: read
-    imports:
-      implementation: kickside.wordpress.users:service
-    meta:
-      type: tool
-      public: true
-      title: WordPressUsers
-      llm_alias: WordPressUsers
-      llm_description: Read the connected account and WordPress user directory.
-      mcp:
-        required_scopes: [state.read]
-      input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"search":{"type":"string","maxLength":256},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["list","get","me"]}},"required":["action"],"additionalProperties":false}
-      output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: site_read
     kind: function.lua
@@ -137,10 +117,10 @@ entries:
       public: true
       title: WordPressSite
       llm_alias: WordPressSite
-      llm_description: Read site settings, health, REST types, statuses, taxonomies, menus, navigation, plugins and themes, or search.
+      llm_description: Read the site catalog, navigation and themes, or search.
       mcp:
         required_scopes: [state.read]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"search":{"type":"string","maxLength":256},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["info","settings","health","types","statuses","taxonomies","menus","menu_items","menu_locations","navigation","plugins","themes","search"]},"id":{"type":"integer","minimum":1},"edit_context":{"type":"boolean"}},"required":["action"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"search":{"type":"string","maxLength":256},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"action":{"type":"string","enum":["info","types","statuses","taxonomies","menus","menu_items","menu_locations","navigation","themes","search"]},"id":{"type":"integer","minimum":1},"edit_context":{"type":"boolean"},"deadline":{"type":"string","format":"date-time"}},"required":["action"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}

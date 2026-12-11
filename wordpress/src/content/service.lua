@@ -5,10 +5,11 @@ local transport = require("transport")
 local tool_result = require("tool_result")
 
 local api = require("api")
+local html_text = require("html_text")
 local output = require("output")
 
 type Request = {
-    format: string?,
+    format: string?, deadline: string?, connection_id: string?,
     action: string,
     id: number?, slug: string?,
     search: string?, status: string?,
@@ -23,34 +24,17 @@ local TERM_FIELDS = "id,name,slug,count,description"
 local LIST_STATUSES = { publish = true, draft = true, pending = true, future = true, private = true }
 local TEXT_LIMIT = 128 * 1024
 
-local ENTITIES: { [string]: string } = {
-    ["&amp;"] = "&", ["&lt;"] = "<", ["&gt;"] = ">", ["&quot;"] = '"', ["&#039;"] = "'", ["&#39;"] = "'",
-    ["&nbsp;"] = " ", ["&#8217;"] = "\226\128\153", ["&#8216;"] = "\226\128\152", ["&#8220;"] = "\226\128\156",
-    ["&#8221;"] = "\226\128\157", ["&#8211;"] = "\226\128\147", ["&#8212;"] = "\226\128\148", ["&#8230;"] = "\226\128\166",
-}
+local BLOCK_ENDS = {p = true, div = true, li = true, tr = true, blockquote = true}
 
--- to_text turns rendered WordPress HTML into readable plain text: scripts and
--- styles dropped, block ends as line breaks, tags removed, common entities
--- decoded and whitespace collapsed.
-function M.to_text(html: unknown): string
-    if type(html) ~= "string" or html == "" then return "" end
-    local s = html :: string
-    s = s:gsub("<[Ss][Cc][Rr][Ii][Pp][Tt].-</[Ss][Cc][Rr][Ii][Pp][Tt]>", " ")
-    s = s:gsub("<[Ss][Tt][Yy][Ll][Ee].-</[Ss][Tt][Yy][Ll][Ee]>", " ")
-    s = s:gsub("<!%-%-.-%-%->", " ")
-    s = s:gsub("<[Bb][Rr]%s*/?>", "\n")
-    s = s:gsub("</[%w]+%s*>", function(tag: string): string
-        local name = (tag:match("</(%w+)") or ""):lower()
-        if name == "p" or name == "div" or name == "li" or name == "tr" or name == "blockquote" or name:match("^h%d$") then return "\n" end
-        return ""
+-- Preserve block boundaries when Connection removes the markup.
+function M.to_text(value: unknown): string
+    if type(value) ~= "string" then return "" end
+    local lines = value:gsub("(<[Bb][Rr]%s*/?>)", "%1\n")
+    lines = lines:gsub("(</([%w]+)%s*>)", function(tag, name)
+        name = name:lower()
+        return (BLOCK_ENDS[name] or name:match("^h[1-6]$")) and tag .. "\n" or tag
     end)
-    s = s:gsub("<[^>]*>", "")
-    s = s:gsub("%[/?[%a][%w_%-]*[^%]\n]*%]", "")
-    s = s:gsub("&#?%w+;", function(entity: string): string return ENTITIES[entity] or entity end)
-    s = s:gsub("[ \t\r]+", " ")
-    s = s:gsub(" *\n *", "\n")
-    s = s:gsub("\n\n+", "\n\n")
-    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+    return html_text.strip_html(lines)
 end
 
 local function word_count(text: string): integer
@@ -121,10 +105,6 @@ local function connect(args: table): (types.Conn?, error?)
     return M._transport.connect(id or args.connection_id)
 end
 
-local function failure(result: table)
-    return tool_result.domain_error(result.error, { status_code = result.status_code, error_kind = result.error_kind, retry_after_ms = result.retry_after_ms })
-end
-
 local function read(args: Request)
     local action = args.action
     if not READ_ACTIONS[action] then return tool_result.domain_error("Unsupported WordPress read action") end
@@ -175,9 +155,9 @@ local function read(args: Request)
 
     local conn, connect_err = connect(args)
     if not conn then return nil, connect_err end
-    local result, request_err = M._transport.request(conn, "GET", path, query, nil)
+    local result, request_err = M._transport.request(conn, "GET", path, query, nil, args.deadline)
     if not result then return nil, request_err end
-    if not result.success then return failure(result) end
+    if not result.success then return nil, api.response_error(result) end
 
     local data = result.data
     if action == "viewer" then

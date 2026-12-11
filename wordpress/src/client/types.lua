@@ -43,7 +43,7 @@ type Result = {
     retry_after_ms: integer?,
 }
 
-type CredentialContext = {site_url: string?, username: string?, application_password: string?, review_required: boolean?}
+type CredentialContext = {site_url: string?, username: string?, application_password: string?}
 
 type Conn = {
     component_id: string,
@@ -51,8 +51,17 @@ type Conn = {
     site_url: string,
     username: string,
     application_password: string,
-    review_required: boolean?,
 }
+
+type SourceConfig = {connection_id: string?, taxonomy: string?, post_type: string?, backfill_since: string?}
+type Cursor = {scope: string?, page: integer?, size: integer?, last_id: integer?, total: integer?, watermark: string?,
+    lower: string?, cutoff: string?, status: string?, filters: boolean?, pass: integer?, digest: string?,
+    expected: string?, first: boolean?}
+type PullRequest = {component_id: string?, config: SourceConfig?, limit: integer?, deadline: string?, cursor: Cursor?}
+type AttachmentRef = {id: integer?, version: string?, kind: string?, site: string?, selection: string?}
+type AttachmentRequest = {component_id: string?, ref: AttachmentRef?, deadline: string?}
+type SourceRecord = {id: integer, version: string, bytes: string, title: string, source_url: string, key: string,
+    modified: string?, file_url: string?, mime: string?}
 
 type DataError = {
     code: string, message: string, retriable: boolean, scope: string?,
@@ -65,8 +74,13 @@ type WriteResult = {
 
 type Collection = {
     slug: string, rest_base: string, rest_namespace: string?,
-    capabilities: {[string]: string}?, types: {string}?,
+    types: {string}?,
 }
+M.Cursor = Cursor
+M.PullRequest = PullRequest
+M.AttachmentRef = AttachmentRef
+M.AttachmentRequest = AttachmentRequest
+M.SourceRecord = SourceRecord
 M.Query = Query
 M.Headers = Headers
 M.HttpResponse = HttpResponse

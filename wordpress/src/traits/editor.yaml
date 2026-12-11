@@ -7,9 +7,9 @@ entries:
   - name: write_tool
     kind: function.lua
     security: &write_security
-      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http, kickside.wordpress.security:receipt_config_read, kickside.wordpress.security:receipt_storage]
-    source: file://content_write.lua
-    method: editor
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
+    source: file://tool.lua
+    method: draft
     imports:
       implementation: kickside.wordpress.content:delivery
     meta:
@@ -17,13 +17,13 @@ entries:
       public: true
       title: WordPressDraft
       llm_alias: WordPressDraft
-      llm_description: Create a fresh WordPress draft, pending or private item; retain a stable proposal and idempotency key for replay.
+      llm_description: Create a fresh WordPress draft, pending or private item.
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"action":{"type":"string","enum":["create_draft"]},"payload":{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":512},"content":{"type":"string","minLength":1,"maxLength":131072},"format":{"type":"string","enum":["text","html"]},"excerpt":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":256},"post_type":{"type":"string","maxLength":100},"featured_media":{"type":"integer","minimum":1},"parent":{"type":"integer","minimum":1},"author":{"type":"integer","minimum":1},"template":{"type":"string","maxLength":256},"sticky":{"type":"boolean"},"categories":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},"tags":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},"refreshes_post_id":{"type":"integer","minimum":1},"status":{"type":"string","enum":["draft","pending","private"]}},"required":["title","content"],"additionalProperties":false},"proposal_id":{"type":"string","maxLength":2048}},"required":["proposal_id","payload","idempotency_key","action"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"action":{"type":"string","enum":["create_draft"]},"payload":{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":512},"content":{"type":"string","minLength":1,"maxLength":131072},"format":{"type":"string","enum":["text","html"]},"excerpt":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":256},"post_type":{"type":"string","maxLength":100},"featured_media":{"type":"integer","minimum":1},"parent":{"type":"integer","minimum":1},"author":{"type":"integer","minimum":1},"template":{"type":"string","maxLength":256},"sticky":{"type":"boolean"},"refreshes_post_id":{"type":"integer","minimum":1},"status":{"type":"string","enum":["draft","pending","private"]}},"required":["title","content"],"additionalProperties":false},"deadline":{"type":"string","format":"date-time"}},"required":["payload","action"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: term_create
     kind: function.lua
@@ -41,9 +41,9 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"taxonomy":{"type":"string","maxLength":100},"name":{"type":"string","maxLength":256},"description":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":256},"parent":{"type":"integer","minimum":1},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048}},"required":["name","idempotency_key"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"taxonomy":{"type":"string","maxLength":100},"name":{"type":"string","maxLength":256},"description":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":256},"parent":{"type":"integer","minimum":1},"deadline":{"type":"string","format":"date-time"}},"required":["name"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: media_upload
     kind: function.lua
@@ -61,9 +61,9 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"upload_id":{"type":"string","maxLength":2048},"url":{"type":"string","maxLength":2048},"filename":{"type":"string","maxLength":256},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048}},"required":["idempotency_key"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"upload_id":{"type":"string","maxLength":2048},"url":{"type":"string","maxLength":2048},"filename":{"type":"string","maxLength":256},"deadline":{"type":"string","format":"date-time"}},"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: content_edit
     kind: function.lua
@@ -81,9 +81,9 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"post_type":{"type":"string","maxLength":100},"payload":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","maxLength":512},"content":{"type":"string","maxLength":131072},"format":{"type":"string","enum":["html","text"]},"excerpt":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":200},"template":{"type":"string","maxLength":200},"featured_media":{"type":"integer","minimum":1},"parent":{"type":"integer","minimum":1},"author":{"type":"integer","minimum":1},"sticky":{"type":"boolean"},"categories":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},"tags":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}}}},"revision_id":{"type":"integer","minimum":1},"action":{"type":"string","enum":["update","restore_revision"]}},"required":["idempotency_key","id","version","action"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"post_type":{"type":"string","maxLength":100},"payload":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","maxLength":512},"content":{"type":"string","maxLength":131072},"format":{"type":"string","enum":["html","text"]},"excerpt":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":200},"template":{"type":"string","maxLength":200},"featured_media":{"type":"integer","minimum":1},"parent":{"type":"integer","minimum":1},"author":{"type":"integer","minimum":1},"sticky":{"type":"boolean"}}},"revision_id":{"type":"integer","minimum":1},"action":{"type":"string","enum":["update","restore_revision"]},"deadline":{"type":"string","format":"date-time"}},"required":["id","version","action"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}
 
   - name: term_update
     kind: function.lua
@@ -101,9 +101,9 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"taxonomy":{"type":"string","maxLength":100},"description":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":200},"name":{"type":"string","maxLength":200},"parent":{"type":"integer","minimum":0}},"required":["idempotency_key","id","version"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"taxonomy":{"type":"string","maxLength":100},"description":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":200},"name":{"type":"string","maxLength":200},"parent":{"type":"integer","minimum":0},"deadline":{"type":"string","format":"date-time"}},"required":["id","version"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}
 
   - name: term_assign
     kind: function.lua
@@ -121,9 +121,9 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"post_type":{"type":"string","maxLength":100},"taxonomy":{"type":"string","maxLength":100},"terms":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}}},"required":["idempotency_key","id","version","taxonomy","terms"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"post_type":{"type":"string","maxLength":100},"taxonomy":{"type":"string","maxLength":100},"terms":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},"deadline":{"type":"string","format":"date-time"}},"required":["id","version","taxonomy","terms"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}
 
   - name: media_update
     kind: function.lua
@@ -141,6 +141,6 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"alt_text":{"type":"string","maxLength":2048},"caption":{"type":"string","maxLength":2048},"title":{"type":"string","maxLength":512}},"required":["idempotency_key","id","version"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"alt_text":{"type":"string","maxLength":2048},"caption":{"type":"string","maxLength":2048},"title":{"type":"string","maxLength":512},"deadline":{"type":"string","format":"date-time"}},"required":["id","version"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}

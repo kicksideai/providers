@@ -6,15 +6,12 @@ entries:
   - name: service
     kind: library.lua
     source: file://service.lua
-    modules: [contract, ctx, hash]
+    modules: [contract]
     imports:
-      data_error: kickside.wordpress.client:data_error
       shapes: kickside.wordpress.connection:types
       output: kickside.wordpress.client:output
       reader: kickside.wordpress.client:reader
       version: kickside.wordpress.client:version
-      account: kickside.wordpress.client:account
-      result: kickside.contract:tool_result
       effect: kickside.wordpress.connection:effect
       api: kickside.wordpress.client:api
-      writable: kickside.data:writable_sink
+      types: kickside.wordpress.client:types

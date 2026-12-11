@@ -1,55 +1,29 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
-local account = require("account")
 local api = require("api")
+local delivery = require("delivery")
 local effect = require("effect")
-local shapes = require("shapes")
 local fields = require("fields")
 local manage = require("manage")
 local output = require("output")
 local reader = require("reader")
-local result = require("result")
 local routes = require("routes")
+local shapes = require("shapes")
 local time = require("time")
+local types = require("types")
 local version = require("version")
 
 local M = {}
 local STATUSES = {draft = true, pending = true, private = true, publish = true, future = true}
-local PUBLISHED = {publish = true, future = true}
-local EDITOR_STATUS = {draft = true, pending = true, private = true}
-local EDITOR = {update = true, restore_revision = true}
+local EDIT = {update = true, restore_revision = true}
+local LIFECYCLE = {update = true, restore_revision = true, status = true, trash = true, restore = true}
 
-local function required(viewer, capabilities, key): error?
-    local capability = capabilities and capabilities[key]
-    if type(capability) ~= "string" then
-        return errors.new({kind = errors.PERMISSION_DENIED, message = "WordPress did not expose the type's " .. key .. " capability"})
+function M.nonpublic(row: shapes.RemoteRecord): error?
+    if not delivery.NONPUBLIC[row.status] then
+        return errors.new({kind = errors.PERMISSION_DENIED, message = "Only nonpublic WordPress content can be edited by this operation"})
     end
-    return account.require_capability(viewer, capability)
 end
 
-function M.authorize(viewer, capabilities, row, mode, status, body): error?
-    if mode == "editor" and not EDITOR_STATUS[row.status] then
-        return errors.new({kind = errors.PERMISSION_DENIED, message = "The Publisher grant is required to edit public or trashed WordPress content"})
-    end
-    local delete = mode == "delete" or mode == "trash"
-    local capability = delete and "delete_posts" or "edit_posts"
-    local denied = required(viewer, capabilities, capability)
-    if denied then return denied end
-    if row.author ~= viewer.id or body.sticky ~= nil or (body.author and body.author ~= viewer.id) then
-        denied = required(viewer, capabilities, delete and "delete_others_posts" or "edit_others_posts")
-        if denied then return denied end
-    end
-    if PUBLISHED[row.status] then
-        denied = required(viewer, capabilities, delete and "delete_published_posts" or "edit_published_posts")
-        if denied then return denied end
-    elseif row.status == "private" and row.author ~= viewer.id then
-        denied = required(viewer, capabilities, delete and "delete_private_posts" or "edit_private_posts")
-        if denied then return denied end
-    end
-    if PUBLISHED[status] or status == "private" then return required(viewer, capabilities, "publish_posts") end
-    return nil
-end
-
-local function revision(conn, args: shapes.ContentMutation, path, body)
+local function revision(conn: types.Conn, args: shapes.ContentMutation, path: string)
     local rev = output.id(args.revision_id)
     if not rev then return nil, errors.new({kind = errors.INVALID, message = "An existing WordPress revision ID is required"}) end
     local response, err = api.request_json(conn, "GET", path .. "/revisions/" .. tostring(rev),
@@ -60,6 +34,7 @@ local function revision(conn, args: shapes.ContentMutation, path, body)
     if type(row) ~= "table" or row.parent ~= args.id then
         return nil, errors.new({kind = errors.INVALID, message = "The revision does not belong to this record"})
     end
+    local body = {}
     for _, key in ipairs({"title", "content", "excerpt"}) do
         local field = row[key]
         if type(field) == "table" and type(field.raw) == "string" then body[key] = field.raw end
@@ -70,47 +45,33 @@ local function revision(conn, args: shapes.ContentMutation, path, body)
     return body
 end
 
-local function change(args: shapes.ContentMutation, grant: string, delivery)
-    local conn, viewer, err = effect.open(args)
-    if not conn then return nil, err end
-    local id, post_type, action = output.id(args.id), args.post_type or "post", args.action
-    if not id or post_type == "attachment" then return result.domain_error("Choose a WordPress post, page or custom content record") end
-    local permitted = (grant == "editor" and EDITOR[action])
-        or (grant == "publisher" and (action == "status" or action == "trash" or action == "restore" or action == "update" or action == "restore_revision"))
-        or (grant == "administrator" and action == "delete")
-    if not permitted then return result.domain_error("The WordPress tool grant does not permit this action") end
-    local collection, info, route_err = routes.collection(conn, "/types", post_type, true, args.deadline)
-    if not collection then return nil, route_err end
-    local path = collection .. "/" .. tostring(id)
-    local status, method, mode, body, body_err = nil, "POST", grant, {}
-    if action == "status" or action == "restore" then
-        status = action == "restore" and (args.status or "draft") or args.status
-        if not STATUSES[status] then return result.domain_error("Choose a supported WordPress status") end
-        body, body_err = fields.compile({date_gmt = args.date_gmt}, status, true)
-    elseif action == "update" then
-        status = delivery and args.payload.status or nil
-        if status and not EDITOR_STATUS[status] then return result.domain_error("Content upsert accepts draft, pending and private status") end
-        body, body_err = fields.compile(args.payload, status, true)
-    elseif action == "restore_revision" then
-        local restored, revision_err = revision(conn, args, path, body)
-        if not restored then return nil, revision_err end
-    else
-        method, mode = "DELETE", action
+local function change(conn: types.Conn, args: shapes.ContentMutation, nonpublic: boolean, status: string?)
+    local id, action = output.id(args.id), args.action
+    if not id then return nil, errors.new({kind = errors.INVALID, message = "Choose an existing WordPress record"}) end
+    local collection, _, err = routes.writable(conn, "/types", args.post_type or "post", args.deadline)
+    if not collection then return nil, err end
+    local path, body, body_err = collection .. "/" .. tostring(id), nil, nil
+    local deleting = action == "delete" or action == "trash"
+    if action == "restore_revision" then
+        body, body_err = revision(conn, args, path)
+    elseif not deleting then
+        local input = action == "update" and args.payload or {date_gmt = args.date_gmt}
+        body, body_err = fields.compile(input, status, true)
     end
-    if not body then return result.domain_error(body_err) end
-    if method == "POST" and next(body) == nil then return result.domain_error("Provide fields to update") end
+    if body_err then return nil, body_err end
+    if not deleting and (not body or next(body) == nil) then
+        return nil, errors.new({kind = errors.INVALID, message = "Provide fields to update"})
+    end
     return effect.change(conn, args, {
-        operation = "content_" .. action, path = path, method = method, body = method == "POST" and body or nil,
-        delivery = delivery,
-        query = action == "delete" and {force = true} or action == "trash" and {force = false} or {},
-        check_fields = manage.FIELDS, fields = action ~= "delete" and manage.FIELDS or "deleted,previous",
+        path = path, method = deleting and "DELETE" or "POST", body = body,
+        query = deleting and {force = action == "delete"} or nil,
+        check_fields = manage.FIELDS, fields = action == "delete" and "deleted" or manage.FIELDS,
         version = function(row) return version.of(row, manage.FIELDS) end,
-        authorize = function(row)
+        before_send = function(row)
+            if nonpublic then return M.nonpublic(row) end
             if action == "restore" and row.status ~= "trash" then
                 return errors.new({kind = errors.CONFLICT, message = "The WordPress record is already out of Trash"})
             end
-            local denied = M.authorize(viewer, info.capabilities, row, mode, status, body)
-            if denied then return denied end
             if status == "publish" and type(row.date_gmt) == "string" then
                 local scheduled = time.parse(time.RFC3339, row.date_gmt:gsub("Z$", "") .. "Z")
                 local now = time.now():utc()
@@ -118,26 +79,44 @@ local function change(args: shapes.ContentMutation, grant: string, delivery)
                     body.date_gmt = now:format("2006-01-02T15:04:05")
                 end
             end
-            return nil
         end,
     }, function(row)
-        if type(row) ~= "table" then return nil end
-        if action == "delete" then
-            if row.deleted == true then return {id = id, deleted = true} end
-            return nil
-        end
+        if action == "delete" then return row.deleted == true and {id = id, deleted = true} or nil end
         if row.id ~= id or (status and row.status ~= status) or (action == "trash" and row.status ~= "trash") then
             return nil
         end
-        local shaped = reader.shape(conn, row, manage.FIELDS)
-        shaped.version = version.of(row, manage.FIELDS)
-        return shaped
+        return reader.shape(conn, row, manage.FIELDS)
     end)
 end
 
-function M.edit(args) return change(args, "editor", nil) end
-function M.upsert(args, delivery) return change(args, "editor", delivery) end
-function M.publish(args) return change(args, "publisher", nil) end
-function M.delete(args) return change(args, "administrator", nil) end
+local function run(args: shapes.ContentMutation, actions: {[string]: boolean}, nonpublic: boolean)
+    if not actions[args.action] then
+        return nil, errors.new({kind = errors.INVALID, message = "The requested WordPress content action is unavailable"})
+    end
+    local status = args.action == "restore" and (args.status or "draft") or args.status
+    if (args.action == "status" or args.action == "restore") and not STATUSES[status] then
+        return nil, errors.new({kind = errors.INVALID, message = "Choose a supported WordPress status"})
+    end
+    if args.action ~= "status" and args.action ~= "restore" then status = nil end
+    local conn, err = effect.open(args)
+    if not conn then return nil, err end
+    return change(conn, args, nonpublic, status)
+end
+
+function M.edit(args: shapes.ContentMutation) return run(args, EDIT, true) end
+function M.publish(args: shapes.ContentMutation) return run(args, LIFECYCLE, false) end
+function M.delete(args: shapes.ContentMutation)
+    args.action = "delete"
+    return run(args, {delete = true}, false)
+end
+
+function M.upsert(conn: types.Conn, args: shapes.ContentMutation)
+    local status = args.payload and args.payload.status
+    if status and not delivery.NONPUBLIC[status] then
+        return nil, errors.new({kind = errors.INVALID, message = "Content upsert accepts draft, pending and private status"})
+    end
+    args.action = "update"
+    return change(conn, args, true, status)
+end
 
 return M

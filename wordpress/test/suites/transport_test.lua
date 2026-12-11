@@ -2,11 +2,13 @@
 local test = require("test")
 local transport = require("transport")
 
-local function with_context(ctx: any, err: any, fn: any)
+type Credentials = {site_url: string, username: string, application_password: string?}
+
+local function with_context(ctx: Credentials?, err: error?, fn: () -> ())
     local previous = transport._component
     transport._component = {
         ACCESS = { READ = "read" },
-        get_runtime_context = function(id: string, access: string): (any?, any?)
+        get_runtime_context = function(_id: string, access: string): (Credentials?, error?)
             test.eq(access, "read")
             return ctx, err
         end,

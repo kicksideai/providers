@@ -21,11 +21,15 @@ local POST = {
 
 -- fixture runs fn against a fake WordPress. routes maps "METHOD path" (the
 -- URL path after the wp/v2 base, query removed) to {status, body, headers}.
-local function fixture(routes: any, fn: any)
+type Reply = {status: integer?, body: unknown, headers: {[string]: string}?}
+type Options = {body: string?, headers: {[string]: string}}
+type Call = {method: string, url: string, options: Options}
+
+local function fixture(routes: {[string]: Reply}, fn: ({Call}) -> ())
     local previous_http, previous_transport = api._http, content._transport
     local calls = {}
-    api._http = { request_no_redirect = function(method: string, url: string, options: any): (any, any)
-        calls[#calls + 1] = { method = method, url = url, options = options, body = options.body and json.decode(options.body) or nil }
+    api._http = { request_no_redirect = function(method: string, url: string, options: Options)
+        calls[#calls + 1] = { method = method, url = url, options = options }
         local path = url:gsub("^https://example%.com/wp%-json/wp/v2", ""):gsub("%?.*$", "")
         local route = routes[method .. " " .. path]
         if not route then return { status_code = 404, headers = {}, body = '{"code":"rest_no_route","message":"No route"}' }, nil end
@@ -99,11 +103,12 @@ local function define_tests()
             end)
         end)
 
-        test.it("returns WordPress errors as domain errors", function()
+        test.it("preserves native WordPress read failures", function()
             fixture({ ["GET /posts/9"] = { status = 401, body = { code = "rest_not_logged_in", message = "You are not currently logged in." } } }, function()
-                local result = content.read({ action = "get_post", id = 9 })
-                test.is_false(result.success)
-                test.contains(result.error, "application password")
+                local value, err = content.read({action = "get_post", id = 9})
+                test.is_nil(value)
+                test.is_true(errors.is(err, errors.PERMISSION_DENIED))
+                test.contains(err:message(), "application password")
             end)
         end)
     end)

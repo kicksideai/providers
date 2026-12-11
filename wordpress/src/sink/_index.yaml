@@ -3,14 +3,37 @@ version: "1.0"
 namespace: kickside.wordpress.sink
 
 entries:
+  - name: entry
+    kind: library.lua
+    source: file://entry.lua
+    imports:
+      api: kickside.wordpress.client:api
+      shapes: kickside.wordpress.connection:types
+      transport: kickside.wordpress.client:transport
+      types: kickside.wordpress.client:types
+      writable: kickside.data:writable_sink
+
+  - name: content_lib
+    kind: library.lua
+    source: file://content.lua
+    imports:
+      api: kickside.wordpress.client:api
+      delivery: kickside.wordpress.content:delivery
+      entry: kickside.wordpress.sink:entry
+      mutations: kickside.wordpress.content:mutations
+      output: kickside.wordpress.client:output
+      shapes: kickside.wordpress.connection:types
+      types: kickside.wordpress.client:types
+      writable: kickside.data:writable_sink
+
   - name: draft_write
     kind: function.lua
-    source: file://entry.lua
+    source: file://run.lua
     method: draft
     security: &write_security
-      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http, kickside.wordpress.security:receipt_config_read, kickside.wordpress.security:receipt_storage]
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
     imports:
-      implementation: kickside.wordpress.content:delivery
+      implementation: kickside.wordpress.sink:content_lib
 
   - name: draft_sink
     kind: contract.binding
@@ -31,23 +54,15 @@ entries:
       {"type":"object","additionalProperties":false,"required":["title","content"],"properties":{
         "title":{"type":"string","maxLength":512},"content":{"type":"string","maxLength":131072},
         "excerpt":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":200},
-        "categories":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},
-        "tags":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},
         "refreshes_post_id":{"type":"integer","minimum":1}}}
 
   - name: content_write
     kind: function.lua
-    source: file://content.lua
+    source: file://run.lua
     method: write
     security: *write_security
-    modules: [ctx, json]
     imports:
-      data_error: kickside.wordpress.client:data_error
-      delivery: kickside.wordpress.content:delivery
-      mutations: kickside.wordpress.content:mutations
-      receipts: kickside.wordpress.persist:receipts
-      transport: kickside.wordpress.client:transport
-      writable: kickside.data:writable_sink
+      implementation: kickside.wordpress.sink:content_lib
 
   - name: content_sink
     kind: contract.binding
@@ -70,17 +85,19 @@ entries:
         "post_type":{"type":"string"},"status":{"enum":["draft","pending","private"]},"format":{"enum":["text","html"]},
         "excerpt":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":200},
         "author":{"type":"integer","minimum":1},"featured_media":{"type":"integer","minimum":1},"parent":{"type":"integer","minimum":1},
-        "template":{"type":"string","maxLength":200},"sticky":{"type":"boolean"},
-        "categories":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},
-        "tags":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}}}}
+        "template":{"type":"string","maxLength":200},"sticky":{"type":"boolean"}}}
 
   - name: media_write
     kind: function.lua
-    source: file://entry.lua
-    method: upload_sink
+    source: file://media.lua
+    method: write
     security: *write_security
     imports:
-      implementation: kickside.wordpress.media:service
+      api: kickside.wordpress.client:api
+      entry: kickside.wordpress.sink:entry
+      media: kickside.wordpress.media:service
+      shapes: kickside.wordpress.connection:types
+      types: kickside.wordpress.client:types
 
   - name: media_sink
     kind: contract.binding
@@ -106,10 +123,12 @@ entries:
     source: file://term_assignment.lua
     method: write
     security: *write_security
-    modules: [ctx]
     imports:
+      api: kickside.wordpress.client:api
+      entry: kickside.wordpress.sink:entry
+      shapes: kickside.wordpress.connection:types
+      types: kickside.wordpress.client:types
       assignment: kickside.wordpress.taxonomy:assignment
-      data_error: kickside.wordpress.client:data_error
       writable: kickside.data:writable_sink
 
   - name: assign_terms_sink

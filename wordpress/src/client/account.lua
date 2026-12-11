@@ -5,14 +5,6 @@ local types = require("types")
 
 local M = {}
 
--- WordPress exposes taxonomy meta-capabilities in /taxonomies, while
--- /users/me reports the account's primitive grants.
-local PRIMITIVE = {
-    manage_post_tags = "manage_categories", edit_categories = "manage_categories", edit_post_tags = "manage_categories",
-    delete_categories = "manage_categories", delete_post_tags = "manage_categories",
-    assign_categories = "edit_posts", assign_post_tags = "edit_posts",
-}
-
 function M.get(conn: types.Conn, deadline: string?): (types.Account?, error?)
     local result, err = api.request_json(conn, "GET", "/users/me", {
         context = "edit", _fields = "id,name,slug,roles,capabilities",
@@ -47,9 +39,13 @@ function M.get(conn: types.Conn, deadline: string?): (types.Account?, error?)
     return account :: types.Account
 end
 
-function M.require_capability(account: types.Account, capability: string): error?
-    if account.capabilities[PRIMITIVE[capability] or capability] == true then return nil end
-    return errors.new({kind = errors.PERMISSION_DENIED, message = "The connected WordPress account lacks " .. capability})
+function M.authenticate(conn: types.Conn, deadline: string?): error?
+    local response, err = api.current_user(conn, deadline)
+    if not response then return err end
+    if not response.success then return api.response_error(response) end
+    if type(response.data) ~= "table" or not output.id(response.data.id) then
+        return errors.new({kind = errors.PERMISSION_DENIED, message = "WordPress did not authenticate the connection"})
+    end
 end
 
 return M

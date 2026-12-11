@@ -14,7 +14,7 @@ entries:
       comment: Read the resources the connected WordPress account can see.
       provider: wordpress
       web_component: kickside-connection-trait-picker
-      context_schema: &context {"type":"object","properties":{"connection_id":{"type":"string"},"review_required":{"type":"boolean"}},"required":["connection_id"],"additionalProperties":false}
+      context_schema: &context {"type":"object","properties":{"connection_id":{"type":"string"}},"required":["connection_id"],"additionalProperties":false}
     prompt: |
       Use the WordPress connection selected for this capability.
       Read the resources the connected WordPress account can see.
@@ -24,7 +24,6 @@ entries:
       - kickside.wordpress.traits:term_read
       - kickside.wordpress.traits:media_read
       - kickside.wordpress.traits:comment_read
-      - kickside.wordpress.traits:user_read
       - kickside.wordpress.traits:site_read
 
   - name: editor
@@ -57,13 +56,13 @@ entries:
       title: WordPress Publisher
       public: true
       icon: tabler:brand-wordpress
-      comment: Create published or scheduled content. Use the approved workflow when configured.
+      comment: Create published or scheduled content.
       provider: wordpress
       web_component: kickside-connection-trait-picker
       context_schema: *context
     prompt: |
       Use the WordPress connection selected for this capability.
-      Create published or scheduled content. Use the approved workflow when configured.
+      Create published or scheduled content.
     tools:
       - kickside.wordpress.traits:publish_tool
       - kickside.wordpress.traits:content_lifecycle
@@ -75,13 +74,13 @@ entries:
       title: WordPress Moderator
       public: true
       icon: tabler:brand-wordpress
-      comment: Reply to comments as the connected account.
+      comment: Reply to and moderate comments.
       provider: wordpress
       web_component: kickside-connection-trait-picker
       context_schema: *context
     prompt: |
       Use the WordPress connection selected for this capability.
-      Reply to comments as the connected account.
+      Reply to and moderate comments.
     tools:
       - kickside.wordpress.traits:comment_reply
       - kickside.wordpress.traits:comment_moderate
@@ -93,14 +92,16 @@ entries:
       title: WordPress Administrator
       public: true
       icon: tabler:brand-wordpress
-      comment: Manage accounts and plugins with the connected WordPress account.
+      comment: Manage users, site settings, navigation and plugins, and permanently delete records.
       provider: wordpress
       web_component: kickside-connection-trait-picker
       context_schema: *context
     prompt: |
       Use the WordPress connection selected for this capability.
-      Manage accounts and plugins with the connected WordPress account.
+      Manage users, site settings, navigation and plugins, and permanently delete records.
     tools:
+      - kickside.wordpress.traits:user_read
+      - kickside.wordpress.traits:site_admin_read
       - kickside.wordpress.traits:user_create
       - kickside.wordpress.traits:user_delete
       - kickside.wordpress.traits:plugin_manage

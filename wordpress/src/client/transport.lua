@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local ctx = require("ctx")
 local component = require("component")
 local api = require("api")
 local types = require("types")
@@ -16,6 +17,14 @@ end
 -- connect resolves a WordPress connection component into a Conn. The stored
 -- credential carries the site address, the WordPress username and an
 -- application password.
+function M.bound(component_id: string?, write: boolean?, context_key: string?): (types.Conn?, error?)
+    local bound = ctx.get(context_key or "connection_id")
+    if bound ~= nil and component_id ~= nil and component_id ~= bound then
+        return nil, errors.new({kind = errors.INVALID, message = "WordPress connection does not match its bound context"})
+    end
+    return M.connect(bound or component_id, write)
+end
+
 function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?)
     if type(component_id) ~= "string" or component_id == "" then
         return nil, errors.new({ kind = errors.INVALID, message = "WordPress connection component_id is required" })
@@ -25,10 +34,10 @@ function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?
     ctx = type(ctx) == "table" and ctx or {}
 
     local username, password = ctx.username, ctx.application_password
-    if type(username) ~= "string" or username == "" then
+    if type(username) ~= "string" or username == "" or username:find("[:%c]") then
         return nil, errors.new({ kind = errors.INVALID, message = "WordPress credential connection is missing username" })
     end
-    if type(password) ~= "string" or password == "" then
+    if type(password) ~= "string" or password == "" or password:find("%c") then
         return nil, errors.new({ kind = errors.INVALID, message = "WordPress credential connection is missing application_password" })
     end
     local site_url, site_err = api.normalize_site_url(ctx.site_url)
@@ -40,7 +49,6 @@ function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?
         site_url = site_url :: string,
         username = username :: string,
         application_password = password :: string,
-        review_required = ctx.review_required == true,
     } :: types.Conn), nil
 end
 

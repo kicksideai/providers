@@ -10,7 +10,7 @@ entries:
     imports:
       types: kickside.wordpress.client:types
       api: kickside.wordpress.client:api
-      content: kickside.wordpress.content:service
+      text: kickside.wordpress.content:service
       output: kickside.wordpress.client:output
 
   - name: pull_lib
@@ -19,7 +19,6 @@ entries:
     modules: [ctx, hash, time]
     imports:
       types: kickside.wordpress.client:types
-      data_error: kickside.wordpress.client:data_error
       api: kickside.wordpress.client:api
       output: kickside.wordpress.client:output
       records: kickside.wordpress.source:records
@@ -34,6 +33,7 @@ entries:
     source: file://attachment.lua
     method: fetch
     imports: &attachment_imports
+      types: kickside.wordpress.client:types
       api: kickside.wordpress.client:api
       output: kickside.wordpress.client:output
       records: kickside.wordpress.source:records
@@ -86,9 +86,9 @@ entries:
     config_schema: &config_schema
       connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
     output_schema: &output_schema |
-      {"type":"object","additionalProperties":false,"required":["title","source_url","external_source","external_id","external_version","source_version","attachment"],
+      {"type":"object","additionalProperties":false,"required":["title","source_url","external_source","external_id","external_version","attachment"],
         "properties":{"title":{"type":"string"},"source_url":{"type":"string"},"external_source":{"const":"wordpress"},
-        "external_id":{"type":"string"},"external_version":{"type":"string"},"source_version":{"type":"string"},
+        "external_id":{"type":"string"},"external_version":{"type":"string"},
         "attachment":{"type":"object","additionalProperties":false,"required":["source","component_id","ref"],"properties":{
           "source":{"const":"wordpress"},"component_id":{"type":"string"},"ref":{"type":"object","additionalProperties":false,
           "required":["id","site","kind","version"],"properties":{"id":{"type":"integer","minimum":1},"site":{"type":"string"},
@@ -131,7 +131,6 @@ entries:
     modules: [ctx]
     imports:
       types: kickside.wordpress.client:types
-      data_error: kickside.wordpress.client:data_error
       account: kickside.wordpress.client:account
       api: kickside.wordpress.client:api
       canonical: kickside.contract:canonical_json

@@ -12,7 +12,6 @@ entries:
       output: kickside.wordpress.client:output
       reader: kickside.wordpress.client:reader
       version: kickside.wordpress.client:version
-      account: kickside.wordpress.client:account
       result: kickside.contract:tool_result
       api: kickside.wordpress.client:api
       effect: kickside.wordpress.connection:effect

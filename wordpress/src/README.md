@@ -1,18 +1,21 @@
-<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
-# WordPress module
+# KickSide WordPress
 
-Bind `kickside.wordpress.connection:wordpress_connection` to a stock WordPress site or multisite subsite. The connection needs a canonical public HTTPS root, username and application password. The password is a Component secret. The provider probes `/wp/v2/users/me` and places discovery capabilities in each resource’s metadata.
+Bind `kickside.wordpress.connection:wordpress_connection` to a canonical public HTTPS WordPress site or multisite subsite. Enter a username and application password. The password is a Component secret. The member-scope requirement defaults to platform Members. Assign the individual tool grants for Reader, Editor, Publisher, Moderator and Administrator as needed. WordPress authorizes each REST operation for the connected account.
 
-Production requires a released Wippy with `http_client.request_no_redirect`. Wippy 0.3.74a lacks the primitive, and the connector refuses credentialed requests under it. Function policies restrict HTTP egress. The host supplies the receipt database through `target_db`. The member-scope requirement defaults to the platform Members group. The module declares its Uploads and Inbox dependencies.
+On released Wippy v0.3.74a the module can register its connection, traits and ports. Connection validation, discovery, remote tools, Sync, and attachments require a runtime release that exposes policy-enforced `http_client.request_no_redirect`. The provider returns a runtime error before it sends credentials. Correct the site URL if a supporting runtime receives a redirect.
 
-| Trait | Write capabilities |
-| --- | --- |
-| Reader | Reads that WordPress permits. Use edit context for raw content and versioned writes. Settings, health, users, plugins and menu locations have the additional WordPress checks listed in the [provider README](../README.md). |
-| Editor | Draft, pending and private creation and nonpublic updates. Restore revision content, update and assign terms, and upload or edit media. Requires the appropriate post type and taxonomy grants or `upload_files`. |
-| Publisher | Public creation and edits, status transitions, scheduling, Trash/restore and revision restoration. Requires the type’s relevant edit, publish or delete grants for the target. |
-| Moderator | Reply and moderate comments with `moderate_comments`. |
-| Administrator | User and settings updates, classic menus and navigation, plugin installation and activation state, and permanent deletion. Requires the corresponding WordPress user, option, theme, plugin or object capability. |
+## Tools and workflow
 
-Review can be enabled on a connection or in the bound write context. The approved Inbox form carries a `wordpress` object with `actor`, `connection_id`, `operation` and `payload`. For draft and publish tools, the payload contains `origin` (the `tool:` prefix plus the actor ID), `identity_key` (the proposal ID), `idempotency_key` and `input` (the proposed content). The writer also needs `review_id` identifying the stored decision. Generic mutations authorize their origin, target, delivery key and normalized mutation input. Rejected, missing and mismatched decisions cannot send a mutation.
+Reader browses WordPress content and the site catalog. Editor creates or updates nonpublic content, manages terms and uploads or edits media. Publisher can publish, schedule, edit public records and move posts to or from Trash. Moderator can reply, approve, unapprove, mark spam or use the stock non-forced comment Trash route. Administrator manages navigation, settings, users, plugins and permanent deletion. Users, settings, plugin inventories and site health have dedicated Administrator read tools.
 
-The source ports expose posts, pages, custom types, terms, media and approved comments. The writable ports create drafts, upsert nonpublic content, upload media and assign terms. An upsert with a destination reference uses that identity’s stored receipt and requires the last destination version. Tools and sinks use the same domain writers. The final pre-write re-read narrows the race window. WordPress can still accept a concurrent write between the final read and the mutation.
+A direct tool write is a single attempt and has no replay ledger. Repeating a create call can create another record. To review a proposal, place the writer on the approved edge of a Workflow Inbox Decision block. The rejected edge should end or branch elsewhere.
+
+Term assignment has its own tool and sink. To version-check a custom taxonomy assignment, read the record with `content_read`, `edit_context: true` and the selected `taxonomy`, then pass the returned version to `term_assign`. Use the Administrator navigation tool for classic menus, menu items and block navigation.
+
+Stock REST mutations are non-atomic. The version hash catches changes observed before the write, but concurrent changes can still land between the read and the mutation. This includes edits and term assignments limited to nonpublic content. Workflows that require atomic compare-and-write cannot use these stock REST operations. Stock WordPress REST also lacks theme activation and plugin version-upgrade operations.
+
+## Automation
+
+Posts, pages, custom post types, terms, media and approved comments are available as pullable sources. They return provenance and external versions. Attachment resolution verifies the bound site and record version, and checks public visibility before materializing content.
+
+The four at-most-once sinks create immutable drafts, upsert nonpublic content, upload media or assign terms. Automation owns admission, uncertain delivery and committed destinations. Content upsert uses the supplied destination and version after checking its origin, site and connection. Draft and media sinks keep a supplied destination and return `noop`. Term assignment uses the input version for a new destination and the committed version for subsequent updates to that record and taxonomy. The provider returns destination references and failure metadata through the writable contract.

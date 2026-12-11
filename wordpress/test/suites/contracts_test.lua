@@ -9,12 +9,12 @@ local uuid = require("uuid")
 
 local BINDING = "kickside.wordpress.connection:wordpress_connection"
 
-local function contains_secret(response: any, secret: string): boolean
+local function contains_secret(response: unknown, secret: string): boolean
     local encoded = json.encode(response)
     return type(encoded) == "string" and encoded:find(secret, 1, true) ~= nil
 end
 
-local function register(url: string, secret: string): (string, any)
+local function register(url: string, secret: string): (string, {[string]: unknown})
     local service = assert(component.get_service())
     local id = uuid.v4()
     local response = service:register({component_id = id, impl_id = BINDING,

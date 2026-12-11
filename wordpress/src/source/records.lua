@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local types = require("types")
 local api = require("api")
-local content = require("content")
+local text = require("text")
 local hash = require("hash")
 local output = require("output")
 
@@ -26,11 +26,11 @@ function M.key(site: string, kind: string, id: integer): string
     return site .. "#" .. kind .. ":" .. tostring(id)
 end
 
-function M.published(item: table): boolean
+function M.published(item: {[string]: unknown}): boolean
     return item.status == "publish" and type(item.content) == "table" and item.content.protected == false
 end
 
-function M.compile(conn: types.Conn, kind: string, item: table): (table?, error?)
+function M.compile(conn: types.Conn, kind: string, item: {[string]: unknown}): (types.SourceRecord?, error?)
     local id, modified = output.id(item.id), M.timestamp(item.modified_gmt)
     if not id or not modified or item.type ~= kind or not M.published(item)
         or type(item.content.rendered) ~= "string" then
@@ -40,7 +40,7 @@ function M.compile(conn: types.Conn, kind: string, item: table): (table?, error?
         or conn.site_url .. (kind == "post" and "/?p=" or "/?page_id=") .. tostring(id)
     local title_html = type(item.title) == "table" and item.title.rendered or ""
     local function plain(value: string, limit: number): string
-        return output.visible(conn, content.to_text(output.visible(conn, value, 4 * 1024 * 1024)), limit)
+        return output.visible(conn, text.to_text(output.visible(conn, value, 4 * 1024 * 1024)), limit)
     end
     local title = plain(title_html, 512)
     local body = plain(item.content.rendered, 128 * 1024)

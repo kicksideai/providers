@@ -7,7 +7,7 @@ entries:
   - name: comment_reply
     kind: function.lua
     security: &write_security
-      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http, kickside.wordpress.security:receipt_config_read, kickside.wordpress.security:receipt_storage]
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
     source: file://tool.lua
     method: reply
     imports:
@@ -21,9 +21,9 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"post_id":{"type":"integer","minimum":1},"comment_id":{"type":"integer","minimum":1},"content":{"type":"string","maxLength":16384},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048}},"required":["post_id","comment_id","content","idempotency_key"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"post_id":{"type":"integer","minimum":1},"comment_id":{"type":"integer","minimum":1},"content":{"type":"string","maxLength":16384},"deadline":{"type":"string","format":"date-time"}},"required":["post_id","comment_id","content"],"additionalProperties":false}
       output_schema: |
-        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"replayed":{"type":"boolean"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
   - name: comment_moderate
     kind: function.lua
@@ -41,6 +41,6 @@ entries:
       mcp:
         required_scopes: [state.read, state.write]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"review_id":{"type":"string","maxLength":2048},"idempotency_key":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"action":{"type":"string","enum":["approve","unapprove","spam","trash"]}},"required":["idempotency_key","id","version","action"]}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"action":{"type":"string","enum":["approve","unapprove","spam","trash"]},"deadline":{"type":"string","format":"date-time"}},"required":["id","version","action"]}
       output_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100},"replayed":{"type":"boolean"}},"required":["success"]}
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}

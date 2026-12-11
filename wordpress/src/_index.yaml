@@ -41,26 +41,6 @@ entries:
     component: kickside/uploads
     version: '>=0.3.50'
 
-  - name: dep.kickside.inbox
-    kind: ns.dependency
-    component: kickside/inbox
-    version: '>=0.1.84'
-
-  - name: dep.wippy.migration
-    kind: ns.dependency
-    component: wippy/migration
-    version: '>=0.3.25'
-
-  - name: target_db
-    kind: ns.requirement
-    meta:
-      description: SQL database backing the WordPress delivery receipts.
-    targets:
-      - {entry: "kickside.wordpress.migrations:create_receipts", path: .meta.target_db}
-      - {entry: "kickside.wordpress.migrations:track_destinations", path: .meta.target_db}
-      - {entry: "kickside.wordpress.persist:db", path: .meta.db_id}
-      - {entry: "kickside.wordpress.security:receipt_storage", path: .policy.resources}
-
   - name: user_security_scope
     kind: ns.requirement
     meta:
@@ -69,4 +49,3 @@ entries:
     default: kickside.security.groups:members
     targets:
       - {entry: "kickside.wordpress.security:module_access", path: ".groups +="}
-      - {entry: "kickside.wordpress.security:module_runtime", path: ".groups +="}

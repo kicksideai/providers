@@ -12,12 +12,14 @@ entries:
       api: kickside.wordpress.client:api
       output: kickside.wordpress.client:output
       transport: kickside.wordpress.client:transport
+      html_text: kickside.connection:html_text
       tool_result: kickside.contract:tool_result
 
   - name: manage
     kind: library.lua
     source: file://manage.lua
     imports:
+      shapes: kickside.wordpress.connection:types
       types: kickside.wordpress.client:types
       output: kickside.wordpress.client:output
       reader: kickside.wordpress.client:reader
@@ -28,22 +30,16 @@ entries:
   - name: delivery
     kind: library.lua
     source: file://delivery.lua
-    modules: [ctx, json]
     imports:
       types: kickside.wordpress.client:types
-      approval: kickside.wordpress.connection:approval
-      account: kickside.wordpress.client:account
       api: kickside.wordpress.client:api
-      canonical: kickside.contract:canonical_json
-      data_error: kickside.wordpress.client:data_error
       fields: kickside.wordpress.content:fields
       manage: kickside.wordpress.content:manage
       version: kickside.wordpress.client:version
       output: kickside.wordpress.client:output
-      receipts: kickside.wordpress.persist:receipts
       routes: kickside.wordpress.client:routes
-      transport: kickside.wordpress.client:transport
-      writable: kickside.data:writable_sink
+      effect: kickside.wordpress.connection:effect
+      shapes: kickside.wordpress.connection:types
 
   - name: fields
     kind: library.lua
@@ -51,6 +47,7 @@ entries:
     modules: [time]
     imports:
       output: kickside.wordpress.client:output
+      shapes: kickside.wordpress.connection:types
 
   - name: mutations
     kind: library.lua
@@ -58,13 +55,13 @@ entries:
     modules: [time]
     imports:
       shapes: kickside.wordpress.connection:types
-      account: kickside.wordpress.client:account
       api: kickside.wordpress.client:api
       effect: kickside.wordpress.connection:effect
       fields: kickside.wordpress.content:fields
       manage: kickside.wordpress.content:manage
       output: kickside.wordpress.client:output
       reader: kickside.wordpress.client:reader
-      result: kickside.contract:tool_result
+      delivery: kickside.wordpress.content:delivery
+      types: kickside.wordpress.client:types
       routes: kickside.wordpress.client:routes
       version: kickside.wordpress.client:version
