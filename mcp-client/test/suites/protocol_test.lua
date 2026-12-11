@@ -452,7 +452,7 @@ local function run()
             test.eq(#result.content[2].data, 1200000)
         end)
 
-        test.it("preserves a remote MCP error result across the component call boundary", function()
+        test.it("preserves the remote MCP failure flag across the component call boundary", function()
             client._set_http_client_for_test(fake({
                 response(1, { protocolVersion = protocol.DEFAULT_VERSION, capabilities = {} }),
                 { status_code = 202, headers = {}, body = "" },
@@ -464,9 +464,9 @@ local function run()
             client._set_http_client_for_test(nil)
             test.is_nil(err)
             test.is_false(result.success)
-            test.eq(result.error, "Northwind packing station is unavailable")
+            test.eq(result.error, "remote MCP tool returned an error")
             test.is_true(result.isError)
-            test.contains(result.content[1].text, "packing station")
+            test.is_nil(result.content)
         end)
 
         test.it("fails test_connection and discover_resources with the typed component error", function()

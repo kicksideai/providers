@@ -73,7 +73,7 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
         headers = caller_headers(args),
     })
     if err then
-        return tool_result.fail(errors.UNAVAILABLE, "Search request failed: " .. tostring(err))
+        return tool_result.fail(errors.UNAVAILABLE, "Search request failed")
     end
     if type(response) ~= "table" then
         return nil, "Search request failed: invalid response"
@@ -88,7 +88,7 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
     end
     local data, decode_err = json.decode(response.body or "")
     if not data then
-        return nil, "Failed to parse search results: " .. tostring(decode_err)
+        return nil, "Failed to parse search results"
     end
 
     local results = {}

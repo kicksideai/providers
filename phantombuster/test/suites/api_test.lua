@@ -3,6 +3,14 @@ local api = require("api")
 
 local function define_tests()
     test.describe("PhantomBuster API client", function()
+        test.it("keeps upstream credentials out of errors", function()
+            local message, status, details = api.extract_error({status_code = 400,
+                body = '{"message":"Basic reporter-fixture","errorMessages":["Basic reporter-fixture"]}'})
+            test.eq(status, 400)
+            test.is_nil(message:find("reporter-fixture", 1, true), "phantombuster error contained the credential")
+            test.is_nil(details)
+        end)
+
         test.it("builds authenticated headers without leaking alternate keys", function()
             local headers = api.headers("pb-key")
             test.eq(headers["X-Phantombuster-Key"], "pb-key")
@@ -20,7 +28,7 @@ local function define_tests()
             test.eq(code, 401)
 
             msg, code = api.extract_error({ status_code = 500, body = '{"message":"boom"}' })
-            test.eq(msg, "boom")
+            test.eq(msg, "PhantomBuster request failed (HTTP 500)")
             test.eq(code, 500)
         end)
     end)

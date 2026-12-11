@@ -4,28 +4,36 @@ local transport = require("transport")
 
 local function define_tests()
     test.describe("Atlassian transport", function()
-        test.it("extracts Jira errorMessages[]", function()
+        test.it("keeps upstream credentials out of errors", function()
+            local message, status, details = transport.extract_error({status_code = 400,
+                body = '{"message":"Basic reporter-fixture","errorMessages":["Basic reporter-fixture"]}'})
+            test.eq(status, 400)
+            test.is_nil(message:find("reporter-fixture", 1, true), "atlassian error contained the credential")
+            test.is_nil(details)
+        end)
+
+        test.it("maps Jira rejection to not found", function()
             local body = '{"errorMessages":["Issue does not exist"],"errors":{}}'
             local msg, code = transport.extract_error({ status_code = 404, body = body })
-            test.eq(msg, "Issue does not exist")
+            test.eq(msg, "not found")
             test.eq(code, 404)
         end)
 
-        test.it("extracts a Jira field errors{} map", function()
+        test.it("uses the status for Jira field errors", function()
             local body = '{"errorMessages":[],"errors":{"summary":"is required"}}'
             local msg = transport.extract_error({ status_code = 400, body = body })
-            test.is_true(msg:find("summary: is required") ~= nil, "got: " .. msg)
+            test.eq(msg, "Atlassian request failed (HTTP 400)")
         end)
 
-        test.it("extracts a Confluence/gateway message", function()
+        test.it("maps Confluence rejection to forbidden", function()
             local msg, code = transport.extract_error({ status_code = 403, body = '{"message":"No access"}' })
-            test.eq(msg, "No access")
+            test.eq(msg, "forbidden")
             test.eq(code, 403)
         end)
 
-        test.it("falls back to a truncated raw body on non-JSON", function()
+        test.it("maps malformed error bodies to the status", function()
             local msg, code = transport.extract_error({ status_code = 500, body = "boom" })
-            test.eq(msg, "boom")
+            test.eq(msg, "Atlassian request failed (HTTP 500)")
             test.eq(code, 500)
         end)
 

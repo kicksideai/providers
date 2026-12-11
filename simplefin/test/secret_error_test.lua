@@ -6,6 +6,13 @@ local fixture = require("fixture")
 local rotation = require("rotation")
 return {run = test.run_cases(function()
     test.describe("SimpleFIN external credential errors", function()
+        test.it("keeps a dial failure's access URL out of the rotation response", function()
+            fixture.transport_error = true
+            rotation.handler()
+            fixture.transport_error = nil
+            test.eq(fixture.status, 400)
+            test.is_nil(fixture.body:find(fixture.secret, 1, true), "SimpleFIN rotation contained the access URL")
+        end)
         test.it("keeps an echoed access URL out of connection results and rotation HTTP responses", function()
             for _, result in ipairs({assert(client.claim("https://bridge.example/claim")),
                 assert(client.accounts(fixture.connection))}) do

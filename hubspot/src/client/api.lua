@@ -111,32 +111,14 @@ local function build_url(path: string, query: Query?): string
 end
 M.build_url = build_url
 
--- extract_error(response) -> (message, status_code, body): the HubSpot error
--- message, the HTTP status and the decoded error body (the raw body when it is
--- not JSON).
-function M.extract_error(response: unknown): (string, integer, unknown)
-    local typed: Response? = nil
-    if type(response) == "table" then typed = response :: Response end
-    local status_code: integer = typed and (tonumber(typed.status_code) :: integer) or 0
-    local message = "request failed"
-    local data: unknown = nil
-    if typed and type(typed.body) == "string" and typed.body ~= "" then
-        local body = typed.body
-        local parsed = json.decode(body)
-        if type(parsed) == "table" then
-            data = parsed
-            local error_body = parsed :: ErrorBody
-            message = tostring(error_body.message or error_body.error or body)
-        else
-            data = body
-            message = body
-        end
-    end
-    if status_code == 401 then return "unauthorized (check the HubSpot private-app token)", status_code, data end
-    if status_code == 403 then return "forbidden (the token is missing a required scope)", status_code, data end
-    if status_code == 404 then return "not found", status_code, data end
-    if status_code == 429 then return "rate limited", status_code, data end
-    return message, status_code, data
+-- Shape rejected responses using the HTTP status and a fixed diagnosis.
+function M.extract_error(response: unknown): (string, integer)
+    local status = type(response) == "table" and (tonumber((response :: Response).status_code) or 0) or 0
+    if status == 401 then return "unauthorized (check the HubSpot private-app token)", status end
+    if status == 403 then return "forbidden (the token is missing a required scope)", status end
+    if status == 404 then return "not found", status end
+    if status == 429 then return "rate limited", status end
+    return "HubSpot request failed (HTTP " .. tostring(status) .. ")", status
 end
 
 function M.retry_after_ms(response: unknown): number
@@ -233,7 +215,7 @@ function M.request(conn: types.Conn, method: string, path: string, body: JsonVal
         if left ~= nil and left < 1000 then return nil, deadline_passed() end
         opts.timeout = left ~= nil and math.min(REQUEST_TIMEOUT_S, math.floor(left / 1000)) or REQUEST_TIMEOUT_S
         local raw_response, err = http.request(method, url, opts)
-        if err then return nil, errors.wrap(err, "HubSpot " .. method .. " " .. path .. " request failed") end
+        if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "HubSpot transport request failed"}) end
         local response, response_err = normalize_response(raw_response)
         if not response then return nil, response_err end
 
@@ -247,8 +229,8 @@ function M.request(conn: types.Conn, method: string, path: string, body: JsonVal
         if response.status_code == 429 and attempt < retries and backoff_fits then
             sleep_ms(wait_ms)
         else
-            local message, code, error_body = M.extract_error(response)
-            local result = ({ success = false, error = message, status_code = code, data = error_body } :: types.Result)
+            local message, code = M.extract_error(response)
+            local result = ({ success = false, error = message, status_code = code } :: types.Result)
             if code == 429 then result.retry_after_ms = M.retry_after_ms(response) end
             return result
         end

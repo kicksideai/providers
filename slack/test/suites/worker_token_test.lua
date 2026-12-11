@@ -37,6 +37,12 @@ return {run = test.run_cases(function()
             test.is_nil(fixture.logged_message:find("worker-ticket-sentinel", 1, true))
             fixture.url, fixture.dial_error = nil, nil
         end)
+        test.it("keeps reflected app credentials out of socket-open logs", function()
+            fixture.open_body = '{"ok":false,"error":"xapp-valid-token"}'
+            worker.main({component_id = "fixture-connection"})
+            fixture.open_body = nil
+            test.is_nil(fixture.logged_error:find("xapp-valid-token", 1, true), "worker log contained the app token")
+        end)
         test.it("reports an absent websocket client without exposing the URL", function()
             fixture.dial_error = nil
             local client, err = socket_api.connect("wss://socket.example.invalid/?ticket=absent-client-sentinel")

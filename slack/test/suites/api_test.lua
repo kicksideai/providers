@@ -3,6 +3,11 @@ local api = require("api")
 
 local function define_tests()
     test.describe("Slack API client", function()
+        test.it("keeps upstream credentials out of errors", function()
+            local message = api.extract_error({ok = false, error = "xoxb-reporter-fixture"}, 200)
+            test.is_nil(message:find("reporter-fixture", 1, true), "Slack API error contained the credential")
+        end)
+
         test.it("builds bearer-token headers", function()
             local headers = api.headers("xoxb-token")
             test.eq(headers["Authorization"], "Bearer xoxb-token")
