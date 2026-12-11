@@ -11,4 +11,4 @@ entries:
       reader: kickside.wordpress.client:reader
       result: kickside.contract:tool_result
       api: kickside.wordpress.client:api
-      effect: kickside.wordpress.sink:effect
+      effect: kickside.wordpress.connection:effect

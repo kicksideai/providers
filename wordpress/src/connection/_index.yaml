@@ -102,3 +102,16 @@ entries:
       base: kickside.connection:base_connection
       output: kickside.wordpress.client:output
       account: kickside.wordpress.client:account
+
+  - name: effect
+    kind: library.lua
+    source: file://effect.lua
+    modules: [ctx]
+    imports:
+      account: kickside.wordpress.client:account
+      api: kickside.wordpress.client:api
+      canonical: kickside.contract:canonical_json
+      output: kickside.wordpress.client:output
+      receipts: kickside.wordpress.persist:receipts
+      transport: kickside.wordpress.client:transport
+      result: kickside.contract:tool_result

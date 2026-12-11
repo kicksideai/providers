@@ -22,3 +22,17 @@ entries:
       result: kickside.contract:tool_result
       routes: kickside.wordpress.client:routes
       text: kickside.wordpress.content:service
+
+  - name: delivery
+    kind: library.lua
+    source: file://delivery.lua
+    modules: [ctx, time]
+    imports:
+      account: kickside.wordpress.client:account
+      api: kickside.wordpress.client:api
+      canonical: kickside.contract:canonical_json
+      output: kickside.wordpress.client:output
+      receipts: kickside.wordpress.persist:receipts
+      routes: kickside.wordpress.client:routes
+      transport: kickside.wordpress.client:transport
+      writable: kickside.data:writable_sink

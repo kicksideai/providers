@@ -3,29 +3,6 @@ version: "1.0"
 namespace: kickside.wordpress.sink
 
 entries:
-  - name: db
-    kind: registry.entry
-    meta: {db_id: "", private: true}
-
-  - name: create_receipts
-    kind: function.lua
-    meta:
-      type: migration
-      target_db: ""
-      depends_on: ["ns:wippy.migration"]
-      timestamp: "2026-12-11T15:00:00Z"
-    source: file://migration.lua
-    method: migrate
-    imports:
-      migration: wippy.migration:migration
-
-  - name: receipts
-    kind: library.lua
-    source: file://receipts.lua
-    modules: [json, registry, security, sql, time]
-    imports:
-      canonical: kickside.contract:canonical_json
-
   - name: draft_write
     kind: function.lua
     source: file://entry.lua
@@ -33,21 +10,7 @@ entries:
     security: &write_security
       policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http, kickside.wordpress.security:receipt_config_read, kickside.wordpress.security:receipt_storage]
     imports:
-      implementation: kickside.wordpress.sink:delivery
-
-  - name: delivery
-    kind: library.lua
-    source: file://delivery.lua
-    modules: [ctx, time]
-    imports:
-      account: kickside.wordpress.client:account
-      api: kickside.wordpress.client:api
-      canonical: kickside.contract:canonical_json
-      output: kickside.wordpress.client:output
-      receipts: kickside.wordpress.sink:receipts
-      routes: kickside.wordpress.client:routes
-      transport: kickside.wordpress.client:transport
-      writable: kickside.data:writable_sink
+      implementation: kickside.wordpress.content:delivery
 
   - name: draft_sink
     kind: contract.binding
@@ -72,26 +35,13 @@ entries:
         "tags":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},
         "refreshes_post_id":{"type":"integer","minimum":1}}}
 
-  - name: effect
-    kind: library.lua
-    source: file://effect.lua
-    modules: [ctx]
-    imports:
-      account: kickside.wordpress.client:account
-      api: kickside.wordpress.client:api
-      canonical: kickside.contract:canonical_json
-      output: kickside.wordpress.client:output
-      receipts: kickside.wordpress.sink:receipts
-      transport: kickside.wordpress.client:transport
-      result: kickside.contract:tool_result
-
   - name: content_write
     kind: function.lua
     source: file://entry.lua
     method: content
     security: *write_security
     imports:
-      implementation: kickside.wordpress.sink:delivery
+      implementation: kickside.wordpress.content:delivery
 
   - name: content_sink
     kind: contract.binding

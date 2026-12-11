@@ -15,7 +15,7 @@ function M.actor(): string?
 end
 
 local function database(): any
-    local entry = registry.get("kickside.wordpress.sink:db")
+    local entry = registry.get("kickside.wordpress.persist:db")
     if entry and entry.meta and type(entry.meta.db_id) == "string" then
         return sql.get(entry.meta.db_id)
     end

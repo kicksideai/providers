@@ -3,7 +3,7 @@ return require("migration").define(function()
     migration("Create WordPress delivery receipts", function()
         local function create(db: any)
             local _, err = db:execute([[
-                CREATE TABLE kickside_wordpress_receipt (
+                CREATE TABLE IF NOT EXISTS kickside_wordpress_receipt (
                     delivery_key TEXT PRIMARY KEY,
                     payload_hash TEXT NOT NULL,
                     component_id TEXT NOT NULL,

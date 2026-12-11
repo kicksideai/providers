@@ -247,7 +247,7 @@ entries:
     source: file://content_write.lua
     method: editor
     imports:
-      implementation: kickside.wordpress.sink:delivery
+      implementation: kickside.wordpress.content:delivery
     meta:
       type: tool
       public: true
@@ -267,7 +267,7 @@ entries:
     source: file://content_write.lua
     method: publish
     imports:
-      implementation: kickside.wordpress.sink:delivery
+      implementation: kickside.wordpress.content:delivery
     meta:
       type: tool
       public: true

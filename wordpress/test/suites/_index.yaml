@@ -97,7 +97,7 @@ entries:
     imports:
       api: kickside.wordpress.client:api
       component: kickside.component:component
-      delivery: kickside.wordpress.sink:delivery
+      delivery: kickside.wordpress.content:delivery
       test: wippy.test:test
 
   - name: source_test
@@ -122,5 +122,5 @@ entries:
     imports:
       api: kickside.wordpress.client:api
       component: kickside.component:component
-      delivery: kickside.wordpress.sink:delivery
+      delivery: kickside.wordpress.content:delivery
       test: wippy.test:test

@@ -11,4 +11,4 @@ entries:
       reader: kickside.wordpress.client:reader
       result: kickside.contract:tool_result
       routes: kickside.wordpress.client:routes
-      effect: kickside.wordpress.sink:effect
+      effect: kickside.wordpress.connection:effect

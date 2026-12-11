@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.wordpress.security
+entries:
+- name: module_access
+  kind: security.policy
+  meta:
+    title: WordPress
+    surface: kickside.wordpress
+    intent: module_access
+    includes:
+    - kickside.wordpress.security:module_runtime
+  groups: []
+  policy:
+    resources:
+    - kickside.wordpress:*
+    - kickside.wordpress.source:*
+    - kickside.wordpress.sink:draft
+    - kickside.wordpress.sink:draft_sink
+    - kickside.wordpress.sink:content
+    - kickside.wordpress.sink:content_sink
+    - kickside.wordpress.sink:media
+    - kickside.wordpress.sink:media_sink
+    - kickside.wordpress.content:*
+    - kickside.wordpress.client:*
+    - kickside.wordpress.connection:*
+    - kickside.wordpress.security:*
+    actions:
+    - registry.get
+    - registry.find
+    - contract.get
+    - contract.open
+    - contract.call
+    - contract.implementations
+    - contract.security
+    - funcs.call
+    - funcs.security
+    effect: allow
+- name: module_runtime
+  kind: security.policy
+  meta:
+    private: true
+  groups: []
+  policy:
+    resources:
+    - kickside.wordpress:*
+    - kickside.wordpress.source:*
+    - kickside.wordpress.sink:draft
+    - kickside.wordpress.sink:draft_sink
+    - kickside.wordpress.sink:content
+    - kickside.wordpress.sink:content_sink
+    - kickside.wordpress.sink:media
+    - kickside.wordpress.sink:media_sink
+    - kickside.wordpress.content:*
+    - kickside.wordpress.client:*
+    - kickside.wordpress.connection:*
+    - kickside.wordpress.security:*
+    actions:
+    - registry.get
+    - registry.find
+    - contract.get
+    - contract.open
+    - contract.call
+    - contract.implementations
+    - contract.security
+    - funcs.call
+    - funcs.security
+    effect: allow
+
+- name: secret_context_dispatch
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy:
+    actions: funcs.call
+    resources:
+      - kickside.component.system:read_runtime_context
+    effect: allow
+- name: secret_context_read
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy:
+    actions: component.secrets.read
+    resources: [kickside.wordpress.connection:wordpress_connection]
+    effect: allow
+- name: deny_private_http
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy: {actions: http_client.private_ip, resources: '*', effect: deny}
+- name: deny_plain_http
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy: {actions: http_client.request, resources: 'http://*', effect: deny}
+- name: receipt_storage
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy: {actions: db.get, resources: [], effect: allow}
+- name: receipt_config_read
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy: {actions: registry.get, resources: ["kickside.wordpress.persist:db"], effect: allow}
+
+- name: reader_tools
+  kind: security.policy
+  meta:
+    title: WordPress Reader
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Read the resources the connected WordPress account can see.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:reader
+      - kickside.wordpress.traits:read_tool
+      - kickside.wordpress.traits:content_read
+      - kickside.wordpress.traits:term_read
+      - kickside.wordpress.traits:media_read
+      - kickside.wordpress.traits:comment_read
+      - kickside.wordpress.traits:user_read
+      - kickside.wordpress.traits:site_read
+    effect: allow
+
+- name: editor_tools
+  kind: security.policy
+  meta:
+    title: WordPress Editor
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Create draft, pending or private content, terms and media.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:editor
+      - kickside.wordpress.traits:write_tool
+      - kickside.wordpress.traits:term_create
+      - kickside.wordpress.traits:media_upload
+      - kickside.wordpress.sink:draft_write
+      - kickside.wordpress.sink:content_write
+      - kickside.wordpress.sink:media_write
+    effect: allow
+
+- name: publisher_tools
+  kind: security.policy
+  meta:
+    title: WordPress Publisher
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Create published or scheduled content. Use the approved workflow when configured.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:publisher
+      - kickside.wordpress.traits:publish_tool
+    effect: allow
+
+- name: moderator_tools
+  kind: security.policy
+  meta:
+    title: WordPress Moderator
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Reply to comments as the connected account.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:moderator
+      - kickside.wordpress.traits:comment_reply
+    effect: allow
+
+- name: administrator_tools
+  kind: security.policy
+  meta:
+    title: WordPress Administrator
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Manage accounts and plugins with the connected WordPress account.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:administrator
+      - kickside.wordpress.traits:user_create
+      - kickside.wordpress.traits:user_delete
+      - kickside.wordpress.traits:plugin_manage
+    effect: allow

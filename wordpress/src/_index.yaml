@@ -36,6 +36,11 @@ entries:
     meta:
       comment: Implements the component and deletable contracts and the agent tool result helpers.
 
+  - name: dep.kickside.uploads
+    kind: ns.dependency
+    component: kickside/uploads
+    version: '>=0.2.14'
+
   - name: dep.wippy.migration
     kind: ns.dependency
     component: wippy/migration
@@ -46,8 +51,8 @@ entries:
     meta:
       description: SQL database backing the WordPress delivery receipts.
     targets:
-      - {entry: "kickside.wordpress.sink:create_receipts", path: .meta.target_db}
-      - {entry: "kickside.wordpress.sink:db", path: .meta.db_id}
+      - {entry: "kickside.wordpress.migrations:create_receipts", path: .meta.target_db}
+      - {entry: "kickside.wordpress.persist:db", path: .meta.db_id}
       - {entry: "kickside.wordpress.security:receipt_storage", path: .policy.resources}
 
   - name: user_security_scope

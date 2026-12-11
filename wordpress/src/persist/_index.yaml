@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.persist
+
+entries:
+  - name: db
+    kind: registry.entry
+    meta: {db_id: "", private: true}
+
+  - name: receipts
+    kind: library.lua
+    source: file://receipts.lua
+    modules: [json, registry, security, sql, time]
+    imports:
+      canonical: kickside.contract:canonical_json
