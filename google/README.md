@@ -172,9 +172,25 @@ module's namespaces.
 Bind these exact requirement IDs through the module’s dependency declaration
 or Hub plan. Existing explicit bindings take precedence over defaults.
 
+The Drive picker requires host Automation and Widgets versions containing
+[port field editor support](https://github.com/kicksideai/kickside/pull/1151).
+It stores one `drive_selection` object with an `id` and a `kind` of `file`
+or `folder`. Stored `folder_id`, `file_id`, and prefixed choices still load.
+Editing a selection on an installed Data Sync requires the scope confirmation
+and cursor restart in [kickside #1149](https://github.com/kicksideai/kickside/pull/1149).
+
+The picker uses the selected connection's READ access. Installed Google OAuth
+connections implement the OAuth connection contract, so the shared Connection
+discovery route cannot dispatch Drive browse or link resolution for them.
+The authenticated API router serves both operations at `/api/v1/google/drive-items`.
+Google's module access policy includes the endpoint grant. The standard Member
+scope composes this policy. The shared `user_security_scope` requirement for
+custom groups is owned by [providers #304](https://github.com/kicksideai/providers/pull/304).
+
 | Requirement | Declared default |
 | --- | --- |
 | [`kickside.google:ui_server`](src/_index.yaml) | Host supplies the value |
+| [`kickside.google:api_router`](src/_index.yaml) | `app:api` |
 | [`kickside.google:env_storage`](src/_index.yaml) | Host supplies the value |
 | [`kickside.google:import_administrator_binding`](src/_index.yaml) | `""` |
 | [`kickside.google:import_receiver_binding`](src/_index.yaml) | `""` |

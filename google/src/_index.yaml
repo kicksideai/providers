@@ -112,6 +112,15 @@ entries:
     source: file://types.lua
 
   # ─── Dependency interface (ns.requirement) ───────────────────────────
+  - name: api_router
+    kind: ns.requirement
+    default: app:api
+    meta:
+      description: Authenticated API router for Google Drive source discovery.
+    targets:
+      - entry: kickside.google.api:drive_picker.endpoint
+        path: .meta.router
+
   - name: ui_server
     kind: ns.requirement
     meta:

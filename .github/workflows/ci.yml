@@ -486,6 +486,7 @@ jobs:
             export TMPDIR="$source_root/.scratch"
             mkdir -p "$TMPDIR"
             npm --prefix google/ui ci
+            npm --prefix google/ui test
             npm --prefix google/ui run type-check
             npm --prefix google/ui run build
             make -C google lockrefresh

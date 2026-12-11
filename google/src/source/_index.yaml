@@ -189,6 +189,16 @@ entries:
       title: Google Drive folder
       comment: Read versioned files directly inside a My Drive or shared drive folder.
       icon: tabler:brand-google-drive
+      scope_narrowing:
+        fields:
+          include_subfolders:
+            narrows_when: false
+          drive_selection:
+            narrows_on_change: true
+          folder_id:
+            narrows_on_change: true
+          file_id:
+            narrows_on_change: true
     binding: kickside.google.source:drive_folder_source
     reconcile:
       pull_keys: kickside.google.source:pull_drive_folder_keys
@@ -198,12 +208,19 @@ entries:
         required: true
         provider: google
         title: Google Drive connection
-      folder_id:
-        picker: wc-schema-form
-        type: string
+      drive_selection:
+        picker: kickside-google-drive-folder-picker
+        role: editor
+        type: object
+        properties:
+          kind:
+            type: string
+            enum: [folder, file]
+          id:
+            type: string
         required: false
-        title: Drive folder ID
-        description: Select exactly one Drive folder or file.
+        title: Folder or file
+        description: Sync the files in one Drive folder, or one file.
       propagate_removals:
         picker: wc-schema-form
         type: boolean
@@ -211,19 +228,9 @@ entries:
         default: false
         title: Propagate removed files
         description: Emit delete operations when files leave this folder. Enable only for a destination that supports deletion.
-      file_id:
-        picker: wc-schema-form
-        type: string
-        required: false
-        title: Drive file ID
-        description: Select exactly one Drive folder or file.
-      source_url:
-        picker: wc-schema-form
-        type: string
-        required: false
-        title: Original Google Drive URL
       include_subfolders:
         picker: wc-schema-form
+        role: editor
         type: boolean
         required: false
         default: false
@@ -231,7 +238,7 @@ entries:
         description: Include files at every depth below this folder.
     output_schema: |
       {"type":"object","properties":{
-        "source_version":{"type":"string"},
+        "source_version":{"type":"string"},"source_url":{"type":"string"},
         "attachment":{"type":"object","properties":{
           "source":{"const":"google"},"component_id":{"type":"string"},
           "ref":{"type":"object","properties":{"file_id":{"type":"string"},
