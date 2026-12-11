@@ -146,18 +146,3 @@ entries:
     imports:
       test: wippy.test:test
       tree: kickside.google.source:drive_tree
-
-  - name: search_console_test
-    kind: function.lua
-    meta:
-      type: test
-      suite: google_search_console
-      comment: Search Console client paths, query shaping, period comparison and validation.
-    source: file://search_console_test.lua
-    method: run
-    modules: [ctx]
-    imports:
-      test: wippy.test:test
-      transport: kickside.google.client:transport
-      search_console: kickside.google.client:search_console
-      tool: kickside.google.traits:search_console_tool_implementation

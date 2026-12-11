@@ -1324,7 +1324,7 @@ entries:
       title: Google Search Console Reader
       public: true
       icon: tabler:brand-google
-      comment: Reads Search Console sites, search analytics and sitemaps.
+      comment: Reads Search Console properties, search analytics, sitemaps and indexed URL status.
       tags: [google, search-console, seo, reporting, read-only]
       web_component: kickside-google-picker
       context_schema:
@@ -1335,13 +1335,11 @@ entries:
             description: Google connection component id selected by the trait picker.
         additionalProperties: false
     prompt: |
-      You can read Google Search Console with the GoogleSearchConsoleRead tool:
-      list_sites to find the verified properties (https://example.com/ or
-      sc-domain:example.com), query for clicks, impressions, CTR and position by
-      query, page, country, device or date, compare_periods for the last N days
-      against the N days before by page or query, and list_sitemaps. Data is
-      final about three days late, so default ranges end three days ago. The
-      Google connection needs the Read Search Console scope.
+      Use GoogleSearchConsoleRead to list accessible properties, query search
+      performance, compare two periods, list or read submitted sitemaps, or
+      inspect Google's indexed version of a URL. Use the exact property ID
+      returned by list_sites. Select a Google connection with Read Search
+      Console. Search Analytics returns top rows subject to Google's limits.
     tools:
       - kickside.google.traits:search_console_read_tool
 
@@ -1363,25 +1361,35 @@ entries:
         required_scopes: [state.read]
       title: Google Search Console Read
       llm_alias: GoogleSearchConsoleRead
-      llm_description: "Read Google Search Console. list_sites returns verified properties. query returns clicks, impressions, ctr and position by the requested dimensions with row_limit/start_row and next_start_row. compare_periods returns the last N days against the N days before by page or query, with deltas. list_sitemaps returns submitted sitemaps."
+      llm_description: >-
+        Read Google Search Console using the selected Google connection with the Read Search Console scope.
+        list_sites discovers property IDs. query returns clicks, impressions, CTR (0–1) and average position.
+        Use next_start_row to request another page. Google exports up to 50,000 rows per day and search type, may return fewer, and usually ranks
+        them by clicks. Summing grouped rows can undercount traffic. compare_periods uses separate aggregate
+        requests for totals and samples at most 1000 grouped rows per period. Missing entries and their deltas
+        are omitted. list_sitemaps and get_sitemap read submitted sitemap status. inspect_url reports Google's
+        indexed version, including index and crawl status when available.
       input_schema: |
         {
           "type": "object",
           "properties": {
-            "action": {"type": "string", "description": "The read action to perform", "enum": ["list_sites", "query", "compare_periods", "list_sitemaps"]},
-            "site_url": {"type": "string", "description": "Search Console property exactly as list_sites returns it, e.g. https://example.com/ or sc-domain:example.com"},
-            "date_start": {"type": "string", "description": "query start date YYYY-MM-DD (default: 28 days ending three days ago)"},
-            "date_end": {"type": "string", "description": "Last date YYYY-MM-DD for query or for the current period of compare_periods (default: three days ago)"},
+            "action": {"type": "string", "description": "The read action to perform", "enum": ["list_sites", "query", "compare_periods", "list_sitemaps", "get_sitemap", "inspect_url"]},
+            "site_url": {"type": "string", "description": "Required except for list_sites. Use the property ID exactly as list_sites returns it, e.g. https://example.com/ or sc-domain:example.com."},
+            "date_start": {"type": "string", "description": "Inclusive query start date in YYYY-MM-DD, in Pacific time. Defaults to 27 days before date_end."},
+            "date_end": {"type": "string", "description": "Inclusive last day in YYYY-MM-DD, in Pacific time, for query or the current comparison period. Defaults to three days ago."},
             "days": {"type": "integer", "description": "compare_periods period length in days (default 28, max 180)", "minimum": 1, "maximum": 180},
-            "dimensions": {"type": "array", "description": "query dimensions (default [query])", "items": {"type": "string", "enum": ["query", "page", "country", "device", "date", "searchAppearance"]}},
+            "dimensions": {"type": "array", "description": "Ordered query dimensions. Defaults to [query]. Use [] for a single aggregate row. Supported combinations depend on search_type.", "uniqueItems": true, "items": {"type": "string", "enum": ["query", "page", "country", "device", "date", "searchAppearance"]}},
             "dimension": {"type": "string", "description": "compare_periods grouping (default page)", "enum": ["page", "query"]},
             "search_type": {"type": "string", "description": "Search type (default web)", "enum": ["web", "image", "video", "news", "discover", "googleNews"]},
-            "page_contains": {"type": "string", "description": "Only pages whose URL contains this text"},
-            "query_contains": {"type": "string", "description": "Only queries containing this text"},
+            "page_contains": {"type": "string", "description": "query or compare_periods. Match page URLs containing this case-insensitive text. All specified filters are joined with AND."},
+            "query_contains": {"type": "string", "description": "query or compare_periods. Match search queries containing this case-insensitive text."},
             "country": {"type": "string", "description": "ISO 3166-1 alpha-3 country code, e.g. usa"},
             "device": {"type": "string", "description": "Device filter", "enum": ["DESKTOP", "MOBILE", "TABLET"]},
             "row_limit": {"type": "integer", "description": "Rows to return: query default 100 (max 25000), compare_periods default 25 (max 250)", "minimum": 1, "maximum": 25000},
-            "start_row": {"type": "integer", "description": "query row offset; pass next_start_row from the previous page (default 0)", "minimum": 0}
+            "start_row": {"type": "integer", "description": "query offset, default 0. Pass next_start_row from a full page. The next page may be empty. Pagination cannot recover rows Google withholds.", "minimum": 0, "maximum": 2147483647},
+            "sitemap_url": {"type": "string", "description": "Required for get_sitemap. Full sitemap URL from the path field in list_sitemaps."},
+            "inspection_url": {"type": "string", "description": "Required for inspect_url. Full URL belonging to site_url. Use the URL as written, with any query string."},
+            "language_code": {"type": "string", "description": "Optional inspect_url BCP-47 language code such as en-US (Google defaults to en-US)."}
           },
           "required": ["action"],
           "additionalProperties": false
@@ -1389,25 +1397,46 @@ entries:
       output_schema: |
         {
           "type": "object",
-          "description": "A provider rejection returns {success:false,error,status_code,data}; infrastructure failures return (nil, typed error).",
+          "description": "A provider rejection returns success=false, error and status_code. Connection, capacity and transport failures are typed errors.",
           "properties": {
             "success": {"type": "boolean"},
             "error": {"type": "string"},
             "status_code": {"type": "integer"},
-            "data": {},
             "sites": {"type": "array", "items": {"type": "object", "properties": {"site_url": {"type": "string"}, "permission_level": {"type": "string"}}}},
             "sitemaps": {"type": "array", "items": {"type": "object"}},
+            "sitemap": {"type": "object", "description": "Sitemap path, submission and download times, counts and status as reported by Google."},
+            "inspection_result": {"type": "object", "description": "Google index inspection result, including indexStatusResult and optional rich results or mobile usability data."},
             "site_url": {"type": "string"},
             "date_start": {"type": "string"},
             "date_end": {"type": "string"},
             "dimensions": {"type": "array", "items": {"type": "string"}},
             "dimension": {"type": "string"},
-            "rows": {"type": "array", "items": {"type": "object"}},
-            "row_count": {"type": "integer"},
+            "rows": {"type": "array", "description": "Query rows contain the requested dimension keys and clicks, impressions, ctr and position. Comparison rows contain the page or query key, current and previous metrics when returned, and delta_clicks, delta_impressions and delta_position when both periods have the metric. A negative position delta is an improvement.", "items": {"type": "object"}},
+            "row_count": {"type": "integer", "description": "Distinct keys in the union of both comparison samples, before applying the output limit."},
+            "row_limit": {"type": "integer"},
+            "aggregation_type": {"type": "string", "description": "Google's response aggregation mode, when reported."},
             "start_row": {"type": "integer"},
             "next_start_row": {"type": "integer"},
-            "current": {"type": "object"},
-            "previous": {"type": "object"}
+            "current": {"$ref": "#/$defs/period"},
+            "previous": {"$ref": "#/$defs/period"}
+          },
+          "$defs": {
+            "period": {
+              "type": "object",
+              "description": "Aggregate metrics for the date range. returned=false means Google returned no aggregate row.",
+              "properties": {
+                "date_start": {"type": "string"},
+                "date_end": {"type": "string"},
+                "returned": {"type": "boolean"},
+                "clicks": {"type": "number"},
+                "impressions": {"type": "number"},
+                "ctr": {"type": "number"},
+                "position": {"type": "number"},
+                "aggregation_type": {"type": "string"},
+                "sample_row_count": {"type": "integer"},
+                "sample_limit_reached": {"type": "boolean"}
+              }
+            }
           }
         }
     source: file://search_console_read_tool.lua

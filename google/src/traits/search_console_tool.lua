@@ -23,28 +23,51 @@ type Args = {
     device: string?,
     row_limit: number?,
     start_row: number?,
+    sitemap_url: string?,
+    inspection_url: string?,
+    language_code: string?,
 }
 
 local M = {}
 
 -- Search Console finalizes data about three days late; ranges end there by
 -- default so a period is not compared against a half-filled one.
-M.DATA_LAG_DAYS = 3
-M._now = function(): integer return time.now():unix() end
+local DATA_LAG_DAYS = 3
 
 local DIMENSIONS = { query = true, page = true, country = true, device = true, date = true, searchAppearance = true }
 local SEARCH_TYPES = { web = true, image = true, video = true, news = true, discover = true, googleNews = true }
 local DEVICES = { DESKTOP = true, MOBILE = true, TABLET = true }
 local COMPARE_FETCH_ROWS = 1000
+local READ_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
+local WRITE_SCOPE = "https://www.googleapis.com/auth/webmasters"
+local ACTIONS = {list_sites = true, query = true, compare_periods = true,
+    list_sitemaps = true, get_sitemap = true, inspect_url = true}
 
-local function connection_id(): string?
-    local configured = ctx.get("connection_id")
-    if type(configured) == "string" and configured ~= "" then return configured end
-    return nil
+local function reconnect(): error
+    return errors.new({kind = errors.PERMISSION_DENIED,
+        message = "Reconnect to grant Search Console access. Select Read Search Console on the Google connection.",
+        details = {code = "google_search_console_scope_required"}})
+end
+
+local function open_connection(): (any?, error?)
+    local selected = ctx.get("connection_id")
+    local conn, err = transport.connect(type(selected) == "string" and selected or nil)
+    if err then
+        return nil, errors.new({kind = err:kind(), message = "Could not open the Google connection."})
+    end
+    if not conn then return nil, reconnect() end
+    local info, info_err = (conn :: any):get_info({})
+    if info_err or type(info) ~= "table" or info.error or info.provider ~= "google" then
+        return nil, errors.new({kind = errors.PERMISSION_DENIED, message = "Select an accessible Google OAuth connection."})
+    end
+    for scope in tostring(info.scopes_granted or ""):gmatch("%S+") do
+        if scope == READ_SCOPE or scope == WRITE_SCOPE then return conn, nil end
+    end
+    return nil, reconnect()
 end
 
 local function google_error(r: any): any
-    return tool_result.domain_error(r.error, r)
+    return tool_result.domain_error(r.error, {status_code = r.status_code})
 end
 
 -- Civil-date arithmetic on day numbers (days since 1970-01-01), so ranges
@@ -83,11 +106,10 @@ local function parse_day(value: string): integer?
     return day
 end
 
-M.civil_from_days = civil_from_days
-M.parse_day = parse_day
-
-local function today(): integer
-    return math.floor(M._now() / 86400)
+local function default_end_day(): integer
+    local pacific = assert(time.load_location("America/Los_Angeles"))
+    local local_date = time.now():in_location(pacific):format("2006-01-02")
+    return (parse_day(local_date) :: integer) - DATA_LAG_DAYS
 end
 
 local function integer_in(value: any, default: integer, low: integer, high: integer, name: string): (integer?, string?)
@@ -101,7 +123,7 @@ end
 
 local function require_site(args: Args): (string?, any?)
     local site = args.site_url
-    if type(site) ~= "string" or site == "" then
+    if type(site) ~= "string" or not (site:match("^https?://[^%s]+$") or site:match("^sc%-domain:[^/%s]+$")) then
         return nil, tool_result.domain_error("site_url is required: a URL-prefix property such as https://example.com/ or a domain property such as sc-domain:example.com (list_sites shows them)")
     end
     return site, nil
@@ -145,31 +167,32 @@ local function shaped_rows(rows: any, dimensions: { string }): { any }
     return out
 end
 
-local function default_range(days: integer): (integer, integer)
-    local last = today() - M.DATA_LAG_DAYS
-    return last - days + 1, last
-end
-
 local function query(conn: any, args: Args): (any?, error?)
     local site, site_err = require_site(args)
     if not site then return site_err end
     local dimensions: { string } = {}
     local raw = args.dimensions
     if type(raw) == "string" then raw = { raw } end
-    for _, name in ipairs(type(raw) == "table" and raw or { "query" }) do
-        if not DIMENSIONS[name] then return tool_result.domain_error("Unsupported dimension: " .. tostring(name)) end
+    local seen = {}
+    if raw ~= nil and type(raw) ~= "table" then return tool_result.domain_error("dimensions must be an array") end
+    for _, name in ipairs(raw or { "query" }) do
+        if not DIMENSIONS[name] then return tool_result.domain_error("Unsupported Search Console dimension") end
+        if seen[name] then return tool_result.domain_error("dimensions must be unique") end
+        seen[name] = true
         dimensions[#dimensions + 1] = name
     end
-    local first, last = default_range(28)
-    if args.date_start ~= nil then
-        local day = parse_day(tostring(args.date_start))
-        if not day then return tool_result.domain_error("date_start must be YYYY-MM-DD") end
-        first = day
-    end
+    if raw and next(raw) ~= nil and #dimensions == 0 then return tool_result.domain_error("dimensions must be an array") end
+    local last = default_end_day()
     if args.date_end ~= nil then
         local day = parse_day(tostring(args.date_end))
         if not day then return tool_result.domain_error("date_end must be YYYY-MM-DD") end
         last = day
+    end
+    local first = last - 27
+    if args.date_start ~= nil then
+        local day = parse_day(tostring(args.date_start))
+        if not day then return tool_result.domain_error("date_start must be YYYY-MM-DD") end
+        first = day
     end
     if first > last then return tool_result.domain_error("date_start must not be after date_end") end
     local row_limit, limit_err = integer_in(args.row_limit, 100, 1, 25000, "row_limit")
@@ -183,7 +206,7 @@ local function query(conn: any, args: Args): (any?, error?)
 
     local body: { [string]: any } = {
         startDate = civil_from_days(first), endDate = civil_from_days(last),
-        dimensions = dimensions, type = kind, rowLimit = row_limit, startRow = start_row,
+        dimensions = #dimensions > 0 and dimensions or nil, type = kind, rowLimit = row_limit, startRow = start_row,
         dimensionFilterGroups = groups,
     }
     local r, r_err = search_console.query(conn, site :: string, body)
@@ -191,8 +214,10 @@ local function query(conn: any, args: Args): (any?, error?)
     if not r.success then return google_error(r) end
     local rows = shaped_rows(r.data and r.data.rows, dimensions)
     return { success = true, site_url = site, date_start = body.startDate, date_end = body.endDate,
-        dimensions = dimensions, rows = rows, start_row = start_row,
-        next_start_row = #rows == row_limit and start_row + row_limit or nil }
+        dimensions = dimensions, rows = rows, start_row = start_row, row_limit = row_limit,
+        aggregation_type = r.data and r.data.responseAggregationType,
+        next_start_row = #dimensions > 0 and #rows == row_limit and start_row + row_limit <= 2147483647
+            and start_row + row_limit or nil }
 end
 
 local function round(value: number, places: integer): number
@@ -217,7 +242,7 @@ local function compare_periods(conn: any, args: Args): (any?, error?)
     local groups, filter_err = filter_groups(args)
     if filter_err then return tool_result.domain_error(filter_err) end
 
-    local last = today() - M.DATA_LAG_DAYS
+    local last = default_end_day()
     if args.date_end ~= nil then
         local day = parse_day(tostring(args.date_end))
         if not day then return tool_result.domain_error("date_end must be YYYY-MM-DD") end
@@ -227,81 +252,121 @@ local function compare_periods(conn: any, args: Args): (any?, error?)
     local previous_last = current_first - 1
     local previous_first = previous_last - days + 1
 
-    local periods = {}
-    for index, range in ipairs({ { current_first, last }, { previous_first, previous_last } }) do
-        local body = { startDate = civil_from_days(range[1]), endDate = civil_from_days(range[2]), dimensions = { dimension },
-            type = kind, rowLimit = COMPARE_FETCH_ROWS, dimensionFilterGroups = groups }
-        local r, r_err = search_console.query(conn, site :: string, body)
-        if not r then return nil, r_err end
-        if not r.success then return google_error(r) end
-        periods[index] = { range = body, rows = r.data and r.data.rows or {} }
-    end
+    local periods: {[string]: any} = {}
+    local merged: {[string]: any} = {}
+    local rows: {any} = {}
+    local ranges = {
+        {label = "current", first = current_first, last = last},
+        {label = "previous", first = previous_first, last = previous_last},
+    }
+    for _, range in ipairs(ranges) do
+        -- Use the same filters for aggregates and samples in both periods.
+        -- Aggregate requests count traffic outside the sampled page/query rows.
+        local body: {[string]: any} = {
+            startDate = civil_from_days(range.first), endDate = civil_from_days(range.last),
+            type = kind, rowLimit = 1, dimensionFilterGroups = groups,
+        }
+        local aggregate, aggregate_err = search_console.query(conn, site :: string, body)
+        if not aggregate then return nil, aggregate_err end
+        if not aggregate.success then return google_error(aggregate) end
+        local totals = shaped_rows(aggregate.data and aggregate.data.rows, {})[1] or {}
+        totals.date_start, totals.date_end = body.startDate, body.endDate
+        totals.returned = totals.clicks ~= nil
+        totals.aggregation_type = aggregate.data and aggregate.data.responseAggregationType
+        periods[range.label] = totals
 
-    local merged: { [string]: any } = {}
-    local order: { string } = {}
-    local totals = { current = { clicks = 0, impressions = 0 }, previous = { clicks = 0, impressions = 0 } }
-    for index, label in ipairs({ "current", "previous" }) do
-        for _, row in ipairs(periods[index].rows) do
-            local key = row.keys and row.keys[1]
+        body.dimensions, body.rowLimit = {dimension}, COMPARE_FETCH_ROWS
+        local sample, sample_err = search_console.query(conn, site :: string, body)
+        if not sample then return nil, sample_err end
+        if not sample.success then return google_error(sample) end
+        local sample_rows = shaped_rows(sample.data and sample.data.rows, {dimension})
+        totals.sample_row_count = #sample_rows
+        totals.sample_limit_reached = #sample_rows == COMPARE_FETCH_ROWS
+        for _, metrics in ipairs(sample_rows) do
+            local key = metrics[dimension]
             if type(key) == "string" then
-                if not merged[key] then merged[key] = { [dimension] = key }; order[#order + 1] = key end
-                merged[key][label] = { clicks = row.clicks or 0, impressions = row.impressions or 0, ctr = row.ctr, position = row.position }
-                totals[label].clicks = totals[label].clicks + (row.clicks or 0)
-                totals[label].impressions = totals[label].impressions + (row.impressions or 0)
+                local item = merged[key]
+                if not item then
+                    item = {[dimension] = key}
+                    merged[key] = item
+                    rows[#rows + 1] = item
+                end
+                metrics[dimension] = nil
+                item[range.label] = metrics
             end
         end
     end
-    local rows: { any } = {}
-    for _, key in ipairs(order) do
-        local item = merged[key]
-        local now, before = item.current or { clicks = 0, impressions = 0 }, item.previous or { clicks = 0, impressions = 0 }
-        item.current, item.previous = now, before
-        item.delta_clicks = now.clicks - before.clicks
-        item.delta_impressions = now.impressions - before.impressions
-        if now.position and before.position then item.delta_position = round(now.position - before.position, 2) end
-        rows[#rows + 1] = item
+
+    for _, item in ipairs(rows) do
+        local current, previous = item.current, item.previous
+        if current and previous then
+            item.delta_clicks = current.clicks - previous.clicks
+            item.delta_impressions = current.impressions - previous.impressions
+            if current.position and previous.position then
+                item.delta_position = round(current.position - previous.position, 2)
+            end
+        end
     end
     table.sort(rows, function(a: any, b: any): boolean
-        if a.current.impressions ~= b.current.impressions then return a.current.impressions > b.current.impressions end
+        local a_impressions = a.current and a.current.impressions or -1
+        local b_impressions = b.current and b.current.impressions or -1
+        if a_impressions ~= b_impressions then return a_impressions > b_impressions end
         return a[dimension] < b[dimension]
     end)
-    local top: { any } = {}
+    local top: {any} = {}
     for index = 1, math.min(row_limit, #rows) do top[index] = rows[index] end
-    return { success = true, site_url = site, dimension = dimension,
-        current = { date_start = periods[1].range.startDate, date_end = periods[1].range.endDate, clicks = totals.current.clicks, impressions = totals.current.impressions },
-        previous = { date_start = periods[2].range.startDate, date_end = periods[2].range.endDate, clicks = totals.previous.clicks, impressions = totals.previous.impressions },
-        rows = top, row_count = #rows }
+    return {success = true, site_url = site, dimension = dimension,
+        current = periods.current, previous = periods.previous, rows = top, row_count = #rows}
 end
 
 function M.handler(args: Args): (any?, error?)
     args = type(args) == "table" and args or ({} :: any)
     local action = args.action
-    if action ~= "list_sites" and action ~= "query" and action ~= "compare_periods" and action ~= "list_sitemaps" then
-        return tool_result.domain_error("unknown action '" .. tostring(action) .. "'. Use: list_sites, query, compare_periods, list_sitemaps")
+    if not ACTIONS[action] then
+        return tool_result.domain_error("Use list_sites, query, compare_periods, list_sitemaps, get_sitemap, or inspect_url.")
     end
-    local conn, err = transport.connect(connection_id())
+    local conn, err = open_connection()
     if not conn then return nil, err end
 
     if action == "list_sites" then
         local r, r_err = search_console.list_sites(conn)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        local sites: { any } = {}
+        local sites: {any} = {}
         for _, entry in ipairs(r.data and r.data.siteEntry or {}) do
-            sites[#sites + 1] = { site_url = entry.siteUrl, permission_level = entry.permissionLevel }
+            sites[#sites + 1] = {site_url = entry.siteUrl, permission_level = entry.permissionLevel}
         end
-        return { success = true, sites = sites }
-    elseif action == "list_sitemaps" then
-        local site, site_err = require_site(args)
-        if not site then return site_err end
-        local r, r_err = search_console.list_sitemaps(conn, site :: string)
-        if not r then return nil, r_err end
-        if not r.success then return google_error(r) end
-        return { success = true, site_url = site, sitemaps = r.data and r.data.sitemap or {} }
-    elseif action == "query" then
-        return query(conn, args)
+        return {success = true, sites = sites}
     end
-    return compare_periods(conn, args)
+    if action == "query" then return query(conn, args) end
+    if action == "compare_periods" then return compare_periods(conn, args) end
+
+    local site, site_err = require_site(args)
+    if not site then return site_err end
+    local r, r_err
+    if action == "list_sitemaps" then
+        r, r_err = search_console.list_sitemaps(conn, site :: string)
+    elseif action == "get_sitemap" then
+        local sitemap = args.sitemap_url
+        if type(sitemap) ~= "string" or not sitemap:match("^https?://[^%s]+$") then
+            return tool_result.domain_error("sitemap_url must be the full URL from list_sitemaps.")
+        end
+        r, r_err = search_console.get_sitemap(conn, site :: string, sitemap)
+    else
+        local url = args.inspection_url
+        if type(url) ~= "string" or not url:match("^https?://[^%s]+$") then
+            return tool_result.domain_error("inspection_url must be a full HTTP or HTTPS URL in the selected property.")
+        end
+        r, r_err = search_console.inspect_url(conn, site :: string, url, args.language_code)
+    end
+    if not r then return nil, r_err end
+    if not r.success then return google_error(r) end
+    if action == "list_sitemaps" then
+        return {success = true, site_url = site, sitemaps = r.data and r.data.sitemap or {}}
+    elseif action == "get_sitemap" then
+        return {success = true, site_url = site, sitemap = r.data}
+    end
+    return {success = true, site_url = site, inspection_result = r.data and r.data.inspectionResult}
 end
 
 return M
