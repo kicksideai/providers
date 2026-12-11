@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local trim = require("text_trim").trim
 local capacity_http = require("capacity_http")
 local http_client = require("http_client")
@@ -119,15 +120,18 @@ local function extract_error(response: any): (string, integer, string)
     local status_code = (response and response.status_code or 0) :: integer
     local message = body_message(response)
     if is_rate_limited(status_code, response and response.headers, message) then
-        return "rate limited", status_code, types.ERROR_RATE_LIMITED
+        return message and ("rate limited: " .. (message :: string)) or "rate limited", status_code, types.ERROR_RATE_LIMITED
     end
     if status_code == 401 then return "unauthorized (check the GitHub token)", status_code, types.ERROR_UNAUTHORIZED end
     if status_code == 403 then
-        return "forbidden (the token may be missing a repository scope)", status_code, types.ERROR_FORBIDDEN
+        local hint = "(the token may be missing a repository scope)"
+        return message and ("forbidden: " .. (message :: string) .. " " .. hint) or ("forbidden " .. hint), status_code, types.ERROR_FORBIDDEN
     end
     if status_code == 404 then return "not found", status_code, types.ERROR_NOT_FOUND end
     local kind = status_code >= 500 and types.ERROR_SERVER or types.ERROR_REQUEST_FAILED
-    return "GitHub request failed (HTTP " .. tostring(status_code) .. ")", status_code, kind
+    local body = response and response.body
+    if message == nil and type(body) == "string" and body ~= "" then message = body :: string end
+    return message or "request failed", status_code, kind
 end
 M.extract_error = extract_error
 
@@ -180,8 +184,9 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
         opts.body = encoded :: string
     end
 
+    local redact = redaction.authorization(auth)
     local response, err = M._http.request(method, build_url(path, query), opts)
-    if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "GitHub transport request failed"}) end
+    if err then return nil, redact.wrap(err, "GitHub " .. method .. " " .. path .. " request failed") end
     if response and response.status_code >= 200 and response.status_code < 300 then
         local data: any = nil
         if response.body and response.body ~= "" then
@@ -192,11 +197,18 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
     end
     local message, code, kind = extract_error(response)
     local response_headers = response and response.headers
+    local error_body: any = nil
+    if response and type(response.body) == "string" and response.body ~= "" then
+        local parsed = json.decode(response.body :: string)
+        error_body = type(parsed) == "table" and parsed or response.body
+    end
     return ({
         success = false,
-        error = message,
+        error = redact.text(message),
         status_code = code,
         error_kind = kind,
+        data = redact.value(error_body),
+        headers = redact.value(response_headers),
         retry_after_ms = M.retry_after_ms(response_headers) or (kind == types.ERROR_RATE_LIMITED and types.RATE_LIMIT_BACKOFF_MS or nil),
     } :: types.Result)
 end

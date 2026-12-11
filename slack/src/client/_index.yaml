@@ -19,6 +19,7 @@ entries:
     source: file://api.lua
     modules: [http_client, json, time]
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       types: kickside.slack.client:types
 
   - name: transport

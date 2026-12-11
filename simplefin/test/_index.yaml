@@ -284,6 +284,7 @@ entries:
     modules:
     - json
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       capacity_http: kickside.connection:capacity_http
       types: kickside.simplefin.client:types
       protocol: kickside.simplefin.client:protocol
@@ -353,6 +354,7 @@ entries:
     source: file://privacy_client.lua
     modules: [json]
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       http_client: app:privacy_http_client
       protocol: kickside.simplefin.client:protocol
       types: kickside.simplefin.client:types

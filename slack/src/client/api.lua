@@ -1,9 +1,11 @@
+local redaction = require("credential_redaction")
 local http_client = require("http_client")
 local json = require("json")
 local time = require("time")
 local types = require("types")
 
 local M = {}
+M._http = http_client :: any
 
 -- Slack Web API rate limits answer with 429 + a Retry-After header (seconds). We
 -- honour it with a bounded retry so a burst (e.g. an agent posting several
@@ -59,11 +61,8 @@ end
 -- logical failure is { ok = false, error = "<code>" }. extract_error turns a
 -- decoded body (or a transport status) into a machine-readable message. Pure.
 function M.extract_error(body: any, status_code: integer): string
-    local code = type(body) == "table" and (body :: any).error or nil
-    if code == "invalid_auth" or code == "not_authed" or code == "token_revoked"
-        or code == "missing_scope" or code == "channel_not_found" or code == "not_in_channel"
-        or code == "message_not_found" or code == "ratelimited" then
-        return code
+    if type(body) == "table" and type((body :: any).error) == "string" and (body :: any).error ~= "" then
+        return (body :: any).error :: string
     end
     if status_code == 429 then return "rate limited" end
     if status_code == 401 or status_code == 403 then return "unauthorized" end
@@ -73,7 +72,7 @@ end
 -- request(conn, method_name, params): POST a form-encoded call to the Slack Web
 -- API. Honours 429 + Retry-After with a bounded retry. Success requires both a
 -- 2xx and body.ok == true; any other Slack answer is a failed Result carrying
--- an allowlisted code or fixed status diagnosis. A transport failure is typed.
+-- body.error and the decoded body. A transport failure is a typed error.
 function M.request(conn: types.Conn, method_name: string, params: { [string]: any }?): (types.Result?, error?)
     local url = types.api_base() .. "/" .. method_name
     local opts: { headers: { [string]: string }, body: string } = {
@@ -82,8 +81,9 @@ function M.request(conn: types.Conn, method_name: string, params: { [string]: an
     }
 
     for attempt = 0, MAX_RETRIES do
-        local response, err = http_client.request("POST", url, opts)
-        if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "Slack transport request failed"}) end
+        local redact = redaction.new(conn.bot_token)
+        local response, err = M._http.request("POST", url, opts)
+        if err then return nil, redact.wrap(err, "Slack " .. method_name .. " request failed") end
 
         local status = (response and (response :: any).status_code or 0) :: integer
         if status == 429 and attempt < MAX_RETRIES then
@@ -98,7 +98,8 @@ function M.request(conn: types.Conn, method_name: string, params: { [string]: an
             if status >= 200 and status < 300 and type(body) == "table" and (body :: any).ok == true then
                 return { success = true, data = body, status_code = status }
             end
-            return { success = false, error = M.extract_error(body, status), status_code = status }
+            local rejected = redact.value(body)
+            return { success = false, error = M.extract_error(rejected, status), status_code = status, data = rejected }
         end
     end
 

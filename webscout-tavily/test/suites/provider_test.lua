@@ -219,7 +219,7 @@ local function define_tests()
             test.eq(#result.results, 0)
         end)
 
-        test.it("returns the full title and snippet", function()
+        test.it("returns the full title, snippet and error detail", function()
             local long = string.rep("я", 4001)
             local title = string.rep("Workflow engines ", 40)
             local body = json.encode({ results = { { title = title, url = "https://long.example/", content = long } } })
@@ -227,32 +227,46 @@ local function define_tests()
             test.is_nil(err)
             test.eq(result.results[1].snippet, long)
             test.eq(result.results[1].title, title)
+            local detail = string.rep("Quota detail. ", 30)
+            local _, error_text = run_search(429, json.encode({ detail = { error = detail } }))
+            test.eq(error_text, "Search API error: 429: " .. detail)
         end)
 
         test.it("names the exhausted monthly credits on 432", function()
             local result, err = run_search(432, ERROR_432)
             test.is_nil(result)
             test.contains(err, "Tavily monthly credit limit reached (432)")
+            test.contains(err, "exceeds your plan's set usage limit")
         end)
 
-        test.it("keeps the bearer out of rejected search results", function()
-            local _, err = run_search(422, [[{"detail":{"error":"Authorization: Bearer token"}}]])
-            test.not_nil(err)
-            test.is_nil(err:find("Bearer token", 1, true), "search error contained the bearer")
-            test.contains(err, "422")
-        end)
-
-        test.it("reports status for a provider error without a partial answer", function()
+        test.it("reports a provider error with its detail and no partial answer", function()
             local result, err = run_search(422, ERROR_422)
             test.is_nil(result)
-            test.eq(err, "Search API error: 422")
+            test.eq(err, "Search API error: 422: Field required")
 
             local _, err429 = run_search(429, [[{"detail":{"error":"Rate limit exceeded"}}]])
-            test.eq(err429, "Search API error: 429")
+            test.eq(err429, "Search API error: 429: Rate limit exceeded")
 
             local _, err500 = run_search(500, "Internal Server Error")
             test.eq(err500, "Search API error: 500")
         end)
+        test.it("keeps status and diagnostics while redacting the search key", function()
+            local cfg = config_of("fixture/key", {})
+            local result, rejected = search.search(ARGS, {config = cfg, client = {
+                post = function() return {status_code = 422, body = [=[{"detail":[{"msg":"Field is required for fixture/key"}]}]=]} end,
+            }})
+            local missing, transport_err = search.search(ARGS, {config = cfg, client = {
+                post = function(url) return nil, "dial " .. url .. "?key=fixture%2Fkey" end,
+            }})
+            test.is_nil(result)
+            test.contains(rejected, "422")
+            test.contains(rejected, "Field is required")
+            test.contains(rejected, "[redacted]")
+            test.is_nil(missing)
+            test.contains(transport_err, "dial https://")
+            test.contains(transport_err, "?key=[redacted]")
+        end)
+
     end)
 end
 

@@ -16,13 +16,38 @@ end
 
 local function define_tests()
     test.describe("github api", function()
-        test.it("keeps upstream credentials out of errors", function()
-            local result = respond({status_code = 403, body = '{"message":"Bearer reporter-fixture"}',
-                headers = {Authorization = "Bearer reporter-fixture"}})
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local conn = {mode = "credential", token = secret}
+            local original = api._http
+            api._http = {request = function(): (any, any)
+                return {status_code = 422, body = string.format([=[{"message":"Validation failed: title is too long fixture/key","echo":"%s","errors":[{"field":"title"}]}]=], secret),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = secret}}, nil
+            end}
+            local result, request_err = api.viewer(conn)
+            api._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = secret, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. secret})
+            end}
+            local missing, failure = api.viewer(conn)
+            api._http = original
+            test.is_nil(request_err)
             test.is_false(result.success)
-            test.is_nil(result.error:find("reporter-fixture", 1, true), "GitHub error contained the credential")
-            test.is_nil(result.data)
-            test.is_nil(result.headers)
+            test.eq(result.status_code, 422)
+            test.contains(result.error, "Validation failed: title is too long")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.errors[1].field, "title")
+            test.eq(result.data.echo, "[redacted]")
+            test.eq(result.headers["X-Request-Id"], "report-42")
+            test.eq(result.headers["X-Echo"], "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(secret, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
         end)
 
         test.it("encodes path segments and query parameters", function()
@@ -132,9 +157,9 @@ local function define_tests()
             test.eq(seen.opts.headers.Authorization, "Bearer pat")
         end)
 
-        test.it("shapes GitHub API errors by HTTP status", function()
+        test.it("extracts GitHub API error messages", function()
             local msg, code, kind = api.extract_error({ status_code = 422, body = "{\"message\":\"Validation Failed\"}" })
-            test.eq(msg, "GitHub request failed (HTTP 422)")
+            test.eq(msg, "Validation Failed")
             test.eq(code, 422)
             test.eq(kind, "request_failed")
 
@@ -145,7 +170,7 @@ local function define_tests()
             test.eq(kind, "forbidden")
         end)
 
-        test.it("returns status and kind on a failed request", function()
+        test.it("returns status and headers on a failed request", function()
             local result = respond({
                 status_code = 404,
                 body = '{"message":"Not Found"}',
@@ -154,8 +179,9 @@ local function define_tests()
             test.is_false(result.success)
             test.eq(result.status_code, 404)
             test.eq(result.error_kind, "not_found")
-            test.is_nil(result.headers)
-            test.is_nil(result.data)
+            test.eq(result.headers["X-Github-Request-Id"], "abc")
+            test.eq(result.headers["X-Ratelimit-Remaining"], "4999")
+            test.eq(result.data.message, "Not Found")
             test.is_nil(result.retry_after_ms)
         end)
 
@@ -168,8 +194,9 @@ local function define_tests()
             test.is_false(result.success)
             test.eq(result.status_code, 403)
             test.eq(result.error_kind, "forbidden")
-            test.contains(result.error, "forbidden")
+            test.contains(result.error, "Resource not accessible by personal access token")
             test.is_nil(result.retry_after_ms)
+            test.eq(result.headers["X-Ratelimit-Remaining"], "4998")
         end)
 
         test.it("reports an exhausted primary rate limit as rate_limited until the reset", function()
@@ -185,7 +212,8 @@ local function define_tests()
             test.eq(result.status_code, 403)
             test.eq(result.error_kind, "rate_limited")
             test.eq(result.retry_after_ms, 90000)
-            test.eq(result.error, "rate limited")
+            test.contains(result.error, "API rate limit exceeded")
+            test.eq(result.headers["X-Ratelimit-Resource"], "core")
         end)
 
         test.it("clamps a primary rate limit reset in the past to zero", function()
@@ -206,7 +234,7 @@ local function define_tests()
             }, 1700000000)
             test.eq(result.error_kind, "rate_limited")
             test.eq(result.retry_after_ms, 60000)
-            test.eq(result.error, "rate limited")
+            test.contains(result.error, "secondary rate limit")
         end)
 
         test.it("waits the documented minute on a secondary rate limit named only by the body", function()
@@ -244,7 +272,7 @@ local function define_tests()
             api._http = old_http
             test.is_nil(result)
             test.is_true(errors.is(err, errors.UNAVAILABLE))
-            test.contains(tostring(err), "GitHub transport request failed")
+            test.contains(tostring(err), "dial tcp: refused")
 
             result, err = api.request({ mode = "credential" }, "GET", "/user")
             test.is_nil(result)

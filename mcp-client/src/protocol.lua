@@ -22,7 +22,7 @@ end
 -- ignored. This keeps transport framing out of the agent/tool layer.
 function M.decode_body(body: any): (any?, error?)
     if type(body) ~= "string" or body == "" then return nil, errors.new({ kind = errors.UNAVAILABLE, message = "empty MCP response" }) end
-    local direct = json.decode(body)
+    local direct, derr = json.decode(body)
     if type(direct) == "table" then return direct, nil end
 
     for line in (body .. "\n"):gmatch("([^\r\n]*)\r?\n") do
@@ -37,7 +37,7 @@ function M.decode_body(body: any): (any?, error?)
             end
         end
     end
-    return nil, errors.new({ kind = errors.UNAVAILABLE, message = "invalid MCP JSON/SSE response" })
+    return nil, errors.new({ kind = errors.UNAVAILABLE, message = "invalid MCP JSON/SSE response: " .. tostring(derr) })
 end
 
 function M.unwrap(response: any, expected_id: number): (any?, error?)
@@ -47,11 +47,8 @@ function M.unwrap(response: any, expected_id: number): (any?, error?)
     end
     local rpc_error = (response :: any).error
     if type(rpc_error) == "table" then
-        local code = (rpc_error :: any).code
-        local standard_codes = {[-32700] = true, [-32600] = true, [-32601] = true, [-32602] = true, [-32603] = true}
-        local safe_code = type(code) == "number" and standard_codes[code] and code or -32000
-        return nil, errors.new({kind = errors.UNAVAILABLE, message = "MCP request failed",
-            details = {rpc_code = safe_code}})
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = tostring((rpc_error :: any).message or "MCP request failed"),
+            details = { rpc_code = (rpc_error :: any).code } })
     end
     if (response :: any).result == nil then return nil, errors.new({ kind = errors.UNAVAILABLE, message = "MCP response has no result" }) end
     return (response :: any).result, nil

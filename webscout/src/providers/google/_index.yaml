@@ -34,6 +34,7 @@ entries:
       - json
       - http_client
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       endpoints: kickside.connection:endpoints
       client: kickside.webscout.client:client
       config: kickside.webscout:config

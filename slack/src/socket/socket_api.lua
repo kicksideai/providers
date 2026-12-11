@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local redaction = require("credential_redaction")
 local http_client = require("http_client")
 local websocket = require("websocket")
 local json = require("json")
@@ -13,6 +14,7 @@ local M = {}
 -- app-level token in the Authorization header (Slack rejects it as a POST
 -- parameter) and returns the fresh, single-use websocket url.
 function M.open_url(app_token: string): (string?, string?)
+    local redact = redaction.new(app_token)
     local response, err = http_client.request("POST", consts.open_url(), {
         headers = {
             ["Authorization"] = "Bearer " .. app_token,
@@ -21,17 +23,14 @@ function M.open_url(app_token: string): (string?, string?)
         },
         body = "",
     })
-    if err then return nil, "apps.connections.open transport failed" end
-    local status = response and response.status_code or 0
-    if status < 200 or status >= 300 then
-        return nil, "apps.connections.open failed (HTTP " .. tostring(status) .. ")"
-    end
+    if err then return nil, redact.text(err) end
     local raw = response and (response :: any).body or nil
     if type(raw) ~= "string" or (raw :: string) == "" then return nil, "apps.connections.open returned no body" end
     local parsed, derr = json.decode(raw :: string)
-    if derr then return nil, "apps.connections.open returned invalid JSON" end
+    if derr then return nil, redact.text(derr) end
     if type(parsed) ~= "table" or (parsed :: any).ok ~= true then
-        return nil, "apps.connections.open rejected the request"
+        local code = type(parsed) == "table" and (parsed :: any).error or nil
+        return nil, redact.text(code or "apps.connections.open failed")
     end
     local url = (parsed :: any).url
     if type(url) ~= "string" or (url :: string) == "" then return nil, "apps.connections.open returned no url" end
@@ -40,7 +39,11 @@ end
 
 function M.connect(url: string): (any?, string?)
     local client, err = websocket.connect(url, { dial_timeout = 10 })
-    if err or not client then return nil, "socket connect failed: transport" end
+    if err then
+        local ticket = url:match("[?&]ticket=([^&#]+)")
+        return nil, "socket connect failed: " .. redaction.new(url, ticket).text(err)
+    end
+    if not client then return nil, "socket connect failed: transport" end
     return client, nil
 end
 

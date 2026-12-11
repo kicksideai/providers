@@ -97,6 +97,7 @@ entries:
       - json
       - http_client
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       client: kickside.webscout.client:client
       config: kickside.webscout:config
     method: search
@@ -120,6 +121,7 @@ entries:
     source: file://source.lua
     modules: [http_client, json]
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       text_trim: kickside.provider_text:trim
       config: kickside.webscout:config
       operation_policy: kickside.webscout.research:operation_policy
@@ -131,6 +133,7 @@ entries:
     method: run
     modules: [http_client, json]
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       text_trim: kickside.provider_text:trim
       config: kickside.webscout:config
       operation_policy: kickside.webscout.research:operation_policy

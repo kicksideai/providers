@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local native_http = require("http_client")
 local json = require("json")
 local protocol = require("protocol")
@@ -49,18 +50,28 @@ end
 local function post(s: any, payload: any, allow_empty: boolean?): (any?, error?, integer)
     local body, enc_err = json.encode(payload)
     if enc_err then return nil, errors.wrap(enc_err, "MCP request is not serializable"), 0 end
-    local resp, err = http.request("POST", tostring(s.endpoint_url), { headers = request_headers(s), body = body })
-    if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "MCP transport request failed"}), 0 end
+    local endpoint = tostring(s.endpoint_url)
+    local redact = redaction.url(endpoint, s.bearer_token, s.header_value, s.session_id)
+    local resp, err = http.request("POST", endpoint, { headers = request_headers(s), body = body })
+    if err then return nil, redact.wrap(err, "MCP request failed"), 0 end
     if not resp then return nil, errors.new({ kind = errors.UNAVAILABLE, message = "MCP request returned no response" }), 0 end
     local status: integer = math.floor(tonumber(resp.status_code) or 0)
     if status < 200 or status >= 300 then
-        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "MCP HTTP " .. tostring(status), details = { status_code = status } }), status
+        local detail = redact.body(resp.body)
+        local message = "MCP HTTP " .. tostring(status) .. (detail ~= "" and (": " .. detail) or "")
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = message, details = { status_code = status } }), status
     end
     local assigned_session = response_header(resp.headers, "mcp-session-id")
     if assigned_session and assigned_session ~= "" then s.session_id = assigned_session end
     if allow_empty and (not resp.body or resp.body == "") then return {}, nil, status end
     local decoded, dec_err = protocol.decode_body(resp.body)
-    return decoded, dec_err, status
+    if dec_err then return nil, redact.failure(dec_err), status end
+    if type(decoded) == "table" and (decoded.error or (type(decoded.result) == "table" and decoded.result.isError == true)) then
+        -- Leave IDs, flags, and RPC codes intact while redacting their diagnostics.
+        decoded.error = redact.value(decoded.error)
+        decoded.result = redact.value(decoded.result)
+    end
+    return decoded, nil, status
 end
 
 local function initialize(s: any): error?
@@ -115,7 +126,17 @@ function M.call_tool(s: any, name: any, args: any): (any?, error?)
     local result, err = operation(s, "tools/call", { name = name, arguments = args })
     if err then return nil, err end
     if result.isError == true then
-        return {success = false, isError = true, error = "remote MCP tool returned an error"}, nil
+        local messages: { string } = {}
+        for _, block in ipairs(type(result.content) == "table" and result.content or {}) do
+            if type(block) == "table" and block.type == "text" and type(block.text) == "string" and block.text ~= "" then
+                messages[#messages + 1] = block.text
+            end
+        end
+        local outcome: { [string]: any } = {}
+        for key, value in pairs(result) do outcome[key] = value end
+        outcome.success = false
+        outcome.error = #messages > 0 and table.concat(messages, "\n") or "remote MCP tool returned an error"
+        return outcome, nil
     end
     return result, nil
 end

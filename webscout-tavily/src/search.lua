@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local http_client = require("http_client")
 local json = require("json")
 local client = require("client")
@@ -29,9 +30,28 @@ type Deps = { config: any, client: any }
 
 local M = {}
 
-local function api_error(status: number): string
-    if status == 432 then return "Tavily monthly credit limit reached (432)" end
-    return "Search API error: " .. status
+-- error_detail reads Tavily's error body: {"detail":{"error":…}}, or for 422 a
+-- list of validation failures [{msg, …}].
+local function error_detail(body: unknown): string?
+    if type(body) ~= "string" or body == "" then return nil end
+    local data: any = json.decode(body :: string)
+    if type(data) ~= "table" or type(data.detail) ~= "table" then return nil end
+    local text = data.detail.error
+    if type(text) ~= "string" and type(data.detail[1]) == "table" then
+        text = data.detail[1].msg
+    end
+    if type(text) ~= "string" or text == "" then return nil end
+    return text :: string
+end
+
+local function api_error(status: number, body: unknown): string
+    local detail = error_detail(body)
+    -- 432 is the plan's credit limit — on the free tier, the month's credits are gone.
+    local message = status == 432
+        and "Tavily monthly credit limit reached (432)"
+        or "Search API error: " .. status
+    if detail then return message .. ": " .. detail end
+    return message
 end
 
 local function normalize(item: any): JsonMap?
@@ -88,15 +108,16 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
     if type(args.timeout) == "number" then
         options.timeout = args.timeout :: number
     end
+    local redact = redaction.new(api_key)
     local response, err = transport.post(ENDPOINT, options)
     if err then
-        return nil, "Search request failed"
+        return nil, "Search request failed: " .. redact.text(err)
     end
     if type(response) ~= "table" then
         return nil, "Search request failed: invalid response"
     end
     if response.status_code ~= 200 then
-        return nil, api_error(response.status_code)
+        return nil, redact.text(api_error(response.status_code, response.body))
     end
     if type(response.body or "") ~= "string" then
         return nil, "Search response body is not text"
@@ -104,7 +125,7 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
 
     local data, decode_err = json.decode(response.body or "")
     if not data then
-        return nil, "Failed to parse search results"
+        return nil, "Failed to parse search results: " .. redact.text(decode_err)
     end
 
     local results = {}

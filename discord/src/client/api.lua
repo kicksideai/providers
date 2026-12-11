@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local capacity_http = require("capacity_http")
 local http_client = require("http_client")
 local json = require("json")
@@ -5,6 +6,7 @@ local time = require("time")
 local types = require("types")
 
 local M = {}
+M._http = http_client :: any
 
 -- Discord REST rate limits answer with 429 + a retry window. We honour it with a
 -- bounded retry so a burst (e.g. an agent sending several messages) backs off
@@ -63,17 +65,36 @@ function M.headers(bot_token: string): { [string]: string }
     }
 end
 
--- Shape rejected responses using the HTTP status and a fixed diagnosis.
-function M.extract_error(response: any): (string, integer)
-    local status = (response and response.status_code or 0) :: integer
-    if status == 401 then return "unauthorized", status end
-    if status == 403 then return "forbidden", status end
-    if status == 404 then return "not found", status end
-    if status == 429 then return "rate limited", status end
-    return "Discord request failed (HTTP " .. tostring(status) .. ")", status
+-- extract_error(response) -> (message, status_code, body): Discord's error
+-- message, the HTTP status and the decoded error body (the raw body when it is
+-- not JSON).
+function M.extract_error(response: any): (string, integer, any)
+    local status_code = (response and response.status_code or 0) :: integer
+
+    local message = "request failed"
+    local data: any = nil
+    if response and response.body and response.body ~= "" then
+        local body = response.body :: string
+        local parsed: any = json.decode(body)
+        if type(parsed) == "table" then
+            data = parsed
+            message = tostring(parsed.message or parsed.error or body)
+        else
+            data = body
+            message = body
+        end
+    end
+    if message == "request failed" then
+        if status_code == 401 then return "unauthorized", status_code, data end
+        if status_code == 403 then return "forbidden", status_code, data end
+        if status_code == 404 then return "not found", status_code, data end
+        if status_code == 429 then return "rate limited", status_code, data end
+    end
+    return message, status_code, data
 end
 
--- Rejections carry a fixed diagnosis and HTTP status. Transport failures are typed.
+-- A Discord answer is a Result (failed answers carry Discord's message, status and
+-- error body); a request that cannot be encoded or sent is a typed error.
 local do_request = capacity_http.wrap(function(conn: types.Conn, method: string, path: string, body: any?, query: { [string]: any }?, max_retries: number): (types.Result?, error?)
     if conn.component_id then max_retries = 0 end
     local opts: { headers: { [string]: string }, body: string? } = { headers = M.headers(conn.bot_token) }
@@ -85,8 +106,9 @@ local do_request = capacity_http.wrap(function(conn: types.Conn, method: string,
 
     local url = build_url(path, query)
     for attempt = 0, max_retries do
-        local response, err = http_client.request(method, url, opts)
-        if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "Discord transport request failed"}) end
+        local redact = redaction.new(conn.bot_token)
+        local response, err = M._http.request(method, url, opts)
+        if err then return nil, redact.wrap(err, "Discord " .. method .. " " .. path .. " request failed") end
 
         if response and response.status_code >= 200 and response.status_code < 300 then
             local data: any = nil
@@ -105,8 +127,8 @@ local do_request = capacity_http.wrap(function(conn: types.Conn, method: string,
         if response and response.status_code == 429 and attempt < max_retries then
             time.sleep(tostring(M.retry_after_ms(response)) .. "ms")
         else
-            local message, code = M.extract_error(response)
-            local result: types.Result = { success = false, error = message, status_code = code }
+            local message, code, error_body = M.extract_error(response)
+            local result: types.Result = { success = false, error = redact.text(message), status_code = code, data = redact.value(error_body) }
             -- A final 429 carries the provider wait so no-retry callers can hand
             -- it to a durable scheduler (the data-sync poller's retry_after_ms).
             if code == 429 then result.retry_after_ms = M.retry_after_ms(response) end

@@ -149,6 +149,7 @@ entries:
     source: file://socket_api_source.lua
     modules: [json]
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       http_client: app.suites:worker_token_fixture
       websocket: app.suites:worker_io_fixture
       consts: kickside.slack.socket:consts

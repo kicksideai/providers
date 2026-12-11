@@ -3,10 +3,36 @@ local api = require("api")
 
 local function define_tests()
     test.describe("Fireflies API client", function()
-        test.it("keeps upstream credentials out of errors", function()
-            local message = api.graphql_error({errors = {{message = "Bearer reporter-fixture"}}})
-            test.not_nil(message)
-            test.is_nil(message:find("reporter-fixture", 1, true), "Fireflies GraphQL error contained the credential")
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local conn = {api_key = secret}
+            local original = api._http
+            api._http = {request = function(): (any, any)
+                return {status_code = 200, body = string.format([=[{"errors":[{"message":"Transcript unavailable fixture/key","extensions":{"code":"NOT_FOUND"}}],"echo":"%s"}]=], secret),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = secret}}, nil
+            end}
+            local result, request_err = api.get_user(conn)
+            api._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = secret, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. secret})
+            end}
+            local missing, failure = api.get_user(conn)
+            api._http = original
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 200)
+            test.contains(result.error, "Transcript unavailable")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.errors[1].extensions.code, "NOT_FOUND")
+            test.eq(result.data.echo, "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(secret, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
         end)
 
         test.it("builds authenticated headers", function()
@@ -21,8 +47,8 @@ local function define_tests()
             test.is_true(body:find("variables", 1, true) ~= nil, body)
         end)
 
-        test.it("shapes GraphQL failures without provider detail", function()
-            test.eq(api.graphql_error({ errors = { { message = "Invalid API key" } } }), "Fireflies GraphQL request failed")
+        test.it("extracts a graphql errors message", function()
+            test.eq(api.graphql_error({ errors = { { message = "Invalid API key" } } }), "Invalid API key")
         end)
 
         test.it("returns nil when there are no graphql errors", function()

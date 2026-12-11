@@ -28,15 +28,39 @@ end
 
 local function define_tests()
     test.describe("bitbucket api", function()
-        test.it("keeps upstream credentials out of errors", function()
-            with_http({{status_code = 400, body = '{"error":{"message":"Basic reporter-fixture"}}',
-                headers = {Authorization = "Basic reporter-fixture"}}}, function()
-                local result = api.get(API_CONN, "/user", nil)
-                test.is_false(result.success)
-                test.is_nil(result.error:find("reporter-fixture", 1, true), "Bitbucket error contained Basic auth")
-                test.is_nil(result.data)
-                test.is_nil(result.headers)
-            end)
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local encoded = "Zml4dHVyZS11c2VyOmZpeHR1cmUva2V5"
+            local conn = {component_id = "reporter-fixture", auth_type = "api_token", authorization = "Basic " .. encoded}
+            local original = api._http
+            api._http = {request = function(): (any, any)
+                return {status_code = 400, body = string.format([=[{"error":{"message":"Invalid pagelen fixture/key","detail":"Range is 1–100"},"echo":"%s","context":{"field":"pagelen"}}]=], encoded),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = encoded}}, nil
+            end}
+            local result, request_err = api.get(conn, "/user")
+            api._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = encoded, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. encoded})
+            end}
+            local missing, failure = api.get(conn, "/user")
+            api._http = original
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 400)
+            test.contains(result.error, "Invalid pagelen")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.context.field, "pagelen")
+            test.eq(result.data.echo, "[redacted]")
+            test.eq(result.headers["X-Request-Id"], "report-42")
+            test.eq(result.headers["X-Echo"], "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(encoded, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
         end)
 
         test.it("targets the fixed Bitbucket Cloud REST 2.0 base", function()
@@ -58,7 +82,7 @@ local function define_tests()
             test.eq(api.build_url("/x", { state = {} }), "https://api.bitbucket.org/2.0/x")
         end)
 
-        test.it("retains headers on success and status on failure", function()
+        test.it("returns status and headers on success and failure", function()
             local result: any
             with_http({ { status_code = 200, body = '{"values":[]}', headers = { ["X-Request-Id"] = "ok-1" } } }, function()
                 result = api.get(API_CONN, "/user", nil)
@@ -72,7 +96,7 @@ local function define_tests()
             test.is_false(result.success)
             test.eq(result.status_code, 404)
             test.eq(result.error_kind, "not_found")
-            test.is_nil(result.headers)
+            test.eq(result.headers["X-Request-Id"], "miss-1")
             test.is_nil(result.retry_after_ms)
 
             with_http({ { status_code = 200, body = "<html>", headers = { ["X-Request-Id"] = "bad-1" } } }, function()
@@ -80,7 +104,7 @@ local function define_tests()
             end)
             test.eq(result.error_kind, "invalid_response")
             test.eq(result.status_code, 200)
-            test.is_nil(result.headers)
+            test.eq(result.headers["X-Request-Id"], "bad-1")
         end)
 
         test.it("reports a 403 as forbidden and a 429 as rate_limited with the Retry-After wait", function()
@@ -97,7 +121,7 @@ local function define_tests()
             test.eq(result.status_code, 429)
             test.eq(result.error_kind, "rate_limited")
             test.eq(result.retry_after_ms, 17000)
-            test.is_nil(result.headers)
+            test.eq(result.headers["X-RateLimit-Resource"], "api")
 
             with_http({ { status_code = 429, body = "", headers = {} } }, function()
                 result = api.get(API_CONN, "/user", nil)
@@ -110,7 +134,7 @@ local function define_tests()
                 result, failure = api.get(API_CONN, "/user", nil)
             end)
             test.is_nil(result)
-            test.contains(tostring(failure), "Bitbucket transport request failed")
+            test.contains(tostring(failure), "dial tcp: connection refused")
         end)
 
         test.it("sends the connection authorization with JSON headers", function()
@@ -154,25 +178,25 @@ local function define_tests()
             test.contains(msg, "rate limited")
             test.eq(code, 429)
             msg, code = api.extract_error({ status_code = 503, body = "upstream down" })
-            test.eq(msg, "Bitbucket service error (HTTP 503)")
+            test.eq(msg, "Bitbucket service error (HTTP 503): upstream down")
             test.eq(code, 503)
             msg, code = api.extract_error({ status_code = 500, body = "" })
             test.eq(msg, "Bitbucket service error (HTTP 500)")
             test.eq(code, 500)
         end)
 
-        test.it("uses the HTTP status for Bitbucket errors", function()
+        test.it("extracts Bitbucket error envelopes", function()
             local msg, code = api.extract_error({
                 status_code = 400,
                 body = '{"type":"error","error":{"message":"Invalid pagelen"}}',
             })
-            test.eq(msg, "request failed (HTTP 400)")
+            test.eq(msg, "Invalid pagelen")
             test.eq(code, 400)
             msg = api.extract_error({
                 status_code = 400,
                 body = '{"type":"error","error":{"message":"Invalid query","detail":"unexpected token"}}',
             })
-            test.eq(msg, "request failed (HTTP 400)")
+            test.eq(msg, "Invalid query: unexpected token")
             msg = api.extract_error({ status_code = 400, body = "" })
             test.eq(msg, "request failed (HTTP 400)")
         end)
@@ -191,7 +215,7 @@ local function define_tests()
                 result, failure = api.get(API_CONN, "/user", nil)
             end)
             test.is_nil(result)
-            test.contains(tostring(failure), "Bitbucket transport request failed")
+            test.contains(tostring(failure), "dial tcp: connection refused")
 
             with_http({ { status_code = 200, body = "<html>" } }, function()
                 result = api.get(API_CONN, "/user", nil)

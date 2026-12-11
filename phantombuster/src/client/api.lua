@@ -1,9 +1,11 @@
+local redaction = require("credential_redaction")
 local capacity_http = require("capacity_http")
 local http_client = require("http_client")
 local json = require("json")
 local types = require("types")
 
 local M = {}
+M._http = http_client :: any
 
 local function encode_segment(s: string): string
     return (s:gsub("[^%w%-%_%.%~]", function(c: string): string
@@ -36,17 +38,33 @@ local function headers(api_key: string): { [string]: string }
 end
 M.headers = headers
 
--- Shape rejected responses using the HTTP status and a fixed diagnosis.
-function M.extract_error(response: any): (string, integer)
-    local status = (response and response.status_code or 0) :: integer
-    if status == 401 then return "unauthorized", status end
-    if status == 403 then return "forbidden", status end
-    if status == 404 then return "not found", status end
-    if status == 429 then return "rate limited", status end
-    return "PhantomBuster request failed (HTTP " .. tostring(status) .. ")", status
+-- extract_error(response) -> (message, status_code, body): PhantomBuster's error
+-- message, the HTTP status and the decoded error body (the raw body when it is
+-- not JSON).
+function M.extract_error(response: any): (string, integer, any)
+    local status_code = (response and response.status_code or 0) :: integer
+    local message = "request failed"
+    local data: any = nil
+    if response and response.body and response.body ~= "" then
+        local body = response.body :: string
+        local parsed: any = json.decode(body)
+        data = type(parsed) == "table" and parsed or body
+        if type(parsed) == "table" then
+            message = tostring(parsed.error or parsed.message or parsed.errorMessage or body)
+        else
+            message = body
+        end
+    end
+    if status_code == 401 then return "unauthorized", status_code, data end
+    if status_code == 403 then return "forbidden", status_code, data end
+    if status_code == 404 then return "not found", status_code, data end
+    if status_code == 429 then return "rate limited", status_code, data end
+    return message, status_code, data
 end
 
--- Rejections carry a fixed diagnosis and HTTP status. Transport failures are typed.
+-- A PhantomBuster answer is a Result (a failed answer carries the message, HTTP
+-- status and error body); a request that cannot be encoded or sent is a typed
+-- error.
 M.request_json = capacity_http.wrap(function(conn: types.Conn, method: string, path: string, body: any?, query: { [string]: any }?): (types.Result?, error?)
     local opts: { headers: { [string]: string }, body: string? } = { headers = headers(conn.api_key) }
     if body ~= nil then
@@ -55,8 +73,9 @@ M.request_json = capacity_http.wrap(function(conn: types.Conn, method: string, p
         opts.body = encoded :: string
     end
 
-    local response, err = http_client.request(method, build_url(path, query), opts)
-    if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "PhantomBuster transport request failed"}) end
+    local redact = redaction.new(conn.api_key)
+    local response, err = M._http.request(method, build_url(path, query), opts)
+    if err then return nil, redact.wrap(err, "PhantomBuster " .. method .. " " .. path .. " request failed") end
 
     if response and response.status_code >= 200 and response.status_code < 300 then
         local data: any = nil
@@ -71,8 +90,8 @@ M.request_json = capacity_http.wrap(function(conn: types.Conn, method: string, p
         return { success = true, data = data, status_code = response.status_code :: integer }
     end
 
-    local message, code = M.extract_error(response)
-    return { success = false, error = message, status_code = code,
+    local message, code, error_body = M.extract_error(response)
+    return { success = false, error = redact.text(message), status_code = code, data = redact.value(error_body),
         retry_after_ms = code == 429 and capacity_http.retry_after(response, 60000) or nil }
 end)
 

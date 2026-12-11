@@ -1,9 +1,11 @@
+local redaction = require("credential_redaction")
 local capacity_http = require("capacity_http")
 local http_client = require("http_client")
 local json = require("json")
 local types = require("types")
 
 local M = {}
+M._http = http_client :: any
 
 local function headers(api_key: string): { [string]: string }
     return {
@@ -39,25 +41,39 @@ function M.extract_http_error(response: any): (string, integer)
     if status_code == 429 then
         return "rate limited", status_code
     end
-    return "Fireflies request failed (HTTP " .. tostring(status_code) .. ")", status_code
+    local message = "request failed"
+    if response and response.body and response.body ~= "" then
+        message = response.body :: string
+    end
+    return message, status_code
 end
 
--- Fireflies can report GraphQL failures with HTTP 200.
+-- A GraphQL `errors[0].message`, if the response carried one. Fireflies returns
+-- HTTP 200 with an `errors` array for query-level failures (e.g. a bad key), so
+-- this is checked independently of the status code.
 function M.graphql_error(decoded: any): string?
-    local errors = type(decoded) == "table" and (decoded :: any).errors or nil
-    if type(errors) == "table" and errors[1] then return "Fireflies GraphQL request failed" end
+    if type(decoded) ~= "table" then
+        return nil
+    end
+    local errs: any = (decoded :: any).errors
+    if type(errs) == "table" and errs[1] then
+        local first: any = errs[1]
+        return tostring((type(first) == "table" and first.message) or first)
+    end
     return nil
 end
 
 -- graphql(conn, query, variables) -> Result. POSTs to the Fireflies GraphQL
 -- endpoint; on success data is the GraphQL `data` object.
 M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variables: any?): (types.Result?, error?)
-    local response, err = http_client.request("POST", types.api_url(), {
+    local redact = redaction.new(conn.api_key)
+    local response, err = M._http.request("POST", types.api_url(), {
         headers = headers(conn.api_key),
         body = M.build_body(query, variables),
     })
     if err then
-        return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "Fireflies transport request failed",
+        if type(err) ~= "string" then return nil, redact.wrap(err, "Fireflies request failed") end
+        return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = redact.text(err),
             details = { code = "provider_unreachable" } })
     end
 
@@ -70,8 +86,9 @@ M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variabl
     if gql then
         return {
             success = false,
-            error = gql,
+            error = redact.text(gql),
             status_code = (response and response.status_code or 0) :: integer,
+            data = redact.value(decoded),
         } :: types.Result
     end
 
@@ -81,7 +98,7 @@ M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variabl
     end
 
     local message, code = M.extract_http_error(response)
-    return { success = false, error = message, status_code = code,
+    return { success = false, error = redact.text(message), status_code = code, data = redact.value(decoded or (response and response.body)),
         retry_after_ms = code == 429 and capacity_http.retry_after(response, 60000) or nil } :: types.Result
 end)
 

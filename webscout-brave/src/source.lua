@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local config = require("config")
 local http_client = require("http_client")
 local json = require("json")
@@ -303,6 +304,7 @@ function M.run(value: unknown, injected_client: Client?, injected_key: string?):
             return response :: HttpResponse, nil
         end,
     }
+    local redact = redaction.new(api_key)
     local response, request_err = client.get(url, {
         timeout = selected_limits.timeout_seconds,
         max_response_body = selected_controls.response_body_bytes,
@@ -310,13 +312,16 @@ function M.run(value: unknown, injected_client: Client?, injected_key: string?):
     })
     if request_err or not response then
         local detail = request_err or "no response"
-        return nil, failure(classify_retrieval_error(detail), "Brave Search request failed")
+        return nil, failure(classify_retrieval_error(detail), "Brave Search request failed: " .. redact.text(detail))
     end
     if response.status_code ~= 200 then
-        return nil, failure(classify_retrieval_error({ status_code = response.status_code }), "Brave Search returned status " .. tostring(response.status_code))
+        local detail = redact.body(response.body)
+        local message = "Brave Search returned status " .. tostring(response.status_code)
+        return nil, failure(classify_retrieval_error({ status_code = response.status_code }),
+            detail ~= "" and (message .. ": " .. detail) or message)
     end
     local body, decode_err = decode_response(response)
-    if not body then return nil, failure("provider_error", decode_err or "Brave Search returned invalid JSON") end
+    if not body then return nil, failure("provider_error", redact.text(decode_err or "Brave Search returned invalid JSON")) end
     local rows = request.operation == NEWS_OPERATION and list(body.results) or list(map(body.web).results)
     local artifacts: JsonList = table.create(0, 0)
     for index, row in ipairs(rows) do

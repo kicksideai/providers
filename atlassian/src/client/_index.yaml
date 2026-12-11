@@ -36,6 +36,7 @@ entries:
       - json
       - base64
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       capacity_http: kickside.connection:capacity_http
       component: kickside.component:component
       site: kickside.atlassian.client:site
