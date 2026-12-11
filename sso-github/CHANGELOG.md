@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.16](https://github.com/kicksideai/providers/compare/sso-github-v0.1.15...sso-github-v0.1.16) (2026-12-11)
+
+
+### Bug Fixes
+
+* **sso:** publish seed bindings and connector operations ([#301](https://github.com/kicksideai/providers/issues/301)) ([ea6f455](https://github.com/kicksideai/providers/commit/ea6f455ceb47169875b863d761002e83ee66afe7))
+
 ## [0.1.15](https://github.com/kicksideai/providers/compare/sso-github-v0.1.14...sso-github-v0.1.15) (2026-11-06)
 
 
