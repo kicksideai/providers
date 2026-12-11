@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: "1.0"
 namespace: kickside.sso.providers.oidc
 
@@ -20,6 +21,10 @@ entries:
     icon: simple-icons:openid
     engine: oidc
     settings_ns: kickside.sso.providers.oidc
+    seed_env:
+      client_id: kickside.sso.env:oidc_client_id
+      client_secret: kickside.sso.env:oidc_client_secret
+      issuer: kickside.sso.env:oidc_issuer
     ui:
       intro: "Point at any OIDC issuer (Okta, Auth0, Keycloak, dex, …). Its endpoints are discovered from /.well-known/openid-configuration; set the issuer before enabling."
     issuer_setting: issuer
