@@ -4,36 +4,62 @@ local transport = require("transport")
 
 local function define_tests()
     test.describe("Atlassian transport", function()
-        test.it("keeps upstream credentials out of errors", function()
-            local message, status, details = transport.extract_error({status_code = 400,
-                body = '{"message":"Basic reporter-fixture","errorMessages":["Basic reporter-fixture"]}'})
-            test.eq(status, 400)
-            test.is_nil(message:find("reporter-fixture", 1, true), "atlassian error contained the credential")
-            test.is_nil(details)
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local encoded = "Zml4dHVyZS11c2VyOmZpeHR1cmUva2V5"
+            local conn = {mode = "credential", deployment = "cloud", jira_base = "https://jira.example.test",
+                confluence_base = "https://wiki.example.test", header = "Basic " .. encoded}
+            local original = transport._http
+            transport._http = {request = function(): (any, any)
+                return {status_code = 400, body = string.format([=[{"errorMessages":["Issue summary required fixture/key"],"echo":"%s","context":{"field":"summary"}}]=], encoded),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = encoded}}, nil
+            end}
+            local result, request_err = transport.get(conn, "https://jira.example.test/issues")
+            transport._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = encoded, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. encoded})
+            end}
+            local missing, failure = transport.get(conn, "https://jira.example.test/issues")
+            transport._http = original
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 400)
+            test.contains(result.error, "Issue summary required")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.context.field, "summary")
+            test.eq(result.data.echo, "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(encoded, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
         end)
 
-        test.it("maps Jira rejection to not found", function()
+        test.it("extracts Jira errorMessages[]", function()
             local body = '{"errorMessages":["Issue does not exist"],"errors":{}}'
             local msg, code = transport.extract_error({ status_code = 404, body = body })
-            test.eq(msg, "not found")
+            test.eq(msg, "Issue does not exist")
             test.eq(code, 404)
         end)
 
-        test.it("uses the status for Jira field errors", function()
+        test.it("extracts a Jira field errors{} map", function()
             local body = '{"errorMessages":[],"errors":{"summary":"is required"}}'
             local msg = transport.extract_error({ status_code = 400, body = body })
-            test.eq(msg, "Atlassian request failed (HTTP 400)")
+            test.is_true(msg:find("summary: is required") ~= nil, "got: " .. msg)
         end)
 
-        test.it("maps Confluence rejection to forbidden", function()
+        test.it("extracts a Confluence/gateway message", function()
             local msg, code = transport.extract_error({ status_code = 403, body = '{"message":"No access"}' })
-            test.eq(msg, "forbidden")
+            test.eq(msg, "No access")
             test.eq(code, 403)
         end)
 
-        test.it("maps malformed error bodies to the status", function()
+        test.it("falls back to a truncated raw body on non-JSON", function()
             local msg, code = transport.extract_error({ status_code = 500, body = "boom" })
-            test.eq(msg, "Atlassian request failed (HTTP 500)")
+            test.eq(msg, "boom")
             test.eq(code, 500)
         end)
 

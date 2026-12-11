@@ -20,7 +20,7 @@ return {run = test.run_cases(function()
                 fixture.dial_error = detail
                 local client, err = socket_api.connect(url)
                 test.is_nil(client)
-                test.eq(err, "socket connect failed: transport")
+                test.contains(err, "socket connect failed: ")
                 test.is_nil((err:find(ticket, 1, true)))
                 test.is_nil((err:find(url, 1, true)))
                 test.eq(fixture.dialed_url, url)
@@ -32,16 +32,24 @@ return {run = test.run_cases(function()
             fixture.url = "wss://socket.example.invalid/link?ticket=worker-ticket-sentinel"
             fixture.dial_error = 'Get "' .. fixture.url .. '": context deadline exceeded'
             worker.main({component_id = "fixture-connection"})
-            test.eq(fixture.logged_error, "socket connect failed: transport")
+            test.eq(fixture.logged_error, 'socket connect failed: Get "[redacted]": context deadline exceeded')
             test.is_nil(fixture.logged_error:find("worker-ticket-sentinel", 1, true))
             test.is_nil(fixture.logged_message:find("worker-ticket-sentinel", 1, true))
             fixture.url, fixture.dial_error = nil, nil
         end)
         test.it("keeps reflected app credentials out of socket-open logs", function()
-            fixture.open_body = '{"ok":false,"error":"xapp-valid-token"}'
+            fixture.open_body = '{"ok":false,"error":"scope_required for xapp-valid-token"}'
             worker.main({component_id = "fixture-connection"})
             fixture.open_body = nil
+            test.eq(fixture.logged_error, "scope_required for [redacted]")
             test.is_nil(fixture.logged_error:find("xapp-valid-token", 1, true), "worker log contained the app token")
+        end)
+        test.it("keeps socket-open transport diagnostics in worker logs", function()
+            fixture.open_transport = true
+            worker.main({component_id = "fixture-connection"})
+            fixture.open_transport = nil
+            test.contains(fixture.logged_error, "dial https://")
+            test.contains(fixture.logged_error, "?key=[redacted]: timeout")
         end)
         test.it("reports an absent websocket client without exposing the URL", function()
             fixture.dial_error = nil

@@ -46,15 +46,6 @@ local BODY = [[{"web":{"results":[
 
 local function define_tests()
     test.describe("Brave search provider", function()
-        test.it("keeps upstream credentials out of errors", function()
-            local _, err = search.search(ARGS, {config = config_of("brave-reporter-fixture", {}),
-                client = {get = function(_, options)
-                    return nil, options.headers["X-Subscription-Token"]
-                end}})
-            test.not_nil(err)
-            test.is_nil(err:find("brave-reporter-fixture", 1, true), "Brave error contained the credential")
-        end)
-
         test.it("publishes module documentation through its definition", function()
             local registry = require("registry")
             local entry, err = registry.get("kickside.webscout.providers.brave:definition")
@@ -197,6 +188,23 @@ local function define_tests()
             test.is_nil(result)
             test.contains(err, "429")
         end)
+        test.it("keeps status and diagnostics while redacting the search key", function()
+            local cfg = config_of("fixture/key", {})
+            local result, rejected = search.search(ARGS, {config = cfg, client = {
+                get = function() return {status_code = 429, body = [=[{"message":"Monthly limit for fixture/key"}]=]} end,
+            }})
+            local missing, transport_err = search.search(ARGS, {config = cfg, client = {
+                get = function(url) return nil, "dial " .. url .. "?key=fixture%2Fkey" end,
+            }})
+            test.is_nil(result)
+            test.contains(rejected, "429")
+            test.contains(rejected, "Monthly limit")
+            test.contains(rejected, "[redacted]")
+            test.is_nil(missing)
+            test.contains(transport_err, "dial https://")
+            test.contains(transport_err, "?key=[redacted]")
+        end)
+
     end)
 end
 

@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local capacity_http = require("capacity_http")
 -- Low-level SimpleFIN Bridge HTTP client. Every bridge answer is a types.Result;
 -- an HTTP failure carries a kickside.data error code so sources can classify
@@ -17,11 +18,13 @@ end
 -- Exchange a claim URL for an access URL. The bridge accepts exactly one POST per
 -- token; a second attempt answers 403.
 function M.claim(claim_url: string): (types.Result?, error?)
+    local token = claim_url:match("/claim/([^/?#]+)")
+    local redact = redaction.url(claim_url, claim_url, token)
     local response, err = http_client.request("POST", claim_url, {
         headers = { ["Content-Length"] = "0", ["Accept"] = "text/plain" },
         body = "",
     })
-    if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "SimpleFIN claim request failed"}) end
+    if err then return nil, redact.wrap(err, "SimpleFIN claim request failed") end
     local status = (response and response.status_code or 0) :: integer
     local body = protocol.trim(response and response.body)
     if status == 403 then
@@ -29,7 +32,8 @@ function M.claim(claim_url: string): (types.Result?, error?)
     end
     if status < 200 or status >= 300 then
         local message, code = protocol.http_error(status, body)
-        local result = failure(message, code, status)
+        local detail = redact.body(body)
+        local result = failure(detail ~= "" and (message .. ": " .. detail) or message, code, status)
         if status == 429 then result.retry_after_ms = capacity_http.retry_after(response, 60000) end
         return result
     end
@@ -40,21 +44,23 @@ function M.claim(claim_url: string): (types.Result?, error?)
 end
 
 local get = capacity_http.wrap(function(conn: types.Conn, path: string): (types.Result?, error?)
+    local redact = redaction.authorization(conn.authorization, conn.access_url)
     local response, err = http_client.request("GET", conn.base_url .. path, {
         headers = { ["Authorization"] = conn.authorization, ["Accept"] = "application/json" },
     })
-    if err then return nil, errors.new({kind = errors.UNAVAILABLE, message = "SimpleFIN request failed"}) end
+    if err then return nil, redact.wrap(err, "SimpleFIN request failed") end
     local status = (response and response.status_code or 0) :: integer
     local body = (response and response.body or "") :: string
     if status < 200 or status >= 300 then
         local message, code = protocol.http_error(status, body)
-        local result = failure(message, code, status)
+        local detail = redact.body(body)
+        local result = failure(detail ~= "" and (message .. ": " .. detail) or message, code, status)
         if status == 429 then result.retry_after_ms = capacity_http.retry_after(response, 60000) end
         return result
     end
     local decoded, decode_err = json.decode(body)
     if decode_err then
-        return failure("SimpleFIN answer is not JSON", "provider_error", status)
+        return failure("SimpleFIN answer is not JSON: " .. redact.text(decode_err), "provider_error", status)
     end
     return { success = true, data = decoded, status_code = status } :: types.Result
 end)

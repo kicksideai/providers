@@ -26,6 +26,40 @@ end
 
 local function define_tests()
     test.describe("gitlab api base url", function()
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local conn = {component_id = "reporter-fixture", mode = "credential", token = secret, base_url = "https://gitlab.example.test"}
+            local original = api._http
+            api._http = {request = function(): (any, any)
+                return {status_code = 400, body = string.format([=[{"message":"Name has already been taken fixture/key","echo":"%s","field":"name"}]=], secret),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = secret}}, nil
+            end}
+            local result, request_err = api.get(conn, "/projects")
+            api._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = secret, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. secret})
+            end}
+            local missing, failure = api.get(conn, "/projects")
+            api._http = original
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 400)
+            test.contains(result.error, "Name has already been taken")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.field, "name")
+            test.eq(result.data.echo, "[redacted]")
+            test.eq(result.headers["X-Request-Id"], "report-42")
+            test.eq(result.headers["X-Echo"], "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(secret, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
+        end)
+
         test.it("defaults a blank base URL to gitlab.com", function()
             test.eq(normalized(nil), "https://gitlab.com")
             test.eq(normalized(""), "https://gitlab.com")
@@ -167,14 +201,14 @@ local function define_tests()
             end
         end)
 
-        test.it("reports server errors with the HTTP status", function()
+        test.it("reports server errors with the GitLab message or body", function()
             with_http(function(): (any, any)
                 return { status_code = 500, body = '{"message":"500 Internal Server Error"}' }, nil
             end, function()
                 local result = api.current_user(CONN)
                 test.is_true(result.success == false)
                 test.eq(result.status_code, 500)
-                test.eq(result.error, "GitLab request failed (HTTP 500)")
+                test.eq(result.error, "500 Internal Server Error")
             end)
 
             with_http(function(): (any, any)
@@ -182,7 +216,7 @@ local function define_tests()
             end, function()
                 local result = api.current_user(CONN)
                 test.eq(result.status_code, 502)
-                test.eq(result.error, "GitLab request failed (HTTP 502)")
+                test.eq(result.error, "GitLab request failed (HTTP 502): <html>Bad Gateway</html>")
             end)
 
             with_http(function(): (any, any)
@@ -193,13 +227,13 @@ local function define_tests()
             end)
         end)
 
-        test.it("reports the status for validation and OAuth-style errors", function()
+        test.it("encodes structured validation messages and OAuth-style errors", function()
             local msg, code = api.extract_error({ status_code = 400, body = '{"message":{"name":["is too short"]}}' })
             test.eq(code, 400)
-            test.eq(msg, "GitLab request failed (HTTP 400)")
+            test.contains(msg, "is too short")
 
             msg = api.extract_error({ status_code = 400, body = '{"error":"invalid_request","error_description":"bad param"}' })
-            test.eq(msg, "GitLab request failed (HTTP 400)")
+            test.eq(msg, "bad param")
         end)
 
         test.it("fails with the typed transport error and reports invalid JSON", function()
@@ -209,7 +243,7 @@ local function define_tests()
                 local result, err = api.current_user(CONN)
                 test.is_nil(result)
                 test.is_true(errors.is(err, errors.UNAVAILABLE))
-                test.contains(tostring(err), "GitLab transport request failed")
+                test.eq(tostring(err), "dial tcp: connection refused")
             end)
 
             with_http(function(): (any, any)
@@ -236,15 +270,6 @@ local function define_tests()
             return result
         end
 
-        test.it("keeps upstream credentials out of errors", function()
-            local result = respond({status_code = 400, body = '{"message":"Bearer reporter-fixture"}',
-                headers = {Authorization = "Bearer reporter-fixture"}})
-            test.is_false(result.success)
-            test.is_nil(result.error:find("reporter-fixture", 1, true), "GitLab error contained the credential")
-            test.is_nil(result.data)
-            test.is_nil(result.headers)
-        end)
-
         test.it("reads a response header by any case, joining a repeated one", function()
             local headers = { ["RateLimit-Remaining"] = "0", ["Link"] = { "<a>; rel=\"next\"", "<b>; rel=\"last\"" } }
             test.eq(api.header_value(headers, "ratelimit-remaining"), "0")
@@ -253,7 +278,7 @@ local function define_tests()
             test.is_nil(api.header_value(nil, "Date"))
         end)
 
-        test.it("returns status and retry timing on a failed request", function()
+        test.it("returns status and headers on a failed request", function()
             local result = respond({
                 status_code = 404,
                 body = '{"message":"404 Not found"}',
@@ -262,7 +287,8 @@ local function define_tests()
             test.is_true(result.success == false)
             test.eq(result.status_code, 404)
             test.eq(result.error_kind, "not_found")
-            test.is_nil(result.headers)
+            test.eq(result.headers["X-Request-Id"], "req-1")
+            test.eq(result.headers["Ratelimit-Remaining"], "599")
             test.is_nil(result.retry_after_ms)
         end)
 
@@ -286,6 +312,7 @@ local function define_tests()
             test.eq(result.status_code, 429)
             test.eq(result.error_kind, "rate_limited")
             test.eq(result.retry_after_ms, 42000)
+            test.eq(result.headers["Ratelimit-Name"], "throttle_authenticated_api")
         end)
 
         test.it("falls back to RateLimit-Reset once RateLimit-Remaining is 0", function()
@@ -322,17 +349,17 @@ local function define_tests()
             local result = respond({ status_code = 200, body = "<html>login</html>", headers = { ["X-Request-Id"] = "req-2" } })
             test.eq(result.error_kind, "invalid_response")
             test.eq(result.status_code, 200)
-            test.is_nil(result.headers)
+            test.eq(result.headers["X-Request-Id"], "req-2")
 
             local unauthorized, auth_err = api.current_user({ component_id = "c1", mode = "credential", base_url = "https://gitlab.com" })
             test.is_nil(unauthorized)
             test.is_true(errors.is(auth_err, errors.INVALID))
         end)
 
-        test.it("omits the rejected response body", function()
+        test.it("keeps a rejection's error body", function()
             local result = respond({ status_code = 422, body = '{"message":{"name":["has already been taken"]}}', headers = {} })
             test.is_false(result.success)
-            test.is_nil(result.data)
+            test.eq(result.data.message.name[1], "has already been taken")
         end)
     end)
 

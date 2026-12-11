@@ -5,6 +5,10 @@ namespace: kickside.webscout.providers.tavily
 # kickside/webscout-brave. It owns its provider descriptor and its API key in its
 # own namespace. WebScout carries no Tavily code.
 entries:
+  - name: dep.kickside.provider_text
+    kind: ns.dependency
+    component: kickside/provider-text
+
   - name: definition
     kind: ns.definition
     readme: file://README.md
@@ -85,6 +89,7 @@ entries:
       - json
       - http_client
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       client: kickside.webscout.client:client
       config: kickside.webscout:config
     method: search

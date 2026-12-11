@@ -12,15 +12,35 @@ type CapturedRequest = {
 
 local function define_tests()
     test.describe("HubSpot API client", function()
-        test.it("keeps upstream credentials out of errors", function()
-            api._set_http_client_for_test({request = function()
-                return {status_code = 400, body = '{"message":"Bearer reporter-fixture"}'}
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local conn = {api_key = secret}
+            api._set_http_client_for_test({request = function(): (any, any)
+                return {status_code = 400, body = string.format([=[{"message":"property foo does not exist fixture/key","echo":"%s","category":"VALIDATION_ERROR"}]=], secret),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = secret}}, nil
             end})
-            local result = api.get({api_key = "reporter-fixture"}, "/crm/v3/objects/contacts", nil)
+            local result, request_err = api.get(conn, "/crm/v3/objects/contacts")
+            api._set_http_client_for_test({request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = secret, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. secret})
+            end})
+            local missing, failure = api.get(conn, "/crm/v3/objects/contacts")
             api._set_http_client_for_test(nil)
+            test.is_nil(request_err)
             test.is_false(result.success)
-            test.is_nil(result.error:find("reporter-fixture", 1, true), "HubSpot error contained the credential")
-            test.is_nil(result.data)
+            test.eq(result.status_code, 400)
+            test.contains(result.error, "property foo does not exist")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.category, "VALIDATION_ERROR")
+            test.eq(result.data.echo, "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(secret, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
         end)
 
         test.it("builds a bearer authorization header", function()
@@ -41,7 +61,7 @@ local function define_tests()
             test.eq(code, 401)
 
             msg, code = api.extract_error({ status_code = 400, body = '{"message":"Invalid object type"}' })
-            test.eq(msg, "HubSpot request failed (HTTP 400)")
+            test.eq(msg, "Invalid object type")
             test.eq(code, 400)
         end)
 
@@ -145,7 +165,7 @@ local function define_tests()
             test.is_true(tostring(err):find("deadline", 1, true) ~= nil, tostring(err))
         end)
 
-        test.it("fails an unsent request with a typed error and shapes a rejection by HTTP status", function()
+        test.it("fails an unsent request with a typed error and keeps a rejection's error body", function()
             api._set_http_client_for_test({
                 request = function(): (any, any) return nil, errors.new({ kind = errors.UNAVAILABLE, message = "dial tcp: refused" }) end,
             })
@@ -160,8 +180,8 @@ local function define_tests()
             local rejected = api.get({ api_key = "pat" }, "/crm/v3/objects/contacts", nil)
             api._set_http_client_for_test(nil)
             test.is_false(rejected.success)
-            test.eq(rejected.error, "HubSpot request failed (HTTP 400)")
-            test.is_nil(rejected.data)
+            test.eq(rejected.error, "Property values were not valid")
+            test.eq(rejected.data.category, "VALIDATION_ERROR")
         end)
 
         test.it("extracts HubSpot paging cursors", function()

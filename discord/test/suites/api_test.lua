@@ -3,12 +3,36 @@ local api = require("api")
 
 local function define_tests()
     test.describe("Discord API client", function()
-        test.it("keeps upstream credentials out of errors", function()
-            local message, status, details = api.extract_error({status_code = 400,
-                body = '{"message":"Basic reporter-fixture","errorMessages":["Basic reporter-fixture"]}'})
-            test.eq(status, 400)
-            test.is_nil(message:find("reporter-fixture", 1, true), "discord error contained the credential")
-            test.is_nil(details)
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local conn = {bot_token = secret}
+            local original = api._http
+            api._http = {request = function(): (any, any)
+                return {status_code = 403, body = string.format([=[{"message":"Missing Permissions fixture/key","echo":"%s","code":50013}]=], secret),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = secret}}, nil
+            end}
+            local result, request_err = api.get(conn, "/users/@me")
+            api._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = secret, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. secret})
+            end}
+            local missing, failure = api.get(conn, "/users/@me")
+            api._http = original
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 403)
+            test.contains(result.error, "Missing Permissions")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.code, 50013)
+            test.eq(result.data.echo, "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(secret, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
         end)
 
         test.it("builds bot-token headers", function()
@@ -23,9 +47,9 @@ local function define_tests()
             test.is_true(url:find("around=a%20b", 1, true) ~= nil, url)
         end)
 
-        test.it("reports Discord permission failures by status", function()
+        test.it("preserves Discord's permission error message", function()
             local message, status = api.extract_error({ status_code = 403, body = '{"message":"Missing Permissions","code":50013}' })
-            test.eq(message, "forbidden")
+            test.eq(message, "Missing Permissions")
             test.eq(status, 403)
         end)
         test.it("extracts common provider errors", function()
@@ -34,7 +58,7 @@ local function define_tests()
             test.eq(code, 429)
 
             msg, code = api.extract_error({ status_code = 500, body = '{"message":"boom"}' })
-            test.eq(msg, "Discord request failed (HTTP 500)")
+            test.eq(msg, "boom")
             test.eq(code, 500)
         end)
 

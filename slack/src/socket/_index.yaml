@@ -39,6 +39,7 @@ entries:
     source: file://socket_api.lua
     modules: [http_client, websocket, json]
     imports:
+      credential_redaction: kickside.provider_text:credential_redaction
       consts: kickside.slack.socket:consts
 
   - name: channel_dispatch

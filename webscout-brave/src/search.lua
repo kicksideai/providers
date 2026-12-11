@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local http_client = require("http_client")
 local json = require("json")
 local client = require("client")
@@ -87,15 +88,18 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
     if type(args.timeout) == "number" then
         options.timeout = args.timeout :: number
     end
+    local redact = redaction.new(api_key)
     local response, err = transport.get(url, options)
     if err then
-        return nil, "Search request failed"
+        return nil, "Search request failed: " .. redact.text(err)
     end
     if type(response) ~= "table" then
         return nil, "Search request failed: invalid response"
     end
     if response.status_code ~= 200 then
-        return nil, "Search API error: " .. response.status_code
+        local detail = redact.body(response.body)
+        local message = "Search API error: " .. response.status_code
+        return nil, detail ~= "" and (message .. ": " .. detail) or message
     end
     if type(response.body or "") ~= "string" then
         return nil, "Search response body is not text"
@@ -103,7 +107,7 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
 
     local data, decode_err = json.decode(response.body or "")
     if not data then
-        return nil, "Failed to parse search results"
+        return nil, "Failed to parse search results: " .. redact.text(decode_err)
     end
 
     local results = {}

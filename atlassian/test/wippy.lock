@@ -20,6 +20,8 @@ modules:
       version: 0.1.76
     - name: kickside/oauth
       version: 0.0.0
+    - name: kickside/provider-text
+      version: 0.0.0
     - name: kickside/realtime-dispatch
       version: 0.0.0
     - name: kickside/security
