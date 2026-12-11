@@ -2,6 +2,7 @@
 local api = require("api")
 local component = require("component")
 local delivery = require("delivery")
+local funcs = require("funcs")
 local json = require("json")
 local test = require("test")
 local uuid = require("uuid")
@@ -64,6 +65,18 @@ local function define_tests()
             end)
         end)
 
+        test.it("uses the configured connection for a tool projected into a Workflow", function()
+            local req = request()
+            local caller = assert(funcs.new():with_context({component_id = uuid.v4()}))
+            local value, err = caller:call("app.suites:call_delivery_tool", {
+                connection_id = req.config.connection_id, proposal_id = req.identity_key,
+                idempotency_key = req.idempotency_key, payload = req.input,
+            })
+            test.is_nil(err)
+            test.is_true(value.success, tostring(value.error and value.error.message))
+            test.eq(value.dest_ref.id, 79)
+        end)
+
         test.it("records an uncertain POST before sending and never repeats it", function()
             local req = request()
             local calls = 0
@@ -83,4 +96,17 @@ local function define_tests()
 end
 
 local run_cases = test.run_cases(define_tests)
-return {run = function(options) return run_cases(options) end}
+return {
+    run = function(options) return run_cases(options) end,
+    call_tool = function(args: any): any
+        local result
+        fixture(function(method, path)
+            test.eq(method, "POST")
+            test.eq(path, "/posts")
+            return {status_code = 201, body = '{"id":79,"status":"draft","modified_gmt":"2026-12-11T00:00:00"}'}
+        end, function()
+            result = delivery.tool(args, "editor")
+        end)
+        return result
+    end,
+}

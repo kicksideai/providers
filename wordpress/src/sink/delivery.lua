@@ -101,7 +101,7 @@ local function required(account_row: any, capabilities: any, body: any): error?
     return nil
 end
 
-local function create(req: any, mode: string): any
+local function create(req: any, mode: string, bound_connection: string?): any
     local input = req.input
     if type(input) ~= "table" then return writable.fail("WordPress content input is required") end
     if not key(req.identity_key) or not key(req.idempotency_key) then return writable.fail("WordPress delivery requires identity_key and idempotency_key") end
@@ -113,11 +113,10 @@ local function create(req: any, mode: string): any
     local body, body_err = compile(input, status)
     if not body then return writable.fail(body_err :: string) end
     local config = type(req.config) == "table" and req.config or {}
-    local id = ctx.get("component_id")
-    if id ~= nil and config.connection_id ~= nil and config.connection_id ~= id then
+    if bound_connection ~= nil and config.connection_id ~= nil and config.connection_id ~= bound_connection then
         return writable.fail("WordPress connection does not match its binding context")
     end
-    local conn, conn_err = transport.connect(id or config.connection_id, true)
+    local conn, conn_err = transport.connect(bound_connection or config.connection_id, true)
     if not conn then return writable.fail(tostring(conn_err), "permission_denied", false, "connection") end
     if req.dest_ref ~= nil and (type(req.dest_ref) ~= "table" or req.dest_ref.site ~= conn.site_url
         or req.dest_ref.component_id ~= conn.component_id or req.dest_ref.origin ~= req.origin) then
@@ -179,8 +178,9 @@ local function write(request: any, mode: string): any
     local origin, failed = writable.origin(req)
     if not origin then return failed end
     if req.sink_op ~= "upsert" then return writable.fail("This WordPress sink creates immutable drafts") end
+    local bound_connection = ctx.get("component_id")
     return create({config = req.config, origin = origin, operation = req.sink_op, input = req.input,
-        identity_key = req.identity_key, idempotency_key = req.idempotency_key, dest_ref = req.dest_ref}, mode)
+        identity_key = req.identity_key, idempotency_key = req.idempotency_key, dest_ref = req.dest_ref}, mode, bound_connection)
 end
 
 function M.draft(request: any): any return write(request, "draft") end

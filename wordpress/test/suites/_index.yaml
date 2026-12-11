@@ -90,7 +90,7 @@ entries:
     meta: {type: test, suite: wordpress_delivery}
     source: file://delivery_test.lua
     method: run
-    modules: [json, uuid]
+    modules: [funcs, json, uuid]
     security:
       actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
       policies: [app:content_live_policy, kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
@@ -111,3 +111,16 @@ entries:
       source: kickside.wordpress.source:pull_lib
       test: wippy.test:test
       transport: kickside.wordpress.client:transport
+
+  - name: call_delivery_tool
+    kind: function.lua
+    source: file://delivery_test.lua
+    method: call_tool
+    modules: [funcs, json, uuid]
+    security:
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
+    imports:
+      api: kickside.wordpress.client:api
+      component: kickside.component:component
+      delivery: kickside.wordpress.sink:delivery
+      test: wippy.test:test
