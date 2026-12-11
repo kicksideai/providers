@@ -246,7 +246,7 @@ local run = test.run_cases(function()
                 test.is_nil(result)
                 test.eq(err:kind(), errors.PERMISSION_DENIED)
                 test.eq(err:details().code, "google_search_console_scope_required")
-                test.not_nil(tostring(err):find("Reconnect to grant Search Console", 1, true))
+                test.eq(err:message(), "Reconnect to grant Search Console access. Select Read Search Console on the Google connection.")
             end
         end)
 
