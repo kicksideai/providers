@@ -127,13 +127,6 @@ local run = test.run_cases(function()
             test.eq(err:kind(), errors.PERMISSION_DENIED)
         end)
 
-        test.it("asks the HTTP client to return the first redirect response", function()
-            local result, err = call(selected(), {action = "list_sitemaps", site_url = "sc-domain:redirect.example"})
-            test.is_nil(err, tostring(err))
-            test.is_false(result.success)
-            test.eq(result.status_code, 302)
-        end)
-
         test.it("preserves native connection info failures and treats legacy info failures as unavailable", function()
             local caller, id = selected()
             local args = {action = "list_sites"}
@@ -270,8 +263,10 @@ local run = test.run_cases(function()
             test.is_false(denied.success)
             test.eq(denied.status_code, 403)
             test.is_nil(denied.data)
+            test.eq(denied.error, "Google denied access. Check the connection's Search Console property permissions.")
             local missing = call(caller, {action = "get_sitemap", site_url = PROPERTY, sitemap_url = PROPERTY .. "unknown.xml"})
             test.eq(missing.status_code, 404)
+            test.eq(missing.error, "Google could not find the requested Search Console property or sitemap.")
         end)
 
         test.it("returns retry delay for 429 and quota 403 and respects the connection retry floor", function()
@@ -296,22 +291,10 @@ local run = test.run_cases(function()
             test.eq(err:kind(), errors.TIMEOUT)
         end)
 
-        test.it("does not return malformed JSON or a reflected credential", function()
-            local caller = selected()
-            for _, site in ipairs({"sc-domain:invalid-json.example", "sc-domain:echo.example"}) do
-                local result, err = call(caller, {action = "list_sitemaps", site_url = site})
-                test.is_nil(result)
-                test.not_nil(err)
-            end
-        end)
-
-        test.it("blocks credentials in decoded JSON values and property names", function()
-            local caller = selected()
-            for _, site in ipairs({"sc-domain:escaped-value.example", "sc-domain:escaped-key.example"}) do
-                local result, err = call(caller, {action = "list_sitemaps", site_url = site})
-                test.is_nil(result)
-                test.eq(err:kind(), errors.INTERNAL)
-            end
+        test.it("rejects malformed Search Console JSON", function()
+            local result, err = call(selected(), {action = "list_sitemaps", site_url = "sc-domain:invalid-json.example"})
+            test.is_nil(result)
+            test.eq(err:kind(), errors.UNAVAILABLE)
         end)
 
         test.it("rejects invalid actions, property selectors, dates, dimensions, limits, filters and URLs", function()

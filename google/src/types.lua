@@ -55,7 +55,7 @@ type Connection = {
     get_info: ReadConnectionInfo?,
 }
 
-type RequestOptions = {deadline: string?, safe_errors: boolean?, no_redirect: boolean?}
+type RequestOptions = {deadline: string?}
 
 type SearchConsoleArgs = {
     action: string?,

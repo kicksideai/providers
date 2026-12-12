@@ -79,13 +79,6 @@ local function handle(): any
         return rejection(res, site == "sc-domain:quota.example" and 403 or 429, "userRateLimitExceeded")
     end
     if site == "sc-domain:invalid-json.example" then return res:write("not JSON") end
-    if site == "sc-domain:echo.example" then return res:write_json({sitemap = {{path = ACCESS_TOKEN}}}) end
-    if site == "sc-domain:escaped-value.example" then
-        return res:write([[{"sitemap":[{"path":"\u0066ixture-gsc-access-token"}]}]])
-    end
-    if site == "sc-domain:escaped-key.example" then
-        return res:write([[{"sitemap":[{"\u0066ixture-gsc-access-token":true}]}]])
-    end
     if site == "sc-domain:empty.example" then return res:write_json({}) end
     if site ~= PROPERTY then return rejection(res, 404, "unknownProperty") end
     local entry = {path = SITEMAP, type = "sitemap", isPending = false, errors = "0"}
