@@ -16,7 +16,8 @@ local uuid = require("uuid")
 local version = require("version")
 local manage = require("manage")
 
-local SECRET, ACTOR = "fixture-password-1234", "6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15"
+local SECRET = uuid.v4() .. uuid.v4()
+local ACTOR = "6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15"
 type Options = {body: string?, url: string?}
 type Reply = {status_code: integer, body: string, headers: {[string]: string}?}
 type Handler = (string, string, Options) -> (Reply?, error?)
