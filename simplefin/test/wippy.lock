@@ -3,19 +3,18 @@ directories:
     src: .
 modules:
     - name: kickside/component
-      version: 0.3.16
+      version: 0.3.40
     - name: kickside/connection
       version: 0.5.7
     - name: kickside/contract
-      version: 0.0.0
+      version: 0.3.16
+      hash: a10e047f62c49eee30c92993365fca904c952ae4e39d22f8ba61e86a80385469
     - name: kickside/core
-      version: 0.0.0
+      version: 0.3.69
     - name: kickside/execution
-      version: 0.2.7
+      version: 0.2.14
     - name: kickside/jobs
-      version: 0.1.76
-    - name: kickside/provider-text
-      version: 0.0.0
+      version: 0.1.108
     - name: kickside/realtime-dispatch
       version: 0.0.0
     - name: kickside/security

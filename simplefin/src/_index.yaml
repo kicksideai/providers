@@ -2,10 +2,6 @@ version: "1.0"
 namespace: kickside.simplefin
 
 entries:
-  - name: dep.kickside.provider_text
-    kind: ns.dependency
-    component: kickside/provider-text
-
   - name: definition
     kind: ns.definition
     readme: file://README.md
@@ -28,7 +24,7 @@ entries:
     component: kickside/connection
 
   - name: dep.kickside.contract
-    version: '>=0.3.8'
+    version: '>=0.3.16'
     kind: ns.dependency
     meta:
       comment: Shared component, deletable and data contracts.

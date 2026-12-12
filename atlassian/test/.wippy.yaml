@@ -19,14 +19,12 @@ profiles:
       app:db:pool.max_idle: 8
 workspace:
   replacements:
-    kickside/provider-text: ../../provider-text
     kickside/atlassian: ..
     kickside/automation: ../../../kickside/platform/automation
     kickside/security: ../../../kickside/platform/security
     kickside/realtime-dispatch: ../../../kickside/core/realtime-dispatch
     kickside/component: ../../../kickside/core/component
     kickside/connection: ../../../kickside/platform/connection
-    kickside/contract: ../../../kickside/core/contract
     kickside/core: ../../../kickside/core/core
     kickside/execution: ../../../kickside/core/execution
     kickside/jobs: ../../../kickside/core/jobs

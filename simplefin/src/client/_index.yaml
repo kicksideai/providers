@@ -25,7 +25,7 @@ entries:
     source: file://api.lua
     modules: [http_client, json]
     imports:
-      credential_redaction: kickside.provider_text:credential_redaction
+      credential_redaction: kickside.contract:credential_redaction
       capacity_http: kickside.connection:capacity_http
       types: kickside.simplefin.client:types
       protocol: kickside.simplefin.client:protocol

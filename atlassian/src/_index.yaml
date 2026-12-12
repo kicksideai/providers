@@ -10,10 +10,6 @@ namespace: kickside.atlassian
 # kickside.atlassian.client:transport, so the service and tool layers never branch on auth.
 
 entries:
-  - name: dep.kickside.provider_text
-    kind: ns.dependency
-    component: kickside/provider-text
-
   - name: definition
     kind: ns.definition
     readme: file://README.md
@@ -190,7 +186,7 @@ entries:
     component: kickside/connection
 
   - name: dep.kickside.contract
-    version: '>=0.3.8'
+    version: '>=0.3.16'
     kind: ns.dependency
     meta:
       comment: Implements the component and deletable contracts used by Atlassian connections.

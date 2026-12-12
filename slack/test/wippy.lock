@@ -9,23 +9,24 @@ modules:
     - name: kickside/channel
       version: 0.0.0
     - name: kickside/component
-      version: 0.3.20
+      version: 0.3.40
     - name: kickside/connection
       version: 0.5.7
     - name: kickside/contract
-      version: 0.3.8
+      version: 0.3.16
+      hash: a10e047f62c49eee30c92993365fca904c952ae4e39d22f8ba61e86a80385469
     - name: kickside/core
-      version: 0.3.19
+      version: 0.3.69
     - name: kickside/dm
       version: 0.0.0
     - name: kickside/doc2md
-      version: 0.8.22
+      version: 0.8.28
     - name: kickside/execution
-      version: 0.2.7
+      version: 0.2.14
     - name: kickside/identity
       version: 0.0.0
     - name: kickside/jobs
-      version: 0.1.77
+      version: 0.1.108
     - name: kickside/provider-text
       version: 0.0.0
     - name: kickside/realtime-dispatch
@@ -41,8 +42,8 @@ modules:
     - name: kickside/users
       version: 0.0.0
     - name: wippy/agent
-      version: 0.5.13
-      hash: 857b603fc6f036b053380bf6c8f00f42f6eb2720fe3df5f8fcb436a35dfdddf1
+      version: 0.5.20
+      hash: 5db0ff83397769e19c915974b77fbeedfd92a7ec8d22cab26b2d82268c20b4a2
     - name: wippy/bootloader
       version: 0.3.18
       hash: c7e71b358539b450b49b55e725f60f2dac8218e1c596cf3a473ce71e36b10a9b
@@ -50,8 +51,8 @@ modules:
       version: 0.7.37
       hash: 10c09e1327244a67a8bb23aa0312da6b92012822f218426764e638125faa1fa9
     - name: wippy/llm
-      version: 0.5.21
-      hash: 30124ba7cf941c9eea67cd79787ac6dafabba7350a61883632fd4849851f4249
+      version: 0.5.33
+      hash: 0dd0abd04dc98680b3e27cd890c63991d7b2f190675a13a9fb44fe1c5a2c570e
     - name: wippy/migration
       version: 0.3.26
       hash: cf4848ad3f8ba8d31d944b2f3a7274bc2b7cf2888dd80f0db63b2c71a85f89c1
@@ -62,8 +63,8 @@ modules:
       version: 0.4.3
       hash: f636859979e88b23647a78fb9aa8a553799de18750b0fb5fb085cbe21542c86c
     - name: wippy/session
-      version: 0.7.0
-      hash: b2bb958fa641716c8cceebb413754942245e2937ed05bc0c49b6f55861e4ae18
+      version: 0.9.3
+      hash: 9298a735f92f5316baa97a0a41cee7186fd24ccc8030d4be7337422fdb9fa2e3
     - name: wippy/terminal
       version: 0.4.6
       hash: aa0c92b85c0dc2c96f00119a7eaa1ced569a2ac8899514d432aef0c910e73e63
