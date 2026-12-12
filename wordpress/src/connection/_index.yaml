@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.connection
+
+entries:
+  - name: wordpress_connection
+    kind: contract.binding
+    meta:
+      secret_fields:
+        - {path: [application_password], type: string}
+      title: WordPress
+      comment: Connect a self-hosted WordPress site with a username and an application password with capability-scoped content and site operations.
+      icon: tabler:brand-wordpress
+      provider: wordpress
+      group: Content
+      tags: [wordpress, cms, blog, content]
+      class:
+        - connection
+      credential_schema:
+        version: "1.0"
+        submit_label: Connect
+        fields:
+          - key: site_url
+            label: Site URL
+            type: text
+            required: true
+            placeholder: https://example.com
+            help: The site's address. It must use https; a pasted /wp-json path is removed.
+          - key: username
+            label: WordPress username
+            type: text
+            required: true
+            placeholder: editor
+            help: The user the application password belongs to. Use a dedicated Subscriber for reads or Contributor for post drafts. Author can publish its own posts.
+          - key: application_password
+            label: Application password
+            type: password
+            required: true
+            placeholder: xxxx xxxx xxxx xxxx xxxx xxxx
+            help: Create one under Users, Profile, Application Passwords. It is not the account's login password.
+    contracts:
+      - contract: kickside.contract:component
+        context_required: [component_id]
+        methods:
+          get_status: kickside.wordpress.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.wordpress.connection:get_status
+          test_connection: kickside.wordpress.connection:test_connection
+          discover_resources: kickside.wordpress.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.wordpress.connection:delete
+
+  - name: get_status
+    kind: function.lua
+    meta: { comment: "wordpress connection - get_status" }
+    source: file://get_status.lua
+    method: get_status
+    imports:
+      implementation: kickside.wordpress.connection:connection_lib
+
+  - name: test_connection
+    kind: function.lua
+    security:
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
+    meta: { comment: "wordpress connection - test_connection" }
+    source: file://test_connection.lua
+    method: test_connection
+    imports:
+      implementation: kickside.wordpress.connection:connection_lib
+
+  - name: discover_resources
+    kind: function.lua
+    security:
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
+    meta: { comment: "wordpress connection - discover_resources" }
+    source: file://discover_resources.lua
+    method: discover_resources
+    imports:
+      implementation: kickside.wordpress.connection:connection_lib
+
+  - name: delete
+    kind: function.lua
+    meta: { comment: "wordpress connection - delete" }
+    source: file://delete.lua
+    method: delete
+    imports:
+      implementation: kickside.wordpress.connection:connection_lib
+
+  - name: connection_lib
+    kind: library.lua
+    meta: { name: connection_lib, comment: "wordpress connection - shared implementation of the connection contract methods" }
+    source: file://connection.lua
+    imports:
+      shapes: kickside.wordpress.connection:types
+      transport: kickside.wordpress.client:transport
+      types: kickside.wordpress.client:types
+      base: kickside.connection:base_connection
+      routes: kickside.wordpress.client:routes
+      output: kickside.wordpress.client:output
+      account: kickside.wordpress.client:account
+      api: kickside.wordpress.client:api
+
+  - name: effect
+    kind: library.lua
+    source: file://effect.lua
+    imports:
+      shapes: kickside.wordpress.connection:types
+      types: kickside.wordpress.client:types
+      api: kickside.wordpress.client:api
+      transport: kickside.wordpress.client:transport
+
+  - name: types
+    kind: library.lua
+    source: file://types.lua
+    imports:
+      client: kickside.wordpress.client:types

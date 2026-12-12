@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.traits
+
+entries:
+
+  - name: comment_reply
+    kind: function.lua
+    security: &write_security
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
+    source: file://tool.lua
+    method: reply
+    imports:
+      implementation: kickside.wordpress.comments:service
+    meta:
+      type: tool
+      public: true
+      title: WordPressReply
+      llm_alias: WordPressReply
+      llm_description: Reply to a WordPress comment as the connected account.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string","maxLength":2048},"post_id":{"type":"integer","minimum":1},"comment_id":{"type":"integer","minimum":1},"content":{"type":"string","maxLength":16384},"deadline":{"type":"string","format":"date-time"}},"required":["post_id","comment_id","content"],"additionalProperties":false}
+      output_schema: |
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+
+  - name: comment_moderate
+    kind: function.lua
+    security: *write_security
+    source: file://tool.lua
+    method: moderate
+    imports:
+      implementation: kickside.wordpress.comments:service
+    meta:
+      type: tool
+      public: true
+      title: WordPressModerateComment
+      llm_alias: WordPressModerateComment
+      llm_description: Approve, unapprove, spam or trash an existing comment.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"version":{"type":"string","maxLength":256},"action":{"type":"string","enum":["approve","unapprove","spam","trash"]},"deadline":{"type":"string","format":"date-time"}},"required":["id","version","action"]}
+      output_schema: |
+        {"type":"object","additionalProperties":false,"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string","maxLength":2048},"error_kind":{"type":"string","maxLength":100}},"required":["success"]}

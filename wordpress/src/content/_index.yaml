@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.content
+
+entries:
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    modules: [ctx]
+    imports:
+      types: kickside.wordpress.client:types
+      api: kickside.wordpress.client:api
+      output: kickside.wordpress.client:output
+      transport: kickside.wordpress.client:transport
+      html_text: kickside.connection:html_text
+      tool_result: kickside.contract:tool_result
+
+  - name: manage
+    kind: library.lua
+    source: file://manage.lua
+    imports:
+      shapes: kickside.wordpress.connection:types
+      types: kickside.wordpress.client:types
+      output: kickside.wordpress.client:output
+      reader: kickside.wordpress.client:reader
+      result: kickside.contract:tool_result
+      routes: kickside.wordpress.client:routes
+      text: kickside.wordpress.content:service
+
+  - name: delivery
+    kind: library.lua
+    source: file://delivery.lua
+    imports:
+      types: kickside.wordpress.client:types
+      api: kickside.wordpress.client:api
+      fields: kickside.wordpress.content:fields
+      manage: kickside.wordpress.content:manage
+      version: kickside.wordpress.client:version
+      output: kickside.wordpress.client:output
+      routes: kickside.wordpress.client:routes
+      effect: kickside.wordpress.connection:effect
+      shapes: kickside.wordpress.connection:types
+
+  - name: fields
+    kind: library.lua
+    source: file://fields.lua
+    modules: [time]
+    imports:
+      output: kickside.wordpress.client:output
+      shapes: kickside.wordpress.connection:types
+
+  - name: mutations
+    kind: library.lua
+    source: file://mutations.lua
+    modules: [time]
+    imports:
+      shapes: kickside.wordpress.connection:types
+      api: kickside.wordpress.client:api
+      effect: kickside.wordpress.connection:effect
+      fields: kickside.wordpress.content:fields
+      manage: kickside.wordpress.content:manage
+      output: kickside.wordpress.client:output
+      reader: kickside.wordpress.client:reader
+      delivery: kickside.wordpress.content:delivery
+      types: kickside.wordpress.client:types
+      routes: kickside.wordpress.client:routes
+      version: kickside.wordpress.client:version

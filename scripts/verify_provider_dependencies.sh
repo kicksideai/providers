@@ -72,6 +72,7 @@ verify_module box kickside/component kickside/connection kickside/contract kicks
 verify_module atlassian kickside/component kickside/connection kickside/contract kickside/oauth kickside/settings
 verify_module github kickside/component kickside/connection kickside/contract kickside/oauth kickside/settings
 verify_module gitlab kickside/component kickside/connection kickside/contract
+verify_module wordpress kickside/component kickside/connection kickside/contract
 verify_module bitbucket kickside/component kickside/connection kickside/contract
 verify_module discord kickside/component kickside/connection kickside/contract kickside/dm kickside/channel
 verify_module slack kickside/component kickside/connection kickside/contract kickside/dm kickside/channel

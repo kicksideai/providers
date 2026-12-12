@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.wordpress.security
+entries:
+- name: module_access
+  kind: security.policy
+  meta:
+    title: WordPress
+    surface: kickside.wordpress
+    intent: module_access
+  groups: []
+  policy:
+    resources:
+    - kickside.wordpress:*
+    - kickside.wordpress.source:*
+    - kickside.wordpress.connection:*
+    actions:
+    - registry.get
+    - registry.find
+    - contract.get
+    - contract.open
+    - contract.call
+    - contract.implementations
+    - contract.security
+    - funcs.call
+    - funcs.security
+    effect: allow
+- name: secret_context_dispatch
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy:
+    actions: funcs.call
+    resources:
+      - kickside.component.system:read_runtime_context
+    effect: allow
+- name: secret_context_read
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy:
+    actions: component.secrets.read
+    resources: [kickside.wordpress.connection:wordpress_connection]
+    effect: allow
+- name: deny_private_http
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy: {actions: http_client.private_ip, resources: '*', effect: deny}
+- name: deny_plain_http
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy: {actions: http_client.request, resources: 'http://*', effect: deny}
+
+- name: reader_tools
+  kind: security.policy
+  meta:
+    title: WordPress Reader
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Read the resources the connected WordPress account can see.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:reader
+      - kickside.wordpress.traits:read_tool
+      - kickside.wordpress.traits:content_read
+      - kickside.wordpress.traits:term_read
+      - kickside.wordpress.traits:media_read
+      - kickside.wordpress.traits:comment_read
+      - kickside.wordpress.traits:site_read
+    effect: allow
+
+- name: editor_tools
+  kind: security.policy
+  meta:
+    title: WordPress Editor
+    includes: [kickside.wordpress.security:editor_writable_bindings]
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: >-
+      Create and edit draft, pending or private content and assign terms to that content.
+      Create and edit terms and media. Uploaded media is publicly reachable at its URL
+      as soon as it is uploaded. Editing an in-use term changes public archives.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:editor
+      - kickside.wordpress.traits:write_tool
+      - kickside.wordpress.traits:term_create
+      - kickside.wordpress.traits:media_upload
+      - kickside.wordpress.sink:draft_write
+      - kickside.wordpress.sink:content_write
+      - kickside.wordpress.sink:media_write
+      - kickside.wordpress.sink:assign_terms_write
+      - kickside.wordpress.traits:content_edit
+      - kickside.wordpress.traits:term_update
+      - kickside.wordpress.traits:term_assign
+      - kickside.wordpress.traits:media_update
+    effect: allow
+
+- name: editor_writable_bindings
+  kind: security.policy
+  meta: {private: true}
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, contract.get, contract.open, contract.call, contract.implementations, contract.security]
+    resources:
+      - kickside.wordpress.sink:draft
+      - kickside.wordpress.sink:draft_sink
+      - kickside.wordpress.sink:content
+      - kickside.wordpress.sink:content_sink
+      - kickside.wordpress.sink:media
+      - kickside.wordpress.sink:media_sink
+      - kickside.wordpress.sink:assign_terms
+      - kickside.wordpress.sink:assign_terms_sink
+    effect: allow
+
+- name: publisher_tools
+  kind: security.policy
+  meta:
+    title: WordPress Publisher
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Create published or scheduled content.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:publisher
+      - kickside.wordpress.traits:publish_tool
+      - kickside.wordpress.traits:content_lifecycle
+    effect: allow
+
+- name: moderator_tools
+  kind: security.policy
+  meta:
+    title: WordPress Moderator
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Reply to and moderate comments without permanently deleting them.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:moderator
+      - kickside.wordpress.traits:comment_reply
+      - kickside.wordpress.traits:comment_moderate
+    effect: allow
+
+- name: administrator_tools
+  kind: security.policy
+  meta:
+    title: WordPress Administrator
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Manage users, settings, navigation and plugins, and permanently delete records.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:administrator
+      - kickside.wordpress.traits:user_read
+      - kickside.wordpress.traits:site_admin_read
+      - kickside.wordpress.traits:user_create
+      - kickside.wordpress.traits:user_delete
+      - kickside.wordpress.traits:plugin_manage
+      - kickside.wordpress.traits:content_delete
+      - kickside.wordpress.traits:term_delete
+      - kickside.wordpress.traits:media_delete
+      - kickside.wordpress.traits:comment_delete
+      - kickside.wordpress.traits:user_update
+      - kickside.wordpress.traits:settings_update
+      - kickside.wordpress.traits:navigation_manage
+    effect: allow

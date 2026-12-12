@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: wordpress
+type: plugin
+description: Manage WordPress content and site administration through capability-scoped tools and Data Sync ports.
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - wordpress
+  - connection
+  - cms
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - test/**
+  - test:**
+  - .wippy/**
+  - .wippy:**
+  - '**/*.map'
+  - '**/node_modules/**'
+  - app:**
+  - app.**:**

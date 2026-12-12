@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.sink
+
+entries:
+  - name: entry
+    kind: library.lua
+    source: file://entry.lua
+    imports:
+      api: kickside.wordpress.client:api
+      shapes: kickside.wordpress.connection:types
+      transport: kickside.wordpress.client:transport
+      types: kickside.wordpress.client:types
+      writable: kickside.data:writable_sink
+
+  - name: content_lib
+    kind: library.lua
+    source: file://content.lua
+    imports:
+      api: kickside.wordpress.client:api
+      delivery: kickside.wordpress.content:delivery
+      entry: kickside.wordpress.sink:entry
+      mutations: kickside.wordpress.content:mutations
+      output: kickside.wordpress.client:output
+      shapes: kickside.wordpress.connection:types
+      types: kickside.wordpress.client:types
+      writable: kickside.data:writable_sink
+
+  - name: draft_write
+    kind: function.lua
+    source: file://run.lua
+    method: draft
+    security: &write_security
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read, kickside.wordpress.security:deny_private_http, kickside.wordpress.security:deny_plain_http]
+    imports:
+      implementation: kickside.wordpress.sink:content_lib
+
+  - name: draft_sink
+    kind: contract.binding
+    meta: {title: Create WordPress Draft, provider: wordpress, icon: "tabler:brand-wordpress", group: Content, delivery: at_most_once, input_shape: record, destination_slots: 1}
+    contracts:
+      - contract: kickside.data:writable
+        context_required: [component_id]
+        methods: {write: "kickside.wordpress.sink:draft_write"}
+
+  - name: draft
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: Create WordPress Draft, icon: "tabler:brand-wordpress", comment: Create one draft for a reviewed proposal.}
+    binding: kickside.wordpress.sink:draft_sink
+    operations: {upsert: {}}
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+    input_schema: |
+      {"type":"object","additionalProperties":false,"required":["title","content"],"properties":{
+        "title":{"type":"string","maxLength":512},"content":{"type":"string","maxLength":131072},
+        "excerpt":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":200},
+        "refreshes_post_id":{"type":"integer","minimum":1}}}
+
+  - name: content_write
+    kind: function.lua
+    source: file://run.lua
+    method: write
+    security: *write_security
+    imports:
+      implementation: kickside.wordpress.sink:content_lib
+
+  - name: content_sink
+    kind: contract.binding
+    meta: {title: Upsert WordPress Content, provider: wordpress, icon: "tabler:brand-wordpress", group: Content, delivery: at_most_once, input_shape: record, destination_slots: 1}
+    contracts:
+      - contract: kickside.data:writable
+        context_required: [component_id]
+        methods: {write: "kickside.wordpress.sink:content_write"}
+
+  - name: content
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: Upsert WordPress Content, icon: "tabler:brand-wordpress", comment: Create or update draft, pending or private content from a record.}
+    binding: kickside.wordpress.sink:content_sink
+    operations: {upsert: {}}
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+    input_schema: |
+      {"type":"object","additionalProperties":false,"properties":{
+        "title":{"type":"string","maxLength":512},"content":{"type":"string","maxLength":131072},
+        "post_type":{"type":"string"},"status":{"enum":["draft","pending","private"]},"format":{"enum":["text","html"]},
+        "excerpt":{"type":"string","maxLength":2048},"slug":{"type":"string","maxLength":200},
+        "author":{"type":"integer","minimum":1},"featured_media":{"type":"integer","minimum":1},"parent":{"type":"integer","minimum":1},
+        "template":{"type":"string","maxLength":200},"sticky":{"type":"boolean"}}}
+
+  - name: media_write
+    kind: function.lua
+    source: file://media.lua
+    method: write
+    security: *write_security
+    imports:
+      api: kickside.wordpress.client:api
+      entry: kickside.wordpress.sink:entry
+      media: kickside.wordpress.media:service
+      shapes: kickside.wordpress.connection:types
+      types: kickside.wordpress.client:types
+
+  - name: media_sink
+    kind: contract.binding
+    meta: {title: Upload WordPress Media, provider: wordpress, icon: "tabler:brand-wordpress", group: Content, delivery: at_most_once, input_shape: record, destination_slots: 1}
+    contracts:
+      - contract: kickside.data:writable
+        context_required: [component_id]
+        methods: {write: "kickside.wordpress.sink:media_write"}
+
+  - name: media
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: Upload WordPress Media, icon: "tabler:brand-wordpress", comment: Upload a file from a readable KickSide upload or public URL.}
+    binding: kickside.wordpress.sink:media_sink
+    operations: {upsert: {}}
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+    input_schema: |
+      {"type":"object","additionalProperties":false,"properties":{"upload_id":{"type":"string"},"url":{"type":"string"},"filename":{"type":"string"}},
+       "oneOf":[{"required":["upload_id"]},{"required":["url"]}]}
+
+  - name: assign_terms_write
+    kind: function.lua
+    source: file://term_assignment.lua
+    method: write
+    security: *write_security
+    imports:
+      api: kickside.wordpress.client:api
+      entry: kickside.wordpress.sink:entry
+      shapes: kickside.wordpress.connection:types
+      types: kickside.wordpress.client:types
+      assignment: kickside.wordpress.taxonomy:assignment
+      writable: kickside.data:writable_sink
+
+  - name: assign_terms_sink
+    kind: contract.binding
+    meta: {title: Assign WordPress Terms, provider: wordpress, icon: "tabler:brand-wordpress", group: Content, delivery: at_most_once, input_shape: record, destination_slots: 1}
+    contracts:
+      - contract: kickside.data:writable
+        context_required: [component_id]
+        methods: {write: "kickside.wordpress.sink:assign_terms_write"}
+
+  - name: assign_terms
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: Assign WordPress Terms, icon: "tabler:brand-wordpress", comment: Replace the term IDs assigned to a draft or other non-public record.}
+    binding: kickside.wordpress.sink:assign_terms_sink
+    operations: {upsert: {}}
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+    input_schema: |
+      {"type":"object","additionalProperties":false,"required":["id","taxonomy","terms","version"],"properties":{
+        "id":{"type":"integer","minimum":1},"taxonomy":{"type":"string","maxLength":100},
+        "post_type":{"type":"string","maxLength":100},"terms":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},
+        "version":{"type":"string","maxLength":256}}}
