@@ -37,7 +37,7 @@ entries:
             type: password
             required: true
             placeholder: xxxx xxxx xxxx xxxx xxxx xxxx
-            help: Create one under Users, Profile, Application Passwords. It is not the account's login password.
+            help: Create it in WordPress under Users > <user> > Application Passwords on this site. The account login password does not work.
     contracts:
       - contract: kickside.contract:component
         context_required: [component_id]

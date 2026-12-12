@@ -4,7 +4,7 @@
 
 Connect a self-hosted WordPress site or multisite subsite with a dedicated account and an application password. Use the canonical public HTTPS URL. KickSide stores the password as a Component secret.
 
-WordPress 5.6 or later must have Application Passwords enabled for the site and the account. On the target site, open **Users > your WordPress user > Application Passwords**, create a password, and paste it into the KickSide connection.
+WordPress 5.6 or later must have Application Passwords enabled for the site and the account. On the target site, open **Users > your WordPress user > Application Passwords** and create an application password. Paste it into the **Application password** field in the KickSide connection form. The account login password does not work.
 
 Your server must pass the `Authorization` header through to PHP. For Apache with FastCGI, keep this standard WordPress rule in the site's `.htaccess` after `RewriteEngine On` and before the routing rules.
 
