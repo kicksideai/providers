@@ -179,6 +179,9 @@ local function encode_rfc822(message: any): string
     add_header("Bcc", m.bcc)
     add_header("Reply-To", m.reply_to)
     add_header("Message-ID", m.message_id)
+    -- A reply names the message it answers, so every mail client threads it.
+    add_header("In-Reply-To", m.in_reply_to)
+    add_header("References", m.references)
     add_header("X-Wippy-Idempotency-Digest", m.idempotency_digest)
     add_header("Subject", m.subject or "")
     add_header("MIME-Version", "1.0")
@@ -201,16 +204,25 @@ local function encode_base64url(s: string): string
 end
 gmail._encode_base64url = encode_base64url
 
-function gmail.create_draft(conn: google_types.Connection, message: any): (google_types.Result?, error?)
+-- Gmail places a draft in a conversation only when the request names its
+-- threadId and the Subject matches; In-Reply-To/References carry it to others.
+local function draft_message(message: any): any
     local raw = encode_base64url(encode_rfc822(message))
-    return transport.request_json(conn, "POST", api_base() .. "/drafts", { message = { raw = raw } })
+    local m: any = message or {}
+    if type(m.thread_id) == "string" and m.thread_id ~= "" then
+        return { raw = raw, threadId = m.thread_id }
+    end
+    return { raw = raw }
+end
+
+function gmail.create_draft(conn: google_types.Connection, message: any): (google_types.Result?, error?)
+    return transport.request_json(conn, "POST", api_base() .. "/drafts", { message = draft_message(message) })
 end
 
 function gmail.update_draft(conn: google_types.Connection, draft_id: string, message: any): (google_types.Result?, error?)
     local id, id_err = path_segment(draft_id, "draft_id")
     if not id then return { success = false, error = id_err } end
-    local raw = encode_base64url(encode_rfc822(message))
-    return transport.request_json(conn, "PUT", api_base() .. "/drafts/" .. id, { message = { raw = raw } })
+    return transport.request_json(conn, "PUT", api_base() .. "/drafts/" .. id, { message = draft_message(message) })
 end
 
 function gmail.delete_draft(conn: google_types.Connection, draft_id: string): (google_types.Result?, error?)

@@ -299,6 +299,52 @@ local function define_tests()
             test.eq(file_err, denied)
         end)
 
+        test.it("drafts a reply inside the thread it answers", function()
+            local thread = { id = "t1", messages = {
+                { id = "m1", payload = { headers = { { name = "Message-ID", value = "<a@mail>" }, { name = "Subject", value = "Plan" }, { name = "From", value = "Ada <ada@example.test>" } } } },
+                { id = "m2", payload = { headers = { { name = "Message-ID", value = "<b@mail>" }, { name = "References", value = "<a@mail>" },
+                    { name = "Subject", value = "Re: Plan" }, { name = "From", value = "Ada <ada@example.test>" } } } },
+            } }
+            local get_thread = stub(gmail, "get_thread_metadata", ok(thread))
+            local sent: any = nil
+            local create = stub(gmail, "create_draft", function(_: any, m: any): any sent = m; return { success = true, data = { id = "d1", message = { id = "x", threadId = "t1" } } } end)
+            local result: any = gmail_tool.handler({ action = "create_draft", thread_id = "t1", body = "Thanks, Ada." })
+            test.eq(result.id, "d1")
+            test.eq(sent.thread_id, "t1")
+            test.eq(sent.in_reply_to, "<b@mail>")
+            test.eq(sent.references, "<a@mail> <b@mail>")
+            test.eq(sent.subject, "Re: Plan")
+            test.eq(sent.to, "Ada <ada@example.test>")
+
+            local first: any = nil
+            gmail.create_draft = function(_: any, m: any): any first = m; return { success = true, data = { id = "d2" } } end
+            gmail_tool.handler({ action = "create_draft", thread_id = "t1", in_reply_to = "m1", to = "bo@example.test", subject = "Plan v2", body = "x" })
+            test.eq(first.in_reply_to, "<a@mail>")
+            test.eq(first.references, "<a@mail>")
+            test.eq(first.subject, "Plan v2")
+            test.eq(first.to, "bo@example.test")
+
+            local missing: any = gmail_tool.handler({ action = "create_draft", thread_id = "t1", in_reply_to = "nope", body = "x" })
+            test.is_false(missing.success)
+            gmail.get_thread_metadata, gmail.create_draft = get_thread, create
+        end)
+
+        test.it("sends threadId and reply headers to Gmail", function()
+            local body: any = nil
+            local request = stub(transport, "request_json", function(_: any, _m: any, _u: any, b: any): any body = b; return { success = true, data = {} } end)
+            gmail.create_draft({ access_token = "token" }, { to = "a@example.test", subject = "Re: Plan", body = "hi", thread_id = "t1", in_reply_to = "<b@mail>", references = "<a@mail> <b@mail>" })
+            transport.request_json = request
+            test.eq(body.message.threadId, "t1")
+            local raw = gmail.decode_base64url(body.message.raw)
+            test.ok(raw:find("In-Reply-To: <b@mail>", 1, true) ~= nil)
+            test.ok(raw:find("References: <a@mail> <b@mail>", 1, true) ~= nil)
+            local plain: any = nil
+            transport.request_json = function(_: any, _m: any, _u: any, b: any): any plain = b; return { success = true, data = {} } end
+            gmail.create_draft({ access_token = "token" }, { to = "a@example.test", body = "hi" })
+            transport.request_json = request
+            test.is_nil(plain.message.threadId)
+        end)
+
         test.it("returns Gmail errors as errors", function()
             local result: any = gmail_tool.handler({ action = "get_message" })
             test.is_false(result.success)

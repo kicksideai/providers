@@ -18,6 +18,7 @@ type Args = {
     subject: string?,
     body: string?,
     html: string?,
+    in_reply_to: string?,
     max_results: number?,
     page_token: string?,
 }
@@ -76,6 +77,43 @@ local function compose(args: Args): any
         to = args.to, cc = args.cc, bcc = args.bcc,
         subject = args.subject, body = args.body, html = args.html,
     }
+end
+
+-- A reply draft: thread_id names the conversation. The draft answers its newest
+-- message (or in_reply_to, a Gmail message id in that thread): Message-ID and
+-- References come from that message, the Subject defaults to "Re: <its subject>"
+-- and To defaults to its sender. Returns the message to draft or a domain error.
+local function compose_reply(conn: any, args: Args): (any?, any?, error?)
+    local message: any = compose(args)
+    local thread_id = args.thread_id
+    if type(thread_id) ~= "string" or thread_id == "" then return message, nil, nil end
+    local r, r_err = gmail.get_thread_metadata(conn, thread_id, { "Message-ID", "References", "Subject", "From", "Reply-To" })
+    if not r then return nil, nil, r_err end
+    if not r.success then return nil, google_error(r), nil end
+    local messages: { any } = type(r.data) == "table" and r.data.messages or {}
+    local answer: any = nil
+    for _, m in ipairs(messages) do
+        if args.in_reply_to == nil or m.id == args.in_reply_to then answer = m end
+    end
+    if answer == nil then
+        return nil, tool_result.domain_error("in_reply_to is not a message in thread " .. thread_id), nil
+    end
+    local headers = type(answer.payload) == "table" and answer.payload.headers or {}
+    local id = gmail.get_header(headers, "Message-ID")
+    local refs = gmail.get_header(headers, "References")
+    local subject = gmail.get_header(headers, "Subject") or ""
+    message.thread_id = thread_id
+    if id and id ~= "" then
+        message.in_reply_to = id
+        message.references = (refs and refs ~= "" and (refs .. " ") or "") .. id
+    end
+    if message.subject == nil or message.subject == "" then
+        message.subject = subject:lower():find("^re:") and subject or ("Re: " .. subject)
+    end
+    if message.to == nil or message.to == "" then
+        message.to = gmail.get_header(headers, "Reply-To") or gmail.get_header(headers, "From")
+    end
+    return message, nil, nil
 end
 
 -- A failed Google answer is the tool's domain error carrying the failed Result:
@@ -177,7 +215,10 @@ local function handler(args: Args): (any?, error?)
         if not (args.to or args.subject or args.body or args.html) then
             return tool_result.domain_error("provide at least one of to, subject, body, html")
         end
-        local r, r_err = gmail.create_draft(conn, compose(args))
+        local message, failed, m_err = compose_reply(conn, args)
+        if m_err then return nil, m_err end
+        if failed then return failed end
+        local r, r_err = gmail.create_draft(conn, message)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
         return tool_result.ok(r.data)
@@ -185,7 +226,10 @@ local function handler(args: Args): (any?, error?)
     elseif action == "update_draft" then
         local draft_id = args.draft_id
         if not draft_id then return tool_result.domain_error("draft_id required") end
-        local r, r_err = gmail.update_draft(conn, draft_id, compose(args))
+        local message, failed, m_err = compose_reply(conn, args)
+        if m_err then return nil, m_err end
+        if failed then return failed end
+        local r, r_err = gmail.update_draft(conn, draft_id, message)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
         return tool_result.ok(r.data)
