@@ -30,6 +30,8 @@ local DEBOUNCE_DELAY = "5s"
 -- Treatment (graph dedup) is heavier and per-KB, not per-document, so it coalesces
 -- a whole ingest session behind a much larger window than per-document enrichment.
 local TREATMENT_DEBOUNCE = "120s"
+local MAX_FALLBACK_CHUNKS = 200
+local UNDECLARED_CONTEXT_PREVIEW_BYTES = 32000
 
 local function frozen_identity(identity_row: any): (any?, string?)
     if type(identity_row) ~= "table" then
@@ -80,7 +82,7 @@ local function run_concept_placement(store_id: string, component_id: string, doc
     return true, nil
 end
 
-local function run_agent_enrichment(store, store_id, component_id, document_node_id, store_data, user_id, ctx): (boolean, any?)
+local function run_agent_enrichment(store, store_id, component_id, document_node_id, store_data, user_id, ctx, run_flow): (boolean, any?)
     local enrichment_agent_id = store_data.enrichment_agent_id
     local embedding_model = store_data.embedding_model
 
@@ -90,26 +92,22 @@ local function run_agent_enrichment(store, store_id, component_id, document_node
         return false, tostring(doc_err)
     end
 
-    local config = store_data.config or {}
-    local content_limit = math.floor(tonumber(config.enrichment_preview_bytes) or 32000)
     local content = doc_node.content or ""
     if content == "" then
         local chunks, chunk_err = store:browse_nodes({ store_id = store_id, opts = {
             parent_id = document_node_id, node_type = kb_types.NODE_TYPE.CHUNK,
-            limit = tonumber(config.enrichment_chunk_count) or 200,
+            limit = MAX_FALLBACK_CHUNKS + 1, include_content = true,
         } })
         if chunk_err then return false, tostring(chunk_err) end
+        if chunks and #chunks > MAX_FALLBACK_CHUNKS then
+            return false, "graph enrichment reached the fallback chunk limit"
+        end
         local content_parts = {}
         for _, chunk in ipairs(chunks or {}) do
             if chunk.content then table.insert(content_parts, chunk.content) end
         end
         content = table.concat(content_parts, "\n\n")
     end
-    if #content > content_limit then
-        log:info("graph enrichment input limited by KB settings", { store_id = store_id, input_bytes = content_limit })
-        content = text_limits.prefix(content, content_limit)
-    end
-
     if content == "" then
         log:warn("no content to enrich", { store_id = store_id, node_id = document_node_id })
         return false, "no content to enrich"
@@ -122,17 +120,8 @@ local function run_agent_enrichment(store, store_id, component_id, document_node
 
     local agent_ctx = ctx or agent_context.new()
 
-    agent_ctx:add_tools({
-        {
-            id = kb_types.TOOL_GRAPH_TOOLS,
-            context = {
-                graph_store_id = store_id,
-                graph_embedding_model = embedding_model
-            }
-        }
-    })
-
-    local agent, agent_err = agent_ctx:load_agent("user_agent:" .. enrichment_agent_id)
+    local agent_id = "user_agent:" .. enrichment_agent_id
+    local agent, agent_err = agent_ctx:load_agent(agent_id)
     if not agent then
         log:error("failed to load enrichment agent", {
             store_id = store_id,
@@ -152,38 +141,30 @@ local function run_agent_enrichment(store, store_id, component_id, document_node
     if title ~= "" then
         user_message = user_message .. "Document: " .. title .. "\n\n"
     end
+    local content_limit = model_budget.input_bytes(agent.model, agent.max_tokens or 512,
+        #user_message + #(agent.system_prompt or "") + 1024) or UNDECLARED_CONTEXT_PREVIEW_BYTES
+    if #content > content_limit then
+        log:info("graph enrichment preview limited by model context", { store_id = store_id, input_bytes = content_limit })
+        content = text_limits.prefix(content, content_limit)
+    end
+    if content == "" then return false, "model context has no room for graph enrichment content" end
     user_message = user_message .. content
 
-    agent:add_message({ role = "user", content = user_message })
-
-    local max_iterations = tonumber(config.enrichment_max_iterations) or 25
-    local iterations = 0
-    local done = false
-
-    while iterations < max_iterations do
-        iterations = iterations + 1
-        local step_result, step_err = agent:step()
-        if model_budget.is_length(step_result, step_err) then
-            return false, "graph enrichment stopped at the model output limit (length)"
-        end
-        if step_err then
-            log:error("agent step failed", { store_id = store_id, iteration = iterations, error = step_err })
-            return false, tostring(step_err)
-        end
-        if not step_result or step_result.done or (step_result.finish_reason == "stop"
-            and not step_result.tool_calls and not step_result.delegate_calls) then
-            done = true
-            break
-        end
-    end
-    if not done then return false, "graph enrichment reached the KB iteration limit" end
-
-    log:info("agent enrichment completed", {
-        store_id = store_id,
-        document_node_id = document_node_id,
-        iterations = iterations
+    local result, run_err = run_flow({
+        enrichment_agent_id = enrichment_agent_id, message = user_message,
+        store_id = store_id, component_id = component_id, embedding_model = embedding_model,
     })
 
+    if model_budget.is_length(result, run_err) then
+        return false, "graph enrichment stopped at the model output limit (length)"
+    end
+    if run_err or not result or result.success == false then
+        local failure = run_err or (result and result.error)
+        if type(failure) == "table" then failure = failure.message or failure.reason end
+        return false, tostring(failure or "graph enrichment did not complete")
+    end
+
+    log:info("agent enrichment completed", { store_id = store_id, document_node_id = document_node_id })
     return true, nil
 end
 
@@ -235,7 +216,13 @@ local function run_enrichment(store_id: string, component_id: string, document_n
     local err = nil
     local agent_dangling = false
     if enrichment_agent_id and enrichment_agent_id ~= "" then
-        ok, err = run_agent(store, store_id, component_id, document_node_id, store_data, user_id)
+        local function run_flow(args: any): (any, any)
+            local frozen, frozen_err = frozen_identity(identity_row)
+            if not frozen then return nil, frozen_err end
+            return execution_identity.run_as(frozen, "kickside.kb10.graph:enrichment_flow", args,
+                { deferred_owner = "kickside.kb10.graph:enrichment_service" })
+        end
+        ok, err = run_agent(store, store_id, component_id, document_node_id, store_data, user_id, nil, run_flow)
         -- A deleted/unresolvable custom enrichment agent must not permanently stop
         -- graph enrichment: surface the stale reference on the KB and continue with
         -- the default concept placement instead of the custom agent.

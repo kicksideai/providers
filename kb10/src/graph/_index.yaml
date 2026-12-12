@@ -22,6 +22,17 @@ entries:
       model_budget: kickside.kb10:model_budget
       text_limits: kickside.kb10:text_limits
 
+  - name: enrichment_flow
+    kind: function.lua
+    source: file://enrichment_flow.lua
+    method: run
+    meta: { internal: true }
+    security:
+      policies: [kickside.kb10.graph:placement_registry, kickside.kb10.graph:placement_agent_spawn]
+    imports:
+      flow: userspace.dataflow.flow:flow
+      kb_types: kickside.kb10:types
+
   - name: treatment
     kind: library.lua
     source: file://treatment.lua

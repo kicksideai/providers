@@ -275,21 +275,6 @@ local function define_tests()
             test.eq(vectors.result[250].tag, "chunk-250")
         end)
 
-        test.it("honors per-KB embedding batch and timeout settings", function()
-            local calls = 0
-            local vectors, err = source_materializer.batch_embed(function(batch: any, _, _, timeout: number)
-                calls = calls + 1
-                test.eq(timeout, 12)
-                test.eq(#batch, 1)
-                return { result = { { tag = batch[1] } } }
-            end, { "first", "second" }, "model", 8, {
-                embed_batch_count = 1, embed_batch_max_tokens = 4, materialization_timeout_seconds = 12,
-            })
-            test.is_nil(err)
-            test.eq(calls, 2)
-            test.eq(vectors.result[2].tag, "second")
-        end)
-
         test.it("splits a chunk set over the token cap into sub-cap batches, embedding every chunk", function()
             local budget = source_materializer.EMBED_BATCH_MAX_TOKENS
             -- ~71k tokens each: a few of these blow past the 300k provider cap if

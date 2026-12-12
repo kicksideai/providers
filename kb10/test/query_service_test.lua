@@ -270,7 +270,7 @@ local function define_tests()
             for _, id in ipairs(ids) do test.is_true(scoped[id], "scoped search: " .. id) end
         end)
 
-        test.it("rejects invented analysis identities before issuing a scoped database query", function()
+        test.it("keeps direct hits for invented analysis identities without issuing a scoped query", function()
             for _, id in ipairs({ "01a1129b-e719-7916-920a2d107e0d", "f8827b90-8bcb-4ac2-bfd0-c5807bf8d9a6" }) do
                 local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
                 local scoped_calls = 0
@@ -295,8 +295,9 @@ local function define_tests()
                 local ok, result, err = pcall(query_service.handle, { query = "question", limit = 3 })
                 query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
                 if not ok then error(result) end
-                test.is_nil(result)
-                test.is_true(errors.is(err, errors.INTERNAL))
+                test.is_nil(err)
+                test.eq(result.items[1].id, "summary")
+                test.eq(result.retrieval.analysis.reason, "invalid_output")
                 test.eq(scoped_calls, 0)
             end
         end)
@@ -416,7 +417,7 @@ local function define_tests()
                 end
             end
         end)
-        test.it("distinguishes invalid rerank output from upstream document analysis errors", function()
+        test.it("keeps results after invalid rerank or document analysis output", function()
             for _, stage in ipairs({ "analysis", "rerank" }) do
                 local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
                 local structured_calls = 0
@@ -447,16 +448,9 @@ local function define_tests()
                 }
                 local result, err = query_service.handle({ query = "question", limit = 3 })
                 query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
-                if stage == "rerank" then
-                    test.is_nil(err)
-                    test.eq(result.retrieval.rerank.reason, "invalid_output")
-                else
-                    test.is_nil(result, stage)
-                    test.is_true(errors.is(err, errors.UNAVAILABLE), stage .. ": " .. tostring(err))
-                    test.is_false(errors.is(err, errors.NOT_FOUND), stage)
-                    test.contains(tostring(err), "Model failed to return valid JSON", stage)
-                    test.contains(tostring(err), "document analysis", stage)
-                end
+                test.is_nil(err)
+                test.eq(result.items[1].id, "candidate")
+                test.eq(result.retrieval[stage].reason, "invalid_output")
             end
         end)
         test.it("reports HyDE and embedding model failures as classified upstream errors", function()

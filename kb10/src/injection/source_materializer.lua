@@ -43,9 +43,6 @@ local DEFAULT_MAX_IMAGE_CAPTIONS_PER_DOC = 32
 local MAX_IMAGE_CAPTIONS_PER_DOC = 1000
 
 type MaterializationOptions = {
-    materialization_timeout_seconds: integer?,
-    embed_batch_count: integer?,
-    embed_batch_max_tokens: integer?,
     chunk_size: integer,
     chunk_overlap: integer,
     summary_max_chars: integer,
@@ -250,21 +247,7 @@ function M.materialization_options(target, worker_config): (MaterializationOptio
     )
     if image_budget_err then return nil, image_budget_err end
 
-    local timeout, timeout_err = optional_int_between(
-        worker_materialization.materialization_timeout_seconds or config.materialization_timeout_seconds,
-        "materialization_timeout_seconds", 1, 300)
-    if timeout_err then return nil, timeout_err end
-    local embed_batch_count, embed_count_err = optional_int_between(
-        worker_materialization.embed_batch_count or config.embed_batch_count, "embed_batch_count", 1, 2048)
-    if embed_count_err then return nil, embed_count_err end
-    local embed_batch_max_tokens, embed_tokens_err = optional_int_between(
-        worker_materialization.embed_batch_max_tokens or config.embed_batch_max_tokens, "embed_batch_max_tokens", 1, 1000000)
-    if embed_tokens_err then return nil, embed_tokens_err end
-
     return {
-        materialization_timeout_seconds = timeout :: integer?,
-        embed_batch_count = embed_batch_count :: integer?,
-        embed_batch_max_tokens = embed_batch_max_tokens :: integer?,
         chunk_size = chunk_size :: integer,
         chunk_overlap = overlap :: integer,
         summary_max_chars = summary_max_chars :: integer,
@@ -869,30 +852,26 @@ local function estimate_tokens(text: string): integer
     return math.ceil(#text / EMBED_BYTES_PER_TOKEN)
 end
 
-local function batch_embed(embedder: any, embed_texts: {string}, model: any, dims: any, opts: any?): (any, string?, any?)
-    opts = opts or {}
-    local max_count = opts.embed_batch_count or EMBED_BATCH_COUNT
-    local max_tokens = opts.embed_batch_max_tokens or EMBED_BATCH_MAX_TOKENS
-    local timeout = opts.materialization_timeout_seconds
+local function batch_embed(embedder: any, embed_texts: {string}, model: any, dims: any): (any, string?, any?)
     local all: {any} = {}
     local i = 1
     local n = #embed_texts
     while i <= n do
         local batch: {string} = {}
         local tokens = 0
-        while i <= n and #batch < max_count do
+        while i <= n and #batch < EMBED_BATCH_COUNT do
             local chunk_tokens = estimate_tokens(embed_texts[i])
             -- A chunk whose estimate alone exceeds the budget can never share a
             -- request; send it on its own. If it still cannot fit, the provider
             -- would reject it, so surface a precise per-chunk error rather than
             -- failing the whole document on an opaque overflow.
-            if #batch == 0 and chunk_tokens > max_tokens then
+            if #batch == 0 and chunk_tokens > EMBED_BATCH_MAX_TOKENS then
                 tokens = chunk_tokens
                 batch[1] = embed_texts[i]
                 i = i + 1
                 break
             end
-            if #batch > 0 and tokens + chunk_tokens > max_tokens then
+            if #batch > 0 and tokens + chunk_tokens > EMBED_BATCH_MAX_TOKENS then
                 break
             end
             batch[#batch + 1] = embed_texts[i]
@@ -900,13 +879,13 @@ local function batch_embed(embedder: any, embed_texts: {string}, model: any, dim
             i = i + 1
         end
 
-        if #batch == 1 and tokens > max_tokens then
+        if #batch == 1 and tokens > EMBED_BATCH_MAX_TOKENS then
             return nil, "embed chunk " .. tostring(i - 1) .. " is ~" .. tostring(tokens) ..
-                " tokens, over the " .. tostring(max_tokens) ..
+                " tokens, over the " .. tostring(EMBED_BATCH_MAX_TOKENS) ..
                 "-token per-request budget"
         end
 
-        local vectors, emb_err = embedder(batch, model, dims, timeout)
+        local vectors, emb_err = embedder(batch, model, dims)
         if emb_err or type(vectors) ~= "table" or type(vectors.result) ~= "table" then
             return nil, "embed failed: " .. tostring(emb_err), emb_err
         end
@@ -1000,8 +979,7 @@ local function planner_callbacks(materialization_opts: MaterializationOptions, s
     if summarizer and materialization_opts.summary_model then
         summarize = function(doc: any): (string?, string?)
             local summary, summary_err = summarizer(doc.content or "", materialization_opts.summary_model,
-                materialization_opts.summary_max_chars, materialization_opts.summary_prompt,
-                materialization_opts.materialization_timeout_seconds)
+                materialization_opts.summary_max_chars, materialization_opts.summary_prompt)
             if type(summary) == "string" then return summary :: string end
             return nil, summary_err
         end
@@ -1012,8 +990,7 @@ local function planner_callbacks(materialization_opts: MaterializationOptions, s
     local enrich: any? = nil
     if enricher and materialization_opts.chunk_enrichment_model then
         enrich = function(doc: any, summary_text: any, chunk: any): (string?, string?)
-            local prefix, err = enricher(doc.content or "", summary_text or "", chunk or "",
-                materialization_opts.chunk_enrichment_model, materialization_opts.materialization_timeout_seconds)
+            local prefix, err = enricher(doc.content or "", summary_text or "", chunk or "", materialization_opts.chunk_enrichment_model)
             if type(prefix) == "string" then return prefix :: string end
             return nil, err
         end
@@ -1022,8 +999,7 @@ local function planner_callbacks(materialization_opts: MaterializationOptions, s
     if batch_enricher and materialization_opts.chunk_enrichment_model then
         enrich = nil
         enrich_batch = function(doc: any, summary_text: any, chunks: any): (any?, string?)
-            local prefixes, err = batch_enricher(doc.content or "", summary_text or "", chunks or {},
-                materialization_opts.chunk_enrichment_model, materialization_opts.materialization_timeout_seconds)
+            local prefixes, err = batch_enricher(doc.content or "", summary_text or "", chunks or {}, materialization_opts.chunk_enrichment_model)
             if type(prefixes) == "table" then return prefixes end
             return nil, err
         end
@@ -1038,8 +1014,7 @@ local function planner_callbacks(materialization_opts: MaterializationOptions, s
         and materialization_opts.image_caption_model and materialization_opts.image_caption_model ~= "" then
         caption = function(doc: any, chunk_text: any, prefix: any, image: any): (string?, string?)
             local context = (type(prefix) == "string" and prefix ~= "") and prefix or (chunk_text or "")
-            local described, err = captioner(image, context or "", materialization_opts.image_caption_model,
-                materialization_opts.materialization_timeout_seconds)
+            local described, err = captioner(image, context or "", materialization_opts.image_caption_model)
             if type(described) == "string" then return described :: string end
             return nil, err
         end
@@ -1066,7 +1041,7 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
         return nil, "no materialized summary or chunks"
     end
 
-    local vectors, emb_err, cause = batch_embed(embedder, embed_texts, store_row.embedding_model, dims, materialization_opts)
+    local vectors, emb_err, cause = batch_embed(embedder, embed_texts, store_row.embedding_model, dims)
     if emb_err or type(vectors) ~= "table" or type(vectors.result) ~= "table" then
         return nil, emb_err or "embed failed", cause
     end

@@ -54,7 +54,7 @@ end
 local function parse_llm_json(result_text)
     local parsed, parse_err = json.decode(result_text)
     if parse_err or not parsed then
-        local json_str = result_text:match("```json%s*(.-)%s*```") or result_text:match("```%s*(.-)%s*```")
+        local json_str = result_text:match("^%s*```json%s*(.-)%s*```%s*$") or result_text:match("^%s*```%s*(.-)%s*```%s*$")
         if json_str then
             parsed = json.decode(json_str)
         end
@@ -161,7 +161,6 @@ local function run_store_digest(kb_store_svc: any, store_row: any, engine: any, 
         model = summary_model,
         temperature = digest_temperature,
         max_tokens = digest_max_tokens,
-        timeout = config.materialization_timeout_seconds,
     })
     if model_budget.is_length(response, gen_err) then
         return nil, "digest stopped at the model output limit (length)"
@@ -173,7 +172,8 @@ local function run_store_digest(kb_store_svc: any, store_row: any, engine: any, 
 
     local raw = response.result
     local parsed = type(raw) == "string" and parse_llm_json(raw) or nil
-    if type(parsed) ~= "table" or type(parsed.summary) ~= "string" or type(parsed.description) ~= "string" then
+    if type(parsed) ~= "table" or type(parsed.summary) ~= "string" or not parsed.summary:match("%S")
+        or type(parsed.description) ~= "string" or not parsed.description:match("%S") then
         return nil, "digest model returned an invalid summary or description"
     end
 

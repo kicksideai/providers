@@ -4,7 +4,7 @@ local llm = require("llm")
 local M = {}
 
 function M.finish_reason(response: any, err: any): string?
-    if response and response.finish_reason then return response.finish_reason end
+    if type(response) == "table" and response.finish_reason then return response.finish_reason end
     if type(err) == "userdata" then
         local details = err:details()
         return details and details.finish_reason
@@ -16,6 +16,13 @@ function M.is_length(response: any, err: any): boolean
     return M.finish_reason(response, err) == llm.FINISH_REASON.LENGTH
 end
 
+function M.is_invalid_output(err: any): boolean
+    local details = type(err) == "userdata" and err:details() or nil
+    return details ~= nil and (details.raw_content ~= nil or
+        (details.operation == "structured_output" and details.error_type == "model_error"
+            and details.finish_reason == llm.FINISH_REASON.STOP))
+end
+
 function M.output_limit(model: string): number?
     local card = llm.resolve_model(model)
     local limit = card and tonumber(card.output_tokens)
@@ -24,7 +31,8 @@ end
 
 -- Use bytes as a conservative text estimate. Providers perform their own
 -- admission and may also reserve space for reasoning or non-text attachments.
-function M.input_bytes(model: string, output_tokens: number, overhead: number): integer?
+function M.input_bytes(model: string?, output_tokens: number, overhead: number): integer?
+    if not model or model == "" then return nil end
     local card = llm.resolve_model(model)
     local context = card and tonumber(card.max_tokens)
     if not context or context <= 0 then return nil end

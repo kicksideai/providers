@@ -33,6 +33,8 @@ Finish when no duplicates remain.]]
 
 local model_budget = require("model_budget")
 
+local MAX_ITERATIONS = 30
+
 local function store_for_component(component_id: string): (any, any, any)
     if component_id == "" then return nil, nil, nil end
     local row, err = node_store:get_store({ component_id = component_id })
@@ -84,7 +86,7 @@ function M.run_for_component(component_id: string, opts: TreatmentOptions?)
             model = treatment_model,
             arena = {
                 prompt = treatment_prompt ~= "" and (TREATMENT_SYSTEM_PROMPT .. "\n\nAdditional rules:\n" .. treatment_prompt) or nil,
-                max_iterations = tonumber(config.treatment_max_iterations) or 30,
+                max_iterations = MAX_ITERATIONS,
                 tool_calling = "auto",
                 tools = tools,
             },

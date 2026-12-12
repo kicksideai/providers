@@ -44,6 +44,9 @@ local function structured_output(args: any): (any, any)
         for i = count, 1, -1 do rankings[#rankings + 1] = i end
         return { success = true, result = { data = { rankings = rankings } }, finish_reason = "stop" }, nil
     end
+    if args.model == "rewrite-invalid" then
+        return { success = true, result = { data = { documents = {} } }, finish_reason = "stop" }, nil
+    end
     if args.model == "rewrite-length" then
         return nil, errors.new({ kind = errors.INTERNAL, message = "Invalid JSON",
             details = { operation = "structured_output", finish_reason = "length" } })
@@ -55,6 +58,9 @@ local function structured_output(args: any): (any, any)
     return { success = true, result = { data = { documents = documents } } }, nil
 end
 local function generate(args: any): any
+    if args.model == "digest-invalid" then
+        return { success = true, result = { content = '{"summary":"Partial"}' }, finish_reason = "stop" }
+    end
     if args.model == "digest-length" then
         return { success = true, result = { content = '{"summary":"Partial","description":"Partial"}' }, finish_reason = "length" }
     end

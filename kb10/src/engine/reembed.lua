@@ -22,8 +22,8 @@ local PAGE = 200
 local EMBED_TIMEOUT = 120
 
 -- Same shape as ingestion's default_embedder (source_worker): one llm.embed round-trip.
-local function embedder(texts: any, model: any, dims: any, timeout: number?): (any, string?)
-    return llm.embed(texts, { model = model, dimensions = dims, timeout = timeout or EMBED_TIMEOUT })
+local function embedder(texts: any, model: any, dims: any): (any, string?)
+    return llm.embed(texts, { model = model, dimensions = dims, timeout = EMBED_TIMEOUT })
 end
 
 -- run(kb_id) -> ({ success, total, embedded, scanned }, err?) | (nil, err)
@@ -56,10 +56,6 @@ function M.run_with_deps(kb_id: string, deps: any): (any, string?)
 
     local store_row, serr = kb10_store.get_store(kb_id)
     if serr or type(store_row) ~= "table" then return nil, "open store: " .. tostring(serr or "not found") end
-    local engine, engine_err = materializer.resolve_engine(store_row)
-    if engine_err then return nil, "resolve engine: " .. engine_err end
-    local options, options_err = materializer.materialization_options({ store_row = store_row, engine = engine })
-    if not options then return nil, "materialization options: " .. tostring(options_err) end
     local store_id = (store_row :: any).id
     local model = (store_row :: any).embedding_model
     if type(model) ~= "string" or model == "" then return nil, "kb has no embedding_model" end
@@ -107,7 +103,7 @@ function M.run_with_deps(kb_id: string, deps: any): (any, string?)
         end
 
         if #texts > 0 then
-            local vectors, eerr = materializer.batch_embed(embed_texts, texts, model, dims, options)
+            local vectors, eerr = materializer.batch_embed(embed_texts, texts, model, dims)
             if eerr or type(vectors) ~= "table" or type((vectors :: any).result) ~= "table" then
                 return nil, "embed: " .. tostring(eerr)
             end

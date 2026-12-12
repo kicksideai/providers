@@ -61,14 +61,16 @@ local function define_tests()
             test.eq(err:kind(), "Internal")
             test.ok(tostring(err):find("provider unavailable", 1, true) ~= nil)
         end)
-        test.it("applies a claimed tuning once and records its result without overwriting unrelated settings", function()
+        local function check_claimed_tuning(outcome_reason: string)
             local previous_llm, previous_store, previous_log, previous_component = tuner._llm, tuner._store, tuner._query_log, tuner._component
             local config = { self_tuning = true, self_tuning_query_interval = 5, analysis_model = "class:fast", unrelated = "preserved" }
             local generated, writes, finished, access_calls = 0, 0, 0, 0
             tuner._component = { ACCESS = { WRITE = 2 }, validate_access = function(): (any, any) access_calls = access_calls + 1; return true, nil end }
             tuner._llm = { structured_output = function(): (any, any)
                 generated = generated + 1
-                return { result = { summary_prompt = "Capture structure.", extra_prompt = "Find evidence.", rationale = "Weak results omit structure." } }, nil
+                if outcome_reason == "invalid_output" then return { result = {} }, nil end
+                return { finish_reason = outcome_reason == "length" and "length" or "stop",
+                    result = { summary_prompt = "Capture structure.", extra_prompt = "Find evidence.", rationale = "Weak results omit structure." } }, nil
             end }
             tuner._store = {
                 count_nodes = function(): (any, any) return 2, nil end,
@@ -89,7 +91,14 @@ local function define_tests()
                 stats = function(): (any, any) return { total = 5, weak = 3 }, nil end,
                 weak_samples = function(): (any, any) return {}, nil end,
                 finish = function(id: string, token: string, result: any, err: any): (any, any)
-                    test.eq(id, "store"); test.eq(token, "token"); test.is_nil(err); test.not_nil(result.applied_at)
+                    test.eq(id, "store"); test.eq(token, "token")
+                    if outcome_reason == "applied" then
+                        test.is_nil(err)
+                        test.not_nil(result.applied_at)
+                    else
+                        test.not_nil(err)
+                        test.is_nil(result)
+                    end
                     finished = finished + 1
                     return true, nil
                 end,
@@ -97,9 +106,24 @@ local function define_tests()
             local outcome, err = tuner.observe("kb", { id = "store", config = config }, { query = "question" }, {})
             tuner._llm, tuner._store, tuner._query_log, tuner._component = previous_llm, previous_store, previous_log, previous_component
             test.is_nil(err)
-            test.eq(outcome.status, "applied")
-            test.eq(generated, 1); test.eq(writes, 1); test.eq(finished, 1); test.eq(access_calls, 2)
-        end)
+            if outcome_reason == "applied" then
+                test.eq(outcome.status, "applied")
+                test.eq(writes, 1)
+                test.eq(access_calls, 2)
+            else
+                test.eq(outcome.status, "degraded")
+                test.eq(outcome.reason, outcome_reason)
+                test.eq(writes, 0)
+                test.eq(access_calls, 1)
+            end
+            test.eq(generated, 1)
+            test.eq(finished, 1)
+        end
+        for _, outcome_reason in ipairs({ "applied", "length", "invalid_output" }) do
+            test.it("finishes a claimed tuning with " .. outcome_reason, function()
+                check_claimed_tuning(outcome_reason)
+            end)
+        end
         test.it("makes read-only tuning admission observable without calling the model", function()
             local previous_log, previous_component = tuner._query_log, tuner._component
             tuner._query_log = { record = function(): (any, any) return { observed = 5, claimed_observed = 0 }, nil end }

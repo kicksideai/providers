@@ -57,15 +57,18 @@ function M.propose(evidence: table): (any, any?)
     local prompt = string.format(PROMPT, json.encode({ samples = samples, weak_queries = weak, stats = evidence.stats, document_count = evidence.document_count }))
     local response, err = M._llm.structured_output(SCHEMA, prompt, { model = model, temperature = 0.3,
         max_tokens = 64 + MAX_SUMMARY_PROMPT + MAX_QUERY_PROMPT + MAX_RATIONALE,
-        timeout = evidence.config.retrieval_timeout_seconds or 30 })
+        timeout = 30 })
     if model_budget.is_length(response, err) then
         return nil, errors.new({ kind = errors.INTERNAL, message = "tuning stopped at the model output limit",
             details = { finish_reason = llm.FINISH_REASON.LENGTH } })
     end
+    local invalid = errors.new({ kind = errors.INTERNAL, message = "tuning generation returned a malformed proposal",
+        details = { reason = "invalid_output" } })
+    if model_budget.is_invalid_output(err) then return nil, invalid end
     if err then return nil, errors.new({ kind = errors.INTERNAL, message = "tuning generation failed: " .. tostring(err) }) end
     local result = response and response.result
     if type(result) ~= "table" or type(result.summary_prompt) ~= "string" or type(result.extra_prompt) ~= "string" or type(result.rationale) ~= "string" then
-        return nil, errors.new({ kind = errors.INTERNAL, message = "tuning generation returned a malformed proposal" })
+        return nil, invalid
     end
     return {
         summary_prompt = text_limits.prefix(result.summary_prompt, MAX_SUMMARY_PROMPT),
@@ -150,13 +153,15 @@ function M.observe(component_id: string, row: table, request: table, items: tabl
     local applied, apply_err = apply(component_id, row, token)
     local _, finish_err = M._query_log.finish(row.id, token, applied, apply_err)
     if finish_err then return nil, errors.wrap(finish_err, "finish tuning attempt: " .. tostring(apply_err or "")) end
-    if model_budget.is_length(nil, apply_err) then
+    if apply_err then
+        local details = type(apply_err) == "userdata" and apply_err:details() or nil
+        local reason = details and (details.finish_reason or details.reason)
+        if reason ~= llm.FINISH_REASON.LENGTH and reason ~= "invalid_output" then return nil, apply_err end
         outcome.status = "degraded"
-        outcome.reason = llm.FINISH_REASON.LENGTH
+        outcome.reason = reason
         outcome.last_error = tostring(apply_err)
         return outcome, nil
     end
-    if apply_err then return nil, apply_err end
     applied.status = "applied"
     applied.interval = interval
     return applied, nil

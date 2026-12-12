@@ -59,8 +59,8 @@ type RunCtx = {
 local trim = require("text_trim").trim
 
 -- Same shape as ingestion's default_embedder (source_worker): one llm.embed round-trip.
-local function embedder(texts: any, model: any, dims: any, timeout: number?): (any, string?)
-    return llm.embed(texts, { model = model, dimensions = dims, timeout = timeout or EMBED_TIMEOUT })
+local function embedder(texts: any, model: any, dims: any): (any, string?)
+    return llm.embed(texts, { model = model, dimensions = dims, timeout = EMBED_TIMEOUT })
 end
 
 -- Every chunk node of one document, oldest first, with content. Paged through the
@@ -322,6 +322,16 @@ function M.run_with_deps(kb_id: string, deps: any): (any, string?)
         batch_enricher = batch_enricher or source_worker.default_batch_enricher
     end
 
+    local function embed_one(text: string, model: any, dims: any): (any, string?)
+        local vectors, err = materializer.batch_embed(embed_texts, { text }, model, dims)
+        if err or type(vectors) ~= "table" or type((vectors :: any).result) ~= "table" then
+            return nil, err or "embed failed"
+        end
+        local vector = (vectors :: any).result[1]
+        if type(vector) ~= "table" then return nil, "embed returned no vector" end
+        return vector, nil
+    end
+
     local store_row, serr = kb10_store.get_store(kb_id)
     if serr or type(store_row) ~= "table" then return nil, "open store: " .. tostring(serr or "not found") end
     local store_id = (store_row :: any).id
@@ -340,16 +350,6 @@ function M.run_with_deps(kb_id: string, deps: any): (any, string?)
     if opts_err then return nil, "materialization options: " .. tostring(opts_err) end
     if type(materialization) ~= "table" then return nil, "materialization options unavailable" end
 
-    local function embed_one(text: string, model: any, dims: any): (any, string?)
-        local vectors, err = materializer.batch_embed(embed_texts, { text }, model, dims, materialization)
-        if err or type(vectors) ~= "table" or type((vectors :: any).result) ~= "table" then
-            return nil, err or "embed failed"
-        end
-        local vector = (vectors :: any).result[1]
-        if type(vector) ~= "table" then return nil, "embed returned no vector" end
-        return vector, nil
-    end
-
     local summary_model = (materialization :: any).summary_model
     if not summary_model then
         return nil, "kb has no summary_model configured -- nothing to regenerate with"
@@ -367,14 +367,14 @@ function M.run_with_deps(kb_id: string, deps: any): (any, string?)
         if batch_enricher then
             enrich_batch = function(doc: any, summary_text: any, chunks: any): (any?, string?)
                 local prefixes, err = batch_enricher((doc :: any).content or "", summary_text or "",
-                    chunks or {}, chunk_enrichment_model, materialization.materialization_timeout_seconds)
+                    chunks or {}, chunk_enrichment_model)
                 if type(prefixes) == "table" then return prefixes end
                 return nil, err
             end
         elseif enricher then
             enrich = function(doc: any, summary_text: any, chunk: any): (string?, string?)
                 local prefix, err = enricher((doc :: any).content or "", summary_text or "",
-                    chunk or "", chunk_enrichment_model, materialization.materialization_timeout_seconds)
+                    chunk or "", chunk_enrichment_model)
                 if type(prefix) == "string" then return prefix :: string end
                 return nil, err
             end
@@ -391,7 +391,7 @@ function M.run_with_deps(kb_id: string, deps: any): (any, string?)
         enrich = enrich,
         enrich_batch = enrich_batch,
         summarize = function(content: string): (string?, string?)
-            return summarize(content, summary_model, summary_max_chars, summary_prompt, materialization.materialization_timeout_seconds)
+            return summarize(content, summary_model, summary_max_chars, summary_prompt)
         end,
     }
 

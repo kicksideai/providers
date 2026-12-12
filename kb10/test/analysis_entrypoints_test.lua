@@ -13,16 +13,17 @@ local digest = require("digest")
 
 local function define_tests()
     test.describe("analysis availability through engine descriptors", function()
-        for _, mode in ipairs({ "legacy", "configured", "model-limited", "length", "length-error", "invalid", "rewrite-length" }) do
+        for _, mode in ipairs({ "legacy", "configured", "model-limited", "length", "length-error", "invalid", "rewrite-length", "rewrite-invalid" }) do
             test.it("handles a 45-passage rerank request with " .. mode, function()
                 local id = uuid.v7()
                 local model = "rerank-" .. id
+                local rewrite = mode == "rewrite-length" or mode == "rewrite-invalid"
                 local ok, failure = pcall(function()
                     assert(models.upsert_card({ name = model, class = {}, provider_id = "app.analysis:provider",
                         provider_model = mode, capabilities = { "embed", "structured_output" },
                         dimensions = 512, max_tokens = 32768, output_tokens = mode == "model-limited" and 256 or 2048 }))
                     local config = { analysis_model = model, enable_reranking = false }
-                    if mode == "rewrite-length" then config.analysis_model = false end
+                    if rewrite then config.analysis_model = false end
                     assert(store.create_store(id, model, config, { kb_type = "document" }))
                     local document = assert(store.insert_node(id, { node_type = "document", content = "Reference" }))
                     for index = 1, 45 do
@@ -41,18 +42,18 @@ local function define_tests()
                     local baseline = assert(engine:query({ query = "horizon", limit = 45 }))
                     test.eq(baseline.count, 45)
                     config.analysis_model = model
-                    config.enable_reranking = mode ~= "rewrite-length"
+                    config.enable_reranking = not rewrite
                     if mode == "configured" then config.rerank_candidate_count = 32 end
                     assert(store.update_config(id, config))
                     if mode == "legacy" then test.is_nil(assert(store.get_store(id)).config.rerank_candidate_count) end
-                    local degraded = mode == "length" or mode == "length-error" or mode == "invalid" or mode == "rewrite-length"
+                    local degraded = mode == "length" or mode == "length-error" or mode == "invalid" or rewrite
                     local result, err = engine:query({ query = "horizon", limit = degraded and 45 or 8 })
                     test.is_nil(err, tostring(err))
                     test.is_true(result.success)
                     if degraded then
-                        local diagnostic = mode == "rewrite-length" and result.retrieval.analysis or result.retrieval.rerank
+                        local diagnostic = rewrite and result.retrieval.analysis or result.retrieval.rerank
                         test.eq(diagnostic.status, "degraded")
-                        test.eq(diagnostic.reason, mode == "invalid" and "invalid_output" or "length")
+                        test.eq(diagnostic.reason, (mode == "invalid" or mode == "rewrite-invalid") and "invalid_output" or "length")
                         test.eq(result.count, baseline.count)
                         for index, item in ipairs(result.items) do test.eq(item.id, baseline.items[index].id) end
                     else
@@ -69,7 +70,7 @@ local function define_tests()
                 if not ok then error(failure) end
             end)
         end
-        for _, mode in ipairs({ "summary-length", "batch-length", "batch-good", "digest-length" }) do
+        for _, mode in ipairs({ "summary-length", "batch-length", "batch-good", "digest-length", "digest-invalid" }) do
             test.it("handles " .. mode .. " from a routed ingest model", function()
                 local id = uuid.v7()
                 local model = "ingest-budget-" .. id
@@ -98,11 +99,11 @@ local function define_tests()
                         assert(store.set_descriptions(id, "Prior tagline", "Prior description"))
                         local result, err = digest.run_for_component(id)
                         test.is_nil(result)
-                        test.contains(tostring(err), "length")
+                        test.contains(tostring(err), mode == "digest-length" and "length" or "invalid")
                         test.eq(assert(store.get_store(id)).auto_description, "Prior description")
                     end
                 end)
-                if mode == "digest-length" then test.is_nil(select(2, store.delete_store(id))) end
+                if mode == "digest-length" or mode == "digest-invalid" then test.is_nil(select(2, store.delete_store(id))) end
                 test.is_nil(select(2, models.delete_card(model)))
                 if not ok then error(failure) end
             end)

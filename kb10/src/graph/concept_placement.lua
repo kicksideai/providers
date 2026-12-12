@@ -34,6 +34,8 @@ Do not attach documents to the root concept unless no other option exists.]]
 local text_limits = require("text_limits")
 local model_budget = require("model_budget")
 
+local MAX_ITERATIONS = 10
+
 local function as_string(value: any): string?
     if type(value) == "string" then return value :: string end
     return nil
@@ -105,7 +107,6 @@ local function run(
 
     local concept_context = ""
     local concept_prompt = ""
-    local config = {}
     if component_id then
         -- A store read failure must surface (as an enrichment error) rather than
         -- silently drop the KB's concept context/prompt, which would place the
@@ -115,18 +116,10 @@ local function run(
             return nil, (errors.new({ message = "load kb store config failed: " .. tostring(store_err), kind = errors.INTERNAL }) :: error)
         end
         if store_data then
-            config = store_data.config or {}
+            local config = store_data.config or {}
             concept_context = config.concept_context or ""
             concept_prompt = config.concept_prompt or ""
         end
-    end
-
-    if summary_text == "" then
-        summary_text = text_limits.prefix(doc_node.content or "", math.floor(tonumber(config.placement_preview_bytes) or 2000))
-    end
-    if summary_text == "" then
-        log:warn("no summary available for concept placement", { doc = document_node_id })
-        return nil, (errors.new({ message = "no summary content", kind = errors.INVALID }) :: error)
     end
 
     local additional_prompt = ""
@@ -141,11 +134,21 @@ local function run(
     if title ~= "" then
         user_message = user_message .. "Document title: " .. title .. "\n\n"
     end
-    user_message = user_message .. "Document summary:\n" .. summary_text .. "\n\n"
-    user_message = user_message .. "Document node ID: " .. document_node_id
-    if additional_prompt ~= "" then
-        user_message = user_message .. additional_prompt
+    user_message = user_message .. "Document summary:\n"
+    local document_reference = "\n\nDocument node ID: " .. document_node_id .. additional_prompt
+    -- The agent's next action is a short tool call. Leave space for its tool
+    -- definitions and subsequent turns in addition to the initial prompt.
+    local preview_bytes = model_budget.input_bytes(extraction_model, 512,
+        #PLACEMENT_SYSTEM_PROMPT + #user_message + #document_reference + #additional_prompt + 1024)
+    if summary_text == "" then
+        summary_text = text_limits.prefix(doc_node.content or "", preview_bytes or 2000)
+    elseif preview_bytes then
+        summary_text = text_limits.prefix(summary_text, preview_bytes)
     end
+    if summary_text == "" then
+        return nil, (errors.new({ message = "no summary content fits the placement prompt", kind = errors.INVALID }) :: error)
+    end
+    user_message = user_message .. summary_text .. document_reference
 
     local tool_context: {[string]: any} = {
         graph_store_id = store_id,
@@ -170,7 +173,7 @@ local function run(
             model = extraction_model,
             arena = {
                 prompt = additional_prompt ~= "" and (PLACEMENT_SYSTEM_PROMPT .. additional_prompt) or nil,
-                max_iterations = tonumber(config.placement_max_iterations) or 10,
+                max_iterations = MAX_ITERATIONS,
                 tool_calling = "auto",
                 tools = tools,
             },

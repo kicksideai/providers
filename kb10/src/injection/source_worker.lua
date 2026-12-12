@@ -520,7 +520,7 @@ local ENRICH_BATCH_SYSTEM = "You situate text chunks within their source documen
 -- Contextual retrieval: produce a one-line context that situates a chunk within
 -- its document, using the KB's chunk-enrichment model. Returns nil on any failure
 -- so the chunk embeds without a prefix.
-local function default_enricher(content: any, summary: any, chunk: any, model: any, timeout: number?): (string?, string?)
+local function default_enricher(content: any, summary: any, chunk: any, model: any): (string?, string?)
     if type(chunk) ~= "string" or chunk == "" then return nil, nil end
     if type(model) ~= "string" or model == "" then return nil, nil end
     local doc_context = type(summary) == "string" and summary ~= "" and summary or content
@@ -534,7 +534,7 @@ local function default_enricher(content: any, summary: any, chunk: any, model: a
     p:add_user(string.format("Document context:\n%s\n\nChunk:\n%s\n\nContext sentence:", doc_context, chunk))
 
     local response, gen_err = llm.generate(p, { model = model, temperature = 0.2, max_tokens = max_tokens,
-        timeout = timeout or ENRICH_TIMEOUT_SECONDS })
+        timeout = ENRICH_TIMEOUT_SECONDS })
     if model_budget.is_length(response, gen_err) then return nil, "prefix stopped at the model output limit (length)" end
     if gen_err or not response then return nil, tostring(gen_err or "no response") end
     local out = (response :: any).result
@@ -628,7 +628,7 @@ local CAPTION_SYSTEM = "You describe a diagram or figure from a document for ret
 -- Loads the bytes via image_loader, then sends a multimodal user message (context
 -- text + image) to a vision-capable model. Returns nil on any failure so the
 -- image yields no node.
-local function default_captioner(image: any, context: any, model: any, image_loader: any?, timeout: number?): (string?, string?)
+local function default_captioner(image: any, context: any, model: any, image_loader: any?): (string?, string?)
     if type(image) ~= "table" then return nil, nil end
     if type(model) ~= "string" or model == "" then return nil, nil end
     local mime = type(image.content_type) == "string" and image.content_type ~= "" and image.content_type or "image/png"
@@ -653,7 +653,7 @@ local function default_captioner(image: any, context: any, model: any, image_loa
     })
 
     local response, gen_err = llm.generate(p, { model = model, temperature = 0.2, max_tokens = max_tokens,
-        timeout = timeout or SUMMARY_TIMEOUT_SECONDS })
+        timeout = SUMMARY_TIMEOUT_SECONDS })
     if model_budget.is_length(response, gen_err) then return nil, "caption stopped at the model output limit (length)" end
     if gen_err or not response then return nil, tostring(gen_err or "no response") end
     local out = (response :: any).result
@@ -1308,10 +1308,10 @@ local function run_with_deps(input_raw, deps, defer_finalizers)
         batch_enricher = batch_enricher or default_batch_enricher
     end
     -- Captioner closes over the image loader (the upload artifact byte reader) so
-    -- the materializer's caption callback receives the same per-KB timeout as the other model seams.
+    -- the materializer's caption callback stays a pure (image, context, model) seam.
     local image_loader = deps.image_loader or default_image_loader
-    local captioner = deps.captioner or function(image: any, context: any, model: any, timeout: number?): (string?, string?)
-        return default_captioner(image, context, model, image_loader, timeout)
+    local captioner = deps.captioner or function(image: any, context: any, model: any): (string?, string?)
+        return default_captioner(image, context, model, image_loader)
     end
 
     local deletes, source_deletes = {}, {}
@@ -1684,9 +1684,9 @@ local function prepare_checkpoint_document(target, doc, config, deadline)
                 return nil, errors.new({kind = errors.TIMEOUT, retryable = true,
                     message = "projection deadline reached before model request"})
             end
-            local count = select("#", ...)
+            local count = select("#", ...) + 1
             local args = {...}
-            args[count] = math.min(seconds, tonumber(args[count]) or ceiling)
+            args[count] = math.min(seconds, ceiling)
             return call(unpack(args, 1, count))
         end
     end

@@ -1,13 +1,13 @@
 local test = require("test")
 local service = require("query_service")
 
-local function query(config: table, generation: any, gen_error: any): (any, any, any)
+local function query(config: table, generation: any, gen_error: any, embedding_model: string?): (any, any, any)
     local previous_ctx, previous_store, previous_llm, previous_tuner = service._ctx, service._store, service._llm, service._tuner
     local calls = { generated = 0, embedded = {}, observed = 0 }
     service._ctx = { get = function(): any return "kb" end }
     service._store = {
         get_store = function(): (any, any)
-            return { id = "store", embedding_model = "class:embed", config = config }, nil
+            return { id = "store", embedding_model = embedding_model or "class:embed", config = config }, nil
         end,
         vector_search = function(_, _, options: any): (any, any)
             test.eq(options.query_text, "How do actors communicate?")
@@ -60,10 +60,11 @@ local function define_tests()
             test.eq(calls.embedded[1], "How do actors communicate?\n\nActors communicate through mailboxes.")
             test.eq(result.retrieval.strategy, "hyde")
         end)
-        test.it("preserves UTF-8 when bounding a hypothetical passage", function()
-            local result, calls = query({ query_strategy = "hyde", analysis_model = "class:fast" }, { result = string.rep("p", 1999) .. "🌱" }, nil)
+        test.it("keeps the question when the hypothetical passage exceeds the embedding budget", function()
+            local result, calls = query({ query_strategy = "hyde", analysis_model = "class:fast" }, { result = string.rep("p", 1999) .. "🌱" }, nil, "undeclared-test-embedder")
             test.is_true(result.success)
-            test.eq(calls.embedded[1], "How do actors communicate?\n\n" .. string.rep("p", 1999))
+            test.eq(calls.embedded[1], "How do actors communicate?")
+            test.eq(result.retrieval.hyde.reason, "passage_limit")
         end)
         test.it("degrades a typed HyDE length stop to the original question", function()
             local result, calls, err = query({ query_strategy = "hyde", analysis_model = "class:fast" },
@@ -100,11 +101,12 @@ local function define_tests()
                 test.eq(calls.embedded[1], "How do actors communicate?")
             end
         end)
-        test.it("refuses an empty hypothetical answer", function()
+        test.it("falls back to the original question for an empty hypothetical answer", function()
             local result, calls, err = query({ query_strategy = "hyde", analysis_model = "class:fast" }, { result = "" }, nil)
-            test.is_nil(result)
-            test.eq(err:kind(), "Internal")
-            test.eq(#calls.embedded, 0)
+            test.is_nil(err)
+            test.is_true(result.success)
+            test.eq(result.retrieval.hyde.reason, "invalid_output")
+            test.eq(calls.embedded[1], "How do actors communicate?")
         end)
         test.it("observes successful searches only when autonomous tuning is declared", function()
             local result, calls = query({ self_tuning = true, analysis_model = "class:fast" }, nil, nil)
