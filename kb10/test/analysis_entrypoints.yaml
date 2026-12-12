@@ -33,9 +33,9 @@ entries:
         methods: { structured_output: app.analysis:structured_output }
   - name: embed
     kind: function.lua
-    source: file://analysis_provider.lua
+    source: file://analysis_embed.lua
     method: embed
-    modules: [json]
+    modules: [ctx]
   - name: structured_output
     kind: function.lua
     source: file://analysis_provider.lua

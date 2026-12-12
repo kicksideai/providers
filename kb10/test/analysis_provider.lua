@@ -1,13 +1,4 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
-local function embed(args: any): any
-    local vectors = {}
-    for _ in ipairs(args.input) do
-        local vector = {}
-        for i = 1, 512 do vector[i] = i == 1 and 1 or 0 end
-        vectors[#vectors + 1] = vector
-    end
-    return { success = true, result = { embeddings = vectors } }
-end
 local function structured_output(args: any): (any, any)
     if args.model == "unavailable" then
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "No models found for class: provider response" })
@@ -89,4 +80,4 @@ local function generate(args: any): any
     return { success = true, result = { content = "An apparently complete sentence." }, finish_reason = "length" }
 end
 
-return { embed = embed, generate = generate, structured_output = structured_output, status = function() return { success = true } end }
+return { generate = generate, structured_output = structured_output, status = function() return { success = true } end }
