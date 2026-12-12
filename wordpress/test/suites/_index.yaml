@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: app.suites
+
+# Suites for kickside/wordpress. They live in the harness because the module
+# is loaded through a workspace replacement, which applies the module's
+# exclude_meta and drops meta.type=test entries from its own tree.
+
+entries:
+  - name: packaging_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_packaging
+      comment: Connection binding, secret field, credential schema, traits and tool schemas.
+    source: file://packaging_test.lua
+    method: run
+    modules: [registry, json]
+    imports:
+      test: wippy.test:test
+
+  - name: api_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_api
+      comment: Site URL normalization, Basic auth, URL building, error mapping and pagination.
+    source: file://api_test.lua
+    method: run
+    modules: [base64]
+    imports:
+      test: wippy.test:test
+      api: kickside.wordpress.client:api
+
+  - name: transport_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_transport
+      comment: Credential connection resolution in the WordPress transport.
+    source: file://transport_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      transport: kickside.wordpress.client:transport
+
+  - name: connection_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_connection
+      comment: Connection contract methods over a fake transport.
+    source: file://connection_test.lua
+    method: run
+    modules: [json]
+    imports:
+      api: kickside.wordpress.client:api
+      test: wippy.test:test
+      connection: kickside.wordpress.connection:connection_lib
+
+  - name: content_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_content_tools
+      comment: Reader and draft-only writer tools over a fake HTTP layer.
+    source: file://content_test.lua
+    method: run
+    modules: [json]
+    imports:
+      test: wippy.test:test
+      content: kickside.wordpress.content:service
+      api: kickside.wordpress.client:api
+
+  - name: contracts_test
+    kind: function.lua
+    meta: {type: test, suite: wordpress_contracts}
+    source: file://contracts_test.lua
+    method: run
+    modules: [contract, funcs, json, sql, uuid]
+    security:
+      actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
+      policies: [app:content_live_policy]
+    imports:
+      component: kickside.component:component
+      test: wippy.test:test
+
+  - name: delivery_test
+    kind: function.lua
+    meta: {type: test, suite: wordpress_delivery}
+    source: file://delivery_test.lua
+    method: run
+    modules: [funcs, json, security, uuid]
+    security:
+      actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
+      policies: [app:content_live_policy, kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
+    imports:
+      api: kickside.wordpress.client:api
+      component: kickside.component:component
+      content: kickside.wordpress.sink:content_lib
+      assignment: kickside.wordpress.taxonomy:assignment
+      comments: kickside.wordpress.comments:service
+      mutations: kickside.wordpress.content:mutations
+      site: kickside.wordpress.site:service
+      terms: kickside.wordpress.taxonomy:service
+      delivery: kickside.wordpress.content:delivery
+      manage: kickside.wordpress.content:manage
+      shapes: kickside.wordpress.connection:types
+      version: kickside.wordpress.client:version
+      test: wippy.test:test
+
+  - name: source_test
+    kind: function.lua
+    meta: {type: test, suite: wordpress_sources}
+    source: file://source_test.lua
+    method: run
+    modules: [json, time]
+    imports:
+      snapshot: kickside.wordpress.source:snapshot
+      api: kickside.wordpress.client:api
+      source: kickside.wordpress.source:pull_lib
+      test: wippy.test:test
+      transport: kickside.wordpress.client:transport
+
+  - name: call_delivery_tool
+    kind: function.lua
+    source: file://delivery_test.lua
+    method: call_tool
+    modules: [funcs, json, security, uuid]
+    security:
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
+    imports:
+      api: kickside.wordpress.client:api
+      component: kickside.component:component
+      content: kickside.wordpress.sink:content_lib
+      assignment: kickside.wordpress.taxonomy:assignment
+      comments: kickside.wordpress.comments:service
+      mutations: kickside.wordpress.content:mutations
+      site: kickside.wordpress.site:service
+      terms: kickside.wordpress.taxonomy:service
+      delivery: kickside.wordpress.content:delivery
+      manage: kickside.wordpress.content:manage
+      shapes: kickside.wordpress.connection:types
+      version: kickside.wordpress.client:version
+      test: wippy.test:test

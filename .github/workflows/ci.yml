@@ -478,6 +478,45 @@ jobs:
             cd "$source_root"
             version=$(jq -er --arg path gitlab '.[$path]' .release-please-manifest.json)
             wippy publish --config gitlab --version "$version" --dry-run --create --module-visibility public --module-type plugin
+        - module: wordpress
+          engine: sqlite
+          commands: |
+            set -euo pipefail
+            source_root="$PWD"
+            export TMPDIR="$source_root/.scratch"
+            mkdir -p "$TMPDIR"
+            sudo unshare --net python3 wordpress/test/redirect/check.py "$(command -v wippy)"
+            make -C wordpress lockrefresh
+            cd wordpress/test
+            wippy lint
+            wippy test  2>&1 | tee .wippy-test.log
+            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
+            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
+            cd "$source_root"
+            version=$(jq -er --arg path wordpress '.[$path] // "0.1.0"' .release-please-manifest.json)
+            wippy publish --config wordpress --version "$version" --dry-run --create --module-visibility public --module-type plugin
+        - module: wordpress
+          engine: postgres
+          commands: |
+            set -euo pipefail
+            source_root="$PWD"
+            export TMPDIR="$source_root/.scratch"
+            mkdir -p "$TMPDIR"
+            make -C wordpress lockrefresh
+            cd wordpress/test
+            databases=()
+            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
+            trap cleanup_databases EXIT
+            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
+            createdb "$database"
+            databases+=("$database")
+            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
+            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
+            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
+            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
+            cd "$source_root"
+            version=$(jq -er --arg path wordpress '.[$path] // "0.1.0"' .release-please-manifest.json)
+            wippy publish --config wordpress --version "$version" --dry-run --create --module-visibility public --module-type plugin
         - module: google
           engine: sqlite
           commands: |
