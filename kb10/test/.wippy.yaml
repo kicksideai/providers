@@ -6,6 +6,15 @@ vars:
   pg_username: kickside
   pg_password: kickside
 profiles:
+  published-upgrade-seed:
+    workspace:
+      replacements:
+        kickside/kb10: ""
+    override:
+      app.kb10_upgrade:seed:meta.type: test
+  published-upgrade-verify:
+    override:
+      app.kb10_upgrade:verify:meta.type: test
   postgres:
     override:
       app:db:kind: db.sql.postgres

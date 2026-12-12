@@ -19,7 +19,7 @@ const props = withDefaults(defineProps<{
 }>(), { layout: 'panel' })
 const emit = defineEmits<{ (e: 'open', hit: SearchHit): void; (e: 'close'): void }>()
 
-const { query, results, answer, queryNotice, analysisUnavailable, loading, error, performed, run, ask: askQuery, runDebounced, clear } = useKbSearch(() => props.kbId)
+const { query, results, answer, queryNotice, rerankNotice, analysisUnavailable, loading, error, performed, run, ask: askQuery, runDebounced, clear } = useKbSearch(() => props.kbId)
 
 type Mode = 'search' | 'ask'
 const mode = ref<Mode>('search')
@@ -68,6 +68,7 @@ function pick(hit: SearchHit) {
     />
     <div v-if="showPop" class="kc-search-pop">
       <p v-if="analysisUnavailable" class="kc-search-state" role="status">Showing direct matches. No model is assigned to {{ analysisUnavailable.model }}.</p>
+      <p v-if="rerankNotice" class="kc-search-state" role="status">{{ rerankNotice }}</p>
       <div v-if="error" class="kc-search-state err"><Icon icon="tabler:alert-circle" aria-hidden="true" /><span>{{ error }}</span></div>
       <div v-else-if="results.length" class="kc-search-hits">
         <button v-for="r in results" :key="r.id" class="kc-search-hit" @mousedown.prevent="pick(r)">
@@ -107,6 +108,7 @@ function pick(hit: SearchHit) {
     </div>
 
     <p v-if="analysisUnavailable" class="kc-search-state" role="status">Showing direct matches. No model is assigned to {{ analysisUnavailable.model }}.</p>
+    <p v-if="rerankNotice" class="kc-search-state" role="status">{{ rerankNotice }}</p>
     <p v-if="queryNotice" class="kc-search-state" role="status">{{ queryNotice }}</p>
 
     <div v-if="error" class="kc-search-err"><Icon icon="tabler:alert-circle" aria-hidden="true" /><span>{{ error }}</span></div>

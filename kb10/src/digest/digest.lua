@@ -2,6 +2,8 @@ local json = require("json")
 local logger = require("logger")
 local llm = require("llm")
 local prompt = require("prompt")
+local model_budget = require("model_budget")
+local text_limits = require("text_limits")
 local engines = require("engines")
 local model_settings = require("model_settings")
 local node_store = require("node_store")
@@ -25,18 +27,20 @@ type DigestResult = {
     summary_count: integer,
 }
 
-local DIGEST_SYSTEM_PROMPT = [[You are an expert at summarizing knowledge base contents.
+local TAGLINE_SENTENCES = 2
+local DESCRIPTION_SENTENCES = 5
+local DIGEST_SYSTEM_PROMPT = string.format([[You are an expert at summarizing knowledge base contents.
 
 Given a list of document summaries from a knowledge base, generate two descriptions:
 
-1. A short summary (1-2 sentences) that serves as a tagline for the knowledge base.
-2. A detailed description covering what topics, content types, and information can be found in this knowledge base (2-5 sentences).
+1. A short summary (1-%d sentences) that serves as a tagline for the knowledge base.
+2. A detailed description covering what topics, content types, and information can be found in this knowledge base (2-%d sentences).
 
 Return a JSON object with exactly two fields:
-- "summary": the short 1-2 sentence tagline
+- "summary": the short tagline
 - "description": the detailed description
 
-Return ONLY the JSON object, nothing else.]]
+Return ONLY the JSON object, nothing else.]], TAGLINE_SENTENCES, DESCRIPTION_SENTENCES)
 
 local function store_for_component(component_id: string): (any, any, any, string?)
     if component_id == "" then return nil, nil, nil, "component_id is required" end
@@ -50,7 +54,7 @@ end
 local function parse_llm_json(result_text)
     local parsed, parse_err = json.decode(result_text)
     if parse_err or not parsed then
-        local json_str = result_text:match("```json%s*(.-)%s*```") or result_text:match("```%s*(.-)%s*```")
+        local json_str = result_text:match("^%s*```json%s*(.-)%s*```%s*$") or result_text:match("^%s*```%s*(.-)%s*```%s*$")
         if json_str then
             parsed = json.decode(json_str)
         end
@@ -80,14 +84,18 @@ local function run_store_digest(kb_store_svc: any, store_row: any, engine: any, 
     end
     config = engines.apply_default_config(config, engine)
     local digest_temperature = tonumber(config.digest_temperature)
-    local digest_max_tokens = positive_int_config(config, "digest_max_tokens")
+    local digest_max_tokens = 64 + 80 * (TAGLINE_SENTENCES + DESCRIPTION_SENTENCES)
     local digest_context_tokens = positive_int_config(config, "digest_context_tokens")
     local digest_chars_per_token = positive_int_config(config, "digest_chars_per_token")
-    if not digest_temperature or not digest_max_tokens or not digest_context_tokens or not digest_chars_per_token then
+    if not digest_temperature or not digest_context_tokens or not digest_chars_per_token then
         log:warn("digest config incomplete, skipping digest", { store_id = store_id })
         return
     end
     local max_context_chars = digest_context_tokens * digest_chars_per_token
+    local context_limit = model_budget.input_bytes(summary_model, digest_max_tokens,
+        #DIGEST_SYSTEM_PROMPT + #(prev_description or "") + 256)
+    if context_limit then max_context_chars = math.min(max_context_chars, context_limit) end
+    if max_context_chars < 1 then return nil, "model context has no room for digest summaries" end
 
     local summary_rows, sum_err = kb_store_svc:list_document_summaries({ store_id = store_id })
     if sum_err or not summary_rows or #summary_rows == 0 then
@@ -142,7 +150,7 @@ local function run_store_digest(kb_store_svc: any, store_row: any, engine: any, 
         -- A single summary larger than the whole budget still has to say
         -- something about the knowledge base.
         if #included == 0 and #parts > 0 then
-            included = { parts[#parts]:sub(1, max_context_chars) }
+            included = { text_limits.prefix(parts[#parts], max_context_chars) }
         end
         p:add_user(table.concat(included, "\n\n"))
         log:info("using full digest", { store_id = store_id, total_docs = #parts, included_docs = #included, total_chars = total_chars })
@@ -153,19 +161,23 @@ local function run_store_digest(kb_store_svc: any, store_row: any, engine: any, 
         temperature = digest_temperature,
         max_tokens = digest_max_tokens,
     })
+    if model_budget.is_length(response, gen_err) then
+        return nil, "digest stopped at the model output limit (length)"
+    end
     if gen_err or not response then
         log:error("LLM generation failed", { store_id = store_id, error = gen_err })
-        return
+        return nil, "digest generation failed: " .. tostring(gen_err or "no response")
     end
 
-    local parsed = parse_llm_json(response.result or "")
-    if not parsed then
-        log:error("failed to parse LLM response", { store_id = store_id, response = response.result })
-        return
+    local raw = response.result
+    local parsed = type(raw) == "string" and parse_llm_json(raw) or nil
+    if type(parsed) ~= "table" or type(parsed.summary) ~= "string" or not parsed.summary:match("%S")
+        or type(parsed.description) ~= "string" or not parsed.description:match("%S") then
+        return nil, "digest model returned an invalid summary or description"
     end
 
-    local auto_summary = parsed.summary or ""
-    local auto_description = parsed.description or ""
+    local auto_summary = parsed.summary
+    local auto_description = parsed.description
 
     local _, update_err = kb_store_svc:set_descriptions({
         store_id = store_id,

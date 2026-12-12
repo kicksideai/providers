@@ -14,6 +14,8 @@ entries:
       materializer: kickside.kb10.injection:materializer_store
       models: kickside.models.persist:repo
       kb_answer: kickside.knowledge.retrieval:kb_answer
+      source_worker: kickside.kb10.injection:source_worker_lib
+      digest: kickside.kb10.digest:digest
   - name: provider
     kind: registry.entry
     meta: { type: llm.provider, name: analysis-fixture }
@@ -23,19 +25,29 @@ entries:
     contracts:
       - contract: wippy.llm:provider
         methods: { status: app.analysis:status }
+      - contract: wippy.llm:generator
+        methods: { generate: app.analysis:generate }
       - contract: wippy.llm:embedder
         methods: { embed: app.analysis:embed }
       - contract: wippy.llm:structured_output
         methods: { structured_output: app.analysis:structured_output }
   - name: embed
     kind: function.lua
-    source: file://analysis_provider.lua
+    source: file://analysis_embed.lua
     method: embed
+    modules: [ctx]
   - name: structured_output
     kind: function.lua
     source: file://analysis_provider.lua
     method: structured_output
+    modules: [json]
+  - name: generate
+    kind: function.lua
+    source: file://analysis_provider.lua
+    method: generate
+    modules: [json]
   - name: status
     kind: function.lua
     source: file://analysis_provider.lua
     method: status
+    modules: [json]

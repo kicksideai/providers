@@ -37,6 +37,7 @@ entries:
       tuner: kickside.kb10.engine:tuner
       text_limits: kickside.kb10:text_limits
       model_failure: kickside.contract:model_failure
+      model_budget: kickside.kb10:model_budget
       analysis_model: kickside.knowledge.retrieval:analysis_model
 
   - name: embed_func
