@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.13](https://github.com/kicksideai/providers/compare/bitbucket-v0.1.12...bitbucket-v0.1.13) (2026-12-12)
+
+
+### Bug Fixes
+
+* keep credentials out of provider failure reports ([#305](https://github.com/kicksideai/providers/issues/305)) ([6edfba3](https://github.com/kicksideai/providers/commit/6edfba305b11ce110744c030a3629d3a7de8ff8d))
+
 ## [0.1.12](https://github.com/kicksideai/providers/compare/bitbucket-v0.1.11...bitbucket-v0.1.12) (2026-11-19)
 
 
