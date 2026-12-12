@@ -12,6 +12,18 @@ entries:
     meta: { type: kickside.security.group_composition }
     group_id: app:mail_editors
     policies: [kickside.mail.security:module_access, kickside.mail.security:library_access]
+  - name: share_mail_library
+    kind: function.lua
+    meta:
+      type: bootloader
+      order: 45
+      requires: [kickside.core.lifecycle:migrations_applied]
+    source: file://share_mail_library.lua
+    method: run
+    imports:
+      mail: kickside.mail:client
+    security:
+      policies: [kickside.mail.security:library_sharing_admin, kickside.mail.security:library_sharing_runtime]
   - name: realtime_binding
     kind: contract.binding
     contracts:
