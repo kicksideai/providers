@@ -17,7 +17,8 @@ local function fixture(responses: {[string]: Reply}, fn: () -> ())
     local old_base, old_transport, old_http = connection._base, connection._transport, api._http
     connection._base = {component_id = function() return "c1" end}
     connection._transport = {connect = function() return CONN end, request = api.request_json, next_page = api.next_page}
-    api._http = {request = function(_method: string, url: string)
+    api._http = {request = function(_method: string, url: string, options: {headers: {[string]: string}})
+        test.eq(options.headers.Authorization, "Basic ZWRpdG9yOmZpeHR1cmUgc2VjcmV0")
         local path = url:match("/wp%-json/wp/v2([^?]+)")
         if (path == "/types" or path == "/taxonomies") and url:find("_fields=", 1, true) then
             return {status_code = 200, body = "{}"}
@@ -51,6 +52,39 @@ local function define_tests()
                 test.is_nil(status)
                 test.is_true(errors.is(err, errors.PERMISSION_DENIED))
                 test.is_false(tostring(err):find(CONN.application_password, 1, true) ~= nil)
+            end)
+        end)
+
+        for _, case in ipairs({
+            {code = "rest_not_logged_in", message = "WordPress did not accept the application password for editor on "
+                .. "https://example.com/subsite; create one under Users > editor > Application Passwords on this site and paste it here."},
+            {code = "invalid_username", message = "WordPress rejected the application password"},
+            {code = "incorrect_password", message = "WordPress rejected the application password"},
+            {code = "application_passwords_disabled", message = "WordPress rejected the application password"},
+        }) do
+            test.it("handles a WordPress 401 with code " .. case.code, function()
+                fixture({["/users/me"] = {status = 401, body = {
+                    code = case.code, message = "Localized error with fixture secret", data = {status = 401},
+                }}}, function()
+                    local status, err = connection.test_connection({})
+                    local failure = assert(err, "Expected a connection error")
+                    test.is_nil(status)
+                    test.is_true(errors.is(failure, errors.PERMISSION_DENIED))
+                    test.eq(failure:message(), case.message)
+                    test.eq(failure:details().provider_code, case.code)
+                end)
+            end)
+        end
+
+        test.it("ignores authentication codes in the message or in a non-string code field", function()
+            fixture({["/users/me"] = {status = 401, body = {
+                code = {"rest_not_logged_in"}, message = "rest_not_logged_in",
+            }}}, function()
+                local status, err = connection.test_connection({})
+                local failure = assert(err, "Expected a connection error")
+                test.is_nil(status)
+                test.eq(failure:message(), "WordPress rejected the application password")
+                test.is_nil(failure:details().provider_code)
             end)
         end)
 

@@ -165,6 +165,13 @@ local HTTP_ERRORS = {
     [429] = {kind = errors.RATE_LIMITED, tag = types.ERROR_RATE_LIMITED, message = "WordPress rate limited the request"},
 }
 
+local AUTH_ERROR_CODES: {[string]: boolean} = {
+    rest_not_logged_in = true,
+    invalid_username = true,
+    incorrect_password = true,
+    application_passwords_disabled = true,
+}
+
 function M.extract_error(response: types.HttpResponse?): (string, integer, string)
     local status = math.tointeger(tonumber(response and response.status_code)) or 0
     local info = HTTP_ERRORS[status] or {}
@@ -234,18 +241,19 @@ local function send(conn: types.Conn, method: string, url: string, body: unknown
         end
         return ({ success = true, data = data, status_code = status_code, headers = response.headers } :: types.Result)
     end
-    local message, code, kind = M.extract_error(response)
+    local message, status, kind = M.extract_error(response)
     local parsed = type(response.body) == "string" and json.decode(response.body) or nil
-    local upstream_code = type(parsed) == "table" and parsed.code or nil
+    local upstream_code = type(parsed) == "table" and type(parsed.code) == "string" and parsed.code or nil
     local known_code = upstream_code == "rest_post_invalid_page_number" or upstream_code == "rest_invalid_param"
         or upstream_code == "rest_trash_not_supported" or upstream_code == "rest_already_trashed"
+        or (status == 401 and upstream_code ~= nil and AUTH_ERROR_CODES[upstream_code])
     return ({
         success = false,
         error = message,
-        status_code = code,
+        status_code = status,
         error_kind = kind,
         upstream_code = known_code and upstream_code or nil,
-        retry_after_ms = code == 429 and retry_after(response) or nil,
+        retry_after_ms = status == 429 and retry_after(response) or nil,
     } :: types.Result)
 end
 

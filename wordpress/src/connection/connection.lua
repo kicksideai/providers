@@ -19,7 +19,22 @@ function M.test_connection(args: shapes.DiscoveryRequest?): (shapes.TestResult?,
     local conn, err = open()
     if not conn then return nil, err end
     local viewer, request_err = account.get(conn, args and args.deadline)
-    if not viewer then return nil, request_err end
+    if not viewer then
+        local details = request_err and request_err:details()
+        if details and details.provider_code == "rest_not_logged_in" then
+            local username = output.visible(conn, conn.username, 256)
+            if username == "" then username = "the configured user" end
+            return nil, errors.new({
+                kind = errors.PERMISSION_DENIED,
+                message = string.format(
+                    "WordPress did not accept the application password for %s on %s; "
+                        .. "create one under Users > %s > Application Passwords on this site and paste it here.",
+                    username, conn.site_url, username),
+                details = details,
+            })
+        end
+        return nil, request_err
+    end
     return { success = true, account = viewer, details = {account = viewer} }
 end
 
