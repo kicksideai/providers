@@ -7,7 +7,7 @@ Function-scoped policies deny private and loopback destinations and plain HTTP, 
 | KickSide grant | Operations |
 | --- | --- |
 | Reader | Read content, terms, media, comments and the site catalog. |
-| Editor | Create nonpublic content, edit nonpublic records, manage and assign terms, and upload or edit media. |
+| Editor | Create and edit draft, pending or private content and assign terms to that content. Create and edit terms and media. Uploaded media is publicly reachable at its URL as soon as it is uploaded. Editing an in-use term changes public archives. |
 | Publisher | Publish or schedule content, edit public content, and move content into or out of Trash. |
 | Moderator | Reply to and moderate comments. Trashing uses the stock non-forced route and fails if Trash is disabled. |
 | Administrator | Read and manage users, settings and plugins, read site health, manage navigation and permanently delete records. |

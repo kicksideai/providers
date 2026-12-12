@@ -76,7 +76,10 @@ entries:
     includes: [kickside.wordpress.security:editor_writable_bindings]
     surface: kickside.wordpress
     intent: tool_access
-    comment: Create draft, pending or private content, terms and media.
+    comment: >-
+      Create and edit draft, pending or private content and assign terms to that content.
+      Create and edit terms and media. Uploaded media is publicly reachable at its URL
+      as soon as it is uploaded. Editing an in-use term changes public archives.
   groups: []
   policy:
     actions: [registry.get, registry.find, funcs.call, funcs.security]

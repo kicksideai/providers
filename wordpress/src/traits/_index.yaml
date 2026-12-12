@@ -33,13 +33,18 @@ entries:
       title: WordPress Editor
       public: true
       icon: tabler:brand-wordpress
-      comment: Create draft, pending or private content, terms and media.
+      comment: >-
+        Create and edit draft, pending or private content and assign terms to that content.
+        Create and edit terms and media. Uploaded media is publicly reachable at its URL
+        as soon as it is uploaded. Editing an in-use term changes public archives.
       provider: wordpress
       web_component: kickside-connection-trait-picker
       context_schema: *context
     prompt: |
       Use the WordPress connection selected for this capability.
-      Create draft, pending or private content, terms and media.
+      Create and edit draft, pending or private content and assign terms to that content.
+      Create and edit terms and media. Uploaded media is publicly reachable at its URL
+      as soon as it is uploaded. Editing an in-use term changes public archives.
     tools:
       - kickside.wordpress.traits:write_tool
       - kickside.wordpress.traits:term_create
