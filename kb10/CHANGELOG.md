@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.64](https://github.com/kicksideai/providers/compare/kb10-v0.2.63...kb10-v0.2.64) (2026-12-12)
+
+
+### Bug Fixes
+
+* **kb10:** budget model output from retrieval and ingest requests ([#309](https://github.com/kicksideai/providers/issues/309)) ([eb0fc4a](https://github.com/kicksideai/providers/commit/eb0fc4a4a98fa274fecfede553ecec4ee959c85a))
+
 ## [0.2.63](https://github.com/kicksideai/providers/compare/kb10-v0.2.62...kb10-v0.2.63) (2026-12-10)
 
 
