@@ -793,6 +793,25 @@
       ],
       "pg_database": "kickside_test_webscout_tavily",
       "extra_tests": []
+    },
+    "wordpress": {
+      "path": "wordpress",
+      "organization": "kickside",
+      "module": "wordpress",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lint",
+        "test",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_wordpress",
+      "extra_tests": []
     }
   }
 }

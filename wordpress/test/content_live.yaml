@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: app
+entries:
+  - name: content_live_test
+    kind: function.lua
+    source: file://content_live_test.lua
+    method: run
+    meta: {type: test_helper, suite: content_live}
+    modules: [env, funcs, uuid]
+    security:
+      actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
+      policies: [app:content_live_policy]
+    imports:
+      test: wippy.test:test
+      component: kickside.component:component
+  - name: content_live_policy
+    kind: security.policy
+    policy: {resources: '*', actions: '*', effect: allow}
+  - name: content_live_os
+    kind: env.storage.os
+  - name: content_live_url
+    kind: env.variable
+    storage: app:content_live_os
+    variable: KICKSIDE_WORDPRESS_DEMO_URL
+  - name: content_live_username
+    kind: env.variable
+    storage: app:content_live_os
+    variable: KICKSIDE_WORDPRESS_DEMO_USERNAME
+  - name: content_live_password
+    kind: env.variable
+    storage: app:content_live_os
+    variable: KICKSIDE_WORDPRESS_DEMO_APP_PASSWORD
+  - name: content_live_post
+    kind: env.variable
+    storage: app:content_live_os
+    variable: KICKSIDE_WORDPRESS_DEMO_POST_ID
+  - name: content_live_allow_loopback
+    kind: env.variable
+    storage: app:content_live_os
+    variable: KICKSIDE_WORDPRESS_ALLOW_LOOPBACK_HTTP

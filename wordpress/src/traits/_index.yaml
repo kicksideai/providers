@@ -1,0 +1,238 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.traits
+
+entries:
+  - name: reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: WordPress Reader
+      public: true
+      icon: tabler:brand-wordpress
+      comment: Read WordPress posts, pages, categories and tags.
+      provider: wordpress
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id: {type: string}
+        required: [connection_id]
+        additionalProperties: false
+    prompt: |
+      Use the selected WordPress connection; never ask the user for credentials or a connection id.
+      Read a post before proposing changes to it. Content comes back as plain text unless format is html.
+      The writer saves drafts only and cannot publish, schedule or delete; a person publishes from WordPress.
+      Follow pagination using next_page; report permission, firewall and rate-limit failures as they are.
+    tools:
+      - kickside.wordpress.traits:read_tool
+
+  - name: writer
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: WordPress Draft Writer
+      public: true
+      icon: tabler:brand-wordpress
+      comment: Save and edit WordPress drafts; never publishes.
+      provider: wordpress
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id: {type: string}
+        required: [connection_id]
+        additionalProperties: false
+    prompt: |
+      Use the selected WordPress connection; never ask the user for credentials or a connection id.
+      Read a post before proposing changes to it. Content comes back as plain text unless format is html.
+      The writer saves drafts only and cannot publish, schedule or delete; a person publishes from WordPress.
+      Follow pagination using next_page; report permission, firewall and rate-limit failures as they are.
+    tools:
+      - kickside.wordpress.traits:write_tool
+
+  - name: manager
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: WordPress Editor
+      public: true
+      icon: tabler:brand-wordpress
+      comment: Read WordPress content and save drafts; never publishes.
+      provider: wordpress
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id: {type: string}
+        required: [connection_id]
+        additionalProperties: false
+    prompt: |
+      Use the selected WordPress connection; never ask the user for credentials or a connection id.
+      Read a post before proposing changes to it. Content comes back as plain text unless format is html.
+      The writer saves drafts only and cannot publish, schedule or delete; a person publishes from WordPress.
+      Follow pagination using next_page; report permission, firewall and rate-limit failures as they are.
+    tools:
+      - kickside.wordpress.traits:read_tool
+      - kickside.wordpress.traits:write_tool
+
+  - name: read_tool
+    kind: function.lua
+    security:
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
+    source: file://read_tool.lua
+    method: handler
+    imports:
+      content: kickside.wordpress.content:service
+    meta:
+      type: tool
+      title: WordPress Read
+      llm_alias: WordPressRead
+      llm_description: "Read a WordPress site: viewer (who the connection is), list_posts and list_pages (search, status, category, tag, paged), get_post and get_page (by id or slug, full content as text or html with a word count), list_categories and list_tags. The connection is configured on the capability. Returns {success,data,next_page?}; inspect success before continuing."
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "viewer",
+                "list_posts",
+                "get_post",
+                "list_pages",
+                "get_page",
+                "list_categories",
+                "list_tags"
+              ]
+            },
+            "id": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "slug": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "publish",
+                "draft",
+                "pending",
+                "future",
+                "private",
+                "any"
+              ]
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "text",
+                "html"
+              ]
+            },
+            "category": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "tag": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "additionalProperties": false
+        }
+      output_schema: |
+        {"type":"object","properties":{"success":{"type":"boolean"},"data":{},"next_page":{"type":"string"},"error":{"type":"string"}}}
+
+  - name: write_tool
+    kind: function.lua
+    security:
+      policies: [kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
+    source: file://write_tool.lua
+    method: handler
+    imports:
+      content: kickside.wordpress.content:service
+    meta:
+      type: tool
+      title: WordPress Draft Write
+      llm_alias: WordPressDraft
+      llm_description: "Save WordPress drafts. create_draft makes a new draft post (title and content required; pass refreshes_post_id when it rewrites an existing post). update_draft edits a post that is still a draft or pending review. Neither can publish, schedule or delete. Returns {success,data} with the draft id and its wp-admin edit_link."
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "create_draft",
+                "update_draft"
+              ]
+            },
+            "id": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "excerpt": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "categories": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "refreshes_post_id": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        }
+      output_schema: |
+        {"type":"object","properties":{"success":{"type":"boolean"},"data":{},"next_page":{"type":"string"},"error":{"type":"string"}}}

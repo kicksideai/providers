@@ -1,0 +1,46 @@
+directories:
+    modules: .wippy
+    src: .
+modules:
+    - name: kickside/component
+      version: 0.3.40
+    - name: kickside/connection
+      version: 0.5.15
+    - name: kickside/contract
+      version: 0.3.15
+    - name: kickside/core
+      version: 0.3.21
+    - name: kickside/execution
+      version: 0.2.14
+    - name: kickside/jobs
+      version: 0.1.108
+    - name: kickside/provider-text
+      version: 0.0.0
+    - name: kickside/realtime-dispatch
+      version: 0.0.0
+    - name: kickside/security
+      version: 0.2.29
+    - name: kickside/settings
+      version: 0.0.0
+    - name: kickside/users
+      version: 0.0.0
+    - name: kickside/wordpress
+      version: 0.0.0
+    - name: wippy/bootloader
+      version: 0.3.18
+      hash: c7e71b358539b450b49b55e725f60f2dac8218e1c596cf3a473ce71e36b10a9b
+    - name: wippy/migration
+      version: 0.3.26
+      hash: cf4848ad3f8ba8d31d944b2f3a7274bc2b7cf2888dd80f0db63b2c71a85f89c1
+    - name: wippy/security
+      version: 0.4.3
+      hash: f636859979e88b23647a78fb9aa8a553799de18750b0fb5fb085cbe21542c86c
+    - name: wippy/terminal
+      version: 0.4.6
+      hash: aa0c92b85c0dc2c96f00119a7eaa1ced569a2ac8899514d432aef0c910e73e63
+    - name: wippy/test
+      version: 0.4.24
+      hash: b118903b3a239b3cd423169c64f17d89b8b920b5fefbf79f94789cf49f9341b5
+    - name: wippy/views
+      version: 0.5.16
+      hash: 2ce8ca0e57446278b72d73e64b5151ceb889ad09178ed702f91bf0356937b07e
