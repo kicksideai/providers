@@ -14,6 +14,8 @@ entries:
     modules: [json, logger]
     imports:
       llm: wippy.llm:llm
+      model_budget: kickside.kb10:model_budget
+      text_limits: kickside.kb10:text_limits
       prompt: wippy.llm:prompt
       engines: kickside.knowledge:engines
       model_settings: kickside.kb10:model_settings

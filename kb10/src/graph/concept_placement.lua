@@ -31,6 +31,9 @@ Manual or locked concepts and categorization edges are user-owned. Never rename,
 You must call AttachDocument exactly once for the target document before finishing.
 Do not attach documents to the root concept unless no other option exists.]]
 
+local text_limits = require("text_limits")
+local model_budget = require("model_budget")
+
 local MAX_ITERATIONS = 10
 
 local function as_string(value: any): string?
@@ -102,15 +105,6 @@ local function run(
         summary_text = summaries[1].content or ""
     end
 
-    if summary_text == "" then
-        summary_text = (doc_node.content or ""):sub(1, 2000)
-    end
-
-    if summary_text == "" then
-        log:warn("no summary available for concept placement", { doc = document_node_id })
-        return nil, (errors.new({ message = "no summary content", kind = errors.INVALID }) :: error)
-    end
-
     local concept_context = ""
     local concept_prompt = ""
     if component_id then
@@ -140,11 +134,21 @@ local function run(
     if title ~= "" then
         user_message = user_message .. "Document title: " .. title .. "\n\n"
     end
-    user_message = user_message .. "Document summary:\n" .. summary_text .. "\n\n"
-    user_message = user_message .. "Document node ID: " .. document_node_id
-    if additional_prompt ~= "" then
-        user_message = user_message .. additional_prompt
+    user_message = user_message .. "Document summary:\n"
+    local document_reference = "\n\nDocument node ID: " .. document_node_id .. additional_prompt
+    -- The agent's next action is a short tool call. Leave space for its tool
+    -- definitions and subsequent turns in addition to the initial prompt.
+    local preview_bytes = model_budget.input_bytes(extraction_model, 512,
+        #PLACEMENT_SYSTEM_PROMPT + #user_message + #document_reference + #additional_prompt + 1024)
+    if summary_text == "" then
+        summary_text = text_limits.prefix(doc_node.content or "", preview_bytes or 2000)
+    elseif preview_bytes then
+        summary_text = text_limits.prefix(summary_text, preview_bytes)
     end
+    if summary_text == "" then
+        return nil, (errors.new({ message = "no summary content fits the placement prompt", kind = errors.INVALID }) :: error)
+    end
+    user_message = user_message .. summary_text .. document_reference
 
     local tool_context: {[string]: any} = {
         graph_store_id = store_id,
@@ -176,6 +180,11 @@ local function run(
         })
         :run()
 
+    if model_budget.is_length(result, err) then
+        return nil, errors.new({ kind = errors.INTERNAL, message = "graph placement stopped at the model output limit (length)" })
+    end
+    local result_error = type(result) == "table" and result.success == false and result.error or nil
+    err = err or result_error
     if err then
         log:error("concept placement flow failed", { store_id = store_id, error = err })
         return nil, (errors.new({ message = "placement failed: " .. tostring(err), kind = errors.INTERNAL }) :: error)

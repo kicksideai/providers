@@ -575,6 +575,7 @@ jobs:
             mkdir -p "$TMPDIR"
             make -C kb10 typecheck-ui test-ui build
             make -C kb10 lockrefresh
+            make -C kb10 test-upgrade DB=sqlite
             cd kb10/test
             wippy lint
             wippy test  2>&1 | tee .wippy-test.log
@@ -592,6 +593,7 @@ jobs:
             mkdir -p "$TMPDIR"
             make -C kb10 typecheck-ui test-ui build
             make -C kb10 lockrefresh
+            make -C kb10 test-upgrade DB=postgres
             cd kb10/test
             databases=()
             cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }

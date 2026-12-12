@@ -273,6 +273,8 @@ entries:
       source_deadline: kickside.kb10.injection:source_deadline
       text_trim: kickside.contract:text_trim
       llm: wippy.llm:llm
+      model_budget: kickside.kb10:model_budget
+      text_limits: kickside.kb10:text_limits
       prompt: wippy.llm:prompt
       component: kickside.component:component
       artifact_content_repo: kickside.uploads.persist:artifact_content_repo
@@ -321,6 +323,8 @@ entries:
       source_deadline: kickside.kb10.injection:source_deadline
       text_trim: kickside.contract:text_trim
       llm: wippy.llm:llm
+      model_budget: kickside.kb10:model_budget
+      text_limits: kickside.kb10:text_limits
       prompt: wippy.llm:prompt
       component: kickside.component:component
       artifact_content_repo: kickside.uploads.persist:artifact_content_repo
