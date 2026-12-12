@@ -1,9 +1,11 @@
+local redaction = require("credential_redaction")
 local http_client = require("http_client")
 local json = require("json")
 local time = require("time")
 local types = require("types")
 
 local M = {}
+M._http = http_client :: any
 
 -- Slack Web API rate limits answer with 429 + a Retry-After header (seconds). We
 -- honour it with a bounded retry so a burst (e.g. an agent posting several
@@ -79,8 +81,9 @@ function M.request(conn: types.Conn, method_name: string, params: { [string]: an
     }
 
     for attempt = 0, MAX_RETRIES do
-        local response, err = http_client.request("POST", url, opts)
-        if err then return nil, errors.wrap(err, "Slack " .. method_name .. " request failed") end
+        local redact = redaction.new(conn.bot_token)
+        local response, err = M._http.request("POST", url, opts)
+        if err then return nil, redact.wrap(err, "Slack " .. method_name .. " request failed") end
 
         local status = (response and (response :: any).status_code or 0) :: integer
         if status == 429 and attempt < MAX_RETRIES then
@@ -95,7 +98,8 @@ function M.request(conn: types.Conn, method_name: string, params: { [string]: an
             if status >= 200 and status < 300 and type(body) == "table" and (body :: any).ok == true then
                 return { success = true, data = body, status_code = status }
             end
-            return { success = false, error = M.extract_error(body, status), status_code = status, data = body }
+            local rejected = redact.value(body)
+            return { success = false, error = M.extract_error(rejected, status), status_code = status, data = rejected }
         end
     end
 

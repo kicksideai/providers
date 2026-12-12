@@ -3,6 +3,38 @@ local api = require("api")
 
 local function define_tests()
     test.describe("Slack API client", function()
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local conn = {bot_token = secret}
+            local original = api._http
+            api._http = {request = function(): (any, any)
+                return {status_code = 200, body = string.format([=[{"ok":false,"error":"ekm_access_denied","echo":"%s","needed":"chat:write"}]=], secret),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = secret}}, nil
+            end}
+            local result, request_err = api.request(conn, "chat.postMessage")
+            api._http = {request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = secret, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. secret})
+            end}
+            local missing, failure = api.request(conn, "chat.postMessage")
+            api._http = original
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 200)
+            test.contains(result.error, "ekm_access_denied")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.needed, "chat:write")
+            test.eq(result.data.echo, "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(secret, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
+        end)
+
         test.it("builds bearer-token headers", function()
             local headers = api.headers("xoxb-token")
             test.eq(headers["Authorization"], "Bearer xoxb-token")

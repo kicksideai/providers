@@ -25,7 +25,6 @@ workspace:
     kickside/gitlab: ..
     kickside/component: ../../../kickside/core/component
     kickside/connection: ../../../kickside/platform/connection
-    kickside/contract: ../../../kickside/core/contract
     kickside/core: ../../../kickside/core/core
     kickside/doc2md: ../../../converters/doc2md
     kickside/execution: ../../../kickside/core/execution

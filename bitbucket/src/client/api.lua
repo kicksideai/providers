@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local trim = require("text_trim").trim
 local http_client = require("http_client")
 local json = require("json")
@@ -136,8 +137,9 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
             options.headers["Content-Type"] = "application/json"
         end
     end
+    local redact = redaction.authorization(conn.authorization)
     local response, err = M._http.request(method, build_url(path, query), options)
-    if err then return nil, errors.wrap(err, "Bitbucket " .. method .. " " .. path .. " request failed") end
+    if err then return nil, redact.wrap(err, "Bitbucket " .. method .. " " .. path .. " request failed") end
     if response and response.status_code >= 200 and response.status_code < 300 then
         local data: any = nil
         if raw then return ({success = true, data = {content = response.body or ""}, status_code = response.status_code :: integer, headers = response.headers} :: types.Result), nil end
@@ -146,10 +148,10 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
             if decode_err then
                 return ({
                     success = false,
-                    error = "invalid Bitbucket response: " .. tostring(decode_err),
+                    error = "invalid Bitbucket response: " .. redact.text(decode_err),
                     status_code = response.status_code :: integer,
                     error_kind = types.ERROR_INVALID_RESPONSE,
-                    headers = response.headers,
+                    headers = redact.value(response.headers),
                 } :: types.Result)
             end
             data = parsed
@@ -165,11 +167,11 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
     end
     return ({
         success = false,
-        data = error_body,
-        error = message,
+        data = redact.value(error_body),
+        error = redact.text(message),
         status_code = code,
         error_kind = kind,
-        headers = response_headers,
+        headers = redact.value(response_headers),
         retry_after_ms = retry_after_ms(response_headers) or (kind == types.ERROR_RATE_LIMITED and types.RATE_LIMIT_BACKOFF_MS or nil),
     } :: types.Result)
 end

@@ -135,7 +135,7 @@ local function define_tests()
             for _, expected in ipairs({
                 { "component", "kickside/component", ">=0.3.23" },
                 { "connection", "kickside/connection", ">=0.1.8" },
-                { "contract", "kickside/contract", ">=0.3.8" },
+                { "contract", "kickside/contract", ">=0.3.16" },
             }) do
                 local dep = get("kickside.bitbucket:dep.kickside." .. expected[1])
                 test.eq(dep.kind, "ns.dependency")
