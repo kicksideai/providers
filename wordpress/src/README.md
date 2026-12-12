@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
+
 # KickSide WordPress
 
 Bind `kickside.wordpress.connection:wordpress_connection` to a canonical public HTTPS WordPress site or multisite subsite. Enter a username and application password. The password is a Component secret. The member-scope requirement defaults to platform Members. Assign the individual tool grants for Reader, Editor, Publisher, Moderator and Administrator as needed. WordPress authorizes each REST operation for the connected account.
