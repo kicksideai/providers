@@ -35,5 +35,6 @@
   "mail-mailgun": "0.1.3",
   "mail-sendgrid": "0.1.3",
   "mail-resend": "0.1.3",
-  "mail-ses": "0.1.0"
+  "mail-ses": "0.1.0",
+  "wordpress": "1.0.0"
 }
