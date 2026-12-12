@@ -58,6 +58,19 @@ local function structured_output(args: any): (any, any)
     return { success = true, result = { data = { documents = documents } } }, nil
 end
 local function generate(args: any): any
+    if args.model == "published-upgrade" then
+        local system = args.messages[1].content
+        if type(system) == "table" then system = system[1].text end
+        local content = "Horizon document summary"
+        if system:find("summarizing knowledge base contents", 1, true) then
+            local sources = args.messages[2].content
+            if type(sources) == "table" then sources = sources[1].text end
+            local _, count = sources:gsub("Horizon document summary", "")
+            content = string.format('{"summary":"Horizon","description":"Horizon digest of %d at %d tokens"}',
+                count, args.options.max_tokens)
+        end
+        return { success = true, result = { content = content }, finish_reason = "stop" }
+    end
     if args.model == "digest-invalid" then
         return { success = true, result = { content = '{"summary":"Partial"}' }, finish_reason = "stop" }
     end

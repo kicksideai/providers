@@ -84,8 +84,7 @@ local function run_store_digest(kb_store_svc: any, store_row: any, engine: any, 
     end
     config = engines.apply_default_config(config, engine)
     local digest_temperature = tonumber(config.digest_temperature)
-    local digest_max_tokens = positive_int_config(config, "digest_max_tokens") or
-        64 + 80 * (TAGLINE_SENTENCES + DESCRIPTION_SENTENCES)
+    local digest_max_tokens = 64 + 80 * (TAGLINE_SENTENCES + DESCRIPTION_SENTENCES)
     local digest_context_tokens = positive_int_config(config, "digest_context_tokens")
     local digest_chars_per_token = positive_int_config(config, "digest_chars_per_token")
     if not digest_temperature or not digest_context_tokens or not digest_chars_per_token then
