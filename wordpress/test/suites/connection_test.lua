@@ -17,12 +17,12 @@ local function fixture(responses: {[string]: Reply}, fn: () -> ())
     local old_base, old_transport, old_http = connection._base, connection._transport, api._http
     connection._base = {component_id = function() return "c1" end}
     connection._transport = {connect = function() return CONN end, request = api.request_json, next_page = api.next_page}
-    api._http = {request = function(_, url)
+    api._http = {request = function(_method: string, url: string)
         local path = url:match("/wp%-json/wp/v2([^?]+)")
         if (path == "/types" or path == "/taxonomies") and url:find("_fields=", 1, true) then
             return {status_code = 200, body = "{}"}
         end
-        local row = responses[path]
+        local row = path and responses[path]
         if not row then return {status_code = 404, body = "{}"} end
         return {status_code = row.status or 200, body = json.encode(row.body), headers = row.headers or {}}
     end}
@@ -38,13 +38,13 @@ local function define_tests()
     test.describe("wordpress connection methods", function()
         test.it("authenticates and returns projected roles and capabilities", function()
             fixture({["/users/me"] = VIEWER}, function()
-                local status = connection.test_connection({})
+                local status = assert(connection.test_connection({}), "Expected a connection status")
                 test.is_true(status.success)
                 test.eq(status.account.roles[1], "editor")
                 test.is_true(status.account.capabilities.publish_posts)
                 test.is_true(status.account.traits.publisher)
-                test.is_nil(status.account.email)
-                test.is_nil(status.account.password)
+                test.is_nil(rawget(status.account, "email"))
+                test.is_nil(rawget(status.account, "password"))
             end)
             fixture({["/users/me"] = {status = 401, body = {message = "fixture secret"}}}, function()
                 local status, err = connection.test_connection({})
@@ -73,9 +73,12 @@ local function define_tests()
                     tag = {name = "Tags", rest_base = "tags"},
                 }},
             }, function()
-                local result = connection.discover_resources({parent_id = CONN.site_url .. "#site"})
-                test.is_nil(result.account)
-                test.eq(result.resources[1].metadata.account.roles[1], "editor")
+                local result = assert(connection.discover_resources({parent_id = CONN.site_url .. "#site"}),
+                    "Expected site discovery results")
+                test.is_nil(rawget(result, "account"))
+                local resource = assert(assert(result.resources)[1], "Expected a site resource")
+                local account = assert(assert(resource.metadata).account, "Expected account metadata")
+                test.eq(account.roles[1], "editor")
                 local encoded = json.encode(result)
                 test.is_false(encoded:find("fixturesecret", 1, true) ~= nil)
             end)
@@ -98,8 +101,10 @@ local function define_tests()
                 local terms = connection.discover_resources({parent_id = CONN.site_url .. "#taxonomy:category:categories"})
                 test.eq(terms.resources[1].name, "Books")
                 test.eq(terms.next_cursor, "2")
-                local authors = connection.discover_resources({parent_id = CONN.site_url .. "#authors"})
-                test.is_nil(authors.resources[1].email)
+                local authors = assert(connection.discover_resources({parent_id = CONN.site_url .. "#authors"}),
+                    "Expected author discovery results")
+                local author = assert(assert(authors.resources)[1], "Expected an author resource")
+                test.is_nil(rawget(author, "email"))
             end)
         end)
     end)

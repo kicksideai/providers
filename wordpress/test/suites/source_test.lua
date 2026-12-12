@@ -12,6 +12,7 @@ local time = require("time")
 local transport = require("transport")
 
 type HttpReply = {status_code: integer, body: string, headers: {[string]: string}?}
+type Handler = (string, string) -> HttpReply
 
 local function post(id: integer, status: string, modified: string)
     return {id = id, status = status, type = "post", modified_gmt = modified, title = {rendered = "Example"},
@@ -22,13 +23,13 @@ local function page(rows: unknown, count: integer, pages: integer): HttpReply
     return {status_code = 200, body = json.encode(rows), headers = {["X-WP-Total"] = tostring(count), ["X-WP-TotalPages"] = tostring(pages)}}
 end
 
-local function fixture(handler: (string, string) -> HttpReply, run: () -> ())
+local function fixture(handler: Handler, run: () -> ())
     local old_http, old_component = api._http, transport._component
     transport._component = {ACCESS = {READ = 1}, get_runtime_context = function()
         return {site_url = "https://example.com", username = "fixture", application_password = "fixture secret"}
     end}
     api._http = {request = function(method: string, url: string): HttpReply
-        local path = url:match("/wp%-json/wp/v2([^?]+)")
+        local path = assert(url:match("/wp%-json/wp/v2([^?]+)"), "Expected a WordPress REST path")
         if path == "/users/me" then return {status_code = 200, body = '{"id":7}'} end
         if method == "OPTIONS" then return {status_code = 200, body = '{"endpoints":[{"args":{"modified_after":{},"modified_before":{}}}]}'} end
         return handler(path, url)
@@ -43,7 +44,7 @@ local function define_tests()
         test.it("drains timestamp ties over all pages, revisits overlap and emits trash deletes", function()
             local modified = time.now():utc():format("2006-01-02T15:04:05")
             local row, peer = post(20, "publish", modified), post(21, "publish", modified)
-            fixture(function(_, url)
+            fixture(function(_path: string, url: string): HttpReply
                 if url:find("status=trash", 1, true) then return page({post(22, "trash", modified)}, 1, 1) end
                 if url:find("page=2", 1, true) then return page({peer}, 2, 2) end
                 return page({row}, 2, 2)
@@ -68,7 +69,7 @@ local function define_tests()
         test.it("reconciles only a full stable key set and refuses to finish a shifted page", function()
             local config = {connection_id = "fixture"}
             local answer = page({post(20, "publish", "2026-01-01T00:00:00")}, 1, 1)
-            fixture(function() return answer end, function()
+            fixture(function(_path: string, _url: string): HttpReply return answer end, function()
                 local initial = source.post_keys({config = config, limit = 1})
                 local first = source.post_keys({config = config, limit = 1, cursor = initial.next_cursor})
                 test.is_true(first.has_more)
@@ -85,7 +86,7 @@ local function define_tests()
         end)
 
         test.it("delays an empty continuing page after filtering a protected custom post", function()
-            fixture(function(path, url)
+            fixture(function(path: string, url: string): HttpReply
                 if path == "/types/wp_block" then
                     return {status_code = 200, body = '{"slug":"wp_block","rest_base":"blocks","rest_namespace":"wp/v2"}'}
                 end
@@ -106,7 +107,7 @@ local function define_tests()
         end)
 
         test.it("honors Retry-After and keeps raw response errors out of delivery", function()
-            fixture(function()
+            fixture(function(_path: string, _url: string): HttpReply
                 return {status_code = 429, body = "fixture secret", headers = {["Retry-After"] = "9"}}
             end, function()
                 local result = source.pull_posts({config = {connection_id = "fixture"}, limit = 1})

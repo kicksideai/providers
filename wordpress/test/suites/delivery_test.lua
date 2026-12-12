@@ -11,6 +11,7 @@ local delivery = require("delivery")
 local funcs = require("funcs")
 local json = require("json")
 local security = require("security")
+local shapes = require("shapes")
 local test = require("test")
 local uuid = require("uuid")
 local version = require("version")
@@ -18,21 +19,21 @@ local manage = require("manage")
 
 local SECRET = uuid.v4() .. uuid.v4()
 local ACTOR = "6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15"
-type Options = {body: string?, url: string?}
+type RequestOptions = {body: string?}
+type Options = {body: string?, url: string}
 type Reply = {status_code: integer, body: string, headers: {[string]: string}?}
-type Handler = (string, string, Options) -> (Reply?, error?)
+type Handler = (string, string, Options) -> Reply
 
 local function fixture(handler: Handler, run: () -> ())
     local http, capacity = api._http, api._capacity
     api._capacity = {invoke = function(_, operation) return operation() end}
-    api._http = {request = function(method: string, url: string, options: Options)
-        local path = url:match("/wp%-json/wp/v2([^?]+)")
-        options.url = url
+    api._http = {request = function(method: string, url: string, options: RequestOptions): Reply
+        local path = assert(url:match("/wp%-json/wp/v2([^?]+)"), "Expected a WordPress REST path")
         if path == "/types/post" then
             return {status_code = 200, body = json.encode({slug = "post", rest_base = "posts",
                 capabilities = {create_posts = SECRET}, types = {"post"}})}
         end
-        return handler(method, path, options)
+        return handler(method, path, {body = options.body, url = url})
     end}
     local ok, err = pcall(run)
     api._http, api._capacity = http, capacity
@@ -55,11 +56,13 @@ local function define_tests()
     test.describe("WordPress delivery boundary", function()
         test.it("uses the destination supplied by Sync across delivery keys and rejects a foreign reference", function()
             local req, calls = request(), 0
-            fixture(function(method, path, options)
+            fixture(function(method: string, path: string, options: Options): Reply
                 calls = calls + 1
                 test.eq(method, "POST")
                 test.eq(path, "/posts")
-                local body = json.decode(options.body)
+                local encoded = assert(options.body, "Expected a draft request body")
+                local body, err = json.decode(encoded)
+                test.is_nil(err)
                 test.eq(body.content, "&lt;script&gt;Text&lt;/script&gt;")
                 return {status_code = 201, body = '{"id":77,"status":"draft"}'}
             end, function()
@@ -79,7 +82,7 @@ local function define_tests()
             req.dest_ref = {id = 77, post_type = "post", site = "https://www.example.com", origin = req.origin,
                 component_id = req.config.connection_id}
             req.dest_version = version.of(current, manage.FIELDS)
-            fixture(function(method, path)
+            fixture(function(method: string, path: string, _options: Options): Reply
                 test.eq(path, "/posts/77")
                 if method == "POST" then
                     writes = writes + 1
@@ -103,21 +106,22 @@ local function define_tests()
                 {status = 503, code = "provider_unavailable", retriable = true},
                 {status = 201, code = "provider_unavailable", retriable = true},
             }) do
-                fixture(function()
+                fixture(function(_method: string, _path: string, _options: Options): Reply
                     return {status_code = row.status, body = '{"message":"' .. SECRET .. '"}', headers = {["Retry-After"] = "7"}}
                 end, function()
                     local value = content.draft(req)
-                    test.eq(value.error.code, row.code)
-                    test.eq(value.error.retriable, row.retriable)
+                    local failure = assert(value.error, "Expected a delivery error")
+                    test.eq(failure.code, row.code)
+                    test.eq(failure.retriable, row.retriable)
                     test.eq(value.retry_after_ms, row.wait)
-                    test.is_nil(value.error.message:find(SECRET, 1, true))
+                    test.is_true(failure.message:find(SECRET, 1, true) == nil)
                 end)
             end
         end)
 
         test.it("dispatches each direct call once without consulting remote capability metadata", function()
             local req, writes = request(), 0
-            fixture(function(method, path)
+            fixture(function(method: string, path: string, _options: Options): Reply
                 test.eq(method, "POST")
                 test.eq(path, "/posts")
                 writes = writes + 1
@@ -133,7 +137,7 @@ local function define_tests()
             local req, deletes = request(), 0
             local comment = {id = 77, post = 1, status = "approved", content = {raw = "Keep me"}}
             local fields = "id,post,parent,author,author_name,date_gmt,content,link,status,type"
-            fixture(function(method, path, options)
+            fixture(function(method: string, path: string, options: Options): Reply
                 test.eq(path, "/comments/77")
                 if method == "GET" then return {status_code = 200, body = json.encode(comment)} end
                 deletes = deletes + 1
@@ -153,7 +157,7 @@ local function define_tests()
 
         test.it("rejects navigation slugs and aliases in all generic writers", function()
             local req = request()
-            fixture(function(method, path)
+            fixture(function(method: string, path: string, _options: Options): Reply
                 test.eq(method, "GET")
                 test.eq(path, "/types/catalog_alias")
                 return {status_code = 200, body = '{"slug":"catalog_alias","rest_base":"navigation"}'}
@@ -173,7 +177,7 @@ local function define_tests()
             local req = request()
             local row = {id = 77, status = "draft", topics = {2}}
             local id = req.config.connection_id
-            fixture(function(method, path)
+            fixture(function(method: string, path: string, _options: Options): Reply
                 test.eq(method, "GET")
                 if path == "/users/me" then return {status_code = 200, body = '{"id":1}'} end
                 if path == "/taxonomies/topic" then
@@ -195,7 +199,7 @@ local function define_tests()
             local req = request()
             local row = {id = 77, name = "Menu", auto_add = false}
             local id = req.config.connection_id
-            fixture(function(method, path)
+            fixture(function(method: string, path: string, _options: Options): Reply
                 test.eq(method, "GET")
                 if path == "/users/me" then return {status_code = 200, body = '{"id":1}'} end
                 test.eq(path, "/menus/77")
@@ -249,9 +253,9 @@ end
 local run_cases = test.run_cases(define_tests)
 return {
     run = function(options) return run_cases(options) end,
-    call_tool = function(args: {[string]: unknown})
+    call_tool = function(args: shapes.ContentMutation)
         local value, err
-        fixture(function(method, path)
+        fixture(function(method: string, path: string, _options: Options): Reply
             test.eq(method, "POST")
             test.eq(path, "/posts")
             return {status_code = 201, body = '{"id":79,"status":"draft"}'}

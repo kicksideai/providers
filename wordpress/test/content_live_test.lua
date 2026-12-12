@@ -18,7 +18,7 @@ local function new_connection(username: string, password: string): string
     local registered = service:register({component_id = id, impl_id = BINDING, meta = {class = "connection", provider = "wordpress"},
         private_context = {site_url = env.get("app:content_live_url"), username = username, application_password = password}})
     test.is_true(registered.success)
-    test.is_nil(json.encode(registered):find(password, 1, true))
+    test.is_true(json.encode(registered):find(password, 1, true) == nil)
     return id
 end
 
@@ -39,7 +39,7 @@ end
 local function define_tests()
     test.describe("WordPress live tool boundaries", function()
         test.it("rejects Editor and Publisher navigation targets and keeps permanent comment deletion outside Moderator scope", function()
-            local password = env.get("app:content_live_admin_password")
+            local password = assert(env.get("app:content_live_admin_password"), "Live fixture credential unavailable")
             local id = new_connection("ks-admin", password)
             local edit = member(id, "editor")
             local publish = member(id, "publisher")

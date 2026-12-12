@@ -105,6 +105,7 @@ entries:
       terms: kickside.wordpress.taxonomy:service
       delivery: kickside.wordpress.content:delivery
       manage: kickside.wordpress.content:manage
+      shapes: kickside.wordpress.connection:types
       version: kickside.wordpress.client:version
       test: wippy.test:test
 
@@ -139,5 +140,6 @@ entries:
       terms: kickside.wordpress.taxonomy:service
       delivery: kickside.wordpress.content:delivery
       manage: kickside.wordpress.content:manage
+      shapes: kickside.wordpress.connection:types
       version: kickside.wordpress.client:version
       test: wippy.test:test
