@@ -1349,6 +1349,7 @@ entries:
     source: file://search_console_tool.lua
     modules: [ctx, time]
     imports:
+      credential_redaction: kickside.contract:credential_redaction
       tool_result: kickside.contract:tool_result
       transport: kickside.google.client:transport
       search_console: kickside.google.client:search_console

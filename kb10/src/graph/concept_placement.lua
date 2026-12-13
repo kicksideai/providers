@@ -138,13 +138,11 @@ local function run(
     local document_reference = "\n\nDocument node ID: " .. document_node_id .. additional_prompt
     -- The agent's next action is a short tool call. Leave space for its tool
     -- definitions and subsequent turns in addition to the initial prompt.
-    local preview_bytes = model_budget.input_bytes(extraction_model, 512,
+    local preview_bytes, budget_err = model_budget.input_bytes(extraction_model, 512,
         #PLACEMENT_SYSTEM_PROMPT + #user_message + #document_reference + #additional_prompt + 1024)
-    if summary_text == "" then
-        summary_text = text_limits.prefix(doc_node.content or "", preview_bytes or 2000)
-    elseif preview_bytes then
-        summary_text = text_limits.prefix(summary_text, preview_bytes)
-    end
+    if not preview_bytes then return nil, budget_err end
+    if summary_text == "" then summary_text = doc_node.content or "" end
+    summary_text = text_limits.prefix(summary_text, preview_bytes)
     if summary_text == "" then
         return nil, (errors.new({ message = "no summary content fits the placement prompt", kind = errors.INVALID }) :: error)
     end

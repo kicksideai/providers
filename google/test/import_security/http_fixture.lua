@@ -7,9 +7,12 @@ return {request = function(method: string, endpoint: string, options: any): (any
         endpoint = endpoint:gsub("^https:", "http:")
     end
     if endpoint:find("transport-error.example", 1, true) then
-        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Fixture transport unavailable", retryable = true,
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Fixture transport unavailable for " .. options.headers.Authorization, retryable = true,
             details = {code = "fixture_transport_unavailable", retry_after_ms = 250,
                 upstream = options.headers.Authorization}})
+    end
+    if endpoint:find("deadline.example", 1, true) then
+        return {status_code = 200, body = json.encode({timeout = options.timeout})}, nil
     end
     if endpoint:find("private.example", 1, true) then
         endpoint = endpoint:gsub("127%.0%.0%.1", "127.0.0.2"):gsub("private%.example", "empty.example")

@@ -61,11 +61,11 @@ local function request(
 end
 
 local function error_code(value: unknown): string
-    return type(value) == "table" and tostring((value :: JsonMap).code or "") or ""
+    return type(value) == "userdata" and tostring((value :: error):details().code or "") or ""
 end
 
 local function error_message(value: unknown): string
-    return type(value) == "table" and tostring((value :: JsonMap).message or "") or tostring(value or "")
+    return type(value) == "userdata" and (value :: error):message() or tostring(value or "")
 end
 
 local function define_tests()
@@ -293,20 +293,27 @@ local function define_tests()
             test.contains(error_message(run_err), "private")
         end)
 
+        test.it("does not infer access failures from diagnostic wording", function()
+            local call = {call = function()
+                return nil, errors.new({kind = errors.UNAVAILABLE, message = "resolver for login.example failed"})
+            end}
+            local result, err = source.run(request("page_read", {kind = "company", ref = "fixture"}, {url = "https://example.com", user_agent = "fixture"}), call)
+            test.is_nil(result)
+            test.eq(error_code(err), "provider_error")
+        end)
+
         test.it("emits only the typed escalation outcomes and keeps access failures closed", function()
             for _, value in ipairs({
-                { text = "Google Search API key not configured", code = "connection_not_configured", escalatable = false },
-                { text = "enable JavaScript to continue", code = "javascript_required", escalatable = true },
-                { text = "dynamic content is not in the static response", code = "dynamic_content", escalatable = true },
-                { text = "enable JavaScript after login", code = "login_required", escalatable = false },
-                { text = "login required", code = "login_required", escalatable = false },
-                { text = "robots.txt disallowed", code = "robots_disallowed", escalatable = false },
-                { text = "HTTP status 429", code = "rate_limited", escalatable = false },
-                { text = "Page returned status 401", code = "login_required", escalatable = false },
-                { text = "not allowed: https://target.example", code = "access_denied", escalatable = false },
-                { text = "Access Denied", code = "access_denied", escalatable = false },
+                {details = {code = "connection_not_configured"}, code = "connection_not_configured", escalatable = false},
+                {details = {code = "javascript_required"}, code = "javascript_required", escalatable = true},
+                {details = {code = "dynamic_content"}, code = "dynamic_content", escalatable = true},
+                {details = {status_code = 401}, code = "login_required", escalatable = false},
+                {details = {code = "robots_disallowed"}, code = "robots_disallowed", escalatable = false},
+                {details = {status_code = 429}, code = "rate_limited", escalatable = false},
+                {details = {status_code = 403}, code = "access_denied", escalatable = false},
             }) do
-                local classified = source._test.classify_retrieval_error(value.text)
+                local err = errors.new({kind = errors.UNAVAILABLE, message = "request failed", details = value.details})
+                local classified = source._test.classify_retrieval_error(err)
                 test.eq(classified, value.code)
                 test.eq(source._test.escalatable_outcomes[classified] == true, value.escalatable)
                 test.eq(source._test.non_escalatable_outcomes[classified] == true, not value.escalatable)

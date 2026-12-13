@@ -152,7 +152,8 @@ local function hyde_query_text(query_text: string, model: string, embedding_mode
     if type(passage) ~= "string" or trim(passage) == "" then
         return nil, nil, { status = "degraded", reason = "invalid_output" }
     end
-    local input_bytes = model_budget.input_bytes(embedding_model, 0, #query_text + 2) or 2000
+    local input_bytes, budget_err = model_budget.input_bytes(embedding_model, 0, #query_text + 2)
+    if not input_bytes then return nil, budget_err end
     if #passage > input_bytes then
         return nil, nil, { status = "degraded", reason = "passage_limit" }
     end

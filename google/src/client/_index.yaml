@@ -22,6 +22,7 @@ entries:
       - json
       - time
     imports:
+      credential_redaction: kickside.contract:credential_redaction
       capacity_http: kickside.connection:capacity_http
       endpoints: kickside.connection:endpoints
       component: kickside.component:component
@@ -140,6 +141,7 @@ entries:
     source: file://search_console.lua
     modules: [ctx]
     imports:
+      credential_redaction: kickside.contract:credential_redaction
       capacity_http: kickside.connection:capacity_http
       endpoints: kickside.connection:endpoints
       transport: kickside.google.client:transport

@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local transport = require("transport")
+local redact = require("credential_redaction").new()
 local search_console = require("search_console")
 local ctx = require("ctx")
 local time = require("time")
@@ -37,14 +38,14 @@ local function open_connection(): (google_types.Connection?, error?)
     local selected = ctx.get("connection_id")
     local conn, err = transport.connect(type(selected) == "string" and selected or nil)
     if err then
-        return nil, transport.safe_error(err, "Could not open the Google connection.")
+        return nil, redact.wrap(err, "Could not open the Google connection.")
     end
     if not conn then return nil, reconnect() end
     if not conn.get_info then
         return nil, errors.new({kind = errors.INTERNAL, message = "Google connection does not provide metadata."})
     end
     local info, info_err = (conn :: google_types.ConnectionWithInfo):get_info({})
-    if info_err then return nil, transport.safe_error(info_err, "Could not read Google connection metadata.") end
+    if info_err then return nil, redact.wrap(info_err, "Could not read Google connection metadata.") end
     if type(info) ~= "table" or info.error or type(info.provider) ~= "string" then
         return nil, errors.new({kind = errors.UNAVAILABLE, message = "Could not read Google connection metadata."})
     end

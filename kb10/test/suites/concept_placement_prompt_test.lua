@@ -27,7 +27,11 @@ local function define_tests()
             end
             local ok, result, err = pcall(placement.run, {
                 store_id = "store", component_id = "kb", document_node_id = "document",
-                embedding_model = "embed", extraction_model = "model",
+                embedding_model = "embed", extraction_model = "class:fast",
+            })
+            local missing, missing_err = placement.run({
+                store_id = "store", component_id = "kb", document_node_id = "document",
+                embedding_model = "embed", extraction_model = "placement-model-without-window",
             })
             flow.create = original_create
             node_store.get_node = original_get_node
@@ -35,6 +39,9 @@ local function define_tests()
             node_store.browse_nodes = original_browse_nodes
             node_store.get_store = original_get_store
             if not ok then error(result) end
+            test.is_nil(missing)
+            test.is_true(errors.is(missing_err, errors.INVALID))
+            test.contains(tostring(missing_err), "model card declares no window")
             test.is_nil(err)
             test.eq(result.action, "agent_placement")
             test.is_true(input.message:find(rules, 1, true) ~= nil)

@@ -1,4 +1,5 @@
 local funcs = require("funcs")
+local error_envelope = require("error_envelope")
 local operation_policy = require("operation_policy")
 
 local M = {}
@@ -39,52 +40,40 @@ local function bounded_text(value: unknown, maximum: number): string
     local marker = "... [content truncated]"
     return text:sub(1, math.max(0, maximum - #marker)) .. marker
 end
-local function normalize_code(value: unknown): string return trim(value):lower():gsub("[%s%-]+", "_") end
-local function error_text(value: unknown): string
-    if type(value) == "table" then
-        local row = value :: JsonMap
-        for _, key in ipairs({ "message", "error", "detail", "reason", "code" }) do
-            local candidate = trim(row[key]); if candidate ~= "" then return candidate end
-        end
-        if type(row.status_code) == "number" then return "HTTP status " .. tostring(row.status_code) end
-    end
-    return trim(tostring(value or ""))
-end
+local HTTP_OUTCOMES = { [401] = "login_required", [403] = "access_denied", [429] = "rate_limited" }
+local ERROR_OUTCOMES = { [errors.PERMISSION_DENIED] = "access_denied", [errors.RATE_LIMITED] = "rate_limited" }
+local OUTCOME_KINDS = {
+    invalid_input = errors.INVALID, no_content = errors.NOT_FOUND, no_attributable_results = errors.NOT_FOUND,
+    login_required = errors.PERMISSION_DENIED, access_denied = errors.PERMISSION_DENIED, rate_limited = errors.RATE_LIMITED,
+}
 
 local function classify_retrieval_error(value: unknown): string
-    local row = map(value)
-    local direct = normalize_code(row.code)
-    if NON_ESCALATABLE_OUTCOMES[direct] or ESCALATABLE_OUTCOMES[direct] then return direct end
-    local status = tonumber(row.status_code)
-    if status == 401 then return "login_required" end
-    if status == 403 then return "access_denied" end
-    if status == 429 then return "rate_limited" end
-    local message = error_text(value):lower()
-    if message:find("not configured", 1, true) or message:find("api key", 1, true)
-        or message:find("engine id", 1, true) then return "connection_not_configured" end
-    if message:find("captcha", 1, true) or message:find("recaptcha", 1, true)
-        or message:find("human verification", 1, true) then return "captcha_required" end
-    if message:find("login", 1, true) or message:find("sign in", 1, true)
-        or message:find("authentication required", 1, true) or message:find("unauthorized", 1, true)
-        or message:find("status 401", 1, true) then return "login_required" end
-    if message:find("robots", 1, true) then return "robots_disallowed" end
-    if message:find("rate limit", 1, true) or message:find("too many requests", 1, true)
-        or message:find("throttl", 1, true) or message:find("status 429", 1, true) then return "rate_limited" end
-    if message:find("access denied", 1, true) or message:find("forbidden", 1, true)
-        or message:find("blocked", 1, true) or message:find("not allowed", 1, true)
-        or message:find("permission denied", 1, true) or message:find("private ip", 1, true)
-        or message:find("status 403", 1, true) then return "access_denied" end
-    if message:find("javascript", 1, true) or message:find("enable js", 1, true) then return "javascript_required" end
-    if message:find("interactive", 1, true) or message:find("browser required", 1, true)
-        or message:find("requires a browser", 1, true) then return "interactive_required" end
-    if message:find("dynamic content", 1, true) or message:find("client rendered", 1, true)
-        or message:find("not in the static response", 1, true) then return "dynamic_content" end
-    return "provider_error"
+    local native = type(value) == "userdata" and value :: error or nil
+    local fields = native and map(native:details()) or map(value)
+    local code = fields.code
+    if type(code) == "string" and (NON_ESCALATABLE_OUTCOMES[code] or ESCALATABLE_OUTCOMES[code]) then
+        return code
+    end
+    local status = tonumber(fields.status_code)
+    return (status and HTTP_OUTCOMES[status]) or (native and ERROR_OUTCOMES[native:kind()]) or "provider_error"
 end
-local function failure(code: string, message: string): JsonMap return { code = code, message = message } end
-local function retrieval_failure(prefix: string, value: unknown): JsonMap
-    local detail = error_text(value); if detail == "" then detail = "provider did not return a response" end
-    return failure(classify_retrieval_error(value), prefix .. ": " .. detail)
+
+local function failure(code: string, message: string, status: number?): error
+    return errors.new({kind = OUTCOME_KINDS[code] or errors.UNAVAILABLE,
+        message = message, details = {code = code, status_code = status}})
+end
+
+local function retrieval_failure(prefix: string, value: unknown): error
+    local code = classify_retrieval_error(value)
+    if type(value) == "userdata" then
+        return error_envelope.wrap(value :: error, prefix, {code = code})
+    end
+    local fields = map(value)
+    local message = type(value) == "string" and value or fields.error or fields.message
+    local status = tonumber(fields.status_code)
+    local detail = trim(message)
+    if detail == "" then detail = status and ("HTTP status " .. tostring(status)) or "provider did not return a response" end
+    return failure(code, prefix .. ": " .. detail, status)
 end
 local function reject_unknown(value: unknown, allowed: { [string]: boolean }, label: string): string?
     if type(value) ~= "table" then return label .. " must be an object" end
@@ -134,7 +123,7 @@ type NormalizedRequest = {
     control_bounds: JsonMap, operation_policy: JsonMap,
 }
 
-local function normalize_request(value: unknown): (NormalizedRequest?, JsonMap?)
+local function normalize_request(value: unknown): (NormalizedRequest?, error?)
     local envelope, outer = map(value), map(map(value).input)
     local config = map(envelope.config)
     local unknown = reject_unknown(config, { control_bounds = true, operation_policy = true }, "config")
@@ -168,7 +157,7 @@ local function normalize_request(value: unknown): (NormalizedRequest?, JsonMap?)
     }, nil
 end
 
-local function normalize_operation_input(request: NormalizedRequest): (JsonMap?, JsonMap?)
+local function normalize_operation_input(request: NormalizedRequest): (JsonMap?, error?)
     local input = request.operation_input
     local allowed = SEARCH_OPERATIONS[request.operation]
         and { query = true, user_agent = true }
@@ -189,7 +178,7 @@ local function normalize_operation_input(request: NormalizedRequest): (JsonMap?,
     return { url = url :: string, user_agent = user_agent }, nil
 end
 
-local function selected_limits(policy: JsonMap, operation: string): (JsonMap?, JsonMap?)
+local function selected_limits(policy: JsonMap, operation: string): (JsonMap?, error?)
     local limits = map(policy.limits)
     local storage = map(policy.storage)
     local controls = map(policy.controls)
@@ -240,7 +229,7 @@ local function success(operation: string, artifacts: JsonList, policy: JsonMap, 
         retrieval = { transport = "http", status = "succeeded", outcome_code = "static_content", escalatable = false } }
 end
 
-function M.run(value: unknown, caller: FunctionCaller?): (JsonMap?, JsonMap?)
+function M.run(value: unknown, caller: FunctionCaller?): (JsonMap?, error?)
     local request, request_err = normalize_request(value); if not request then return nil, request_err end
     local normalized, input_err = normalize_operation_input(request :: NormalizedRequest); if not normalized then return nil, input_err end
     local req = request :: NormalizedRequest

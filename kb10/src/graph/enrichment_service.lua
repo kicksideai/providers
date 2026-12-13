@@ -31,7 +31,6 @@ local DEBOUNCE_DELAY = "5s"
 -- a whole ingest session behind a much larger window than per-document enrichment.
 local TREATMENT_DEBOUNCE = "120s"
 local MAX_FALLBACK_CHUNKS = 200
-local UNDECLARED_CONTEXT_PREVIEW_BYTES = 32000
 
 local function frozen_identity(identity_row: any): (any?, string?)
     if type(identity_row) ~= "table" then
@@ -45,7 +44,7 @@ local function frozen_identity(identity_row: any): (any?, string?)
     return frozen, nil
 end
 
-local function run_concept_placement(store_id: string, component_id: string, document_node_id: string, store_data: any, engine: any, user_id: string?, identity_row: any): (boolean, string?)
+local function run_concept_placement(store_id: string, component_id: string, document_node_id: string, store_data: any, engine: any, user_id: string?, identity_row: any): (boolean, any?)
     local config = engines.apply_default_config(store_data.config, engine)
     local extraction_model = config.extraction_model :: string?
     local embedding_model = store_data.embedding_model :: string
@@ -70,7 +69,7 @@ local function run_concept_placement(store_id: string, component_id: string, doc
 
     if err then
         log:error("concept placement failed", { store_id = store_id, error = err })
-        return false, tostring(err)
+        return false, err
     else
         log:info("concept placement completed", {
             store_id = store_id,
@@ -141,8 +140,9 @@ local function run_agent_enrichment(store, store_id, component_id, document_node
     if title ~= "" then
         user_message = user_message .. "Document: " .. title .. "\n\n"
     end
-    local content_limit = model_budget.input_bytes(agent.model, agent.max_tokens or 512,
-        #user_message + #(agent.system_prompt or "") + 1024) or UNDECLARED_CONTEXT_PREVIEW_BYTES
+    local content_limit, budget_err = model_budget.input_bytes(agent.model, agent.max_tokens,
+        #user_message + #(agent.system_prompt or "") + 1024)
+    if not content_limit then return false, budget_err end
     if #content > content_limit then
         log:info("graph enrichment preview limited by model context", { store_id = store_id, input_bytes = content_limit })
         content = text_limits.prefix(content, content_limit)
@@ -192,7 +192,7 @@ local function set_enrichment_state(component_id: string, state: any, identity_r
     return true, nil
 end
 
-local function run_enrichment(store_id: string, component_id: string, document_node_id: string, user_id: string?, identity_row: any, deps: any?): (boolean?, string?)
+local function run_enrichment(store_id: string, component_id: string, document_node_id: string, user_id: string?, identity_row: any, deps: any?): (boolean?, any?)
     deps = type(deps) == "table" and deps or {}
     local load_store = deps.store_for_component or store_for_component
     local run_agent = deps.run_agent_enrichment or run_agent_enrichment
@@ -243,7 +243,7 @@ local function run_enrichment(store_id: string, component_id: string, document_n
         log:warn("graph enrichment step failed", { component_id = component_id, error = tostring(err) })
         local _, state_err = mark_state(component_id, { error = tostring(err) }, identity_row)
         if state_err then return nil, tostring(err) .. "; enrichment state: " .. state_err end
-        return nil, tostring(err)
+        return nil, err
     else
         -- A successful pass retires the standing failure flag. The agent-missing
         -- flags persist while the dangling agent reference remains configured; a

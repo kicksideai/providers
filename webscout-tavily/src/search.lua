@@ -70,18 +70,19 @@ local function normalize(item: any): JsonMap?
     }
 end
 
-function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
+function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, error?)
     local d: any = deps or {}
     local cfg = d.config or config
     local transport = d.client or client
 
     local api_key = cfg.get("api_key", SETTINGS_NS)
     if not api_key then
-        return nil, "Tavily API key not configured"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Tavily API key not configured", details = {code = "connection_not_configured"}})
     end
     -- Tavily answers one ranked page per query and offers no continuation.
     if args.offset ~= 0 then
-        return nil, "Tavily returns a single page of results and cannot continue from offset " .. tostring(args.offset)
+        return nil, errors.new({kind = errors.INVALID,
+            message = "Tavily returns a single page of results and cannot continue from offset " .. tostring(args.offset)})
     end
 
     local headers: {[string]: string} = {
@@ -111,21 +112,22 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
     local redact = redaction.new(api_key)
     local response, err = transport.post(ENDPOINT, options)
     if err then
-        return nil, "Search request failed: " .. redact.text(err)
+        return nil, redact.wrap(err, "Search request failed")
     end
     if type(response) ~= "table" then
-        return nil, "Search request failed: invalid response"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Search request failed: invalid response"})
     end
     if response.status_code ~= 200 then
-        return nil, redact.text(api_error(response.status_code, response.body))
+        return nil, errors.new({kind = errors.UNAVAILABLE, details = {status_code = response.status_code},
+            message = redact.text(api_error(response.status_code, response.body))})
     end
     if type(response.body or "") ~= "string" then
-        return nil, "Search response body is not text"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Search response body is not text"})
     end
 
     local data, decode_err = json.decode(response.body or "")
     if not data then
-        return nil, "Failed to parse search results: " .. redact.text(decode_err)
+        return nil, redact.wrap(decode_err or "invalid JSON", "Failed to parse search results")
     end
 
     local results = {}
