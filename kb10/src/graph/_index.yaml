@@ -19,6 +19,19 @@ entries:
       kb_types: kickside.kb10:types
       node_store: kickside.kb10.persist:node_store
       placement_tools: kickside.kb10.graph:placement_tools
+      model_budget: kickside.kb10:model_budget
+      text_limits: kickside.kb10:text_limits
+
+  - name: enrichment_flow
+    kind: function.lua
+    source: file://enrichment_flow.lua
+    method: run
+    meta: { internal: true }
+    security:
+      policies: [kickside.kb10.graph:placement_registry, kickside.kb10.graph:placement_agent_spawn]
+    imports:
+      flow: userspace.dataflow.flow:flow
+      kb_types: kickside.kb10:types
 
   - name: treatment
     kind: library.lua
@@ -26,6 +39,7 @@ entries:
     modules: [logger, json]
     imports:
       flow: userspace.dataflow.flow:flow
+      model_budget: kickside.kb10:model_budget
       kb_types: kickside.kb10:types
       node_store: kickside.kb10.persist:node_store
       engines: kickside.knowledge:engines
@@ -43,6 +57,8 @@ entries:
     modules: [sql, json, logger, time, channel, process, ctx, security, registry]
     imports:
       agent_context: wippy.agent:context
+      model_budget: kickside.kb10:model_budget
+      text_limits: kickside.kb10:text_limits
       treatment: kickside.kb10.graph:treatment
       kb_types: kickside.kb10:types
       engines: kickside.knowledge:engines

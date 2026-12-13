@@ -11,6 +11,7 @@ export function useKbSearch(kbId: () => string) {
   const results = ref<SearchHit[]>([])
   const answer = ref('')
   const queryNotice = ref('')
+  const rerankNotice = ref('')
   const analysisUnavailable = ref<{ status: string; reason: string; model: string } | null>(null)
   const loading = ref(false)
   const error = ref('')
@@ -23,6 +24,7 @@ export function useKbSearch(kbId: () => string) {
     results.value = []
     answer.value = ''
     queryNotice.value = ''
+    rerankNotice.value = ''
     analysisUnavailable.value = null
     performed.value = false
     error.value = ''
@@ -36,6 +38,7 @@ export function useKbSearch(kbId: () => string) {
     error.value = ''
     analysisUnavailable.value = null
     queryNotice.value = ''
+    rerankNotice.value = ''
     performed.value = true
     try {
       const { data } = await api.get(`/api/v1/kb10/${id}/search?q=${encodeURIComponent(q)}&limit=${limit}`)
@@ -43,6 +46,12 @@ export function useKbSearch(kbId: () => string) {
         results.value = (data.results || []) as SearchHit[]
         answer.value = ''
         analysisUnavailable.value = data.retrieval?.analysis?.status === 'unavailable' ? data.retrieval.analysis : null
+        const rerank = data.retrieval?.rerank
+        if (rerank?.status === 'degraded') {
+          rerankNotice.value = rerank.reason === 'length'
+            ? 'Reranking reached the model output limit. Showing retrieval order.'
+            : 'Reranking could not complete. Showing retrieval order.'
+        }
       }
       else error.value = data?.error || 'search failed'
     } catch (e: any) {
@@ -63,6 +72,7 @@ export function useKbSearch(kbId: () => string) {
     analysisUnavailable.value = null
     answer.value = ''
     queryNotice.value = ''
+    rerankNotice.value = ''
     performed.value = true
     try {
       // Answering lives in the knowledge control plane (the per-KB query driver),
@@ -92,7 +102,7 @@ export function useKbSearch(kbId: () => string) {
 
   onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 
-  return { query, results, answer, queryNotice, analysisUnavailable, loading, error, performed, run, ask, runDebounced, clear }
+  return { query, results, answer, queryNotice, rerankNotice, analysisUnavailable, loading, error, performed, run, ask, runDebounced, clear }
 }
 
 export function pct(v?: number): string {

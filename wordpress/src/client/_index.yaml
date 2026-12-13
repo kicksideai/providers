@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.client
+
+entries:
+  - name: types
+    kind: library.lua
+    meta: { name: types, comment: Shared constants and type surfaces for WordPress. }
+    source: file://types.lua
+
+  - name: api
+    kind: library.lua
+    meta: { name: api, comment: Low-level WordPress REST API (wp/v2) client. }
+    source: file://api.lua
+    modules: [http_client, json, base64, time, ctx]
+    imports:
+      output: kickside.wordpress.client:output
+      capacity_http: kickside.connection:capacity_http
+      writable: kickside.data:writable_sink
+      text_trim: kickside.provider_text:trim
+      types: kickside.wordpress.client:types
+
+  - name: transport
+    kind: library.lua
+    meta: { name: transport, comment: WordPress connection resolver and API transport. }
+    modules: [ctx]
+    source: file://transport.lua
+    imports:
+      component: kickside.component:component
+      api: kickside.wordpress.client:api
+      types: kickside.wordpress.client:types
+
+  - name: output
+    kind: library.lua
+    source: file://output.lua
+    modules: [base64]
+    imports:
+      types: kickside.wordpress.client:types
+
+  - name: account
+    kind: library.lua
+    source: file://account.lua
+    imports:
+      types: kickside.wordpress.client:types
+      api: kickside.wordpress.client:api
+      output: kickside.wordpress.client:output
+
+  - name: routes
+    kind: library.lua
+    source: file://routes.lua
+    imports:
+      api: kickside.wordpress.client:api
+      output: kickside.wordpress.client:output
+      types: kickside.wordpress.client:types
+
+  - name: reader
+    kind: library.lua
+    source: file://reader.lua
+    imports:
+      shapes: kickside.wordpress.connection:types
+      types: kickside.wordpress.client:types
+      account: kickside.wordpress.client:account
+      api: kickside.wordpress.client:api
+      output: kickside.wordpress.client:output
+      transport: kickside.wordpress.client:transport
+      result: kickside.contract:tool_result
+      version: kickside.wordpress.client:version
+
+  - name: version
+    kind: library.lua
+    source: file://version.lua
+    imports:
+      canonical: kickside.contract:canonical_json

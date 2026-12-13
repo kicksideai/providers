@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: app.kb10_upgrade
+entries:
+  - name: seed
+    kind: function.lua
+    meta: { type: upgrade_test, suite: kb10_published_upgrade, timeout: 120s }
+    source: file://upgrade_test.lua
+    method: seed
+    modules: [contract, funcs, registry, security, sql, time]
+    imports: &imports
+      test: wippy.test:test
+      models: kickside.models.persist:repo
+      store: kickside.kb10.persist:store
+  - name: verify
+    kind: function.lua
+    meta: { type: upgrade_test, suite: kb10_published_upgrade, timeout: 120s }
+    source: file://upgrade_test.lua
+    method: verify
+    modules: [contract, funcs, registry, security, sql, time]
+    imports: *imports

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: "1.0"
 namespace: kickside.sso.providers.google
 
@@ -20,6 +21,9 @@ entries:
     icon: tabler:brand-google
     engine: oidc
     settings_ns: kickside.sso.providers.google
+    seed_env:
+      client_id: kickside.sso.env:google_client_id
+      client_secret: kickside.sso.env:google_client_secret
     # Declarative card presentation; the shell mounts the generic
     # kickside-sso-provider card and passes this through. A provider needing a
     # bespoke card declares its own ui_component tag instead.

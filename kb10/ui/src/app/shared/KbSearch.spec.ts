@@ -68,6 +68,20 @@ describe.each([['source', KbSearch], ['served bundle', packed]] as const)('%s As
     expect(get).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['length', 'Reranking reached the model output limit. Showing retrieval order.'],
+    ['invalid_output', 'Reranking could not complete. Showing retrieval order.'],
+  ])('shows a successful search with a %s rerank stop', async (reason, notice) => {
+    get.mockResolvedValueOnce({ data: { success: true, results: [{ id: 'result', content: 'Source passage' }],
+      retrieval: { rerank: { status: 'degraded', reason } } } })
+    const wrapper = mount(component, { props: { kbId: 'kb' } })
+    await wrapper.get('input').setValue('query')
+    await wrapper.get('input').trigger('keyup.enter')
+    await flushPromises()
+    expect(wrapper.get('[role="status"]').text()).toBe(notice)
+    expect(wrapper.text()).toContain('Source passage')
+  })
+
   it('shows relevance and result navigation without retrieval jargon', async () => {
     get.mockResolvedValue({ data: { success: true, results: [
       { id: 'passage', parent_id: 'document', content: 'Relevant passage', llm_score: 82.4, similarity: 0.91 },

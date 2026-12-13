@@ -6,17 +6,18 @@ modules:
       version: 0.1.35
       hash: dc6babce4f5279096428f43ea38c932b12c26da2e31e3cd706588b4e82938ad4
     - name: kickside/component
-      version: 0.3.22
+      version: 0.3.40
     - name: kickside/connection
       version: 0.5.8
     - name: kickside/contract
-      version: 0.3.8
+      version: 0.3.16
+      hash: a10e047f62c49eee30c92993365fca904c952ae4e39d22f8ba61e86a80385469
     - name: kickside/core
       version: 0.3.21
     - name: kickside/execution
-      version: 0.2.8
+      version: 0.2.14
     - name: kickside/jobs
-      version: 0.1.82
+      version: 0.1.108
     - name: kickside/provider-text
       version: 0.0.0
     - name: kickside/realtime-dispatch

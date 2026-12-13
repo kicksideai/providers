@@ -2,7 +2,7 @@ import { ref as h, computed as w, onBeforeUnmount as pe, watch as te, defineComp
 import { Icon as U } from "@iconify/vue";
 import { api as se, host as ye, loadByTagName as Oe } from "@wippy-fe/proxy";
 import { u as Pe, a as Be } from "./wc-runtime-CuuaQDIp.js";
-import { E as xe, i as we, f as qe, s as Ue, c as Ve, _ as oe, u as je, a as ze, n as ie, b as Xe, d as Te, e as Fe, g as Ke, h as fe, j as We, k as Ae, l as He, m as Ge, o as Je, p as Qe } from "./AddPanel.vue_vue_type_script_setup_true_lang-HKgspD4a.js";
+import { E as xe, i as we, f as qe, s as Ue, c as Ve, _ as oe, u as je, a as ze, n as ie, b as Xe, d as Te, e as Fe, g as Ke, h as fe, j as We, k as Ae, l as He, m as Ge, o as Je, p as Qe } from "./AddPanel.vue_vue_type_script_setup_true_lang-C_ZQnq2U.js";
 import { _ as $e } from "./KbButton.vue_vue_type_script_setup_true_lang-tUNGjhRC.js";
 const Ce = {
   "text/markdown": "MD",

@@ -3,6 +3,13 @@ namespace: kickside.kb10
 
 entries:
 
+  - name: model_budget
+    kind: library.lua
+    meta: { internal: true }
+    source: file://model_budget.lua
+    imports:
+      llm: wippy.llm:llm
+
   - name: text_limits
     kind: library.lua
     meta:
@@ -101,7 +108,7 @@ entries:
   - name: dep.wippy.llm
     kind: ns.dependency
     component: wippy/llm
-    version: "*"
+    version: ">=0.5.30"
     meta:
       comment: Large language model calls for transform and agent work.
 
@@ -467,7 +474,6 @@ entries:
         embed_images: false
         image_caption_model: "class:fast"
         digest_temperature: 0.2
-        digest_max_tokens: 1000
         # The digest prompt concatenates every document summary in the knowledge
         # base, bounded by digest_context_tokens * digest_chars_per_token. The
         # budget has to hold a realistic knowledge base at the summary length
@@ -478,6 +484,7 @@ entries:
         digest_chars_per_token: 4
         extra_prompt: ""
         enable_reranking: false
+        rerank_candidate_count: 40
         query_strategy: plain
         self_tuning: false
         self_tuning_query_interval: 25
@@ -507,6 +514,13 @@ entries:
             default: false
             label: Rerank results
             description: Rerank retrieved chunks using the query analysis model.
+          rerank_candidate_count:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 40
+            label: Rerank candidates
+            description: Maximum retrieved passages to send to the reranker. The model budget may reduce this count.
           query_strategy:
             type: string
             enum: [plain, hyde]
@@ -648,7 +662,6 @@ entries:
         embed_images: false
         image_caption_model: "class:fast"
         digest_temperature: 0.2
-        digest_max_tokens: 1000
         # The digest prompt concatenates every document summary in the knowledge
         # base, bounded by digest_context_tokens * digest_chars_per_token. The
         # budget has to hold a realistic knowledge base at the summary length
@@ -662,6 +675,7 @@ entries:
         max_retrieval_iterations: 3
         extra_prompt: ""
         enable_reranking: false
+        rerank_candidate_count: 40
         query_strategy: plain
         self_tuning: false
         self_tuning_query_interval: 25
@@ -697,6 +711,13 @@ entries:
             default: false
             label: Rerank results
             description: Rerank retrieved chunks using the query analysis model.
+          rerank_candidate_count:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 40
+            label: Rerank candidates
+            description: Maximum retrieved passages to send to the reranker. The model budget may reduce this count.
           query_strategy:
             type: string
             enum: [plain, hyde]

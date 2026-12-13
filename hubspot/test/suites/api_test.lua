@@ -12,6 +12,37 @@ type CapturedRequest = {
 
 local function define_tests()
     test.describe("HubSpot API client", function()
+        test.it("keeps upstream diagnostics and redacts echoed credentials", function()
+            local secret = "fixture/key"
+            local conn = {api_key = secret}
+            api._set_http_client_for_test({request = function(): (any, any)
+                return {status_code = 400, body = string.format([=[{"message":"property foo does not exist fixture/key","echo":"%s","category":"VALIDATION_ERROR"}]=], secret),
+                    headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = secret}}, nil
+            end})
+            local result, request_err = api.get(conn, "/crm/v3/objects/contacts")
+            api._set_http_client_for_test({request = function(_, url): (any, any)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = secret, phase = "dial"},
+                    message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. secret})
+            end})
+            local missing, failure = api.get(conn, "/crm/v3/objects/contacts")
+            api._set_http_client_for_test(nil)
+            test.is_nil(request_err)
+            test.is_false(result.success)
+            test.eq(result.status_code, 400)
+            test.contains(result.error, "property foo does not exist")
+            test.is_nil((result.error:find(secret, 1, true)))
+            test.eq(result.data.category, "VALIDATION_ERROR")
+            test.eq(result.data.echo, "[redacted]")
+            test.is_nil(missing)
+            test.is_true(errors.is(failure, errors.TIMEOUT))
+            test.is_true(failure:retryable())
+            test.contains(tostring(failure), "connection timed out at https://")
+            test.contains(tostring(failure), "?key=[redacted]")
+            test.is_nil((tostring(failure):find(secret, 1, true)))
+            test.eq(failure:details().phase, "dial")
+            test.eq(failure:details().credential, "[redacted]")
+        end)
+
         test.it("builds a bearer authorization header", function()
             local headers = api.headers("hs-token")
             test.eq(headers["Authorization"], "Bearer hs-token")

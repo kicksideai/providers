@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.65](https://github.com/kicksideai/providers/compare/kb10-v0.2.64...kb10-v0.2.65) (2026-12-13)
+
+
+### Bug Fixes
+
+* **kb10:** enforce embedding token windows per input ([#317](https://github.com/kicksideai/providers/issues/317)) ([3d034ea](https://github.com/kicksideai/providers/commit/3d034eaf0dd2833878a0968d7f6b4f6faeeb1695))
+
+## [0.2.64](https://github.com/kicksideai/providers/compare/kb10-v0.2.63...kb10-v0.2.64) (2026-12-12)
+
+
+### Bug Fixes
+
+* **kb10:** budget model output from retrieval and ingest requests ([#309](https://github.com/kicksideai/providers/issues/309)) ([eb0fc4a](https://github.com/kicksideai/providers/commit/eb0fc4a4a98fa274fecfede553ecec4ee959c85a))
+
 ## [0.2.63](https://github.com/kicksideai/providers/compare/kb10-v0.2.62...kb10-v0.2.63) (2026-12-10)
 
 

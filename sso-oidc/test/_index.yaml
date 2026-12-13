@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: '1.0'
 namespace: app
 
@@ -169,6 +170,6 @@ entries:
     suite: sso-oidc
   source: file://validator_test.lua
   method: run
-  modules: [contract, security]
+  modules: [contract, security, registry]
   imports:
     test: wippy.test:test

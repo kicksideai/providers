@@ -1,6 +1,17 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local test = require("test")
 local registry = require("registry")
 local function define_tests()
+    test.describe("Provider descriptor", function()
+        test.it("publishes its seed bindings and settings namespace", function()
+            local d = registry.get("kickside.sso.providers.microsoft:provider").data
+            test.eq(d.settings_ns, "kickside.sso.providers.microsoft")
+            test.not_nil(d.seed_env)
+            test.eq(d.seed_env.client_id, "kickside.sso.env:microsoft_client_id")
+            test.eq(d.seed_env.client_secret, "kickside.sso.env:microsoft_client_secret")
+            test.eq(d.seed_env.tenant, "kickside.sso.env:microsoft_tenant")
+        end)
+    end)
     test.describe("Instance endpoints", function()
         test.it("declares official defaults through namespace requirements", function()
             local r = registry.get("kickside.sso.providers.microsoft:endpoint_issuer_template")

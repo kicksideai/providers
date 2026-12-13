@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local http_client = require("http_client")
 local json = require("json")
 local time = require("time")
@@ -185,8 +186,9 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
         options.body = encoded
         request_headers["Content-Type"] = "application/json"
     end
+    local redact = redaction.new(conn.token)
     local response, err = M._http.request(method, M.build_url(conn, path, query), options)
-    if err then return nil, errors.wrap(err, "GitLab " .. method .. " " .. path .. " request failed") end
+    if err then return nil, redact.wrap(err, "GitLab " .. method .. " " .. path .. " request failed") end
     if not response then
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "GitLab request returned no response" })
     end
@@ -198,10 +200,10 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
             if decode_err then
                 return ({
                     success = false,
-                    error = "GitLab returned invalid JSON: " .. tostring(decode_err),
+                    error = "GitLab returned invalid JSON: " .. redact.text(decode_err),
                     status_code = status_code,
                     error_kind = types.ERROR_INVALID_RESPONSE,
-                    headers = response.headers,
+                    headers = redact.value(response.headers),
                 } :: types.Result)
             end
             data = parsed
@@ -216,11 +218,11 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
     end
     return ({
         success = false,
-        error = message,
+        error = redact.text(message),
         status_code = code,
         error_kind = kind,
-        data = error_body,
-        headers = response.headers,
+        data = redact.value(error_body),
+        headers = redact.value(response.headers),
         retry_after_ms = M.retry_after_ms(response.headers) or (kind == types.ERROR_RATE_LIMITED and types.RATE_LIMIT_BACKOFF_MS or nil),
     } :: types.Result)
 end

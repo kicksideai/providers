@@ -193,7 +193,7 @@ local function define_tests()
                     for index, id in ipairs(ids) do test.eq(enum[index], id) end
                     local documents = schema.properties.documents
                     local item = documents.items
-                    test.eq(documents.maxItems, 20)
+                    test.eq(documents.maxItems, 2)
                     test.eq(item.properties.relevant.type, "boolean")
                     test.is_nil(item.properties.reasoning)
                     test.eq(item.properties.search_query.maxLength, 64)
@@ -270,7 +270,7 @@ local function define_tests()
             for _, id in ipairs(ids) do test.is_true(scoped[id], "scoped search: " .. id) end
         end)
 
-        test.it("rejects invented analysis identities before issuing a scoped database query", function()
+        test.it("keeps direct hits for invented analysis identities without issuing a scoped query", function()
             for _, id in ipairs({ "01a1129b-e719-7916-920a2d107e0d", "f8827b90-8bcb-4ac2-bfd0-c5807bf8d9a6" }) do
                 local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
                 local scoped_calls = 0
@@ -295,8 +295,9 @@ local function define_tests()
                 local ok, result, err = pcall(query_service.handle, { query = "question", limit = 3 })
                 query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
                 if not ok then error(result) end
-                test.is_nil(result)
-                test.is_true(errors.is(err, errors.INTERNAL))
+                test.is_nil(err)
+                test.eq(result.items[1].id, "summary")
+                test.eq(result.retrieval.analysis.reason, "invalid_output")
                 test.eq(scoped_calls, 0)
             end
         end)
@@ -377,7 +378,7 @@ local function define_tests()
             test.eq(embed_calls, 1)
             test.eq(search_calls, 2)
         end)
-        test.it("returns model and scoped-search failures instead of a successful fallback", function()
+        test.it("degrades rerank failures and propagates analysis and scoped-search errors", function()
             for _, stage in ipairs({ "analysis", "rerank", "scoped_search" }) do
                 local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
                 local structured_calls = 0
@@ -407,11 +408,16 @@ local function define_tests()
                 }
                 local result, err = query_service.handle({ query = "question", limit = 3 })
                 query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
-                test.is_nil(result, stage)
-                test.is_true(errors.is(err, errors.INTERNAL), stage)
+                if stage == "rerank" then
+                    test.is_nil(err)
+                    test.eq(result.retrieval.rerank.reason, "model_error")
+                else
+                    test.is_nil(result, stage)
+                    test.is_true(errors.is(err, errors.INTERNAL), stage)
+                end
             end
         end)
-        test.it("reports a schema-violating model answer as an upstream failure, not a missing resource", function()
+        test.it("keeps results after invalid rerank or document analysis output", function()
             for _, stage in ipairs({ "analysis", "rerank" }) do
                 local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
                 local structured_calls = 0
@@ -442,11 +448,9 @@ local function define_tests()
                 }
                 local result, err = query_service.handle({ query = "question", limit = 3 })
                 query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
-                test.is_nil(result, stage)
-                test.is_true(errors.is(err, errors.UNAVAILABLE), stage .. ": " .. tostring(err))
-                test.is_false(errors.is(err, errors.NOT_FOUND), stage)
-                test.contains(tostring(err), "Model failed to return valid JSON", stage)
-                test.contains(tostring(err), stage == "analysis" and "document analysis" or "reranking", stage)
+                test.is_nil(err)
+                test.eq(result.items[1].id, "candidate")
+                test.eq(result.retrieval[stage].reason, "invalid_output")
             end
         end)
         test.it("reports HyDE and embedding model failures as classified upstream errors", function()

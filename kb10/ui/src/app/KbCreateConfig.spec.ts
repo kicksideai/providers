@@ -77,6 +77,22 @@ describe('KbCreateConfig engine fields', () => {
     wrapper.unmount()
   })
 
+  it('edits the rerank candidate count with the existing-base default', async () => {
+    const wrapper = render({
+      kb_type: 'document', edit: true,
+      config: { analysis_model: 'search-model', enable_reranking: true },
+    })
+    await flushPromises()
+    const candidates = wrapper.get<HTMLInputElement>('input[aria-label="Rerank candidates"]')
+    expect(candidates.element.value).toBe('40')
+    expect(lastPublished()).toEqual({})
+    await candidates.setValue('32')
+    expect(lastPublished()).toEqual({ rerank_candidate_count: 32 })
+    await candidates.setValue('0')
+    expect(lastPublished()).toEqual({ rerank_candidate_count: 32 })
+    wrapper.unmount()
+  })
+
   it('changes only analysis_model when the Search analysis picker changes', async () => {
     const wrapper = render({
       kb_type: 'document',

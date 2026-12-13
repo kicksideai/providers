@@ -1,4 +1,5 @@
 local test = require("test")
+local llm = require("llm")
 local source_materializer = require("source_materializer")
 
 local chunk_text = source_materializer.chunk_text
@@ -252,7 +253,7 @@ local function define_tests()
     test.describe("batch_embed", function()
         -- A large document's chunks must be embedded in bounded batches (a single
         -- request can't carry hundreds of inputs) and stitched back in order.
-        test.it("splits a large input set into bounded batches and preserves order", function()
+        test.it("keeps the legacy batch count and order when the card declares no limit", function()
             local texts: {string} = {}
             for i = 1, 250 do texts[#texts + 1] = "chunk-" .. i end
 
@@ -264,19 +265,20 @@ local function define_tests()
                 return { result = out }
             end
 
-            local vectors, err = source_materializer.batch_embed(embedder, texts, "m", 8)
+            local vectors, err = source_materializer.batch_embed(embedder, texts, "undeclared-embedding-limits-test", 8)
             test.is_nil(err)
             test.eq(#vectors.result, 250)
-            -- every batch within the count cap, and more than one batch was needed
-            test.is_true(#batch_sizes >= 3)
-            for _, n in ipairs(batch_sizes) do test.is_true(n <= 96) end
+            test.eq(#batch_sizes, 3)
+            test.eq(batch_sizes[1], 96)
+            test.eq(batch_sizes[2], 96)
+            test.eq(batch_sizes[3], 58)
             -- order is preserved across batches
             test.eq(vectors.result[1].tag, "chunk-1")
             test.eq(vectors.result[250].tag, "chunk-250")
         end)
 
-        test.it("splits a chunk set over the token cap into sub-cap batches, embedding every chunk", function()
-            local budget = source_materializer.EMBED_BATCH_MAX_TOKENS
+        test.it("keeps the legacy token budget when the card declares no limit", function()
+            local budget = 250000
             -- ~71k tokens each: a few of these blow past the 300k provider cap if
             -- sent in one request, so the budget must split them across batches.
             local big = string.rep("x", 250000)
@@ -293,12 +295,12 @@ local function define_tests()
                 return { result = out }
             end
 
-            local vectors, err = source_materializer.batch_embed(embedder, texts, "m", 8)
+            local vectors, err = source_materializer.batch_embed(embedder, texts, "undeclared-embedding-limits-test", 8)
             test.is_nil(err)
             -- every chunk embedded, none dropped
             test.eq(#vectors.result, 12)
             -- more than one request was needed, and each stayed under the budget
-            test.is_true(#call_tokens >= 2)
+            test.eq(#call_tokens, 4)
             for _, total in ipairs(call_tokens) do test.is_true(total <= budget) end
         end)
 
@@ -307,7 +309,7 @@ local function define_tests()
             -- together overflow it, so each must land in a request by itself.
             local big = string.rep("y", 850000)
             local texts: {string} = { big, big }
-            local budget = source_materializer.EMBED_BATCH_MAX_TOKENS
+            local budget = 250000
             local batch_sizes: {integer} = {}
             local call_tokens: {integer} = {}
             local embedder = function(batch, _m, _d)
@@ -338,6 +340,20 @@ local function define_tests()
             -- the error names the chunk, not an opaque whole-document failure
             test.is_true(string.find(tostring(err), "chunk", 1, true) ~= nil)
             test.is_true(string.find(tostring(err), "token", 1, true) ~= nil)
+        end)
+
+        test.it("embeds inputs at the card's window together in one request", function()
+            local at_limit = string.rep("x", 1344) -- 384 estimated tokens
+            local requests = 0
+            local function embedder(batch, _model, _dims)
+                requests = requests + 1
+                test.eq(#batch, 2)
+                return { result = { {}, {} } }
+            end
+            local vectors, err = source_materializer.batch_embed(embedder, { at_limit, at_limit }, "limited-embedding-test", 8)
+            test.is_nil(err)
+            test.eq(#vectors.result, 2)
+            test.eq(requests, 1)
         end)
 
         test.it("surfaces an embedder error", function()
@@ -695,6 +711,54 @@ local function define_tests()
                 { external_id = "b", title = "B", content = string.rep("beta sentence here. ", 40) },
             }
         end
+
+        test.it("records an oversized chunk by its document index without embedding it", function()
+            local target, _, rows = make_target(nil)
+            target.store_row.embedding_model = "limited-embedding-test"
+            target.store_row.config.chunk_size = 1600
+            target.store_row.config.summary_max_chars = 200
+            local function unexpected_embedder(_batch, _model, _dims)
+                error("the oversized chunk must be caught before an embedding request")
+            end
+            local doc = { external_id = "large", title = "Large", content = string.rep("x", 1550) }
+            local result, err = source_materializer.ingest_documents_into_store(
+                "kb-1", target, { doc }, unexpected_embedder, nil, nil, nil, {}, nil
+            )
+            test.is_nil(err)
+            test.eq(result.inserted, 0)
+            test.eq(result.failed, 1)
+            test.eq(rows.large.status, "failed")
+            test.eq(rows.large.error, "embed chunk 1 is ~443 tokens, over the 384-token input window")
+            test.is_false(rows.large.system_level)
+        end)
+
+        test.it("keeps main's three requests for a document with many small OpenAI chunks", function()
+            local target, _, rows = make_target(nil)
+            local model = "text-embedding-3-small"
+            local card = assert(llm.resolve_model(model))
+            test.eq(card.max_tokens, 8191)
+            target.store_row.embedding_model = model
+            local batch_sizes: {integer} = {}
+            local embedded = 0
+            local function counting_embedder(batch, model, dims)
+                batch_sizes[#batch_sizes + 1] = #batch
+                embedded = embedded + #batch
+                return embedder(batch, model, dims)
+            end
+            local doc = { external_id = "large", title = "Large", content = string.rep("Embedding batch regression. ", 3600) }
+            local result, err = source_materializer.ingest_documents_into_store(
+                "kb-1", target, { doc }, counting_embedder, nil, nil, nil, {}, nil
+            )
+            test.is_nil(err)
+            test.eq(result.inserted, 1)
+            test.eq(result.failed, 0)
+            test.eq(rows.large.status, "completed")
+            test.eq(#batch_sizes, 3)
+            test.eq(batch_sizes[1], 96)
+            test.eq(batch_sizes[2], 96)
+            test.is_true(embedded > 192)
+            test.eq(result.chunk_count, embedded)
+        end)
 
         test.it("isolates a document whose store write throws, materializing the rest in order", function()
             local target, replaced, rows = make_target("poison")

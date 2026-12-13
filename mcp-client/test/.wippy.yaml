@@ -31,7 +31,6 @@ workspace:
     kickside/oauth: ../../../kickside/platform/oauth
     kickside/component: ../../../kickside/core/component
     kickside/connection: ../../../kickside/platform/connection
-    kickside/contract: ../../../kickside/core/contract
     kickside/core: ../../../kickside/core/core
     kickside/execution: ../../../kickside/core/execution
     kickside/jobs: ../../../kickside/core/jobs

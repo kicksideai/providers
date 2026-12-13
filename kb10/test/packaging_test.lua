@@ -26,7 +26,7 @@ local REQUIRED_DEPENDENCIES = {
     ["kickside.kb10:dep.kickside.uploads"] = { "kickside/uploads", ">=0.3.29" },
     ["kickside.kb10:dep.wippy.agent"] = { "wippy/agent", "*" },
     ["kickside.kb10:dep.wippy.dataflow"] = { "wippy/dataflow", "*" },
-    ["kickside.kb10:dep.wippy.llm"] = { "wippy/llm", "*" },
+    ["kickside.kb10:dep.wippy.llm"] = { "wippy/llm", ">=0.5.30" },
     ["kickside.kb10:dep.wippy.migration"] = { "wippy/migration", "*" },
     ["kickside.kb10:dep.wippy.security"] = { "wippy/security", "*" },
 }
@@ -94,7 +94,7 @@ local function define_tests()
             test.eq(next(actual), nil, "KB10 declares an unexpected direct dependency")
         end)
 
-        test.it("owns dataflow registry authority only inside concept placement", function()
+        test.it("scopes dataflow registry authority to placement and enrichment calls", function()
             local policy, policy_err = registry.get("kickside.kb10.graph:placement_registry")
             test.is_nil(policy_err)
             test.not_nil(policy)
@@ -104,11 +104,17 @@ local function define_tests()
             local actions = { "process.registry.register", "process.registry.unregister", "process.registry.lookup" }
             test.eq(#rules.actions, #actions)
             for index, action in ipairs(actions) do test.eq(rules.actions[index], action) end
-            local placement = registry.get("kickside.kb10.graph:concept_placement")
-            local policies = value(placement, "security").policies
-            test.eq(#policies, 2)
-            test.eq(policies[1], "kickside.kb10.graph:placement_registry")
-            test.eq(policies[2], "kickside.kb10.graph:placement_agent_spawn")
+            for _, name in ipairs({ "concept_placement", "enrichment_flow" }) do
+                local entry = assert(registry.get("kickside.kb10.graph:" .. name))
+                local policies = value(entry, "security").policies
+                test.eq(#policies, 2)
+                test.eq(policies[1], "kickside.kb10.graph:placement_registry")
+                test.eq(policies[2], "kickside.kb10.graph:placement_agent_spawn")
+            end
+            local service = assert(registry.get("kickside.kb10.graph:enrichment_service.service"))
+            local policies = value(service, "lifecycle").security.policies
+            test.eq(#policies, 1)
+            test.eq(policies[1], "kickside.kb10.graph:enrichment_deferred_owner")
         end)
 
         test.it("owns only the agent node spawn required by concept placement", function()

@@ -32,7 +32,8 @@ entries:
       contacts, companies, deals, tasks, meetings, notes, emails, or calls, then:
         - list_objects: page through records (limit / after, optional properties).
         - get_object: one record by object_id (optional properties).
-        - search_objects: find records by a free-text query.
+        - search_objects: find records by a free-text query and/or filters (all
+          must match, e.g. recent_conversion_date GTE a date) and a sort.
         - list_owners: the CRM owners (people records can be assigned to).
         - list_pipelines: pipeline and stage labels for an object type; defaults to deals.
         - list_properties: the field schema for an object_type — use it to discover
@@ -55,7 +56,7 @@ entries:
       title: HubSpot Read
       tags: [hubspot, crm, read-only]
       llm_alias: HubSpotRead
-      llm_description: "Read HubSpot. list_objects/search_objects return summary properties by object type; properties requests an explicit selection. get_object returns all defined properties unless properties selects a subset. list_owners/list_pipelines/list_properties return compact summaries; get_owner/get_pipeline/get_property return full records. Use provider paging.next.after for object and owner pages; next_after for pipeline and property pages."
+      llm_description: "Read HubSpot. list_objects/search_objects return summary properties by object type; properties requests an explicit selection. get_object returns all defined properties unless properties selects a subset. list_owners/list_pipelines/list_properties return compact summaries; get_owner/get_pipeline/get_property return full records. Use provider paging.next.after for object and owner pages; next_after for pipeline and property pages. search_objects also takes filters (up to 6, all must match) and sort, e.g. contacts converted since a date, newest first: filters [{property: recent_conversion_date, operator: GTE, value: 2026-12-01T00:00:00Z}], sort {property: recent_conversion_date, direction: DESCENDING}."
       input_schema: |
         {
           "type": "object",
@@ -73,6 +74,34 @@ entries:
             },
             "object_id": { "type": "string", "description": "Record id. Required for get_object." },
             "query": { "type": "string", "description": "Free-text query for search_objects." },
+            "filters": {
+              "type": "array",
+              "description": "search_objects only. Property filters that must all match (one AND group). Dates and datetimes take an ISO 8601 string or epoch milliseconds.",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "property": { "type": "string", "description": "Property name, e.g. recent_conversion_date." },
+                  "operator": {
+                    "type": "string",
+                    "enum": ["EQ", "NEQ", "LT", "LTE", "GT", "GTE", "BETWEEN", "IN", "NOT_IN", "HAS_PROPERTY", "NOT_HAS_PROPERTY", "CONTAINS_TOKEN", "NOT_CONTAINS_TOKEN"]
+                  },
+                  "value": { "type": "string", "description": "Required for EQ, NEQ, LT, LTE, GT, GTE, CONTAINS_TOKEN, NOT_CONTAINS_TOKEN; the low bound for BETWEEN." },
+                  "high_value": { "type": "string", "description": "The high bound for BETWEEN." },
+                  "values": { "type": "array", "items": { "type": "string" }, "description": "Required non-empty for IN and NOT_IN." }
+                },
+                "required": ["property", "operator"]
+              }
+            },
+            "sort": {
+              "type": "object",
+              "description": "search_objects only. Sort by one property.",
+              "properties": {
+                "property": { "type": "string", "description": "Property name to sort by." },
+                "direction": { "type": "string", "enum": ["ASCENDING", "DESCENDING"], "description": "Default DESCENDING." }
+              },
+              "required": ["property"]
+            },
             "properties": {
               "type": "array",
               "description": "Property names to return (e.g. firstname, email, dealstage, wippy_intent_score). Defaults to HubSpot's default set.",

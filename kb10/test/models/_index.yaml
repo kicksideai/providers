@@ -47,10 +47,25 @@ entries:
       class:
         - embed
       priority: 8
-    max_tokens: 8192
+    max_tokens: 8191
     dimensions: 1536
     pricing:
       input: 0.02
     providers:
       - id: wippy.llm.openai:provider
         provider_model: text-embedding-3-small
+
+  - name: limited-embedding-test
+    kind: registry.entry
+    meta:
+      type: llm.model
+      name: limited-embedding-test
+      capabilities: [embed]
+    max_tokens: 384
+
+  - name: undeclared-embedding-limits-test
+    kind: registry.entry
+    meta:
+      type: llm.model
+      name: undeclared-embedding-limits-test
+      capabilities: [embed]

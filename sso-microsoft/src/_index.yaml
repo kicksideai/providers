@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: "1.0"
 namespace: kickside.sso.providers.microsoft
 
@@ -19,6 +20,10 @@ entries:
     icon: logos:microsoft-icon
     engine: oidc
     settings_ns: kickside.sso.providers.microsoft
+    seed_env:
+      client_id: kickside.sso.env:microsoft_client_id
+      client_secret: kickside.sso.env:microsoft_client_secret
+      tenant: kickside.sso.env:microsoft_tenant
     ui:
       intro: Register an app in Microsoft Entra ID, add a client secret, and set the tenant (a GUID/domain for single-tenant, or organizations/common for multi-tenant).
       docs_label: Entra app registrations

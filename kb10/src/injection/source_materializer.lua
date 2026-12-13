@@ -9,6 +9,7 @@ local text = require("text")
 local logger = require("logger"):named("knowledge.injection.source_materializer")
 
 local kb_types = require("kb_types")
+local model_budget = require("model_budget")
 local model_settings = require("model_settings")
 local engines = require("engines")
 local tabular_chunker = require("tabular_chunker")
@@ -834,16 +835,8 @@ function M.delete_documents_from_store(target, deletes): (any, any?)
     return result, nil
 end
 
--- A single embed request can't carry an arbitrarily large document: providers cap
--- both the number of inputs and the total tokens per call (e.g. text-embedding-3-*
--- on wippy.llm.openai rejects requests over 300_000 tokens). A long file's hundreds
--- of chunks must therefore be embedded across several requests, each safely under
--- the cap, and the vectors stitched back in the original order.
---
--- The budget sits below the provider cap to leave headroom for the provider's own
--- tokenizer disagreeing with our estimate. With no in-tree tokenizer, token count is
--- estimated from byte length at a conservative bytes-per-token ratio (real text runs
--- ~4 bytes/token; 3.5 over-counts slightly, which is the safe direction here).
+-- Model cards expose an input window. The request caps are KB10 policy and
+-- leave headroom for the provider's tokenizer (OpenAI allows 300,000 tokens).
 local EMBED_BATCH_COUNT = 96
 local EMBED_BATCH_MAX_TOKENS = 250000
 local EMBED_BYTES_PER_TOKEN = 3.5
@@ -852,7 +845,17 @@ local function estimate_tokens(text: string): integer
     return math.ceil(#text / EMBED_BYTES_PER_TOKEN)
 end
 
-local function batch_embed(embedder: any, embed_texts: {string}, model: any, dims: any): (any, string?, any?)
+local function embedding_input_label(plan: DocPlan?, index: integer): string
+    if not plan then return "chunk " .. tostring(index) end
+    if index == plan.summary_index then return "summary" end
+    for chunk_index, embed_index in ipairs(plan.chunk_indices) do
+        if index == embed_index then return "chunk " .. tostring(chunk_index) end
+    end
+    return "image input " .. tostring(index)
+end
+
+local function batch_embed(embedder: any, embed_texts: {string}, model: any, dims: any, plan: DocPlan?): (any, string?, any?)
+    local input_limit = model_budget.embedding_input_limit(model)
     local all: {any} = {}
     local i = 1
     local n = #embed_texts
@@ -861,28 +864,20 @@ local function batch_embed(embedder: any, embed_texts: {string}, model: any, dim
         local tokens = 0
         while i <= n and #batch < EMBED_BATCH_COUNT do
             local chunk_tokens = estimate_tokens(embed_texts[i])
-            -- A chunk whose estimate alone exceeds the budget can never share a
-            -- request; send it on its own. If it still cannot fit, the provider
-            -- would reject it, so surface a precise per-chunk error rather than
-            -- failing the whole document on an opaque overflow.
-            if #batch == 0 and chunk_tokens > EMBED_BATCH_MAX_TOKENS then
-                tokens = chunk_tokens
-                batch[1] = embed_texts[i]
-                i = i + 1
-                break
+            if input_limit and chunk_tokens > input_limit then
+                return nil, "embed " .. embedding_input_label(plan, i) .. " is ~" .. tostring(chunk_tokens) ..
+                    " tokens, over the " .. tostring(input_limit) .. "-token input window"
             end
-            if #batch > 0 and tokens + chunk_tokens > EMBED_BATCH_MAX_TOKENS then
+            if chunk_tokens > EMBED_BATCH_MAX_TOKENS then
+                return nil, "embed " .. embedding_input_label(plan, i) .. " is ~" .. tostring(chunk_tokens) ..
+                    " tokens, over the " .. tostring(EMBED_BATCH_MAX_TOKENS) .. "-token per-request budget"
+            end
+            if tokens + chunk_tokens > EMBED_BATCH_MAX_TOKENS then
                 break
             end
             batch[#batch + 1] = embed_texts[i]
             tokens = tokens + chunk_tokens
             i = i + 1
-        end
-
-        if #batch == 1 and tokens > EMBED_BATCH_MAX_TOKENS then
-            return nil, "embed chunk " .. tostring(i - 1) .. " is ~" .. tostring(tokens) ..
-                " tokens, over the " .. tostring(EMBED_BATCH_MAX_TOKENS) ..
-                "-token per-request budget"
         end
 
         local vectors, emb_err = embedder(batch, model, dims)
@@ -1041,7 +1036,7 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
         return nil, "no materialized summary or chunks"
     end
 
-    local vectors, emb_err, cause = batch_embed(embedder, embed_texts, store_row.embedding_model, dims)
+    local vectors, emb_err, cause = batch_embed(embedder, embed_texts, store_row.embedding_model, dims, plan)
     if emb_err or type(vectors) ~= "table" or type(vectors.result) ~= "table" then
         return nil, emb_err or "embed failed", cause
     end
