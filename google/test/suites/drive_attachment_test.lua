@@ -86,7 +86,7 @@ local function fixture()
     return state, deps, config, {component_id = "connection", ref = ref}
 end
 
-local function browse_fixture()
+local function browse_fixture(default_connection: string?)
     local function folder(id: string, name: string, parent: string?, drive_id: string?, can_list: boolean)
         return {id = id, name = name, mimeType = FOLDER, parents = parent and {parent} or nil,
             driveId = drive_id, capabilities = {canListChildren = can_list}}
@@ -132,8 +132,8 @@ local function browse_fixture()
         end,
     }
     local deps = {drive = api, connect = function(id: string?): (Connection?, error?)
-        test.eq(id, "connection")
-        return {get_access_token = unexpected_token, get_info = function(_request: unknown?): (unknown?, error?)
+        if default_connection then test.is_nil(id) else test.eq(id, "connection") end
+        return {component_id = default_connection, get_access_token = unexpected_token, get_info = function(_request: unknown?): (unknown?, error?)
             return {provider = state.provider, scopes_granted = state.scope}, nil
         end}, nil
     end}
@@ -412,6 +412,27 @@ return {run = test.run_cases(function()
             test.eq(folders.items[1].id, "team-folder")
             test.eq(folders.items[1].drive_id, "team")
             test.eq(state.requests[4].corpus, "team")
+        end)
+
+        test.it("browses and pages using the same default connection as a sync", function()
+            local _, deps = browse_fixture("default-connection")
+            local page = assert(source.browse({action = "list_folders"}, deps))
+            test.eq(page.items[1].id, "personal-folder")
+            test.eq(page.next_cursor.connection_id, "default-connection")
+            local next = assert(source.browse({action = "list_folders", cursor = page.next_cursor}, deps))
+            test.eq(next.items[1].id, "another")
+            local item = assert(source.resolve({value = "personal-folder"}, deps))
+            test.eq(item.kind, "folder")
+            local _, pull_deps = fixture()
+            local explicit = pull_deps.connect
+            pull_deps.connect = function(id: string?): (Connection?, error?)
+                test.is_nil(id)
+                local connection = assert(explicit("connection"))
+                connection.component_id = "default-connection"
+                return connection, nil
+            end
+            local pulled = assert(source.pull({config = {folder_id = "folder"}}, pull_deps))
+            test.eq(pulled.next_cursor.connection_id, "default-connection")
         end)
 
         test.it("rejects a page from a different connection, parent, action or drive", function()

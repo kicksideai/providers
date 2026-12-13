@@ -178,7 +178,6 @@ entries:
       group: Documents
     contracts:
       - contract: kickside.data:pullable
-        context_required: [component_id]
         methods:
           pull: kickside.google.source:pull_drive_folder
 
@@ -205,7 +204,7 @@ entries:
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker
-        required: true
+        required: false
         provider: google
         title: Google Drive connection
       drive_selection:
@@ -225,7 +224,7 @@ entries:
         picker: wc-schema-form
         type: boolean
         required: false
-        default: false
+        default: true
         title: Propagate removed files
         description: Emit delete operations when files leave this folder. Enable only for a destination that supports deletion.
       include_subfolders:

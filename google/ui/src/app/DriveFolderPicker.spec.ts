@@ -67,8 +67,6 @@ describe("Google Drive folder field editor", () => {
     post.mockResolvedValueOnce({ data: { success: true, parent: { id: "root-id", name: "My Drive" }, items: [{ id: "design", name: "Design" }] } });
     post.mockResolvedValueOnce({ data: { success: true, parent: { id: "design", name: "Design" }, items: [] } });
     const { root, change, setConfig } = await mountPicker();
-    expect(root.textContent).toContain("Select a Google Drive connection first");
-    expect(root.querySelector("button")).toBeNull();
     setConfig({ connection_id: "current" });
     await flushPromises();
     expect(selectedRow(root)).toEqual({ name: "No folder selected", sub: "Browse your Drive or paste a link." });
@@ -93,6 +91,16 @@ describe("Google Drive folder field editor", () => {
     expect(selectedRow(root)).toEqual({ name: "Design", sub: "My Drive" });
     expect(root.querySelector(".dp-panel")).toBeNull();
     expect(post).toHaveBeenCalledTimes(3);
+  });
+
+  it("browses with Auto-select default without saving a connection override", async () => {
+    post.mockResolvedValueOnce({ data: { success: true, parent: { id: "root-id", name: "My Drive" }, items: [] } });
+    const { root, change } = await mountPicker();
+    button(root, "Choose folder").click();
+    await flushPromises();
+    expect(post).toHaveBeenCalledWith(items, expect.objectContaining({ connection_id: undefined, action: "list_folders" }));
+    button(root, "Use this folder").click();
+    expect(change).toHaveBeenCalledExactlyOnceWith({ drive_selection: { kind: "folder", id: "root-id" } });
   });
 
   it("browses a shared drive, returns through the breadcrumb, and cancels without a change", async () => {

@@ -22,7 +22,7 @@ interface FolderPage {
   next_cursor?: Record<string, unknown>;
   error?: string;
 }
-interface Named extends DriveItem { connection: string; path: string }
+interface Named extends DriveItem { connection: string | undefined; path: string }
 
 const MY_DRIVE: Location = { action: "list_folders", label: "My Drive" };
 const SHARED_DRIVES: Location = { action: "list_shared_drives", label: "Shared drives" };
@@ -30,7 +30,7 @@ const SHARED_DRIVES: Location = { action: "list_shared_drives", label: "Shared d
 const props = useProps<DrivePickerProps>();
 const emit = useEvents<DrivePickerEvents>();
 const uid = useId();
-const connection = computed(() => props.value.config?.connection_id || "");
+const connection = computed(() => props.value.config?.connection_id || undefined);
 const selection = computed<DriveSelection | undefined>(() => {
   const { drive_selection, folder_id, file_id } = props.value.config ?? {};
   if (drive_selection !== undefined) {
@@ -128,7 +128,7 @@ function focusWithin(target: () => HTMLElement | undefined) {
 
 async function loadPage(append = false) {
   const target = location.value;
-  if (!target || !connection.value || loading.value) return;
+  if (!target || loading.value) return;
   const request = ++browseGeneration;
   loading.value = true;
   browseError.value = "";
@@ -199,7 +199,7 @@ function moveFocus(event: KeyboardEvent) {
   rows[next].focus();
 }
 
-async function lookup(connectionId: string, value: string) {
+async function lookup(connectionId: string | undefined, value: string) {
   const { data } = await api.post<{ success: boolean; item?: DriveItem; error?: string }>(
     "/api/v1/google/drive-items", { action: "resolve", connection_id: connectionId, value },
   );
@@ -211,7 +211,7 @@ async function lookup(connectionId: string, value: string) {
 }
 
 watch([connection, selection], async ([connectionId, current], _, onCleanup) => {
-  if (!connectionId || !current || selected.value) return;
+  if (!current || selected.value) return;
   let active = true;
   onCleanup(() => { active = false; naming.value = false; });
   naming.value = true;
@@ -224,7 +224,7 @@ watch([connection, selection], async ([connectionId, current], _, onCleanup) => 
 
 async function resolveDriveItem() {
   const value = driveLink.value.trim();
-  if (resolving.value || !connection.value || !value) return;
+  if (resolving.value || !value) return;
   const request = ++resolveGeneration;
   resolving.value = true;
   linkError.value = "";
@@ -257,12 +257,7 @@ const emptyText = computed(() => location.value?.action === "list_shared_drives"
 
 <template>
   <div class="dp">
-    <div v-if="!connection" class="dp-value dp-value-off">
-      <Icon :icon="ICONS.folder" aria-hidden="true" class="dp-value-ico" />
-      <span class="dp-value-main"><span class="dp-value-sub">Select a Google Drive connection first.</span></span>
-    </div>
-
-    <div v-else-if="!choosing" class="dp-value" :class="selection && 'dp-value-on'" aria-live="polite">
+    <div v-if="!choosing" class="dp-value" :class="selection && 'dp-value-on'" aria-live="polite">
       <Icon :icon="ICONS[selection?.kind ?? 'folder']" aria-hidden="true" class="dp-value-ico" />
       <span v-if="selection" class="dp-value-main">
         <span class="dp-value-name" data-test="selected-name">{{ selected?.name || (naming ? "Loading name…" : selection.id) }}</span>

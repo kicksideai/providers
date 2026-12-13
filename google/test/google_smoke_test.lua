@@ -117,6 +117,8 @@ local function define_tests()
 
             local schema: any = value(get("kickside.google.source:drive_folder"), "config_schema")
             test.eq(schema.connection_id.picker, "kickside-connection-trait-picker")
+            test.eq(schema.propagate_removals.default, true)
+            test.eq(schema.connection_id.required, false)
             test.eq(schema.drive_selection.type, "object")
             test.eq(schema.drive_selection.role, "editor")
             test.eq(schema.drive_selection.picker, view.tag_name)

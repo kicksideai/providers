@@ -118,7 +118,7 @@ local function answer(result: Result?, err: error?, operation: string): (Map?, e
     return nil, failure(errors.UNAVAILABLE, "google_drive_provider_error", operation .. ": Google Drive returned no valid result", true)
 end
 
-local function open_drive(connection: string?, connect: Connect): (Connection?, error?)
+local function open_drive(connection: string?, connect: Connect): (Connection?, error?, string?)
     local conn, conn_err = connect(connection)
     if conn_err then return nil, conn_err end
     if not conn or not conn.get_info then
@@ -138,7 +138,11 @@ local function open_drive(connection: string?, connect: Connect): (Connection?, 
     if not readable then
         return nil, failure(errors.PERMISSION_DENIED, "google_drive_scope", "Grant View Google Drive to this connection", false)
     end
-    return conn, nil
+    local id = connection or nonempty(conn.component_id) or nonempty(metadata.component_id)
+    if not id then
+        return nil, failure(errors.INTERNAL, "google_drive_connection", "Google connection identity is unavailable", false)
+    end
+    return conn, nil, id
 end
 
 local function read_folder(api: DriveAPI, conn: Connection, folder: string, fields: string, root_alias: boolean?): (Map?, error?)
@@ -178,7 +182,7 @@ end
 
 local function selected(req: Map, api: DriveAPI, connect: Connect): (Connection?, Map?, error?)
     local config = type(req.config) == "table" and req.config :: JsonMap or {}
-    local connection = nonempty(config.connection_id)
+    local configured = nonempty(config.connection_id)
     local kind, folder, file
     if config.drive_selection ~= nil then
         local choice = config.drive_selection
@@ -196,11 +200,11 @@ local function selected(req: Map, api: DriveAPI, connect: Connect): (Connection?
         file = kind == "file" and drive_id(id) or (not kind and drive_id(config.file_id) or nil)
     end
     local bound = req.component_id or ctx.get("component_id")
-    if not connection or (folder and file) or (not folder and not file) or (bound ~= nil and bound ~= connection) then
+    if (folder and file) or (not folder and not file) or (bound ~= nil and configured ~= nil and bound ~= configured) then
         return nil, nil, failure(errors.INVALID, "google_drive_config",
             "Select a Google connection and exactly one Drive folder or file", false)
     end
-    local conn, conn_err = open_drive(connection, connect)
+    local conn, conn_err, connection = open_drive(configured or bound, connect)
     if conn_err or not conn then return nil, nil, conn_err end
     if file then
         local direct, direct_err = read_file(api, conn, file)
@@ -272,12 +276,13 @@ end
 function M.browse(input: any, deps: Dependencies?): (Map?, error?)
     local request: Map = type(input) == "table" and input or {}
     local action = request.action
-    local connection = nonempty(request.connection_id)
+    local configured = nonempty(request.connection_id)
     local bound = ctx.get("component_id")
-    if not connection or (bound ~= nil and bound ~= connection)
+    if (bound ~= nil and configured ~= nil and bound ~= configured)
         or (action ~= "list_folders" and action ~= "list_shared_drives") then
-        return nil, failure(errors.INVALID, "google_drive_browse", "Select a Google connection and a Drive listing action", false)
+        return nil, failure(errors.INVALID, "google_drive_browse", "Invalid Drive connection or listing action", false)
     end
+    local requested_connection = configured or bound
     local shared = (request.drive_id == nil or request.drive_id == "") and "" or drive_id(request.drive_id)
     local parent = drive_id(request.parent_id)
     if shared == nil or (request.parent_id ~= nil and not parent)
@@ -287,7 +292,8 @@ function M.browse(input: any, deps: Dependencies?): (Map?, error?)
     local cursor = request.cursor
     local page_token: string?
     if cursor ~= nil then
-        if type(cursor) ~= "table" or cursor.action ~= action or cursor.connection_id ~= connection
+        if type(cursor) ~= "table" or cursor.action ~= action
+            or (requested_connection ~= nil and cursor.connection_id ~= requested_connection)
             or cursor.drive_id ~= shared or not nonempty(cursor.page_token) or #cursor.page_token > 4096
             or (action == "list_shared_drives" and cursor.parent_id ~= nil) then
             return nil, failure(errors.INVALID, "google_drive_cursor_scope", "The page belongs to another Drive listing", false)
@@ -296,8 +302,11 @@ function M.browse(input: any, deps: Dependencies?): (Map?, error?)
     end
 
     local api = deps and deps.drive or drive
-    local conn, conn_err = open_drive(connection, deps and deps.connect or transport.connect)
+    local conn, conn_err, connection = open_drive(requested_connection, deps and deps.connect or transport.connect)
     if conn_err or not conn then return nil, conn_err end
+    if cursor and cursor.connection_id ~= connection then
+        return nil, failure(errors.INVALID, "google_drive_cursor_scope", "The page belongs to another Drive listing", false)
+    end
     local limit = page_limit(request.limit)
     local page, read_err, parent_ref
     if action == "list_folders" then
@@ -352,12 +361,12 @@ function M.resolve(input: unknown, deps: Dependencies?): (ResolvedItem?, error?)
     local connection = nonempty(request.connection_id)
     local bound = ctx.get("component_id")
     local id, locator_err = linked_id(request.value)
-    if not connection or (bound ~= nil and bound ~= connection) then
-        return nil, failure(errors.INVALID, "google_drive_resolve", "Select a Google connection", false)
+    if bound ~= nil and connection ~= nil and bound ~= connection then
+        return nil, failure(errors.INVALID, "google_drive_resolve", "Invalid Google connection", false)
     end
     if not id then return nil, failure(errors.INVALID, "google_drive_link", locator_err or "Invalid Google Drive link", false) end
     local api = deps and deps.drive or drive
-    local conn, conn_err = open_drive(connection, deps and deps.connect or transport.connect)
+    local conn, conn_err = open_drive(connection or bound, deps and deps.connect or transport.connect)
     if conn_err or not conn then return nil, conn_err end
     local result, request_err = api.get_file(conn, id, FILE_FIELDS .. ",capabilities(canListChildren)")
     local item, read_err = answer(result, request_err, "Read selected Drive item")
