@@ -294,10 +294,12 @@ local function define_tests()
         end)
 
         test.it("does not infer access failures from diagnostic wording", function()
-            local call = {call = function()
-                return nil, errors.new({kind = errors.UNAVAILABLE, message = "resolver for login.example failed"})
-            end}
-            local result, err = source.run(request("page_read", {kind = "company", ref = "fixture"}, {url = "https://example.com", user_agent = "fixture"}), call)
+            local result, err = source.run(request("page_read", {kind = "company", ref = "fixture"},
+                {url = "https://example.com", user_agent = "fixture"}), {
+                call = function(_function_id: string, _input: unknown): (unknown?, unknown?)
+                    return nil, errors.new({kind = errors.UNAVAILABLE, message = "resolver for login.example failed"})
+                end,
+            })
             test.is_nil(result)
             test.eq(error_code(err), "provider_error")
         end)
