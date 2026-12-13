@@ -50,6 +50,9 @@ workspace:
     kickside/security: ../../../kickside/platform/security
     kickside/realtime-dispatch: ../../../kickside/core/realtime-dispatch
     kickside/component: ../../../kickside/core/component
+    kickside/transform: ../../../kickside/platform/transform
+    kickside/sync: ../../../kickside/platform/sync
+    kickside/automation: ../../../kickside/platform/automation
     kickside/connection: ../../../kickside/platform/connection
     kickside/contract: ../../../kickside/core/contract
     kickside/core: ../../../kickside/core/core

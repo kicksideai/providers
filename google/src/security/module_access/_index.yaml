@@ -1,6 +1,16 @@
 version: '1.0'
 namespace: kickside.google.security
 entries:
+- name: drive_picker_access
+  kind: security.policy
+  meta:
+    private: true
+  groups: []
+  policy:
+    resources:
+    - kickside.google.api:drive_picker.endpoint
+    actions: access
+    effect: allow
 - name: import_store_access
   kind: security.policy
   meta:
@@ -24,6 +34,7 @@ entries:
     intent: module_access
     includes:
     - kickside.google.security:module_runtime
+    - kickside.google.security:drive_picker_access
   groups: []
   policy:
     resources:

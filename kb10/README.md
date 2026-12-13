@@ -64,6 +64,21 @@ Placement requests use the live enrichment service after the checkpoint
 commits. Physically separate databases and durable placement delivery are
 tracked in [Providers #170](https://github.com/kicksideai/providers/issues/170).
 
+## Chunk enrichment budget
+
+During indexing, KB10 can ask a model to add context to chunks that lack a
+prefix. The default per-document budget is eight batches of 32 chunks, so up
+to 256 chunks can receive generated context. Chunks beyond the budget are
+still embedded and searchable. A chunk that already has a prefix keeps it
+without using the model budget.
+
+KB10 reads `chunk_enrichment_batch_size` (1–64) and
+`max_chunk_enrichment_batches` (0–100) from the knowledge base's engine
+configuration. A materialization worker can override these settings. With
+32 chunks per batch, 1,352 chunks without prefixes need 43 batches for full
+coverage. Increasing the budget permits more model calls during indexing.
+A model failure can still leave chunks without a generated prefix.
+
 ## Original document delivery
 
 A reader with KB READ access can open the original file attached to a document.

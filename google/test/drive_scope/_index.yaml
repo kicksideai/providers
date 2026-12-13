@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: app.drive_scope
+
+entries:
+  - name: test
+    kind: function.lua
+    meta: {type: test, suite: google_drive_scope}
+    source: file://test.lua
+    method: run
+    modules: [funcs, security, uuid]
+    imports: &imports
+      test: wippy.test:test
+      user_repo: kickside.users.persist:user_repo
+      user_groups_repo: kickside.users.persist:user_groups_repo
+
+  - name: sink
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: Drive scope test sink}
+    binding: app.drive_scope:sink_binding
+    operations:
+      upsert: {}
+      delete: {}
+
+  - name: sink_binding
+    kind: contract.binding
+    meta: {delivery: exactly_once, input_shape: record}
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: app.drive_scope:write
+
+  - name: write
+    kind: function.lua
+    source: file://test.lua
+    method: write
+    imports: *imports
+    modules: [funcs, security, uuid]

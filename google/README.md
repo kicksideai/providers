@@ -52,6 +52,30 @@ commit regenerated tracked assets with the source.
 
 Configure the Google OAuth client in Settings, authorize a connection, and grant the service scopes required by the selected Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics, or Search Console capability. Select the account in the capability picker. Service scopes require consent even when profile sign-in already works.
 
+### Link a Google Drive folder
+
+1. Configure Google OAuth and connect an account with the
+   `https://www.googleapis.com/auth/drive.readonly` scope. The account must be
+   able to read the folder and its files.
+2. Open the target knowledge base and choose **Sync files from a connected app**
+   to open **Automations → Data Sync** with that destination selected. You can
+   also add a **Data Sync** from **Automations** and choose the knowledge base
+   under **Destination**.
+3. Select **Google Drive folder** as the source. Pick a connection or use
+   **Auto-select default**. Choose **Choose folder** to browse **My Drive** or
+   **Shared drives**, or paste a Drive file or folder link or ID. Select
+   **Include sub-folders** to sync descendants. The traversal supports up to
+   5,000 folders and 64 levels. If the tree is too large or cannot be verified,
+   the sync reports an error and skips removals based on that traversal.
+4. Choose the schedule and history coverage. **Propagate removed files** is on
+   by default. Enable **Reconcile deleted source items** to catch files that disappear from
+   the source scope between scans. Save the sync and use its **Run now** and
+   history actions in **Automations** to collect files or check delivery.
+   Changing the folder or turning off **Include sub-folders** requires
+   confirmation and restarts collection for the new scope.
+5. In a KB10 knowledge base, search for text from an imported file and select
+   **Source** in the document reader to open the original in Drive.
+
 ## Reference
 
 - [Module reference](src/README.md)
@@ -190,9 +214,25 @@ module's namespaces.
 Bind these exact requirement IDs through the module’s dependency declaration
 or Hub plan. Existing explicit bindings take precedence over defaults.
 
+The Drive picker requires host Automation and Widgets versions containing
+[port field editor support](https://github.com/kicksideai/kickside/pull/1151).
+It stores one `drive_selection` object with an `id` and a `kind` of `file`
+or `folder`. Stored `folder_id`, `file_id`, and prefixed choices still load.
+Editing a selection on an installed Data Sync requires the scope confirmation
+and cursor restart in [kickside #1149](https://github.com/kicksideai/kickside/pull/1149).
+
+The picker uses the selected connection's READ access. Installed Google OAuth
+connections implement the OAuth connection contract, so the shared Connection
+discovery route cannot dispatch Drive browse or link resolution for them.
+The authenticated API router serves both operations at `/api/v1/google/drive-items`.
+Google's module access policy includes the endpoint grant. The standard Member
+scope composes this policy. The shared `user_security_scope` requirement for
+custom groups is owned by [providers #304](https://github.com/kicksideai/providers/pull/304).
+
 | Requirement | Declared default |
 | --- | --- |
 | [`kickside.google:ui_server`](src/_index.yaml) | Host supplies the value |
+| [`kickside.google:api_router`](src/_index.yaml) | `app:api` |
 | [`kickside.google:env_storage`](src/_index.yaml) | Host supplies the value |
 | [`kickside.google:import_administrator_binding`](src/_index.yaml) | `""` |
 | [`kickside.google:import_receiver_binding`](src/_index.yaml) | `""` |

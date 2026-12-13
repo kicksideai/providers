@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.google.api
+
+entries:
+  - name: drive_picker_call
+    kind: security.policy
+    meta: {private: true}
+    policy:
+      resources: [kickside.google.source:browse_drive_folders, kickside.google.source:resolve_drive_item]
+      actions: [funcs.call, funcs.security]
+      effect: allow
+
+  - name: drive_picker
+    kind: function.lua
+    security:
+      policies: [kickside.google.api:drive_picker_call]
+    source: file://drive_picker.lua
+    modules: [http, funcs]
+    imports:
+      http_errors: kickside.contract:http_errors
+    method: handler
+
+  - name: drive_picker.endpoint
+    kind: http.endpoint
+    meta: {}
+    method: POST
+    func: drive_picker
+    path: /google/drive-items
