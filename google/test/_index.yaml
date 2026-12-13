@@ -276,6 +276,7 @@ entries:
     source: file://.local/tmp/tmp-fixtures/capacity_client.lua
     modules:
     - json
+    - time
     imports:
       capacity_http: kickside.connection:capacity_http
       endpoints: kickside.connection:endpoints

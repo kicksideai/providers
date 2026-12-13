@@ -9,6 +9,7 @@ local endpoints = require("endpoints")
 
 local http_client = require("http_client")
 local json = require("json")
+local time = require("time")
 local component = require("component")
 local google_types = require("types")
 
@@ -48,7 +49,7 @@ local function extract_error(response: any): (string, number, any)
         local body: string = response.body :: string
         local parsed: any = json.decode(body)
         data = type(parsed) == "table" and parsed or body
-        if type(parsed) == "table" and parsed.error and parsed.error.message then
+        if type(parsed) == "table" and type(parsed.error) == "table" and parsed.error.message then
             error_text = tostring(parsed.error.message)
         else
             error_text = body
@@ -94,7 +95,7 @@ end
 local function connection_id(conn: google_types.Connection): (string?, error?)
     if conn.component_id then return conn.component_id, nil end
     if not conn.get_info then return nil, nil end
-    local info, info_err = (conn :: any):get_info({})
+    local info, info_err = (conn :: google_types.ConnectionWithInfo):get_info({})
     if info_err then return nil, info_err end
     if type(info) ~= "table" or type(info.component_id) ~= "string" or info.component_id == "" then
         return nil, errors.new({kind = errors.INTERNAL, retryable = false,
@@ -130,35 +131,56 @@ local function authorization(conn: google_types.Connection, request: google_type
 end
 
 local function send(conn: google_types.Connection, method: string, endpoint: string, body: any?,
-        max_response_body: number?): (any, error?)
-    local auth, err, access_token = authorization(conn)
-    if err then return nil, err end
-    local options: any = { headers = {
-        ["Authorization"] = auth :: string,
-        ["Content-Type"] = "application/json",
-    }, max_response_body = max_response_body }
+        max_response_body: number?, request_options: google_types.RequestOptions?): (any, error?)
+    local deadline
+    if request_options and request_options.deadline ~= nil then
+        deadline = time.parse(time.RFC3339, request_options.deadline)
+        if not deadline then return nil, errors.new({kind = errors.INVALID, message = "Invalid caller deadline"}) end
+    end
+    local options: any = {headers = {["Content-Type"] = "application/json"}, max_response_body = max_response_body}
     if body ~= nil then
         local encoded, encode_err = json.encode(body)
         if encode_err then return nil, errors.wrap(encode_err, "Google request body is not serializable") end
         options.body = encoded
     end
-    local response, request_err = http_client.request(method, endpoint, options)
-    if request_err then return nil, errors.wrap(request_err, "Google " .. method .. " request failed") end
-    if response and response.status_code == 401 then
-        auth, err = authorization(conn, { rejected_access_token = access_token :: string })
+    local access_token: string? = nil
+    for attempt = 1, 2 do
+        if deadline and not time.now():before(deadline) then
+            return nil, errors.new({kind = errors.TIMEOUT, message = "Google request deadline elapsed"})
+        end
+        local auth, err, token = authorization(conn, access_token and {rejected_access_token = access_token} or nil)
         if err then return nil, err end
+        access_token = token
+        if deadline then
+            local remaining = deadline:sub(time.now()):milliseconds()
+            if remaining < 1 then return nil, errors.new({kind = errors.TIMEOUT, message = "Google request deadline elapsed"}) end
+            options.timeout = tostring(math.floor(math.min(remaining, 30000))) .. "ms"
+        end
         options.headers.Authorization = auth
-        response, request_err = http_client.request(method, endpoint, options)
+        local response, request_err = http_client.request(method, endpoint, options)
         if request_err then return nil, errors.wrap(request_err, "Google " .. method .. " request failed") end
+        if not response or response.status_code ~= 401 or attempt == 2 then
+            return response, nil
+        end
     end
-    return response, nil
+    return nil, nil
+end
+
+function transport.safe_error(err: error, message: string): error
+    local details = err:details() or {}
+    local timing = {}
+    for _, key in ipairs({"retry_after_ms", "retry_at_ms"}) do
+        local value = details[key]
+        if type(value) == "number" and value >= 0 and value < math.huge then timing[key] = value end
+    end
+    return errors.new({kind = err:kind(), retryable = err:retryable(), details = timing, message = message})
 end
 
 -- A Google answer is a Result (a failed answer carries Google's message, HTTP
 -- status and error body); a request that cannot be authorized or sent is a typed
 -- error. request_json decodes the body into `data`.
-transport.request_json = capacity_http.wrap(function(conn: google_types.Connection, method: string, endpoint: string, body: any?, query: { [string]: any }?): (google_types.Result?, error?)
-    local response, err = send(conn, method, build_url(endpoint, query), body)
+transport.request_json = capacity_http.wrap(function(conn: google_types.Connection, method: string, endpoint: string, body: any?, query: { [string]: any }?, options: google_types.RequestOptions?): (google_types.Result?, error?)
+    local response, err = send(conn, method, build_url(endpoint, query), body, nil, options)
     if err then return nil, err end
 
     if response and response.status_code >= 200 and response.status_code < 300 then
