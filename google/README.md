@@ -50,7 +50,7 @@ commit regenerated tracked assets with the source.
 
 ## Use
 
-Configure the Google OAuth client in Settings, authorize a connection, and grant the service scopes required by the selected Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, or Analytics capability. Select the account in the capability picker. Service scopes require consent even when profile sign-in already works.
+Configure the Google OAuth client in Settings, authorize a connection, and grant the service scopes required by the selected Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics, or Search Console capability. Select the account in the capability picker. Service scopes require consent even when profile sign-in already works.
 
 ## Reference
 
@@ -78,6 +78,24 @@ resource access determine which tools are available.
 | [`GoogleDocsWrite`](src/traits/_index.yaml) | See the operation schema |
 | [`GoogleContactsRead`](src/traits/_index.yaml) | `fields`, `max_results`, `page_token` |
 | [`GoogleAnalyticsRead`](src/traits/_index.yaml) | `fields`, `limit`, `max_results`, `page_token`, `offset` |
+| [`GoogleSearchConsoleRead`](src/traits/_index.yaml) | `site_url`, `row_limit`, `start_row`, `next_start_row` |
+
+### Read Search Console
+
+Attach the Google Search Console Reader trait and select a Google connection
+with **Read Search Console** (`https://www.googleapis.com/auth/webmasters.readonly`).
+Reconnect an existing account to grant that optional scope. Use `list_sites`
+to get the exact property ID for `query`, `compare_periods`, `list_sitemaps`,
+`get_sitemap`, or `inspect_url`. Inspection reports the indexed URL.
+
+The `kickside.google.security:user_security_scope` requirement defaults to
+the standard Member scope and composes Google module access. The Search
+Console Reader policy is a separate grant for the selected group or role.
+
+Search Analytics pagination returns rows within Google's limits. Period totals
+come from dimensionless aggregate queries. The grouped comparison samples up
+to 1,000 rows per period, and computes row deltas when both periods return the
+key.
 
 ### Import a Sheets dataset
 
@@ -183,6 +201,8 @@ or Hub plan. Existing explicit bindings take precedence over defaults.
 | [`kickside.google:endpoint_sheets`](src/_index.yaml) | `https://sheets.googleapis.com/v4/spreadsheets` |
 | [`kickside.google:endpoint_analytics_admin`](src/_index.yaml) | `https://analyticsadmin.googleapis.com/v1beta` |
 | [`kickside.google:endpoint_analytics_data`](src/_index.yaml) | `https://analyticsdata.googleapis.com/v1beta` |
+| [`kickside.google:endpoint_search_console`](src/_index.yaml) | `https://www.googleapis.com/webmasters/v3` |
+| [`kickside.google:endpoint_search_console_inspection`](src/_index.yaml) | `https://searchconsole.googleapis.com/v1` |
 | [`kickside.google:endpoint_gmail`](src/_index.yaml) | `https://gmail.googleapis.com/gmail/v1/users/me` |
 | [`kickside.google:endpoint_contacts`](src/_index.yaml) | `https://people.googleapis.com/v1` |
 | [`kickside.google:endpoint_docs`](src/_index.yaml) | `https://docs.googleapis.com/v1` |
