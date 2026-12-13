@@ -207,6 +207,7 @@ entries:
         required: false
         provider: google
         title: Google Drive connection
+        label: Connection
       drive_selection:
         picker: kickside-google-drive-folder-picker
         role: editor
