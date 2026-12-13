@@ -453,6 +453,25 @@ local function define_tests()
                 test.eq(result.retrieval[stage].reason, "invalid_output")
             end
         end)
+        test.it("returns a typed error when HyDE cannot budget the embedding model", function()
+            local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
+            query_service._ctx = {get = function() return "kb" end}
+            query_service._llm = {
+                generate = function() return {result = "hypothetical passage"}, nil end,
+                embed = function() return {result = {{1, 0}}}, nil end,
+            }
+            query_service._store = ranked_store(0)
+            query_service._store.get_store = function()
+                return {id = "store", embedding_model = "undeclared-embedding-limits-test",
+                    config = {analysis_model = "analysis", query_strategy = "hyde"}}, nil
+            end
+            local result, err = query_service.handle({query = "question"})
+            query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
+            test.is_nil(result)
+            test.is_true(errors.is(err, errors.INVALID))
+            test.contains(tostring(err), "model card declares no window")
+        end)
+
         test.it("reports HyDE and embedding model failures as classified upstream errors", function()
             local not_found = function(): any
                 return errors.new({ kind = errors.NOT_FOUND, message = "model is not registered" })
@@ -481,7 +500,8 @@ local function define_tests()
                 }
                 query_service._store = {
                     get_store = function(): (any, any)
-                        return { id = "store", config = { analysis_model = "class:fast", query_strategy = "hyde" } }, nil
+                        return { id = "store", embedding_model = "class:embed",
+                            config = { analysis_model = "class:fast", query_strategy = "hyde" } }, nil
                     end,
                     vector_search = function(): (any, any)
                         return { { id = "candidate", parent_id = "doc", content = "evidence", node_type = "summary", similarity = 0.8 } }, nil

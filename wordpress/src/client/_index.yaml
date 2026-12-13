@@ -36,6 +36,7 @@ entries:
     modules: [base64]
     imports:
       types: kickside.wordpress.client:types
+      credential_redaction: kickside.contract:credential_redaction
 
   - name: account
     kind: library.lua

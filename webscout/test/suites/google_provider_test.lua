@@ -86,13 +86,13 @@ local function define_tests()
                 config = config_of({ google_search_engine_id = ENGINE_ID }, asked),
                 client = responder(200, BODY, {}),
             })
-            test.contains(no_key, "API key not configured")
+            test.contains(tostring(no_key), "API key not configured")
 
             local _, no_engine = search.search(ARGS, {
                 config = config_of({ google_search_api_key = API_KEY }, asked),
                 client = responder(200, BODY, {}),
             })
-            test.contains(no_engine, "Engine ID not configured")
+            test.contains(tostring(no_engine), "Engine ID not configured")
         end)
 
         test.it("builds the Custom Search request from the settings and the arguments", function()
@@ -203,7 +203,7 @@ local function define_tests()
                 config = config_of(both(), asked),
                 client = responder(200, "not json at all", {}),
             })
-            test.contains(parse_err, "Failed to parse search results")
+            test.contains(tostring(parse_err), "Failed to parse search results")
         end)
     end)
 end

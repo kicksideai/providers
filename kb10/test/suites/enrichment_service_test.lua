@@ -42,9 +42,21 @@ local function define_tests()
             test.is_true(errors.is(err, errors.NOT_FOUND))
         end)
 
+        test.it("rejects an enrichment model without an input window before running the agent", function()
+            local ctx = { load_agent = function() return {model = "enrichment-model-without-window"}, nil end }
+            local store = { get_node = function() return {content = "Document body"}, nil end }
+            local ok, err = enrichment_service._run_agent_enrichment(store, "store", "kb", "doc",
+                {enrichment_agent_id = "test-agent"}, "user", ctx, function()
+                    return {success = true}, nil
+                end)
+            test.is_false(ok)
+            test.is_true(errors.is(err, errors.INVALID))
+            test.contains(tostring(err), "model card declares no window")
+        end)
+
         for _, reason in ipairs({ "length", "Maximum iterations reached" }) do
             test.it("reports a graph enrichment stop due to " .. reason, function()
-                local ctx = { load_agent = function() return {}, nil end }
+                local ctx = { load_agent = function() return {model = "class:fast", max_tokens = 512}, nil end }
                 local store = { get_node = function() return { content = "Document body" }, nil end }
                 local function run_flow(args)
                     test.eq(args.enrichment_agent_id, "test-agent")

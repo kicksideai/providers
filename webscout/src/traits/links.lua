@@ -121,6 +121,7 @@ local function handle(args: any, deps: any?)
         headers = caller_user_agent(args),
     })
     if err then
+        if type(err) == "userdata" then return nil, errors.wrap(err, "Failed to fetch page") end
         return tool_result.fail(errors.UNAVAILABLE, "Failed to fetch page: " .. tostring(err))
     end
     if type(response) ~= "table" then

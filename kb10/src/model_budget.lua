@@ -40,11 +40,13 @@ end
 
 -- Use bytes as a conservative text estimate. Providers perform their own
 -- admission and may also reserve space for reasoning or non-text attachments.
-function M.input_bytes(model: string?, output_tokens: number, overhead: number): integer?
-    if not model or model == "" then return nil end
-    local card = llm.resolve_model(model)
+function M.input_bytes(model: string?, output_tokens: number, overhead: number): (integer?, error?)
+    local card = model and model ~= "" and llm.resolve_model(model) or nil
     local context = card and tonumber(card.max_tokens)
-    if not context or context <= 0 then return nil end
+    if not context or not (context >= 1 and context < math.huge) then
+        return nil, errors.new({kind = errors.INVALID, message = "model card declares no window",
+            details = {code = "model_window_missing", model = model}})
+    end
     local output_limit = tonumber(card.output_tokens)
     if output_limit and output_limit > 0 then output_tokens = math.min(output_tokens, output_limit) end
     return math.max(0, math.floor(context - output_tokens - overhead)) :: integer

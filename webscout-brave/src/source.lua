@@ -1,5 +1,6 @@
 local redaction = require("credential_redaction")
 local config = require("config")
+local error_envelope = require("error_envelope")
 local http_client = require("http_client")
 local json = require("json")
 local operation_policy = require("operation_policy")
@@ -9,7 +10,7 @@ local M = {}
 type JsonMap = { [string]: unknown }
 type JsonList = { unknown }
 type HttpResponse = { status_code: number, body: unknown }
-type Client = { get: (string, unknown) -> (HttpResponse?, string?) }
+type Client = { get: (string, unknown) -> (HttpResponse?, error?) }
 
 local SETTINGS_NS = "kickside.webscout.providers.brave"
 local SOURCE_ID = "kickside.webscout.providers.brave:source"
@@ -31,20 +32,6 @@ local OPERATION_CAPABILITIES: { [string]: string } = {
     relationship_context = "relationship.external_context",
     company_news = "company.news.discovery",
 }
-local NON_ESCALATABLE_OUTCOMES: { [string]: boolean } = {
-    connection_not_configured = true,
-    access_denied = true,
-    login_required = true,
-    captcha_required = true,
-    robots_disallowed = true,
-    rate_limited = true,
-}
-local ESCALATABLE_OUTCOMES: { [string]: boolean } = {
-    javascript_required = true,
-    interactive_required = true,
-    dynamic_content = true,
-}
-
 local function map(value: unknown): JsonMap
     return type(value) == "table" and value :: JsonMap or {}
 end
@@ -92,50 +79,15 @@ local function safe_result_url(value: unknown): string?
     return (url:gsub("#.*$", ""))
 end
 
-local function normalize_code(value: unknown): string
-    return trim(value):lower():gsub("[%s%-]+", "_")
-end
+local HTTP_ERRORS = {
+    [401] = {kind = errors.PERMISSION_DENIED, code = "login_required"},
+    [403] = {kind = errors.PERMISSION_DENIED, code = "access_denied"},
+    [429] = {kind = errors.RATE_LIMITED, code = "rate_limited"},
+}
 
-local function error_text(value: unknown): string
-    if type(value) == "table" then
-        local row = value :: JsonMap
-        for _, key in ipairs({ "message", "error", "detail", "reason", "code" }) do
-            local candidate = trim(row[key])
-            if candidate ~= "" then return candidate end
-        end
-        if type(row.status_code) == "number" then return "HTTP status " .. tostring(row.status_code) end
-    end
-    return trim(tostring(value or ""))
-end
-
-local function classify_retrieval_error(value: unknown): string
-    local row = map(value)
-    local direct = normalize_code(row.code)
-    if NON_ESCALATABLE_OUTCOMES[direct] or ESCALATABLE_OUTCOMES[direct] then return direct end
-    local message = error_text(value):lower()
-    if message:find("not configured", 1, true)
-        or message:find("api key", 1, true) then return "connection_not_configured" end
-    if message:find("captcha", 1, true) or message:find("recaptcha", 1, true)
-        or message:find("human verification", 1, true) then return "captcha_required" end
-    if message:find("login", 1, true) or message:find("sign in", 1, true)
-        or message:find("authentication required", 1, true) or message:find("unauthorized", 1, true)
-        or message:find("http status 401", 1, true) or message:find("status 401", 1, true) then return "login_required" end
-    if message:find("robots", 1, true) or message:find("robots.txt", 1, true) then return "robots_disallowed" end
-    if message:find("rate limit", 1, true) or message:find("too many requests", 1, true)
-        or message:find("throttl", 1, true) or message:find("http status 429", 1, true)
-        or message:find("status 429", 1, true) then return "rate_limited" end
-    if message:find("access denied", 1, true) or message:find("forbidden", 1, true)
-        or message:find("blocked", 1, true) or message:find("not allowed", 1, true)
-        or message:find("permission denied", 1, true) or message:find("private ip", 1, true)
-        or message:find("http status 403", 1, true) or message:find("status 403", 1, true) then return "access_denied" end
-    if message:find("javascript", 1, true) or message:find("enable js", 1, true) then return "javascript_required" end
-    if message:find("interactive", 1, true) or message:find("browser required", 1, true) then return "interactive_required" end
-    if message:find("dynamic content", 1, true) or message:find("client rendered", 1, true) then return "dynamic_content" end
-    return "provider_error"
-end
-
-local function failure(code: string, message: string): JsonMap
-    return { code = code, message = message }
+local function failure(code: string, message: string, kind: string?, status: number?): error
+    return errors.new({kind = kind or (code == "invalid_input" and errors.INVALID) or errors.UNAVAILABLE,
+        message = message, details = {code = code, status_code = status}})
 end
 
 local function reject_unknown(value: unknown, allowed: { [string]: boolean }, label: string): string?
@@ -177,7 +129,7 @@ type NormalizedRequest = {
     control_bounds: JsonMap, operation_policy: JsonMap,
 }
 
-local function normalize_request(value: unknown): (NormalizedRequest?, JsonMap?)
+local function normalize_request(value: unknown): (NormalizedRequest?, error?)
     local envelope = map(value)
     local outer = map(envelope.input)
     local config = map(envelope.config)
@@ -257,7 +209,7 @@ local function decode_response(response: HttpResponse): (JsonMap?, string?)
     return decoded :: JsonMap, nil
 end
 
-function M.run(value: unknown, injected_client: Client?, injected_key: string?): (JsonMap?, JsonMap?)
+function M.run(value: unknown, injected_client: Client?, injected_key: string?): (JsonMap?, error?)
     local request, request_err = normalize_request(value)
     if not request then return nil, request_err end
     local control, control_err = operation_policy.validate_bounds(request.control_bounds)
@@ -298,9 +250,9 @@ function M.run(value: unknown, injected_client: Client?, injected_key: string?):
         .. "&freshness=" .. http_client.encode_uri(request.freshness)
         .. "&safesearch=" .. http_client.encode_uri(request.safe_search)
     local client = injected_client or {
-        get = function(request_url: string, options: unknown): (HttpResponse?, string?)
+        get = function(request_url: string, options: unknown): (HttpResponse?, error?)
             local response, request_err = http_client.get(request_url, options)
-            if request_err then return nil, tostring(request_err) end
+            if request_err then return nil, request_err end
             return response :: HttpResponse, nil
         end,
     }
@@ -310,15 +262,19 @@ function M.run(value: unknown, injected_client: Client?, injected_key: string?):
         max_response_body = selected_controls.response_body_bytes,
         headers = { ["Accept"] = "application/json", ["X-Subscription-Token"] = api_key, ["User-Agent"] = request.user_agent },
     })
-    if request_err or not response then
-        local detail = request_err or "no response"
-        return nil, failure(classify_retrieval_error(detail), "Brave Search request failed: " .. redact.text(detail))
+    if request_err then
+        local code = errors.is(request_err, errors.RATE_LIMITED) and "rate_limited"
+            or errors.is(request_err, errors.PERMISSION_DENIED) and "access_denied"
+            or "provider_error"
+        return nil, error_envelope.wrap(redact.failure(request_err), "Brave Search request failed", {code = code})
     end
+    if not response then return nil, failure("provider_error", "Brave Search request failed: no response") end
     if response.status_code ~= 200 then
         local detail = redact.body(response.body)
         local message = "Brave Search returned status " .. tostring(response.status_code)
-        return nil, failure(classify_retrieval_error({ status_code = response.status_code }),
-            detail ~= "" and (message .. ": " .. detail) or message)
+        local http_error = HTTP_ERRORS[response.status_code] or {kind = errors.UNAVAILABLE, code = "provider_error"}
+        return nil, failure(http_error.code, detail ~= "" and (message .. ": " .. detail) or message,
+            http_error.kind, response.status_code)
     end
     local body, decode_err = decode_response(response)
     if not body then return nil, failure("provider_error", redact.text(decode_err or "Brave Search returned invalid JSON")) end
@@ -348,9 +304,6 @@ end
 M._test = {
     result_artifact = result_artifact,
     display_domain = display_domain,
-    classify_retrieval_error = classify_retrieval_error,
-    escalatable_outcomes = ESCALATABLE_OUTCOMES,
-    non_escalatable_outcomes = NON_ESCALATABLE_OUTCOMES,
 }
 
 return M

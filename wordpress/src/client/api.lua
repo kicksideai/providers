@@ -213,12 +213,7 @@ local function send(conn: types.Conn, method: string, url: string, body: unknown
     local reply, err = M._http.request(method, url, options)
     local response = reply :: types.HttpResponse?
     if err then
-        local denied = errors.is(err, errors.PERMISSION_DENIED)
-        return nil, errors.new({
-            kind = denied and errors.PERMISSION_DENIED or errors.UNAVAILABLE,
-            message = denied and "WordPress destination denied by outbound policy" or "WordPress transport failed",
-            retryable = not denied,
-        })
+        return nil, output.redactor(conn).wrap(err, "WordPress transport failed")
     end
     if not response then
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress request returned no response" })

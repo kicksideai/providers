@@ -58,7 +58,9 @@ local function handle(args: any, deps: Deps?): (JsonMap?, error?)
     -- argument mistakes still surface in the same order as before.
     local available, check_err = is_available(call, provider)
     if check_err then return nil, check_err end
-    if not available then return tool_result.fail(errors.UNAVAILABLE, not_configured(registry, provider)) end
+    if not available then
+        return tool_result.fail(errors.UNAVAILABLE, not_configured(registry, provider), {code = "connection_not_configured"})
+    end
 
     -- num is how many results this call returns; a provider answers at most its
     -- own max_results per request, so the tool pages the provider from the

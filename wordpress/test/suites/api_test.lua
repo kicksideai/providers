@@ -42,6 +42,23 @@ local function define_tests()
             test.is_false(found.error:find(CONN.application_password, 1, true) ~= nil)
         end)
 
+        test.it("preserves transport causes and redacts Basic credentials", function()
+            local previous = api._http
+            api._http = {request = function(_, _, options)
+                return nil, errors.new({kind = errors.TIMEOUT, retryable = true,
+                    message = "handshake stalled with " .. options.headers.Authorization,
+                    details = {code = "fixture_timeout", password = CONN.application_password}})
+            end}
+            local result, err = api.get(CONN, "/posts")
+            api._http = previous
+            test.is_nil(result)
+            test.eq(err:kind(), errors.TIMEOUT)
+            test.is_true(err:retryable())
+            test.contains(tostring(err), "handshake stalled with Basic [redacted]")
+            test.eq(err:details().code, "fixture_timeout")
+            test.eq(err:details().password, "[redacted]")
+        end)
+
         test.it("honors an expired round deadline before any outbound request", function()
             local previous = api._http
             api._http = {request = function() error("Expired deadline dispatched") end}
@@ -100,6 +117,7 @@ local function define_tests()
             test.contains(tostring(password_err), "URL contains credential material")
             test.contains(tostring(encoded_err), "URL contains credential material")
             test.eq(calls, 0)
+            test.is_nil(api.link(CONN, CONN.site_url .. "/abcd+efgh+ijkl.png"))
             test.is_nil(api.link(CONN, CONN.site_url .. "/abcd%20efgh%20ijkl.png"))
         end)
 

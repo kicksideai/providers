@@ -32,7 +32,7 @@ entries:
   - name: dep.kickside.contract
     kind: ns.dependency
     component: kickside/contract
-    version: '>=0.3.8'
+    version: '>=0.3.16'
     meta:
       comment: Implements the component and deletable contracts and the agent tool result helpers.
 

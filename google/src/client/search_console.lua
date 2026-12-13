@@ -3,6 +3,7 @@ local ctx = require("ctx")
 local endpoints = require("endpoints")
 local capacity_http = require("capacity_http")
 local transport = require("transport")
+local redact = require("credential_redaction").new()
 local google_types = require("types")
 
 local search_console = {}
@@ -31,7 +32,7 @@ local function request(conn: google_types.Connection, method: string, endpoint: 
         {deadline = type(deadline) == "string" and deadline or nil})
     if err then
         if errors.is(err, errors.RATE_LIMITED) then return nil, err end
-        return nil, transport.safe_error(err, REQUEST_FAILED)
+        return nil, redact.wrap(err, REQUEST_FAILED)
     end
     if not result then return nil, nil end
     if result.error_kind == "rate_limited" then

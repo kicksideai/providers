@@ -1,5 +1,6 @@
 local capacity_http = require("capacity_http")
 local endpoints = require("endpoints")
+local redaction = require("credential_redaction")
 -- Google API transport: the driven adapter the service layer depends on. It
 -- owns the two outbound ports — the token source (a kickside.oauth connection)
 -- and HTTP (the http_client module) — behind a small functional surface. A
@@ -154,26 +155,18 @@ local function send(conn: google_types.Connection, method: string, endpoint: str
         if deadline then
             local remaining = deadline:sub(time.now()):milliseconds()
             if remaining < 1 then return nil, errors.new({kind = errors.TIMEOUT, message = "Google request deadline elapsed"}) end
-            options.timeout = tostring(math.floor(math.min(remaining, 30000))) .. "ms"
+            options.timeout = tostring(math.floor(remaining)) .. "ms"
         end
         options.headers.Authorization = auth
         local response, request_err = http_client.request(method, endpoint, options)
-        if request_err then return nil, errors.wrap(request_err, "Google " .. method .. " request failed") end
+        if request_err then
+            return nil, redaction.new(access_token).wrap(request_err, "Google " .. method .. " request failed")
+        end
         if not response or response.status_code ~= 401 or attempt == 2 then
             return response, nil
         end
     end
     return nil, nil
-end
-
-function transport.safe_error(err: error, message: string): error
-    local details = err:details() or {}
-    local timing = {}
-    for _, key in ipairs({"retry_after_ms", "retry_at_ms"}) do
-        local value = details[key]
-        if type(value) == "number" and value >= 0 and value < math.huge then timing[key] = value end
-    end
-    return errors.new({kind = err:kind(), retryable = err:retryable(), details = timing, message = message})
 end
 
 -- A Google answer is a Result (a failed answer carries Google's message, HTTP
