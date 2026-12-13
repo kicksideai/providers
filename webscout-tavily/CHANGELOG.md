@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.9](https://github.com/kicksideai/providers/compare/webscout-tavily-v0.1.8...webscout-tavily-v0.1.9) (2026-12-13)
+
+
+### Bug Fixes
+
+* address provider audit findings ([#320](https://github.com/kicksideai/providers/issues/320)) ([c8051de](https://github.com/kicksideai/providers/commit/c8051de07ecd02bd4c24e21d24163b8e0439ce0a))
+
 ## [0.1.8](https://github.com/kicksideai/providers/compare/webscout-tavily-v0.1.7...webscout-tavily-v0.1.8) (2026-12-12)
 
 
