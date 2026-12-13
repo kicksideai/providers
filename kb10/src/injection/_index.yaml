@@ -62,6 +62,7 @@ entries:
       kb_types: kickside.kb10:types
       engines: kickside.knowledge:engines
       model_settings: kickside.kb10:model_settings
+      model_budget: kickside.kb10:model_budget
       tabular_chunker: kickside.kb10.injection:tabular_chunker
       doc2md: kickside.convert.doc2md:doc2md
 

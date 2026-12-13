@@ -29,6 +29,15 @@ function M.output_limit(model: string): number?
     return limit and limit > 0 and math.floor(limit) or nil
 end
 
+-- An embedding card's max_tokens is the window for one input.
+function M.embedding_input_limit(model: string?): number?
+    if not model or model == "" then return nil end
+    local card = llm.resolve_model(model)
+    local limit = card and tonumber(card.max_tokens)
+    if not limit or not (limit >= 1 and limit < math.huge) then return nil end
+    return math.floor(limit)
+end
+
 -- Use bytes as a conservative text estimate. Providers perform their own
 -- admission and may also reserve space for reasoning or non-text attachments.
 function M.input_bytes(model: string?, output_tokens: number, overhead: number): integer?
