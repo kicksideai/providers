@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.39](https://github.com/kicksideai/providers/compare/google-v0.1.38...google-v0.1.39) (2026-12-13)
+
+
+### Features
+
+* **google:** complete the Search Console reader toolkit ([#304](https://github.com/kicksideai/providers/issues/304)) ([94566c4](https://github.com/kicksideai/providers/commit/94566c43705630abe4521f42dde698c8d817a4ae))
+
 ## [0.1.38](https://github.com/kicksideai/providers/compare/google-v0.1.37...google-v0.1.38) (2026-12-09)
 
 
