@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/kicksideai/providers/compare/wordpress-v1.0.1...wordpress-v1.0.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* address provider audit findings ([#320](https://github.com/kicksideai/providers/issues/320)) ([c8051de](https://github.com/kicksideai/providers/commit/c8051de07ecd02bd4c24e21d24163b8e0439ce0a))
+
 ## [1.0.1](https://github.com/kicksideai/providers/compare/wordpress-v1.0.0...wordpress-v1.0.1) (2026-12-12)
 
 

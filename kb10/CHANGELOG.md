@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.66](https://github.com/kicksideai/providers/compare/kb10-v0.2.65...kb10-v0.2.66) (2026-12-13)
+
+
+### Bug Fixes
+
+* address provider audit findings ([#320](https://github.com/kicksideai/providers/issues/320)) ([c8051de](https://github.com/kicksideai/providers/commit/c8051de07ecd02bd4c24e21d24163b8e0439ce0a))
+
 ## [0.2.65](https://github.com/kicksideai/providers/compare/kb10-v0.2.64...kb10-v0.2.65) (2026-12-13)
 
 
