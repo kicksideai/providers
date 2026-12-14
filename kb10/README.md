@@ -96,7 +96,7 @@ The create and edit settings expose retrieval options under **Ask**.
 
 - **Rerank candidates** controls the number of passages sent when **Rerank results** is enabled in Single-shot mode. It defaults to 40, including for existing bases, and accepts 1 to 100. KB10 reserves 64 tokens plus 8 per candidate for the ordered positions and reduces the candidate count to fit the model's declared output limit. A failed rerank keeps the retrieval order and reports the outcome under `retrieval.rerank`.
 - **Hypothetical answer retrieval** embeds a short generated passage alongside the question. KB10 sizes generation for the requested sentences and checks that the full passage fits the embedding model. An incomplete, oversized, or invalid passage uses the original question alone and reports the reason under `retrieval.hyde`.
-- **Autonomous retrieval tuning** learns summary and query instructions from retrieval outcomes. Its interval defaults to 25 and accepts 5 to 500. The generation budget follows the proposal schema. Each attempt reads up to 16 summary excerpts of 350 bytes and 12 weak-query excerpts of 500 bytes. The observation window retains up to 500 rows per KB.
+- **Autonomous retrieval tuning** learns summary and query instructions from retrieval outcomes. Its interval defaults to 25 and accepts 5 to 500. The generation budget follows the proposal schema. Each attempt reads up to 16 summary excerpts of 350 bytes and 12 weak-query excerpts of 500 bytes. Opted-in KBs retain their latest 500 searches in the query log. The tuning interval advances when an analysis model is available.
 
 A cut-off or invalid document-analysis answer keeps the original retrieval candidates and reports the reason under `retrieval.analysis`.
 

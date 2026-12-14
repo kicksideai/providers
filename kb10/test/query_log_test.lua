@@ -1,11 +1,81 @@
 local test = require("test")
 local uuid = require("uuid")
 local sql = require("sql")
+local funcs = require("funcs")
+local security = require("security")
 local log = require("query_log")
 local store = require("store")
+local models = require("models")
 
 local function define_tests()
     test.describe("retrieval observation persistence", function()
+        test.it("records SearchKB and QueryKB and prunes old observations without an analysis model", function()
+            local owner = uuid.v7()
+            local model = "query-log-" .. owner
+            local db = assert(sql.get("app:db"))
+            assert(db:execute("INSERT INTO app_users (user_id, email, password_hash) VALUES ($1, $2, '!fixture')",
+                { owner, owner .. "@test.invalid" }))
+            assert(db:execute("INSERT INTO app_user_groups (user_id, group_id) VALUES ($1, 'app:user')", { owner }))
+            db:release()
+            assert(models.upsert_card({ name = model, class = {}, provider_id = "app.analysis:provider",
+                provider_model = "query-log", capabilities = { "embed" }, dimensions = 512, max_tokens = 4096 }))
+            local actor = security.new_actor(owner, { security_groups = { "app:user" } })
+            local caller = funcs.new():with_actor(actor):with_scope(security.named_scope("wippy.security:process"))
+            local id = assert(caller:call("kickside.knowledge.registry:kb_create", {
+                name = model, kb_type = "document", embedding_model = model,
+                config = { self_tuning = true, analysis_model = "class:" .. model, query_strategy = "hyde" },
+            })).component_id
+            local store_id = assert(store.get_store(id)).id
+
+            local function search(tool, query)
+                local result = assert(caller:call("kickside.knowledge.traits:" .. tool, { kb_id = id, query = query }))
+                test.is_true(result.success)
+                test.eq(result.count, 0)
+            end
+
+            local function check_log(query, count)
+                local reader = assert(sql.get("app:db"))
+                local rows = assert(reader:query(
+                    "SELECT query, strategy, top_score, results FROM kb10_query_log WHERE store_id = $1 ORDER BY id DESC",
+                    { store_id }))
+                local tuning = assert(reader:query("SELECT observed FROM kb10_tuning_state WHERE store_id = $1", { store_id }))
+                reader:release()
+                test.eq(#tuning, 0)
+                test.eq(#rows, count)
+                test.eq(rows[1].query, query)
+                test.eq(rows[1].strategy, "plain")
+                test.eq(rows[1].top_score, 0)
+                test.eq(rows[1].results, 0)
+                return rows
+            end
+
+            local ok, failure = pcall(function()
+                search("kb_search_tool", "first question")
+                check_log("first question", 1)
+                db = assert(sql.get("app:db"))
+                local _, seed_err = db:execute([[WITH RECURSIVE samples(n) AS (
+                    SELECT 1 UNION ALL SELECT n + 1 FROM samples WHERE n < $1
+                ) INSERT INTO kb10_query_log (store_id, query, strategy, top_score, results, created_at)
+                    SELECT $2, 'older question ' || n, 'plain', 0, 0, '2026-08-20T00:00:00Z' FROM samples ORDER BY n]],
+                    { log.KEEP_PER_STORE + 5, store_id })
+                db:release()
+                test.is_nil(seed_err, tostring(seed_err))
+
+                assert(store.update_config(id, { self_tuning = true, analysis_model = false }))
+                search("kb_query_tool", "latest question")
+                local rows = check_log("latest question", log.KEEP_PER_STORE)
+                test.eq(rows[#rows].query, "older question 7")
+
+                assert(store.update_config(id, { self_tuning = false, analysis_model = false }))
+                search("kb_query_tool", "observation disabled")
+                check_log("latest question", log.KEEP_PER_STORE)
+            end)
+            local _, delete_err = caller:call("kickside.knowledge.registry:kb_delete", { component_id = id })
+            test.is_nil(select(2, models.delete_card(model)))
+            if not ok then error(failure) end
+            test.is_nil(delete_err, tostring(delete_err))
+        end)
+
         test.it("deletes observations and tuning state with the store even without connection-level cascades", function()
             local id = uuid.v7()
             local db, db_err = sql.get("app:db")
