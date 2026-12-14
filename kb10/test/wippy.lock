@@ -15,8 +15,8 @@ modules:
     - name: kickside/jobs
       version: 0.1.108
     - name: kickside/kb10
-      version: 0.1.45
-      hash: 79496f28da3254c738ec3478f7036a19752aa4981d28639c3affd3691759b9a5
+      version: 0.2.66
+      hash: a8f1d465fbab1a24d9d16e810d79118f99498c8b01e91e05893a23fba56b8d79
     - name: kickside/knowledge
       version: 0.1.118
     - name: kickside/models

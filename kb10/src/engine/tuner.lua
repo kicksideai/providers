@@ -126,17 +126,18 @@ local function apply(component_id: string, row: table, token: string): (any, any
     return patched.tuning, nil
 end
 
-function M.observe(component_id: string, row: table, request: table, items: table): (any, any?)
+function M.observe(component_id: string, row: table, observation: table, can_tune: boolean): (any, any?)
     local config = row.config or {}
     if config.self_tuning ~= true then return { status = "disabled" }, nil end
-    local interval, interval_err = M.interval(config)
-    if interval_err then return nil, interval_err end
-    local top_score = 0
-    for _, item in ipairs(items) do
-        top_score = math.max(top_score, tonumber(item.meta.similarity) or 0)
+    local interval: integer? = nil
+    if can_tune then
+        local interval_err
+        interval, interval_err = M.interval(config)
+        if interval_err then return nil, interval_err end
     end
-    local state, record_err = M._query_log.record(row.id, { query = request.query, strategy = config.query_strategy or "plain", top_score = top_score, results = #items })
+    local state, record_err = M._query_log.record(row.id, observation)
     if record_err then return nil, record_err end
+    if not interval then return nil, nil end
     local outcome = { status = "waiting", observed = state.observed, interval = interval, last_error = state.last_error, applied_at = state.applied_at }
     if state.observed - state.claimed_observed < interval then return outcome, nil end
     local _, access_err = M._component.validate_access(component_id, M._component.ACCESS.WRITE)

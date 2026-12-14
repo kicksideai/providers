@@ -553,7 +553,8 @@ entries:
   - name: dep.kickside.kb10
     kind: ns.dependency
     component: kickside/kb10
-    version: '*'
+    # The published-upgrade seed disables the local replacement and uses this release.
+    version: '0.2.66'
     parameters:
     - name: kickside.kb10.security:user_security_scope
       value: app:user
@@ -796,11 +797,12 @@ entries:
       suite: kb10_query
     source: file://query_log_test.lua
     method: run
-    modules: [uuid, sql]
+    modules: [uuid, sql, funcs, security]
     imports:
       test: wippy.test:test
       query_log: kickside.kb10.persist:query_log
       store: kickside.kb10.persist:store
+      models: kickside.models.persist:repo
 
   - name: query_log_migration_test
     kind: function.lua

@@ -353,7 +353,6 @@ local function handle(request)
         window = math.max(window, candidate_limit)
     end
     local hyde_diagnostic, analysis_diagnostic
-    local self_tuning = analysis_model ~= nil and config.self_tuning == true
     local effective_strategy = analysis_model and strategy or "plain"
     local extra_prompt = config.extra_prompt or ""
 
@@ -374,8 +373,13 @@ local function handle(request)
             result.retrieval = { strategy = effective_strategy, analysis = analysis_unavailable or analysis_diagnostic,
                 hyde = hyde_diagnostic, rerank = rerank_diagnostic }
         end
-        if self_tuning then
-            local outcome, err = M._tuner.observe(component_id, kb_store, request, items)
+        if config.self_tuning == true then
+            local top_score = 0
+            for _, item in ipairs(items) do
+                top_score = math.max(top_score, tonumber(item.meta.similarity) or 0)
+            end
+            local observation = { query = query_text, strategy = effective_strategy, top_score = top_score, results = #items }
+            local outcome, err = M._tuner.observe(component_id, kb_store, observation, analysis_model ~= nil)
             if err then return nil, err end
             result.retrieval.tuning = outcome
         end

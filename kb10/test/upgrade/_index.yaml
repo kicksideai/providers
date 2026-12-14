@@ -12,6 +12,7 @@ entries:
       test: wippy.test:test
       models: kickside.models.persist:repo
       store: kickside.kb10.persist:store
+      migration_runner: wippy.migration:runner
   - name: verify
     kind: function.lua
     meta: { type: upgrade_test, suite: kb10_published_upgrade, timeout: 120s }

@@ -8,10 +8,29 @@ local time = require("time")
 local models = require("models")
 local store = require("store")
 local test = require("test")
+local migration_runner = require("migration_runner")
 
 local OWNER = "published-kb10-upgrade-owner"
 local MODEL = "published-kb10-upgrade-model"
 local KINDS = { "document", "wiki" }
+local ROW_KEYS_MIGRATION = "kickside.kb10.migrations:10_sqlite_search_row_keys"
+
+local function check_migrations(expect_postgres_pending)
+    local report = migration_runner.setup("app:db"):status()
+    test.is_nil(report.error)
+    local pending = expect_postgres_pending and report.db_type == sql.type.POSTGRES
+    local row_keys_status, pending_count = nil, 0
+    for _, migration in ipairs(report.migrations) do
+        if migration.id == ROW_KEYS_MIGRATION then
+            row_keys_status = migration.status
+        end
+        if migration.id:match("^kickside%.kb10%.migrations:") and migration.status == "pending" then
+            pending_count = pending_count + 1
+        end
+    end
+    test.eq(row_keys_status, pending and "pending" or "applied", ROW_KEYS_MIGRATION)
+    test.eq(pending_count, pending and 1 or 0, "pending KB10 migrations")
+end
 
 local function scope()
     return assert(security.named_scope("wippy.security:process"))
@@ -66,6 +85,9 @@ end
 
 local seed = test.run_cases(function()
     test.describe("Published KB10", function()
+        test.it("reports the expected migration status on 0.2.66", function()
+            check_migrations(true)
+        end)
         test.it("persists two knowledge bases and their indexed documents", function()
             local db = assert(sql.get("app:db"))
             assert(db:execute("INSERT INTO app_users (user_id,email,password_hash) VALUES ($1,$2,'!fixture')",
@@ -134,6 +156,9 @@ end
 
 local verify = test.run_cases(function()
     test.describe("Upgraded KB10", function()
+        test.it("has applied every KB10 migration after the update", function()
+            check_migrations(false)
+        end)
         for _, kind in ipairs(KINDS) do
             test.it("queries and maintains the existing " .. kind .. " base", function()
                 local descriptor = engine(kind)
