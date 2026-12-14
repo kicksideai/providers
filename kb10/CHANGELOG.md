@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.67](https://github.com/kicksideai/providers/compare/kb10-v0.2.66...kb10-v0.2.67) (2026-12-14)
+
+
+### Bug Fixes
+
+* **kb10:** settle PostgreSQL migration and restore query observations ([#322](https://github.com/kicksideai/providers/issues/322)) ([626a653](https://github.com/kicksideai/providers/commit/626a6532014b12d49e7cfc9ccef00bcf9b58a2bc))
+
 ## [0.2.66](https://github.com/kicksideai/providers/compare/kb10-v0.2.65...kb10-v0.2.66) (2026-12-13)
 
 
