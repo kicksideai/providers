@@ -3,7 +3,8 @@ local service = require("query_service")
 
 local function query(config: table, generation: any, gen_error: any, embedding_model: string?): (any, any, any)
     local previous_ctx, previous_store, previous_llm, previous_tuner = service._ctx, service._store, service._llm, service._tuner
-    local calls = { generated = 0, embedded = {}, observed = 0 }
+    local previous_query_log = service._query_log
+    local calls = { generated = 0, embedded = {}, observed = 0, logged = 0 }
     service._ctx = { get = function(): any return "kb" end }
     service._store = {
         get_store = function(): (any, any)
@@ -37,8 +38,16 @@ local function query(config: table, generation: any, gen_error: any, embedding_m
             return { status = "waiting", observed = 1, interval = 25 }, nil
         end,
     }
+    service._query_log = { append = function(store_id: string, observation: any): (any, any)
+        calls.logged = calls.logged + 1
+        test.eq(store_id, "store")
+        test.eq(observation.query, "How do actors communicate?")
+        test.eq(observation.strategy, "plain")
+        return true, nil
+    end }
     local result, err = service.handle({ query = "How do actors communicate?" })
     service._ctx, service._store, service._llm, service._tuner = previous_ctx, previous_store, previous_llm, previous_tuner
+    service._query_log = previous_query_log
     return result, calls, err
 end
 
@@ -50,6 +59,7 @@ local function define_tests()
                 test.is_true(result.success)
                 test.eq(calls.generated, 0)
                 test.eq(calls.observed, 0)
+                test.eq(calls.logged, 0)
                 test.eq(calls.embedded[1], "How do actors communicate?")
             end
         end)
@@ -88,6 +98,7 @@ local function define_tests()
             test.is_nil(result.retrieval.tuning)
             test.eq(calls.generated, 0)
             test.eq(calls.observed, 0)
+            test.eq(calls.logged, 1)
             test.eq(calls.embedded[1], "How do actors communicate?")
         end)
         test.it("uses plain retrieval when analysis is disabled or its class is unassigned", function()
@@ -98,6 +109,7 @@ local function define_tests()
                 test.is_nil(result.retrieval.tuning)
                 test.eq(calls.generated, 0)
                 test.eq(calls.observed, 0)
+                test.eq(calls.logged, 1)
                 test.eq(calls.embedded[1], "How do actors communicate?")
             end
         end)
@@ -112,6 +124,7 @@ local function define_tests()
             local result, calls = query({ self_tuning = true, analysis_model = "class:fast" }, nil, nil)
             test.is_true(result.success)
             test.eq(calls.observed, 1)
+            test.eq(calls.logged, 0)
             test.eq(result.retrieval.tuning.status, "waiting")
         end)
     end)

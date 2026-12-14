@@ -6,13 +6,14 @@ local llm = require("llm")
 local store = require("store")
 local kc = require("kc")
 local query_policy = require("query_policy")
+local query_log = require("query_log")
 local tuner = require("tuner")
 local model_failure = require("model_failure")
 local model_budget = require("model_budget")
 local analysis = require("analysis_model")
 
 local VECTOR_DIMENSIONS = store.VECTOR_DIMENSIONS
-local M = { _ctx = ctx, _llm = llm, _store = store, _tuner = tuner }
+local M = { _ctx = ctx, _llm = llm, _store = store, _query_log = query_log, _tuner = tuner }
 local DEFAULT_LIMIT = 10
 local DEFAULT_SUMMARY_MULTIPLIER = 3
 local MAX_SUMMARIES = 20
@@ -373,15 +374,14 @@ local function handle(request)
             result.retrieval = { strategy = effective_strategy, analysis = analysis_unavailable or analysis_diagnostic,
                 hyde = hyde_diagnostic, rerank = rerank_diagnostic }
         end
-        if config.self_tuning == true then
-            local top_score = 0
-            for _, item in ipairs(items) do
-                top_score = math.max(top_score, tonumber(item.meta.similarity) or 0)
-            end
-            local observation = { query = query_text, strategy = effective_strategy, top_score = top_score, results = #items }
-            local outcome, err = M._tuner.observe(component_id, kb_store, observation, analysis_model ~= nil)
+        if config.self_tuning == true and analysis_model then
+            local outcome, err = M._tuner.observe(component_id, kb_store, request, items, effective_strategy)
             if err then return nil, err end
             result.retrieval.tuning = outcome
+        elseif config.self_tuning == true then
+            local observation = query_log.observation(query_text, effective_strategy, items)
+            local _, err = M._query_log.append(kb_store.id, observation)
+            if err then return nil, err end
         end
         return result, nil
     end

@@ -38,7 +38,9 @@ local function define_tests()
                 local rows = assert(reader:query(
                     "SELECT query, strategy, top_score, results FROM kb10_query_log WHERE store_id = $1 ORDER BY id DESC",
                     { store_id }))
+                local tuning = assert(reader:query("SELECT observed FROM kb10_tuning_state WHERE store_id = $1", { store_id }))
                 reader:release()
+                test.eq(#tuning, 0)
                 test.eq(#rows, count)
                 test.eq(rows[1].query, query)
                 test.eq(rows[1].strategy, "plain")

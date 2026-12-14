@@ -103,8 +103,7 @@ local function define_tests()
                     return true, nil
                 end,
             }
-            local outcome, err = tuner.observe("kb", { id = "store", config = config },
-                { query = "question", strategy = "plain", top_score = 0, results = 0 }, true)
+            local outcome, err = tuner.observe("kb", { id = "store", config = config }, { query = "question" }, {})
             tuner._llm, tuner._store, tuner._query_log, tuner._component = previous_llm, previous_store, previous_log, previous_component
             test.is_nil(err)
             if outcome_reason == "applied" then
@@ -131,8 +130,7 @@ local function define_tests()
             tuner._component = { ACCESS = { WRITE = 2 }, validate_access = function(): (any, any)
                 return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "write access required" })
             end }
-            local outcome, err = tuner.observe("kb", { id = "store", config = { self_tuning = true, self_tuning_query_interval = 5 } },
-                { query = "question", strategy = "plain", top_score = 0, results = 0 }, true)
+            local outcome, err = tuner.observe("kb", { id = "store", config = { self_tuning = true, self_tuning_query_interval = 5 } }, { query = "question" }, {})
             tuner._query_log, tuner._component = previous_log, previous_component
             test.is_nil(err)
             test.eq(outcome.status, "requires_write")

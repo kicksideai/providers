@@ -95,15 +95,15 @@ local function define_tests()
 
         test.it("retrieves with an unassigned class and enables analysis after assignment", function()
             local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
-            local previous_tuner = query_service._tuner
+            local previous_query_log = query_service._query_log
             local configured = "class:query-analysis-fixture"
             local structured_calls = 0
             local optimizations = false
             local provider_failure = nil
-            query_service._tuner = { observe = function(_, _, observation: any, can_tune: boolean): (any, any)
+            query_service._query_log = { append = function(store_id: string, observation: any): (any, any)
+                test.eq(store_id, "store")
                 test.eq(observation.strategy, "plain")
-                test.is_false(can_tune)
-                return nil, nil
+                return true, nil
             end }
             query_service._ctx = { get = function(): any return "kb" end }
             query_service._llm = {
@@ -177,7 +177,7 @@ local function define_tests()
                 test.eq(structured_calls, 3)
             end)
             query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
-            query_service._tuner = previous_tuner
+            query_service._query_log = previous_query_log
             local _, cleanup_err = models_repo.delete_card("query-analysis-fixture")
             test.is_nil(cleanup_err)
             if not ok then error(failure) end
