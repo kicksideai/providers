@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.41](https://github.com/kicksideai/providers/compare/google-v0.1.40...google-v0.1.41) (2026-12-15)
+
+
+### Features
+
+* **google:** draft replies inside a Gmail thread ([ca3d2cf](https://github.com/kicksideai/providers/commit/ca3d2cf3851956903414ca60b7348fbb663f2633))
+
+
+### Bug Fixes
+
+* **google:** return a failed thread lookup as the Gmail domain error ([0770e3f](https://github.com/kicksideai/providers/commit/0770e3fca1ff3f9db8eab92a798d79376b71f5ca))
+* **google:** skip drafts when choosing the message a reply answers ([b63c15f](https://github.com/kicksideai/providers/commit/b63c15fad347fc1b49d58e533bc758c6d11337f4))
+
 ## [0.1.40](https://github.com/kicksideai/providers/compare/google-v0.1.39...google-v0.1.40) (2026-12-13)
 
 
