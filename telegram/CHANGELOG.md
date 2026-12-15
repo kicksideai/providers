@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.11](https://github.com/kicksideai/providers/compare/telegram-v0.2.10...telegram-v0.2.11) (2026-12-15)
+
+
+### Bug Fixes
+
+* report DM replies that fail to send ([#327](https://github.com/kicksideai/providers/issues/327)) ([1301b15](https://github.com/kicksideai/providers/commit/1301b15d70113982eb8e50c6e4ad5fb09dc74702))
+
 ## [0.2.10](https://github.com/kicksideai/providers/compare/telegram-v0.2.9...telegram-v0.2.10) (2026-11-19)
 
 

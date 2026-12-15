@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.32](https://github.com/kicksideai/providers/compare/discord-v0.1.31...discord-v0.1.32) (2026-12-15)
+
+
+### Bug Fixes
+
+* report DM replies that fail to send ([#327](https://github.com/kicksideai/providers/issues/327)) ([1301b15](https://github.com/kicksideai/providers/commit/1301b15d70113982eb8e50c6e4ad5fb09dc74702))
+
 ## [0.1.31](https://github.com/kicksideai/providers/compare/discord-v0.1.30...discord-v0.1.31) (2026-12-15)
 
 
