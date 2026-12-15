@@ -140,21 +140,22 @@ The importer trait is hidden from the agent editor by default. Bind
 `kickside.google:import_administrator_binding` to a
 `kickside.data:definable` implementation and
 `kickside.google:import_receiver_binding` to its `kickside.data:loadable`
-implementation. For Storage, the bindings are
-`spiralscout.storage.definable:administrator` and
-`spiralscout.storage.loadable:receiver`. Set
-`kickside.google:sheets_importer_public` to the YAML boolean `true` after binding
-the store. Use these parameters in the host's `kickside/google` dependency:
+implementation. Set `kickside.google:sheets_importer_public` to the YAML boolean
+`true` after binding the store. Use these parameters in the host's
+`kickside/google` dependency, substituting the host's binding IDs:
 
 ```yaml
 parameters:
   - name: kickside.google:import_administrator_binding
-    value: spiralscout.storage.definable:administrator
+    value: myhost.datasets:administrator
   - name: kickside.google:import_receiver_binding
-    value: spiralscout.storage.loadable:receiver
+    value: myhost.datasets:receiver
   - name: kickside.google:sheets_importer_public
     value: true
 ```
+
+Hosts that discover imports under a custom registry metadata type can also set
+`kickside.google:data_explorer_source_type` to the type their explorer queries.
 
 Use unquoted `true` and `false`, since the string `"false"` is truthy in Lua.
 The host owns installation and access grants. Google declares a Data Explorer
@@ -237,6 +238,7 @@ custom groups is owned by [providers #304](https://github.com/kicksideai/provide
 | [`kickside.google:import_administrator_binding`](src/_index.yaml) | `""` |
 | [`kickside.google:import_receiver_binding`](src/_index.yaml) | `""` |
 | [`kickside.google:sheets_importer_public`](src/_index.yaml) | `false` (boolean) |
+| [`kickside.google:data_explorer_source_type`](src/_index.yaml) | `kickside.google:data_import_source` |
 | [`kickside.google:endpoint_drive`](src/_index.yaml) | `https://www.googleapis.com/drive/v3` |
 | [`kickside.google:endpoint_sheets`](src/_index.yaml) | `https://sheets.googleapis.com/v4/spreadsheets` |
 | [`kickside.google:endpoint_analytics_admin`](src/_index.yaml) | `https://analyticsadmin.googleapis.com/v1beta` |
