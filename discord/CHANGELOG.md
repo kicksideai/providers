@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.31](https://github.com/kicksideai/providers/compare/discord-v0.1.30...discord-v0.1.31) (2026-12-15)
+
+
+### Bug Fixes
+
+* **discord:** resume the gateway session after a reconnect ([#325](https://github.com/kicksideai/providers/issues/325)) ([1d907b3](https://github.com/kicksideai/providers/commit/1d907b36e7bd20f61074feccbd2ab8eb1d2a51ac))
+
 ## [0.1.30](https://github.com/kicksideai/providers/compare/discord-v0.1.29...discord-v0.1.30) (2026-12-12)
 
 
