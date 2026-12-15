@@ -329,6 +329,25 @@ local function define_tests()
             gmail.get_thread_metadata, gmail.create_draft = get_thread, create
         end)
 
+        test.it("answers the newest message that is not a draft", function()
+            local draft = { id = "m2", labelIds = { "DRAFT" }, payload = { headers = { { name = "Message-ID", value = "<draft@mail>" },
+                { name = "Subject", value = "Re: Plan" }, { name = "From", value = "me@example.test" } } } }
+            local received = { id = "m1", labelIds = { "INBOX" }, payload = { headers = { { name = "Message-ID", value = "<a@mail>" },
+                { name = "Subject", value = "Plan" }, { name = "From", value = "ada@example.test" } } } }
+            local get_thread = stub(gmail, "get_thread_metadata", ok({ id = "t1", messages = { received, draft } }))
+            local sent: any = nil
+            local update = stub(gmail, "update_draft", function(_: any, _id: any, m: any): any sent = m; return { success = true, data = { id = "d1" } } end)
+            local result: any = gmail_tool.handler({ action = "update_draft", draft_id = "d1", thread_id = "t1", body = "Second version" })
+            gmail.get_thread_metadata = ok({ id = "t1", messages = { draft } })
+            local empty: any = gmail_tool.handler({ action = "update_draft", draft_id = "d1", thread_id = "t1", body = "x" })
+            gmail.get_thread_metadata, gmail.update_draft = get_thread, update
+            test.eq(result.id, "d1")
+            test.eq(sent.in_reply_to, "<a@mail>")
+            test.eq(sent.to, "ada@example.test")
+            test.is_false(empty.success)
+            test.contains(empty.error, "no message to reply to")
+        end)
+
         test.it("returns a failed thread lookup as the Gmail domain error", function()
             local get_thread = stub(gmail, "get_thread_metadata", function(): any
                 return { success = false, error = "Requested entity was not found.", status_code = 404, data = { error = { code = 404 } } }

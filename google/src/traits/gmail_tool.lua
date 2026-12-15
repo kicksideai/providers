@@ -85,10 +85,18 @@ local function google_error(r: any): any
     return tool_result.domain_error(r.error, r)
 end
 
+local function is_draft(message: any): boolean
+    for _, label in ipairs(message.labelIds or {}) do
+        if label == "DRAFT" then return true end
+    end
+    return false
+end
+
 -- A reply draft: thread_id names the conversation. The draft answers its newest
--- message (or in_reply_to, a Gmail message id in that thread): Message-ID and
--- References come from that message, the Subject defaults to "Re: <its subject>"
--- and To defaults to its sender. Returns the message to draft or a domain error.
+-- message that is not itself a draft (or in_reply_to, a Gmail message id in that
+-- thread): Message-ID and References come from that message, the Subject defaults
+-- to "Re: <its subject>" and To defaults to its sender. Returns the message to
+-- draft or a domain error.
 local function compose_reply(conn: any, args: Args): (any?, any?, error?)
     local message: any = compose(args)
     local thread_id = args.thread_id
@@ -99,7 +107,14 @@ local function compose_reply(conn: any, args: Args): (any?, any?, error?)
     local messages: { any } = type(r.data) == "table" and r.data.messages or {}
     local answer: any = nil
     for _, m in ipairs(messages) do
-        if args.in_reply_to == nil or m.id == args.in_reply_to then answer = m end
+        if args.in_reply_to == nil then
+            if not is_draft(m) then answer = m end
+        elseif m.id == args.in_reply_to then
+            answer = m
+        end
+    end
+    if answer == nil and args.in_reply_to == nil then
+        return nil, tool_result.domain_error("thread " .. thread_id .. " has no message to reply to"), nil
     end
     if answer == nil then
         return nil, tool_result.domain_error("in_reply_to is not a message in thread " .. thread_id), nil
