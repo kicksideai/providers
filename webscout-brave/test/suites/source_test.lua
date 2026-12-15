@@ -57,14 +57,14 @@ local function request(operation: string, query: string, limits: JsonMap?): Json
 end
 
 local function error_code(value: unknown): string
-    return type(value) == "table" and tostring((value :: JsonMap).code or "") or ""
+    return type(value) == "userdata" and tostring((value :: error):details().code or "") or ""
 end
 
 local function define_tests()
     test.describe("Brave Research Source", function()
         test.it("normalizes bounded web discovery without exposing its credential", function()
             local result, run_err = source.run(request("prospect_context", "Fixture Systems current initiatives", { max_results = 4 }), {
-                get = function(url: string, options: unknown): (HttpResponse?, string?)
+                get = function(url: string, options: unknown): (HttpResponse?, error?)
                     test.contains(url, "/web/search?")
                     test.contains(url, "count=4")
                     test.eq((options :: JsonMap).headers["X-Subscription-Token"], "fixture-key")
@@ -82,7 +82,7 @@ local function define_tests()
 
         test.it("uses the news index for company coverage", function()
             local result, run_err = source.run(request("company_news", "Fixture Systems", {}), {
-                get = function(url: string, _options: unknown): (HttpResponse?, string?)
+                get = function(url: string, _options: unknown): (HttpResponse?, error?)
                     test.contains(url, "/news/search?")
                     return { status_code = 200, body = { results = {
                         { title = "Fixture Systems announces expansion", url = "https://news.example.test/fixture", description = "Attributable coverage.", page_age = "2026-07-30T12:00:00Z" },
@@ -97,7 +97,7 @@ local function define_tests()
 
         test.it("uses the web index for market company discovery", function()
             local result, run_err = source.run(request("company_discovery", "legal analytics platform companies", {}), {
-                get = function(url: string, _options: unknown): (HttpResponse?, string?)
+                get = function(url: string, _options: unknown): (HttpResponse?, error?)
                     test.contains(url, "/web/search?")
                     return { status_code = 200, body = { web = { results = {
                         { title = "Fixture Analytics", url = "https://analytics.example.test", description = "Legal analytics software." },
@@ -125,15 +125,26 @@ local function define_tests()
 
         test.it("returns bounded typed failures for throttling and access denial", function()
             local rate, rate_err = source.run(request("company_news", "Fixture Systems", {}), {
-                get = function(_url: string, _options: unknown): (HttpResponse?, string?)
-                    return { status_code = 429, body = "" }, nil
+                get = function(_url: string, _options: unknown): (HttpResponse?, error?)
+                    return { status_code = 429, body = '{"message":"Monthly quota spent for fixture-key"}' }, nil
                 end,
             }, "fixture-key")
             test.is_nil(rate)
             test.eq(error_code(rate_err), "rate_limited")
+            test.eq(rate_err:message(), "Brave Search returned status 429: Monthly quota spent for [redacted]")
+
+            local _, refused = source.run(request("company_news", "Fixture Systems", {}), {
+                get = function(url: string, _options: unknown): (HttpResponse?, error?)
+                    return nil, errors.new({kind = errors.TIMEOUT, message = "dial " .. url ..
+                        "&key=fixture-key: timeout after checking rate limit metadata"})
+                end,
+            }, "fixture-key")
+            test.eq(error_code(refused), "provider_error")
+            test.eq(refused:kind(), errors.TIMEOUT)
+            test.contains(refused:message(), "&key=[redacted]: timeout")
 
             local denied, denied_err = source.run(request("company_news", "Fixture Systems", {}), {
-                get = function(_url: string, _options: unknown): (HttpResponse?, string?)
+                get = function(_url: string, _options: unknown): (HttpResponse?, error?)
                     return { status_code = 403, body = "" }, nil
                 end,
             }, "fixture-key")
@@ -143,7 +154,7 @@ local function define_tests()
 
         test.it("rejects empty attributable results", function()
             local empty, empty_err = source.run(request("company_news", "Fixture Systems", {}), {
-                get = function(_url: string, _options: unknown): (HttpResponse?, string?)
+                get = function(_url: string, _options: unknown): (HttpResponse?, error?)
                     return { status_code = 200, body = { results = {} } }, nil
                 end,
             }, "fixture-key")
@@ -153,7 +164,7 @@ local function define_tests()
 
         test.it("does not promote private search result URLs to evidence", function()
             local result, run_err = source.run(request("company_discovery", "Fixture Systems", {}), {
-                get = function(_url: string, _options: unknown): (HttpResponse?, string?)
+                get = function(_url: string, _options: unknown): (HttpResponse?, error?)
                     return { status_code = 200, body = { web = { results = {
                         { title = "Internal", url = "http://127.0.0.1/admin", description = "private" },
                         { title = "Public", url = "https://fixture.example.test/public", description = "public" },

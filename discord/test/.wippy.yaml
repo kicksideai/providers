@@ -31,7 +31,6 @@ workspace:
     kickside/realtime-dispatch: ../../../kickside/core/realtime-dispatch
     kickside/component: ../../../kickside/core/component
     kickside/connection: ../../../kickside/platform/connection
-    kickside/contract: ../../../kickside/core/contract
     kickside/core: ../../../kickside/core/core
     kickside/dm: ../../../kickside/platform/dm
     kickside/doc2md: ../../../converters/doc2md

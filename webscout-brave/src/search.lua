@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local http_client = require("http_client")
 local json = require("json")
 local client = require("client")
@@ -42,14 +43,14 @@ local function display_domain(item: any): string?
     return (item.link :: string):match("^https?://([^/%?#]+)")
 end
 
-function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
+function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, error?)
     local d: any = deps or {}
     local cfg = d.config or config
     local transport = d.client or client
 
     local api_key = cfg.get("api_key", SETTINGS_NS)
     if not api_key then
-        return nil, "Brave Search API key not configured"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Brave Search API key not configured", details = {code = "connection_not_configured"}})
     end
 
     -- Brave pages in whole pages: its offset counts pages of `count` results. The
@@ -87,23 +88,27 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
     if type(args.timeout) == "number" then
         options.timeout = args.timeout :: number
     end
+    local redact = redaction.new(api_key)
     local response, err = transport.get(url, options)
     if err then
-        return nil, "Search request failed: " .. err
+        return nil, redact.wrap(err, "Search request failed")
     end
     if type(response) ~= "table" then
-        return nil, "Search request failed: invalid response"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Search request failed: invalid response"})
     end
     if response.status_code ~= 200 then
-        return nil, "Search API error: " .. response.status_code
+        local detail = redact.body(response.body)
+        local message = "Search API error: " .. response.status_code
+        return nil, errors.new({kind = errors.UNAVAILABLE, details = {status_code = response.status_code},
+            message = detail ~= "" and (message .. ": " .. detail) or message})
     end
     if type(response.body or "") ~= "string" then
-        return nil, "Search response body is not text"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Search response body is not text"})
     end
 
     local data, decode_err = json.decode(response.body or "")
     if not data then
-        return nil, "Failed to parse search results: " .. tostring(decode_err)
+        return nil, redact.wrap(decode_err or "invalid JSON", "Failed to parse search results")
     end
 
     local results = {}

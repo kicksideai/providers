@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local endpoints = require("endpoints")
 local json = require("json")
 local client = require("client")
@@ -45,19 +46,19 @@ local function caller_headers(args: SearchArgs): {[string]: string}?
     return nil
 end
 
-function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
+function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, error?)
     local d: any = deps or {}
     local cfg: any = d.config or config
     local transport: any = d.client or client
 
     local api_key = cfg.get("google_search_api_key")
     if not api_key then
-        return nil, "Google Search API key not configured"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Google Search API key not configured", details = {code = "connection_not_configured"}})
     end
 
     local engine_id = cfg.get("google_search_engine_id")
     if not engine_id then
-        return nil, "Google Search Engine ID not configured"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Google Search Engine ID not configured", details = {code = "connection_not_configured"}})
     end
 
     local url = endpoints.get("kickside.webscout.providers.google:provider", "api")
@@ -67,28 +68,31 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, string?)
         "&num=" .. tostring(args.num) ..
         "&start=" .. tostring(args.offset + 1)
 
+    local redact = redaction.new(api_key)
     local response, err = transport.get(url .. query_params, {
         max_response_body = args.max_response_body,
         timeout = args.timeout,
         headers = caller_headers(args),
     })
     if err then
-        return tool_result.fail(errors.UNAVAILABLE, "Search request failed: " .. tostring(err))
+        return tool_result.fail(errors.UNAVAILABLE, "Search request failed: " .. redact.text(err))
     end
     if type(response) ~= "table" then
-        return nil, "Search request failed: invalid response"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Search request failed: invalid response"})
     end
 
     if response.status_code ~= 200 then
-        return client.response_error(response, "Search API error: " .. tostring(response.status_code))
+        local detail = redact.body(response.body)
+        local message = "Search API error: " .. tostring(response.status_code)
+        return client.response_error(response, detail ~= "" and (message .. ": " .. detail) or message)
     end
 
     if type(response.body or "") ~= "string" then
-        return nil, "Search response body is not text"
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = "Search response body is not text"})
     end
     local data, decode_err = json.decode(response.body or "")
     if not data then
-        return nil, "Failed to parse search results: " .. tostring(decode_err)
+        return tool_result.fail(errors.UNAVAILABLE, "Failed to parse search results: " .. redact.text(decode_err or "invalid JSON"))
     end
 
     local results = {}

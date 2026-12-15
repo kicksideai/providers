@@ -16,7 +16,7 @@ class e extends o {
     };
   }
   static get vueConfig() {
-    return n(() => import("./KbCreateConfig-BhQl0o6H.js").then((t) => ({ rootComponent: t.default })), { surface: "compact", loading: "Loading the knowledge base settings…", failed: "Could not load the knowledge base settings. Reload the page to try again.", delay: 200, timeout: 3e4 });
+    return n(() => import("./KbCreateConfig-hi4hPF7w.js").then((t) => ({ rootComponent: t.default })), { surface: "compact", loading: "Loading the knowledge base settings…", failed: "Could not load the knowledge base settings. Reload the page to try again.", delay: 200, timeout: 3e4 });
   }
 }
 async function g() {

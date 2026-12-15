@@ -181,6 +181,10 @@
       "component": "search-index",
       "changelog-path": "CHANGELOG.md",
       "initial-version": "0.1.0"
+    },
+    "wordpress": {
+      "component": "wordpress",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.24](https://github.com/kicksideai/providers/compare/slack-v0.1.23...slack-v0.1.24) (2026-12-15)
+
+
+### Bug Fixes
+
+* report DM replies that fail to send ([#327](https://github.com/kicksideai/providers/issues/327)) ([1301b15](https://github.com/kicksideai/providers/commit/1301b15d70113982eb8e50c6e4ad5fb09dc74702))
+
+## [0.1.23](https://github.com/kicksideai/providers/compare/slack-v0.1.22...slack-v0.1.23) (2026-12-12)
+
+
+### Bug Fixes
+
+* keep credentials out of provider failure reports ([#305](https://github.com/kicksideai/providers/issues/305)) ([6edfba3](https://github.com/kicksideai/providers/commit/6edfba305b11ce110744c030a3629d3a7de8ff8d))
+
 ## [0.1.22](https://github.com/kicksideai/providers/compare/slack-v0.1.21...slack-v0.1.22) (2026-11-19)
 
 

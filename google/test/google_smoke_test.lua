@@ -64,6 +64,16 @@ local function define_tests()
             test.eq(meta(binding).delivery, "at_most_once")
             test.eq(meta(binding).input_shape, "record")
         end)
+
+        test.it("declares that disabling Drive subfolders narrows the source scope", function()
+            local port = get("kickside.google.source:drive_folder")
+            local fields = meta(port).scope_narrowing.fields
+            test.eq(fields.include_subfolders.narrows_when, false)
+            test.is_true(fields.drive_selection.narrows_on_change)
+            test.is_true(fields.folder_id.narrows_on_change)
+            test.is_true(fields.file_id.narrows_on_change)
+        end)
+
         test.it("publishes a discoverable OAuth provider declaration", function()
             local provider = get("kickside.google:google")
             local m = meta(provider)
@@ -99,6 +109,27 @@ local function define_tests()
             test.eq(m.entry_point, "google_picker.js")
         end)
 
+        test.it("registers the Drive editor and preserves the default raw folder field", function()
+            local view = meta(get("kickside.google.ui:drive_folder_picker_view"))
+            test.eq(view.type, "view.component")
+            test.eq(view.tag_name, "kickside-google-drive-folder-picker")
+            test.eq(view.entry_point, "drive_folder_picker.js")
+
+            local schema: any = value(get("kickside.google.source:drive_folder"), "config_schema")
+            test.eq(schema.connection_id.picker, "kickside-connection-trait-picker")
+            test.eq(schema.connection_id.label, "Connection")
+            test.eq(schema.propagate_removals.default, true)
+            test.eq(schema.connection_id.required, false)
+            test.eq(schema.drive_selection.type, "object")
+            test.eq(schema.drive_selection.role, "editor")
+            test.eq(schema.drive_selection.picker, view.tag_name)
+            test.is_nil(schema.folder_id)
+            test.is_nil(schema.file_id)
+            local endpoint = get("kickside.google.api:drive_picker.endpoint")
+            test.eq(value(endpoint, "method"), "POST")
+            test.eq(meta(endpoint).router, "app:api")
+        end)
+
         test.it("exposes the UI static mount through the host requirement", function()
             local targets: any = value(get("kickside.google:ui_server"), "targets")
             test.eq(#targets, 1)
@@ -122,6 +153,7 @@ local function define_tests()
                 "kickside.google.traits:docs_writer",
                 "kickside.google.traits:contacts_reader",
                 "kickside.google.traits:analytics_reader",
+                "kickside.google.traits:search_console_reader",
             }) do
                 local t = get(id)
                 test.eq(meta(t).type, "agent.trait")
@@ -145,6 +177,7 @@ local function define_tests()
                 "kickside.google.traits:docs_write_tool",
                 "kickside.google.traits:contacts_read_tool",
                 "kickside.google.traits:analytics_read_tool",
+                "kickside.google.traits:search_console_read_tool",
             }) do
                 local schema = tostring(value(get(id), "input_schema") or "")
                 test.is_nil(schema:find("component_id", 1, true), id .. " exposes component_id")
@@ -172,6 +205,7 @@ local function define_tests()
                 "kickside.google.traits:docs_write_tool",
                 "kickside.google.traits:contacts_read_tool",
                 "kickside.google.traits:analytics_read_tool",
+                "kickside.google.traits:search_console_read_tool",
             }) do
                 local imports = value(get(id), "imports") or {}
                 test.is_nil(imports.tool_results, id .. " imports result_window")
@@ -204,6 +238,7 @@ local function define_tests()
                 "https://www.googleapis.com/auth/presentations",
                 "https://www.googleapis.com/auth/contacts.readonly",
                 "https://www.googleapis.com/auth/analytics.readonly",
+                "https://www.googleapis.com/auth/webmasters.readonly",
             }) do
                 test.is_true(scopes[scope] == true, "missing Google scope: " .. scope)
             end
@@ -237,7 +272,7 @@ local function define_tests()
             for _, expected in ipairs({
                 { "component", "kickside/component" },
                 { "connection", "kickside/connection", ">=0.3.0" },
-                { "contract", "kickside/contract" },
+                { "contract", "kickside/contract", ">=0.3.16" },
                 { "oauth", "kickside/oauth" },
                 { "settings", "kickside/settings" },
             }) do

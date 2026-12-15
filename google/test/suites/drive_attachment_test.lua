@@ -86,7 +86,7 @@ local function fixture()
     return state, deps, config, {component_id = "connection", ref = ref}
 end
 
-local function browse_fixture()
+local function browse_fixture(default_connection: string?)
     local function folder(id: string, name: string, parent: string?, drive_id: string?, can_list: boolean)
         return {id = id, name = name, mimeType = FOLDER, parents = parent and {parent} or nil,
             driveId = drive_id, capabilities = {canListChildren = can_list}}
@@ -132,8 +132,8 @@ local function browse_fixture()
         end,
     }
     local deps = {drive = api, connect = function(id: string?): (Connection?, error?)
-        test.eq(id, "connection")
-        return {get_access_token = unexpected_token, get_info = function(_request: unknown?): (unknown?, error?)
+        if default_connection then test.is_nil(id) else test.eq(id, "connection") end
+        return {component_id = default_connection, get_access_token = unexpected_token, get_info = function(_request: unknown?): (unknown?, error?)
             return {provider = state.provider, scopes_granted = state.scope}, nil
         end}, nil
     end}
@@ -149,6 +149,8 @@ return {run = test.run_cases(function()
             test.eq(page.items[1].item_key, "google:drive:file")
             test.eq(page.items[1].payload.source_version, VERSION)
             test.eq(page.items[1].payload.attachment.ref.version, VERSION)
+            test.eq(page.items[1].payload.source_url, state.file.webViewLink)
+            test.eq(page.items[1].payload.attachment.ref.source_url, state.file.webViewLink)
             local result = assert(source.fetch(request, deps))
             test.eq(result.filename, "Spec.txt")
             test.eq(result.source_url, "https://docs.google.com/document/d/file/edit")
@@ -192,6 +194,32 @@ return {run = test.run_cases(function()
             result, err = source.pull({config = config}, deps)
             test.is_nil(result)
             test.is_true(errors.is(err, errors.PERMISSION_DENIED))
+        end)
+
+        test.it("accepts the field editor's file and folder selections through one typed field", function()
+            local _, deps = fixture()
+            local config = {connection_id = "connection", drive_selection = {kind = "file", id = "file"}, file_id = "previous",
+                source_url = "https://drive.google.com/open?id=previous"}
+            local file = assert(source.pull({config = config}, deps))
+            test.is_nil(file.items[1].payload.attachment.ref.folder_id)
+            test.eq(file.items[1].payload.source_url, "https://docs.google.com/document/d/file/edit")
+            local keys = assert(source.pull_keys({config = config}, deps))
+            test.eq(keys.keys[1], "google:drive:file")
+
+            config.drive_selection = {kind = "folder", id = "folder"}
+            local folder = assert(source.pull({config = config}, deps))
+            test.eq(folder.items[1].payload.attachment.ref.folder_id, "folder")
+
+            config.drive_selection = nil
+            config.folder_id = "file:file"
+            test.is_nil(assert(source.pull({config = config}, deps)).items[1].payload.attachment.ref.folder_id)
+            config.folder_id = "folder:folder"
+            test.eq(assert(source.pull({config = config}, deps)).items[1].payload.attachment.ref.folder_id, "folder")
+
+            config.folder_id = "folder"
+            local ambiguous, err = source.pull({config = config}, deps)
+            test.is_nil(ambiguous)
+            test.is_true(errors.is(err, errors.INVALID))
         end)
 
         test.it("keeps direct and folder sources on one document identity without scanning the folder", function()
@@ -384,6 +412,27 @@ return {run = test.run_cases(function()
             test.eq(folders.items[1].id, "team-folder")
             test.eq(folders.items[1].drive_id, "team")
             test.eq(state.requests[4].corpus, "team")
+        end)
+
+        test.it("browses and pages using the same default connection as a sync", function()
+            local _, deps = browse_fixture("default-connection")
+            local page = assert(source.browse({action = "list_folders"}, deps))
+            test.eq(page.items[1].id, "personal-folder")
+            test.eq(page.next_cursor.connection_id, "default-connection")
+            local next = assert(source.browse({action = "list_folders", cursor = page.next_cursor}, deps))
+            test.eq(next.items[1].id, "another")
+            local item = assert(source.resolve({value = "personal-folder"}, deps))
+            test.eq(item.kind, "folder")
+            local _, pull_deps = fixture()
+            local explicit = pull_deps.connect
+            pull_deps.connect = function(id: string?): (Connection?, error?)
+                test.is_nil(id)
+                local connection = assert(explicit("connection"))
+                connection.component_id = "default-connection"
+                return connection, nil
+            end
+            local pulled = assert(source.pull({config = {folder_id = "folder"}}, pull_deps))
+            test.eq(pulled.next_cursor.connection_id, "default-connection")
         end)
 
         test.it("rejects a page from a different connection, parent, action or drive", function()

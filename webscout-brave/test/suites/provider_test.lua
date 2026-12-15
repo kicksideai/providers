@@ -131,7 +131,7 @@ local function define_tests()
                 client = responder(BODY, seen),
             })
             test.is_nil(result)
-            test.contains(err, "not configured")
+            test.contains(tostring(err), "not configured")
             test.is_nil(seen.url)
         end)
 
@@ -186,8 +186,26 @@ local function define_tests()
                 client = { get = function() return { status_code = 429, body = "" }, nil end },
             })
             test.is_nil(result)
-            test.contains(err, "429")
+            test.eq(err:details().status_code, 429)
+            test.contains(err:message(), "429")
         end)
+        test.it("keeps status and diagnostics while redacting the search key", function()
+            local cfg = config_of("fixture/key", {})
+            local result, rejected = search.search(ARGS, {config = cfg, client = {
+                get = function() return {status_code = 429, body = [=[{"message":"Monthly limit for fixture/key"}]=]} end,
+            }})
+            local missing, transport_err = search.search(ARGS, {config = cfg, client = {
+                get = function(url) return nil, "dial " .. url .. "?key=fixture%2Fkey" end,
+            }})
+            test.is_nil(result)
+            test.contains(tostring(rejected), "429")
+            test.contains(tostring(rejected), "Monthly limit")
+            test.contains(tostring(rejected), "[redacted]")
+            test.is_nil(missing)
+            test.contains(tostring(transport_err), "dial https://")
+            test.contains(tostring(transport_err), "?key=[redacted]")
+        end)
+
     end)
 end
 

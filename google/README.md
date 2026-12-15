@@ -50,7 +50,31 @@ commit regenerated tracked assets with the source.
 
 ## Use
 
-Configure the Google OAuth client in Settings, authorize a connection, and grant the service scopes required by the selected Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, or Analytics capability. Select the account in the capability picker. Service scopes require consent even when profile sign-in already works.
+Configure the Google OAuth client in Settings, authorize a connection, and grant the service scopes required by the selected Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics, or Search Console capability. Select the account in the capability picker. Service scopes require consent even when profile sign-in already works.
+
+### Link a Google Drive folder
+
+1. Configure Google OAuth and connect an account with the
+   `https://www.googleapis.com/auth/drive.readonly` scope. The account must be
+   able to read the folder and its files.
+2. Open the target knowledge base and choose **Sync files from a connected app**
+   to open **Automations → Data Sync** with that destination selected. You can
+   also add a **Data Sync** from **Automations** and choose the knowledge base
+   under **Destination**.
+3. Select **Google Drive folder** as the source. Pick a connection or use
+   **Auto-select default**. Choose **Choose folder** to browse **My Drive** or
+   **Shared drives**, or paste a Drive file or folder link or ID. Select
+   **Include sub-folders** to sync descendants. The traversal supports up to
+   5,000 folders and 64 levels. If the tree is too large or cannot be verified,
+   the sync reports an error and skips removals based on that traversal.
+4. Choose the schedule and history coverage. **Propagate removed files** is on
+   by default. Enable **Reconcile deleted source items** to catch files that disappear from
+   the source scope between scans. Save the sync and use its **Run now** and
+   history actions in **Automations** to collect files or check delivery.
+   Changing the folder or turning off **Include sub-folders** requires
+   confirmation and restarts collection for the new scope.
+5. In a KB10 knowledge base, search for text from an imported file and select
+   **Source** in the document reader to open the original in Drive.
 
 ## Reference
 
@@ -78,6 +102,24 @@ resource access determine which tools are available.
 | [`GoogleDocsWrite`](src/traits/_index.yaml) | See the operation schema |
 | [`GoogleContactsRead`](src/traits/_index.yaml) | `fields`, `max_results`, `page_token` |
 | [`GoogleAnalyticsRead`](src/traits/_index.yaml) | `fields`, `limit`, `max_results`, `page_token`, `offset` |
+| [`GoogleSearchConsoleRead`](src/traits/_index.yaml) | `site_url`, `row_limit`, `start_row`, `next_start_row` |
+
+### Read Search Console
+
+Attach the Google Search Console Reader trait and select a Google connection
+with **Read Search Console** (`https://www.googleapis.com/auth/webmasters.readonly`).
+Reconnect an existing account to grant that optional scope. Use `list_sites`
+to get the exact property ID for `query`, `compare_periods`, `list_sitemaps`,
+`get_sitemap`, or `inspect_url`. Inspection reports the indexed URL.
+
+The `kickside.google.security:user_security_scope` requirement defaults to
+the standard Member scope and composes Google module access. The Search
+Console Reader policy is a separate grant for the selected group or role.
+
+Search Analytics pagination returns rows within Google's limits. Period totals
+come from dimensionless aggregate queries. The grouped comparison samples up
+to 1,000 rows per period, and computes row deltas when both periods return the
+key.
 
 ### Import a Sheets dataset
 
@@ -172,9 +214,25 @@ module's namespaces.
 Bind these exact requirement IDs through the module’s dependency declaration
 or Hub plan. Existing explicit bindings take precedence over defaults.
 
+The Drive picker requires host Automation and Widgets versions containing
+[port field editor support](https://github.com/kicksideai/kickside/pull/1151).
+It stores one `drive_selection` object with an `id` and a `kind` of `file`
+or `folder`. Stored `folder_id`, `file_id`, and prefixed choices still load.
+Editing a selection on an installed Data Sync requires the scope confirmation
+and cursor restart in [kickside #1149](https://github.com/kicksideai/kickside/pull/1149).
+
+The picker uses the selected connection's READ access. Installed Google OAuth
+connections implement the OAuth connection contract, so the shared Connection
+discovery route cannot dispatch Drive browse or link resolution for them.
+The authenticated API router serves both operations at `/api/v1/google/drive-items`.
+Google's module access policy includes the endpoint grant. The standard Member
+scope composes this policy. The shared `user_security_scope` requirement for
+custom groups is owned by [providers #304](https://github.com/kicksideai/providers/pull/304).
+
 | Requirement | Declared default |
 | --- | --- |
 | [`kickside.google:ui_server`](src/_index.yaml) | Host supplies the value |
+| [`kickside.google:api_router`](src/_index.yaml) | `app:api` |
 | [`kickside.google:env_storage`](src/_index.yaml) | Host supplies the value |
 | [`kickside.google:import_administrator_binding`](src/_index.yaml) | `""` |
 | [`kickside.google:import_receiver_binding`](src/_index.yaml) | `""` |
@@ -183,6 +241,8 @@ or Hub plan. Existing explicit bindings take precedence over defaults.
 | [`kickside.google:endpoint_sheets`](src/_index.yaml) | `https://sheets.googleapis.com/v4/spreadsheets` |
 | [`kickside.google:endpoint_analytics_admin`](src/_index.yaml) | `https://analyticsadmin.googleapis.com/v1beta` |
 | [`kickside.google:endpoint_analytics_data`](src/_index.yaml) | `https://analyticsdata.googleapis.com/v1beta` |
+| [`kickside.google:endpoint_search_console`](src/_index.yaml) | `https://www.googleapis.com/webmasters/v3` |
+| [`kickside.google:endpoint_search_console_inspection`](src/_index.yaml) | `https://searchconsole.googleapis.com/v1` |
 | [`kickside.google:endpoint_gmail`](src/_index.yaml) | `https://gmail.googleapis.com/gmail/v1/users/me` |
 | [`kickside.google:endpoint_contacts`](src/_index.yaml) | `https://people.googleapis.com/v1` |
 | [`kickside.google:endpoint_docs`](src/_index.yaml) | `https://docs.googleapis.com/v1` |

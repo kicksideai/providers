@@ -26,12 +26,15 @@ try {
     const configArgs = ['--config', join(root, '.wippy.yaml')];
     if (value !== undefined) {
       const overlay = join(overlayDir, 'visibility.yaml');
+      // Exercise each explicit importer visibility value.
       writeFileSync(overlay, `version: '1.0'
 override:
   'app:dep.kickside.google:parameters':
 ${parameters}
     - name: kickside.google:sheets_importer_public
       value: ${value}
+    - name: kickside.google:api_router
+      value: app:api
   'app.suites:sheets_import_visibility_test:meta.expected_public': ${value}
   'app.suites:sheets_import_visibility_test:meta.expected_parameter_present': true
 `, 'utf8');

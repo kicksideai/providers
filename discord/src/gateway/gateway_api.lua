@@ -41,8 +41,11 @@ function M.decode(frame: any): (any?, string?)
     return parsed, nil
 end
 
+-- Discord ends the session on close code 1000 and keeps it resumable on an
+-- application code, so only a worker stop closes with 1000.
 function M.close(client: any, reason: any): (any?, any?)
-    return client:close(1000, tostring(reason or "closing"))
+    local code = reason == "reconnect" and 4000 or 1000
+    return client:close(code, tostring(reason or "closing"))
 end
 
 return M

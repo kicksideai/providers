@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.38](https://github.com/kicksideai/providers/compare/webscout-v0.1.37...webscout-v0.1.38) (2026-12-13)
+
+
+### Bug Fixes
+
+* address provider audit findings ([#320](https://github.com/kicksideai/providers/issues/320)) ([c8051de](https://github.com/kicksideai/providers/commit/c8051de07ecd02bd4c24e21d24163b8e0439ce0a))
+
+## [0.1.37](https://github.com/kicksideai/providers/compare/webscout-v0.1.36...webscout-v0.1.37) (2026-12-12)
+
+
+### Bug Fixes
+
+* keep credentials out of provider failure reports ([#305](https://github.com/kicksideai/providers/issues/305)) ([6edfba3](https://github.com/kicksideai/providers/commit/6edfba305b11ce110744c030a3629d3a7de8ff8d))
+
 ## [0.1.36](https://github.com/kicksideai/providers/compare/webscout-v0.1.35...webscout-v0.1.36) (2026-11-19)
 
 

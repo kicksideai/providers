@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.30](https://github.com/kicksideai/providers/compare/fireflies-v0.1.29...fireflies-v0.1.30) (2026-12-12)
+
+
+### Bug Fixes
+
+* keep credentials out of provider failure reports ([#305](https://github.com/kicksideai/providers/issues/305)) ([6edfba3](https://github.com/kicksideai/providers/commit/6edfba305b11ce110744c030a3629d3a7de8ff8d))
+
 ## [0.1.29](https://github.com/kicksideai/providers/compare/fireflies-v0.1.28...fireflies-v0.1.29) (2026-11-19)
 
 

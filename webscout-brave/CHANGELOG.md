@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.10](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.9...webscout-brave-v0.1.10) (2026-12-13)
+
+
+### Bug Fixes
+
+* address provider audit findings ([#320](https://github.com/kicksideai/providers/issues/320)) ([c8051de](https://github.com/kicksideai/providers/commit/c8051de07ecd02bd4c24e21d24163b8e0439ce0a))
+
+## [0.1.9](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.8...webscout-brave-v0.1.9) (2026-12-12)
+
+
+### Bug Fixes
+
+* keep credentials out of provider failure reports ([#305](https://github.com/kicksideai/providers/issues/305)) ([6edfba3](https://github.com/kicksideai/providers/commit/6edfba305b11ce110744c030a3629d3a7de8ff8d))
+
 ## [0.1.8](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.7...webscout-brave-v0.1.8) (2026-11-19)
 
 

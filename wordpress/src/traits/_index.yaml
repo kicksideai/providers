@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.traits
+
+entries:
+
+  - name: reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: WordPress Reader
+      public: true
+      icon: tabler:brand-wordpress
+      comment: Read the resources the connected WordPress account can see.
+      provider: wordpress
+      web_component: kickside-connection-trait-picker
+      context_schema: &context {"type":"object","properties":{"connection_id":{"type":"string"}},"required":["connection_id"],"additionalProperties":false}
+    prompt: |
+      Use the WordPress connection selected for this capability.
+      Read the resources the connected WordPress account can see.
+    tools:
+      - kickside.wordpress.traits:read_tool
+      - kickside.wordpress.traits:content_read
+      - kickside.wordpress.traits:term_read
+      - kickside.wordpress.traits:media_read
+      - kickside.wordpress.traits:comment_read
+      - kickside.wordpress.traits:site_read
+
+  - name: editor
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: WordPress Editor
+      public: true
+      icon: tabler:brand-wordpress
+      comment: >-
+        Create and edit draft, pending or private content and assign terms to that content.
+        Create and edit terms and media. Uploaded media is publicly reachable at its URL
+        as soon as it is uploaded. Editing an in-use term changes public archives.
+      provider: wordpress
+      web_component: kickside-connection-trait-picker
+      context_schema: *context
+    prompt: |
+      Use the WordPress connection selected for this capability.
+      Create and edit draft, pending or private content and assign terms to that content.
+      Create and edit terms and media. Uploaded media is publicly reachable at its URL
+      as soon as it is uploaded. Editing an in-use term changes public archives.
+    tools:
+      - kickside.wordpress.traits:write_tool
+      - kickside.wordpress.traits:term_create
+      - kickside.wordpress.traits:media_upload
+      - kickside.wordpress.traits:content_edit
+      - kickside.wordpress.traits:term_update
+      - kickside.wordpress.traits:term_assign
+      - kickside.wordpress.traits:media_update
+
+  - name: publisher
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: WordPress Publisher
+      public: true
+      icon: tabler:brand-wordpress
+      comment: Create published or scheduled content.
+      provider: wordpress
+      web_component: kickside-connection-trait-picker
+      context_schema: *context
+    prompt: |
+      Use the WordPress connection selected for this capability.
+      Create published or scheduled content.
+    tools:
+      - kickside.wordpress.traits:publish_tool
+      - kickside.wordpress.traits:content_lifecycle
+
+  - name: moderator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: WordPress Moderator
+      public: true
+      icon: tabler:brand-wordpress
+      comment: Reply to and moderate comments.
+      provider: wordpress
+      web_component: kickside-connection-trait-picker
+      context_schema: *context
+    prompt: |
+      Use the WordPress connection selected for this capability.
+      Reply to and moderate comments.
+    tools:
+      - kickside.wordpress.traits:comment_reply
+      - kickside.wordpress.traits:comment_moderate
+
+  - name: administrator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: WordPress Administrator
+      public: true
+      icon: tabler:brand-wordpress
+      comment: Manage users, site settings, navigation and plugins, and permanently delete records.
+      provider: wordpress
+      web_component: kickside-connection-trait-picker
+      context_schema: *context
+    prompt: |
+      Use the WordPress connection selected for this capability.
+      Manage users, site settings, navigation and plugins, and permanently delete records.
+    tools:
+      - kickside.wordpress.traits:user_read
+      - kickside.wordpress.traits:site_admin_read
+      - kickside.wordpress.traits:user_create
+      - kickside.wordpress.traits:user_delete
+      - kickside.wordpress.traits:plugin_manage
+      - kickside.wordpress.traits:content_delete
+      - kickside.wordpress.traits:term_delete
+      - kickside.wordpress.traits:media_delete
+      - kickside.wordpress.traits:comment_delete
+      - kickside.wordpress.traits:user_update
+      - kickside.wordpress.traits:settings_update
+      - kickside.wordpress.traits:navigation_manage

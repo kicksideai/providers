@@ -48,7 +48,7 @@ local function define_tests()
         test.it("fails closed when the installed policy envelope is missing", function()
             local result, run_err = source.run({ input = input() })
             test.is_nil(result)
-            test.contains(tostring(run_err.message), "config")
+            test.contains(run_err:message(), "config")
         end)
 
         test.it("fails closed for stale control receipts and out-of-bounds owner values", function()
@@ -58,11 +58,11 @@ local function define_tests()
             stale_control.digest = "sha256:stale"
             local stale, stale_err = source.run({ input = input(), config = { control_bounds = stale_control, operation_policy = owner_policy(3) } })
             test.is_nil(stale)
-            test.contains(tostring(stale_err.message), "does not match")
+            test.contains(stale_err:message(), "does not match")
 
             local out_of_bounds, bounds_err = source.run({ input = input(), config = { control_bounds = control, operation_policy = owner_policy(11) } })
             test.is_nil(out_of_bounds)
-            test.contains(tostring(bounds_err.message), "between")
+            test.contains(bounds_err:message(), "between")
 
             local result, run_err = source.run(valid, {
                 call = function(_function_id: string, _request: any)
@@ -96,7 +96,7 @@ local function define_tests()
                 config = { control_bounds = control, operation_policy = owner_policy(3) },
             })
             test.is_nil(rejected)
-            test.contains(tostring(rejected_err.message), "match operation_policy")
+            test.contains(rejected_err:message(), "match operation_policy")
 
             local wrong_operation = owner_policy(3)
             wrong_operation.operation_id = "company_discovery"
@@ -105,7 +105,7 @@ local function define_tests()
                 config = { control_bounds = control, operation_policy = wrong_operation },
             })
             test.is_nil(wrong)
-            test.contains(tostring(wrong_err.message), "operation_id")
+            test.contains(wrong_err:message(), "operation_id")
         end)
 
         test.it("fails closed when the owner omits storage or retention policy", function()
@@ -117,7 +117,7 @@ local function define_tests()
                 config = { control_bounds = control, operation_policy = incomplete },
             })
             test.is_nil(result)
-            test.contains(tostring(run_err.message), "storage")
+            test.contains(run_err:message(), "storage")
         end)
     end)
 end

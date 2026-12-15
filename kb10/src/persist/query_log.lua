@@ -14,18 +14,40 @@ local function rows(query: string, params: table): (any, any?)
     return result, nil
 end
 
-function M.record(store_id: string, observation: table): (any, any?)
-    local db, err = ops.get_db()
-    if err then return nil, errors.wrap(err, "query observations database") end
+function M.observation(query: string, strategy: string, items: table): table
+    local top_score = 0
+    for _, item in ipairs(items) do
+        top_score = math.max(top_score, tonumber(item.meta.similarity) or 0)
+    end
+    return { query = query, strategy = strategy, top_score = top_score, results = #items }
+end
+
+local function append(db: any, store_id: string, observation: table): (boolean?, any?)
     local now = time.now():utc():format(time.RFC3339)
     local _, insert_err = db:execute(
         "INSERT INTO kb10_query_log(store_id, query, strategy, top_score, results, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
         { store_id, text_limits.prefix(observation.query, M.MAX_QUERY_CHARS), observation.strategy, observation.top_score, observation.results, now })
-    if insert_err then db:release(); return nil, errors.wrap(insert_err, "record retrieval observation") end
+    if insert_err then return nil, errors.wrap(insert_err, "record retrieval observation") end
     local _, prune_err = db:execute(
         "DELETE FROM kb10_query_log WHERE store_id = $1 AND id NOT IN (SELECT id FROM kb10_query_log WHERE store_id = $1 ORDER BY id DESC LIMIT $2)",
         { store_id, M.KEEP_PER_STORE })
-    if prune_err then db:release(); return nil, errors.wrap(prune_err, "prune retrieval observations") end
+    if prune_err then return nil, errors.wrap(prune_err, "prune retrieval observations") end
+    return true, nil
+end
+
+function M.append(store_id: string, observation: table): (boolean?, any?)
+    local db, err = ops.get_db()
+    if err then return nil, errors.wrap(err, "query observations database") end
+    local ok, append_err = append(db, store_id, observation)
+    db:release()
+    return ok, append_err
+end
+
+function M.record(store_id: string, observation: table): (any, any?)
+    local db, err = ops.get_db()
+    if err then return nil, errors.wrap(err, "query observations database") end
+    local _, append_err = append(db, store_id, observation)
+    if append_err then db:release(); return nil, append_err end
     local state, state_err = db:query(
         "INSERT INTO kb10_tuning_state(store_id, observed) VALUES ($1, 1) ON CONFLICT(store_id) DO UPDATE SET observed = kb10_tuning_state.observed + 1 RETURNING *",
         { store_id })

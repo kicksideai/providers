@@ -32,7 +32,7 @@ local function log_failure(kind: string, args: any, result: any)
         return
     end
     local receiver_result = type(result) == "table" and (result :: any).result or nil
-    if type(receiver_result) == "table" and (receiver_result :: any).success == false then
+    if type(receiver_result) == "table" and ((receiver_result :: any).success == false or (receiver_result :: any).error ~= nil) then
         local status = tostring((receiver_result :: any).status or "")
         if status ~= "unrouted" then
             log:warn("telegram " .. kind .. " receiver returned failure", {

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.57](https://github.com/kicksideai/providers/compare/hubspot-v0.1.56...hubspot-v0.1.57) (2026-12-12)
+
+
+### Features
+
+* **hubspot:** filters and sort for search_objects in the reader tool ([#302](https://github.com/kicksideai/providers/issues/302)) ([2b702e1](https://github.com/kicksideai/providers/commit/2b702e15132d26cac176d0dc3fd97eaec83994f1))
+
+
+### Bug Fixes
+
+* keep credentials out of provider failure reports ([#305](https://github.com/kicksideai/providers/issues/305)) ([6edfba3](https://github.com/kicksideai/providers/commit/6edfba305b11ce110744c030a3629d3a7de8ff8d))
+
 ## [0.1.56](https://github.com/kicksideai/providers/compare/hubspot-v0.1.55...hubspot-v0.1.56) (2026-12-10)
 
 

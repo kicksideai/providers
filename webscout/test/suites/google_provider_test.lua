@@ -86,13 +86,13 @@ local function define_tests()
                 config = config_of({ google_search_engine_id = ENGINE_ID }, asked),
                 client = responder(200, BODY, {}),
             })
-            test.contains(no_key, "API key not configured")
+            test.contains(tostring(no_key), "API key not configured")
 
             local _, no_engine = search.search(ARGS, {
                 config = config_of({ google_search_api_key = API_KEY }, asked),
                 client = responder(200, BODY, {}),
             })
-            test.contains(no_engine, "Engine ID not configured")
+            test.contains(tostring(no_engine), "Engine ID not configured")
         end)
 
         test.it("builds the Custom Search request from the settings and the arguments", function()
@@ -173,19 +173,23 @@ local function define_tests()
             local asked: any = {}
             local rejected, http_err = search.search(ARGS, {
                 config = config_of(both(), asked),
-                client = responder(429, "", {}),
+                client = responder(429, '{"error":{"message":"Quota exhausted for ' .. API_KEY .. '"}}', {}),
             })
             test.is_nil(http_err)
             test.eq(rejected.success, false)
             test.eq(rejected.status_code, 429)
-            test.contains(rejected.error, "Search API error: 429")
+            test.contains(rejected.error, "Search API error: 429: Quota exhausted for [redacted]")
+            test.is_nil((rejected.error:find(API_KEY, 1, true)))
 
             local _, transport_err = search.search(ARGS, {
                 config = config_of(both(), asked),
-                client = { get = function() return nil, "connection refused" end },
+                client = { get = function(url) return nil, "connection refused at " .. url end },
             })
             test.is_true(errors.is(transport_err, errors.UNAVAILABLE))
-            test.contains(transport_err:message(), "Search request failed: connection refused")
+            test.contains(transport_err:message(), "Search request failed: connection refused at https://")
+
+            test.contains(tostring(transport_err), "?key=[redacted]")
+            test.is_nil((tostring(transport_err):find(API_KEY, 1, true)))
 
             local _, outage_err = search.search(ARGS, {
                 config = config_of(both(), asked),
@@ -199,7 +203,7 @@ local function define_tests()
                 config = config_of(both(), asked),
                 client = responder(200, "not json at all", {}),
             })
-            test.contains(parse_err, "Failed to parse search results")
+            test.contains(tostring(parse_err), "Failed to parse search results")
         end)
     end)
 end

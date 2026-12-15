@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.users
+
+entries:
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    modules: [uuid]
+    imports:
+      shapes: kickside.wordpress.connection:types
+      output: kickside.wordpress.client:output
+      reader: kickside.wordpress.client:reader
+      version: kickside.wordpress.client:version
+      result: kickside.contract:tool_result
+      effect: kickside.wordpress.connection:effect

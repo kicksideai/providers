@@ -141,7 +141,7 @@ local function define_tests()
                 client = responder(200, BODY, seen),
             })
             test.is_nil(result)
-            test.contains(err, "not configured")
+            test.contains(tostring(err), "not configured")
             test.is_nil(seen.url)
         end)
 
@@ -155,7 +155,7 @@ local function define_tests()
                 client = responder(200, BODY, seen),
             })
             test.is_nil(later)
-            test.contains(later_err, "cannot continue from offset 4")
+            test.contains(tostring(later_err), "cannot continue from offset 4")
             test.is_nil(seen.url)
         end)
 
@@ -229,27 +229,45 @@ local function define_tests()
             test.eq(result.results[1].title, title)
             local detail = string.rep("Quota detail. ", 30)
             local _, error_text = run_search(429, json.encode({ detail = { error = detail } }))
-            test.eq(error_text, "Search API error: 429: " .. detail)
+            test.eq(error_text:message(), "Search API error: 429: " .. detail)
         end)
 
         test.it("names the exhausted monthly credits on 432", function()
             local result, err = run_search(432, ERROR_432)
             test.is_nil(result)
-            test.contains(err, "Tavily monthly credit limit reached (432)")
-            test.contains(err, "exceeds your plan's set usage limit")
+            test.contains(tostring(err), "Tavily monthly credit limit reached (432)")
+            test.contains(tostring(err), "exceeds your plan's set usage limit")
         end)
 
         test.it("reports a provider error with its detail and no partial answer", function()
             local result, err = run_search(422, ERROR_422)
             test.is_nil(result)
-            test.eq(err, "Search API error: 422: Field required")
+            test.eq(err:message(), "Search API error: 422: Field required")
 
             local _, err429 = run_search(429, [[{"detail":{"error":"Rate limit exceeded"}}]])
-            test.eq(err429, "Search API error: 429: Rate limit exceeded")
+            test.eq(err429:details().status_code, 429)
+            test.eq(err429:message(), "Search API error: 429: Rate limit exceeded")
 
             local _, err500 = run_search(500, "Internal Server Error")
-            test.eq(err500, "Search API error: 500")
+            test.eq(err500:message(), "Search API error: 500")
         end)
+        test.it("keeps status and diagnostics while redacting the search key", function()
+            local cfg = config_of("fixture/key", {})
+            local result, rejected = search.search(ARGS, {config = cfg, client = {
+                post = function() return {status_code = 422, body = [=[{"detail":[{"msg":"Field is required for fixture/key"}]}]=]} end,
+            }})
+            local missing, transport_err = search.search(ARGS, {config = cfg, client = {
+                post = function(url) return nil, "dial " .. url .. "?key=fixture%2Fkey" end,
+            }})
+            test.is_nil(result)
+            test.contains(tostring(rejected), "422")
+            test.contains(tostring(rejected), "Field is required")
+            test.contains(tostring(rejected), "[redacted]")
+            test.is_nil(missing)
+            test.contains(tostring(transport_err), "dial https://")
+            test.contains(tostring(transport_err), "?key=[redacted]")
+        end)
+
     end)
 end
 

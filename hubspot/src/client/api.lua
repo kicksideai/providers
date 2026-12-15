@@ -1,3 +1,4 @@
+local redaction = require("credential_redaction")
 local capacity_http = require("capacity_http")
 local http_client = require("http_client")
 local json = require("json")
@@ -117,7 +118,7 @@ M.build_url = build_url
 function M.extract_error(response: unknown): (string, integer, unknown)
     local typed: Response? = nil
     if type(response) == "table" then typed = response :: Response end
-    local status_code: integer = typed and (tonumber(typed.status_code) :: integer) or 0
+    local status_code: integer = typed and math.floor(tonumber(typed.status_code) or 0) or 0
     local message = "request failed"
     local data: unknown = nil
     if typed and type(typed.body) == "string" and typed.body ~= "" then
@@ -232,8 +233,9 @@ function M.request(conn: types.Conn, method: string, path: string, body: JsonVal
         local left = remaining_ms(conn.deadline)
         if left ~= nil and left < 1000 then return nil, deadline_passed() end
         opts.timeout = left ~= nil and math.min(REQUEST_TIMEOUT_S, math.floor(left / 1000)) or REQUEST_TIMEOUT_S
+        local redact = redaction.new(conn.api_key)
         local raw_response, err = http.request(method, url, opts)
-        if err then return nil, errors.wrap(err, "HubSpot " .. method .. " " .. path .. " request failed") end
+        if err then return nil, redact.wrap(err, "HubSpot " .. method .. " " .. path .. " request failed") end
         local response, response_err = normalize_response(raw_response)
         if not response then return nil, response_err end
 
@@ -248,7 +250,7 @@ function M.request(conn: types.Conn, method: string, path: string, body: JsonVal
             sleep_ms(wait_ms)
         else
             local message, code, error_body = M.extract_error(response)
-            local result = ({ success = false, error = message, status_code = code, data = error_body } :: types.Result)
+            local result = ({ success = false, error = redact.text(message), status_code = code, data = redact.value(error_body) } :: types.Result)
             if code == 429 then result.retry_after_ms = M.retry_after_ms(response) end
             return result
         end

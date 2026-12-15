@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.40](https://github.com/kicksideai/providers/compare/google-v0.1.39...google-v0.1.40) (2026-12-13)
+
+
+### Bug Fixes
+
+* address provider audit findings ([#320](https://github.com/kicksideai/providers/issues/320)) ([c8051de](https://github.com/kicksideai/providers/commit/c8051de07ecd02bd4c24e21d24163b8e0439ce0a))
+
+## [0.1.39](https://github.com/kicksideai/providers/compare/google-v0.1.38...google-v0.1.39) (2026-12-13)
+
+
+### Features
+
+* **google:** complete the Search Console reader toolkit ([#304](https://github.com/kicksideai/providers/issues/304)) ([94566c4](https://github.com/kicksideai/providers/commit/94566c43705630abe4521f42dde698c8d817a4ae))
+
 ## [0.1.38](https://github.com/kicksideai/providers/compare/google-v0.1.37...google-v0.1.38) (2026-12-09)
 
 

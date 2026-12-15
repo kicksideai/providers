@@ -6,7 +6,7 @@ export ENCRYPTION_KEY
 PYTHON ?= python3
 WIPPY_BIN ?= wippy
 
-.PHONY: build dev publish lint test
+.PHONY: build dev publish lint test test-upgrade
 build: ui-install
 	cd ui && npm run build
 dev: ui-install
@@ -15,6 +15,8 @@ lint:
 	cd test && wippy lint $(WIPPY_LINT_ARGS) --ns 'kickside.$(subst -,_,$(MODULE))' --ns 'kickside.$(subst -,_,$(MODULE)).*' --ns app --ns 'app.*'
 test:
 	cd test && wippy test $(WIPPY_TEST_ARGS)
+test-upgrade:
+	WIPPY_BIN="$(WIPPY_BIN)" bash test/upgrade/run.sh $(DB)
 publish:
 	@echo "Releases use GitHub Release Please (.github/workflows/release.yml)." >&2
 	@exit 1

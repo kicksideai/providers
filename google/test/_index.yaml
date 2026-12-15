@@ -79,6 +79,35 @@ entries:
       - { name: kickside.users:login_role_resource, value: 'app:*' }
       - { name: kickside.users:ui_server, value: app:gateway }
 
+  - name: dep.kickside.sync
+    kind: ns.dependency
+    component: kickside/sync
+    version: "*"
+    parameters:
+      - {name: kickside.sync:ui_server, value: app:gateway}
+      - {name: kickside.transform:api_router, value: app:api}
+      - {name: kickside.transform:ui_server, value: app:gateway}
+      - {name: kickside.transform.security:user_security_scope, value: app:user}
+      - {name: wippy.llm:env_storage, value: app:env_storage}
+
+  - name: dep.wippy.dataflow
+    kind: ns.dependency
+    component: wippy/dataflow
+    version: "*"
+    parameters:
+      - {name: target_db, value: app:db}
+      - {name: api_router, value: app:api}
+      - {name: process_host, value: app:processes}
+
+  - name: dep.wippy.relay
+    kind: ns.dependency
+    component: wippy/relay
+    version: "*"
+    parameters:
+      - {name: user_security_scope, value: app:user}
+      - {name: env_storage, value: app:env_storage}
+      - {name: application_host, value: app:processes}
+
   - name: dep.kickside.google
     kind: ns.dependency
     component: kickside/google
@@ -276,7 +305,9 @@ entries:
     source: file://.local/tmp/tmp-fixtures/capacity_client.lua
     modules:
     - json
+    - time
     imports:
+      credential_redaction: kickside.contract:credential_redaction
       capacity_http: kickside.connection:capacity_http
       endpoints: kickside.connection:endpoints
       component: kickside.component:component

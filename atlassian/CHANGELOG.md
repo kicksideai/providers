@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.36](https://github.com/kicksideai/providers/compare/atlassian-v0.1.35...atlassian-v0.1.36) (2026-12-12)
+
+
+### Bug Fixes
+
+* keep credentials out of provider failure reports ([#305](https://github.com/kicksideai/providers/issues/305)) ([6edfba3](https://github.com/kicksideai/providers/commit/6edfba305b11ce110744c030a3629d3a7de8ff8d))
+
 ## [0.1.35](https://github.com/kicksideai/providers/compare/atlassian-v0.1.34...atlassian-v0.1.35) (2026-11-28)
 
 

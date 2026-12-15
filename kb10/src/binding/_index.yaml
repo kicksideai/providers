@@ -34,9 +34,11 @@ entries:
       store: kickside.kb10.persist:store
       kc: kickside.kb10:types
       query_policy: kickside.kb10.binding:query_policy
+      query_log: kickside.kb10.persist:query_log
       tuner: kickside.kb10.engine:tuner
       text_limits: kickside.kb10:text_limits
       model_failure: kickside.contract:model_failure
+      model_budget: kickside.kb10:model_budget
       analysis_model: kickside.knowledge.retrieval:analysis_model
 
   - name: embed_func

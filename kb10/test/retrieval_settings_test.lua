@@ -1,13 +1,14 @@
 local test = require("test")
 local service = require("query_service")
 
-local function query(config: table, generation: any, gen_error: any): (any, any, any)
+local function query(config: table, generation: any, gen_error: any, embedding_model: string?): (any, any, any)
     local previous_ctx, previous_store, previous_llm, previous_tuner = service._ctx, service._store, service._llm, service._tuner
-    local calls = { generated = 0, embedded = {}, observed = 0 }
+    local previous_query_log = service._query_log
+    local calls = { generated = 0, embedded = {}, observed = 0, logged = 0 }
     service._ctx = { get = function(): any return "kb" end }
     service._store = {
         get_store = function(): (any, any)
-            return { id = "store", embedding_model = "class:embed", config = config }, nil
+            return { id = "store", embedding_model = embedding_model or "class:embed", config = config }, nil
         end,
         vector_search = function(_, _, options: any): (any, any)
             test.eq(options.query_text, "How do actors communicate?")
@@ -18,7 +19,7 @@ local function query(config: table, generation: any, gen_error: any): (any, any,
         generate = function(_, options: any): (any, any)
             calls.generated = calls.generated + 1
             test.eq(options.model, "class:fast")
-            test.eq(options.max_tokens, 400)
+            test.eq(options.max_tokens, 464)
             test.eq(options.timeout, 20)
             return generation, gen_error
         end,
@@ -37,8 +38,16 @@ local function query(config: table, generation: any, gen_error: any): (any, any,
             return { status = "waiting", observed = 1, interval = 25 }, nil
         end,
     }
+    service._query_log = { append = function(store_id: string, observation: any): (any, any)
+        calls.logged = calls.logged + 1
+        test.eq(store_id, "store")
+        test.eq(observation.query, "How do actors communicate?")
+        test.eq(observation.strategy, "plain")
+        return true, nil
+    end }
     local result, err = service.handle({ query = "How do actors communicate?" })
     service._ctx, service._store, service._llm, service._tuner = previous_ctx, previous_store, previous_llm, previous_tuner
+    service._query_log = previous_query_log
     return result, calls, err
 end
 
@@ -50,6 +59,7 @@ local function define_tests()
                 test.is_true(result.success)
                 test.eq(calls.generated, 0)
                 test.eq(calls.observed, 0)
+                test.eq(calls.logged, 0)
                 test.eq(calls.embedded[1], "How do actors communicate?")
             end
         end)
@@ -60,10 +70,19 @@ local function define_tests()
             test.eq(calls.embedded[1], "How do actors communicate?\n\nActors communicate through mailboxes.")
             test.eq(result.retrieval.strategy, "hyde")
         end)
-        test.it("preserves UTF-8 when bounding a hypothetical passage", function()
-            local result, calls = query({ query_strategy = "hyde", analysis_model = "class:fast" }, { result = string.rep("p", 1999) .. "🌱" }, nil)
+        test.it("keeps the question when the hypothetical passage exceeds the embedding budget", function()
+            local result, calls = query({ query_strategy = "hyde", analysis_model = "class:fast" }, { result = string.rep("p", 400) }, nil, "limited-embedding-test")
             test.is_true(result.success)
-            test.eq(calls.embedded[1], "How do actors communicate?\n\n" .. string.rep("p", 1999))
+            test.eq(calls.embedded[1], "How do actors communicate?")
+            test.eq(result.retrieval.hyde.reason, "passage_limit")
+        end)
+        test.it("degrades a typed HyDE length stop to the original question", function()
+            local result, calls, err = query({ query_strategy = "hyde", analysis_model = "class:fast" },
+                { result = "A partial", finish_reason = "length" }, nil)
+            test.is_nil(err)
+            test.eq(calls.embedded[1], "How do actors communicate?")
+            test.eq(result.retrieval.strategy, "plain")
+            test.eq(result.retrieval.hyde.reason, "length")
         end)
         test.it("returns a typed generation failure without embedding the raw query", function()
             local result, calls, err = query({ query_strategy = "hyde", analysis_model = "class:fast" }, nil, "provider unavailable")
@@ -79,6 +98,7 @@ local function define_tests()
             test.is_nil(result.retrieval.tuning)
             test.eq(calls.generated, 0)
             test.eq(calls.observed, 0)
+            test.eq(calls.logged, 1)
             test.eq(calls.embedded[1], "How do actors communicate?")
         end)
         test.it("uses plain retrieval when analysis is disabled or its class is unassigned", function()
@@ -89,19 +109,22 @@ local function define_tests()
                 test.is_nil(result.retrieval.tuning)
                 test.eq(calls.generated, 0)
                 test.eq(calls.observed, 0)
+                test.eq(calls.logged, 1)
                 test.eq(calls.embedded[1], "How do actors communicate?")
             end
         end)
-        test.it("refuses an empty hypothetical answer", function()
+        test.it("falls back to the original question for an empty hypothetical answer", function()
             local result, calls, err = query({ query_strategy = "hyde", analysis_model = "class:fast" }, { result = "" }, nil)
-            test.is_nil(result)
-            test.eq(err:kind(), "Internal")
-            test.eq(#calls.embedded, 0)
+            test.is_nil(err)
+            test.is_true(result.success)
+            test.eq(result.retrieval.hyde.reason, "invalid_output")
+            test.eq(calls.embedded[1], "How do actors communicate?")
         end)
         test.it("observes successful searches only when autonomous tuning is declared", function()
             local result, calls = query({ self_tuning = true, analysis_model = "class:fast" }, nil, nil)
             test.is_true(result.success)
             test.eq(calls.observed, 1)
+            test.eq(calls.logged, 0)
             test.eq(result.retrieval.tuning.status, "waiting")
         end)
     end)

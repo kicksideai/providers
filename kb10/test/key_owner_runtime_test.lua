@@ -37,6 +37,7 @@ local function execute(id, target, node_id)
         local policy = assert(security.policy(name))
         test.eq(policy:evaluate(actor, "env.get", "ENCRYPTION_KEY"), "undefined")
         test.eq(policy:evaluate(actor, "funcs.call", "kickside.models.persist:reload_profiles"), "undefined")
+        test.eq(policy:evaluate(actor, "funcs.call", "kickside.models.persist:load_profile"), "undefined")
         test.eq(policy:evaluate(actor, "funcs.call", "kickside.uploads.tokens:pack_read"), "undefined")
     end
     return funcs.new():with_actor(security.new_actor("keyless-reader", {})):with_scope(scope)
@@ -116,7 +117,8 @@ local function run_tests()
                 test.is_nil(profile_err, tostring(profile_err))
                 test.not_nil(profile)
                 local _, card_err = models.upsert_card({ name = name, class = { name },
-                    provider_id = "app.analysis:provider", provider_profile_id = name, provider_model = "available",
+                    provider_id = "app.analysis:provider", provider_profile_id = name,
+                    provider_model = "key-owner-encrypted-profile",
                     capabilities = { "embed" }, dimensions = 512, max_tokens = 4096 })
                 test.is_nil(card_err, tostring(card_err))
                 local _, create_err = kb_store.create_store(id, name, { analysis_model = "class:" .. name }, {})
@@ -130,15 +132,13 @@ local function run_tests()
                 test.eq(result.result.count, 0)
                 local snapshot = models_cache.read()
                 test.not_nil(snapshot, "query publishes the cold Models snapshot")
-                local found = false
-                for _, saved in ipairs(snapshot.profiles) do
-                    if saved.id == name then
-                        test.is_nil(saved.error)
-                        test.eq(saved.secret_config.api_key, "fixture-model-secret")
-                        found = true
-                    end
-                end
-                test.is_true(found, "query reload decrypts the persisted profile")
+                local saved = snapshot.profiles_by_id[name]
+                test.not_nil(saved, "query reload publishes the profile reference")
+                test.is_nil(saved.error)
+                test.is_true(saved.enabled)
+                test.is_true(saved.has_api_key)
+                test.is_nil(saved.secret_config)
+                test.is_nil(json.encode(snapshot):find("fixture-model-secret", 1, true), "snapshot contains the profile key")
             end)
             local _, delete_err = kb_store.delete_store(id)
             test.is_nil(delete_err, tostring(delete_err))

@@ -37,6 +37,8 @@ const emit = useEvents<E>()
 
 // Canonical class aliases — the runtime resolves these to the configured model
 // from the catalog, so the defaults follow the deployment instead of a pinned id.
+const DEFAULT_RERANK_CANDIDATE_COUNT = 40
+const MAX_RERANK_CANDIDATE_COUNT = 100
 const PREFERRED_EMBED = 'class:embed'
 
 const ctx = computed<CreateConfig>(() => props.value.config || {})
@@ -68,6 +70,7 @@ const engineConfig = ref<Record<string, unknown>>({})
 const analysisSetting = ref<string | false>()
 const retrievalModel = computed(() => resolveModel(analysisSetting.value, ''))
 const enableReranking = ref(false)
+const rerankCandidateCount = ref(DEFAULT_RERANK_CANDIDATE_COUNT)
 const hyde = ref(false)
 const selfTuning = ref(false)
 const tuningInterval = ref(25)
@@ -106,7 +109,7 @@ const schemaFields = computed<EngineConfigField[]>(() => {
 // generic options list renders only the remaining engine keys.
 const OWNED_KEYS = [
   'summary_model', 'chunk_enrichment_model', 'summary_prompt', 'summary_max_chars',
-  'analysis_model', 'query_strategy', 'self_tuning', 'self_tuning_query_interval', 'enable_reranking', 'extra_prompt',
+  'analysis_model', 'query_strategy', 'self_tuning', 'self_tuning_query_interval', 'enable_reranking', 'rerank_candidate_count', 'extra_prompt',
 ]
 const engineFields = computed(() => schemaFields.value.filter(f => !OWNED_KEYS.includes(f.key)))
 function resolveSetting(key: string, value: unknown): string {
@@ -189,6 +192,8 @@ function seed() {
 
   analysisSetting.value = modelSetting(c.analysis_model)
   enableReranking.value = c.enable_reranking === true
+  const candidateCount = Number(c.rerank_candidate_count)
+  rerankCandidateCount.value = validRerankCandidateCount(candidateCount) ? candidateCount : DEFAULT_RERANK_CANDIDATE_COUNT
   hyde.value = c.query_strategy === 'hyde'
   selfTuning.value = c.self_tuning === true
   tuningInterval.value = typeof c.self_tuning_query_interval === 'number' ? c.self_tuning_query_interval : 25
@@ -213,6 +218,7 @@ function buildConfig(): Record<string, unknown> {
   cfg.self_tuning = selfTuning.value
   cfg.self_tuning_query_interval = tuningInterval.value
   cfg.enable_reranking = enableReranking.value
+  cfg.rerank_candidate_count = rerankCandidateCount.value
   cfg.extra_prompt = queryPrompt.value.trim()
   if (retrievalIterations.value) cfg.max_retrieval_iterations = retrievalIterations.value
   cfg.query_driver = queryDriver.value
@@ -234,6 +240,15 @@ function setContextual(enabled: boolean) {
     chunkModel.value = ''
   }
   contextual.value = enabled
+}
+
+function validRerankCandidateCount(value: number) {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_RERANK_CANDIDATE_COUNT
+}
+function updateRerankCandidateCount(event: Event) {
+  const input = event.target as HTMLInputElement
+  const value = input.valueAsNumber
+  if (validRerankCandidateCount(value)) rerankCandidateCount.value = value
 }
 
 function setEngineField(f: EngineConfigField, raw: string) {
@@ -506,6 +521,13 @@ onMounted(() => {
       <label class="cx-toggle" v-if="queryDriver !== 'agentic'">
         <ToggleSwitch v-model="enableReranking" aria-label="Rerank results" />
         <span><span class="cx-label">Rerank results</span><span class="st-hint">A second LLM pass re-orders retrieved passages by relevance before answering.</span></span>
+      </label>
+
+      <label v-if="queryDriver !== 'agentic' && enableReranking" class="cx-field">
+        <span class="cx-label">Rerank candidates</span>
+        <input class="cx-input" type="number" min="1" :max="MAX_RERANK_CANDIDATE_COUNT"
+          aria-label="Rerank candidates" :value="rerankCandidateCount" @input="updateRerankCandidateCount" />
+        <p class="st-hint">Maximum passages sent to the reranker. Smaller model budgets may reduce this count.</p>
       </label>
 
       <label class="cx-field">
