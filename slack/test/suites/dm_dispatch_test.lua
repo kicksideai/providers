@@ -35,6 +35,25 @@ local function define_tests()
             test.is_nil(captured.args.execution_identity)
         end)
 
+        test.it("logs a reply that fails after the message is accepted", function()
+            local exec: any = {}
+            function exec:call(_id: any, _args: any): (any, any)
+                return { success = true, accepted = true, status = "unlinked", error = "reply refused" }, nil
+            end
+            dm_dispatch._funcs = { new = function(): any return exec end }
+            local entries: { any } = {}
+            local original = dm_dispatch._log
+            dm_dispatch._log = { warn = function(_self: any, message: string, fields: any)
+                entries[#entries + 1] = { message = message, fields = fields }
+            end }
+            dm_dispatch.main({ component_id = "cmp", event = { channel = "D1" } })
+            dm_dispatch._log = original
+            test.eq(#entries, 1)
+            test.eq(entries[1].message, "slack dm receiver returned failure")
+            test.eq(entries[1].fields.status, "unlinked")
+            test.eq(entries[1].fields.error, "reply refused")
+        end)
+
         test.it("surfaces a receiver call failure as an error result", function()
             dm_dispatch._funcs = failing_funcs("inbound exploded")
             local r = dm_dispatch.run("cmp", { channel = "D1" })
