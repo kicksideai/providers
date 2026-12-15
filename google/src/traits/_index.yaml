@@ -139,7 +139,8 @@ entries:
     prompt: |
       You can compose Gmail drafts on the user's Google account with the
       GoogleGmailWrite tool: create_draft, update_draft, and delete_draft. Drafts
-      are never sent automatically. Pair with Google Gmail Reader to look up the
+      are never sent automatically. To reply inside a conversation, pass the
+      thread_id from GoogleGmailRead: the draft answers its newest message. Pair with Google Gmail Reader to look up the
       messages or drafts you act on. The Google connection is selected on the
       trait, or auto-selected when none is pinned.
     tools:
@@ -169,7 +170,9 @@ entries:
             "bcc": { "type": "string", "description": "Bcc recipient(s)" },
             "subject": { "type": "string", "description": "Subject for create_draft/update_draft" },
             "body": { "type": "string", "description": "Plain-text body for create_draft/update_draft" },
-            "html": { "type": "string", "description": "HTML body (overrides body) for create_draft/update_draft" }
+            "html": { "type": "string", "description": "HTML body (overrides body) for create_draft/update_draft" },
+            "thread_id": { "type": "string", "description": "Gmail thread id: makes the draft a reply in that conversation. It answers the newest message (or in_reply_to); Subject defaults to Re: <subject> and To to its sender" },
+            "in_reply_to": { "type": "string", "description": "Gmail message id in thread_id that the draft answers (default: the newest message)" }
           },
           "required": ["action"],
           "additionalProperties": false
