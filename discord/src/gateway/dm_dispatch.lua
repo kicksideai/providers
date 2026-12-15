@@ -14,7 +14,7 @@ local M = {}
 -- Runtime seam, swapped in tests so run is verified without a live func runtime.
 M._funcs = funcs :: any
 
-local log = logger:named("discord.gateway.dm_dispatch")
+M._log = logger:named("discord.gateway.dm_dispatch") :: any
 
 local INBOUND = "kickside.discord.inbound:receive_message"
 
@@ -37,15 +37,15 @@ local function main(args: any)
     args = type(args) == "table" and args or {}
     local result = M.run(tostring(args.component_id or ""), args.event)
     if type(result) == "table" and (result :: any).error then
-        log:warn("discord dm dispatch failed", {
+        M._log:warn("discord dm dispatch failed", {
             error = tostring((result :: any).error),
             channel_id = type(args.event) == "table" and (args.event :: any).channel_id or nil,
         })
         return
     end
     local receiver_result = type(result) == "table" and (result :: any).result or nil
-    if type(receiver_result) == "table" and (receiver_result :: any).success == false then
-        log:warn("discord dm receiver returned failure", {
+    if type(receiver_result) == "table" and ((receiver_result :: any).success == false or (receiver_result :: any).error ~= nil) then
+        M._log:warn("discord dm receiver returned failure", {
             status = tostring((receiver_result :: any).status or ""),
             error = tostring((receiver_result :: any).error or ""),
             channel_id = type(args.event) == "table" and (args.event :: any).channel_id or nil,
