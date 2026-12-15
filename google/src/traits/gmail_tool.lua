@@ -79,6 +79,12 @@ local function compose(args: Args): any
     }
 end
 
+-- A failed Google answer is the tool's domain error carrying the failed Result:
+-- Google's message, HTTP status and error body.
+local function google_error(r: any): any
+    return tool_result.domain_error(r.error, r)
+end
+
 -- A reply draft: thread_id names the conversation. The draft answers its newest
 -- message (or in_reply_to, a Gmail message id in that thread): Message-ID and
 -- References come from that message, the Subject defaults to "Re: <its subject>"
@@ -114,12 +120,6 @@ local function compose_reply(conn: any, args: Args): (any?, any?, error?)
         message.to = gmail.get_header(headers, "Reply-To") or gmail.get_header(headers, "From")
     end
     return message, nil, nil
-end
-
--- A failed Google answer is the tool's domain error carrying the failed Result:
--- Google's message, HTTP status and error body.
-local function google_error(r: any): any
-    return tool_result.domain_error(r.error, r)
 end
 
 local function handler(args: Args): (any?, error?)

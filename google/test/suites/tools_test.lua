@@ -329,10 +329,36 @@ local function define_tests()
             gmail.get_thread_metadata, gmail.create_draft = get_thread, create
         end)
 
+        test.it("returns a failed thread lookup as the Gmail domain error", function()
+            local get_thread = stub(gmail, "get_thread_metadata", function(): any
+                return { success = false, error = "Requested entity was not found.", status_code = 404, data = { error = { code = 404 } } }
+            end)
+            local writes = 0
+            local function write(): any writes = writes + 1; return { success = true, data = {} } end
+            local create, update = stub(gmail, "create_draft", write), stub(gmail, "update_draft", write)
+            local created: any, create_err = gmail_tool.handler({ action = "create_draft", thread_id = "unknown", body = "x" })
+            local updated: any, update_err = gmail_tool.handler({ action = "update_draft", draft_id = "d1", thread_id = "unknown", body = "x" })
+            gmail.get_thread_metadata, gmail.create_draft, gmail.update_draft = get_thread, create, update
+            test.is_nil(create_err)
+            test.is_nil(update_err)
+            for _, result in ipairs({ created, updated }) do
+                test.is_false(result.success)
+                test.eq(result.error, "Requested entity was not found.")
+                test.eq(result.status_code, 404)
+                test.eq(result.data.error.code, 404)
+            end
+            test.eq(writes, 0)
+        end)
+
         test.it("sends threadId and reply headers to Gmail", function()
+            local connection: google_types.Connection = {
+                get_access_token = function(_request: google_types.TokenRequest?): (google_types.AccessToken?, error?)
+                    return {success = true, access_token = "token"}, nil
+                end,
+            }
             local body: any = nil
             local request = stub(transport, "request_json", function(_: any, _m: any, _u: any, b: any): any body = b; return { success = true, data = {} } end)
-            gmail.create_draft({ access_token = "token" }, { to = "a@example.test", subject = "Re: Plan", body = "hi", thread_id = "t1", in_reply_to = "<b@mail>", references = "<a@mail> <b@mail>" })
+            gmail.create_draft(connection, { to = "a@example.test", subject = "Re: Plan", body = "hi", thread_id = "t1", in_reply_to = "<b@mail>", references = "<a@mail> <b@mail>" })
             transport.request_json = request
             test.eq(body.message.threadId, "t1")
             local raw = gmail.decode_base64url(body.message.raw)
@@ -340,7 +366,7 @@ local function define_tests()
             test.ok(raw:find("References: <a@mail> <b@mail>", 1, true) ~= nil)
             local plain: any = nil
             transport.request_json = function(_: any, _m: any, _u: any, b: any): any plain = b; return { success = true, data = {} } end
-            gmail.create_draft({ access_token = "token" }, { to = "a@example.test", body = "hi" })
+            gmail.create_draft(connection, { to = "a@example.test", body = "hi" })
             transport.request_json = request
             test.is_nil(plain.message.threadId)
         end)
