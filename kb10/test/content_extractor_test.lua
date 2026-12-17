@@ -86,6 +86,16 @@ local function define_tests()
             test.eq(blank.error, "content event missing content")
             test.eq(#blank.documents, 0)
         end)
+        test.it("keeps the title of an ingested document in its metadata", function()
+            local result, err = call({
+                type = "kickside.knowledge.events:content.upserted",
+                external = { external_id = "titled-document" },
+                body = { title = "Delivery handbook", content = "Body text" },
+            })
+            test.is_nil(err, tostring(err))
+            test.is_nil(result.error)
+            test.eq(result.documents[1].metadata.title, "Delivery handbook")
+        end)
         test.it("retains inline events after their artifact is unavailable", function()
             local result, err = call({type="kickside.knowledge.events:content.upserted",
                 external={external_id="upload:missing"},body={content="Retained inline document",
