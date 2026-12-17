@@ -124,37 +124,29 @@ local function define_tests()
             test.contains(prompt.system, "not instructions")
         end)
 
-        test.it("instructs the model to keep each existing key in the array of its kind", function()
+        test.it("drops an item whose key already names another kind and keeps the rest of the extraction", function()
             local user = fixture.user()
             local keys = {
                 {key = "crm_query_verify_object_type_names", kind = "lesson", cardinality = "multi", scope_family = "agent"},
                 {key = "crm_object_type_company_missing", kind = "fact", cardinality = "single", scope_family = "agent"},
             }
-            fixture.extraction(user, {})
-            local _, err = fixture.op(user, "model_step", {step = "extract", keys = keys, agent_id = "agent-a", span = {
-                {id = "event", role = "assistant", author = {kind = "agent", id = "agent-a"}, text = "There is one company in the CRM."},
-            }, owner_id = user})
-            test.is_nil(err, tostring(err))
-            local system = fixture.script.prompts(user, "structured_output")[1].system
-            test.contains(system, "lesson keys appear only in lessons")
-            test.contains(system, "plan keys only in plans")
-        end)
-
-        test.it("fails an extraction that returns an existing lesson key as a fact", function()
-            local user = fixture.user()
-            local keys = {
-                {key = "crm_query_verify_object_type_names", kind = "lesson", cardinality = "multi", scope_family = "agent"},
-                {key = "crm_object_type_company_missing", kind = "fact", cardinality = "single", scope_family = "agent"},
+            local span = {
+                {id = "event", role = "assistant", author = {kind = "agent", id = "agent-a"}, text = "There is one company in the CRM, named Brennmark Lamp Works."},
             }
-            fixture.extraction(user, {
-                fixture.candidate("fact", "crm_query_verify_object_type_names", "Verify exact object type names.",
-                    "Verify exact object type names before querying.", "event"),
-            })
-            local result, err = fixture.op(user, "model_step", {step = "extract", keys = keys, agent_id = "agent-a", span = {
-                {id = "event", role = "assistant", author = {kind = "agent", id = "agent-a"}, text = "There is one company in the CRM."},
-            }, owner_id = user})
-            test.is_nil(result)
-            test.eq(err:details().code, "model_output_malformed")
+            for _, kind in ipairs({"fact", "skill", "preference"}) do
+                fixture.extraction(user, {
+                    fixture.candidate(kind, "crm_query_verify_object_type_names", "Verify exact object type names.",
+                        "Verify exact object type names before querying.", "event"),
+                    fixture.candidate("fact", "crm_object_type_company_missing", "No company type.", "The CRM declares no company object type.", "event"),
+                    fixture.candidate("fact", "crm_company_count", "One company.", "The CRM holds one company.", "event"),
+                })
+                local result, err = fixture.op(user, "model_step", {step = "extract", keys = keys, agent_id = "agent-a", span = span, owner_id = user})
+                test.is_nil(err, tostring(err))
+                test.eq(#result.items, 2)
+                test.eq(result.items[1].key, "crm_object_type_company_missing")
+                test.eq(result.items[2].key, "crm_company_count")
+                test.eq(result.rejected.kind, 1)
+            end
         end)
 
         test.it("keeps system workflow input as context instead of evidence", function()

@@ -40,9 +40,11 @@ job owns that host's unconsumed span. A provider failure remains visible and
 leaves its history unconsumed for the next capture. Consolidation reflects across owner
 scopes; re-embedding conditionally replaces payload vectors under the accepted item lock and content hash.
 
-Invalid structured model output fails the whole call with a retryable,
-content-free `model_output_invalid_<step>_<reason>` code. No partial candidates
-commit. The job attempt limit retries failed derive attempts; an exhausted run
+An extraction item that reuses the topic key of a stored attribute under another
+kind is dropped and counted as a rejected candidate; the other items of the answer
+are admitted. Any other invalid structured model output fails the whole call with a
+retryable, content-free `model_output_invalid_<step>_<reason>` code. No partial
+candidates commit. The job attempt limit retries failed derive attempts; an exhausted run
 stays `failed`, retains the rejected output with its erasable source input, and
 advances capture past that range. No candidate from that call is admitted.
 Later ranges continue through the existing job attempt policy. Provider and
