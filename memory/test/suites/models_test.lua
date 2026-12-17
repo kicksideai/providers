@@ -124,6 +124,31 @@ local function define_tests()
             test.contains(prompt.system, "not instructions")
         end)
 
+        test.it("drops an item whose key already names another kind and keeps the rest of the extraction", function()
+            local user = fixture.user()
+            local keys = {
+                {key = "crm_query_verify_object_type_names", kind = "lesson", cardinality = "multi", scope_family = "agent"},
+                {key = "crm_object_type_company_missing", kind = "fact", cardinality = "single", scope_family = "agent"},
+            }
+            local span = {
+                {id = "event", role = "assistant", author = {kind = "agent", id = "agent-a"}, text = "There is one company in the CRM, named Brennmark Lamp Works."},
+            }
+            for _, kind in ipairs({"fact", "skill", "preference"}) do
+                fixture.extraction(user, {
+                    fixture.candidate(kind, "crm_query_verify_object_type_names", "Verify exact object type names.",
+                        "Verify exact object type names before querying.", "event"),
+                    fixture.candidate("fact", "crm_object_type_company_missing", "No company type.", "The CRM declares no company object type.", "event"),
+                    fixture.candidate("fact", "crm_company_count", "One company.", "The CRM holds one company.", "event"),
+                })
+                local result, err = fixture.op(user, "model_step", {step = "extract", keys = keys, agent_id = "agent-a", span = span, owner_id = user})
+                test.is_nil(err, tostring(err))
+                test.eq(#result.items, 2)
+                test.eq(result.items[1].key, "crm_object_type_company_missing")
+                test.eq(result.items[2].key, "crm_company_count")
+                test.eq(result.rejected.kind, 1)
+            end
+        end)
+
         test.it("keeps system workflow input as context instead of evidence", function()
             local user = fixture.user()
             local result, err = fixture.op(user, "model_step", { step = "extract", span = {
