@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.29](https://github.com/kicksideai/providers/compare/memory-v0.1.28...memory-v0.1.29) (2026-12-17)
+
+
+### Bug Fixes
+
+* **memory:** drop extraction items whose key names another kind ([#330](https://github.com/kicksideai/providers/issues/330)) ([b1bd961](https://github.com/kicksideai/providers/commit/b1bd961085e5594c22cc9c2294d0474a83bf7447))
+
 ## [0.1.28](https://github.com/kicksideai/providers/compare/memory-v0.1.27...memory-v0.1.28) (2026-12-08)
 
 

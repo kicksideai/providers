@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.68](https://github.com/kicksideai/providers/compare/kb10-v0.2.67...kb10-v0.2.68) (2026-12-17)
+
+
+### Bug Fixes
+
+* **kb10:** name the document of every query result in title ([#333](https://github.com/kicksideai/providers/issues/333)) ([618c7c1](https://github.com/kicksideai/providers/commit/618c7c1217aed28d94f7be315cf2381955925df4))
+
 ## [0.2.67](https://github.com/kicksideai/providers/compare/kb10-v0.2.66...kb10-v0.2.67) (2026-12-14)
 
 
