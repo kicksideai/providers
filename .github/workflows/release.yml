@@ -3,13 +3,19 @@ name: Release
   push:
     branches:
     - main
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      publish-module:
+        description: Module path to publish from its release tag (blank runs Release Please)
+        type: string
+        required: false
 permissions: {}
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   release-please:
+    if: inputs.publish-module == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -35,3 +41,62 @@ jobs:
         jq -r '.[].headBranchName' <<<"${RELEASE_PRS:-[]}" | while read -r branch; do
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
         done
+
+  publish-module:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish-module != ''
+    concurrency:
+      group: hub-publish-${{ inputs.publish-module }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Load the current KickSide application inventory
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: kicksideai/kickside
+        path: .git/compat-app
+        sparse-checkout: app
+        persist-credentials: false
+    - name: Load internal compatibility policy
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: kicksideai/kickside-internal
+        ref: main
+        token: ${{ secrets.COMPAT_POLICY_READ_TOKEN }}
+        path: .git/compat-policy
+        persist-credentials: false
+    - name: Install compatibility gate dependencies
+      run: |
+        python3 -m venv "$RUNNER_TEMP/compat-python"
+        "$RUNNER_TEMP/compat-python/bin/python" -m pip install -r .git/compat-policy/ci/requirements.txt
+        echo "$RUNNER_TEMP/compat-python/bin" >> "$GITHUB_PATH"
+    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: '22'
+    - uses: kicksideai/.github/actions/setup-wippy@5401fa65bed7d8648125957520e94206ed1ffd0b
+      with:
+        version: 0.3.66a
+        hub-url: https://hub.wippy.ai
+    - name: Cache declaration comparisons
+      uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+      with:
+        path: .git/compat-publish
+        key: compat-publish-v1-${{ github.sha }}-${{ inputs.publish-module }}
+    - name: Publish exactly the tagged module
+      env:
+        COMPAT_PUBLISH_CACHE: ${{ github.workspace }}/.git/compat-publish
+        MODULE_PATH: ${{ inputs.publish-module }}
+        COMPAT_APP_LOCKS: ${{ github.workspace }}/.git/compat-app/app/wippy.lock
+        WIPPY_TOKEN: ${{ secrets.WIPPY_HUB_TOKEN }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$RUNNER_TEMP/kickside-release"
+        export TMPDIR="$RUNNER_TEMP/kickside-release"
+        .git/compat-policy/ci/restore.sh "${GITHUB_REPOSITORY##*/}" "$GITHUB_WORKSPACE"
+        python3 -B .github/scripts/delivery.py publish-tag --module "$MODULE_PATH"
