@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: app
+entries:
+  - name: text_splitter_options_test
+    kind: function.lua
+    meta: {type: test, suite: text_splitter_options, comment: The native text splitters apply integer chunk size and zero overlap.}
+    source: file://text_splitter_options_test.lua
+    method: run
+    modules: [text]
+    imports:
+      test: wippy.test:test
