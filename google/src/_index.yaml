@@ -87,10 +87,19 @@ entries:
       - entry: kickside.google.security:import_store_access
         path: .policy.resources +=
 
+  - name: data_explorer_source_type
+    kind: ns.requirement
+    default: kickside.google:data_import_source
+    meta:
+      comment: Registry metadata type used by the host to discover this importer.
+    targets:
+      - entry: kickside.google:data_explorer_source
+        path: .meta.type
+
   - name: data_explorer_source
     kind: registry.entry
     meta:
-      type: spiralscout.data_explorer:source
+      type: kickside.google:data_import_source
       version: "1"
       comment: Offers Google Sheets imports through the host's data store.
     title: Google Sheets
