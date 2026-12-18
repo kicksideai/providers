@@ -21,6 +21,38 @@ local function define_tests()
             test.eq(fixture.script.requests(id, "generate")[1].options.max_tokens, 73)
         end)
 
+        for _, window in ipairs({ 8192, 32768, 131072, 262144 }) do
+            test.it("keeps the checkpoint request inside a " .. window .. "-token model window", function()
+                local user = fixture.user()
+                local id = fixture.memory(user)
+                local session = "window-" .. user
+                local events = {}
+                for index = 1, 30 do
+                    events[index] = { id = "w" .. index, role = "user", author = { kind = "user", id = user },
+                        content = "Background evidence " .. index .. ": " .. string.rep("uncompressible input ", 200) }
+                end
+                events[31] = { id = "w31", role = "user", author = { kind = "user", id = user },
+                    content = "[FACT:temporary-blue] [DECISION:temporary-approved] [OPEN:temporary-finish]" }
+                fixture.record_chat(user, session, events)
+                fixture.script.respond(id, "generate", "[FACT:temporary-blue] [DECISION:temporary-approved] [OPEN:temporary-finish]")
+                local output = 512
+                local payload = fixture.payload("checkpoint", session, "agent-a", {
+                    options = { model = "window-" .. window, max_tokens = output },
+                })
+                local result, err = fixture.op(user, "checkpoint", { payload = payload }, fixture.agent_context(id, session, "agent-a"))
+                test.is_nil(err, tostring(err))
+                test.contains(result.summary, "[FACT:temporary-blue]")
+                test.contains(result.summary, "[OPEN:temporary-finish]")
+                test.is_true(#result.summary < 2048)
+                local request = fixture.script.requests(id, "generate")[1]
+                test.eq(request.options.max_tokens, output)
+                local prompt = fixture.script.prompts(id, "generate")[1]
+                -- three bytes per token is a conservative estimate for English text
+                test.is_true(math.ceil((#(prompt.system or "") + #(prompt.user or "")) / 3) + output <= window,
+                    "checkpoint prompt plus output must fit the model window")
+            end)
+        end
+
         test.it("rejects missing checkpoint model and invalid token options before reading history", function()
             local user = fixture.user()
             for _, options in ipairs({ {}, { model = "class:fast", max_tokens = 0 }, { model = "class:fast", max_tokens = 1.5 } }) do
