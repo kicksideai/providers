@@ -71,6 +71,7 @@ local function define_tests()
             })
             test.is_nil(run_err)
             test.eq(result.receipt.policy_receipt.bounds_policy_digest, control.digest)
+            test.eq(result.receipt.policy_receipt.policy_id, "webscout-owner")
             test.eq(result.receipt.control_receipt.digest, control.digest)
         end)
 

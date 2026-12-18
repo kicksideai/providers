@@ -123,6 +123,7 @@ local function define_tests()
             })
             test.is_nil(run_err)
             test.eq(result.operation, "company_discovery")
+            test.eq(result.retrieval.status, "succeeded")
             test.eq(result.artifacts[1].subject_refs[1].kind, "market")
         end)
 
