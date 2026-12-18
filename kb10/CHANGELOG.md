@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.69](https://github.com/kicksideai/providers/compare/kb10-v0.2.68...kb10-v0.2.69) (2026-12-17)
+
+
+### Bug Fixes
+
+* **kb10:** keep the title of an ingested document in its metadata ([#334](https://github.com/kicksideai/providers/issues/334)) ([1bca317](https://github.com/kicksideai/providers/commit/1bca317eaa59c7e50ede5d65e69ec150775d8ebf))
+
 ## [0.2.68](https://github.com/kicksideai/providers/compare/kb10-v0.2.67...kb10-v0.2.68) (2026-12-17)
 
 
