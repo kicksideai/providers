@@ -34,6 +34,28 @@ local function define_tests()
             test.eq(content, (LONG_TEXT:gsub("%s+$", "")))
         end)
 
+        test.it("cuts a long page where the caller asks, says so, and never splits a character", function()
+            local whole = (LONG_TEXT:gsub("%s+$", ""))
+            local cut = read.handle({ url = "https://fixture.example/long", max_chars = 1000 }, {
+                client = responder(LONG_PAGE, nil, {}),
+            })
+            test.eq(cut, whole:sub(1, 1000) .. "\n[Cut at max_chars: " .. tostring(#whole - 1000) .. " more bytes on this page]")
+
+            local short = read.handle({ url = "https://fixture.example/page", max_chars = 1000 }, {
+                client = responder("<p>Short page.</p>", nil, {}),
+            })
+            test.eq(short, "Short page.")
+
+            local accented = read.handle({ url = "https://fixture.example/menu", max_chars = 5 }, {
+                client = responder("caf\195\169 caf\195\169", "text/plain", {}),
+            })
+            test.eq(accented:sub(1, 5), "caf\195\169")
+            accented = read.handle({ url = "https://fixture.example/menu", max_chars = 4 }, {
+                client = responder("caf\195\169 caf\195\169", "text/plain", {}),
+            })
+            test.eq(accented:match("^[^\n]*"), "caf")
+        end)
+
         test.it("asks the transport for no limits of its own when the caller states none", function()
             local seen: any = {}
             read.handle({ url = "https://fixture.example/page" }, {

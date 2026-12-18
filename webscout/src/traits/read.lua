@@ -27,6 +27,22 @@ local function caller_number(value: any): number?
     return nil
 end
 
+-- The caller's own ceiling on the text it gets back. A long page can be larger than
+-- a small model can hold, so the caller says how much it has room for. The cut never
+-- lands inside a UTF-8 character, and the text says it was cut: a page that stops
+-- without a word reads as a page that had nothing more to say.
+local function within(content: string, max_chars: any): string
+    local limit = caller_number(max_chars)
+    if not limit or limit < 1 or #content <= limit then return content end
+    local cut = math.floor(limit)
+    while cut > 0 do
+        local next_byte = content:byte(cut + 1)
+        if not next_byte or next_byte < 128 or next_byte > 191 then break end
+        cut = cut - 1
+    end
+    return content:sub(1, cut) .. "\n[Cut at max_chars: " .. tostring(#content - cut) .. " more bytes on this page]"
+end
+
 local function handle(args: any, deps: any?)
     args = args or {}
     local transport_client = (deps or {}).client or client
@@ -78,7 +94,7 @@ local function handle(args: any, deps: any?)
         return tool_result.fail(errors.NOT_FOUND, "Page returned no readable text")
     end
 
-    return content
+    return within(content, args.max_chars)
 end
 
 return { handle = handle }
