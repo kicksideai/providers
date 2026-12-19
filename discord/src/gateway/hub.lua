@@ -6,12 +6,14 @@ local env = require("env")
 local component = require("component")
 local notifier = require("notifier")
 local registry = require("registry")
+local await = require("await")
 local health = require("health")
 
 local function construct(dependencies: any): any
     local process = dependencies.process or process
     local channel = dependencies.channel or channel
     local component = dependencies.component or component
+    local migrations_ready = dependencies.migrations_ready
     local health = dependencies.health or health
     local env = dependencies.env or env
     local notifier = dependencies.notifier or notifier
@@ -58,6 +60,14 @@ local function construct(dependencies: any): any
         return rows :: { any }, nil
     end
 
+    local MIGRATIONS_NAMESPACE = "kickside.component.migrations"
+
+    -- The component tables are created by the component module's migrations,
+    -- which run after the service starts on a live install.
+    local function migrations_applied(): (boolean?, error?)
+        return await.wait({ namespace = MIGRATIONS_NAMESPACE })
+    end
+
     local function main(args: any)
         args = type(args) == "table" and args or {}
         local options_ok, options_err = process.set_options({ trap_links = true })
@@ -68,6 +78,11 @@ local function construct(dependencies: any): any
         local inbox = process.inbox()
         local registered, reg_err = notifier.register()
         if not registered then error("Discord gateway registration failed: " .. tostring(reg_err)) end
+
+        local ready, ready_err = (migrations_ready or migrations_applied)()
+        if ready_err or not ready then
+            error("Discord hub migrations not applied: " .. tostring(ready_err), 0)
+        end
 
         -- workers: { [conn_id] = { pid, token } } ; pids: { [pid] = conn_id }
         local workers: any = {}

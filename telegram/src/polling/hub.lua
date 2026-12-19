@@ -4,6 +4,7 @@ local logger = require("logger")
 local env = require("env")
 local component = require("component")
 local registry = require("registry")
+local await = require("await")
 local consts = require("consts")
 
 local WORKER_ID = "kickside.telegram.polling:worker"
@@ -12,6 +13,7 @@ local function construct(dependencies: any): any
     local process = dependencies.process or process
     local channel = dependencies.channel or channel
     local component = dependencies.component or component
+    local migrations_ready = dependencies.migrations_ready
     local env = dependencies.env or env
     local log = logger:named("telegram.polling.hub")
 
@@ -38,6 +40,14 @@ local function construct(dependencies: any): any
         return rows :: { any }, nil
     end
 
+    local MIGRATIONS_NAMESPACE = "kickside.component.migrations"
+
+    -- The component tables are created by the component module's migrations,
+    -- which run after the service starts on a live install.
+    local function migrations_applied(): (boolean?, error?)
+        return await.wait({ namespace = MIGRATIONS_NAMESPACE })
+    end
+
     local function main(args: any)
         args = type(args) == "table" and args or {}
         local host = worker_host()
@@ -46,6 +56,11 @@ local function construct(dependencies: any): any
         local events_ch, inbox = process.events(), process.inbox()
         local registered, reg_err = process.registry.register(consts.HUB_NAME, nil, process.registry.CONSISTENT)
         if not registered then error(reg_err) end
+
+        local ready, ready_err = (migrations_ready or migrations_applied)()
+        if ready_err or not ready then
+            error("Telegram hub migrations not applied: " .. tostring(ready_err), 0)
+        end
 
         local workers: any = {}
         local pids: any = {}
