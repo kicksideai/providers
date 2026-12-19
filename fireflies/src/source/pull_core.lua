@@ -170,17 +170,34 @@ local function to_epoch(v: any): number?
     return os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h) or 0, min = tonumber(mi) or 0, sec = tonumber(s) or 0 })
 end
 
+-- The moment a sentence starts, as "[12:04] " or, past the hour, "[1:02:04] ".
+-- Fireflies sends start_time in seconds; a sentence without one carries no mark.
+local function moment(start_time: any): string
+    local at = tonumber(start_time)
+    if not at or at < 0 then return "" end
+    local seconds = math.floor(at)
+    local hours = math.floor(seconds / 3600)
+    local minutes = math.floor(seconds / 60) % 60
+    if hours > 0 then return string.format("[%d:%02d:%02d] ", hours, minutes, seconds % 60) end
+    return string.format("[%d:%02d] ", minutes, seconds % 60)
+end
+
 -- Render sentences (newest-first call, but Fireflies returns them in speaker order)
--- as "Speaker: text" lines, one per sentence, capped so a long call can't blow out
--- the item payload or the KB document it lands in.
+-- as "Speaker: text" lines, one per sentence. The line that opens a speaker's turn
+-- also says when it was said ("[12:04] Speaker: text"); the lines after it do not,
+-- so the marks stay cheap. Capped so a long call can't blow out the item payload or
+-- the KB document it lands in.
 local function format_sentences(sentences: any): string
     if type(sentences) ~= "table" then return "" end
     local lines: { string } = {}
+    local last_speaker = ""
     for _, s in ipairs(sentences :: { any }) do
         local speaker = trim(s.speaker_name)
         local text = trim(s.text)
         if text ~= "" then
-            lines[#lines + 1] = (speaker ~= "" and (speaker .. ": " .. text) or text)
+            local mark = (speaker == "" or speaker ~= last_speaker) and moment(s.start_time) or ""
+            lines[#lines + 1] = mark .. (speaker ~= "" and (speaker .. ": " .. text) or text)
+            last_speaker = speaker
         end
     end
     return output.safe_prefix(table.concat(lines, "\n"), MAX_TRANSCRIPT_CHARS)
