@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.12](https://github.com/kicksideai/providers/compare/telegram-v0.2.11...telegram-v0.2.12) (2026-12-19)
+
+
+### Bug Fixes
+
+* discord, telegram and slack hubs wait for the component migrations ([#342](https://github.com/kicksideai/providers/issues/342)) ([e926c28](https://github.com/kicksideai/providers/commit/e926c2863397f1a2958938c629c15e64038fa328))
+
 ## [0.2.11](https://github.com/kicksideai/providers/compare/telegram-v0.2.10...telegram-v0.2.11) (2026-12-15)
 
 

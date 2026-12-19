@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.33](https://github.com/kicksideai/providers/compare/discord-v0.1.32...discord-v0.1.33) (2026-12-19)
+
+
+### Bug Fixes
+
+* discord, telegram and slack hubs wait for the component migrations ([#342](https://github.com/kicksideai/providers/issues/342)) ([e926c28](https://github.com/kicksideai/providers/commit/e926c2863397f1a2958938c629c15e64038fa328))
+
 ## [0.1.32](https://github.com/kicksideai/providers/compare/discord-v0.1.31...discord-v0.1.32) (2026-12-15)
 
 
