@@ -107,6 +107,12 @@ entries:
               "pattern": "^https?://",
               "maxLength": 8192,
               "description": "The complete URL of the web page to read (must include http:// or https://)"
+            },
+            "max_chars": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 1000000,
+              "description": "Optional. Return at most about this much text from the start of the page (counted in bytes) and say how much was left out. Use it when your context is small; omit it for the whole page."
             }
           },
           "required": ["url"]
@@ -116,7 +122,7 @@ entries:
           "oneOf": [
             {
               "type": "string",
-              "description": "The page's complete clean text content (HTML stripped and whitespace-collapsed)."
+              "description": "The page's clean text content (HTML stripped and whitespace-collapsed): all of it, or its start and a closing note when max_chars cut it."
             },
             {
               "type": "object",
