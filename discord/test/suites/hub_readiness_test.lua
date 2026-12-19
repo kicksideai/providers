@@ -7,7 +7,14 @@ local function fixture(options)
     inbox.case_receive = function() return inbox end
     events.case_receive = function() return events end
     local selected, scans, inbox_ready, registered = 0, 0, false, false
+    local migrated = false
+    options.scans_seen = 0
     return hub.new({
+        migrations_ready = function()
+            migrated = true
+            if options.ready_cause then return nil, options.ready_cause end
+            return true, nil
+        end,
         process = {
             event = {CANCEL = "cancel"},
             set_options = function() return true end,
@@ -22,6 +29,8 @@ local function fixture(options)
         component = {list_runtime_context = function()
             test.is_true(registered, "startup scan precedes wake registration")
             scans = scans + 1
+            options.scans_seen = scans
+            test.is_true(migrated, "startup scan follows the component migrations wait")
             if scans == options.fail_scan then return nil, options.cause end
             return {}, nil
         end},
@@ -42,6 +51,14 @@ local function define_tests()
         end)
         test.it("waits for events without a reconcile timer", function()
             fixture({no_timer = true}).main({})
+        end)
+        test.it("returns a failed migrations wait to the service supervisor without scanning", function()
+            local cause = errors.new({kind = errors.UNAVAILABLE, retryable = true, message = "migrations pending"})
+            local options = {ready_cause = cause}
+            local ok, err = pcall(fixture(options).main, {})
+            test.eq(ok, false)
+            test.contains(tostring(err), cause:message())
+            test.eq(options.scans_seen, 0)
         end)
         test.it("returns startup store failures to the existing service supervisor", function()
             local cause = errors.new({kind = errors.UNAVAILABLE, retryable = true, message = "store not ready"})

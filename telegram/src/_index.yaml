@@ -14,6 +14,11 @@ entries:
       title: KickSide Telegram
       comment: Telegram bot-token connection, reply provider, chat-id discovery, normalized inbound adapter, and agent traits.
 
+  - name: dep.wippy.migration
+    version: '*'
+    kind: ns.dependency
+    component: wippy/migration
+
   - name: dep.kickside.component
     version: '>=0.3.23'
     kind: ns.dependency

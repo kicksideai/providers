@@ -148,13 +148,14 @@ entries:
   - name: hub
     kind: process.lua
     security:
-      policies: [kickside.discord.security:secret_list_dispatch, kickside.discord.security:secret_context_read]
+      policies: [kickside.discord.security:secret_list_dispatch, kickside.discord.security:secret_context_read, kickside.discord.gateway:migration_wait_db]
     meta:
       comment: Gateway supervisor -- enumerates discord connections and spawns/supervises one worker per connection. Channel coverage is resolved per message by kickside.channel:receive; the hub owns no routing. Reconciles on startup, worker death and committed connection lifecycle changes.
     source: file://hub.lua
     method: main
     modules: [channel, logger, env, process, registry]
     imports:
+      migration_runner: wippy.migration:runner
       component: kickside.component:component
       connection: kickside.connection:base_connection
       health: kickside.discord.gateway:health
@@ -180,6 +181,10 @@ entries:
     targets:
       - entry: kickside.discord.gateway:gateway.service
         path: ".lifecycle.depends_on +="
+      - entry: kickside.discord.gateway:db_config
+        path: .meta.db_id
+      - entry: kickside.discord.gateway:migration_wait_db
+        path: .policy.resources
 
   - name: gateway.service
     kind: process.service
@@ -195,3 +200,17 @@ entries:
         groups:
           - wippy.security:process
           - kickside.discord.gateway:ingress
+
+  - name: db_config
+    kind: registry.entry
+    meta:
+      comment: Holds the configured component database id (rewritten by target_db).
+      db_id: ""
+
+  - name: migration_wait_db
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources: ""
+      actions: db.get
+      effect: allow
