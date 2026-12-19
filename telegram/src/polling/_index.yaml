@@ -41,14 +41,14 @@ entries:
   - name: hub
     kind: process.lua
     security:
-      policies: [kickside.telegram.security:secret_list_dispatch, kickside.telegram.security:secret_context_read, kickside.telegram.polling:migration_wait_db]
+      policies: [kickside.telegram.security:secret_list_dispatch, kickside.telegram.security:secret_context_read]
     meta:
       comment: Telegram polling supervisor; enumerates Telegram connections and spawns one worker per bot token.
     source: file://hub.lua
     method: main
     modules: [channel, logger, env, process, registry]
     imports:
-      migration_runner: wippy.migration:runner
+      await: wippy.migration:await
       component: kickside.component:component
       connection: kickside.connection:base_connection
       consts: kickside.telegram.polling:consts
@@ -70,10 +70,6 @@ entries:
     targets:
       - entry: kickside.telegram.polling:polling.service
         path: ".lifecycle.depends_on +="
-      - entry: kickside.telegram.polling:db_config
-        path: .meta.db_id
-      - entry: kickside.telegram.polling:migration_wait_db
-        path: .policy.resources
 
   - name: polling.service
     kind: process.service
@@ -88,17 +84,3 @@ entries:
       security:
         groups:
           - wippy.security:process
-
-  - name: db_config
-    kind: registry.entry
-    meta:
-      comment: Holds the configured component database id (rewritten by target_db).
-      db_id: ""
-
-  - name: migration_wait_db
-    kind: security.policy
-    meta: { private: true, service_only: true }
-    policy:
-      resources: ""
-      actions: db.get
-      effect: allow

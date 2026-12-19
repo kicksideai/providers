@@ -34,7 +34,7 @@ entries:
     method: main
     modules: [channel, logger, env, time, registry]
     imports:
-      migration_runner: wippy.migration:runner
+      await: wippy.migration:await
       process: app.suites:hub_process_fixture
       connection: kickside.connection:base_connection
       component: app.suites:hub_fixture
@@ -370,7 +370,7 @@ entries:
     method: main
     modules: [channel, logger, env, registry]
     imports:
-      migration_runner: wippy.migration:runner
+      await: wippy.migration:await
       process: app.suites:hub_soak_process
       component: kickside.component:component
       connection: kickside.connection:base_connection

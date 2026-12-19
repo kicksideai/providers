@@ -5,7 +5,7 @@ local env = require("env")
 local component = require("component")
 local consts = require("consts")
 local registry = require("registry")
-local migration_runner = require("migration_runner")
+local await = require("await")
 
 -- Slack socket hub: the supervisor that turns each installed Slack connection
 -- into a live per-connection Socket Mode worker. A connection gets a worker
@@ -62,13 +62,7 @@ local function construct(dependencies: any): any
     -- The component tables are created by the component module's migrations,
     -- which run after the service starts on a live install.
     local function migrations_applied(): (boolean?, error?)
-        local entry, entry_err = registry.get("kickside.slack.socket:db_config")
-        local meta = type(entry) == "table" and entry.meta or nil
-        local db_id = type(meta) == "table" and meta.db_id or nil
-        if type(db_id) ~= "string" or db_id == "" then
-            return nil, entry_err or errors.new({ kind = errors.INTERNAL, message = "kickside.slack.socket:db_config.meta.db_id is required" })
-        end
-        return migration_runner.setup(db_id):await({ namespace = MIGRATIONS_NAMESPACE })
+        return await.wait({ namespace = MIGRATIONS_NAMESPACE })
     end
 
     local function main(args: any)

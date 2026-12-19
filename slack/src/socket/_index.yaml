@@ -93,14 +93,14 @@ entries:
   - name: hub
     kind: process.lua
     security:
-      policies: [kickside.slack.security:secret_list_dispatch, kickside.slack.security:secret_context_read, kickside.slack.socket:migration_wait_db]
+      policies: [kickside.slack.security:secret_list_dispatch, kickside.slack.security:secret_context_read]
     meta:
       comment: Socket Mode supervisor -- waits for the component store, enumerates slack connections, and spawns/supervises one worker per connection. Channel coverage is resolved per message by kickside.channel:receive; the hub owns no routing.
     source: file://hub.lua
     method: main
     modules: [channel, logger, env, process, registry]
     imports:
-      migration_runner: wippy.migration:runner
+      await: wippy.migration:await
       component: kickside.component:component
       connection: kickside.connection:base_connection
       consts: kickside.slack.socket:consts
@@ -123,10 +123,6 @@ entries:
     targets:
       - entry: kickside.slack.socket:socket.service
         path: ".lifecycle.depends_on +="
-      - entry: kickside.slack.socket:db_config
-        path: .meta.db_id
-      - entry: kickside.slack.socket:migration_wait_db
-        path: .policy.resources
 
   - name: socket.service
     kind: process.service
@@ -141,17 +137,3 @@ entries:
       security:
         groups:
           - wippy.security:process
-
-  - name: db_config
-    kind: registry.entry
-    meta:
-      comment: Holds the configured component database id (rewritten by target_db).
-      db_id: ""
-
-  - name: migration_wait_db
-    kind: security.policy
-    meta: { private: true, service_only: true }
-    policy:
-      resources: ""
-      actions: db.get
-      effect: allow
