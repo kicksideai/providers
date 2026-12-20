@@ -672,6 +672,7 @@ entries:
       policies: [kickside.dropbox.security:secret_context_dispatch, kickside.dropbox.security:secret_context_read]
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       title: Dropbox Write
       llm_alias: DropboxWrite
       llm_description: Write Dropbox using named API operations. params is validated separately for each action.
