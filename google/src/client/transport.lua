@@ -144,6 +144,7 @@ local function authorization(conn: google_types.Connection, request: google_type
     end
     return token_type .. " " .. access_token, nil, access_token
 end
+transport.authorization = authorization
 
 local function send(conn: google_types.Connection, method: string, endpoint: string, body: any?,
         max_response_body: number?, request_options: google_types.RequestOptions?): (any, error?)
