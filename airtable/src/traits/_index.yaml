@@ -464,6 +464,7 @@ entries:
       policies: [kickside.airtable.security:secret_context_dispatch, kickside.airtable.security:secret_context_read]
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       title: Airtable Write
       llm_alias: AirtableWrite
       llm_description: Write Airtable using named API operations. params is validated separately for each action.
