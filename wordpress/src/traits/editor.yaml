@@ -14,6 +14,7 @@ entries:
       implementation: kickside.wordpress.content:delivery
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressDraft
       llm_alias: WordPressDraft
@@ -34,6 +35,7 @@ entries:
       implementation: kickside.wordpress.taxonomy:service
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressCreateTerm
       llm_alias: WordPressCreateTerm
@@ -54,6 +56,7 @@ entries:
       implementation: kickside.wordpress.media:service
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressUpload
       llm_alias: WordPressUpload
@@ -74,6 +77,7 @@ entries:
       implementation: kickside.wordpress.content:mutations
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressEditContent
       llm_alias: WordPressEditContent
@@ -94,6 +98,7 @@ entries:
       implementation: kickside.wordpress.taxonomy:service
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressUpdateTerm
       llm_alias: WordPressUpdateTerm
@@ -114,6 +119,7 @@ entries:
       implementation: kickside.wordpress.taxonomy:assignment
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressAssignTerms
       llm_alias: WordPressAssignTerms
@@ -134,6 +140,7 @@ entries:
       implementation: kickside.wordpress.media:service
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressUpdateMedia
       llm_alias: WordPressUpdateMedia
