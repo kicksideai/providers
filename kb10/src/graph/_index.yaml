@@ -275,6 +275,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       mcp:
         required_scopes:
           - state.read
