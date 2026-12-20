@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.42](https://github.com/kicksideai/providers/compare/google-v0.1.41...google-v0.1.42) (2026-12-20)
+
+
+### Bug Fixes
+
+* **google, github, atlassian:** ask for a reconnect when the OAuth connection needs one ([#349](https://github.com/kicksideai/providers/issues/349)) ([b0a69d2](https://github.com/kicksideai/providers/commit/b0a69d20b4ba22044f6ad30a8783ddb32e116b03))
+
 ## [0.1.41](https://github.com/kicksideai/providers/compare/google-v0.1.40...google-v0.1.41) (2026-12-15)
 
 
