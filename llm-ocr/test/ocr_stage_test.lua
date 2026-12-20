@@ -223,8 +223,30 @@ local function define_tests()
                 test.eq(result.metadata.ocr_page_outcomes[1].status, "failed")
                 test.eq(result.metadata.ocr_page_outcomes[1].error, "image_too_large")
                 test.eq(result.metadata.ocr_page_outcomes[1].size, size)
+                test.eq(result.metadata.ocr_page_outcomes[1].max_bytes, page_images.MAX_OCR_BYTES)
+                test.eq(result.metadata.ocr_page_outcomes[1].max_edge, 8000)
             end
             test.eq(calls, 0)
+        end)
+
+        test.it("records the budget a rendered page was held to by the rasterizer", function()
+            set_setting("ocr_enabled", true)
+            local id = uuid_v4()
+            local _, err = upload_record_repo.create(id, "ocr-test-user", 20, "application/pdf",
+                STORAGE_ID, id .. ".pdf", "documents", {}, "processing")
+            test.is_nil(err)
+            test.is_nil(select(2, artifact_content_repo.create_artifact({ upload_id = id,
+                kind = "markdown", role = "primary", mime_type = "text/markdown",
+                content = "\n<!-- page 1 -->\n", storage_id = STORAGE_ID })))
+            local failure = {page = 1, code = "image_too_large", size = 5000000, width = 3000, height = 2000,
+                max_bytes = 3000000, max_edge = 2576}
+            local result = stage.run({upload_id = id, mime_type = "application/pdf", storage_id = STORAGE_ID,
+                metadata = {rasterize_failures = {failure}}}, {transcribe = function() return "unexpected" end})
+            local outcome = result.metadata.ocr_page_outcomes[1]
+            test.eq(outcome.error, "image_too_large")
+            test.eq(outcome.size, 5000000)
+            test.eq(outcome.max_bytes, 3000000)
+            test.eq(outcome.max_edge, 2576)
         end)
 
         test.it("transcribes an uploaded image at the page image budget", function()
