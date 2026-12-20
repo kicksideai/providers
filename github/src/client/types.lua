@@ -4,6 +4,8 @@ local M = {}
 M.PROVIDER = "github"
 M.CONNECTION_CLASS = "connection"
 M.OAUTH_CONTRACT = "kickside.oauth:oauth_connection_contract"
+-- The OAuth connection state that asks the person to reconnect the account.
+M.NEEDS_REAUTH_STATE = "needs_reauth"
 function M.api_base(): string
     return endpoints.get("kickside.github:endpoints", "api")
 end
@@ -46,7 +48,6 @@ type AccessToken = {
     token_type: string?,
     expires_at: integer?,
     is_expired: boolean?,
-    requires_reauth: boolean?,
     error: string?,
 }
 

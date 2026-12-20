@@ -106,6 +106,20 @@ local function connection_id(conn: google_types.Connection): (string?, error?)
     return info.component_id, nil
 end
 
+-- A token the connection cannot produce asks for a reconnect when the
+-- connection's state is needs_reauth, the state the Connections screen shows.
+local function token_failure(conn: google_types.Connection, message: string): error
+    if not conn.get_info then return errors.new({ kind = errors.UNAVAILABLE, message = message }) end
+    local info, info_err = (conn :: google_types.ConnectionWithInfo):get_info({})
+    if info_err then
+        return errors.new({ kind = errors.UNAVAILABLE, message = message .. "; connection state unavailable: " .. tostring(info_err) })
+    end
+    if info and info.connection_state == google_types.NEEDS_REAUTH_STATE then
+        return errors.new({ kind = errors.PERMISSION_DENIED, message = "The Google connection needs a reconnect; reconnect the Google account" })
+    end
+    return errors.new({ kind = errors.UNAVAILABLE, message = message })
+end
+
 -- Build the Bearer header from the connection, surfacing token errors.
 local function authorization(conn: google_types.Connection, request: google_types.TokenRequest?): (string?, error?, string?)
     local raw, err = conn:get_access_token(request)
@@ -115,10 +129,7 @@ local function authorization(conn: google_types.Connection, request: google_type
     end
     local result = raw :: google_types.AccessToken
     if result.success == false then
-        if result.requires_reauth == true then
-            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "The Google connection needs a reconnect; reconnect the Google account" })
-        end
-        return nil, errors.new({ kind = errors.UNAVAILABLE, message = tostring(result.error or "token retrieval failed") })
+        return nil, token_failure(conn, tostring(result.error or "token retrieval failed"))
     end
     if result.is_expired then
         return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Google connection token is expired; reconnect the Google account" })

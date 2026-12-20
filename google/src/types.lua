@@ -6,6 +6,8 @@
 local M = {}
 
 M.OAUTH_CONTRACT = "kickside.oauth:oauth_connection_contract"
+-- The OAuth connection state that asks the person to reconnect the account.
+M.NEEDS_REAUTH_STATE = "needs_reauth"
 M.CONNECTION_CLASS = "connection"
 M.PROVIDER = "google"
 M.DEFAULT_TOKEN_TYPE = "Bearer"
@@ -33,7 +35,6 @@ type AccessToken = {
     token_type: string?,
     expires_at: number?,
     is_expired: boolean?,
-    requires_reauth: boolean?,
     error: string?,
 }
 
@@ -44,6 +45,7 @@ type TokenRequest = { rejected_access_token: string? }
 type ConnectionInfo = {
     component_id: string?,
     provider: string?,
+    connection_state: string?,
     scopes_granted: string?,
     error: string?,
 }
