@@ -60,6 +60,8 @@ local DEFAULT_BATCH_SIZE = 4
 -- request timeout. A hung provider is bounded by that timeout and by the job's
 -- execution ceiling, which each completed page renews.
 local DEFAULT_CALL_TIMEOUT_MS = 0
+-- The longest side, in pixels, of a page image the model is sent.
+local MAX_OCR_EDGE = 8000
 
 local log = logger:named("llm_ocr")
 
@@ -347,16 +349,19 @@ local function run(params: any, deps: any): any
     local function fail_page(item: any, err: any, image: any?): boolean
         local outcome = by_page[item.index]
         local code = image and image.code or "transcription_failed"
-        local size, width, height
+        local size, width, height, max_bytes, max_edge
         if image then
             size, width, height = tonumber(image.size), tonumber(image.width), tonumber(image.height)
+            max_bytes, max_edge = tonumber(image.max_bytes), tonumber(image.max_edge)
         end
         local changed = outcome.status ~= "failed" or outcome.error ~= code or outcome.size ~= size
             or outcome.width ~= width or outcome.height ~= height
+            or outcome.max_bytes ~= max_bytes or outcome.max_edge ~= max_edge
         if changed then
             outcome = updated_outcome(by_page, item.index)
             outcome.status, outcome.error = "failed", code
             outcome.size, outcome.width, outcome.height = size, width, height
+            outcome.max_bytes, outcome.max_edge = max_bytes, max_edge
         end
         page_errors[#page_errors + 1] = "Page " .. item.index .. ": " .. page_error_text(err)
         return changed
@@ -364,9 +369,15 @@ local function run(params: any, deps: any): any
     -- A rendered PDF page must be a format the model reads and fit the budget; an uploaded image is
     -- kept in its own format and held to the same size and edge budget.
     local function fit_error(page_mime: any, size: number, edge: number): string?
-        local code = page_images.ocr_image_error(page_mime, size, edge, page_images.MAX_OCR_BYTES, 8000)
+        local code = page_images.ocr_image_error(page_mime, size, edge, page_images.MAX_OCR_BYTES, MAX_OCR_EDGE)
         if mime == "application/pdf" or code == "image_too_large" then return code end
         return nil
+    end
+    -- An image over the budget names the budget it was held to.
+    local function image_error(code: string, size: number?, width: number?, height: number?): any
+        local failure: any = {code = code, size = size, width = width, height = height}
+        if code == "image_too_large" then failure.max_bytes, failure.max_edge = page_images.MAX_OCR_BYTES, MAX_OCR_EDGE end
+        return failure
     end
     local function transcribe_page(item: any): any
         local page = item.page
@@ -376,12 +387,12 @@ local function run(params: any, deps: any): any
         local meta = page.metadata or {}
         local size, width, height = tonumber(page.size), tonumber(meta.width), tonumber(meta.height)
         local code = fit_error(page.mime_type, size or 0, math.max(width or 0, height or 0))
-        if code then return {image_error = {code = code, size = size, width = width, height = height}} end
+        if code then return {image_error = image_error(code, size, width, height)} end
         local bytes, read_err = artifact_content_repo.read_artifact_content(upload_id, page.artifact_id)
         if read_err or type(bytes) ~= "string" then return nil, tostring(read_err or "page image content is unavailable") end
         local read_width, read_height = page_images.pixel_size(bytes)
         local read_code = fit_error(page.mime_type, #bytes, math.max(read_width or 0, read_height or 0))
-        if read_code then return {image_error = {code = read_code, size = #bytes, width = read_width, height = read_height}} end
+        if read_code then return {image_error = image_error(read_code, #bytes, read_width, read_height)} end
         local text, ocr_err = transcribe(bytes, {mime = page.mime_type, model = model, prompt = user_prompt, timeout = call_timeout})
         if ocr_err then return nil, ocr_err end
         if type(text) ~= "string" then return nil, "OCR returned invalid text" end
@@ -452,6 +463,7 @@ local function run(params: any, deps: any): any
                 local outcome = updated_outcome(by_page, item.index)
                 outcome.status, outcome.error = text:match("%S") and "readable" or "blank", nil
                 outcome.width, outcome.height, outcome.size = nil, nil, nil
+                outcome.max_bytes, outcome.max_edge = nil, nil
                 sections[#sections + 1] = result.value
             end
         end
