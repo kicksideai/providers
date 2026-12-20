@@ -6,9 +6,9 @@ import KbDocument from './KbDocument.vue'
 import IconButton from './shared/IconButton.vue'
 import KbConfirm from './shared/KbConfirm.vue'
 
-const proxy = vi.hoisted(() => ({ get: vi.fn(), remove: vi.fn(), navigate: vi.fn() }))
+const proxy = vi.hoisted(() => ({ get: vi.fn(), detail: vi.fn(), remove: vi.fn(), navigate: vi.fn() }))
 vi.mock('@wippy-fe/proxy', () => ({
-  api: { get: proxy.get, delete: proxy.remove },
+  api: { get: (url: string) => url === '/api/v1/knowledge/kb' ? proxy.detail(url) : proxy.get(url), delete: proxy.remove },
   on: () => () => {},
   loadByTagName: vi.fn(async () => {}),
   host: { handleError: vi.fn() },
@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   const nodes = ['first', 'second'].map(id => ({ id, node_type: 'document', metadata: { title: id } }))
   proxy.get.mockResolvedValue({ data: { success: true, nodes, total: nodes.length } })
+  proxy.detail.mockResolvedValue({ data: { success: true, id: 'kb', access_level: 15 } })
 })
 
 it('shows the stored path on the matching document row', async () => {

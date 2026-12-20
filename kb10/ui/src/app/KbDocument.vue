@@ -6,6 +6,7 @@ import { useProps, useEvents } from '@wippy-fe/webcomponent-vue'
 import { type BrowseNode, nodeLabel } from './types'
 import { contextualPrefixCoverage, docIcon, docBadge, relativeTime } from './docMeta'
 import { useKbBrowse, type DocumentScope } from './useKbBrowse'
+import { useKbAccess } from './useKbAccess'
 import {
   KbShell, RailHeader, IconButton, SearchField, KbNotice, KbDrawer, KbConfirm, KbSearch, KbTabs,
 } from './shared'
@@ -42,6 +43,10 @@ const listTitle = computed(() => scope.value === 'documents' ? 'Documents' : 'In
 const { loading, notice, indexingNotice, indexingRetrying, documents, deleting, scheduleRefresh, remove, findDoc,
   page, pageSize, total, hasPrev, hasNext, next, prev } =
   useKbBrowse(() => kbId.value, { includeIndexing: true, scope: () => scope.value })
+
+// Adding and deleting documents are writes; they are offered only to a caller
+// whose access to the base includes write.
+const { canWrite, error: accessError } = useKbAccess(() => kbId.value)
 
 // The filter is page-local: it narrows the documents already loaded for the
 // current page, not the whole KB. Server-side search is out of scope, so this is
@@ -193,6 +198,7 @@ watch([kbId, routeParam], async ([id, route]) => {
 
 <template>
   <div class="kb-page kd">
+    <KbNotice v-if="accessError" class="kd-notice">{{ accessError }}</KbNotice>
     <KbNotice v-if="notice" class="kd-notice">{{ notice }}</KbNotice>
     <KbNotice v-if="indexingNotice" class="kd-notice" role="status">{{ indexingNotice }}</KbNotice>
     <KbNotice v-if="indexingNotice && indexingRetrying" class="kd-notice" role="status">Work is delayed and will retry automatically.</KbNotice>
@@ -203,7 +209,7 @@ watch([kbId, routeParam], async ([id, route]) => {
         <RailHeader :title="listTitle" :count="total">
           <template #actions>
             <IconButton v-if="scope === 'documents'" icon="tabler:search" label="Search" :active="searchOpen" @click="searchOpen = !searchOpen" />
-            <IconButton icon="tabler:plus" label="Add document" :active="addOpen" @click="addOpen = true" />
+            <IconButton v-if="canWrite" icon="tabler:plus" label="Add document" :active="addOpen" @click="addOpen = true" />
           </template>
         </RailHeader>
 
@@ -244,6 +250,7 @@ watch([kbId, routeParam], async ([id, route]) => {
               @click="retrySource(n)"
             />
             <IconButton
+              v-if="canWrite"
               class="kd-row-del"
               icon="tabler:trash"
               :label="`Delete ${nodeLabel(n)}`"
@@ -283,11 +290,12 @@ watch([kbId, routeParam], async ([id, route]) => {
       </div>
     </KbShell>
 
-    <KbDrawer :open="addOpen" title="Add to library" icon="tabler:plus" @close="addOpen = false">
+    <KbDrawer v-if="canWrite" :open="addOpen" title="Add to library" icon="tabler:plus" @close="addOpen = false">
       <AddPanel :kb-id="kbId" noun="document" @changed="closePanel => { if (closePanel) addOpen = false; scheduleRefresh() }" />
     </KbDrawer>
 
     <KbConfirm
+      v-if="canWrite"
       :open="!!confirmTarget"
       danger
       icon="tabler:trash"
