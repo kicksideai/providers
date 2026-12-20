@@ -361,26 +361,27 @@ local function run(params: any, deps: any): any
         page_errors[#page_errors + 1] = "Page " .. item.index .. ": " .. page_error_text(err)
         return changed
     end
+    -- A rendered PDF page must be a format the model reads and fit the budget; an uploaded image is
+    -- kept in its own format and held to the same size and edge budget.
+    local function fit_error(page_mime: any, size: number, edge: number): string?
+        local code = page_images.ocr_image_error(page_mime, size, edge, page_images.MAX_OCR_BYTES, 8000)
+        if mime == "application/pdf" or code == "image_too_large" then return code end
+        return nil
+    end
     local function transcribe_page(item: any): any
         local page = item.page
         local failure = fit_failures[item.index]
         if failure then return {image_error = failure} end
         if not page.artifact_id then return nil, "page image is unavailable" end
-        if mime == "application/pdf" then
-            local meta = page.metadata or {}
-            local size, width, height = tonumber(page.size), tonumber(meta.width), tonumber(meta.height)
-            local code = page_images.ocr_image_error(page.mime_type, size or 0, math.max(width or 0, height or 0),
-                page_images.MAX_OCR_BYTES, 8000)
-            if code then return {image_error = {code = code, size = size, width = width, height = height}} end
-        end
+        local meta = page.metadata or {}
+        local size, width, height = tonumber(page.size), tonumber(meta.width), tonumber(meta.height)
+        local code = fit_error(page.mime_type, size or 0, math.max(width or 0, height or 0))
+        if code then return {image_error = {code = code, size = size, width = width, height = height}} end
         local bytes, read_err = artifact_content_repo.read_artifact_content(upload_id, page.artifact_id)
         if read_err or type(bytes) ~= "string" then return nil, tostring(read_err or "page image content is unavailable") end
-        if mime == "application/pdf" then
-            local width, height = page_images.pixel_size(bytes)
-            local code = page_images.ocr_image_error(page.mime_type, #bytes, math.max(width or 0, height or 0),
-                page_images.MAX_OCR_BYTES, 8000)
-            if code then return {image_error = {code = code, size = #bytes, width = width, height = height}} end
-        end
+        local read_width, read_height = page_images.pixel_size(bytes)
+        local read_code = fit_error(page.mime_type, #bytes, math.max(read_width or 0, read_height or 0))
+        if read_code then return {image_error = {code = read_code, size = #bytes, width = read_width, height = read_height}} end
         local text, ocr_err = transcribe(bytes, {mime = page.mime_type, model = model, prompt = user_prompt, timeout = call_timeout})
         if ocr_err then return nil, ocr_err end
         if type(text) ~= "string" then return nil, "OCR returned invalid text" end

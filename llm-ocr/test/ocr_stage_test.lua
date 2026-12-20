@@ -6,6 +6,7 @@ local upload_record_repo = require("upload_record_repo")
 local artifact_parts_repo = require("artifact_parts_repo")
 local image_processor = require("image_processor")
 local stage = require("stage")
+local page_images = require("page_images")
 local artifact_content_repo = require("artifact_content_repo")
 
 local STORAGE_ID = "app:temp_fs"
@@ -29,7 +30,8 @@ end
 -- Exercise the current KickSide image processor rather than manufacturing an
 -- artifact shape in the test: this pins the provider to the real integration
 -- contract (primary image artifact + its original-file metadata).
-local function seed_image(upload_id: string, filename: string): any
+local function seed_image(upload_id: string, filename: string, content: string?): any
+    local PNG = content or PNG
     local path = upload_id .. ".png"
     local metadata = {
         filename = filename,
@@ -208,6 +210,29 @@ local function define_tests()
             test.eq(calls, 2)
             test.is_nil(seen[1])
             test.eq(seen[2], 90000)
+        end)
+
+        test.it("withholds an uploaded image over the page image budget from the model", function()
+            set_setting("ocr_enabled", true)
+            set_setting("ocr_images", true)
+            local size = page_images.MAX_OCR_BYTES + 1
+            local params = seed_image(uuid_v4(), "large.png", PNG .. string.rep("\0", size - #PNG))
+            local calls = 0
+            for _ = 1, 2 do
+                local result = stage.run(params, { transcribe = function() calls = calls + 1; return "unexpected" end })
+                test.eq(result.metadata.ocr_page_outcomes[1].status, "failed")
+                test.eq(result.metadata.ocr_page_outcomes[1].error, "image_too_large")
+                test.eq(result.metadata.ocr_page_outcomes[1].size, size)
+            end
+            test.eq(calls, 0)
+        end)
+
+        test.it("transcribes an uploaded image at the page image budget", function()
+            set_setting("ocr_enabled", true)
+            set_setting("ocr_images", true)
+            local params = seed_image(uuid_v4(), "edge.png", PNG .. string.rep("\0", page_images.MAX_OCR_BYTES - #PNG))
+            local result = stage.run(params, { transcribe = function() return "NW-EDGE-731", nil end })
+            test.eq(result.metadata.ocr_pages, 1)
         end)
 
         test.it("transcribes images with the installed default configuration", function()
