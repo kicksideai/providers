@@ -2,9 +2,9 @@ local test = require("test")
 local json = require("json")
 local registry = require("registry")
 local funcs = require("funcs")
-local operation_policy = require("operation_policy")
 
 local GET_TOOL = "kickside.phantombuster.traits:get_tool"
+local TRAITS = { "kickside.phantombuster.traits:reader", "kickside.phantombuster.traits:operator", "kickside.phantombuster.traits:manager" }
 local WRITE_TOOL = "kickside.phantombuster.traits:write_tool"
 
 local function get_entry(id: string): any
@@ -33,22 +33,8 @@ local function enum_contains(enum: any, value: string): boolean
     return false
 end
 
-local function control_bounds(): any
-    local value, err = operation_policy.with_bounds_digest({
-        version = "SourceOperationControlBounds/v1", provider = "phantombuster", policy_ref = "phantombuster-test-control",
-        revision = "v1", operation_id = "tool",
-        limits = { max_results = { minimum = 1, maximum = 10 }, timeout_seconds = { minimum = 1, maximum = 60 } },
-        lifecycle = { stale_after_seconds = { minimum = 1, maximum = 86400 } },
-        storage = { limit_chars = { minimum = 1, maximum = 100000 }, retention = { class = "source_specific", max_age_seconds = { minimum = 1, maximum = 2592000 } } },
-        tool = { list_limit = { minimum = 1, maximum = 100 }, output_chars = { minimum = 1, maximum = 100 } },
-    })
-    test.is_nil(err)
-    return value
-end
-
 local function probe(tool: string, args: any, responses: any, rejections: any?, failures: any?): any
-    local out, err = funcs.new():with_context({ control_bounds = control_bounds() })
-        :call("app.suites:tool_probe", { tool = tool, args = args, responses = responses, rejections = rejections, failures = failures })
+    local out, err = funcs.new():call("app.suites:tool_probe", { tool = tool, args = args, responses = responses, rejections = rejections, failures = failures })
     test.is_nil(err)
     return out
 end
@@ -99,6 +85,39 @@ local function define_tests()
                 test.is_nil(schema_text:find("component_id", 1, true), id .. " exposes component_id")
                 test.is_nil(schema_text:find("connection_id", 1, true), id .. " exposes connection_id")
             end
+        end)
+
+        test.it("asks the trait context only for the connection the picker selects", function()
+            for _, id in ipairs(TRAITS) do
+                local schema = get_entry(id).meta.context_schema
+                test.eq(#schema.required, 1, id .. " requires more than the connection")
+                test.eq(schema.required[1], "connection_id")
+            end
+        end)
+
+        test.it("declares the list page range on the tool and refuses a limit outside it", function()
+            local limit = decode_schema(get_entry(GET_TOOL)).properties.limit
+            test.eq(limit.type, "integer")
+            test.eq(limit.minimum, 1)
+            test.eq(limit.maximum, 100)
+            local agents = {}
+            for i = 1, 3 do agents[i] = { id = "a" .. tostring(i), name = "Agent " .. tostring(i) } end
+            local page = probe("get", { action = "list_agents", limit = 100 }, { list_agents = agents })
+            test.eq(#page.result.agents, 3)
+            for _, refused in ipairs({ 0, 101, 2.5 }) do
+                local out = probe("get", { action = "list_agents", limit = refused }, { list_agents = agents })
+                test.is_false(out.result.success)
+                test.eq(out.result.error, "limit must be an integer between 1 and 100")
+            end
+            local missing = probe("get", { action = "list_agents" }, { list_agents = agents })
+            test.is_false(missing.result.success)
+            test.eq(missing.result.error, "limit is required for list actions")
+        end)
+
+        test.it("launches with the connection alone in the trait context", function()
+            local launched = probe("write", { action = "launch_agent", agent_id = "731" }, { launch_agent = { containerId = "c731" } })
+            test.is_nil(launched.error)
+            test.eq(launched.result.containerId, "c731")
         end)
 
         test.it("returns complete PhantomBuster objects beyond the configured output size", function()

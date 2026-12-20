@@ -21,15 +21,14 @@ entries:
             description: PhantomBuster connection component id selected by the trait picker.
           control_bounds:
             type: object
-            description: Installed SourceOperationControlBounds/v1 document; read limits must be explicit and within these bounds.
-        required: [connection_id, control_bounds]
+            description: Not read by the tools; accepted so contexts saved with it stay valid.
+        required: [connection_id]
         additionalProperties: false
     prompt: |
       You can query PhantomBuster through the PhantomBusterRead tool. Use it to
       inspect the org, list agents, inspect an agent, read live/recent output,
       list containers, inspect a container, and fetch result objects. The
-      PhantomBuster connection and control bounds are selected on the trait
-      context; both are required for every read.
+      PhantomBuster connection is selected on the trait context.
     tools:
       - kickside.phantombuster.traits:get_tool
 
@@ -52,15 +51,15 @@ entries:
             description: PhantomBuster connection component id selected by the trait picker.
           control_bounds:
             type: object
-            description: Installed SourceOperationControlBounds/v1 document for tool output and operation controls.
-        required: [connection_id, control_bounds]
+            description: Not read by the tools; accepted so contexts saved with it stay valid.
+        required: [connection_id]
         additionalProperties: false
     prompt: |
       You can run PhantomBuster jobs through the PhantomBusterWrite tool. Launch
       an agent now, schedule it to launch soon, or stop a running agent. Use
       write actions only when the user explicitly wants to run or stop a real
-      automation. The PhantomBuster connection and control bounds are selected
-      on the trait context; both are required for every write.
+      automation. The PhantomBuster connection is selected on the trait
+      context.
     tools:
       - kickside.phantombuster.traits:write_tool
 
@@ -83,8 +82,8 @@ entries:
             description: PhantomBuster connection component id selected by the trait picker.
           control_bounds:
             type: object
-            description: Installed SourceOperationControlBounds/v1 document for tool output and operation controls.
-        required: [connection_id, control_bounds]
+            description: Not read by the tools; accepted so contexts saved with it stay valid.
+        required: [connection_id]
         additionalProperties: false
     prompt: |
       You can inspect and run PhantomBuster automations. Use PhantomBusterRead for
@@ -94,8 +93,7 @@ entries:
       PhantomBusterWrite for launch_agent, launch_agent_soon, and stop_agent. A
       typical run is: list_agents, launch_agent, then poll get_agent_output or
       get_container for the returned container.
-      The PhantomBuster connection and control bounds are selected on the trait
-      context; both are required for every operation.
+      The PhantomBuster connection is selected on the trait context.
     tools:
       - kickside.phantombuster.traits:get_tool
       - kickside.phantombuster.traits:write_tool
@@ -147,8 +145,10 @@ entries:
               "enum": ["json", "raw"]
             },
             "limit": {
-              "type": "number",
-              "description": "Required maximum rows per page for list actions; it must be within the installed control_bounds tool.list_limit range."
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Required maximum rows per page for list actions."
             },
             "offset": {
               "type": "integer",
@@ -205,7 +205,6 @@ entries:
       tool_result: kickside.contract:tool_result
       transport: kickside.phantombuster.client:transport
       output: kickside.phantombuster.client:output
-      operation_policy: kickside.phantombuster.source:operation_policy
 
   - name: write_tool
     kind: function.lua
@@ -280,4 +279,3 @@ entries:
       tool_result: kickside.contract:tool_result
       transport: kickside.phantombuster.client:transport
       output: kickside.phantombuster.client:output
-      operation_policy: kickside.phantombuster.source:operation_policy
