@@ -185,6 +185,7 @@ entries:
       policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
       title: HubSpot Write
