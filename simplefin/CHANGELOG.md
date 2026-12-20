@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.24](https://github.com/kicksideai/providers/compare/simplefin-v0.1.23...simplefin-v0.1.24) (2026-12-20)
+
+
+### Bug Fixes
+
+* **simplefin:** refusals name the bridge status without echoing the response body ([#345](https://github.com/kicksideai/providers/issues/345)) ([5437bd2](https://github.com/kicksideai/providers/commit/5437bd2b2c6ea9d789347248021d85f90254a794))
+
 ## [0.1.23](https://github.com/kicksideai/providers/compare/simplefin-v0.1.22...simplefin-v0.1.23) (2026-12-12)
 
 
