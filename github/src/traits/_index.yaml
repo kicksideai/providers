@@ -168,6 +168,7 @@ entries:
       policies: [kickside.github.security:secret_context_dispatch, kickside.github.security:secret_context_read]
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
       title: GitHub Write
@@ -319,6 +320,7 @@ entries:
       repository: kickside.github.repository:service
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       title: GitHub Repository Write
       llm_alias: GitHubRepoWrite
       llm_description: "Perform explicitly requested GitHub repository mutations using a named action and its typed payload. The connection is configured on the capability. Returns {success,data,next_page?}; inspect success before continuing. For merges supply the expected head SHA where supported. upsert_file takes base64 content and an existing file SHA for updates. create_branch takes refs/heads/<name> and the starting SHA."
