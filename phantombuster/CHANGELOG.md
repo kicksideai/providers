@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.36](https://github.com/kicksideai/providers/compare/phantombuster-v0.1.35...phantombuster-v0.1.36) (2026-12-20)
+
+
+### Bug Fixes
+
+* **phantombuster:** capabilities save with the connection the picker selects ([#348](https://github.com/kicksideai/providers/issues/348)) ([401b50e](https://github.com/kicksideai/providers/commit/401b50eb7f84fffacaa4dcf16ef29d5acaac94fb))
+
 ## [0.1.35](https://github.com/kicksideai/providers/compare/phantombuster-v0.1.34...phantombuster-v0.1.35) (2026-12-12)
 
 

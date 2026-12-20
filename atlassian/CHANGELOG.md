@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.37](https://github.com/kicksideai/providers/compare/atlassian-v0.1.36...atlassian-v0.1.37) (2026-12-20)
+
+
+### Bug Fixes
+
+* **google, github, atlassian:** ask for a reconnect when the OAuth connection needs one ([#349](https://github.com/kicksideai/providers/issues/349)) ([b0a69d2](https://github.com/kicksideai/providers/commit/b0a69d20b4ba22044f6ad30a8783ddb32e116b03))
+
 ## [0.1.36](https://github.com/kicksideai/providers/compare/atlassian-v0.1.35...atlassian-v0.1.36) (2026-12-12)
 
 

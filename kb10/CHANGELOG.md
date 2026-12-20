@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.70](https://github.com/kicksideai/providers/compare/kb10-v0.2.69...kb10-v0.2.70) (2026-12-20)
+
+
+### Bug Fixes
+
+* **kb10:** offer document add and delete only to callers with write access ([#347](https://github.com/kicksideai/providers/issues/347)) ([7b86141](https://github.com/kicksideai/providers/commit/7b8614198613c63c80ba80eb4996b108bef80a6b))
+
 ## [0.2.69](https://github.com/kicksideai/providers/compare/kb10-v0.2.68...kb10-v0.2.69) (2026-12-17)
 
 
