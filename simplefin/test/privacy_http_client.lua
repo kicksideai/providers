@@ -6,7 +6,7 @@ local function request(method: string, url: string, _options: any): (any?, any?)
     if fixture.transport_error then
         return nil, errors.new({kind = errors.TIMEOUT, retryable = true, message = "dial " .. credential .. ": timeout"})
     end
-    return {status_code = 500, body = "Bridge temporarily unavailable for " .. credential}, nil
+    return {status_code = 500, body = "Bridge temporarily unavailable for " .. credential .. "; retry via https://relay:upstream-body-sentinel@relay.example/feed"}, nil
 end
 
 return {request = request}

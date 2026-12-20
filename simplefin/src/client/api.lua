@@ -32,8 +32,7 @@ function M.claim(claim_url: string): (types.Result?, error?)
     end
     if status < 200 or status >= 300 then
         local message, code = protocol.http_error(status, body)
-        local detail = redact.body(body)
-        local result = failure(detail ~= "" and (message .. ": " .. detail) or message, code, status)
+        local result = failure(message, code, status)
         if status == 429 then result.retry_after_ms = capacity_http.retry_after(response, 60000) end
         return result
     end
@@ -53,8 +52,7 @@ local get = capacity_http.wrap(function(conn: types.Conn, path: string): (types.
     local body = (response and response.body or "") :: string
     if status < 200 or status >= 300 then
         local message, code = protocol.http_error(status, body)
-        local detail = redact.body(body)
-        local result = failure(detail ~= "" and (message .. ": " .. detail) or message, code, status)
+        local result = failure(message, code, status)
         if status == 429 then result.retry_after_ms = capacity_http.retry_after(response, 60000) end
         return result
     end
