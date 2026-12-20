@@ -167,6 +167,7 @@ entries:
       repository: kickside.bitbucket.repository:service
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       title: Bitbucket Repository Write
       llm_alias: BitbucketWrite
       llm_description: "Perform explicitly requested Bitbucket repository mutations using a named action and its typed payload. The connection is configured on the capability. Returns {success,data,next_page?}; inspect success before continuing. For merges supply the expected head SHA where supported. "
