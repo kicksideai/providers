@@ -1,7 +1,8 @@
 local test = require("test")
 local registry = require("registry")
 local transport = require("transport")
-local function connection(failure: string?, requires_reauth: boolean?): (any, any)
+local function connection(failure: string?, connection_state: string?): (any, any)
+    local state_name = connection_state or "connected"
     local state: any = { reads = 0, refreshes = 0 }
     local conn = {}
     function conn:get_access_token(request: any): (any?, any?)
@@ -9,10 +10,13 @@ local function connection(failure: string?, requires_reauth: boolean?): (any, an
         if request and request.rejected_access_token then
             state.refreshes = state.refreshes + 1
             test.eq(request.rejected_access_token, "old")
-            if failure then return { success = false, error = failure, requires_reauth = requires_reauth }, nil end
+            if failure then return { success = false, error = failure }, nil end
             return { success = true, access_token = "fresh", token_type = "Bearer" }, nil
         end
         return { success = true, access_token = "old", token_type = "Bearer" }, nil
+    end
+    function conn:get_info(_request: any): (any?, any?)
+        return { component_id = "google-token-fixture", connection_state = state_name }, nil
     end
     return conn, state
 end
@@ -50,26 +54,28 @@ local function define_tests()
             test.eq(state.refreshes, 1); test.eq(state.reads, 2)
         end)
         test.it("keeps a refresh failure visible and does not replay the API request", function()
-            local conn, state = connection("refresh temporarily unavailable", false)
+            local conn, state = connection("refresh temporarily unavailable")
             local result, err = transport.get(conn, endpoint("success"))
             test.is_nil(result)
             test.is_true(errors.is(err, errors.UNAVAILABLE))
             test.contains(err:message(), "refresh temporarily unavailable")
             test.eq(state.refreshes, 1); test.eq(state.reads, 2)
         end)
-        test.it("asks for a reconnect when the rejected token cannot be refreshed because the connection needs one", function()
-            local conn, state = connection("Rejected token refresh failed: invalid_grant", true)
+        test.it("asks for a reconnect when the rejected token cannot be refreshed and the connection needs one", function()
+            local conn, state = connection("Rejected token refresh failed: invalid_grant", "needs_reauth")
             local result, err = transport.get(conn, endpoint("success"))
             test.is_nil(result)
             test.is_true(errors.is(err, errors.PERMISSION_DENIED))
             test.contains(err:message(), "reconnect the Google account")
             test.eq(state.refreshes, 1); test.eq(state.reads, 2)
         end)
-        test.it("asks for a reconnect when an expired token cannot be refreshed because the connection needs one", function()
+        test.it("asks for a reconnect when an expired token cannot be refreshed and the connection needs one", function()
             local conn: any = {}
             function conn:get_access_token(_request: any): (any?, any?)
-                return { success = false, is_expired = true, requires_reauth = true,
-                    error = "Token expired and refresh failed: invalid_grant" }, nil
+                return { success = false, is_expired = true, error = "Token expired and refresh failed: invalid_grant" }, nil
+            end
+            function conn:get_info(_request: any): (any?, any?)
+                return { component_id = "google-token-fixture", connection_state = "needs_reauth" }, nil
             end
             local result, err = transport.get(conn, endpoint("success"))
             test.is_nil(result)
