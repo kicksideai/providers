@@ -1,7 +1,6 @@
 local ctx = require("ctx")
 local transport = require("transport")
 local output = require("output")
-local operation_policy = require("operation_policy")
 local tool_result = require("tool_result")
 
 type Args = {
@@ -21,13 +20,6 @@ local function connection_id(): string?
     return nil
 end
 
-local function control_bounds(): (any?, string?)
-    local value = ctx.get("control_bounds")
-    local control, err = operation_policy.validate_bounds(value)
-    if not control then return nil, tostring(err) end
-    return control, nil
-end
-
 local function stop_options(args: Args): { [string]: any }
     local opts: { [string]: any } = {}
     if args.soft_abort ~= nil then opts.softAbort = args.soft_abort end
@@ -38,8 +30,6 @@ local function stop_options(args: Args): { [string]: any }
 end
 
 local function handler(args: Args): (any?, error?)
-    local control, control_err = control_bounds()
-    if not control then return tool_result.domain_error(control_err) end
     local conn, err = transport.connect(connection_id())
     if not conn then return nil, err end
 

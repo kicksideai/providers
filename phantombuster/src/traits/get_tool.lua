@@ -1,7 +1,6 @@
 local ctx = require("ctx")
 local transport = require("transport")
 local output = require("output")
-local operation_policy = require("operation_policy")
 local tool_result = require("tool_result")
 
 type Args = {
@@ -25,20 +24,15 @@ local function connection_id(): string?
     return nil
 end
 
-local function control_bounds(): (any?, string?)
-    local value = ctx.get("control_bounds")
-    local control, err = operation_policy.validate_bounds(value)
-    if not control then return nil, tostring(err) end
-    return control, nil
-end
+-- The list page range the input schema declares for limit.
+local LIST_LIMIT_MIN = 1
+local LIST_LIMIT_MAX = 100
 
-local function list_limit(args: Args, control: any): (number?, string?)
+local function list_limit(args: Args): (number?, string?)
     if args.limit == nil then return nil, "limit is required for list actions" end
     local n = tonumber(args.limit)
-    if not n or n ~= math.floor(n) then return nil, "limit must be an integer" end
-    local bounds = control.tool.list_limit :: any
-    if n < bounds.minimum or n > bounds.maximum then
-        return nil, "limit must be an integer between " .. tostring(bounds.minimum) .. " and " .. tostring(bounds.maximum)
+    if not n or n ~= math.floor(n) or n < LIST_LIMIT_MIN or n > LIST_LIMIT_MAX then
+        return nil, "limit must be an integer between " .. tostring(LIST_LIMIT_MIN) .. " and " .. tostring(LIST_LIMIT_MAX)
     end
     return math.floor(n), nil
 end
@@ -114,13 +108,11 @@ local CONTAINER_QUERY = {
 }
 
 local function handler(args: Args): (any?, error?)
-    local control, control_err = control_bounds()
-    if not control then return tool_result.domain_error(control_err) end
     local action = args.action
     local requested_limit
     if is_list_action(action) then
         local limit_err
-        requested_limit, limit_err = list_limit(args, control)
+        requested_limit, limit_err = list_limit(args)
         if not requested_limit then return tool_result.domain_error(limit_err) end
     end
     local conn, err = transport.connect(connection_id())
