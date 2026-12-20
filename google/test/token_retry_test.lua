@@ -66,7 +66,7 @@ local function define_tests()
             test.eq(state.refreshes, 1); test.eq(state.reads, 2)
         end)
         test.it("asks for a reconnect when an expired token cannot be refreshed because the connection needs one", function()
-            local conn = {}
+            local conn: any = {}
             function conn:get_access_token(_request: any): (any?, any?)
                 return { success = false, is_expired = true, requires_reauth = true,
                     error = "Token expired and refresh failed: invalid_grant" }, nil

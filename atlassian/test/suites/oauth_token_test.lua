@@ -1,11 +1,13 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local test = require("test")
 local transport = require("transport")
 
--- An OAuth connection whose token read answers the given value.
+-- An OAuth connection whose token read answers the given value; it names no
+-- component, so no connection capacity state is involved.
 local function oauth(answer: any): any
-    local conn = {}
+    local conn: any = {}
     function conn:get_access_token(_request: any): (any?, any?) return answer, nil end
-    return { component_id = "atlassian-oauth-fixture", mode = "oauth", deployment = "cloud",
+    return { mode = "oauth", deployment = "cloud",
         jira_base = "", confluence_base = "", oauth_conn = conn }
 end
 
