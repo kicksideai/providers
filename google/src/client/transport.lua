@@ -115,6 +115,9 @@ local function authorization(conn: google_types.Connection, request: google_type
     end
     local result = raw :: google_types.AccessToken
     if result.success == false then
+        if result.requires_reauth == true then
+            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "The Google connection needs a reconnect; reconnect the Google account" })
+        end
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = tostring(result.error or "token retrieval failed") })
     end
     if result.is_expired then

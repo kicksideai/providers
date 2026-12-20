@@ -155,6 +155,9 @@ local function authorization(conn: types.Conn): (string?, error?)
     end
     local result = raw :: types.AccessToken
     if result.success == false then
+        if result.requires_reauth == true then
+            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "The GitHub connection needs a reconnect; reconnect the GitHub account" })
+        end
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = tostring(result.error or "token retrieval failed") })
     end
     if result.is_expired then

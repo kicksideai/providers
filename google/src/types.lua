@@ -33,6 +33,7 @@ type AccessToken = {
     token_type: string?,
     expires_at: number?,
     is_expired: boolean?,
+    requires_reauth: boolean?,
     error: string?,
 }
 
