@@ -93,6 +93,17 @@ entries:
       jira: kickside.atlassian.jira:api
       types: kickside.atlassian.client:types
 
+  - name: oauth_token_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: atlassian
+    source: file://oauth_token_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      transport: kickside.atlassian.client:transport
+
   - name: issue_sink_test
     kind: function.lua
     meta:
