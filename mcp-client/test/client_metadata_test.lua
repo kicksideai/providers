@@ -2,11 +2,11 @@
 local test = require("test")
 local http = require("http_client")
 local json = require("json")
-local env = require("env")
 local registry = require("registry")
 
 local DOCUMENT = "http://127.0.0.1:19129/api/public/mcp-client/client-metadata.json"
 local HANDLER = "kickside.mcp_client.oauth.api:client_metadata"
+local ADDRESS = "app:public_api_url"
 
 local function fetch(): (number, any)
     local response, err = http.get(DOCUMENT)
@@ -21,11 +21,6 @@ local function update(entry: any, data: any)
     test.is_nil(err)
 end
 
-local function configure(value: string)
-    local _, err = env.set("PUBLIC_API_URL", value)
-    test.is_nil(err)
-end
-
 local function define_tests()
     test.describe("MCP client metadata document", function()
         test.it("names this installation to a caller without a session", function()
@@ -36,15 +31,18 @@ local function define_tests()
             test.eq(document.token_endpoint_auth_method, "none")
         end)
 
-        test.it("says the address is not configured when it is empty", function()
-            local previous = assert(env.get("PUBLIC_API_URL"))
-            configure("")
+        test.it("says the address is not configured when the host sets none", function()
+            local entry = assert(registry.get(ADDRESS))
+            local unset: any = {}
+            for key, value in pairs(entry.data) do unset[key] = value end
+            unset.default = nil
+            update(entry, unset)
             local ok, err = pcall(function()
                 local status, document = fetch()
                 test.eq(status, 500)
                 test.eq(document.error, "PUBLIC_API_URL is not configured")
             end)
-            configure(previous)
+            update(entry, entry.data)
             assert(ok, tostring(err))
         end)
 

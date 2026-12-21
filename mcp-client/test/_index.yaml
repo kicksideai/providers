@@ -217,7 +217,7 @@ entries:
     meta: { type: test, suite: mcp_client_metadata }
     source: file://client_metadata_test.lua
     method: run
-    modules: [env, http_client, json, registry]
+    modules: [http_client, json, registry]
     imports:
       test: wippy.test:test
 
