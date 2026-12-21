@@ -6,6 +6,7 @@
 //   /_fake/sf/authorize { url, user, deny? }      the person's browser at the consent page; answers { location }
 //   /_fake/sf/app       { callback }              the callback address registered in the app
 //   /_fake/sf/expire                              every session ends, refresh tokens stay
+//   /_fake/sf/disconnect                          every approval of the app ends
 //   /_fake/sf/advance   { seconds }               time passes
 //   /_fake/sf/permissions { org?, user, without?, hidden? }
 //   /_fake/sf/records   { org?, object, record }  a record is added or changed
@@ -22,7 +23,7 @@ const VERSION = sources.api_version
 const DATA = '/services/data/' + VERSION
 
 export const APP = { client_id: '3MVG9fake.consumer.key', client_secret: 'fake-consumer-secret' }
-export const CALLBACK = 'http://localhost:19119/public/oauth/callback'
+export const CALLBACK = 'http://localhost:19119/api/public/oauth/callback'
 export const ORG = { host: 'northwind.my.salesforce.com', orgId: '00D000000000001AAA', domain: 'northwind.example' }
 export const SANDBOX = { host: 'northwind--uat.sandbox.my.salesforce.com', orgId: '00D000000000002AAA', domain: 'northwind.example' }
 export const SECOND = { host: 'contoso.my.salesforce.com', orgId: '00D000000000003AAA', domain: 'contoso.example' }
@@ -318,6 +319,7 @@ export function createSalesforceStandIn() {
     authorize,
     app: body => { state.callback = body.callback },
     expire: () => { for (const held of state.sessions.values()) held.revoked = true },
+    disconnect: () => { for (const grant of state.grants) endGrant(grant) },
     advance: ({ seconds }) => {
       state.offset += seconds
       for (const held of state.sessions.values()) if (held.expires <= now()) held.revoked = true

@@ -1,0 +1,42 @@
+version: "1.0"
+namespace: kickside.salesforce.client
+
+entries:
+  - name: address
+    kind: library.lua
+    meta:
+      comment: Accepted Salesforce org hosts.
+    source: file://address.lua
+
+  - name: soql
+    kind: library.lua
+    meta:
+      comment: Builds the closed set of query forms with quoted values.
+    source: file://soql.lua
+
+  - name: failure
+    kind: library.lua
+    meta:
+      comment: Failure codes and the texts a person reads.
+    source: file://failure.lua
+
+  - name: session
+    kind: library.lua
+    meta:
+      comment: Read session on a selected connection at its own org address.
+    source: file://session.lua
+    modules: [contract, security]
+    imports:
+      component: kickside.component:component
+      http: kickside.connection.client:http
+      address: kickside.salesforce.client:address
+      failure: kickside.salesforce.client:failure
+
+  - name: reader
+    kind: library.lua
+    meta:
+      comment: Describe, search, list and record reads.
+    source: file://reader.lua
+    imports:
+      soql: kickside.salesforce.client:soql
+      failure: kickside.salesforce.client:failure

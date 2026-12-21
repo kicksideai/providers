@@ -105,6 +105,14 @@ test('a refresh rotates the token, and using a rotated one ends the connection',
   assert.equal(dead.body[0].errorCode, 'INVALID_SESSION_ID')
 })
 
+test('ending the approvals ends sessions and refresh', async () => {
+  const fake = make()
+  const held = await signIn(fake)
+  control(fake, '/_fake/sf/disconnect')
+  assert.equal((await soql(fake, held.access_token, 'SELECT Id FROM Account')).status, 401)
+  assert.equal((await form(fake, refresh(held.refresh_token))).body.error, 'invalid_grant')
+})
+
 test('thirty idle days end the connection and use keeps it', async () => {
   const fake = make()
   let held = (await signIn(fake)).refresh_token

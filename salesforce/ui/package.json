@@ -1,0 +1,71 @@
+{
+  "name": "@kickside/salesforce-ui",
+  "version": "0.1.0",
+  "specification": "wippy-component-1.0",
+  "title": "KickSide Salesforce setup",
+  "description": "Administrator setup page of the Salesforce connection for kickside/salesforce.",
+  "browser": "dist/index.js",
+  "files": [
+    "dist/",
+    "src/",
+    "package.json"
+  ],
+  "type": "module",
+  "workspaces": [
+    "./.wippy/npm/@*/*"
+  ],
+  "dependencies": {
+    "@kickside/ui-kit": "*",
+    "@wippy-fe/theme": "0.0.71",
+    "@wippy-fe/webcomponent-core": "0.0.71",
+    "@wippy-fe/webcomponent-vue": "0.0.71",
+    "primevue": "^4.5.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.0.0",
+    "@vue/test-utils": "^2.4.11",
+    "@wippy-fe/proxy": "0.0.71",
+    "@wippy-fe/vite-plugin": "0.0.71",
+    "happy-dom": "^20.10.6",
+    "postcss": "^8.5.26",
+    "tailwindcss": "^3.4.19",
+    "typescript": "^5.0.0",
+    "vite": "^6.0.0",
+    "vitest": "^4.1.9",
+    "vue": "^3.5.0",
+    "vue-tsc": "^3.3.12"
+  },
+  "peerDependencies": {
+    "@iconify/vue": "*",
+    "@wippy-fe/proxy": "0.0.71",
+    "vue": "^3.5.0"
+  },
+  "overrides": {
+    "minimatch": "^10.0.3",
+    "postcss": "^8.5.18"
+  },
+  "wippy": {
+    "description": "Provides the kickside-salesforce-setup web component: the steps an administrator follows in Salesforce and the form for the org address, consumer key and consumer secret. It reads and writes the settings of kickside.salesforce.oauth through the host proxy.",
+    "tagName": "kickside-salesforce-setup",
+    "type": "component",
+    "props": {
+      "type": "object",
+      "properties": {
+        "config": {
+          "type": "object",
+          "default": {},
+          "description": "Settings block configuration containing the settings namespace."
+        }
+      }
+    },
+    "scripts": {
+      "build": "build"
+    }
+  },
+  "scripts": {
+    "build": "vite build --outDir ../static",
+    "dev": "vite build --watch --outDir ../static",
+    "test": "vitest run --environment happy-dom",
+    "type-check": "vue-tsc --noEmit"
+  }
+}
