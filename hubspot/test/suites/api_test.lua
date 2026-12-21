@@ -19,12 +19,12 @@ local function define_tests()
                 return {status_code = 400, body = string.format([=[{"message":"property foo does not exist fixture/key","echo":"%s","category":"VALIDATION_ERROR"}]=], secret),
                     headers = {["X-Request-Id"] = "report-42", ["X-Echo"] = secret}}, nil
             end})
-            local result, request_err = api.get(conn, "/crm/v3/objects/contacts")
+            local result, request_err = api.get(conn, "/crm/objects/2026-09/contacts")
             api._set_http_client_for_test({request = function(_, url): (any, any)
                 return nil, errors.new({kind = errors.TIMEOUT, retryable = true, details = {credential = secret, phase = "dial"},
                     message = "connection timed out at " .. url .. "?key=fixture%2Fkey; credential=" .. secret})
             end})
-            local missing, failure = api.get(conn, "/crm/v3/objects/contacts")
+            local missing, failure = api.get(conn, "/crm/objects/2026-09/contacts")
             api._set_http_client_for_test(nil)
             test.is_nil(request_err)
             test.is_false(result.success)
@@ -50,7 +50,7 @@ local function define_tests()
         end)
 
         test.it("encodes query parameters", function()
-            local url = api.build_url("/crm/v3/objects/contacts", { limit = 2, after = "a b" })
+            local url = api.build_url("/crm/objects/2026-09/contacts", { limit = 2, after = "a b" })
             test.is_true(url:find("limit=2", 1, true) ~= nil, url)
             test.is_true(url:find("after=a%%20b") ~= nil, url)
         end)
@@ -87,7 +87,7 @@ local function define_tests()
             })
             api._set_sleep_for_test(function(ms: number) sleeps[#sleeps + 1] = ms end)
 
-            local res = api.get({ api_key = "pat" }, "/crm/v3/objects/contacts", nil)
+            local res = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
 
             api._set_http_client_for_test(nil)
             api._set_sleep_for_test(nil)
@@ -106,7 +106,7 @@ local function define_tests()
                     return { status_code = 200, body = '{"ok":true}' }, nil
                 end,
             })
-            local res = api.get({ api_key = "pat" }, "/crm/v3/objects/contacts", nil)
+            local res = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
             api._set_http_client_for_test(nil)
             test.eq(res.success, true)
             test.eq(seen.timeout, 30)
@@ -121,7 +121,7 @@ local function define_tests()
                 end,
             })
             local deadline = time.now():add(5 * time.SECOND):utc():format(time.RFC3339)
-            local res = api.get({ api_key = "pat", deadline = deadline }, "/crm/v3/objects/contacts", nil)
+            local res = api.get({ api_key = "pat", deadline = deadline }, "/crm/objects/2026-09/contacts", nil)
             api._set_http_client_for_test(nil)
             test.eq(res.success, true)
             test.is_true(seen.timeout > 0 and seen.timeout <= 5, tostring(seen.timeout))
@@ -138,7 +138,7 @@ local function define_tests()
             })
             api._set_sleep_for_test(function(ms: number) sleeps[#sleeps + 1] = ms end)
             local deadline = time.now():add(5 * time.SECOND):utc():format(time.RFC3339)
-            local res = api.get({ api_key = "pat", deadline = deadline }, "/crm/v3/objects/contacts", nil)
+            local res = api.get({ api_key = "pat", deadline = deadline }, "/crm/objects/2026-09/contacts", nil)
             api._set_http_client_for_test(nil)
             api._set_sleep_for_test(nil)
             test.eq(calls, 1)
@@ -157,7 +157,7 @@ local function define_tests()
                 end,
             })
             local deadline = time.now():add(-1 * time.SECOND):utc():format(time.RFC3339)
-            local res, err = api.request({ api_key = "pat", deadline = deadline }, "GET", "/crm/v3/objects/contacts", nil)
+            local res, err = api.request({ api_key = "pat", deadline = deadline }, "GET", "/crm/objects/2026-09/contacts", nil)
             api._set_http_client_for_test(nil)
             test.eq(calls, 0)
             test.is_nil(res)
@@ -169,7 +169,7 @@ local function define_tests()
             api._set_http_client_for_test({
                 request = function(): (any, any) return nil, errors.new({ kind = errors.UNAVAILABLE, message = "dial tcp: refused" }) end,
             })
-            local res, err = api.request({ api_key = "pat" }, "GET", "/crm/v3/objects/contacts", nil)
+            local res, err = api.request({ api_key = "pat" }, "GET", "/crm/objects/2026-09/contacts", nil)
             test.is_nil(res)
             test.is_true(errors.is(err, errors.UNAVAILABLE))
             api._set_http_client_for_test({
@@ -177,7 +177,7 @@ local function define_tests()
                     return { status_code = 400, body = '{"status":"error","message":"Property values were not valid","category":"VALIDATION_ERROR"}' }, nil
                 end,
             })
-            local rejected = api.get({ api_key = "pat" }, "/crm/v3/objects/contacts", nil)
+            local rejected = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
             api._set_http_client_for_test(nil)
             test.is_false(rejected.success)
             test.eq(rejected.error, "Property values were not valid")
@@ -226,14 +226,14 @@ local function define_tests()
             if captured == nil then error("expected a captured request", 0) end
             local request = captured :: CapturedRequest
             test.eq(request.method, "POST")
-            test.is_true(request.url:find("/crm/v3/objects/contacts/batch/read", 1, true) ~= nil)
+            test.is_true(request.url:find("/crm/objects/2026-09/contacts/batch/read", 1, true) ~= nil)
             local body = json.decode(request.body)
             test.eq(#body.inputs, 2)
             test.eq(body.inputs[1].id, "10")
             test.eq(body.properties[2], "custom_score")
         end)
 
-        test.it("batch-reads v4 associations with per-object cursors and accepts multi-status", function()
+        test.it("batch-reads associations with per-object cursors and accepts multi-status", function()
             local captured: CapturedRequest? = nil
             api._set_http_client_for_test({
                 request = function(method: string, url: string, opts: any): (any, string?)
@@ -254,7 +254,7 @@ local function define_tests()
             if captured == nil then error("expected a captured request", 0) end
             local request = captured :: CapturedRequest
             test.eq(request.method, "POST")
-            test.is_true(request.url:find("/crm/v4/associations/contacts/custom%%2Ftype/batch/read") ~= nil, request.url)
+            test.is_true(request.url:find("/crm/associations/2026%-09/contacts/custom%%2Ftype/batch/read") ~= nil, request.url)
             local body = json.decode(request.body)
             test.eq(body.inputs[1].id, "10")
             test.eq(body.inputs[1].after, "next page")
@@ -284,6 +284,60 @@ local function define_tests()
             test.is_true(malformed.error:find("requires a non-empty string id", 1, true) ~= nil)
         end)
 
+        test.it("sends every endpoint to the 2026-09 API version", function()
+            local seen: { string } = {}
+            api._set_http_client_for_test({
+                request = function(method: string, url: string, _opts: any): (any, string?)
+                    seen[#seen + 1] = method .. " " .. url
+                    return { status_code = 200, body = '{"results":[]}' }, nil
+                end,
+            })
+            local conn = { api_key = "pat" }
+            api.account_info(conn)
+            api.list_objects(conn, "deals", nil)
+            api.get_object(conn, "deals", "7", nil)
+            api.batch_read_objects(conn, "deals", { "7" }, {})
+            api.search_objects(conn, "deals", { limit = 1 })
+            api.create_object(conn, "deals", { dealname = "x" })
+            api.update_object(conn, "deals", "7", { dealname = "x" })
+            api.archive_object(conn, "deals", "7")
+            api.batch_read_associations(conn, "deals", "contacts", { { id = "7" } })
+            api.create_association(conn, "deals", "7", "contacts", "8")
+            api.list_owners(conn, nil)
+            api.get_owner(conn, "9")
+            api.list_pipelines(conn, "deals")
+            api.get_pipeline(conn, "deals", "p1")
+            api.list_properties(conn, "deals")
+            api.get_property(conn, "deals", "amount")
+            api.get_file(conn, "5")
+            api.get_file_signed_url(conn, "5")
+            api._set_http_client_for_test(nil)
+
+            local base = "https://api.hubapi.com"
+            local expected = {
+                "GET " .. base .. "/account-info/2026-09/details",
+                "GET " .. base .. "/crm/objects/2026-09/deals",
+                "GET " .. base .. "/crm/objects/2026-09/deals/7",
+                "POST " .. base .. "/crm/objects/2026-09/deals/batch/read",
+                "POST " .. base .. "/crm/objects/2026-09/deals/search",
+                "POST " .. base .. "/crm/objects/2026-09/deals",
+                "PATCH " .. base .. "/crm/objects/2026-09/deals/7",
+                "DELETE " .. base .. "/crm/objects/2026-09/deals/7",
+                "POST " .. base .. "/crm/associations/2026-09/deals/contacts/batch/read",
+                "PUT " .. base .. "/crm/objects/2026-09/deals/7/associations/default/contacts/8",
+                "GET " .. base .. "/crm/owners/2026-09",
+                "GET " .. base .. "/crm/owners/2026-09/9",
+                "GET " .. base .. "/crm/pipelines/2026-09/deals",
+                "GET " .. base .. "/crm/pipelines/2026-09/deals/p1",
+                "GET " .. base .. "/crm/properties/2026-09/deals",
+                "GET " .. base .. "/crm/properties/2026-09/deals/amount",
+                "GET " .. base .. "/files/2026-09/files/5",
+                "GET " .. base .. "/files/2026-09/files/5/signed-url",
+            }
+            test.eq(#seen, #expected)
+            for index, line in ipairs(expected) do test.eq(seen[index], line) end
+        end)
+
         test.it("reads pipeline catalogs only for supported CRM object types", function()
             local captured: CapturedRequest? = nil
             api._set_http_client_for_test({
@@ -298,7 +352,7 @@ local function define_tests()
             test.eq(result.success, true)
             if captured == nil then error("expected a captured request", 0) end
             test.eq((captured :: CapturedRequest).method, "GET")
-            test.is_true((captured :: CapturedRequest).url:find("/crm/v3/pipelines/deals", 1, true) ~= nil)
+            test.is_true((captured :: CapturedRequest).url:find("/crm/pipelines/2026-09/deals", 1, true) ~= nil)
 
             local invalid = api.list_pipelines({ api_key = "pat" }, "unsupported")
             test.eq(invalid.success, false)

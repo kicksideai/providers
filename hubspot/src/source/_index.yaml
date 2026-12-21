@@ -6,7 +6,7 @@ entries:
     kind: library.lua
     meta:
       name: association_batch
-      comment: The HubSpot v4 batch association read and the per-input paging discipline every reader of it shares.
+      comment: The HubSpot batch association read and the per-input paging discipline every reader of it shares.
     source: file://association_batch.lua
     imports:
       types: kickside.hubspot.client:types

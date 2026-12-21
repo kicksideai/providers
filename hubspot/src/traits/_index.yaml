@@ -3,7 +3,7 @@ namespace: kickside.hubspot.traits
 
 # HubSpot CRM is split into a read-only Reader trait and a write Writer trait so an
 # agent can be granted suggest-only (Reader) or write-through (Reader + Writer)
-# access. The CRM objects share the uniform /crm/v3/objects/{type} API, so the
+# access. The CRM objects share the uniform /crm/objects/2026-09/{type} API, so the
 # object type is a tool parameter rather than a separate trait per object. Reads
 # span all eight object types; writes cover contacts, companies, deals, and tasks —
 # engagement objects (meetings, notes, emails, calls) are pull-only.

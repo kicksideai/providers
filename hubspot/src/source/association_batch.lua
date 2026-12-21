@@ -1,4 +1,4 @@
--- The HubSpot v4 association batch read, and the paging discipline every caller
+-- The HubSpot association batch read, and the paging discipline every caller
 -- of it shares.
 --
 -- One from-object's association list is a PAGED answer: the batch response

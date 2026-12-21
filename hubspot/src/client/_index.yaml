@@ -201,7 +201,7 @@ entries:
     kind: library.lua
     meta:
       name: api
-      comment: Low-level HubSpot REST API client (crm/v3 objects + search + owners + properties, crm/v4 associations).
+      comment: Low-level HubSpot REST API client (2026-09 CRM objects, search, owners, pipelines, properties, associations, and files).
     source: file://api.lua
     modules: [http_client, json, time]
     imports:
