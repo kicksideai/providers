@@ -85,7 +85,7 @@ local function run_tests()
                 test.is_true(response.body.success)
                 test.is_true(response.before_denied)
                 test.is_true(response.after_denied)
-                local prefix = "/api/v1/uploads/" .. upload_id .. "/raw?token="
+                local prefix = "/api/public/uploads/" .. upload_id .. "/raw?token="
                 test.eq(response.body.url:sub(1, #prefix), prefix)
                 local token = response.body.url:sub(#prefix + 1)
                 test.is_true(#token > 0)
