@@ -15,7 +15,7 @@ entries:
     meta: {type: test, suite: key_owner}
     source: file://key_owner_runtime_test.lua
     method: run
-    modules: [funcs, security, env, uuid, sql, json, store]
+    modules: [funcs, security, env, uuid, sql, json, store, fs, http_client, registry]
     imports: &key_owner_imports
       test: wippy.test:test
       kb_store: kickside.kb10.persist:store

@@ -7,6 +7,9 @@ local uuid = require("uuid")
 local sql = require("sql")
 local json = require("json")
 local store = require("store")
+local fs = require("fs")
+local http_client = require("http_client")
+local registry = require("registry")
 local kb_store = require("kb_store")
 local materializer = require("materializer")
 local models = require("models")
@@ -48,8 +51,10 @@ local function run_tests()
     test.describe("KB10 keyless owner dispatch", function()
         test.it("creates and verifies a local source token through the source entry", function()
             local id, upload_id = uuid.v7(), uuid.v7()
+            local content = "reference"
             local db = assert(sql.get("app:db"))
             local responses = assert(store.get("app:key_owner_responses"))
+            local uploads_fs = assert(fs.get("app:uploads"))
             local ok, failure = pcall(function()
                 assert(db:execute([[INSERT INTO kickside_components
                     (component_id, impl_id, private_context, created_at, updated_at)
@@ -65,7 +70,7 @@ local function run_tests()
                 lineage.source_ref.thread_event_id = lineage.thread_event_id
                 lineage.source_ref.thread_event_seq = lineage.thread_event_seq
                 local document, document_err = materializer.replace_document(materializer, { store_id = id,
-                    document = { node_type = "document", content = "reference", content_type = "text/plain", metadata = lineage }, children = {} })
+                    document = { node_type = "document", content = content, content_type = "text/plain", metadata = lineage }, children = {} })
                 test.is_nil(document_err, tostring(document_err))
                 local container_id=upload_types.component_id_for_owner("keyless-reader")
                 assert(db:execute([[INSERT INTO kickside_components
@@ -74,7 +79,9 @@ local function run_tests()
                 assert(db:execute([[INSERT INTO kickside_component_access
                     (access_id,subject_type,subject_id,component_id,source_component_id,access_mask,created_at)
                     VALUES($1,'user','keyless-reader',$2,$3,15,CURRENT_TIMESTAMP)]],{uuid.v7(),container_id,container_id}))
-                local _, upload_err = upload_records.create(upload_id, "keyless-reader", 9, "text/plain",
+                local wrote, write_err = uploads_fs:writefile(upload_id, content)
+                test.is_true(wrote, tostring(write_err))
+                local _, upload_err = upload_records.create(upload_id, "keyless-reader", #content, "text/plain",
                     "app:uploads", upload_id, "document", {}, "completed")
                 test.is_nil(upload_err, tostring(upload_err))
                 local result, err = execute(id, "kickside.kb10.api:source", document.document_node_id)
@@ -85,15 +92,32 @@ local function run_tests()
                 test.is_true(response.body.success)
                 test.is_true(response.before_denied)
                 test.is_true(response.after_denied)
-                local prefix = "/api/v1/uploads/" .. upload_id .. "/raw?token="
-                test.eq(response.body.url:sub(1, #prefix), prefix)
-                local token = response.body.url:sub(#prefix + 1)
-                test.is_true(#token > 0)
+                local link = response.body.url
+                test.is_true(type(link) == "string" and #link > 0, "delivery url must be returned")
+                local token = link:match("[?&]token=([^&]+)")
+                test.not_nil(token, "delivery url must carry a read token: " .. tostring(link))
                 local payload, token_err = upload_tokens.unpack_read(token, { upload_id = upload_id })
                 test.is_nil(token_err, tostring(token_err))
                 test.eq(payload.audience, "kb.source")
                 test.eq(payload.expires_at - payload.issued_at, 300)
+                local target_url = link
+                if target_url:sub(1, 1) == "/" then
+                    local gateway = assert(registry.get("app:gateway"))
+                    local port = assert(gateway.data.addr:match(":(%d+)$"))
+                    target_url = "http://127.0.0.1:" .. port .. target_url
+                end
+                local fetched, fetch_err = http_client.get(target_url)
+                test.is_nil(fetch_err, tostring(fetch_err))
+                test.eq(fetched.status_code, 200, tostring(target_url) .. ": " .. tostring(fetched.body))
+                test.eq(fetched.body, content)
+                local wrong_url = target_url:gsub("([?&]token=)[^&]+", "%1invalid-token", 1)
+                test.is_true(wrong_url ~= target_url)
+                local rejected, reject_err = http_client.get(wrong_url)
+                test.is_nil(reject_err, tostring(reject_err))
+                test.eq(rejected.status_code, 401, tostring(wrong_url) .. ": " .. tostring(rejected.body))
             end)
+            if uploads_fs:exists(upload_id) then uploads_fs:remove(upload_id) end
+            uploads_fs:release()
             local _, response_err = responses:delete(id)
             test.is_nil(response_err, tostring(response_err)); responses:release()
             local _, delete_err = kb_store.delete_store(id)
