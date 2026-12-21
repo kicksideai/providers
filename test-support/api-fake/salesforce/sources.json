@@ -1,0 +1,36 @@
+{
+  "api_version": "v68.0",
+  "documents": {
+    "platform-apis": {
+      "name": "Postman collection \"Salesforce Platform APIs\"",
+      "url": "https://www.postman.com/collections/12721794-67cb9baa-e0da-4986-957e-88d8734647e2",
+      "linked_from": "https://github.com/forcedotcom/postman-salesforce-apis",
+      "sha256": "1fbdaea8f2f8ee1fef2a64f67c1e26109940f6986f234ae8ee6406e595677898",
+      "read": "2026-12-21",
+      "licence": "not confirmed; fetched by checksum, not copied",
+      "settles": ["sign-in and refresh requests and answers", "userinfo", "describe", "query and next page", "limits", "record count", "paths of record reads", "Sforce-Limit-Info"]
+    }
+  },
+  "references": [
+    { "name": "@salesforce/types 1.9.0 (WSDL types), BSD-3-Clause", "url": "https://registry.npmjs.org/@salesforce/types/-/types-1.9.0.tgz", "sha256": "7f03cadb7f5fa2c0e44cdc7f1203241875d0ceab8b4dbed7d787c8341a116028", "read": "2026-12-21", "settles": ["error code names", "describe and field properties", "field type names"] },
+    { "name": "Help 005316711, refresh token rotation", "url": "https://help.salesforce.com/s/articleView?id=005316711&type=1", "read": "2026-12-21, search summary", "settles": ["a rotated token presented again ends the current token and its sessions"] },
+    { "name": "Help 005387798, security controls FAQ", "url": "https://help.salesforce.com/s/articleView?id=005387798&type=1", "read": "2026-12-21, search summary", "settles": ["invalid_grant for an expired or rotated token"] },
+    { "name": "Help 005461275, idle refresh tokens", "url": "https://help.salesforce.com/s/articleView?id=005461275&type=1", "read": "2026-12-21, design source", "settles": ["30 idle days"] },
+    { "name": "Help remoteaccess_request_manage", "url": "https://help.salesforce.com/s/articleView?id=sf.remoteaccess_request_manage.htm&type=5", "read": "2026-12-21, design source", "settles": ["five approvals per person and app"] },
+    { "name": "REST API guide, status codes and errors", "url": "https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/errorcodes.htm", "read": "2026-12-21, search summary", "settles": ["401 for an expired session", "403 REQUEST_LIMIT_EXCEEDED"] }
+  ],
+  "not_confirmed": [
+    "a refresh answer under rotation carries refresh_token",
+    "error codes and texts of the token endpoint other than invalid_grant",
+    "error_description texts and error messages",
+    "HTTP status of each REST error code",
+    "the refusal of a token without the api scope (403 INSUFFICIENT_ACCESS)",
+    "the answer for a person without approval for the app",
+    "which error code wins when an operator and its value both misfit the field",
+    "COUNT() answers totalSize with an empty record list",
+    "order of nulls in ORDER BY",
+    "!= matches null values",
+    "session lifetime of two hours",
+    "the comparison of the query list with Salesforce's parser"
+  ]
+}
