@@ -85,6 +85,8 @@ entries:
       value: app:api
     - name: kickside.webscout:ui_server
       value: app:gateway
+    - name: kickside.webscout:endpoint_api
+      value: http://127.0.0.1:19134/customsearch/v1
     - name: kickside.component:target_db
       value: app:db
     - name: kickside.component:lifecycle_impl
@@ -301,3 +303,26 @@ entries:
     method: GET
     path: /northwind
     func: fixture_page
+
+  - name: fixture_google_search
+    kind: function.lua
+    meta: { type: test_helper }
+    source: file://fixture_google_search.lua
+    method: handler
+    modules: [http, json]
+
+  - name: fixture_google_search.endpoint
+    kind: http.endpoint
+    meta: { router: fixture_router, type: test_helper }
+    method: GET
+    path: /customsearch/v1
+    func: fixture_google_search
+
+  - name: google_origin_search_test
+    kind: function.lua
+    meta: { type: test, suite: webscout }
+    source: file://google_origin_search_test.lua
+    method: run
+    modules: [contract, funcs, security]
+    imports:
+      test: wippy.test:test
