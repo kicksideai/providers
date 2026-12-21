@@ -337,12 +337,12 @@ local function run(params: any, deps: any): any
     local call_timeout: integer? = configured_timeout > 0 and configured_timeout or nil
     local should_continue = build_should_continue(deps, params)
     local sections, page_errors = {}, {}
-    local fit_failures = {}
+    local rasterizer_failures = {}
     local render_failures = params.metadata and params.metadata.rasterize_failures
     if type(render_failures) == "table" then
         for _, failure in ipairs(render_failures) do
-            if type(failure) == "table" and type(failure.page) == "number" and failure.code == "image_too_large" then
-                fit_failures[failure.page] = failure
+            if type(failure) == "table" and type(failure.page) == "number" and type(failure.code) == "string" then
+                rasterizer_failures[failure.page] = failure
             end
         end
     end
@@ -381,7 +381,7 @@ local function run(params: any, deps: any): any
     end
     local function transcribe_page(item: any): any
         local page = item.page
-        local failure = fit_failures[item.index]
+        local failure = rasterizer_failures[item.index]
         if failure then return {image_error = failure} end
         if not page.artifact_id then return nil, "page image is unavailable" end
         local meta = page.metadata or {}
@@ -471,7 +471,12 @@ local function run(params: any, deps: any): any
             local ok, err = checkpoint()
             if not ok then persist_error = tostring(err); break end
         end
-        if backend_error then return nil, backend_error end
+        -- The model never read the page; the upload retries and, once it gives up,
+        -- names the failure. wippy/llm reports a refused or unreachable provider as
+        -- unavailable; its error stays the stage's error text.
+        if backend_error then
+            return {success = false, error = tostring(backend_error), failure = {code = "recognition_unavailable"}}
+        end
         start = last + 1
         if start <= #targets and not should_continue() then cancelled = true; break end
     end
