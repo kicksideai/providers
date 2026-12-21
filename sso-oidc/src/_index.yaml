@@ -118,10 +118,14 @@ entries:
     value_type: bool
     default: false
     title: Allow unverified email
-    description: Accept unconfirmed addresses.
+    description: Someone could sign in with an address that is not theirs. Keep this off unless you trust the provider.
     scope: global
     editable: true
     visible: false
+    schema:
+      notice:
+        when: ["true"]
+        text: People can sign in with unconfirmed addresses.
 
   # Module-owned Settings block: this provider's own left-nav entry in the
   # "Single sign-on" group. The Settings page mounts kickside-sso-admin and hands
