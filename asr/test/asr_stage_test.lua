@@ -225,12 +225,44 @@ local function define_tests()
             test.is_true(calls.persisted[1].metadata.conversion)
         end)
 
-        test.it("stays a no-op when no transcriber is bound", function()
-            local set: StageDeps, calls: StageCalls = deps({ transcribe = function(_request: TranscribeRequest): (string?, string?, boolean?) return nil, nil end })
-            local result = stage.run(audio(), set)
+        -- A contract whose default binding cannot be opened, failing as the runtime does.
+        local function unopenable(failure)
+            return {get = function(_id: string)
+                return {open = function(_self: any) return nil, failure end}
+            end}
+        end
+
+        local function run_unopenable(failure)
+            local set, calls = deps()
+            local wired = set :: any
+            wired.transcribe, wired.contracts = nil, unopenable(failure)
+            return stage.run(audio(), wired), calls
+        end
+
+        test.it("says that no transcriber is installed", function()
+            local result, calls = run_unopenable(errors.new({kind = errors.NOT_FOUND,
+                message = "no default binding for contract",
+                details = {contract_id = "kickside.asr:transcriber"}}))
 
             test.eq(result.success, true)
+            test.eq(result.metadata.asr_error, "transcriber_missing")
             test.eq(#calls.persisted, 0)
+        end)
+
+        test.it("reports every other failure to open a transcriber as a failure", function()
+            for _, failure in ipairs({
+                errors.new({kind = errors.NOT_FOUND, message = "contract binding not found",
+                    details = {binding_id = "app:removed_transcriber"}}),
+                errors.new({kind = errors.NOT_FOUND, message = "another contract is missing",
+                    details = {contract_id = "app:other_contract"}}),
+                errors.new({kind = errors.PERMISSION_DENIED, message = "not allowed to open binding"}),
+                errors.new({kind = errors.UNAVAILABLE, message = "transcriber host unavailable"}),
+            }) do
+                local result, calls = run_unopenable(failure)
+                test.eq(result.success, true)
+                test.eq(result.metadata.asr_error, "transcription_failed")
+                test.eq(#calls.persisted, 0)
+            end
         end)
 
         test.it("records a stable transcription failure code without leaking the provider error", function()
