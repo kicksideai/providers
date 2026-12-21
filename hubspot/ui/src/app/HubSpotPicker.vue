@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useProps, useEvents } from "@wippy-fe/webcomponent-vue";
 import { api, loadByTagName } from "@wippy-fe/proxy";
+import Button from "primevue/button";
 import Select from "primevue/select";
 
 interface Conn {
@@ -35,9 +36,25 @@ const connectionId = ref("");
 const objectType = ref("contacts");
 const loadingConns = ref(false);
 const loadingResources = ref(false);
-const error = ref("");
+const resourcesLoaded = ref(false);
+const connectionsError = ref("");
+const resourceError = ref("");
 const pickerError = ref("");
+const error = computed(() => connectionsError.value || resourceError.value);
 const MAX_DISCOVERY_ERROR_LENGTH = 240;
+let resourceRequest = 0;
+
+function errorReason(cause: unknown, fallback: string): string {
+  if (cause && typeof cause === "object") {
+    const apiErr = (cause as { response?: { data?: { error?: unknown } } }).response?.data?.error;
+    if (typeof apiErr === "string" && apiErr.trim()) return apiErr.trim().slice(0, MAX_DISCOVERY_ERROR_LENGTH);
+    if (apiErr && typeof apiErr === "object" && typeof (apiErr as { message?: unknown }).message === "string") {
+      const msg = (apiErr as { message: string }).message.trim();
+      if (msg) return msg.slice(0, MAX_DISCOVERY_ERROR_LENGTH);
+    }
+  }
+  return cause instanceof Error && cause.message ? cause.message : fallback;
+}
 
 const selectedName = computed(() => {
   const found = resources.value.find((r) => r.id === objectType.value);
@@ -68,27 +85,33 @@ function publish() {
 
 async function loadConnections() {
   loadingConns.value = true;
-  error.value = "";
+  connectionsError.value = "";
   try {
     const { data } = await api.get("/api/v1/connections?provider=hubspot");
     connections.value = (data && data.connections) || [];
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    connectionsError.value = errorReason(e, String(e));
   } finally {
     loadingConns.value = false;
   }
 }
 
 async function loadResources() {
-    resources.value = [];
-  if (!connectionId.value) return;
+  const requestId = ++resourceRequest;
+  resources.value = [];
+  resourcesLoaded.value = false;
+  resourceError.value = "";
+  if (!connectionId.value) {
+    loadingResources.value = false;
+    return;
+  }
   loadingResources.value = true;
-  error.value = "";
   try {
     const { data } = await api.post(
       `/api/v1/connections/${encodeURIComponent(connectionId.value)}/discover_resources`,
       {},
     );
+    if (requestId !== resourceRequest) return;
     const response = data && typeof data === "object" ? data as {
       success?: unknown;
       error?: unknown;
@@ -98,7 +121,7 @@ async function loadResources() {
       const detail = typeof response.error === "string"
         ? response.error.trim().slice(0, MAX_DISCOVERY_ERROR_LENGTH)
         : "";
-      error.value = detail
+      resourceError.value = detail
         ? `HubSpot object discovery failed: ${detail}`
         : "HubSpot object discovery failed";
       return;
@@ -107,21 +130,30 @@ async function loadResources() {
       ? response.resources
       : [];
     const discovered = all.filter((r) => r.type === "hubspot_object" && r.id);
-    if (!discovered.length) {
-      error.value = "HubSpot object discovery returned no readable objects";
-      return;
-    }
     resources.value = discovered;
-    if (!resources.value.some((r) => r.id === objectType.value))
+    resourcesLoaded.value = true;
+    if (discovered.length && !resources.value.some((r) => r.id === objectType.value))
       objectType.value = resources.value[0]?.id || objectType.value;
   } catch (cause) {
+    if (requestId !== resourceRequest) return;
     resources.value = [];
-    error.value =
-      cause instanceof Error
-        ? cause.message
-        : "HubSpot object discovery failed";
+    resourceError.value = errorReason(cause, "HubSpot object discovery failed");
   } finally {
-    loadingResources.value = false;
+    if (requestId === resourceRequest) loadingResources.value = false;
+  }
+}
+
+const emptyResourcesMessage = computed(() => {
+  if (!connectionId.value) return "Select a HubSpot connection first.";
+  if (loadingResources.value || (!resourcesLoaded.value && !resourceError.value)) {
+    return "Loading CRM objects…";
+  }
+  return resourceError.value || "No CRM objects.";
+});
+
+function onObjectsBeforeShow() {
+  if (connectionId.value && !resourcesLoaded.value && !loadingResources.value && !resourceError.value) {
+    void loadResources();
   }
 }
 
@@ -144,7 +176,9 @@ onMounted(async () => {
       cause instanceof Error ? cause.message : "Connection picker unavailable";
   }
   await loadConnections();
-  if (connectionId.value) await loadResources();
+  if (connectionId.value && !loadingResources.value && !resourcesLoaded.value) {
+    await loadResources();
+  }
 });
 </script>
 
@@ -169,10 +203,19 @@ onMounted(async () => {
         :options="resources"
         option-label="name"
         option-value="id"
-        :loading="loadingResources"
+        :empty-message="emptyResourcesMessage"
         aria-label="CRM object"
+        @before-show="onObjectsBeforeShow"
         @change="onObjectChange"
-      />
+      >
+        <template #value>{{ selectedName }}</template>
+        <template v-if="resourceError" #footer>
+          <div class="hs-list-footer">
+            <span v-if="resources.length" role="alert">{{ resourceError }}</span>
+            <Button type="button" size="small" text label="Retry" @click.stop="loadResources" />
+          </div>
+        </template>
+      </Select>
     </label>
 
     <div class="hs-summary">
