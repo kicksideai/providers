@@ -1,0 +1,1 @@
+../../../lua-fixtures/tests/write_access.lua

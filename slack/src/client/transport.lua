@@ -123,8 +123,8 @@ local function connect_as_caller(component_id: string?, access_mask: integer): (
     return open(ctx, nil)
 end
 
-function M.connect(component_id: string?): (types.Conn?, error?)
-    return connect_as_caller(component_id, component.ACCESS.READ)
+function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?)
+    return connect_as_caller(component_id, write and component.ACCESS.WRITE or component.ACCESS.READ)
 end
 
 -- Provider ingress runs without a person: the inbound adapter

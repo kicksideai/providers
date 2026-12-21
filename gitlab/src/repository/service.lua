@@ -94,7 +94,7 @@ local function run(args: Request, write: boolean): any
         if action == "list_commits" then query.ref_name = args.ref end
     end
     if write and next(body) == nil then body = table.create(0, 1) end
-    local conn, connect_err = M._transport.connect(ctx.get("connection_id"))
+    local conn, connect_err = M._transport.connect(ctx.get("connection_id"), write)
     if not conn then return nil, connect_err end
     local result, request_err = M._transport.request(conn, method, path, query, body)
     if not result then return nil, request_err end

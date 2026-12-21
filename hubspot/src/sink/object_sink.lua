@@ -49,7 +49,7 @@ type TransportResult = {
     retry_after_ms: number?,
 }
 type Transport = {
-    connect: (string?) -> (unknown?, unknown?),
+    connect: (string?, boolean?) -> (unknown?, unknown?),
     search_objects: (unknown, string, JsonObject) -> (TransportResult?, unknown?),
     create_object: (unknown, string, JsonObject) -> (TransportResult?, unknown?),
     update_object: (unknown, string, string, JsonObject) -> (TransportResult?, unknown?),
@@ -208,7 +208,7 @@ function M.write(value: unknown, opts: Opts?, deps: Deps?): (WriteResult?, unkno
 
     local connection_id = trim(config.connection_id)
     if connection_id == "" then connection_id = trim(ctx.get("connection_id")) end
-    local conn, cerr = tp.connect(connection_id ~= "" and connection_id or nil)
+    local conn, cerr = tp.connect(connection_id ~= "" and connection_id or nil, true)
     if cerr then return nil, cerr end
     if not conn then return data_error.connection("no connection") end
 

@@ -137,8 +137,10 @@ local function compose_reply(conn: any, args: Args): (any?, any?, error?)
     return message, nil, nil
 end
 
+local WRITES: { [string]: boolean } = { create_draft = true, update_draft = true, delete_draft = true }
+
 local function handler(args: Args): (any?, error?)
-    local conn, err = transport.connect(connection_id())
+    local conn, err = transport.connect(connection_id(), WRITES[args.action])
     if not conn then return nil, err end
 
     local action = args.action

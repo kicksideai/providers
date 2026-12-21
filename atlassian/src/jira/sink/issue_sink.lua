@@ -173,7 +173,7 @@ function M.write(req: any, deps: Deps?): (any?, error?)
     local input = type(req.input) == "table" and req.input or {}
     local connection_id = trim(config.connection_id)
     if connection_id == "" then connection_id = trim(ctx.get("connection_id")) end
-    local conn, cerr = tp.connect(connection_id ~= "" and connection_id or nil)
+    local conn, cerr = tp.connect(connection_id ~= "" and connection_id or nil, true)
     if cerr or not conn then return data_error.connection(tostring(cerr or "no connection")) end
 
     local op = trim(req.sink_op)

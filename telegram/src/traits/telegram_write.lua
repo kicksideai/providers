@@ -20,7 +20,7 @@ local VALID = {
 local trim = require("text_trim").trim
 
 local function open(): (any?, error?)
-    return M._transport.connect(ctx.get("connection_id") :: string?)
+    return M._transport.connect_write(ctx.get("connection_id") :: string?)
 end
 
 -- A failed Telegram answer is the tool's domain error carrying the failed

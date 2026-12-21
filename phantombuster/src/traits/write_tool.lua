@@ -30,7 +30,7 @@ local function stop_options(args: Args): { [string]: any }
 end
 
 local function handler(args: Args): (any?, error?)
-    local conn, err = transport.connect(connection_id())
+    local conn, err = transport.connect(connection_id(), true)
     if not conn then return nil, err end
 
     local action = args.action

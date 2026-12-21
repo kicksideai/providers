@@ -12,10 +12,12 @@ type Context = {
 }
 
 -- Resolve the connection's stored context: an explicit component_id, else the
--- single HubSpot connection in scope (trusted read of its private context).
-local function context(component_id: string?): (Context?, error?)
+-- single HubSpot connection the actor may use. A write needs the actor's WRITE
+-- on the connection, a read needs READ.
+local function context(component_id: string?, write: boolean?): (Context?, error?)
+    local access_mask = write and component.ACCESS.WRITE or component.ACCESS.READ
     if component_id and component_id ~= "" then
-        local stored, err = component.get_runtime_context(component_id, component.ACCESS.READ)
+        local stored, err = component.get_runtime_context(component_id, access_mask)
         if err then return nil, err end
         if type(stored) ~= "table" then return nil, errors.new({ kind = errors.INVALID, message = "HubSpot connection context is invalid" }) end
         return stored :: Context, nil
@@ -23,7 +25,7 @@ local function context(component_id: string?): (Context?, error?)
     local stored, err = component.get_runtime_context_by_meta({
         class = types.CONNECTION_CLASS,
         provider = types.PROVIDER,
-    }, component.ACCESS.READ)
+    }, access_mask)
     if err then
         return nil, errors.new({ kind = errors.INVALID, message = "no HubSpot connection selected; configure the trait connection when there is no single default" })
     end
@@ -31,8 +33,8 @@ local function context(component_id: string?): (Context?, error?)
     return stored :: Context, nil
 end
 
-function M.connect(component_id: string?): (types.Conn?, error?)
-    local context_value, err = context(component_id)
+function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?)
+    local context_value, err = context(component_id, write)
     if err or not context_value then return nil, err end
     local api_key = context_value.api_key
     if type(api_key) ~= "string" or api_key == "" then

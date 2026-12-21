@@ -108,7 +108,7 @@ local function run(args: Request, write: boolean): any
         query = {page = page, pagelen = limit, state = args.state, q = args.q}
     end
     if write and next(body) == nil then body = table.create(0, 1) end
-    local conn, connect_err = M._transport.connect(ctx.get("connection_id"))
+    local conn, connect_err = M._transport.connect(ctx.get("connection_id"), write)
     if not conn then return nil, connect_err end
     if conn.workspace and args.workspace ~= conn.workspace then return nil, errors.new({kind = errors.PERMISSION_DENIED, message = "Connection is limited to its configured workspace"}) end
     local result, request_err = M._transport.request(conn, method, path, body, query, not write and spec[2] == true, form_body)

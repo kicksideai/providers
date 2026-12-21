@@ -123,3 +123,30 @@ entries:
       fetcher: kickside.hubspot.files:fetcher
       test: wippy.test:test
     method: run
+
+  - name: write_access
+    kind: library.lua
+    source: file://write_access.lua
+    modules: [funcs, security, contract, sql, uuid]
+    imports:
+      test: wippy.test:test
+
+  - name: write_access_probe
+    kind: function.lua
+    source: file://write_access_probe.lua
+    method: run
+    imports:
+      write_access: app.suites:write_access
+      transport: kickside.hubspot.client:transport
+      read_tool: kickside.hubspot.traits:read_tool
+      write_tool: kickside.hubspot.traits:write_tool
+      object_sink: kickside.hubspot.sink:object_sink
+
+  - name: write_access_test
+    kind: function.lua
+    meta: {type: test, suite: hubspot}
+    source: file://write_access_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      write_access: app.suites:write_access

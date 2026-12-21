@@ -68,3 +68,28 @@ entries:
       test: wippy.test:test
       repository: kickside.bitbucket.repository:service
       api: kickside.bitbucket.client:api
+
+  - name: write_access
+    kind: library.lua
+    source: file://write_access.lua
+    modules: [funcs, security, contract, sql, uuid]
+    imports:
+      test: wippy.test:test
+
+  - name: write_access_probe
+    kind: function.lua
+    source: file://write_access_probe.lua
+    method: run
+    imports:
+      write_access: app.suites:write_access
+      transport: kickside.bitbucket.client:transport
+      repository: kickside.bitbucket.repository:service
+
+  - name: write_access_test
+    kind: function.lua
+    meta: {type: test, suite: bitbucket}
+    source: file://write_access_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      write_access: app.suites:write_access

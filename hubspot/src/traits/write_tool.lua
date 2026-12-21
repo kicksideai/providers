@@ -29,7 +29,7 @@ local function handler(args: Args): (unknown, error?)
         return tool_result.domain_error("to_object_type must be one of: contacts, companies, deals, tasks; engagement objects (meetings, notes, emails, and calls) are pull-only")
     end
     local ot = args.object_type :: string
-    local conn, err = transport.connect(connection_id())
+    local conn, err = transport.connect(connection_id(), true)
     if not conn then return nil, err end
 
     local action = args.action

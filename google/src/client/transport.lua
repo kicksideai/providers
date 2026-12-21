@@ -79,15 +79,17 @@ end
 
 -- Resolve the OAuth connection (token source). With a component_id, open that
 -- specific connection; without one, auto-discover the actor's Google connection.
-function transport.connect(component_id: string?): (google_types.Connection?, error?)
+-- A write needs the actor's WRITE on the connection, a read needs READ.
+function transport.connect(component_id: string?, write: boolean?): (google_types.Connection?, error?)
+    local access_mask = write and component.ACCESS.WRITE or component.ACCESS.READ
     local conn, err
     if component_id and component_id ~= "" then
-        conn, err = component.open(component_id :: string, component.ACCESS.READ, google_types.OAUTH_CONTRACT)
+        conn, err = component.open(component_id :: string, access_mask, google_types.OAUTH_CONTRACT)
     else
         conn, err = component.open_by_meta({
             class = google_types.CONNECTION_CLASS,
             provider = google_types.PROVIDER,
-        }, component.ACCESS.READ, google_types.OAUTH_CONTRACT)
+        }, access_mask, google_types.OAUTH_CONTRACT)
     end
     if err then return nil, err end
     return conn :: google_types.Connection, nil
