@@ -88,6 +88,7 @@ local function read_audio(storage_id: any, storage_path: any, max_bytes: integer
 end
 
 local TRANSCRIBER_MISSING = "transcriber_missing"
+local TRANSCRIBER_UNAVAILABLE = "transcriber_unavailable"
 
 -- The runtime answers a contract without a default binding with NotFound naming the contract.
 local function no_default_binding(err: any): boolean
@@ -96,13 +97,18 @@ local function no_default_binding(err: any): boolean
     return type(details) == "table" and details.contract_id == TRANSCRIBER_CONTRACT and details.method == nil
 end
 
+local function unavailable(cause: any): (nil, nil, nil, string)
+    log:error("asr: the transcriber could not be started", { error = tostring(cause) })
+    return nil, nil, nil, TRANSCRIBER_UNAVAILABLE
+end
+
 local function transcribe_through_contract(request: any, contracts: any): (string?, string?, boolean?, string?)
     local def, def_err = contracts.get(TRANSCRIBER_CONTRACT)
-    if def_err or not def then return nil, tostring(def_err or "the transcriber contract is unavailable") end
+    if def_err or not def then return unavailable(def_err or "the transcriber contract is missing") end
 
     local instance, open_err = def:open()
     if no_default_binding(open_err) then return nil, nil, nil, TRANSCRIBER_MISSING end
-    if open_err or not instance then return nil, tostring(open_err or "the transcriber could not be opened") end
+    if open_err or not instance then return unavailable(open_err or "no instance") end
 
     local result, call_err = instance:transcribe(request)
     if call_err then return nil, tostring(call_err) end
