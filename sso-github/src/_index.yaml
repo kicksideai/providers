@@ -33,9 +33,9 @@ entries:
       complete: kickside.sso.providers.github:sso_connector_complete
       pkce: false
     ui:
-      intro: Register an OAuth App in GitHub developer settings and set its callback URL to the SSO callback. read:user and user:email are always requested.
-      docs_label: GitHub OAuth apps
-      docs_url: https://github.com/settings/developers
+      intro: Register an OAuth app in GitHub and enter its details here.
+      docs_label: Setup steps
+      docs_url: https://github.com/kicksideai/providers/blob/main/sso-github/README.md#set-up
     trust_email: false
     default_scopes: [read:user, user:email]
     order: 30
@@ -55,6 +55,7 @@ entries:
     key: enabled
     value_type: bool
     default: false
+    title: Enabled
     description: Offer "Sign in with GitHub".
     scope: global
     editable: true
@@ -68,7 +69,8 @@ entries:
     key: client_id
     value_type: string
     default: ""
-    description: GitHub OAuth app client id.
+    title: Client ID
+    description: From the OAuth app in GitHub.
     scope: global
     editable: true
     visible: false
@@ -80,7 +82,8 @@ entries:
     key: client_secret
     value_type: secret
     default: ""
-    description: GitHub OAuth app client secret.
+    title: Client secret
+    description: From the same OAuth app.
     scope: global
     editable: true
     visible: false
@@ -92,7 +95,8 @@ entries:
     key: scopes
     value_type: json
     default: []
-    description: Additional scopes (read:user user:email are always requested).
+    title: Extra scopes
+    description: read:user and user:email are always requested.
     scope: global
     editable: true
     visible: false

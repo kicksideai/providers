@@ -28,9 +28,9 @@ entries:
     # kickside-sso-provider card and passes this through. A provider needing a
     # bespoke card declares its own ui_component tag instead.
     ui:
-      intro: Create an OAuth 2.0 Client ID in Google Cloud Console and register the SSO callback as an authorized redirect URI.
-      docs_label: Google Cloud credentials
-      docs_url: https://console.cloud.google.com/apis/credentials
+      intro: Create an OAuth client in Google Cloud and enter its details here.
+      docs_label: Setup steps
+      docs_url: https://github.com/kicksideai/providers/blob/main/sso-google/README.md#set-up
     endpoints:
       issuer: https://accounts.google.com
       authorize: https://accounts.google.com/o/oauth2/v2/auth
@@ -57,6 +57,7 @@ entries:
     key: enabled
     value_type: bool
     default: false
+    title: Enabled
     description: Offer "Sign in with Google".
     scope: global
     editable: true
@@ -70,7 +71,8 @@ entries:
     key: client_id
     value_type: string
     default: ""
-    description: Google OAuth client id.
+    title: Client ID
+    description: From the OAuth client in Google Cloud Console.
     scope: global
     editable: true
     visible: false
@@ -82,7 +84,8 @@ entries:
     key: client_secret
     value_type: secret
     default: ""
-    description: Google OAuth client secret.
+    title: Client secret
+    description: From the same OAuth client.
     scope: global
     editable: true
     visible: false
@@ -94,7 +97,8 @@ entries:
     key: scopes
     value_type: json
     default: []
-    description: Additional scopes (openid email profile are always requested).
+    title: Extra scopes
+    description: openid, email and profile are always requested.
     scope: global
     editable: true
     visible: false
