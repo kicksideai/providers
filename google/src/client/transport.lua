@@ -228,6 +228,10 @@ function transport.put(conn: google_types.Connection, endpoint: string, body: an
     return transport.request_json(conn, "PUT", endpoint, body, query)
 end
 
+function transport.patch(conn: google_types.Connection, endpoint: string, body: any?, query: { [string]: any }?): (google_types.Result?, error?)
+    return transport.request_json(conn, "PATCH", endpoint, body, query)
+end
+
 function transport.delete(conn: google_types.Connection, endpoint: string, query: { [string]: any }?): (google_types.Result?, error?)
     return transport.request_json(conn, "DELETE", endpoint, nil, query)
 end

@@ -1,4 +1,5 @@
 local test = require("test")
+local json = require("json")
 local transport = require("transport")
 local gmail = require("gmail")
 local calendar = require("calendar")
@@ -297,6 +298,34 @@ local function define_tests()
             local file, file_err = drive_tool.handler({ action = "get_file", file_id = "f1" })
             test.is_nil(file)
             test.eq(file_err, denied)
+        end)
+
+        test.it("sends only the changed fields when it updates an event", function()
+            local sent: any = nil
+            local request = stub(transport, "request_json", function(_: any, method: string, url: string, body: any): any
+                sent = { method = method, url = url, body = json.encode(body) }
+                return { success = true, data = { id = "e1" } }
+            end)
+            local renamed, rename_err = calendar_tool.handler({ action = "update_event", event_id = "e1", summary = "Plan" })
+            local rename = sent
+            calendar_tool.handler({ action = "update_event", event_id = "e1", start_time = "2026-10-01T09:00:00Z" })
+            local timed = sent
+            calendar_tool.handler({ action = "update_event", event_id = "e1", end_date = "2026-10-02" })
+            local all_day = sent
+            calendar_tool.handler({ action = "create_event", summary = "Plan", start_date = "2026-10-01", end_date = "2026-10-02" })
+            local created = sent
+            transport.request_json = request
+            test.is_nil(rename_err)
+            test.eq(renamed.id, "e1")
+            test.eq(rename.method, "PATCH")
+            test.contains(rename.url, "/calendars/primary/events/e1")
+            test.eq(rename.body, '{"summary":"Plan"}')
+            test.contains(timed.body, '"dateTime":"2026-10-01T09:00:00Z"')
+            test.contains(timed.body, '"date":null')
+            test.contains(all_day.body, '"date":"2026-10-02"')
+            test.contains(all_day.body, '"dateTime":null')
+            test.eq(created.method, "POST")
+            test.is_nil(created.body:find("null", 1, true))
         end)
 
         test.it("drafts a reply inside the thread it answers", function()

@@ -1,6 +1,7 @@
 local transport = require("transport")
 local calendar = require("calendar")
 local time = require("time")
+local json = require("json")
 local ctx = require("ctx")
 local tool_result = require("tool_result")
 
@@ -43,6 +44,18 @@ local function build_event(args: Args): any
         local list: { any } = {}
         for _, email in ipairs(args.attendees) do list[#list + 1] = { email = email } end
         body.attendees = list
+    end
+    return body
+end
+
+-- An event time holds either a date or a dateTime: setting one removes the other.
+local function event_changes(args: Args): any
+    local body = build_event(args)
+    for _, name in ipairs({ "start", "end" }) do
+        local moment = body[name]
+        if moment then
+            if moment.dateTime then moment.date = json.null else moment.dateTime = json.null end
+        end
     end
     return body
 end
@@ -105,7 +118,7 @@ local function handler(args: Args): (any?, error?)
     elseif action == "update_event" then
         local event_id = args.event_id
         if not event_id then return tool_result.domain_error("event_id required") end
-        local r, r_err = calendar.update_event(conn, calendar_id, event_id, build_event(args))
+        local r, r_err = calendar.update_event(conn, calendar_id, event_id, event_changes(args))
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
         return tool_result.ok(r.data)

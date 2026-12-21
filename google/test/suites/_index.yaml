@@ -60,7 +60,7 @@ entries:
       comment: Google read and write tools return complete structured records.
     source: file://tools_test.lua
     method: run
-    modules: [ctx]
+    modules: [ctx, json]
     imports:
       test: wippy.test:test
       transport: kickside.google.client:transport
