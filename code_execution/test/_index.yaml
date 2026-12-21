@@ -240,7 +240,7 @@ entries:
       title: Send letter
       approval: {required: true, when: {action: [send]}}
       input_schema: |
-        {"type":"object","properties":{"action":{"type":"string"},"note":{"type":"string"}},"required":["action"],"additionalProperties":false}
+        {"type":"object","properties":{"action":{"type":"string","enum":["send","read"]},"note":{"type":"string"}},"required":["action"],"additionalProperties":false}
     source: file://stub_tools.lua
     method: marked
     modules: [ctx, security]
