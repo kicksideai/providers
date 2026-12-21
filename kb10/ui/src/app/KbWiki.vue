@@ -95,9 +95,10 @@ const conceptsById = computed(() => {
 const firstConceptId = computed(() => buildTree(concepts.value, edges.value)[0]?.concept.id || '')
 
 let loadRunId = 0
+let kbDeleted = false
 async function load(quiet = false) {
   const id = kbId.value
-  if (!id) return
+  if (!id || kbDeleted) return
   const run = ++loadRunId
   if (!quiet) loading.value = true
   notice.value = ''
@@ -152,17 +153,32 @@ watch(routeParam, (r) => applyRoute(r))
 // Realtime: public component-meta changes are the canonical "this KB moved"
 // signal. Coalesce bursts into one quiet refresh so the active view updates in place.
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
+function cancelRefresh() {
+  if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null }
+}
 function scheduleRefresh() {
-  if (refreshTimer) clearTimeout(refreshTimer)
+  if (kbDeleted || !kbId.value) return
+  cancelRefresh()
   refreshTimer = setTimeout(() => { refreshTimer = null; load(true) }, 400)
+}
+function stopForDeletion() {
+  kbDeleted = true
+  loadRunId++
+  cancelRefresh()
+  loading.value = false
 }
 let unbindRealtime: (() => void) | null = null
 let realtimeRun = 0
 function syncRealtime(id: string) {
   const run = ++realtimeRun
+  kbDeleted = false
   if (unbindRealtime) { unbindRealtime(); unbindRealtime = null }
   if (!id) return
-  const off = subscribeComponentMeta(id, () => scheduleRefresh())
+  const off = subscribeComponentMeta(
+    id,
+    () => { if (run === realtimeRun) scheduleRefresh() },
+    () => { if (run === realtimeRun) stopForDeletion() },
+  )
   if (run !== realtimeRun) {
     if (off) off()
     return
@@ -171,7 +187,7 @@ function syncRealtime(id: string) {
 }
 onBeforeUnmount(() => {
   realtimeRun++
-  if (refreshTimer) clearTimeout(refreshTimer)
+  cancelRefresh()
   if (unbindRealtime) unbindRealtime()
 })
 
@@ -185,10 +201,11 @@ watch(view, (v) => {
 })
 
 watch(kbId, (id) => {
+  cancelRefresh()
   selectedId.value = ''
   indexingNotice.value = ''
-  load()
   syncRealtime(id)
+  load()
 }, { immediate: true })
 
 function onSelect(id: string) { if (id !== selectedId.value) selectedId.value = id }
