@@ -99,6 +99,9 @@ local function define_tests()
                 test.eq(value(dep, "component"), expected[2])
                 test.eq(tostring(value(dep, "version") or ""), expected[3] or "*", expected[2] .. " must retain its compatibility bound")
             end
+            local migration = get("kickside.telegram:dep.wippy.migration")
+            test.eq(value(migration, "component"), "wippy/migration")
+            test.eq(value(migration, "version"), ">=0.3.29", "wippy/migration must bring the wait the listener uses")
         end)
 
         test.it("binds polling startup to the host database without a provider default", function()
