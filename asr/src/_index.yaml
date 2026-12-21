@@ -36,7 +36,7 @@ entries:
         Bytes in, text out. The module owns the pipeline stage and none of the
         transcription: a deployment binds this to whatever it runs -- a local model
         behind exec.native, a hosted speech API -- and nothing about that choice
-        reaches the stage. With no binding installed the stage is a no-op.
+        reaches the stage. With no default binding the upload carries asr_error transcriber_missing.
     methods:
       - name: transcribe
         description: |
@@ -99,7 +99,7 @@ entries:
     kind: registry.entry
     meta:
       type: upload.stage
-      comment: Runs on every upload; self-gates to audio and video mime types and no-ops when no transcriber is bound.
+      comment: Runs on every upload; self-gates to audio and video mime types and reports when no transcriber is installed.
     scope: universal
     func: kickside.asr:stage
     title: Transcribing speech

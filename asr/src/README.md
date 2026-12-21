@@ -9,4 +9,4 @@ Speech transcription for audio uploads, as a pipeline stage.
   out; the binding must be marked `default: true`, because the stage opens the
   contract without naming an implementation.
 
-With no binding installed the stage is a no-op and the upload is unchanged.
+With no default binding installed the upload is unchanged and carries asr_error transcriber_missing.
