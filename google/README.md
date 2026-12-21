@@ -140,18 +140,18 @@ The importer trait is hidden from the agent editor by default. Bind
 `kickside.google:import_administrator_binding` to a
 `kickside.data:definable` implementation and
 `kickside.google:import_receiver_binding` to its `kickside.data:loadable`
-implementation. For Storage, the bindings are
-`spiralscout.storage.definable:administrator` and
-`spiralscout.storage.loadable:receiver`. Set
+implementation. The app provides a store that implements
+`kickside.data:definable` and `kickside.data:loadable`; here its bindings are
+`app.store:administrator` and `app.store:receiver`. Set
 `kickside.google:sheets_importer_public` to the YAML boolean `true` after binding
 the store. Use these parameters in the host's `kickside/google` dependency:
 
 ```yaml
 parameters:
   - name: kickside.google:import_administrator_binding
-    value: spiralscout.storage.definable:administrator
+    value: app.store:administrator
   - name: kickside.google:import_receiver_binding
-    value: spiralscout.storage.loadable:receiver
+    value: app.store:receiver
   - name: kickside.google:sheets_importer_public
     value: true
 ```
