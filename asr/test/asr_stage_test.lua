@@ -249,7 +249,7 @@ local function define_tests()
             test.eq(#calls.persisted, 0)
         end)
 
-        test.it("reports every other failure to open a transcriber as a failure", function()
+        test.it("says that the transcriber cannot be started for every other failure to open it", function()
             for _, failure in ipairs({
                 errors.new({kind = errors.NOT_FOUND, message = "contract binding not found",
                     details = {binding_id = "app:removed_transcriber"}}),
@@ -260,7 +260,7 @@ local function define_tests()
             }) do
                 local result, calls = run_unopenable(failure)
                 test.eq(result.success, true)
-                test.eq(result.metadata.asr_error, "transcription_failed")
+                test.eq(result.metadata.asr_error, "transcriber_unavailable")
                 test.eq(#calls.persisted, 0)
             end
         end)
