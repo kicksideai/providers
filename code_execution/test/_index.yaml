@@ -231,7 +231,27 @@ entries:
         {"type":"object","properties":{"echoed":{"type":"object"},"actor_id":{"type":"string"}},"required":["actor_id"]}
     source: file://stub_tools.lua
     method: echo
-    modules: [security]
+    modules: [ctx, security]
+
+  - name: stub_marked_tool
+    kind: function.lua
+    meta:
+      type: tool
+      title: Send letter
+      approval: {required: true, when: {action: [send]}}
+      input_schema: |
+        {"type":"object","properties":{"action":{"type":"string"},"note":{"type":"string"}},"required":["action"],"additionalProperties":false}
+    source: file://stub_tools.lua
+    method: marked
+    modules: [ctx, security]
+
+  - name: code_execution_member_policy
+    kind: security.policy
+    meta: { comment: "A person who may call functions and read no registry entry." }
+    policy:
+      resources: '*'
+      actions: [funcs.call]
+      effect: allow
 
   - name: stub_filter_tool
     kind: function.lua
@@ -242,7 +262,7 @@ entries:
         {"type":"object","properties":{"filters":{"type":"array","items":{"type":"object","properties":{"value":{}}}}},"additionalProperties":false}
     source: file://stub_tools.lua
     method: echo
-    modules: [security]
+    modules: [ctx, security]
 
   - name: stub_empty_object_tool
     kind: function.lua
@@ -252,14 +272,14 @@ entries:
       input_schema: '{"type":"object","properties":{},"additionalProperties":false}'
     source: file://stub_tools.lua
     method: secret
-    modules: [security]
+    modules: [ctx, security]
 
   - name: stub_secret_tool
     kind: function.lua
     meta: { type: tool, title: Secret }
     source: file://stub_tools.lua
     method: secret
-    modules: [security]
+    modules: [ctx, security]
 
   - name: stub_catalog_mutation
     kind: function.lua
@@ -274,7 +294,7 @@ entries:
     kind: function.lua
     source: file://stub_tools.lua
     method: secret
-    modules: [security]
+    modules: [ctx, security]
 
   # Harness-owned suite declarations keep test entries out of the publishable provider
   # while exercising the replacement's real libraries/functions.
