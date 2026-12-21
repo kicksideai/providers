@@ -117,7 +117,6 @@ local function run_tests()
                 test.eq(rejected.status_code, 401, tostring(wrong_url) .. ": " .. tostring(rejected.body))
             end)
             if uploads_fs:exists(upload_id) then uploads_fs:remove(upload_id) end
-            uploads_fs:release()
             local _, response_err = responses:delete(id)
             test.is_nil(response_err, tostring(response_err)); responses:release()
             local _, delete_err = kb_store.delete_store(id)
