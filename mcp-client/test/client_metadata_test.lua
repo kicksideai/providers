@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local test = require("test")
 local http = require("http_client")
 local json = require("json")
@@ -7,7 +8,7 @@ local registry = require("registry")
 local DOCUMENT = "http://127.0.0.1:19129/api/public/mcp-client/client-metadata.json"
 local HANDLER = "kickside.mcp_client.oauth.api:client_metadata"
 
-local function fetch(): (integer, any)
+local function fetch(): (number, any)
     local response, err = http.get(DOCUMENT)
     test.is_nil(err)
     return response.status_code, assert(json.decode(response.body))
@@ -17,6 +18,11 @@ local function update(entry: any, data: any)
     local change = assert(registry.snapshot()):changes()
     change:update({ id = entry.id, kind = entry.kind, meta = entry.meta, data = data })
     local _, err = change:apply()
+    test.is_nil(err)
+end
+
+local function configure(value: string)
+    local _, err = env.set("PUBLIC_API_URL", value)
     test.is_nil(err)
 end
 
@@ -32,13 +38,13 @@ local function define_tests()
 
         test.it("says the address is not configured when it is empty", function()
             local previous = assert(env.get("PUBLIC_API_URL"))
-            test.is_true(env.set("PUBLIC_API_URL", ""))
+            configure("")
             local ok, err = pcall(function()
                 local status, document = fetch()
                 test.eq(status, 500)
                 test.eq(document.error, "PUBLIC_API_URL is not configured")
             end)
-            test.is_true(env.set("PUBLIC_API_URL", previous))
+            configure(previous)
             assert(ok, tostring(err))
         end)
 
