@@ -25,12 +25,16 @@ entries:
       client_secret: kickside.sso.env:microsoft_client_secret
       tenant: kickside.sso.env:microsoft_tenant
     ui:
-      intro: Register an app in Microsoft Entra ID, add a client secret, and set the tenant (a GUID/domain for single-tenant, or organizations/common for multi-tenant).
+      intro: Register an app in Microsoft Entra ID, add a client secret, and set your tenant ID or domain. With "organizations", "common" or "consumers" people outside your company can sign in too, and an email address then counts only if the app sends the optional claim xms_edov.
       docs_label: Entra app registrations
       docs_url: https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade
     issuer_template: "https://login.microsoftonline.com/{tenant}/v2.0"
     tenant_setting: tenant
     trust_email: true
+    # Under a tenant shared by many organizations only this optional claim confirms
+    # an email. Personal accounts have an issuer of their own that anyone can join.
+    email_verified_claim: xms_edov
+    shared_issuers: ["https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0"]
     default_scopes: [openid, email, profile]
     order: 20
 
@@ -86,7 +90,7 @@ entries:
     key: tenant
     value_type: string
     default: "organizations"
-    description: Entra tenant — a tenant GUID/domain for single-tenant, or "organizations"/"common" for multi-tenant.
+    description: Tenant ID or domain
     scope: global
     editable: true
     visible: false
