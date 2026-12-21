@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.26](https://github.com/kicksideai/providers/compare/slack-v0.1.25...slack-v0.1.26) (2026-12-21)
+
+
+### Bug Fixes
+
+* Discord, Slack and Telegram declare the migration version their listeners wait with ([#380](https://github.com/kicksideai/providers/issues/380)) ([4787636](https://github.com/kicksideai/providers/commit/47876364a527ec79313c76d5292034bcda53f48d))
+
 ## [0.1.25](https://github.com/kicksideai/providers/compare/slack-v0.1.24...slack-v0.1.25) (2026-12-19)
 
 
