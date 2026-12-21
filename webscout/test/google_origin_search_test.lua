@@ -2,9 +2,12 @@
 local test = require("test")
 local contract = require("contract")
 local funcs = require("funcs")
+local registry = require("registry")
 local security = require("security")
 
 local SETTINGS_NS = "kickside.webscout"
+local PROVIDER_ID = "kickside.webscout.providers.google:provider"
+local LOOPBACK_URL = "http://127.0.0.1:19134/customsearch/v1"
 local API_KEY = "fixture-google-key"
 local ENGINE_ID = "fixture-engine-id"
 
@@ -39,9 +42,18 @@ end
 local function define_tests()
     test.describe("WebScout Google origin search", function()
         local saved = {}
+        local original_provider = nil
 
         test.before_each(function()
             saved = {}
+            original_provider = assert(registry.get(PROVIDER_ID))
+            local overridden = assert(registry.get(PROVIDER_ID))
+            overridden.data.endpoints.api = LOOPBACK_URL
+            local change = assert(registry.snapshot()):changes()
+            assert(change:update(overridden))
+            local _, change_err = change:apply()
+            assert(not change_err, tostring(change_err))
+
             local settings = settings_client()
             for _, key in ipairs({ "search_provider", "google_search_api_key", "google_search_engine_id" }) do
                 local prev = settings:get({ namespace = SETTINGS_NS, key = key })
@@ -59,6 +71,13 @@ local function define_tests()
                 else
                     settings:set({ namespace = SETTINGS_NS, key = key, value = "" })
                 end
+            end
+            if original_provider then
+                local restore = assert(registry.snapshot()):changes()
+                assert(restore:update(original_provider))
+                local _, restore_err = restore:apply()
+                assert(not restore_err, tostring(restore_err))
+                original_provider = nil
             end
         end)
 

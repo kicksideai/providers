@@ -85,8 +85,6 @@ entries:
       value: app:api
     - name: kickside.webscout:ui_server
       value: app:gateway
-    - name: kickside.webscout:endpoint_api
-      value: http://127.0.0.1:19134/customsearch/v1
     - name: kickside.component:target_db
       value: app:db
     - name: kickside.component:lifecycle_impl
@@ -323,6 +321,6 @@ entries:
     meta: { type: test, suite: webscout }
     source: file://google_origin_search_test.lua
     method: run
-    modules: [contract, funcs, security]
+    modules: [contract, funcs, registry, security]
     imports:
       test: wippy.test:test
