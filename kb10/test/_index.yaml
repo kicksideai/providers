@@ -180,6 +180,17 @@ entries:
       outcomes: kickside.kb10.injection:publication_outcomes
       store: kickside.kb10.persist:store
 
+  - name: document_version_test
+    kind: function.lua
+    meta: {type: test, suite: knowledge_injection}
+    source: file://document_version_test.lua
+    method: run
+    modules: [funcs, json, security, sql, uuid]
+    imports:
+      projection_owner: app:projection_owner_fixture
+      store: kickside.kb10.persist:store
+      test: wippy.test:test
+
   - name: graph_change_publish_test
     kind: function.lua
     meta:

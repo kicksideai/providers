@@ -112,6 +112,16 @@ entries:
       ops: kickside.kb10.persist:ops
       store: kickside.kb10.persist:store
 
+  - name: read_document_version
+    kind: function.lua
+    source: file://upload_publication.lua
+    method: current_version
+    modules: [uuid]
+    imports:
+      component: kickside.component:component
+      ops: kickside.kb10.persist:ops
+      store: kickside.kb10.persist:store
+
   - name: failed_upload_source
     kind: library.lua
     meta: {private: true}
