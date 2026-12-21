@@ -1,7 +1,7 @@
 organization: kickside
 module: gitlab
 type: plugin
-description: KickSide GitLab — access-token connection provider for gitlab.com and self-managed GitLab with project discovery.
+description: "Connect GitLab, also your own server, and let agents work with projects."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

@@ -1,7 +1,7 @@
 organization: kickside
 module: slack
 type: plugin
-description: KickSide Slack provider — bot-token + Socket Mode connection, reply provider, resource discovery, and normalized inbound adapter for channel/DM bots.
+description: "Connect a Slack bot, so agents can answer in channels and messages."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

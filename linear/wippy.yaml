@@ -1,7 +1,7 @@
 organization: kickside
 module: linear
 type: plugin
-description: Linear OAuth and access-token connections with typed, paginated reader/writer API tools.
+description: "Connect Linear and let agents read and update issues."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai
