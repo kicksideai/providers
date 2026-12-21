@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.13](https://github.com/kicksideai/providers/compare/telegram-v0.2.12...telegram-v0.2.13) (2026-12-21)
+
+
+### Bug Fixes
+
+* Discord, Slack and Telegram declare the migration version their listeners wait with ([#380](https://github.com/kicksideai/providers/issues/380)) ([4787636](https://github.com/kicksideai/providers/commit/47876364a527ec79313c76d5292034bcda53f48d))
+
 ## [0.2.12](https://github.com/kicksideai/providers/compare/telegram-v0.2.11...telegram-v0.2.12) (2026-12-19)
 
 

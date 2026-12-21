@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.71](https://github.com/kicksideai/providers/compare/kb10-v0.2.70...kb10-v0.2.71) (2026-12-21)
+
+
+### Bug Fixes
+
+* **kb10:** quiet text takes the muted text colour ([#353](https://github.com/kicksideai/providers/issues/353)) ([95f04d8](https://github.com/kicksideai/providers/commit/95f04d8b9b26ab12c3787ac9c3a943bc21fa4a67))
+
 ## [0.2.70](https://github.com/kicksideai/providers/compare/kb10-v0.2.69...kb10-v0.2.70) (2026-12-20)
 
 
