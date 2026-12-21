@@ -1,7 +1,7 @@
 organization: kickside
 module: webscout-brave
 type: plugin
-description: "Lets agents search the web with Brave."
+description: "Let agents search the web with Brave."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

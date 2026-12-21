@@ -1,7 +1,7 @@
 organization: kickside
 module: phantombuster
 type: plugin
-description: "Connect PhantomBuster, run its agents and use the leads they find."
+description: "Connect PhantomBuster, run its agents and read what they collect."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

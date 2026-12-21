@@ -1,7 +1,7 @@
 organization: kickside
 module: webscout-tavily
 type: plugin
-description: "Lets agents search the web with Tavily."
+description: "Let agents search the web with Tavily."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai
