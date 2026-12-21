@@ -54,7 +54,7 @@ end
 -- for both -- only the routing target differs.
 local function normalize_core(args: any): (any?, boolean, error?)
     args = type(args) == "table" and args or {}
-    local conn, conn_err = transport.connect(trim(args.component_id or args.reply_component_id))
+    local conn, conn_err = transport.connect_ingress(trim(args.component_id or args.reply_component_id))
     if conn_err or not conn then return nil, false, conn_err end
     local data = event_data(args)
     if type(data) ~= "table" then return nil, false, errors.new({ kind = errors.INVALID, message = "Slack event data is required" }) end
