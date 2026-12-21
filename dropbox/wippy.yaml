@@ -1,7 +1,7 @@
 organization: kickside
 module: dropbox
 type: plugin
-description: Dropbox OAuth and access-token connections with typed, paginated reader/writer API tools.
+description: "Connect Dropbox and let agents find, read and add files."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

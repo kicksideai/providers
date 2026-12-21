@@ -1,7 +1,7 @@
 organization: kickside
 module: discord
 type: plugin
-description: KickSide Discord provider — bot-token connection, reply provider, resource discovery, normalized inbound adapter for DM/channel bots, and data-sync source/sink for channel messages.
+description: "Connect a Discord bot, so agents can answer in channels and messages."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

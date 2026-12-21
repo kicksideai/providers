@@ -1,7 +1,7 @@
 organization: kickside
 module: simplefin
 type: plugin
-description: KickSide SimpleFIN — bank-feed connection provider for SimpleFIN Bridge with account, transaction and holding sources and an agent read tool.
+description: "Connect your bank through SimpleFIN and let agents read transactions."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

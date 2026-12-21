@@ -1,7 +1,7 @@
 organization: kickside
 module: webscout-tavily
 type: plugin
-description: KickSide WebScout — Tavily search provider. A registry-declared search provider (descriptor + its own API key) for the kickside/webscout core.
+description: "Lets agents search the web with Tavily."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

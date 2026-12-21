@@ -1,7 +1,7 @@
 organization: kickside
 module: sso-microsoft
 type: plugin
-description: Microsoft / Entra login provider for kickside/sso.
+description: "Let people sign in with Microsoft."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

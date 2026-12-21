@@ -1,7 +1,7 @@
 organization: kickside
 module: webscout
 type: plugin
-description: Web research tools and typed evidence Sources over pluggable, registry-declared search providers.
+description: "Let agents search the web and read pages."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

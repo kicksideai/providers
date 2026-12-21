@@ -1,7 +1,7 @@
 organization: kickside
 module: fireflies
 type: plugin
-description: KickSide Fireflies — API-key connection provider for Fireflies.ai meeting transcripts, with agent read tools.
+description: "Connect Fireflies and let agents read your meeting transcripts."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

@@ -1,7 +1,7 @@
 organization: kickside
 module: hubspot
 type: plugin
-description: KickSide HubSpot — private-app-token connection provider for the HubSpot CRM, with split read/write agent tools; reads span contacts, companies, deals, tasks, meetings, notes, emails, and calls, writes cover contacts, companies, deals, and tasks.
+description: "Connect HubSpot and let agents read and update contacts and deals."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

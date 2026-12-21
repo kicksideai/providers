@@ -1,7 +1,7 @@
 organization: kickside
 module: github
 type: plugin
-description: KickSide GitHub — OAuth connection provider with repository issue/PR source and reader/writer/manager agent traits.
+description: "Connect GitHub and let agents work with issues and pull requests."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

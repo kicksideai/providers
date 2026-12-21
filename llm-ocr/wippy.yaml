@@ -1,7 +1,7 @@
 organization: kickside
 module: llm-ocr
 type: plugin
-description: KickSide llm-ocr — LLM-based OCR for scanned/image-only documents. Transcribes stored page screenshots into text and supersedes empty extracted content, with an admin-editable model pointer.
+description: "Read the text in scans and pictures with an AI model."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai
