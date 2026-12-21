@@ -20,6 +20,7 @@
 -- eager resolution and the same sandbox. Only these functions hold the
 -- eval.* grants (see security/_index.yaml).
 
+local ctx = require("ctx")
 local eval_runner = require("eval_runner")
 local funcs = require("funcs")
 local time = require("time")
@@ -28,6 +29,9 @@ local surface = require("surface")
 local SDK_LIB = "kickside.code_execution:sdk"
 local SDK_SIM_LIB = "kickside.code_execution:sdk_sim"
 local SDK_CONTEXT = "__kickside_code_execution_context"
+-- The approval guard (wippy.agent:approval_guard): set on work that an agent started. The
+-- sandbox has a context of its own, so the runner hands the key over.
+local APPROVAL_GUARD_KEY = "tool_approval_guard"
 local SDK_IMPORT_MODULES = { "ctx", "funcs", "json", "time" }
 local SDK_SIM_IMPORT_MODULES = { "ctx", "json" }
 
@@ -96,6 +100,7 @@ local function eval_with(input: any, sdk_id: string): any
                 tools = tools,
                 args = input.args,
             },
+            [APPROVAL_GUARD_KEY] = (ctx.get(APPROVAL_GUARD_KEY)),
         },
         custom_modules = {
             -- Public convenience for user code; SDK internals read SDK_CONTEXT above.

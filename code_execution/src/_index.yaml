@@ -33,6 +33,11 @@ entries:
     component: wippy/dataflow
     version: "*"
 
+  - name: dep.wippy.agent
+    kind: ns.dependency
+    component: wippy/agent
+    version: "*"
+
   - name: dep.wippy.llm
     kind: ns.dependency
     component: wippy/llm
@@ -214,7 +219,7 @@ entries:
       comment: Execute agent-authored Lua over the tool SDK, process-isolated (empty whitelist = all).
     source: file://runner/run_code.lua
     method: run
-    modules: [eval_runner, funcs, time]
+    modules: [ctx, eval_runner, funcs, time]
     imports:
       surface: kickside.code_execution:surface
     security:
@@ -228,7 +233,7 @@ entries:
       comment: Side-effect-free dry-run — run the source against the simulation sdk (sdk_sim) to validate generated code.
     source: file://runner/run_code.lua
     method: dry_run
-    modules: [eval_runner, funcs, time]
+    modules: [ctx, eval_runner, funcs, time]
     imports:
       surface: kickside.code_execution:surface
     security:
@@ -243,7 +248,7 @@ entries:
       private: true
     source: file://runner/run_code.lua
     method: execute
-    modules: [eval_runner, funcs, time]
+    modules: [ctx, eval_runner, funcs, time]
     imports:
       surface: kickside.code_execution:surface
     security:

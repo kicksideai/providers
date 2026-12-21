@@ -22,6 +22,7 @@ exclude:
   - "app:**"
   - "app.env:**"
   - "test/**"
+  - "scripts/**"
   - ".wippy/**"
   - "ui/node_modules/**"
   - "ui/coverage/**"

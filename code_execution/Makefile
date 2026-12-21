@@ -9,6 +9,7 @@ build:
 lint:
 	cd test && wippy lint $(WIPPY_LINT_ARGS) --ns 'kickside.$(subst -,_,$(MODULE))' --ns 'kickside.$(subst -,_,$(MODULE)).*'
 test:
+	./scripts/direct-calls.sh
 	cd test && wippy test $(WIPPY_TEST_ARGS)
 publish:
 	@echo "Releases use GitHub Release Please (.github/workflows/release.yml)." >&2
