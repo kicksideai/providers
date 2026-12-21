@@ -87,19 +87,22 @@ local function read_audio(storage_id: any, storage_path: any, max_bytes: integer
     return bytes :: string, nil, nil
 end
 
--- No binding means no transcriber is installed, which is a no-op rather than an
--- error.
-local function transcribe_through_contract(request: any): (string?, string?, boolean?)
-    local def = contract.get(TRANSCRIBER_CONTRACT)
-    if not def then return nil, nil end
+local TRANSCRIBER_MISSING = "transcriber_missing"
 
-    -- Treated as "no transcriber": the alternative fails every audio upload on a
-    -- misconfigured host.
+-- The runtime answers a contract without a default binding with NotFound naming the contract.
+local function no_default_binding(err: any): boolean
+    if not errors.is(err, errors.NOT_FOUND) then return false end
+    local details = err:details()
+    return type(details) == "table" and details.contract_id == TRANSCRIBER_CONTRACT and details.method == nil
+end
+
+local function transcribe_through_contract(request: any, contracts: any): (string?, string?, boolean?, string?)
+    local def, def_err = contracts.get(TRANSCRIBER_CONTRACT)
+    if def_err or not def then return nil, tostring(def_err or "the transcriber contract is unavailable") end
+
     local instance, open_err = def:open()
-    if open_err or not instance then
-        log:debug("asr: no transcriber binding could be opened", { error = tostring(open_err) })
-        return nil, nil
-    end
+    if no_default_binding(open_err) then return nil, nil, nil, TRANSCRIBER_MISSING end
+    if open_err or not instance then return nil, tostring(open_err or "the transcriber could not be opened") end
 
     local result, call_err = instance:transcribe(request)
     if call_err then return nil, tostring(call_err) end
@@ -188,7 +191,9 @@ end
 
 local function run(params: any, deps: any): any
     deps = type(deps) == "table" and deps or {}
-    local transcribe = type(deps.transcribe) == "function" and deps.transcribe or transcribe_through_contract
+    local transcribe = type(deps.transcribe) == "function" and deps.transcribe or function(request: any)
+        return transcribe_through_contract(request, deps.contracts or contract)
+    end
     local read = type(deps.read) == "function" and deps.read or function(storage_id: any, storage_path: any, max_bytes: integer)
         local get_storage = type(deps.get_storage) == "function" and deps.get_storage or fs.get
         return read_audio(storage_id, storage_path, max_bytes, get_storage)
@@ -230,12 +235,15 @@ local function run(params: any, deps: any): any
         return { success = true, metadata = { asr_error = "too_large" } }
     end
 
-    local text, transcribe_err, truncated = transcribe({
+    local text, transcribe_err, truncated, outcome = transcribe({
         audio = bytes,
         mime = tostring(params.mime_type),
         language = setting_str("asr_language", ""),
         timeout_ms = setting_int("asr_call_timeout_ms", DEFAULT_CALL_TIMEOUT_MS),
     })
+    if outcome ~= nil then
+        return { success = true, metadata = { asr_error = outcome } }
+    end
     -- Record a stable public code; raw transcriber errors stay in logs only.
     if transcribe_err ~= nil then
         log:warn("asr: transcription failed", { upload_id = upload_id, error = tostring(transcribe_err) })
