@@ -4,6 +4,7 @@
 # guard first. Its other calls, and those of every other file, go to this module's own
 # functions. runner/run_code.lua hands the guard into the sandbox, which has a context of its
 # own. A new place is added here with its reason.
+# The check counts lines per file: it notices an added call, not one exchanged for another.
 set -eu
 cd "$(dirname -- "$0")/.."
 
