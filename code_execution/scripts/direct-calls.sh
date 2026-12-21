@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 # Every place in src that calls a registry function itself, as "file count".
 # sdk/sdk.lua is the only one that calls a function the caller names: it asks the approval
 # guard first. Its other calls, and those of every other file, go to this module's own
