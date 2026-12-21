@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.34](https://github.com/kicksideai/providers/compare/github-v0.1.33...github-v0.1.34) (2026-12-21)
+
+
+### Bug Fixes
+
+* **github:** the dark sign-in button takes the theme's primary ink ([#373](https://github.com/kicksideai/providers/issues/373)) ([df79fd3](https://github.com/kicksideai/providers/commit/df79fd3f7ad1c634374040abcd0c1055013362bf))
+
 ## [0.1.33](https://github.com/kicksideai/providers/compare/github-v0.1.32...github-v0.1.33) (2026-12-20)
 
 

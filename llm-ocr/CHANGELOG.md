@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.32](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.31...llm-ocr-v0.1.32) (2026-12-21)
+
+
+### Bug Fixes
+
+* **llm-ocr:** an unavailable model and an unrendered page are named by code ([#376](https://github.com/kicksideai/providers/issues/376)) ([44c65af](https://github.com/kicksideai/providers/commit/44c65af0d5debfae0e7b8d80d8aa0018778616d5))
+
 ## [0.1.31](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.30...llm-ocr-v0.1.31) (2026-12-20)
 
 
