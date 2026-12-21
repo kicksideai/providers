@@ -15,7 +15,7 @@ entries:
       comment: Telegram bot-token connection, reply provider, chat-id discovery, normalized inbound adapter, and agent traits.
 
   - name: dep.wippy.migration
-    version: '*'
+    version: '>=0.3.29'
     kind: ns.dependency
     component: wippy/migration
 
