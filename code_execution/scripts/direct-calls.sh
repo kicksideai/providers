@@ -2,7 +2,8 @@
 # Every place in src that calls a registry function itself, as "file count".
 # sdk/sdk.lua is the only one that calls a function the caller names: it asks the approval
 # guard first. Its other calls, and those of every other file, go to this module's own
-# functions. A new place is added here with its reason.
+# functions. runner/run_code.lua hands the guard into the sandbox, which has a context of its
+# own. A new place is added here with its reason.
 set -eu
 cd "$(dirname -- "$0")/.."
 
