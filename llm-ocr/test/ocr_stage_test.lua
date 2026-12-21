@@ -229,6 +229,24 @@ local function define_tests()
             test.eq(calls, 0)
         end)
 
+        test.it("records a page the rasterizer could not render under the rasterizer's code", function()
+            set_setting("ocr_enabled", true)
+            local id = uuid_v4()
+            local _, err = upload_record_repo.create(id, "ocr-test-user", 20, "application/pdf",
+                STORAGE_ID, id .. ".pdf", "documents", {}, "processing")
+            test.is_nil(err)
+            test.is_nil(select(2, artifact_content_repo.create_artifact({ upload_id = id,
+                kind = "markdown", role = "primary", mime_type = "text/markdown",
+                content = "\n<!-- page 1 -->\n", storage_id = STORAGE_ID })))
+            local calls = 0
+            local result = stage.run({upload_id = id, mime_type = "application/pdf", storage_id = STORAGE_ID,
+                metadata = {rasterize_failures = {{page = 1, code = "render_failed", error = "Unable to render document pages."}}}},
+                {transcribe = function() calls = calls + 1; return "unexpected" end})
+            test.eq(calls, 0)
+            test.eq(result.metadata.ocr_page_outcomes[1].status, "failed")
+            test.eq(result.metadata.ocr_page_outcomes[1].error, "render_failed")
+        end)
+
         test.it("records the budget a rendered page was held to by the rasterizer", function()
             set_setting("ocr_enabled", true)
             local id = uuid_v4()
