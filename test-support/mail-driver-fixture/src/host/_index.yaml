@@ -151,6 +151,7 @@ entries:
       - { name: "kickside.users:api_router", value: "test.mail_driver_fixture.host:api" }
       - { name: "kickside.users:ui_server", value: "test.mail_driver_fixture.host:gateway" }
       - { name: "kickside.users:target_db", value: "test.mail_driver_fixture.host:db" }
+      - { name: "kickside.users:process_host", value: "test.mail_driver_fixture.host:processes" }
       - { name: "kickside.users:admin_security_scope", value: "test.mail_driver_fixture.host:user_admins" }
       - { name: "kickside.users:login_role_resource", value: "test.mail_driver_fixture.host:*" }
       - { name: "kickside.security:target_db", value: "test.mail_driver_fixture.host:db" }
