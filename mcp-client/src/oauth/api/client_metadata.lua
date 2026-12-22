@@ -8,8 +8,8 @@ local function handler()
     if err and not errors.is(err, errors.NOT_FOUND) then
         res:set_status(http.STATUS.INTERNAL_ERROR); res:write_json({error = err:message()}); return
     end
-    local base = type(configured) == "string" and configured:gsub("/+$", "") or ""
-    if not oauth.url(base) then res:set_status(http.STATUS.INTERNAL_ERROR); res:write_json({error = "PUBLIC_API_URL is not configured"}); return end
-    res:write_json(oauth.client_metadata(base .. "/api/public/mcp-client/client-metadata.json", base .. "/api/public/oauth/callback"))
+    local address = oauth.url(type(configured) == "string" and configured:gsub("/+$", "") or "")
+    if not address then res:set_status(http.STATUS.INTERNAL_ERROR); res:write_json({error = "PUBLIC_API_URL is not configured"}); return end
+    res:write_json(oauth.client_metadata(oauth.document_url(address), oauth.callback_url(address)))
 end
 return {handler = handler}
