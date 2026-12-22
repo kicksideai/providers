@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 [package]
 name = "kb10_yrs_wasm"
 version = "0.1.0"
