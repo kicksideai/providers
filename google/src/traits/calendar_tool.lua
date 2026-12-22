@@ -66,6 +66,12 @@ local function google_error(r: any): any
     return tool_result.domain_error(r.error, r)
 end
 
+-- The event as Google keeps it now, and that the write succeeded.
+local function written(event: any): any
+    event.success = true
+    return tool_result.ok(event)
+end
+
 local WRITES: { [string]: boolean } = { create_event = true, update_event = true, delete_event = true }
 
 local function handler(args: Args): (any?, error?)
@@ -113,7 +119,7 @@ local function handler(args: Args): (any?, error?)
         local r, r_err = calendar.create_event(conn, calendar_id, build_event(args))
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        return tool_result.ok(r.data)
+        return written(r.data)
 
     elseif action == "update_event" then
         local event_id = args.event_id
@@ -121,7 +127,7 @@ local function handler(args: Args): (any?, error?)
         local r, r_err = calendar.update_event(conn, calendar_id, event_id, event_changes(args))
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        return tool_result.ok(r.data)
+        return written(r.data)
 
     elseif action == "delete_event" then
         local event_id = args.event_id

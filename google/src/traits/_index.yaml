@@ -408,7 +408,7 @@ entries:
         required_scopes: [state.read]
       title: Google Calendar Read
       llm_alias: GoogleCalendarRead
-      llm_description: "Read Google calendar. Lists and searches return compact file/event metadata with max_results/page_token and next_page_token. fields selects item fields, including * for full records. get/detail actions return the whole object; read actions return complete content."
+      llm_description: "Read Google calendar. Lists and searches return compact file/event metadata with max_results/page_token and next_page_token. fields selects item fields, including * for full records. get/detail actions return the whole object; read actions return complete content. Of a private event only its time is given, with private = true, and a search leaves it out."
       input_schema: |
         {
           "type": "object",
@@ -440,7 +440,7 @@ entries:
             "status_code": {"type": "integer", "description": "HTTP status of a rejected request."},
             "data": {"description": "Google's error body of a rejected request."},
             "calendars": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "summary": {"type": "string"}, "primary": {"type": "boolean"}, "timeZone": {"type": "string"}, "accessRole": {"type": "string"}}}},
-            "events": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "summary": {"type": "string"}, "description": {"type": "string"}, "location": {"type": "string"}, "status": {"type": "string"}, "start": {"type": "object"}, "end": {"type": "object"}, "attendees": {"type": "array", "items": {"type": "object"}}, "htmlLink": {"type": "string"}}}},
+            "events": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "summary": {"type": "string"}, "description": {"type": "string"}, "location": {"type": "string"}, "status": {"type": "string"}, "start": {"type": "object"}, "end": {"type": "object"}, "attendees": {"type": "array", "items": {"type": "object"}}, "private": {"type": "boolean"}, "htmlLink": {"type": "string"}}}},
             "next_page_token": {"type": "string"},
             "id": {"type": "string"},
             "summary": {"type": "string"},
@@ -450,6 +450,7 @@ entries:
             "start": {"type": "object"},
             "end": {"type": "object"},
             "attendees": {"type": "array", "items": {"type": "object"}},
+            "private": {"type": "boolean", "description": "true for a private event, of which only the time is given."},
             "htmlLink": {"type": "string"}
           }
         }
@@ -521,7 +522,7 @@ entries:
       output_schema: |
         {
           "type": "object",
-          "description": "Fields below; a rejected Google request returns { success: false, error, status_code, data } with Google's error body. create_event/update_event return the full Google Calendar event resource; delete_event returns { id, deleted: true }.",
+          "description": "Fields below; a rejected Google request returns { success: false, error, status_code, data } with Google's error body. create_event/update_event return success and the Google Calendar event resource, of a private event its id and time; delete_event returns { id, deleted: true }.",
           "properties": {
             "success": {"type": "boolean", "description": "false with error when Google rejected the request."},
             "error": {"type": "string", "description": "Google's error message when success is false."},
@@ -535,6 +536,7 @@ entries:
             "start": {"type": "object"},
             "end": {"type": "object"},
             "attendees": {"type": "array", "items": {"type": "object"}},
+            "private": {"type": "boolean", "description": "true for a private event, of which only the time is given."},
             "htmlLink": {"type": "string"},
             "deleted": {"type": "boolean"}
           }

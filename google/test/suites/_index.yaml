@@ -103,6 +103,8 @@ entries:
     method: run
     imports:
       pull_core: kickside.google.source:pull_core
+      calendar: kickside.google.client:calendar
+      transport: kickside.google.client:transport
       test: wippy.test:test
 
   - name: gmail_draft_sink_test

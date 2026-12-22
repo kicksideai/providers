@@ -69,6 +69,10 @@ configuration component in the agent editor:
 Tools read the selected `connection_id` from trait context. The model-facing tool
 schemas do not expose raw connection component IDs.
 
+Of a calendar event marked private or confidential, the calendar tools give only
+the time and "Private event", to its owner too; a text search and the source
+"Google Calendar upcoming events" leave it out, and what a sync stored earlier stays.
+
 Enable the **Google Search Console Reader** policy and attach the trait to use
 `GoogleSearchConsoleRead`. Discover property IDs with `list_sites`, read Search
 Analytics with `query` or `compare_periods`, read submitted sitemaps with
