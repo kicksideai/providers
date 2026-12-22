@@ -192,7 +192,13 @@ local function new(runtime: any): any
         return prepared(image_bytes, opts)
     end
 
-    return { transcribe = transcribe, prepare = prepare }
+    -- True when the application has no model under this name or class.
+    local function model_missing(model: string): boolean
+        local _, err = llm.resolve_model(model)
+        return errors.is(err, errors.NOT_FOUND)
+    end
+
+    return { transcribe = transcribe, prepare = prepare, model_missing = model_missing }
 end
 
 return {
