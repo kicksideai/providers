@@ -34,6 +34,8 @@ local trim = require("text_trim").trim
 local TOPIC = "kb10.doc_room.cmd"
 local DEFAULT_COMPACT_COUNT = 100
 local DEFAULT_COMPACT_BYTES = 256 * 1024
+local HARD_MAX_PENDING_UPDATES = 256
+local HARD_MAX_PENDING_BYTES = 512 * 1024
 local DEFAULT_SETTLE_IDLE_MS = 120000
 local DEFAULT_IDLE_EXIT_MS = 30000
 local MAX_PRESENCE_BYTES = 2048
@@ -299,6 +301,20 @@ local function handle_command(state: any, cmd: any): boolean
         if type(delta) ~= "string" or #delta == 0 then
             reply(cmd, { ok = false, error = "non-empty update_bytes required", code = "invalid" })
             return false
+        end
+
+        -- Hard memory bound: if pending updates exceed hard cap, compact synchronously
+        -- before accepting more deltas so a long-running room stays flat in RAM.
+        if state.pending_count >= HARD_MAX_PENDING_UPDATES or state.pending_bytes >= HARD_MAX_PENDING_BYTES then
+            local ok, c_err = run_compaction(state)
+            if not ok then
+                reply(cmd, {
+                    ok = false,
+                    error = "room compaction backpressure: " .. tostring(c_err),
+                    code = "backpressure",
+                })
+                return false
+            end
         end
 
         local summary, val_err = state.yrs.validate_update(delta, yrs.MAX_DELTA_BYTES, yrs.MAX_BLOCKS)

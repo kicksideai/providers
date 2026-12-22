@@ -183,6 +183,8 @@ entries:
         path: .host
       - entry: kickside.kb10.live:process_config
         path: .meta.host
+      - entry: kickside.kb10.live:doc_room_host_policy
+        path: .policy.resources
 
   - name: target_db
     kind: ns.requirement

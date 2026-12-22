@@ -973,3 +973,19 @@ entries:
       source_materializer: kickside.kb10.injection:source_materializer
       materializer_store: kickside.kb10.injection:materializer_store
       ops: kickside.kb10.persist:ops
+
+  - name: kb10_upgrade_edits_verify
+    kind: function.lua
+    meta:
+      type: upgrade_test
+      suite: kb10_published_upgrade
+      timeout: 120s
+    source: file://upgrade_edits_verify.lua
+    method: run
+    modules: [sql, json, base64]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      room_client: kickside.kb10.live:room_client
+      yrs_engine: kickside.kb10.live:yrs_engine

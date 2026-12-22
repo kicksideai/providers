@@ -18,7 +18,9 @@ exclude_meta:
     - test_support
 embed:
   - kickside.kb10.ui:ui_fs
+  - kickside.kb10.live:yrs_assets
 exclude:
+  - "yrs-wasm/**"
   - "app:**"
   - "app.env:**"
   - "app.fixtures:**"

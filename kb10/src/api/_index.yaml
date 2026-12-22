@@ -495,7 +495,13 @@ entries:
   - name: documents_live_join
     kind: function.lua
     security:
-      policies: [kickside.kb10.live:doc_room_client_policy]
+      policies: &doc_room_client_policies
+        - kickside.kb10.live:doc_room_spawn_policy
+        - kickside.kb10.live:doc_room_host_policy
+        - kickside.kb10.live:doc_room_registry_policy
+        - kickside.kb10.live:doc_room_config_read_policy
+        - kickside.kb10.live:doc_room_wasm_policy
+        - kickside.kb10.live:doc_room_reply_policy
     source: file://documents_live_join.lua
     imports:
       implementation: kickside.kb10.api:documents_live_implementation
@@ -512,7 +518,7 @@ entries:
   - name: documents_live_updates
     kind: function.lua
     security:
-      policies: [kickside.kb10.live:doc_room_client_policy]
+      policies: *doc_room_client_policies
     source: file://documents_live_updates.lua
     imports:
       implementation: kickside.kb10.api:documents_live_implementation
@@ -529,7 +535,7 @@ entries:
   - name: documents_live_get_updates
     kind: function.lua
     security:
-      policies: [kickside.kb10.live:doc_room_client_policy]
+      policies: *doc_room_client_policies
     source: file://documents_live_get_updates.lua
     imports:
       implementation: kickside.kb10.api:documents_live_implementation
@@ -546,7 +552,7 @@ entries:
   - name: documents_live_presence
     kind: function.lua
     security:
-      policies: [kickside.kb10.live:doc_room_client_policy]
+      policies: *doc_room_client_policies
     source: file://documents_live_presence.lua
     imports:
       implementation: kickside.kb10.api:documents_live_implementation
@@ -563,7 +569,7 @@ entries:
   - name: documents_live_leave
     kind: function.lua
     security:
-      policies: [kickside.kb10.live:doc_room_client_policy]
+      policies: *doc_room_client_policies
     source: file://documents_live_leave.lua
     imports:
       implementation: kickside.kb10.api:documents_live_implementation
@@ -582,7 +588,12 @@ entries:
     security:
       policies:
         - kickside.kb10:document_content_publish
-        - kickside.kb10.live:doc_room_client_policy
+        - kickside.kb10.live:doc_room_spawn_policy
+        - kickside.kb10.live:doc_room_host_policy
+        - kickside.kb10.live:doc_room_registry_policy
+        - kickside.kb10.live:doc_room_config_read_policy
+        - kickside.kb10.live:doc_room_wasm_policy
+        - kickside.kb10.live:doc_room_reply_policy
     source: file://documents_live_settle.lua
     imports:
       implementation: kickside.kb10.api:documents_live_implementation

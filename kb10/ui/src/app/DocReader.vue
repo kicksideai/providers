@@ -4,7 +4,10 @@ import { Icon } from '@iconify/vue'
 import { api, host } from '@wippy-fe/proxy'
 import { type BrowseNode, nodeLabel, isRawRenderable, uploadIdOf } from './types'
 import { docIcon, fullDate, relativeTime } from './docMeta'
-import { KbTabs, type KbTab, KbSummary, OriginalOverlay, ViewOriginalButton } from './shared'
+import { KbTabs, type KbTab, KbSummary, KbButton, OriginalOverlay, ViewOriginalButton } from './shared'
+import DocEditor, { type SavedDocument } from './DocEditor.vue'
+import DocVersions from './DocVersions.vue'
+import { sanitizeMarkdown } from './markdownSanitize'
 
 interface NodeResponse { success: boolean; node?: BrowseNode; error?: string }
 interface ChildrenResponse { success: boolean; nodes: BrowseNode[]; total: number; error?: string }
@@ -15,16 +18,20 @@ interface ChildrenResponse { success: boolean; nodes: BrowseNode[]; total: numbe
 // exists (pdf, image, office), and a per-chunk inspector showing how it was indexed.
 // The "View original" toggle sits inline in the header beside the title and is
 // shown only when this document carries a renderable original.
-const props = defineProps<{ kbId: string; node: BrowseNode }>()
+const props = defineProps<{ kbId: string; node: BrowseNode; canWrite?: boolean }>()
+const emit = defineEmits<{ (e: 'updated'): void }>()
 
 const loading = ref(false)
 const error = ref('')
 const fullContent = ref('')
 const fullType = ref('')
+const docTitle = ref('')
+const docVersion = ref(0)
 const chunks = ref<BrowseNode[]>([])
 const chunkTotal = ref(0)
 const summaryText = ref('')
-const tab = ref<'read' | 'chunks'>('read')
+const tab = ref<'read' | 'chunks' | 'history'>('read')
+const editing = ref(false)
 const origOpen = ref(false)
 const openChunk = ref<Record<string, boolean>>({})
 
@@ -59,6 +66,8 @@ const body = computed(() => {
   if (fullContent.value) return fullContent.value
   return chunks.value.map((c) => c.content).filter(Boolean).join('\n\n')
 })
+const displayTitle = computed(() => docTitle.value || nodeLabel(props.node))
+const safeBody = computed(() => sanitizeMarkdown(body.value))
 const wordCount = computed(() => {
   const t = body.value.trim()
   return t ? t.split(/\s+/).length : 0
@@ -103,6 +112,9 @@ async function load() {
   error.value = ''
   fullContent.value = ''
   fullType.value = ''
+  docTitle.value = nodeLabel(props.node)
+  docVersion.value = Number((props.node.metadata || {}).version || 0)
+  editing.value = false
   chunks.value = []
   chunkTotal.value = 0
   summaryText.value = ''
@@ -121,6 +133,9 @@ async function load() {
     if (primary?.success && primary.node) {
       fullContent.value = String(primary.node.content || '')
       fullType.value = String(primary.node.content_type || '')
+      const pm = primary.node.metadata || {}
+      if (pm.title || pm.label) docTitle.value = String(pm.title || pm.label)
+      if (typeof pm.version === 'number') docVersion.value = pm.version
     }
     if (kids?.success) {
       if (!Number.isInteger(kids.total) || kids.total < 0) throw new Error('Invalid chunk total')
@@ -146,7 +161,31 @@ async function load() {
 const tabs = computed<KbTab[]>(() => [
   { id: 'read', label: 'Read', icon: 'tabler:book-2' },
   { id: 'chunks', label: 'Chunks', icon: 'tabler:layout-grid', count: chunkTotal.value || undefined },
+  { id: 'history', label: 'History', icon: 'tabler:history', count: docVersion.value > 0 ? docVersion.value : undefined },
 ])
+
+function startEdit() {
+  if (!props.canWrite) return
+  editing.value = true
+  tab.value = 'read'
+}
+
+function onSaved(saved: SavedDocument) {
+  fullContent.value = saved.content
+  docTitle.value = saved.title
+  docVersion.value = saved.version
+  if (saved.content_type) fullType.value = saved.content_type
+  editing.value = false
+  emit('updated')
+}
+
+function onRestored(restored: { id: string; title: string; content: string; version: number }) {
+  fullContent.value = restored.content
+  if (restored.title) docTitle.value = restored.title
+  docVersion.value = restored.version
+  tab.value = 'read'
+  emit('updated')
+}
 
 function toggleChunk(c: BrowseNode) {
   openChunk.value = { ...openChunk.value, [c.id]: !openChunk.value[c.id] }
@@ -166,14 +205,26 @@ onBeforeUnmount(() => { bodyObserver?.disconnect() })
       <span class="dr-badge"><Icon :icon="docIcon(node)" aria-hidden="true" /></span>
       <div class="dr-head-body">
         <div class="dr-head-top">
-          <h2 class="dr-title">{{ nodeLabel(node) }}</h2>
-          <ViewOriginalButton
-            v-if="hasOriginal"
-            class="dr-orig-btn"
-            :class="{ on: origOpen }"
-            :label="origOpen ? 'Hide original' : 'View original'"
-            @open="toggleOriginal"
-          />
+          <h2 class="dr-title">{{ displayTitle }}</h2>
+          <div class="dr-head-actions">
+            <span v-if="docVersion > 0" class="dr-chip" :title="`Version ${docVersion}`">v{{ docVersion }}</span>
+            <KbButton
+              v-if="canWrite && !editing && !loading"
+              size="sm"
+              class="dr-edit-btn"
+              @click="startEdit"
+            >
+              <Icon icon="tabler:pencil" aria-hidden="true" />
+              Edit
+            </KbButton>
+            <ViewOriginalButton
+              v-if="hasOriginal"
+              class="dr-orig-btn"
+              :class="{ on: origOpen }"
+              :label="origOpen ? 'Hide original' : 'View original'"
+              @open="toggleOriginal"
+            />
+          </div>
         </div>
         <div class="dr-facts">
           <span v-if="chunkTotal" class="dr-fact"><Icon icon="tabler:layout-grid" />{{ chunkTotal.toLocaleString() }} chunks</span>
@@ -195,12 +246,23 @@ onBeforeUnmount(() => { bodyObserver?.disconnect() })
     <div v-else-if="error" class="dr-state err"><Icon icon="tabler:alert-circle" aria-hidden="true" /> {{ error }}</div>
 
     <template v-else>
-      <div v-if="tab === 'read'" class="dr-doc">
+      <DocEditor
+        v-if="editing && canWrite"
+        :kb-id="kbId"
+        :node-id="node.id"
+        :initial-title="displayTitle"
+        :initial-content="body"
+        :initial-version="docVersion"
+        :content-type="renderType"
+        @saved="onSaved"
+        @cancel="editing = false"
+      />
+      <div v-else-if="tab === 'read'" class="dr-doc">
         <div class="dr-doc-main">
           <KbSummary v-if="summaryText" :text="summaryText" />
           <div v-if="body" class="dr-clamp" :class="{ clamped: bodyClamped }">
             <div ref="bodyRef" class="dr-clamp-inner">
-              <wc-resource-view class="dr-rv" :content-type="renderType" :source="body" :filename="filename" />
+              <wc-resource-view class="dr-rv" :content-type="renderType" :source="safeBody" :filename="filename" />
             </div>
             <div v-if="bodyClamped" class="dr-clamp-fade" aria-hidden="true" />
           </div>
@@ -218,6 +280,16 @@ onBeforeUnmount(() => { bodyObserver?.disconnect() })
         </div>
 
       </div>
+
+      <DocVersions
+        v-else-if="tab === 'history'"
+        :kb-id="kbId"
+        :node-id="node.id"
+        :current-version="docVersion"
+        :current-content="body"
+        :can-write="!!canWrite"
+        @restored="onRestored"
+      />
 
       <div v-else class="dr-chunks">
         <!-- How the document was indexed: each chunk with the contextual prefix the

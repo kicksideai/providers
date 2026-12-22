@@ -47,6 +47,7 @@ end
 local function room_reply_status(code: any): number
     if code == "permission_denied" then return http.STATUS.FORBIDDEN end
     if code == "payload_too_large" then return 413 end
+    if code == "backpressure" then return 503 end
     if code == "seq_conflict" then return http.STATUS.CONFLICT end
     if code == "invalid" or code == "invalid_crdt_update" then return http.STATUS.BAD_REQUEST end
     return http.STATUS.INTERNAL_ERROR
@@ -136,11 +137,38 @@ function M.post_update()
     local req = http.request()
     local store_row, node_id, t_err = resolve_target(kb_id, req)
     if t_err or not store_row or not node_id then reply_error(res, t_err); return end
-    local body, b_err = parse_body(req, yrs.MAX_DELTA_BYTES * 2)
+    local body, b_err = parse_body(req, 1024 * 1024 + 65536)
     if b_err or not body then reply_error(res, b_err); return end
 
+    local actor = security.actor()
+    local actor_id = actor and actor:id() or ""
+
+    -- Agent text edit serialized through the exact same per-document actor.
+    if type(body.agent_content) == "string" then
+        local ans, call_err = room_client.call(store_row.id, node_id, "apply_agent_edit", {
+            actor_id = actor_id,
+            can_write = true,
+            content = body.agent_content,
+            title = type(body.title) == "string" and body.title or nil,
+            settle = body.settle == true,
+        })
+        if call_err or not ans then reply_error(res, call_err); return end
+        if ans.ok ~= true then
+            request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
+            return
+        end
+        request.reply(res, http.STATUS.OK, {
+            success = true,
+            seq = ans.seq,
+            noop = ans.noop == true,
+            delta_bytes = ans.delta_bytes or 0,
+            settled_version = ans.settled_version,
+        })
+        return
+    end
+
     if type(body.update_b64) ~= "string" or body.update_b64 == "" then
-        reply_error(res, errors.new({ kind = errors.INVALID, message = "update_b64 is required" }))
+        reply_error(res, errors.new({ kind = errors.INVALID, message = "update_b64 or agent_content is required" }))
         return
     end
     local raw_delta, dec_err = base64.decode(body.update_b64)
@@ -149,9 +177,8 @@ function M.post_update()
         return
     end
 
-    local actor = security.actor()
     local ans, call_err = room_client.call(store_row.id, node_id, "apply_update", {
-        actor_id = actor and actor:id() or "",
+        actor_id = actor_id,
         can_write = true,
         author_kind = body.author_kind == "agent" and "agent" or "human",
         update_bytes = raw_delta,

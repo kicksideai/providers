@@ -127,40 +127,95 @@ entries:
     kind: security.policy
     meta:
       private: true
+      comment: Grants consistent registry ownership for kb10.doc_room.* actor names only.
+    groups: []
     policy:
       resources:
         - "kb10.doc_room.*"
-        - "user.*"
-        - "kickside.kb10.live:yrs_*"
-        - "*"
       actions:
         - process.registry.register
         - process.registry.register.consistent
         - process.registry.unregister
         - process.registry.unregister.consistent
         - process.registry.lookup
-        - process.send
-        - funcs.call
       effect: allow
 
-  - name: doc_room_client_policy
+  - name: doc_room_user_hub_lookup_policy
     kind: security.policy
     meta:
       private: true
+      comment: Looks up per-user relay hubs (user.*) for authorized room subscribers only (never global broadcast).
+    groups: []
+    policy:
+      resources:
+        - "user.*"
+      actions:
+        - process.registry.lookup
+      effect: allow
+
+  - name: doc_room_wasm_policy
+    kind: security.policy
+    meta:
+      private: true
+      comment: Invokes the Rust yrs WebAssembly component methods in kickside.kb10.live only.
+    groups: []
+    policy:
+      resources:
+        - "kickside.kb10.live:yrs_*"
+      actions:
+        - funcs.call
+      effect: allow
+
+  - name: doc_room_spawn_policy
+    kind: security.policy
+    meta:
+      private: true
+      comment: Lazily spawns kickside.kb10.live:doc_room actors only.
+    groups: []
     policy:
       resources:
         - "kickside.kb10.live:doc_room"
-        - "kickside.kb10.live:process_config"
-        - "kickside.kb10.live:yrs_*"
-        - "kb10.doc_room.*"
-        - "*"
       actions:
         - process.spawn
+      effect: allow
+
+  # Rewritten by kickside.kb10:process_host ns.requirement.
+  - name: doc_room_host_policy
+    kind: security.policy
+    meta:
+      private: true
+      comment: Places lazily spawned doc_room actors on the host's configured process host.
+    groups: []
+    policy:
+      resources: app:processes
+      actions:
         - process.host
-        - process.registry.lookup
-        - process.send
+      effect: allow
+
+  - name: doc_room_config_read_policy
+    kind: security.policy
+    meta:
+      private: true
+      comment: Reads the configured process host entry for room_client.
+    groups: []
+    policy:
+      resources:
+        - "kickside.kb10.live:process_config"
+      actions:
         - registry.get
-        - funcs.call
+      effect: allow
+
+  # Replies to callers waiting on an RPC and delivers to already-authorized subscriber hubs.
+  - name: doc_room_reply_policy
+    kind: security.policy
+    meta:
+      private: true
+      comment: Delivers doc_room RPC replies and authorized per-user notifications.
+    groups: []
+    policy:
+      resources: "*"
+      actions:
+        - process.send
       effect: allow
 
   - name: doc_room
@@ -170,6 +225,9 @@ entries:
     security:
       policies:
         - kickside.kb10.live:doc_room_registry_policy
+        - kickside.kb10.live:doc_room_user_hub_lookup_policy
+        - kickside.kb10.live:doc_room_wasm_policy
+        - kickside.kb10.live:doc_room_reply_policy
         - kickside.kb10:document_content_publish
     source: file://doc_room.lua
     method: run
