@@ -40,7 +40,7 @@ function M.handler(args: any): (any?, error?)
     local upload_ids = action == "send_message" and args.upload_ids or nil
     if action == "send_message" then
         if content == "" and (type(upload_ids) ~= "table" or #upload_ids == 0) then
-            return tool_result.domain_error("content or upload_ids is required for send_message")
+            return tool_result.domain_error("content is required for send_message without upload_ids")
         end
         if #content > types.MESSAGE_MAX_LENGTH then
             return tool_result.domain_error("message exceeds " .. tostring(types.MESSAGE_MAX_LENGTH) .. " characters")
