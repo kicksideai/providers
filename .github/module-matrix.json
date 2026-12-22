@@ -1,0 +1,383 @@
+{
+  "include": [
+    {
+      "module": "mail-mailgun",
+      "wippy_version": "0.3.70a",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nexport TMPDIR=\"$PWD/mail-mailgun/test/.wippy/tmp\"\nmkdir -p \"$TMPDIR\"\nmake -C mail-mailgun verify\nversion=$(jq -er '.[\"mail-mailgun\"] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config mail-mailgun --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "mail-mailgun",
+      "wippy_version": "0.3.70a",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nexport TMPDIR=\"$PWD/mail-mailgun/test/.wippy/tmp\"\nmkdir -p \"$TMPDIR\"\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_mail_mailgun\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nmake -C mail-mailgun verify WIPPY_ARGS=\"--profile postgres --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$database\"\n"
+    },
+    {
+      "module": "mail-sendgrid",
+      "wippy_version": "0.3.70a",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nexport TMPDIR=\"$PWD/mail-sendgrid/test/.wippy/tmp\"\nmkdir -p \"$TMPDIR\"\nmake -C mail-sendgrid verify\nversion=$(jq -er '.[\"mail-sendgrid\"] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config mail-sendgrid --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "mail-sendgrid",
+      "wippy_version": "0.3.70a",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nexport TMPDIR=\"$PWD/mail-sendgrid/test/.wippy/tmp\"\nmkdir -p \"$TMPDIR\"\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_mail_sendgrid\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nmake -C mail-sendgrid verify WIPPY_ARGS=\"--profile postgres --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$database\"\n"
+    },
+    {
+      "module": "mail-resend",
+      "wippy_version": "0.3.70a",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nexport TMPDIR=\"$PWD/mail-resend/test/.wippy/tmp\"\nmkdir -p \"$TMPDIR\"\nmake -C mail-resend verify\nversion=$(jq -er '.[\"mail-resend\"] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config mail-resend --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "mail-resend",
+      "wippy_version": "0.3.70a",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nexport TMPDIR=\"$PWD/mail-resend/test/.wippy/tmp\"\nmkdir -p \"$TMPDIR\"\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_mail_resend\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nmake -C mail-resend verify WIPPY_ARGS=\"--profile postgres --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$database\"\n"
+    },
+    {
+      "module": "mail-ses",
+      "wippy_version": "0.3.70a",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nexport TMPDIR=\"$PWD/mail-ses/test/.wippy/tmp\"\nmkdir -p \"$TMPDIR\"\nmake -C mail-ses verify\nversion=$(jq -er '.[\"mail-ses\"] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config mail-ses --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "mail-ses",
+      "wippy_version": "0.3.70a",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nexport TMPDIR=\"$PWD/mail-ses/test/.wippy/tmp\"\nmkdir -p \"$TMPDIR\"\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_mail_ses\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nmake -C mail-ses verify WIPPY_ARGS=\"--profile postgres --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$database\"\n"
+    },
+    {
+      "module": "asr",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C asr lockrefresh\ncd asr/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path asr '.[$path]' .release-please-manifest.json)\nwippy publish --config asr --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "asr",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C asr lockrefresh\ncd asr/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path asr '.[$path]' .release-please-manifest.json)\nwippy publish --config asr --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "atlassian",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix atlassian/ui ci\nnpm --prefix atlassian/ui run type-check\nnpm --prefix atlassian/ui test\nnpm --prefix atlassian/ui run build\nmake -C atlassian lockrefresh\ncd atlassian/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path atlassian '.[$path]' .release-please-manifest.json)\nwippy publish --config atlassian --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.atlassian.ui:ui_fs\n"
+    },
+    {
+      "module": "atlassian",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix atlassian/ui ci\nnpm --prefix atlassian/ui run type-check\nnpm --prefix atlassian/ui test\nnpm --prefix atlassian/ui run build\nmake -C atlassian lockrefresh\ncd atlassian/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path atlassian '.[$path]' .release-please-manifest.json)\nwippy publish --config atlassian --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.atlassian.ui:ui_fs\n"
+    },
+    {
+      "module": "bitbucket",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C bitbucket lockrefresh\ncd bitbucket/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path bitbucket '.[$path]' .release-please-manifest.json)\nwippy publish --config bitbucket --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "bitbucket",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C bitbucket lockrefresh\ncd bitbucket/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path bitbucket '.[$path]' .release-please-manifest.json)\nwippy publish --config bitbucket --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "code_execution",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix code_execution/ui ci\nnpm --prefix code_execution/ui run type-check\nnpm --prefix code_execution/ui run build\ncode_execution/scripts/direct-calls.sh\nmake -C code_execution lockrefresh\ncd code_execution/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path code_execution '.[$path]' .release-please-manifest.json)\nwippy publish --config code_execution --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.code_execution:ui_fs\n"
+    },
+    {
+      "module": "code_execution",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix code_execution/ui ci\nnpm --prefix code_execution/ui run type-check\nnpm --prefix code_execution/ui run build\ncode_execution/scripts/direct-calls.sh\nmake -C code_execution lockrefresh\ncd code_execution/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path code_execution '.[$path]' .release-please-manifest.json)\nwippy publish --config code_execution --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.code_execution:ui_fs\n"
+    },
+    {
+      "module": "discord",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C discord lockrefresh\ncd discord/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path discord '.[$path]' .release-please-manifest.json)\nwippy publish --config discord --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "discord",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C discord lockrefresh\ncd discord/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path discord '.[$path]' .release-please-manifest.json)\nwippy publish --config discord --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "fireflies",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C fireflies lockrefresh\ncd fireflies/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path fireflies '.[$path]' .release-please-manifest.json)\nwippy publish --config fireflies --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "fireflies",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C fireflies lockrefresh\ncd fireflies/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path fireflies '.[$path]' .release-please-manifest.json)\nwippy publish --config fireflies --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "github",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix github/ui ci\nnpm --prefix github/ui run type-check\nnpm --prefix github/ui run build\nmake -C github lockrefresh\ncd github/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path github '.[$path]' .release-please-manifest.json)\nwippy publish --config github --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.github.ui:ui_fs\n"
+    },
+    {
+      "module": "github",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix github/ui ci\nnpm --prefix github/ui run type-check\nnpm --prefix github/ui run build\nmake -C github lockrefresh\ncd github/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path github '.[$path]' .release-please-manifest.json)\nwippy publish --config github --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.github.ui:ui_fs\n"
+    },
+    {
+      "module": "gitlab",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C gitlab lockrefresh\ncd gitlab/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path gitlab '.[$path]' .release-please-manifest.json)\nwippy publish --config gitlab --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "gitlab",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C gitlab lockrefresh\ncd gitlab/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path gitlab '.[$path]' .release-please-manifest.json)\nwippy publish --config gitlab --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "wordpress",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nsudo unshare --net \"$(command -v node)\" wordpress/test/redirect/check.mjs \"$(command -v wippy)\"\nmake -C wordpress lockrefresh\ncd wordpress/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path wordpress '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config wordpress --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "wordpress",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C wordpress lockrefresh\ncd wordpress/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path wordpress '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config wordpress --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "google",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix google/ui ci\nnpm --prefix google/ui test\nnpm --prefix google/ui run type-check\nnpm --prefix google/ui run build\nmake -C google lockrefresh\ncd google/test\nwippy lint\nmake -C .. test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path google '.[$path]' .release-please-manifest.json)\nwippy publish --config google --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.google.ui:ui_fs\n"
+    },
+    {
+      "module": "google",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix google/ui ci\nnpm --prefix google/ui run type-check\nnpm --prefix google/ui run build\nmake -C google lockrefresh\ncd google/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nmake -C .. test WIPPY_TEST_ARGS=\"--profile postgres --set vars.pg_database=${databases[0]} --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\" 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path google '.[$path]' .release-please-manifest.json)\nwippy publish --config google --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.google.ui:ui_fs\n"
+    },
+    {
+      "module": "hubspot",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix hubspot/ui ci\nnpm --prefix hubspot/ui run type-check\nnpm --prefix hubspot/ui run build\nmake -C hubspot lockrefresh\ncd hubspot/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path hubspot '.[$path]' .release-please-manifest.json)\nwippy publish --config hubspot --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.hubspot.ui:ui_fs\n"
+    },
+    {
+      "module": "hubspot",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix hubspot/ui ci\nnpm --prefix hubspot/ui run type-check\nnpm --prefix hubspot/ui run build\nmake -C hubspot lockrefresh\ncd hubspot/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path hubspot '.[$path]' .release-please-manifest.json)\nwippy publish --config hubspot --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.hubspot.ui:ui_fs\n"
+    },
+    {
+      "module": "kb10",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C kb10 typecheck-ui test-ui build\nmake -C kb10 lockrefresh\nmake -C kb10 test-upgrade DB=sqlite\ncd kb10/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path kb10 '.[$path]' .release-please-manifest.json)\nwippy publish --config kb10 --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.kb10.ui:ui_fs\n"
+    },
+    {
+      "module": "kb10",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C kb10 typecheck-ui test-ui build\nmake -C kb10 lockrefresh\nmake -C kb10 test-upgrade DB=postgres\ncd kb10/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\ncreatedb \"${database}_rollback\"\ndatabases+=(\"${database}_rollback\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path kb10 '.[$path]' .release-please-manifest.json)\nwippy publish --config kb10 --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.kb10.ui:ui_fs\n"
+    },
+    {
+      "module": "llm-ocr",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C llm-ocr lockrefresh\ncd llm-ocr/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path llm-ocr '.[$path]' .release-please-manifest.json)\nwippy publish --config llm-ocr --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "llm-ocr",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C llm-ocr lockrefresh\ncd llm-ocr/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path llm-ocr '.[$path]' .release-please-manifest.json)\nwippy publish --config llm-ocr --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "mcp-client",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix mcp-client/ui ci\nnpm --prefix mcp-client/ui run type-check\nnpm --prefix mcp-client/ui test\nnpm --prefix mcp-client/ui run build\nmake -C mcp-client lockrefresh\ncd mcp-client/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path mcp-client '.[$path]' .release-please-manifest.json)\nwippy publish --config mcp-client --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.mcp_client:ui_fs\n"
+    },
+    {
+      "module": "mcp-client",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix mcp-client/ui ci\nnpm --prefix mcp-client/ui run type-check\nnpm --prefix mcp-client/ui test\nnpm --prefix mcp-client/ui run build\nmake -C mcp-client lockrefresh\ncd mcp-client/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path mcp-client '.[$path]' .release-please-manifest.json)\nwippy publish --config mcp-client --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.mcp_client:ui_fs\n"
+    },
+    {
+      "module": "memory",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnode --test tests/memory-package.test.mjs\nmake -C memory typecheck test-ui build\nmake -C memory lockrefresh\ncd memory/test\nwippy lint --level error\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path memory '.[$path]' .release-please-manifest.json)\nwippy publish --config memory --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.memory:ui_fs\n"
+    },
+    {
+      "module": "memory",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnode --test tests/memory-package.test.mjs\nmake -C memory typecheck test-ui build\nmake -C memory lockrefresh\ncd memory/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\nmigration_database=\"${database}_migration\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\ncreatedb \"$migration_database\"\ndatabases+=(\"$migration_database\")\nwippy lint --level error --profile postgres --set \"vars.pg_database=$database\" --set \"vars.pg_migration_database=$migration_database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set \"vars.pg_migration_database=$migration_database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path memory '.[$path]' .release-please-manifest.json)\nwippy publish --config memory --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.memory:ui_fs\n"
+    },
+    {
+      "module": "phantombuster",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix phantombuster/ui ci\nnpm --prefix phantombuster/ui run type-check\nnpm --prefix phantombuster/ui run build\nmake -C phantombuster lockrefresh\ncd phantombuster/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path phantombuster '.[$path]' .release-please-manifest.json)\nwippy publish --config phantombuster --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.phantombuster:ui_fs\n"
+    },
+    {
+      "module": "phantombuster",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix phantombuster/ui ci\nnpm --prefix phantombuster/ui run type-check\nnpm --prefix phantombuster/ui run build\nmake -C phantombuster lockrefresh\ncd phantombuster/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path phantombuster '.[$path]' .release-please-manifest.json)\nwippy publish --config phantombuster --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.phantombuster:ui_fs\n"
+    },
+    {
+      "module": "simplefin",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix simplefin/ui ci\nnpm --prefix simplefin/ui run type-check\nnpm --prefix simplefin/ui run build\nmake -C simplefin lockrefresh\ncd simplefin/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path simplefin '.[$path]' .release-please-manifest.json)\nwippy publish --config simplefin --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.simplefin:ui_fs\n"
+    },
+    {
+      "module": "simplefin",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nnpm --prefix simplefin/ui ci\nnpm --prefix simplefin/ui run type-check\nnpm --prefix simplefin/ui run build\nmake -C simplefin lockrefresh\ncd simplefin/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path simplefin '.[$path]' .release-please-manifest.json)\nwippy publish --config simplefin --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.simplefin:ui_fs\n"
+    },
+    {
+      "module": "slack",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C slack lockrefresh\ncd slack/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path slack '.[$path]' .release-please-manifest.json)\nwippy publish --config slack --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "slack",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C slack lockrefresh\ncd slack/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path slack '.[$path]' .release-please-manifest.json)\nwippy publish --config slack --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "sso-github",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C sso-github lockrefresh\ncd sso-github/test\nwippy lint --level error\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path sso-github '.[$path]' .release-please-manifest.json)\nwippy publish --config sso-github --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "sso-github",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C sso-github lockrefresh\ncd sso-github/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --level error --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path sso-github '.[$path]' .release-please-manifest.json)\nwippy publish --config sso-github --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "sso-google",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C sso-google lockrefresh\ncd sso-google/test\nwippy lint --level error\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path sso-google '.[$path]' .release-please-manifest.json)\nwippy publish --config sso-google --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "sso-google",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C sso-google lockrefresh\ncd sso-google/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --level error --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path sso-google '.[$path]' .release-please-manifest.json)\nwippy publish --config sso-google --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "sso-microsoft",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C sso-microsoft lockrefresh\ncd sso-microsoft/test\nwippy lint --level error\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path sso-microsoft '.[$path]' .release-please-manifest.json)\nwippy publish --config sso-microsoft --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "sso-microsoft",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C sso-microsoft lockrefresh\ncd sso-microsoft/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --level error --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path sso-microsoft '.[$path]' .release-please-manifest.json)\nwippy publish --config sso-microsoft --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "sso-oidc",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C sso-oidc lockrefresh\ncd sso-oidc/test\nwippy lint --level error\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path sso-oidc '.[$path]' .release-please-manifest.json)\nwippy publish --config sso-oidc --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "sso-oidc",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C sso-oidc lockrefresh\ncd sso-oidc/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --level error --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path sso-oidc '.[$path]' .release-please-manifest.json)\nwippy publish --config sso-oidc --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "telegram",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C telegram lockrefresh\ncd telegram/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path telegram '.[$path]' .release-please-manifest.json)\nwippy publish --config telegram --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "telegram",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C telegram lockrefresh\ncd telegram/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path telegram '.[$path]' .release-please-manifest.json)\nwippy publish --config telegram --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "webscout",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C webscout lockrefresh\ncd webscout/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path webscout '.[$path]' .release-please-manifest.json)\nwippy publish --config webscout --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.webscout:ui_fs\n"
+    },
+    {
+      "module": "webscout",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C webscout lockrefresh\ncd webscout/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path webscout '.[$path]' .release-please-manifest.json)\nwippy publish --config webscout --version \"$version\" --dry-run --create --module-visibility public --module-type plugin --embed kickside.webscout:ui_fs\n"
+    },
+    {
+      "module": "webscout-brave",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C webscout-brave lockrefresh\ncd webscout-brave/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path webscout-brave '.[$path]' .release-please-manifest.json)\nwippy publish --config webscout-brave --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "webscout-brave",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C webscout-brave lockrefresh\ncd webscout-brave/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path webscout-brave '.[$path]' .release-please-manifest.json)\nwippy publish --config webscout-brave --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "webscout-tavily",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C webscout-tavily lockrefresh\ncd webscout-tavily/test\nwippy lint\nwippy test  2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path webscout-tavily '.[$path]' .release-please-manifest.json)\nwippy publish --config webscout-tavily --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "webscout-tavily",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C webscout-tavily lockrefresh\ncd webscout-tavily/test\ndatabases=()\ncleanup_databases() { for database in \"${databases[@]}\"; do dropdb \"$database\"; done; }\ntrap cleanup_databases EXIT\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0\"\ncreatedb \"$database\"\ndatabases+=(\"$database\")\nwippy lint --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=${databases[0]}\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path webscout-tavily '.[$path]' .release-please-manifest.json)\nwippy publish --config webscout-tavily --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "notion",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C notion lockrefresh\ncd notion/test\nwippy lint\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path notion '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config notion --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "notion",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C notion lockrefresh\ncd notion/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_notion\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path notion '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config notion --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "provider-text",
+      "engine": "package",
+      "commands": "set -euo pipefail\nexport TMPDIR=\"$PWD/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C provider-text lint\n"
+    },
+    {
+      "module": "search-index",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C search-index lockrefresh\ncd search-index/test\nwippy lint\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path search-index '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config search-index --version \"$version\" --dry-run --create --module-visibility public --module-type library\n"
+    },
+    {
+      "module": "search-index",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C search-index lockrefresh\ncd search-index/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_search_index\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path search-index '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config search-index --version \"$version\" --dry-run --create --module-visibility public --module-type library\n"
+    },
+    {
+      "module": "search-index",
+      "engine": "postgres-0.7",
+      "postgres_image": "pgvector/pgvector:0.7.4-pg16",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C search-index lockrefresh\ncd search-index/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_search_index\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path search-index '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config search-index --version \"$version\" --dry-run --create --module-visibility public --module-type library\n"
+    },
+    {
+      "module": "linear",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C linear lockrefresh\ncd linear/test\nwippy lint\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path linear '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config linear --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "linear",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C linear lockrefresh\ncd linear/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_linear\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path linear '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config linear --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "airtable",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C airtable lockrefresh\ncd airtable/test\nwippy lint\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path airtable '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config airtable --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "airtable",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C airtable lockrefresh\ncd airtable/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_airtable\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path airtable '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config airtable --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "dropbox",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C dropbox lockrefresh\ncd dropbox/test\nwippy lint\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path dropbox '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config dropbox --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "dropbox",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C dropbox lockrefresh\ncd dropbox/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_dropbox\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path dropbox '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config dropbox --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "box",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C box lockrefresh\ncd box/test\nwippy lint\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path box '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config box --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "box",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C box lockrefresh\ncd box/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_box\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path box '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config box --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    }
+  ]
+}
