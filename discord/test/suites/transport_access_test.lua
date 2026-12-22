@@ -84,6 +84,26 @@ local function define_tests()
             test.eq(delivered[1].channel_id, "room1")
         end)
 
+        test.it("posts only into the channels the connection names", function()
+            local function set_private(private: any)
+                local encoded = json.encode(private)
+                local db = sql.get(DB)
+                assert(db, "test database unavailable")
+                local _, update_err = db:execute("UPDATE kickside_components SET private_context = $1 WHERE component_id = $2",
+                    { encoded, COMPONENT })
+                db:release()
+                test.is_nil(update_err)
+            end
+            set_private({ bot_token = "test_token_fake", channel_ids = "111, 222" })
+            local refused = probe():run({ kind = "outbound", channel_id = "333", payload = { content = "hello" } })
+            local allowed = probe():run({ kind = "outbound", channel_id = "222", payload = { content = "hello" } })
+            set_private({ bot_token = "test_token_fake" })
+            test.is_false(refused.success)
+            test.is_true(allowed.success, tostring(allowed.error))
+            test.eq(#sends(), 1)
+            test.eq(sends()[1].channel_id, "222")
+        end)
+
         test.it("sends a keyed outbound post with the key's enforced nonce", function()
             local posts = {
                 { content = "first attempt", key = "delivery-1" },

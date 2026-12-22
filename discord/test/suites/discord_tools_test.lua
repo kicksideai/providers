@@ -19,7 +19,45 @@ local function with(tool: any, api: any, fn: any)
     if not ok then error(err) end
 end
 
+local function with_files(load: any, fn: any)
+    local original = discord_write._files
+    discord_write._files = { load = load }
+    local ok, err = pcall(fn)
+    discord_write._files = original
+    if not ok then error(err) end
+end
+
 local function define_tests()
+    test.describe("DiscordWrite files", function()
+        test.it("sends uploads with or without text", function()
+            local sent: any = nil
+            with(discord_write, { send_channel_message = function(_conn: any, _channel: string, payload: any): any
+                sent = payload
+                return { success = true, data = { id = "m1" } }
+            end }, function()
+                with_files(function(): any return { { filename = "a.png", content = "PNG" } } end, function()
+                    local out: any = discord_write.handler({ action = "send_message", channel_id = "c1",
+                        upload_ids = { "u1" } })
+                    test.is_true(out.success, tostring(out.error))
+                    test.eq(sent.files[1].filename, "a.png")
+                end)
+            end)
+        end)
+
+        test.it("answers a refused file in one sentence and sends nothing", function()
+            local calls = 0
+            with(discord_write, { send_channel_message = function(): any calls = calls + 1 return { success = true } end }, function()
+                with_files(function(): (any, any) return nil, "Upload u1 cannot be read with your access." end, function()
+                    local out: any = discord_write.handler({ action = "send_message", channel_id = "c1",
+                        content = "hi", upload_ids = { "u1" } })
+                    test.is_false(out.success)
+                    test.eq(out.error, "Upload u1 cannot be read with your access.")
+                    test.eq(calls, 0)
+                end)
+            end)
+        end)
+    end)
+
     test.describe("DiscordRead tool", function()
         local function err_of(args: any): string
             local out: any = discord_get.handler(args)

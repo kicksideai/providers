@@ -34,6 +34,21 @@ local function define_tests()
             test.is_true(result.accepted, tostring(result.error))
             test.eq(result.addressed, true)
         end)
+        test.it("ignores channels and direct messages outside the connection's list", function()
+            local function receive(channel_id: string): any
+                return inbound.receive_channel_message({ component_id = "conn-scoped", event = {
+                    id = "message-3", guild_id = "guild-1", channel_id = channel_id,
+                    author = { id = "user-1", username = "User" }, content = "question",
+                } })
+            end
+            test.eq(receive("channel-2").reason, "channel_not_allowed")
+            test.eq(receive("channel-2").status, "ignored")
+            test.is_true(receive("channel-1").accepted)
+            local direct = inbound.normalize({ component_id = "conn-scoped", event = {
+                id = "message-4", channel_id = "dm-1", author = { id = "user-1" }, content = "question",
+            } })
+            test.eq((direct :: any).reason, "channel_not_allowed")
+        end)
         test.it("ignores a message on an unrouted channel without writing connection health", function()
             dispatch._funcs = { new = function() return { call = function()
                 return { accepted = false, status = "unrouted", reason = "channel_unrouted",

@@ -269,6 +269,26 @@ entries:
       discord_get: kickside.discord.traits:discord_get_lib
       discord_write: kickside.discord.traits:discord_write_lib
 
+  - name: channel_scope_test
+    kind: function.lua
+    meta: { type: test, suite: discord }
+    source: file://channel_scope_test.lua
+    method: run
+    modules: [json]
+    imports:
+      test: wippy.test:test
+      api: kickside.discord.client:api
+      types: kickside.discord.client:types
+
+  - name: files_test
+    kind: function.lua
+    meta: { type: test, suite: discord }
+    source: file://files_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      files: kickside.discord.client:files
+
   - name: inbound_fixture
     kind: library.lua
     source: file://inbound_fixture.lua
