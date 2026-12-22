@@ -192,10 +192,15 @@ local function new(runtime: any): any
         return prepared(image_bytes, opts)
     end
 
-    -- True when the application has no model under this name or class.
-    local function model_missing(model: string): boolean
+    -- Whether the application has no model under this name or class. The error is
+    -- the answer of a model resolver that could not tell, such as one whose
+    -- provider is unavailable: wippy/llm names its kind in details.resolver_kind.
+    local function model_missing(model: string): (boolean, error?)
         local _, err = llm.resolve_model(model)
-        return errors.is(err, errors.NOT_FOUND)
+        if not err or not errors.is(err, errors.NOT_FOUND) then return false, nil end
+        local kind = (err:details() or {}).resolver_kind
+        if kind ~= nil and kind ~= errors.NOT_FOUND then return false, err end
+        return true, nil
     end
 
     return { transcribe = transcribe, prepare = prepare, model_missing = model_missing }

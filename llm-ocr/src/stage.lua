@@ -427,8 +427,11 @@ local function run(params: any, deps: any): any
         cancelled, start = true, #targets + 1
     elseif transcribe == nil and #targets > 0 then
         local reader = ocr.new()
-        local prepare_err
-        model_missing = reader.model_missing(model)
+        local prepare_err, unavailable
+        model_missing, unavailable = reader.model_missing(model)
+        if unavailable then
+            return {success = false, error = tostring(unavailable), failure = {code = "recognition_unavailable"}}
+        end
         if model_missing then
             -- The pages stay pending, so the same upload reads them once a model exists.
             start = #targets + 1
