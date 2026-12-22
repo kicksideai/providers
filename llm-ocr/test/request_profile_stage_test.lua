@@ -183,6 +183,17 @@ return {run = test.run_cases(function()
             test.eq(result.metadata.ocr_error, "transcription_failed")
         end)
 
+        it("fails for a retry while the provider behind the model cannot be reached", function()
+            no_model()
+            llm._model_resolver = {resolve = function()
+                return nil, errors.new({kind = errors.UNAVAILABLE, message = "The provider behind the model is unavailable."})
+            end}
+            setting("ocr_model", "class:fast")
+            local result = stage.process(seed(nil))
+            test.is_false(result.success)
+            test.eq(result.failure and result.failure.code, "recognition_unavailable")
+        end)
+
         it("rejects false metadata before generation through the stage", function()
             card.metadata = {ocr = false}
             local result = stage.process(seed(nil))
