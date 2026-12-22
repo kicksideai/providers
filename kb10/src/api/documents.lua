@@ -80,16 +80,33 @@ local function valid_node_id(req: any): (string?, error?)
 end
 
 -- Queue a settled content.upserted event carrying preserved source provenance
--- so the source projection selectively re-embeds ONLY changed chunks.
+-- (stripping stale per-event thread_event_id/seq so the new settled event
+-- passes source_worker lineage checks) so selective re-embedding updates ONLY
+-- changed chunks.
 local function queue_settled(kb_id: string, saved: any): (any?, error?)
     local meta: { [string]: any } = {}
-    for k, v in pairs(saved.metadata or {}) do meta[k] = v end
-    local source_ref = type(meta.source_ref) == "table" and meta.source_ref or {
-        kind = "manual",
-        origin = "kb10.documents",
-        title = saved.title,
-        content_type = saved.content_type,
-    }
+    for k, v in pairs(saved.metadata or {}) do
+        if k ~= "thread_event_id" and k ~= "thread_event_seq" and k ~= "external_version" and k ~= "source_ref" then
+            meta[k] = v
+        end
+    end
+    local source_ref: { [string]: any } = {}
+    if type(saved.metadata) == "table" and type(saved.metadata.source_ref) == "table" then
+        for k, v in pairs(saved.metadata.source_ref) do
+            if k ~= "thread_event_id" and k ~= "thread_event_seq" and k ~= "external_version" then
+                source_ref[k] = v
+            end
+        end
+    else
+        source_ref.kind = "manual"
+        source_ref.origin = "kb10.documents"
+    end
+    source_ref.title = saved.title
+    source_ref.content_type = saved.content_type
+    source_ref.external_id = saved.external_id
+    source_ref.external_version = saved.external_version
+    meta.source_ref = source_ref
+    meta.external_version = saved.external_version
     return thread_ingest.append_content(kb_id, {
         content = saved.content,
         content_type = saved.content_type,

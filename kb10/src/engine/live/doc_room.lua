@@ -142,7 +142,28 @@ local function run_settle(state: any, actor_id: string?, author_kind: string?, p
         state.emit_settled_fn(state.store_id, saved)
     else
         local meta: { [string]: any } = {}
-        for k, v in pairs(saved.metadata or {}) do meta[k] = v end
+        for k, v in pairs(saved.metadata or {}) do
+            if k ~= "thread_event_id" and k ~= "thread_event_seq" and k ~= "external_version" and k ~= "source_ref" then
+                meta[k] = v
+            end
+        end
+        local source_ref: { [string]: any } = {}
+        if type(saved.metadata) == "table" and type(saved.metadata.source_ref) == "table" then
+            for k, v in pairs(saved.metadata.source_ref) do
+                if k ~= "thread_event_id" and k ~= "thread_event_seq" and k ~= "external_version" then
+                    source_ref[k] = v
+                end
+            end
+        else
+            source_ref.kind = "manual"
+            source_ref.origin = "kickside.kb10.engine.live.doc_room"
+        end
+        source_ref.title = saved.title
+        source_ref.content_type = saved.content_type
+        source_ref.external_id = saved.external_id
+        source_ref.external_version = saved.external_version
+        meta.source_ref = source_ref
+        meta.external_version = saved.external_version
         thread_ingest.append_content(state.store_id, {
             content = saved.content,
             content_type = saved.content_type,
@@ -150,12 +171,7 @@ local function run_settle(state: any, actor_id: string?, author_kind: string?, p
             external_id = saved.external_id,
             external_version = saved.external_version,
             metadata = meta,
-            source_ref = type(meta.source_ref) == "table" and meta.source_ref or {
-                kind = "manual",
-                origin = "kickside.kb10.engine.live.doc_room",
-                title = saved.title,
-                content_type = saved.content_type,
-            },
+            source_ref = source_ref,
         })
     end
     return saved, nil

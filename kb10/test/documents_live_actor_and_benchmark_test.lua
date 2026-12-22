@@ -430,7 +430,12 @@ local function define_benchmarks()
 
                 -- Insert 100 versions for target_doc_id plus 1,000 background versions
                 -- across other docs so query planner selectivity reflects real multi-doc scale.
+                -- Fetch other_doc_ids BEFORE opening the write transaction (SQLite pool safety).
                 local other_doc_ids: { string } = {}
+                local other_rows = assert(db:query(
+                    "SELECT id FROM kb10_nodes WHERE store_id = $1 AND id <> $2 LIMIT 20",
+                    { store_id, target_doc_id }))
+                for _, r in ipairs(other_rows) do other_doc_ids[#other_doc_ids + 1] = tostring(r.id) end
                 local txv = assert(db:begin())
                 for v = 1, 100 do
                     assert(txv:execute([[INSERT INTO kb10_document_versions
@@ -438,10 +443,6 @@ local function define_benchmarks()
                         VALUES ($1, $2, $3, $4, 'Scale', 'body', 'text/markdown', 'sha', 'human')]],
                         { uuid.v7(), store_id, target_doc_id, v }))
                 end
-                local other_rows = assert(db:query(
-                    "SELECT id FROM kb10_nodes WHERE store_id = $1 AND id <> $2 LIMIT 20",
-                    { store_id, target_doc_id }))
-                for _, r in ipairs(other_rows) do other_doc_ids[#other_doc_ids + 1] = tostring(r.id) end
                 for _, oid in ipairs(other_doc_ids) do
                     for v = 1, 50 do
                         assert(txv:execute([[INSERT INTO kb10_document_versions
