@@ -15,6 +15,7 @@ local oauth_repo = require("oauth_repo")
 
 local ORG = "northwind.my.salesforce.com"
 local CONTROL = "http://127.0.0.1:19148"
+local CALLBACK = "http://localhost:19119/api/public/oauth/callback"
 local TOOLS = "kickside.salesforce.traits:"
 
 local function control(path: string, body: any): any
@@ -39,16 +40,26 @@ local function scope(): any
     return assert(security.new_scope({ assert(security.policy("app:user")) }))
 end
 
--- The two clicks: Connect in KickSide, then Allow or refusal at Salesforce.
+-- The two clicks: Connect in KickSide, then Allow or refusal at Salesforce,
+-- which leads to the callback page; the page posts the answer it carries.
 local function consent(actor: any, user: string): (any, any)
     local starter = funcs.new():with_actor(actor):with_scope(scope())
     local started, err = starter:call("app:start_connection", { name = "Sales " .. user })
     test.is_nil(err, tostring(err))
     test.is_true(started.success, tostring(started.error))
     local location = control("/_fake/sf/authorize", { url = started.authorization_url, user = user }).location
-    local response, get_err = http_client.get(location)
-    test.is_nil(get_err, tostring(get_err))
-    return started, response
+    test.eq(tostring(location):sub(1, #CALLBACK + 1), CALLBACK .. "?")
+    local fields: { [string]: string } = {}
+    for key, value in tostring(location):sub(#CALLBACK + 2):gmatch("([^&=]+)=([^&]*)") do
+        local spaced = value:gsub("+", " ")
+        fields[key] = spaced:gsub("%%(%x%x)", function(hex: string): string
+            return string.char(assert(tonumber(hex, 16)))
+        end)
+    end
+    local response, post_err = http_client.post(CALLBACK, { body = json.encode(fields),
+        headers = { ["Content-Type"] = "application/json" } })
+    test.is_nil(post_err, tostring(post_err))
+    return started, json.decode(tostring(response.body))
 end
 
 local function connections(actor: any): { any }
@@ -88,7 +99,7 @@ local function define_tests()
 
         test.before_all(function()
             control("/_fake/reset")
-            control("/_fake/sf/app", { callback = "http://localhost:19119/api/public/oauth/callback" })
+            control("/_fake/sf/app", { callback = CALLBACK })
             for key, value in pairs({ org_address = ORG, client_id = "3MVG9fake.consumer.key",
                 client_secret = "fake-consumer-secret" }) do
                 local saved = setting(key, value)
@@ -115,8 +126,9 @@ local function define_tests()
 
         test.it("tells a person the administrator has to allow them", function()
             local actor = person()
-            local _, response = consent(actor, "unassigned")
-            test.contains(response.body, "Salesforce administrator must allow you")
+            local _, answer = consent(actor, "unassigned")
+            test.is_false(answer.success)
+            test.contains(tostring(answer.error), "Salesforce administrator must allow you")
             test.eq(#connections(actor), 0)
         end)
 

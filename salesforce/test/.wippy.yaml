@@ -5,6 +5,12 @@ vars:
   pg_database: kickside_test_salesforce
   pg_username: kickside
   pg_password: kickside
+override:
+  # The stand-in answers under the org's host names on this address.
+  kickside.oauth.security:deny_private_provider:policy.conditions:
+    - field: resource
+      operator: ne
+      value: 127.0.0.1
 profiles:
   postgres:
     override:
