@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.45](https://github.com/kicksideai/providers/compare/google-v0.1.44...google-v0.1.45) (2026-12-22)
+
+
+### Bug Fixes
+
+* client metadata address, fresh PhantomBuster results and two documentation repairs ([4d86a19](https://github.com/kicksideai/providers/commit/4d86a19b51a8c96349cd21dd9775a7eeefbb2f4a))
+
 ## [0.1.44](https://github.com/kicksideai/providers/compare/google-v0.1.43...google-v0.1.44) (2026-12-22)
 
 
