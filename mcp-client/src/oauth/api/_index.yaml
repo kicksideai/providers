@@ -9,6 +9,11 @@ entries:
     modules: [http, env]
     imports:
       oauth: kickside.mcp_client.oauth:service
+    security:
+      actor:
+        id: kickside.mcp_client.oauth.api:client_metadata
+      policies:
+        - kickside.mcp_client.security:public_url_read
 
   - name: client_metadata.endpoint
     kind: http.endpoint

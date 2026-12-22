@@ -212,6 +212,15 @@ entries:
     imports:
       test: wippy.test:test
 
+  - name: client_metadata_test
+    kind: function.lua
+    meta: { type: test, suite: mcp_client_metadata }
+    source: file://client_metadata_test.lua
+    method: run
+    modules: [http_client, json, registry]
+    imports:
+      test: wippy.test:test
+
   - name: host_requirements_test
     kind: function.lua
     meta: { type: test, suite: host_requirements }
