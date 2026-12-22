@@ -91,7 +91,8 @@ jobs:
       run: make verify-connection-secrets
     - name: Verify provider secret dependency floors and published identities
       run: |
-        python3 -m unittest tests/test_secret_dependencies.py
+        npm ci --ignore-scripts --no-audit --no-fund
+        node --test tests/secret-dependencies.test.mjs
         node tests/test_published_identities.mjs
     - name: Materialize Wippy frontend build inputs
       run: make ui-kit
@@ -521,7 +522,7 @@ jobs:
             source_root="$PWD"
             export TMPDIR="$source_root/.scratch"
             mkdir -p "$TMPDIR"
-            sudo unshare --net python3 wordpress/test/redirect/check.py "$(command -v wippy)"
+            sudo unshare --net "$(command -v node)" wordpress/test/redirect/check.mjs "$(command -v wippy)"
             make -C wordpress lockrefresh
             cd wordpress/test
             wippy lint
@@ -777,7 +778,7 @@ jobs:
             source_root="$PWD"
             export TMPDIR="$source_root/.scratch"
             mkdir -p "$TMPDIR"
-            python3 -m unittest discover -s tests -p test_memory_package.py
+            node --test tests/memory-package.test.mjs
             make -C memory typecheck test-ui build
             make -C memory lockrefresh
             cd memory/test
@@ -795,7 +796,7 @@ jobs:
             source_root="$PWD"
             export TMPDIR="$source_root/.scratch"
             mkdir -p "$TMPDIR"
-            python3 -m unittest discover -s tests -p test_memory_package.py
+            node --test tests/memory-package.test.mjs
             make -C memory typecheck test-ui build
             make -C memory lockrefresh
             cd memory/test
@@ -1533,12 +1534,14 @@ jobs:
     - name: Record KickSide integration revision
       run: git rev-parse HEAD
       working-directory: kickside
+    - name: Install the repository check dependencies
+      run: npm ci --ignore-scripts --no-audit --no-fund
     - name: Check Mail driver structure
       if: matrix.engine == 'sqlite'
       env:
         MODULE: ${{ matrix.module }}
       run: |
-        driver=$(python3 -B scripts/mail_driver_modules.py "$MODULE")
+        driver=$(node scripts/mail-driver-modules.mjs "$MODULE")
         if [[ -n "$driver" ]]; then
           python3 -B ../components/scripts/check_structure.py "$driver" --peer ../components/mail
         fi
