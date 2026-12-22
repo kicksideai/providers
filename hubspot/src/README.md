@@ -7,8 +7,8 @@ Private-app-token connection provider for the [HubSpot](https://hubspot.com) CRM
   the HubSpot account-info API; `discover_resources` lists the supported CRM object
   types.
 - **Transport** — a thin REST client over `https://api.hubapi.com` (Bearer token):
-  `crm/v3/objects` (list/get/search/create/update/archive), `crm/v3/owners`,
-  `crm/v3/properties` (schema), and `crm/v4` associations. The client honors
+  `crm/objects/2026-09` (list/get/search/create/update/archive), `crm/owners/2026-09`,
+  `crm/properties/2026-09` (schema), and `crm/associations/2026-09`. The client honors
   429 retry windows within the caller's RFC3339 deadline, narrows each request
   timeout to the remaining time, and returns retriable `rate_limited` with
   `retry_after_ms` when a 429 wait does not fit. It decodes 200/201/204 honestly, and

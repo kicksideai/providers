@@ -318,7 +318,7 @@ end
 
 -- ── Read ─────────────────────────────────────────────────────────────────
 function M.account_info(conn: types.Conn): (types.Result?, error?)
-    return M.get(conn, "/account-info/v3/details", nil)
+    return M.get(conn, "/account-info/2026-09/details", nil)
 end
 
 function M.test_connection(conn: types.Conn): (types.Result?, error?)
@@ -326,11 +326,11 @@ function M.test_connection(conn: types.Conn): (types.Result?, error?)
 end
 
 function M.list_objects(conn: types.Conn, object_type: string, query: Query?, evidence: config.PageEvidence?): (types.Result?, error?)
-    return M.request_json(conn, "GET", "/crm/v3/objects/" .. object_type, nil, query, { [200] = true }, nil, evidence)
+    return M.request_json(conn, "GET", "/crm/objects/2026-09/" .. object_type, nil, query, { [200] = true }, nil, evidence)
 end
 
 function M.get_object(conn: types.Conn, object_type: string, object_id: string, query: Query?): (types.Result?, error?)
-    return M.get(conn, "/crm/v3/objects/" .. object_type .. "/" .. encode_segment(object_id), query)
+    return M.get(conn, "/crm/objects/2026-09/" .. object_type .. "/" .. encode_segment(object_id), query)
 end
 
 function M.batch_read_objects(conn: types.Conn, object_type: string, object_ids: { string }, properties: { string }, evidence: config.PageEvidence?): (types.Result?, error?)
@@ -338,7 +338,7 @@ function M.batch_read_objects(conn: types.Conn, object_type: string, object_ids:
     for _, id in ipairs(object_ids or {}) do
         if type(id) == "string" and id ~= "" then inputs[#inputs + 1] = { id = id } end
     end
-    return M.request_json(conn, "POST", "/crm/v3/objects/" .. object_type .. "/batch/read", {
+    return M.request_json(conn, "POST", "/crm/objects/2026-09/" .. object_type .. "/batch/read", {
         inputs = inputs,
         properties = properties or {},
     }, nil, { [200] = true }, nil, evidence)
@@ -377,7 +377,7 @@ function M.batch_read_associations(
         if after ~= nil then item.after = after end
         normalized[#normalized + 1] = item
     end
-    local path = "/crm/v4/associations/" .. encode_segment(from_type) .. "/" .. encode_segment(to_type) .. "/batch/read"
+    local path = "/crm/associations/2026-09/" .. encode_segment(from_type) .. "/" .. encode_segment(to_type) .. "/batch/read"
     local result, err = M.request_json(conn, "POST", path, { inputs = normalized }, nil, {
         [200] = true,
         [207] = true,
@@ -390,7 +390,7 @@ function M.search_objects(conn: types.Conn, object_type: string, body: unknown, 
     if not payload then
         return ({ success = false, error = "search body must be a JSON object", status_code = 0 } :: types.Result)
     end
-    return M.request_json(conn, "POST", "/crm/v3/objects/" .. object_type .. "/search", payload, nil, { [200] = true }, nil, evidence)
+    return M.request_json(conn, "POST", "/crm/objects/2026-09/" .. object_type .. "/search", payload, nil, { [200] = true }, nil, evidence)
 end
 
 function M.search_incremental(conn: types.Conn, object_type: string, properties: { string }, watermark: string?, limit: number?, after: string?, watermark_property: string?, evidence: config.PageEvidence?): (types.Result?, error?)
@@ -398,44 +398,44 @@ function M.search_incremental(conn: types.Conn, object_type: string, properties:
 end
 
 function M.list_owners(conn: types.Conn, query: Query?): (types.Result?, error?)
-    return M.get(conn, "/crm/v3/owners", query)
+    return M.get(conn, "/crm/owners/2026-09", query)
 end
 
 function M.list_pipelines(conn: types.Conn, object_type: string): (types.Result?, error?)
     if not config.is_object_type(object_type) then
         return ({ success = false, error = "unsupported pipeline object type", status_code = 0 } :: types.Result)
     end
-    return M.get(conn, "/crm/v3/pipelines/" .. encode_segment(object_type), nil)
+    return M.get(conn, "/crm/pipelines/2026-09/" .. encode_segment(object_type), nil)
 end
 
 function M.list_properties(conn: types.Conn, object_type: string): (types.Result?, error?)
-    return M.get(conn, "/crm/v3/properties/" .. object_type, nil)
+    return M.get(conn, "/crm/properties/2026-09/" .. object_type, nil)
 end
 
 function M.get_property(conn: types.Conn, object_type: string, name: string): (types.Result?, error?)
-    return M.get(conn, "/crm/v3/properties/" .. encode_segment(object_type) .. "/" .. encode_segment(name), nil)
+    return M.get(conn, "/crm/properties/2026-09/" .. encode_segment(object_type) .. "/" .. encode_segment(name), nil)
 end
 
 function M.get_pipeline(conn: types.Conn, object_type: string, id: string): (types.Result?, error?)
-    return M.get(conn, "/crm/v3/pipelines/" .. encode_segment(object_type) .. "/" .. encode_segment(id), nil)
+    return M.get(conn, "/crm/pipelines/2026-09/" .. encode_segment(object_type) .. "/" .. encode_segment(id), nil)
 end
 
 function M.get_owner(conn: types.Conn, id: string): (types.Result?, error?)
-    return M.get(conn, "/crm/v3/owners/" .. encode_segment(id), nil)
+    return M.get(conn, "/crm/owners/2026-09/" .. encode_segment(id), nil)
 end
 
 -- ── Files ────────────────────────────────────────────────────────────────
 
--- get_file(conn, id) -> Files API v3 metadata of one file (name, extension,
+-- get_file(conn, id) -> Files API metadata of one file (name, extension,
 -- size, archived). Form uploads need the files.ui_hidden.read scope.
 function M.get_file(conn: types.Conn, id: string): (types.Result?, error?)
-    return M.get(conn, "/files/v3/files/" .. encode_segment(id), nil)
+    return M.get(conn, "/files/2026-09/files/" .. encode_segment(id), nil)
 end
 
 -- get_file_signed_url(conn, id) -> a short-lived download URL for one file.
 -- The URL is a bearer secret: callers must not log or return it.
 function M.get_file_signed_url(conn: types.Conn, id: string): (types.Result?, error?)
-    return M.get(conn, "/files/v3/files/" .. encode_segment(id) .. "/signed-url", nil)
+    return M.get(conn, "/files/2026-09/files/" .. encode_segment(id) .. "/signed-url", nil)
 end
 
 -- ── Write ────────────────────────────────────────────────────────────────
@@ -444,7 +444,7 @@ function M.create_object(conn: types.Conn, object_type: string, properties: unkn
     if not payload then
         return ({ success = false, error = "properties must be a JSON object", status_code = 0 } :: types.Result)
     end
-    return M.request_json(conn, "POST", "/crm/v3/objects/" .. object_type, { properties = payload }, nil, { [201] = true, [200] = true })
+    return M.request_json(conn, "POST", "/crm/objects/2026-09/" .. object_type, { properties = payload }, nil, { [201] = true, [200] = true })
 end
 
 function M.update_object(conn: types.Conn, object_type: string, object_id: string, properties: unknown): (types.Result?, error?)
@@ -452,15 +452,15 @@ function M.update_object(conn: types.Conn, object_type: string, object_id: strin
     if not payload then
         return ({ success = false, error = "properties must be a JSON object", status_code = 0 } :: types.Result)
     end
-    return M.patch(conn, "/crm/v3/objects/" .. object_type .. "/" .. encode_segment(object_id), { properties = payload })
+    return M.patch(conn, "/crm/objects/2026-09/" .. object_type .. "/" .. encode_segment(object_id), { properties = payload })
 end
 
 function M.archive_object(conn: types.Conn, object_type: string, object_id: string): (types.Result?, error?)
-    return M.delete(conn, "/crm/v3/objects/" .. object_type .. "/" .. encode_segment(object_id))
+    return M.delete(conn, "/crm/objects/2026-09/" .. object_type .. "/" .. encode_segment(object_id))
 end
 
 function M.create_association(conn: types.Conn, from_type: string, from_id: string, to_type: string, to_id: string): (types.Result?, error?)
-    local path = "/crm/v4/objects/" .. from_type .. "/" .. encode_segment(from_id)
+    local path = "/crm/objects/2026-09/" .. from_type .. "/" .. encode_segment(from_id)
         .. "/associations/default/" .. to_type .. "/" .. encode_segment(to_id)
     return M.request_json(conn, "PUT", path, nil, nil, { [200] = true, [201] = true, [204] = true })
 end

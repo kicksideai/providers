@@ -51,7 +51,7 @@ function M.object_resources(): { ResourceRow }
 end
 
 -- The supported CRM object types as pickable resources (resource pickers /
--- automations). The objects share the uniform /crm/v3/objects/{type} API.
+-- automations). The objects share the uniform /crm/objects/2026-09/{type} API.
 function M.discover_resources(_args: unknown): (DiscoverResult?, error?)
     local conn, err = open()
     if not conn then return nil, err end
