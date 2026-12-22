@@ -61,7 +61,7 @@ Install the OCR processor and PDF rasterizer requirements, configure the generat
 
 For a PDF page rejected before transcription, inspect its entry in `ocr_page_outcomes`. `unsupported_image_format` identifies an incompatible attachment. `image_too_large` includes the binary size, the available pixel dimensions and the budget the image was held to (`max_bytes`, `max_edge`). A page the rasterizer could not render carries the rasterizer's code (`render_failed`). When the model backend is unavailable (wippy/llm also reports a provider that refuses the request this way), the stage fails retriably with `failure = { code = "recognition_unavailable" }`, which the upload keeps once it stops retrying. A retry checks the current artifact before submitting it to the model.
 
-When no model exists for the configured name or class, the stage succeeds without reading a page: the upload keeps the text it has and carries `ocr_error = "model_missing"`. Upload the file again once a model is set up.
+When no model exists for the configured name or class, the stage succeeds and leaves the unread pages pending: the upload keeps the text it has and carries `ocr_error = "model_missing"`. Upload the file again once a model is set up.
 
 For processing jobs, OCR reports progress through Jobs 0.1.83 or later before
 each page batch. Each report uses the active execution's lease, and OCR stops

@@ -183,15 +183,38 @@ return {run = test.run_cases(function()
             test.eq(result.metadata.ocr_error, "transcription_failed")
         end)
 
-        it("fails for a retry while the provider behind the model cannot be reached", function()
-            no_model()
-            llm._model_resolver = {resolve = function()
-                return nil, errors.new({kind = errors.UNAVAILABLE, message = "The provider behind the model is unavailable."})
-            end}
+        it("fails for a retry while the application cannot tell whether the model exists", function()
             setting("ocr_model", "class:fast")
-            local result = stage.process(seed(nil))
-            test.is_false(result.success)
-            test.eq(result.failure and result.failure.code, "recognition_unavailable")
+            for _, kind in ipairs({errors.UNAVAILABLE, errors.INTERNAL}) do
+                no_model()
+                llm._model_resolver = {resolve = function()
+                    return nil, errors.new({kind = kind, message = "The model could not be read."})
+                end}
+                local result = stage.process(seed(nil))
+                test.is_false(result.success, tostring(kind))
+                test.eq(result.failure and result.failure.code, "recognition_unavailable")
+            end
+        end)
+
+        it("keeps the pages it read when the model is removed during a document", function()
+            local params = seed(nil)
+            local _, image_err = content.create_artifact({upload_id = params.upload_id, kind = "image", role = "rendered-page",
+                mime_type = "image/png", content = PNG, storage_id = STORAGE, ordinal = 2, metadata = {page = 2}})
+            test.is_nil(image_err)
+            local resolver = llm._model_resolver
+            local result = stage.run(params, {batch_size = 1, should_continue = function()
+                if #requests == 1 then no_model() end
+                return true
+            end})
+            test.is_true(result.success, tostring(result.error))
+            test.eq(result.metadata.ocr_error, "model_missing")
+            test.eq(result.metadata.ocr_pages, 1)
+            test.eq(result.metadata.ocr_total_pages, 2)
+            llm._model_resolver = resolver
+            result = stage.process(params)
+            test.is_true(result.success, tostring(result.error))
+            test.eq(result.metadata.ocr_error, false)
+            test.eq(#requests, 2)
         end)
 
         it("rejects false metadata before generation through the stage", function()
