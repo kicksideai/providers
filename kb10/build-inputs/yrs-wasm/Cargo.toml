@@ -3,7 +3,8 @@
 name = "kb10_yrs_wasm"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+publish = false
+license-file = "../../../LICENSE.md"
 description = "WebAssembly component wrapping yrs (Yjs v1 wire-compatible CRDT) for O(|delta|) validation, compaction, state-vector diffing, and agent text edits"
 
 [lib]
