@@ -974,6 +974,27 @@ entries:
       materializer_store: kickside.kb10.injection:materializer_store
       ops: kickside.kb10.persist:ops
 
+  - name: documents_rooms_memory_bench
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_doc_bench
+      timeout: 120s
+    source: file://documents_live_actor_and_benchmark_test.lua
+    method: run_rooms_mem
+    modules: [sql, json, uuid, time, process, channel, base64]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      document_live: kickside.kb10.persist:document_live
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
+      markdown_sanitize: kickside.kb10.engine.live:markdown_sanitize
+      room_client: kickside.kb10.engine.live:room_client
+      source_materializer: kickside.kb10.injection:source_materializer
+      materializer_store: kickside.kb10.injection:materializer_store
+      ops: kickside.kb10.persist:ops
+
   - name: kb10_upgrade_edits_verify
     kind: function.lua
     meta:

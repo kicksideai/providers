@@ -695,18 +695,11 @@ local function define_benchmarks()
                     -- Every 4 rounds, interleave an AI agent edit serialized through the exact same doc_room!
                     if round % 4 == 0 then
                         local ag_actor = (round % 8 == 0) and a2 or a1
-                        local snap_now = assert(room_client.call(collab_store, doc.node_id, "join", { actor_id = ag_actor, can_write = true }, opts))
-                        local parts: { string } = {}
-                        if type(snap_now.snapshot_b64) == "string" and snap_now.snapshot_b64 ~= "" then
-                            parts[#parts + 1] = assert(base64.decode(snap_now.snapshot_b64))
-                        end
-                        for _, u in ipairs(snap_now.updates or {}) do
-                            if type(u.update_b64) == "string" and u.update_b64 ~= "" then
-                                parts[#parts + 1] = assert(base64.decode(u.update_b64))
-                            end
-                        end
-                        local merged_now = #parts == 1 and parts[1] or assert(yrs.merge_updates(parts))
-                        local live_text = assert(yrs.read_text(merged_now))
+                        -- Agent reads up-to-the-millisecond live text directly via doc_room `read_text`
+                        -- (automatically folds compacted snapshot + all uncompacted deltas).
+                        local read_now = assert(room_client.call(collab_store, doc.node_id, "read_text", { actor_id = ag_actor }, opts))
+                        test.is_true(read_now.ok, tostring(read_now.error))
+                        local live_text = tostring(read_now.text or "")
                         local ag_tag = (ag_actor == a1) and (" [agent1-r" .. tostring(round) .. "]") or (" [agent2-r" .. tostring(round) .. "]")
                         local t0 = now_ms()
                         local ag_res = assert(room_client.call(collab_store, doc.node_id, "apply_agent_edit", {
@@ -908,7 +901,89 @@ local function define_benchmarks()
     end)
 end
 
+local function define_rooms_mem()
+    test.describe("Isolated 50-Room OS RSS Memory Profile", function()
+        test.it("measures OS VmRSS across baseline -> yrs WASM -> 50 active rooms -> idle auto-exit", function()
+            local mem_store = uuid.v7()
+            assert(store.create_store(mem_store, "bench-embed", {}, {}))
+            local mem_user = uuid.v7()
+            local ok, err = pcall(function()
+                local room_count = 50
+                local doc_ids: { string } = {}
+                local room_opts = { compact_count = 20, idle_exit_ms = 120 }
+                local base_content = make_sections(12)
+                for i = 1, room_count do
+                    local d = assert(documents.create(mem_store, {
+                        title = "RSS Room " .. tostring(i),
+                        content = base_content,
+                        actor_id = mem_user,
+                    }))
+                    doc_ids[i] = d.node_id
+                end
+
+                -- Phase 1: Booted + docs seeded, BEFORE any WASM call or live room
+                time.sleep("600ms")
+                local t_baseline = now_ms()
+
+                -- Phase 2: Load Rust yrs WASM once (inline pool)
+                local seeded = assert(yrs.seed_text(base_content, 1))
+                test.is_true(#seeded > 0)
+                time.sleep("600ms")
+                local t_wasm = now_ms()
+
+                -- Phase 3: 50 concurrent active doc_room actors + 5 updates each (250 updates)
+                local snaps: { string } = {}
+                for i = 1, room_count do
+                    local j = assert(room_client.call(mem_store, doc_ids[i], "join", { actor_id = mem_user, can_write = true }, room_opts))
+                    test.is_true(j.ok)
+                    snaps[i] = assert(base64.decode(j.snapshot_b64))
+                end
+                for step = 1, 5 do
+                    for i = 1, room_count do
+                        local d = assert(yrs.apply_text_edit(snaps[i], base_content .. " r" .. tostring(i) .. "s" .. tostring(step), 3000 + i * 10 + step))
+                        local res = assert(room_client.call(mem_store, doc_ids[i], "apply_update", {
+                            actor_id = mem_user, can_write = true, update_bytes = d,
+                        }, room_opts))
+                        test.is_true(res.ok)
+                        snaps[i] = assert(yrs.merge_updates({ snaps[i], d }))
+                    end
+                end
+                time.sleep("600ms")
+                local t_50_active = now_ms()
+
+                -- Phase 4: All leave -> wait for ALL 50 rooms to auto-exit
+                for i = 1, room_count do
+                    assert(room_client.call(mem_store, doc_ids[i], "leave", { actor_id = mem_user }, room_opts))
+                end
+                for _ = 1, 60 do
+                    time.sleep("25ms")
+                    local rem = 0
+                    for i = 1, room_count do
+                        if process.registry.lookup(room_client.room_name(mem_store, doc_ids[i])) then rem = rem + 1 end
+                    end
+                    if rem == 0 then break end
+                end
+                snaps = {}
+                collectgarbage("collect")
+                collectgarbage("collect")
+                time.sleep("600ms")
+                local t_50_exited = now_ms()
+
+                record_bench("ROOMS_RSS_PHASES_MS", {
+                    t_baseline_ms = math.floor(t_baseline),
+                    t_wasm_loaded_ms = math.floor(t_wasm),
+                    t_50_active_ms = math.floor(t_50_active),
+                    t_50_exited_ms = math.floor(t_50_exited),
+                })
+            end)
+            store.delete_store(mem_store)
+            if not ok then error(err) end
+        end)
+    end)
+end
+
 return {
     run = test.run_cases(define_tests),
     run_bench = test.run_cases(define_benchmarks),
+    run_rooms_mem = test.run_cases(define_rooms_mem),
 }

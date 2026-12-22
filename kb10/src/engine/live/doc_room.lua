@@ -517,6 +517,41 @@ local function handle_command(state: any, cmd: any): boolean
         return false
     end
 
+    if op == "read_text" then
+        local user_id = trim(cmd.actor_id)
+        if user_id == "" then
+            reply(cmd, { ok = false, error = "actor_id is required", code = "permission_denied" })
+            return false
+        end
+        local current_state = state.snapshot
+        if state.pending_count > 0 then
+            local inputs: { string } = {}
+            if state.snapshot ~= "" then inputs[#inputs + 1] = state.snapshot end
+            for _, u in ipairs(state.pending_updates) do
+                if u.update_bytes ~= "" then inputs[#inputs + 1] = u.update_bytes end
+            end
+            local merged, m_err = state.yrs.merge_updates(inputs, yrs.MAX_SNAPSHOT_BYTES)
+            if m_err or not merged then
+                reply(cmd, { ok = false, error = tostring(m_err or "failed to merge live state") })
+                return false
+            end
+            current_state = merged
+        end
+        local text, r_err = state.yrs.read_text(current_state)
+        if r_err then
+            reply(cmd, { ok = false, error = tostring(r_err) })
+            return false
+        end
+        reply(cmd, {
+            ok = true,
+            text = text or "",
+            head_seq = state.head_seq,
+            compacted_seq = state.compacted_seq,
+            settled_version = state.settled_version,
+        })
+        return false
+    end
+
     if op == "compact" then
         local ok, c_err = run_compaction(state)
         reply(cmd, { ok = ok, error = c_err and tostring(c_err) or nil, compacted_seq = state.compacted_seq })
