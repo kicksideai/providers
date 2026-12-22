@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.33](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.32...llm-ocr-v0.1.33) (2026-12-22)
+
+
+### Bug Fixes
+
+* each module's description says what a person can do with it ([#381](https://github.com/kicksideai/providers/issues/381)) ([efd8d9b](https://github.com/kicksideai/providers/commit/efd8d9b7fd1554d77891a110b2b9c68829f13b9c))
+
+## [0.1.32](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.31...llm-ocr-v0.1.32) (2026-12-21)
+
+
+### Bug Fixes
+
+* **llm-ocr:** an unavailable model and an unrendered page are named by code ([#376](https://github.com/kicksideai/providers/issues/376)) ([44c65af](https://github.com/kicksideai/providers/commit/44c65af0d5debfae0e7b8d80d8aa0018778616d5))
+
+## [0.1.31](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.30...llm-ocr-v0.1.31) (2026-12-20)
+
+
+### Bug Fixes
+
+* **llm-ocr:** hold an uploaded image to the page image budget ([#351](https://github.com/kicksideai/providers/issues/351)) ([3d4e1d3](https://github.com/kicksideai/providers/commit/3d4e1d3e6dbe55e49bfff511465901a1d0067558))
+
 ## [0.1.30](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.29...llm-ocr-v0.1.30) (2026-11-28)
 
 

@@ -14,6 +14,11 @@ entries:
       title: KickSide Slack
       comment: Slack bot-token + Socket Mode connection, reply provider, resource discovery, and normalized inbound adapter for channel/DM bots.
 
+  - name: dep.wippy.migration
+    version: '>=0.3.29'
+    kind: ns.dependency
+    component: wippy/migration
+
   - name: dep.kickside.component
     version: '>=0.3.23'
     kind: ns.dependency

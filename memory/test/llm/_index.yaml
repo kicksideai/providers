@@ -155,3 +155,55 @@ entries:
     providers:
       - id: app.llm:provider
         provider_model: test-4k
+
+  - name: window-8192
+    kind: registry.entry
+    meta:
+      type: llm.model
+      name: window-8192
+      title: 8192-token window test model
+      capabilities: [generate]
+    max_tokens: 8192
+    output_tokens: 2048
+    providers:
+      - id: app.llm:provider
+        provider_model: window-8192
+
+  - name: window-32768
+    kind: registry.entry
+    meta:
+      type: llm.model
+      name: window-32768
+      title: 32768-token window test model
+      capabilities: [generate]
+    max_tokens: 32768
+    output_tokens: 2048
+    providers:
+      - id: app.llm:provider
+        provider_model: window-32768
+
+  - name: window-131072
+    kind: registry.entry
+    meta:
+      type: llm.model
+      name: window-131072
+      title: 131072-token window test model
+      capabilities: [generate]
+    max_tokens: 131072
+    output_tokens: 2048
+    providers:
+      - id: app.llm:provider
+        provider_model: window-131072
+
+  - name: window-262144
+    kind: registry.entry
+    meta:
+      type: llm.model
+      name: window-262144
+      title: 262144-token window test model
+      capabilities: [generate]
+    max_tokens: 262144
+    output_tokens: 2048
+    providers:
+      - id: app.llm:provider
+        provider_model: window-262144

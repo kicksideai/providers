@@ -93,6 +93,9 @@ local function define_tests()
                     get_access_token = function(_self: any): any
                         return { success = false, error = "denied" }, nil
                     end,
+                    get_info = function(_self: any): any
+                        return { connection_state = "connected" }, nil
+                    end,
                 },
             })
             test.is_nil(auth)
@@ -110,6 +113,28 @@ local function define_tests()
             test.is_nil(auth)
             test.is_true(errors.is(err, errors.PERMISSION_DENIED))
             test.ok(tostring(err):find("expired") ~= nil)
+        end)
+
+        test.it("asks for a reconnect when the OAuth connection needs one", function()
+            local function oauth(state: string): any
+                return {
+                    get_access_token = function(_self: any): any
+                        return { success = false, is_expired = true, error = "Token expired and refresh failed: invalid_grant" }, nil
+                    end,
+                    get_info = function(_self: any): any
+                        return { connection_state = state }, nil
+                    end,
+                }
+            end
+            local auth, err = api.authorization({ mode = "oauth", oauth_conn = oauth("needs_reauth") })
+            test.is_nil(auth)
+            test.is_true(errors.is(err, errors.PERMISSION_DENIED))
+            test.contains(err:message(), "reconnect the GitHub account")
+
+            auth, err = api.authorization({ mode = "oauth", oauth_conn = oauth("connected") })
+            test.is_nil(auth)
+            test.is_true(errors.is(err, errors.UNAVAILABLE))
+            test.eq(err:message(), "Token expired and refresh failed: invalid_grant")
         end)
 
         test.it("reads the next page from the Link header", function()

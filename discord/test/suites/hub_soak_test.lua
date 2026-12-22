@@ -6,6 +6,8 @@ local channel = require("channel")
 local time = require("time")
 local observer = require("observer")
 
+local IMPL_ID = "kickside.discord.connection:discord_connection"
+
 local function exercise(delay, first_round, last_round)
     local parent_name = "app.suites.discord.soak.parent"
     local registered, err = process.registry.register(parent_name, nil, process.registry.CONSISTENT)
@@ -46,7 +48,11 @@ local function exercise(delay, first_round, last_round)
         end
     end
     local function create(token)
-        local result = call("kickside.connection.registry:register", {provider = "discord", name = "Hub soak connection", auth = {bot_token = token}})
+        local result = call("kickside.component.binding:register_component_func", {
+            impl_id = IMPL_ID,
+            private_context = {bot_token = token},
+            meta = {title = "Hub soak connection", class = "connection", provider = "discord"},
+        })
         connections[result.component_id] = true
         return result.component_id
     end

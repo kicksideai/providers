@@ -1,7 +1,7 @@
 organization: kickside
 module: asr
 type: plugin
-description: KickSide ASR — speech transcription for audio uploads. A universal upload stage that turns a stored audio file into the upload's text content, with the transcriber chosen by the deployment through a contract.
+description: "Turn uploaded audio and video into text."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

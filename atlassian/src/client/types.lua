@@ -6,6 +6,8 @@ local endpoints = require("endpoints")
 local M = {}
 
 M.OAUTH_CONTRACT = "kickside.oauth:oauth_connection_contract"
+-- The OAuth connection state that asks the person to reconnect the account.
+M.NEEDS_REAUTH_STATE = "needs_reauth"
 function M.accessible_resources(): string
     return endpoints.get("kickside.atlassian:endpoints", "resources")
 end

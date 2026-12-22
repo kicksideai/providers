@@ -9,6 +9,7 @@ local function define_tests()
         local function ranked_store(count: integer, windows: { integer }?): any
             return {
                 get_store = function(): (any, any) return { id = "store", config = { analysis_model = false } }, nil end,
+                get_nodes = function(): (any, any) return {}, nil end,
                 vector_search = function(_, _, options: any): (any, any)
                     if options.node_types[1] == "summary" and #options.node_types == 1 then return {}, nil end
                     if windows then windows[#windows + 1] = options.limit end
@@ -72,6 +73,62 @@ local function define_tests()
             end)
         end)
 
+        -- Each match names its document in title: the document's title, else the
+        -- file name it was uploaded as. The documents are read in one batch.
+        test.it("names each match by its document title, else its file name, in one batch read", function()
+            local lookups = {}
+            local store = ranked_store(3)
+            local search = store.vector_search
+            store.vector_search = function(store_id: any, vector: any, options: any): (any, any)
+                local rows, err = search(store_id, vector, options)
+                for index, row in ipairs(rows or {}) do row.parent_id = index == 3 and "doc-file" or "doc-text" end
+                return rows, err
+            end
+            store.get_nodes = function(_, ids: any): (any, any)
+                lookups[#lookups + 1] = ids
+                return {
+                    { id = "doc-text", node_type = "document", metadata = { title = "Delivery handbook", original_filename = "ignored.txt" } },
+                    { id = "doc-file", node_type = "document", metadata = { original_filename = "returns.pdf" } },
+                }, nil
+            end
+            local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
+            query_service._ctx = { get = function(): any return "kb" end }
+            query_service._llm = { embed = function(): (any, any) return { result = { { 1, 0 } } }, nil end }
+            query_service._store = store
+            local ok, failure = pcall(function()
+                local result, err = query_service.handle({ query = "tea" })
+                test.is_nil(err)
+                test.eq(result.items[1].title, "Delivery handbook")
+                test.eq(result.items[2].title, "Delivery handbook")
+                test.eq(result.items[3].title, "returns.pdf")
+                test.eq(result.items[1].meta.parent_id, "doc-text")
+                test.eq(#lookups, 1)
+                test.eq(#lookups[1], 2)
+            end)
+            query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
+            if not ok then error(failure) end
+        end)
+
+        test.it("fails with the store's typed error when the document lookup fails", function()
+            local failure = errors.new({ kind = errors.UNAVAILABLE, message = "database unavailable" })
+            local store = ranked_store(1)
+            local search = store.vector_search
+            store.vector_search = function(store_id: any, vector: any, options: any): (any, any)
+                local rows, err = search(store_id, vector, options)
+                for _, row in ipairs(rows or {}) do row.parent_id = "doc" end
+                return rows, err
+            end
+            store.get_nodes = function(): (any, any) return nil, failure end
+            local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
+            query_service._ctx = { get = function(): any return "kb" end }
+            query_service._llm = { embed = function(): (any, any) return { result = { { 1, 0 } } }, nil end }
+            query_service._store = store
+            local result, err = query_service.handle({ query = "tea" })
+            query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
+            test.is_nil(result)
+            test.is_true(errors.is(err, errors.UNAVAILABLE))
+        end)
+
         test.it("returns invalid paging input as a domain error", function()
             with_ranked_store(1, nil, function()
                 for _, request in ipairs({ { query = "tea", offset = -1 }, { query = "tea", offset = 1.5 }, { query = "tea", limit = 0 } }) do
@@ -127,6 +184,7 @@ local function define_tests()
                     return { id = "store", config = { analysis_model = configured, enable_reranking = optimizations,
                         query_strategy = optimizations and "hyde" or "plain", self_tuning = optimizations } }, nil
                 end,
+                get_nodes = function(): (any, any) return {}, nil end,
                 vector_search = function(_, _, options: any): (any, any)
                     if #options.node_types == 1 and options.node_types[1] == "summary" then
                         return { { id = "summary", parent_id = "document", node_type = "summary", similarity = 0.8 } }, nil
@@ -214,6 +272,7 @@ local function define_tests()
             }
             query_service._store = {
                 get_store = function(): (any, any) return { id = "store", config = { analysis_model = "analysis" } }, nil end,
+                get_nodes = function(): (any, any) return {}, nil end,
                 vector_search = function(_, _, options: any): (any, any)
                     if options.parent_id then
                         scoped[options.parent_id] = true
@@ -261,6 +320,7 @@ local function define_tests()
             }
             query_service._store = {
                 get_store = function(): (any, any) return { id = "store", config = { analysis_model = "analysis" } }, nil end,
+                get_nodes = function(): (any, any) return {}, nil end,
                 vector_search = function(_, _, options: any): (any, any)
                     if options.parent_id then
                         scoped[options.parent_id] = true
@@ -294,6 +354,7 @@ local function define_tests()
                 }
                 query_service._store = {
                     get_store = function(): (any, any) return { id = "store", config = { analysis_model = "analysis" } }, nil end,
+                    get_nodes = function(): (any, any) return {}, nil end,
                     vector_search = function(_, _, options: any): (any, any)
                         if options.parent_id then scoped_calls = scoped_calls + 1 end
                         return { { id = "summary", parent_id = "known-document", node_type = "summary", similarity = 0.8 } }, nil
@@ -349,6 +410,7 @@ local function define_tests()
                         },
                     }, nil
                 end,
+                get_nodes = function(): (any, any) return {}, nil end,
                 vector_search = function(store_id: any, vector: any, options: any): (any, any)
                     test.eq(options.query_text, "actors")
                     search_calls = search_calls + 1
@@ -406,6 +468,7 @@ local function define_tests()
                 }
                 query_service._store = {
                     get_store = function(): (any, any) return { id = "store", config = { analysis_model = "class:fast", enable_reranking = stage == "rerank" } }, nil end,
+                    get_nodes = function(): (any, any) return {}, nil end,
                     vector_search = function(_, _, options: any): (any, any)
                         if options.parent_id and stage == "scoped_search" then
                             return nil, errors.new({ kind = errors.INTERNAL, message = "scoped search unavailable" })
@@ -449,6 +512,7 @@ local function define_tests()
                 }
                 query_service._store = {
                     get_store = function(): (any, any) return { id = "store", config = { analysis_model = "class:fast", enable_reranking = stage == "rerank" } }, nil end,
+                    get_nodes = function(): (any, any) return {}, nil end,
                     vector_search = function(): (any, any)
                         return { { id = "candidate", parent_id = "doc", content = "evidence", node_type = "summary", similarity = 0.8 } }, nil
                     end,
@@ -510,6 +574,7 @@ local function define_tests()
                         return { id = "store", embedding_model = "class:embed",
                             config = { analysis_model = "class:fast", query_strategy = "hyde" } }, nil
                     end,
+                    get_nodes = function(): (any, any) return {}, nil end,
                     vector_search = function(): (any, any)
                         return { { id = "candidate", parent_id = "doc", content = "evidence", node_type = "summary", similarity = 0.8 } }, nil
                     end,
@@ -539,6 +604,7 @@ local function define_tests()
                 get_store = function(): (any, any)
                     return { id = "store-id", embedding_model = "model", config = { analysis_model = "analysis" } }, nil
                 end,
+                get_nodes = function(): (any, any) return {}, nil end,
                 vector_search = function(store_id: any, vector: any, options: any): (any, any)
                     search_calls = search_calls + 1
                     test.eq(options.query_text, "PART_NUMBER 82 Dimensions")

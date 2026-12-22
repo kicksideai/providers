@@ -23,6 +23,7 @@ local function define_tests()
             local attempts, writes, selects, options = {}, {}, 0, nil
             local registrations = 0
             local fixture = hub.new({
+                migrations_ready = function() return true, nil end,
                 process = {
                     set_options = function(value) options = value; return true, nil end,
                     event = { CANCEL = "cancel" },

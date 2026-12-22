@@ -59,9 +59,10 @@ export function useKbBrowse(kbId: () => string, opts: {
   // Navigation can supersede an in-flight background refresh. Only the latest
   // request for the current KB can update the displayed window.
   let loadSeq = 0
+  let kbDeleted = false
   async function load() {
     const id = kbId()
-    if (!id) return
+    if (!id || kbDeleted) return
     const seq = ++loadSeq
     loading.value = true
     notice.value = ''
@@ -167,7 +168,7 @@ export function useKbBrowse(kbId: () => string, opts: {
     reconcileQueued = false
   }
   function scheduleRefresh() {
-    if (!kbId()) return
+    if (!kbId() || kbDeleted) return
     if (reconciling) { reconcileQueued = true; return }
     if (reconcileTimer !== undefined) return
     reconcileTimer = setTimeout(async () => {
@@ -184,15 +185,29 @@ export function useKbBrowse(kbId: () => string, opts: {
     }, RECONCILE_WINDOW_MS)
   }
 
+  function stopForDeletion() {
+    kbDeleted = true
+    cancelRefresh()
+    loadSeq++
+    loading.value = false
+    pendingTimers.forEach((t) => clearTimeout(t))
+    pendingTimers.clear()
+    pendingTargets.clear()
+    deleting.value = {}
+  }
+
   let unbind: (() => void) | null = null
   let realtimeRun = 0
   function syncRealtime(id: string) {
     const run = ++realtimeRun
+    kbDeleted = false
     if (unbind) { unbind(); unbind = null }
     if (!id) return
-    const off = subscribeComponentMeta(id, () => {
-      if (run === realtimeRun) scheduleRefresh()
-    })
+    const off = subscribeComponentMeta(
+      id,
+      () => { if (run === realtimeRun) scheduleRefresh() },
+      () => { if (run === realtimeRun) stopForDeletion() },
+    )
     if (run !== realtimeRun) {
       if (off) off()
       return
@@ -216,8 +231,8 @@ export function useKbBrowse(kbId: () => string, opts: {
     nodes.value = []
     indexingNotice.value = ''
     indexingRetrying.value = false
-    void load()
     if (id !== previousId) syncRealtime(id)
+    void load()
   }, { immediate: true })
 
   return {

@@ -8,12 +8,14 @@ import RailHeader from './shared/RailHeader.vue'
 
 const proxy = vi.hoisted(() => ({
   get: vi.fn(),
+  detail: vi.fn(),
   post: vi.fn(),
   on: vi.fn(),
   view: 'wiki' as 'wiki' | 'graph',
 }))
 vi.mock('@wippy-fe/proxy', () => ({
-  api: { get: proxy.get, post: proxy.post },
+  // The knowledge detail read (the caller's access) is separate from the browse reads counted here.
+  api: { get: (url: string) => url === '/api/v1/knowledge/kb' ? proxy.detail(url) : proxy.get(url), post: proxy.post },
   on: proxy.on,
   host: { handleError: vi.fn() },
   loadByTagName: vi.fn(async () => {}),
@@ -34,6 +36,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   proxy.get.mockResolvedValue({ data: { success: true, pending_source: { count: 0, truncated: false } } })
+  proxy.detail.mockResolvedValue({ data: { success: true, id: 'kb', access_level: 15 } })
   proxy.on.mockReturnValue(vi.fn())
 })
 

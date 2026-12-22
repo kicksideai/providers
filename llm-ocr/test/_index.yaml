@@ -241,6 +241,7 @@ entries:
       upload_record_repo: kickside.uploads.persist:upload_record_repo
       artifact_parts_repo: kickside.uploads.persist:artifact_parts_repo
       image_processor: kickside.uploads.images:processor
+      page_images: kickside.uploads.rasterize:page_images
     method: run
 
   - name: ocr_api_test

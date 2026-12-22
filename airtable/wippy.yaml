@@ -1,7 +1,7 @@
 organization: kickside
 module: airtable
 type: plugin
-description: Airtable OAuth and access-token connections with typed, paginated reader/writer API tools.
+description: "Connect Airtable and let agents read and change its records."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

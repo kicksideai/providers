@@ -293,16 +293,60 @@ local function rerank_results(user_query, all_results, analysis_model: string, c
     return ranked, { status = "applied", candidate_count = count }
 end
 
+-- A document's name for a reader: its title, else the name of the file it was
+-- uploaded as.
+local DOCUMENT_NAME_KEYS = { "title", "original_filename", "filename" }
+
+local function document_name(document: any): string?
+    local metadata = type(document) == "table" and type(document.metadata) == "table" and document.metadata or {}
+    for _, key in ipairs(DOCUMENT_NAME_KEYS) do
+        local value = metadata[key]
+        if type(value) == "string" and trim(value) ~= "" then return value end
+    end
+    return nil
+end
+
+-- The document node a ranked match belongs to: a document is its own, every
+-- other node (chunk, summary) hangs under its parent document.
+local function document_id_of(row: any): string?
+    local id = row.node_type == kc.NODE_TYPE.DOCUMENT and row.id or row.parent_id
+    return type(id) == "string" and id ~= "" and id or nil
+end
+
+-- document id -> name for the documents the matches belong to, read in one batch.
+local function document_names(store_id: string, rows: { any }): ({ [string]: string }?, any?)
+    local ids, seen = {}, {}
+    for _, row in ipairs(rows) do
+        local id = document_id_of(row)
+        if id and not seen[id] then
+            seen[id] = true
+            ids[#ids + 1] = id
+        end
+    end
+    local names = {}
+    if #ids == 0 then return names, nil end
+    local documents, err = M._store.get_nodes(store_id, ids)
+    if err then return nil, errors.wrap(err, "document title lookup failed") end
+    for _, document in ipairs(documents or {}) do
+        if document.node_type == kc.NODE_TYPE.DOCUMENT then
+            local name = document_name(document)
+            if name then names[document.id] = name end
+        end
+    end
+    return names, nil
+end
+
 -- One ranked match: its id and full content, with every other node field (node
 -- type, content type, parent, metadata, timestamps and ranking scores) in meta.
 -- content_type distinguishes image chunk nodes (image/*) from text; the node
--- metadata carries the upload reference to fetch the bytes.
-local function format_result_item(row)
+-- metadata carries the upload reference to fetch the bytes. title names the
+-- document the match belongs to.
+local function format_result_item(row, title: string?)
     local meta = {}
     for key, value in pairs(row) do
         if key ~= "id" and key ~= "content" then meta[key] = value end
     end
-    return { id = row.id, content = row.content or "", meta = meta }
+    return { id = row.id, title = title, content = row.content or "", meta = meta }
 end
 
 -- query { query, limit?, offset? } answers the ranked matches at
@@ -364,9 +408,14 @@ local function handle(request)
         if analysis_model and candidate_limit and #ranked > 0 then
             ranked, rerank_diagnostic = rerank_results(query_text, ranked, analysis_model, candidate_limit)
         end
+        local page = {}
+        for index = offset + 1, math.min(offset + limit, #ranked) do page[#page + 1] = ranked[index] end
+        local names, names_err = document_names(kb_store.id :: string, page)
+        if names_err then return nil, names_err end
         local items = {}
-        for index = offset + 1, math.min(offset + limit, #ranked) do
-            table.insert(items, format_result_item(ranked[index]))
+        for _, row in ipairs(page) do
+            local document_id = document_id_of(row)
+            table.insert(items, format_result_item(row, document_id and names[document_id] or nil))
         end
         local result = { success = true, items = items, count = #items,
             next_offset = #ranked > offset + limit and offset + limit or nil }

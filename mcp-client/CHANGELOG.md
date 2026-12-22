@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.15](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.14...mcp-client-v0.2.15) (2026-12-22)
+
+
+### Bug Fixes
+
+* each module's description says what a person can do with it ([#381](https://github.com/kicksideai/providers/issues/381)) ([efd8d9b](https://github.com/kicksideai/providers/commit/efd8d9b7fd1554d77891a110b2b9c68829f13b9c))
+
+## [0.2.14](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.13...mcp-client-v0.2.14) (2026-12-21)
+
+
+### Bug Fixes
+
+* **mcp-client:** the sign-in method cards show their whole description ([#378](https://github.com/kicksideai/providers/issues/378)) ([fd5f959](https://github.com/kicksideai/providers/commit/fd5f959e2b070c39de6d0a80760a5af36afd2e90))
+
 ## [0.2.13](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.12...mcp-client-v0.2.13) (2026-12-12)
 
 

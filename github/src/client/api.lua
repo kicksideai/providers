@@ -135,6 +135,19 @@ local function extract_error(response: any): (string, integer, string)
 end
 M.extract_error = extract_error
 
+-- A token the connection cannot produce asks for a reconnect when the
+-- connection's state is needs_reauth, the state the Connections screen shows.
+local function token_failure(oauth_conn: any, message: string): error
+    local info, info_err = oauth_conn:get_info({})
+    if info_err then
+        return errors.new({ kind = errors.UNAVAILABLE, message = message .. "; connection state unavailable: " .. tostring(info_err) })
+    end
+    if type(info) == "table" and info.connection_state == types.NEEDS_REAUTH_STATE then
+        return errors.new({ kind = errors.PERMISSION_DENIED, message = "The GitHub connection needs a reconnect; reconnect the GitHub account" })
+    end
+    return errors.new({ kind = errors.UNAVAILABLE, message = message })
+end
+
 local function authorization(conn: types.Conn): (string?, error?)
     if conn.mode == "credential" then
         local auth = conn.header
@@ -155,7 +168,7 @@ local function authorization(conn: types.Conn): (string?, error?)
     end
     local result = raw :: types.AccessToken
     if result.success == false then
-        return nil, errors.new({ kind = errors.UNAVAILABLE, message = tostring(result.error or "token retrieval failed") })
+        return nil, token_failure(oauth_conn, tostring(result.error or "token retrieval failed"))
     end
     if result.is_expired then
         return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "GitHub connection token is expired; reconnect the GitHub account" })

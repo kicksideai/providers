@@ -155,6 +155,7 @@ entries:
     method: main
     modules: [channel, logger, env, process, registry]
     imports:
+      await: wippy.migration:await
       component: kickside.component:component
       connection: kickside.connection:base_connection
       health: kickside.discord.gateway:health

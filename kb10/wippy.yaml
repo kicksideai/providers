@@ -1,7 +1,7 @@
 organization: kickside
 module: kb10
 type: plugin
-description: KickSide KB10 — the document/graph knowledge-base engine. Owns the kb10_* schema and node/edge/embedding store, durable embeddable/queryable/deletable bindings, and the kb_store engine contract used by kickside/knowledge.
+description: "Stores and searches the documents of your knowledge bases."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

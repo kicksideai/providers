@@ -182,6 +182,7 @@ local function extract(input)
     metadata.source = trim(metadata.source) ~= "" and metadata.source or "knowledge"
 
     local title = trim(body.title or metadata.title or metadata.filename or metadata.source_url)
+    if title ~= "" then metadata.title = title end
 
     local document = {
         external_source = source,

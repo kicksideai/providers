@@ -14,6 +14,11 @@ entries:
       title: KickSide Discord
       comment: Discord bot-token connection, reply provider, resource discovery, normalized inbound adapter for DM/channel bots, and data-sync source/sink for channel messages.
 
+  - name: dep.wippy.migration
+    version: '>=0.3.29'
+    kind: ns.dependency
+    component: wippy/migration
+
   - name: dep.kickside.component
     version: '>=0.3.23'
     kind: ns.dependency

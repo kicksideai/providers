@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.27](https://github.com/kicksideai/providers/compare/slack-v0.1.26...slack-v0.1.27) (2026-12-22)
+
+
+### Bug Fixes
+
+* each module's description says what a person can do with it ([#381](https://github.com/kicksideai/providers/issues/381)) ([efd8d9b](https://github.com/kicksideai/providers/commit/efd8d9b7fd1554d77891a110b2b9c68829f13b9c))
+
+## [0.1.26](https://github.com/kicksideai/providers/compare/slack-v0.1.25...slack-v0.1.26) (2026-12-21)
+
+
+### Bug Fixes
+
+* Discord, Slack and Telegram declare the migration version their listeners wait with ([#380](https://github.com/kicksideai/providers/issues/380)) ([4787636](https://github.com/kicksideai/providers/commit/47876364a527ec79313c76d5292034bcda53f48d))
+
+## [0.1.25](https://github.com/kicksideai/providers/compare/slack-v0.1.24...slack-v0.1.25) (2026-12-19)
+
+
+### Bug Fixes
+
+* discord, telegram and slack hubs wait for the component migrations ([#342](https://github.com/kicksideai/providers/issues/342)) ([e926c28](https://github.com/kicksideai/providers/commit/e926c2863397f1a2958938c629c15e64038fa328))
+
 ## [0.1.24](https://github.com/kicksideai/providers/compare/slack-v0.1.23...slack-v0.1.24) (2026-12-15)
 
 

@@ -1,7 +1,7 @@
 organization: kickside
 module: sso-google
 type: plugin
-description: Google login provider for kickside/sso.
+description: "Let people sign in with Google."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

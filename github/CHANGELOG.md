@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.35](https://github.com/kicksideai/providers/compare/github-v0.1.34...github-v0.1.35) (2026-12-22)
+
+
+### Bug Fixes
+
+* each module's description says what a person can do with it ([#381](https://github.com/kicksideai/providers/issues/381)) ([efd8d9b](https://github.com/kicksideai/providers/commit/efd8d9b7fd1554d77891a110b2b9c68829f13b9c))
+
+## [0.1.34](https://github.com/kicksideai/providers/compare/github-v0.1.33...github-v0.1.34) (2026-12-21)
+
+
+### Bug Fixes
+
+* **github:** the dark sign-in button takes the theme's primary ink ([#373](https://github.com/kicksideai/providers/issues/373)) ([df79fd3](https://github.com/kicksideai/providers/commit/df79fd3f7ad1c634374040abcd0c1055013362bf))
+
+## [0.1.33](https://github.com/kicksideai/providers/compare/github-v0.1.32...github-v0.1.33) (2026-12-20)
+
+
+### Bug Fixes
+
+* **google, github, atlassian:** ask for a reconnect when the OAuth connection needs one ([#349](https://github.com/kicksideai/providers/issues/349)) ([b0a69d2](https://github.com/kicksideai/providers/commit/b0a69d20b4ba22044f6ad30a8783ddb32e116b03))
+
 ## [0.1.32](https://github.com/kicksideai/providers/compare/github-v0.1.31...github-v0.1.32) (2026-12-12)
 
 

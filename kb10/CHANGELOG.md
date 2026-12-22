@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.2.72](https://github.com/kicksideai/providers/compare/kb10-v0.2.71...kb10-v0.2.72) (2026-12-22)
+
+
+### Bug Fixes
+
+* each module's description says what a person can do with it ([#381](https://github.com/kicksideai/providers/issues/381)) ([efd8d9b](https://github.com/kicksideai/providers/commit/efd8d9b7fd1554d77891a110b2b9c68829f13b9c))
+* **kb10:** stop refreshing once a knowledge base is being deleted ([83e1203](https://github.com/kicksideai/providers/commit/83e1203c9316126601cfff3e885bd8b8e7b85314))
+* **kb10:** stop refreshing once component deletion begins ([8963387](https://github.com/kicksideai/providers/commit/896338710f4457e63165b69d49c53c20446f4604))
+
+## [0.2.71](https://github.com/kicksideai/providers/compare/kb10-v0.2.70...kb10-v0.2.71) (2026-12-21)
+
+
+### Bug Fixes
+
+* **kb10:** quiet text takes the muted text colour ([#353](https://github.com/kicksideai/providers/issues/353)) ([95f04d8](https://github.com/kicksideai/providers/commit/95f04d8b9b26ab12c3787ac9c3a943bc21fa4a67))
+
+## [0.2.70](https://github.com/kicksideai/providers/compare/kb10-v0.2.69...kb10-v0.2.70) (2026-12-20)
+
+
+### Bug Fixes
+
+* **kb10:** offer document add and delete only to callers with write access ([#347](https://github.com/kicksideai/providers/issues/347)) ([7b86141](https://github.com/kicksideai/providers/commit/7b8614198613c63c80ba80eb4996b108bef80a6b))
+
+## [0.2.69](https://github.com/kicksideai/providers/compare/kb10-v0.2.68...kb10-v0.2.69) (2026-12-17)
+
+
+### Bug Fixes
+
+* **kb10:** keep the title of an ingested document in its metadata ([#334](https://github.com/kicksideai/providers/issues/334)) ([1bca317](https://github.com/kicksideai/providers/commit/1bca317eaa59c7e50ede5d65e69ec150775d8ebf))
+
+## [0.2.68](https://github.com/kicksideai/providers/compare/kb10-v0.2.67...kb10-v0.2.68) (2026-12-17)
+
+
+### Bug Fixes
+
+* **kb10:** name the document of every query result in title ([#333](https://github.com/kicksideai/providers/issues/333)) ([618c7c1](https://github.com/kicksideai/providers/commit/618c7c1217aed28d94f7be315cf2381955925df4))
+
 ## [0.2.67](https://github.com/kicksideai/providers/compare/kb10-v0.2.66...kb10-v0.2.67) (2026-12-14)
 
 

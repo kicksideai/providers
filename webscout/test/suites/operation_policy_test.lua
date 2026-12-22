@@ -45,6 +45,7 @@ local function define_tests()
             local receipt = policy.receipt(effective :: Map)
             test.eq(receipt.bounds_policy_digest, control.digest)
             test.eq(type(receipt.effective_policy_digest), "string")
+            test.eq(receipt.policy_id, "owner-web")
         end)
 
         test.it("rejects missing and tampered control bounds", function()

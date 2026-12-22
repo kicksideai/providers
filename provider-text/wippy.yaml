@@ -2,7 +2,7 @@
 organization: kickside
 module: provider-text
 type: library
-description: Text normalization shared by KickSide providers.
+description: "Tidies the text that connected services return."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

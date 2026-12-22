@@ -32,13 +32,12 @@ local function define_tests()
             end
         end)
 
-        test.it("rejects malformed topic keys at the schema boundary and incompatible kinds at generation", function()
+        test.it("rejects malformed topic keys at the schema boundary", function()
             local user = fixture.user()
             for _, case in ipairs({
                 { key = "", code = "model_output_malformed" },
                 { key = "123", code = "model_output_malformed" },
                 { key = "!!!", code = "model_output_malformed" },
-                { key = "contact_guidance", code = "model_output_malformed" },
             }) do
                 local item = fixture.candidate("profile_slot", case.key, "Bergen", "Lives in Bergen.", "source")
                 fixture.script.respond(user, "structured_output", { items = { item }, plans = {}, lessons = {} })

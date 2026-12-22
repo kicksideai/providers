@@ -6,6 +6,7 @@ local upload_record_repo = require("upload_record_repo")
 local artifact_parts_repo = require("artifact_parts_repo")
 local image_processor = require("image_processor")
 local stage = require("stage")
+local page_images = require("page_images")
 local artifact_content_repo = require("artifact_content_repo")
 
 local STORAGE_ID = "app:temp_fs"
@@ -29,7 +30,8 @@ end
 -- Exercise the current KickSide image processor rather than manufacturing an
 -- artifact shape in the test: this pins the provider to the real integration
 -- contract (primary image artifact + its original-file metadata).
-local function seed_image(upload_id: string, filename: string): any
+local function seed_image(upload_id: string, filename: string, content: string?): any
+    local PNG = content or PNG
     local path = upload_id .. ".png"
     local metadata = {
         filename = filename,
@@ -208,6 +210,69 @@ local function define_tests()
             test.eq(calls, 2)
             test.is_nil(seen[1])
             test.eq(seen[2], 90000)
+        end)
+
+        test.it("withholds an uploaded image over the page image budget from the model", function()
+            set_setting("ocr_enabled", true)
+            set_setting("ocr_images", true)
+            local size = page_images.MAX_OCR_BYTES + 1
+            local params = seed_image(uuid_v4(), "large.png", PNG .. string.rep("\0", size - #PNG))
+            local calls = 0
+            for _ = 1, 2 do
+                local result = stage.run(params, { transcribe = function() calls = calls + 1; return "unexpected" end })
+                test.eq(result.metadata.ocr_page_outcomes[1].status, "failed")
+                test.eq(result.metadata.ocr_page_outcomes[1].error, "image_too_large")
+                test.eq(result.metadata.ocr_page_outcomes[1].size, size)
+                test.eq(result.metadata.ocr_page_outcomes[1].max_bytes, page_images.MAX_OCR_BYTES)
+                test.eq(result.metadata.ocr_page_outcomes[1].max_edge, 8000)
+            end
+            test.eq(calls, 0)
+        end)
+
+        test.it("records a page the rasterizer could not render under the rasterizer's code", function()
+            set_setting("ocr_enabled", true)
+            local id = uuid_v4()
+            local _, err = upload_record_repo.create(id, "ocr-test-user", 20, "application/pdf",
+                STORAGE_ID, id .. ".pdf", "documents", {}, "processing")
+            test.is_nil(err)
+            test.is_nil(select(2, artifact_content_repo.create_artifact({ upload_id = id,
+                kind = "markdown", role = "primary", mime_type = "text/markdown",
+                content = "\n<!-- page 1 -->\n", storage_id = STORAGE_ID })))
+            local calls = 0
+            local result = stage.run({upload_id = id, mime_type = "application/pdf", storage_id = STORAGE_ID,
+                metadata = {rasterize_failures = {{page = 1, code = "render_failed", error = "Unable to render document pages."}}}},
+                {transcribe = function() calls = calls + 1; return "unexpected" end})
+            test.eq(calls, 0)
+            test.eq(result.metadata.ocr_page_outcomes[1].status, "failed")
+            test.eq(result.metadata.ocr_page_outcomes[1].error, "render_failed")
+        end)
+
+        test.it("records the budget a rendered page was held to by the rasterizer", function()
+            set_setting("ocr_enabled", true)
+            local id = uuid_v4()
+            local _, err = upload_record_repo.create(id, "ocr-test-user", 20, "application/pdf",
+                STORAGE_ID, id .. ".pdf", "documents", {}, "processing")
+            test.is_nil(err)
+            test.is_nil(select(2, artifact_content_repo.create_artifact({ upload_id = id,
+                kind = "markdown", role = "primary", mime_type = "text/markdown",
+                content = "\n<!-- page 1 -->\n", storage_id = STORAGE_ID })))
+            local failure = {page = 1, code = "image_too_large", size = 5000000, width = 3000, height = 2000,
+                max_bytes = 3000000, max_edge = 2576}
+            local result = stage.run({upload_id = id, mime_type = "application/pdf", storage_id = STORAGE_ID,
+                metadata = {rasterize_failures = {failure}}}, {transcribe = function() return "unexpected" end})
+            local outcome = result.metadata.ocr_page_outcomes[1]
+            test.eq(outcome.error, "image_too_large")
+            test.eq(outcome.size, 5000000)
+            test.eq(outcome.max_bytes, 3000000)
+            test.eq(outcome.max_edge, 2576)
+        end)
+
+        test.it("transcribes an uploaded image at the page image budget", function()
+            set_setting("ocr_enabled", true)
+            set_setting("ocr_images", true)
+            local params = seed_image(uuid_v4(), "edge.png", PNG .. string.rep("\0", page_images.MAX_OCR_BYTES - #PNG))
+            local result = stage.run(params, { transcribe = function() return "NW-EDGE-731", nil end })
+            test.eq(result.metadata.ocr_pages, 1)
         end)
 
         test.it("transcribes images with the installed default configuration", function()
