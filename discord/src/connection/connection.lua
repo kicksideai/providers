@@ -3,6 +3,7 @@ local transport = require("transport")
 local types = require("types")
 
 local preconditions = require("preconditions")
+local files = require("files")
 
 local M = {}
 
@@ -202,6 +203,14 @@ function M.send_reply(args: any): SimpleResult
     local content = trim(payload.content)
     if #content > types.MESSAGE_MAX_LENGTH then
         return { success = false, error = "Discord message exceeds " .. tostring(types.MESSAGE_MAX_LENGTH) .. " characters" }
+    end
+    payload.files = nil
+    if payload.upload_ids ~= nil then
+        local loaded, refusal, load_err = files.load(payload.upload_ids)
+        if refusal then return { success = false, error = refusal } end
+        if load_err then return { success = false, error = load_err } end
+        payload.files = loaded
+        payload.upload_ids = nil
     end
     -- A keyed send carries the key's nonce, so a retried delivery returns the
     -- message Discord already created for it instead of posting again.

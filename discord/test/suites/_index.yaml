@@ -117,6 +117,7 @@ entries:
       base: kickside.connection:base_connection
       transport: app.suites:reply_transport_under_test
       types: kickside.discord.client:types
+      files: kickside.discord.client:files
   - name: transport_probe
     kind: contract.definition
     methods:
@@ -329,6 +330,7 @@ entries:
       base: app.suites:health_base_fixture
       transport: app.suites:health_transport_fixture
       types: kickside.discord.client:types
+      files: kickside.discord.client:files
   - name: connection_health_test
     kind: function.lua
     meta: { type: test, suite: discord }

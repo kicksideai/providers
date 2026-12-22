@@ -83,6 +83,7 @@ entries:
             },
             "channel_id": { "type": "string", "description": "Target channel id" },
             "content": { "type": "string", "description": "Message text for send_message (max 2000)" },
+            "upload_ids": { "type": "array", "items": { "type": "string" }, "description": "Upload ids of files to attach to send_message: at most 10, 20 MiB each, 25 MiB together" },
             "message_id": { "type": "string", "description": "Message id for add_reaction" },
             "emoji": { "type": "string", "description": "Emoji for add_reaction (unicode char, or custom name:id)" }
           },
@@ -134,6 +135,7 @@ entries:
     source: file://discord_write.lua
     modules: [ctx]
     imports:
+      files: kickside.discord.client:files
       text_trim: kickside.provider_text:trim
       tool_result: kickside.contract:tool_result
       transport: kickside.discord.client:transport

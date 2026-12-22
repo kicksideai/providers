@@ -95,13 +95,44 @@ end
 
 -- A Discord answer is a Result (failed answers carry Discord's message, status and
 -- error body); a request that cannot be encoded or sent is a typed error.
-local do_request = capacity_http.wrap(function(conn: types.Conn, method: string, path: string, body: any?, query: { [string]: any }?, max_retries: number): (types.Result?, error?)
-    if conn.component_id then max_retries = 0 end
-    local opts: { headers: { [string]: string }, body: string? } = { headers = M.headers(conn.bot_token) }
-    if body ~= nil then
-        local encoded, encode_err = json.encode(body)
-        if encode_err then return nil, errors.wrap(encode_err, "Discord request body is not serializable") end
+-- A payload with files goes out as multipart: the message as payload_json and
+-- each file as files[n], announced in its attachments.
+local function set_body(opts: any, body: any): error?
+    local files = type(body) == "table" and body.files or nil
+    local message = body
+    if files then
+        local parts: { any } = {}
+        local attachments: { any } = {}
+        message = {}
+        for key, value in pairs(body) do
+            if key ~= "files" then message[key] = value end
+        end
+        for index, file in ipairs(files :: { any }) do
+            parts[index] = { name = "files[" .. tostring(index - 1) .. "]", filename = file.filename,
+                content = file.content, content_type = file.content_type }
+            attachments[index] = { id = index - 1, filename = file.filename }
+        end
+        message.attachments = attachments
+        opts.files = parts
+        opts.headers["Content-Type"] = nil
+    end
+    local encoded, encode_err = json.encode(message)
+    if encode_err then return errors.wrap(encode_err, "Discord request body is not serializable") end
+    if files then
+        opts.form = { payload_json = encoded :: string }
+    else
         opts.body = encoded :: string
+    end
+    return nil
+end
+
+local send_request = capacity_http.wrap(function(conn: types.Conn, method: string, path: string, body: any?, query: { [string]: any }?, max_retries: number): (types.Result?, error?)
+    if conn.component_id then max_retries = 0 end
+    local opts: { headers: { [string]: string }, body: string?, form: { [string]: string }?, files: { any }? } =
+        { headers = M.headers(conn.bot_token) }
+    if body ~= nil then
+        local body_err = set_body(opts, body)
+        if body_err then return nil, body_err end
     end
 
     local url = build_url(path, query)
@@ -138,6 +169,18 @@ local do_request = capacity_http.wrap(function(conn: types.Conn, method: string,
 
     return { success = false, error = "rate limited after retries", status_code = 429 }
 end)
+
+-- Every channel route passes here, so a connection that names its channels
+-- reaches no other one.
+local function do_request(conn: types.Conn, method: string, path: string, body: any?, query: { [string]: any }?, max_retries: number): (types.Result?, error?)
+    local channel_id = path:match("^/channels/([^/]+)")
+    if channel_id and not types.channel_allowed(conn.channel_ids, channel_id) then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, retryable = false,
+            message = "This Discord connection may not use channel " .. channel_id,
+            details = { reason = "channel_not_allowed" } })
+    end
+    return send_request(conn, method, path, body, query, max_retries)
+end
 
 function M.request_json(conn: types.Conn, method: string, path: string, body: any?, query: { [string]: any }?): (types.Result?, error?)
     return do_request(conn, method, path, body, query, MAX_RETRIES)
@@ -184,7 +227,16 @@ function M.list_current_user_guilds(conn: types.Conn, opts: { limit: number?, af
 end
 
 function M.list_guild_channels(conn: types.Conn, guild_id: string): (types.Result?, error?)
-    return M.get(conn, "/guilds/" .. encode_segment(guild_id) .. "/channels", nil)
+    local result, err = M.get(conn, "/guilds/" .. encode_segment(guild_id) .. "/channels", nil)
+    if err or not result or not result.success or not conn.channel_ids or type(result.data) ~= "table" then
+        return result, err
+    end
+    local listed: { any } = {}
+    for _, channel in ipairs(result.data :: { any }) do
+        if types.channel_allowed(conn.channel_ids, tostring(channel.id)) then listed[#listed + 1] = channel end
+    end
+    result.data = listed
+    return result, nil
 end
 
 function M.send_channel_message(conn: types.Conn, channel_id: string, payload: any): (types.Result?, error?)

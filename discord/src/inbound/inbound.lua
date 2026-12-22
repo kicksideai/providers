@@ -84,6 +84,10 @@ local function normalize_core(args: any): (any?, boolean, string?)
 
     local channel_id = trim(data.channel_id)
     if channel_id == "" then return nil, false, "Discord message channel_id is required" end
+    -- A connection that names channels also leaves direct messages unanswered.
+    if not types.channel_allowed(conn.channel_ids, channel_id) then
+        return { ignored = true, reason = "channel_not_allowed" }, false, nil
+    end
     local author_id = trim(author.id)
     if author_id == "" then return nil, false, "Discord message author.id is required" end
     local cid = component_id(args, conn)

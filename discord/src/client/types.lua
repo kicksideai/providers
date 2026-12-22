@@ -24,6 +24,29 @@ function M.message_nonce(idempotency_key: string): (string?, error?)
     return string.sub((digest :: string):lower(), 1, M.NONCE_MAX_LENGTH), nil
 end
 
+-- channel_ids(value) -> the channels a connection names, or nil when it names
+-- none and may use every channel the bot reaches.
+function M.channel_ids(value: any): { string }?
+    local out: { string } = {}
+    if type(value) == "string" then
+        for id in value:gmatch("[^%s,]+") do out[#out + 1] = id end
+    elseif type(value) == "table" then
+        for _, item in ipairs(value :: { any }) do
+            if type(item) == "string" and item ~= "" then out[#out + 1] = item end
+        end
+    end
+    if #out == 0 then return nil end
+    return out
+end
+
+function M.channel_allowed(allowed: { string }?, channel_id: string): boolean
+    if not allowed then return true end
+    for _, id in ipairs(allowed) do
+        if id == channel_id then return true end
+    end
+    return false
+end
+
 type Result = {
     success: boolean,
     data: any?,
@@ -46,6 +69,7 @@ type Conn = {
     -- by a responder automation; DMs route to the linked user's own agents and run
     -- as that user, while the bot reply reads this token at the system level.
     allow_bot_messages: boolean?,
+    channel_ids: { string }?,
 }
 
 M.Result = Result

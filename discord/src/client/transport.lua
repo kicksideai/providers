@@ -27,17 +27,22 @@ local function context(component_api: any, component_id: string?, write: boolean
     return nil, errors.new({ kind = errors.INVALID, message = "a Discord connection_id is required" })
 end
 
+local function conn_of(component_id: string?, bot_token: string, private: any): types.Conn
+    return ({
+        component_id = component_id,
+        bot_token = bot_token,
+        allow_bot_messages = private.allow_bot_messages == true,
+        channel_ids = types.channel_ids(private.channel_ids),
+    } :: types.Conn)
+end
+
 local function connect_with(component_api: any, component_id: string?, write: boolean?): (types.Conn?, error?)
     local ctx, err = context(component_api, component_id, write)
     if err or not ctx then return nil, err end
     local bot_token = trim(ctx.bot_token)
     if bot_token == "" then return nil, errors.new({ kind = errors.INVALID, message = "Discord connection is missing bot_token" }) end
     local component_id = type(ctx.component_id) == "string" and (ctx.component_id :: string) or component_id
-    return ({
-        component_id = component_id,
-        bot_token = bot_token,
-        allow_bot_messages = ctx.allow_bot_messages == true,
-    } :: types.Conn), nil
+    return conn_of(component_id, bot_token, ctx), nil
 end
 
 function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?)
@@ -57,7 +62,8 @@ function M.inbound_context(connection_id: string): (any?, any?)
             details = { reason = "connection_missing" } })
     end
     local context = type(row.private_context) == "table" and row.private_context or {}
-    return { component_id = connection_id, allow_bot_messages = context.allow_bot_messages == true }, nil
+    return { component_id = connection_id, allow_bot_messages = context.allow_bot_messages == true,
+        channel_ids = types.channel_ids(context.channel_ids) }, nil
 end
 
 
@@ -88,8 +94,7 @@ local function send_admitted_reply_with(component_api: any, authorization: any, 
     if token == "" then
         return { success = false, error = "Discord connection is missing bot_token", uncertain = true }
     end
-    local conn = { component_id = args.component_id, bot_token = token,
-        allow_bot_messages = context.allow_bot_messages == true }
+    local conn = conn_of(args.component_id, token, context)
     local result, request_err = client_api.send_channel_message(conn, args.channel_id, args.payload)
     if request_err then return { success = false, error = request_err, uncertain = true } end
     if result.success ~= true then
@@ -178,8 +183,7 @@ function M.send_outbound(args: any): any
     end
     local token = trim(private.bot_token)
     if token == "" then return { success = false, error = "Discord connection is missing bot_token" } end
-    local result, request_err = api.send_channel_message({ component_id = component_id, bot_token = token,
-        allow_bot_messages = private.allow_bot_messages == true }, channel_id, args.payload)
+    local result, request_err = api.send_channel_message(conn_of(component_id, token, private), channel_id, args.payload)
     if request_err then return { success = false, error = request_err } end
     if result.success ~= true then
         return { success = false, error = result.error, status_code = result.status_code, data = result.data }
