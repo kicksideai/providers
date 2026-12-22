@@ -114,14 +114,14 @@ entries:
       - refresh_token
       - openid
     available_scopes:
-      - name: api
-        description: Read and write records as you
+      - name: Records
+        description: Work with your records as you.
         scope: api
-      - name: refresh_token
-        description: Stay connected
+      - name: Stay connected
+        description: Keep the connection when you are away.
         scope: refresh_token
-      - name: openid
-        description: Know who you are
+      - name: Identity
+        description: Know who you are.
         scope: openid
 
   - name: settings_block
