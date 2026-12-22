@@ -152,6 +152,11 @@ entries:
       - { entry: kickside.kb10.api:reembed.endpoint, path: .meta.router }
       - { entry: kickside.kb10.api:resummarize.endpoint, path: .meta.router }
       - { entry: kickside.kb10.api:maintenance_get.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_create.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_get.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_update.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_versions.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_restore.endpoint, path: .meta.router }
 
   - name: ui_server
     kind: ns.requirement
@@ -206,6 +211,8 @@ entries:
       - entry: kickside.kb10.migrations:17_document_prefix_coverage
         path: .meta.target_db
       - entry: kickside.kb10.migrations:18_maintenance_workload_identity
+        path: .meta.target_db
+      - entry: kickside.kb10.migrations:19_document_versions
         path: .meta.target_db
       - entry: kickside.kb10:db_config
         path: .meta.db_id
@@ -789,4 +796,14 @@ entries:
     policy:
       resources: [kickside.kb10.injection:publication_outcomes]
       actions: [funcs.call, funcs.security]
+      effect: allow
+
+  - name: document_content_publish
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+    policy:
+      resources: kickside.knowledge.events:content.upserted
+      actions: threads.output.publish
       effect: allow

@@ -915,3 +915,19 @@ entries:
     imports:
       test: wippy.test:test
       identity: kickside.execution:execution_identity
+
+  - name: documents_versioning_and_selective_reembed_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_documents
+    source: file://documents_versioning_and_selective_reembed_test.lua
+    method: run
+    modules: [sql, json, uuid]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      ops: kickside.kb10.persist:ops
+      source_materializer: kickside.kb10.injection:source_materializer
+      materializer_store: kickside.kb10.injection:materializer_store

@@ -13,6 +13,7 @@ local model_budget = require("model_budget")
 local model_settings = require("model_settings")
 local engines = require("engines")
 local tabular_chunker = require("tabular_chunker")
+local chunk_diff = require("chunk_diff")
 
 local M = {}
 
@@ -89,7 +90,11 @@ type DocPlan = {
     doc: any,
     summary_text: string,
     summary_index: integer?,
-    chunk_indices: {integer},
+    reused_summary: any?,
+    reused_chunks: { [integer]: any }?,
+    reuse_root_id: string?,
+    reuse_stats: any?,
+    chunk_indices: { [integer]: integer },
     chunk_texts: {string},
     chunk_metadata: {any},
     chunk_prefixes: {string},
@@ -588,7 +593,7 @@ end
 -- chunk content is unchanged.
 -- caption, when supplied and opts.embed_images is set, returns a contextual
 -- description of an image given its host chunk: caption(doc, chunk_text, prefix, image).
-function M.plan_document_writes(documents: any, opts: MaterializationOptions, summarize: any?, enrich: any?, caption: any?, enrich_batch: any?): ({DocPlan}?, {string}?, string?)
+function M.plan_document_writes(documents: any, opts: MaterializationOptions, summarize: any?, enrich: any?, caption: any?, enrich_batch: any?, reuse_context: any?): ({DocPlan}?, {string}?, string?)
     opts = opts or {}
     local chunk_size = tonumber(opts.chunk_size)
     local chunk_overlap = tonumber(opts.chunk_overlap)
@@ -610,7 +615,10 @@ function M.plan_document_writes(documents: any, opts: MaterializationOptions, su
         local chunks, chunk_metadata, tabular_err = tabular_chunker.chunk_document(doc, chunk_size)
         if tabular_err then return nil, nil, tabular_err end
         local located_metadata = nil
-        if not chunks then chunks, located_metadata = M.locate_chunks(M.chunk_text(body, chunk_size, chunk_overlap)) end
+        if not chunks then
+            chunks, located_metadata = M.locate_chunks(
+                chunk_diff.chunk_segmented(body, chunk_size, chunk_overlap, M.chunk_text))
+        end
         local max_chunks = chunk_metadata and
             (tonumber(opts.tabular_max_chunks_per_doc) or tonumber(opts.max_chunks_per_doc) or MAX_TABULAR_CHUNKS_PER_DOC)
             or (tonumber(opts.max_chunks_per_doc) or MAX_CHUNKS_PER_DOC)
@@ -619,28 +627,44 @@ function M.plan_document_writes(documents: any, opts: MaterializationOptions, su
                 tostring(#chunks) .. " chunks (max " .. tostring(math.floor(max_chunks)) ..
                 "); full content preserved for replay"
         end
-        local summary_text = ""
-        if summarize then
-            local compressed, summary_err = summarize(doc)
-            if type(compressed) == "string" and trim(compressed) ~= "" then
-                summary_text = compressed
-            elseif summary_err then
-                -- The document still gets the deterministic head summary below;
-                -- the model's own cause would otherwise be lost.
-                logger:warn("document summarization failed", {
-                    error = tostring(summary_err),
-                    external_id = doc.external_id,
-                })
-            end
+
+        local reuse = nil
+        if type(reuse_context) == "table" and reuse_context.existing then
+            reuse = chunk_diff.plan_reuse(
+                reuse_context.existing, chunks, doc, opts,
+                reuse_context.embedding_model or "", reuse_context.dims or 0)
         end
-        if summary_text == "" then
-            summary_text = M.build_summary_text(doc, opts)
+
+        local summary_text = ""
+        if reuse and reuse.summary_reused then
+            summary_text = reuse.summary_reused.content
+        else
+            if summarize then
+                local compressed, summary_err = summarize(doc)
+                if type(compressed) == "string" and trim(compressed) ~= "" then
+                    summary_text = compressed
+                elseif summary_err then
+                    -- The document still gets the deterministic head summary below;
+                    -- the model's own cause would otherwise be lost.
+                    logger:warn("document summarization failed", {
+                        error = tostring(summary_err),
+                        external_id = doc.external_id,
+                    })
+                end
+            end
+            if summary_text == "" then
+                summary_text = M.build_summary_text(doc, opts)
+            end
         end
 
         local plan: DocPlan = {
             doc = doc,
             summary_text = summary_text,
             summary_index = nil,
+            reused_summary = reuse and reuse.summary_reused or nil,
+            reused_chunks = reuse and reuse.reused_by_index or nil,
+            reuse_root_id = reuse and reuse.root_id or nil,
+            reuse_stats = reuse and reuse.stats or nil,
             chunk_indices = {},
             chunk_texts = chunks,
             chunk_metadata = chunk_metadata or located_metadata or {},
@@ -648,21 +672,40 @@ function M.plan_document_writes(documents: any, opts: MaterializationOptions, su
             image_plans = {},
         }
 
-        if summary_text ~= "" then
+        if summary_text ~= "" and not plan.reused_summary then
             embed_texts[#embed_texts + 1] = summary_text
             plan.summary_index = #embed_texts
         end
 
+        -- Contextual enrichment runs ONLY on chunks that are not reused.
         local prefixes: {string} = {}
-        if enrich or enrich_batch or chunk_metadata then
-            local enrichment, enrich_err = M.enrich_chunk_prefixes(doc, summary_text, chunks, opts, enrich, enrich_batch, chunk_metadata)
-            prefixes = enrichment.prefixes
+        local need_enrich_chunks: {string} = {}
+        local need_enrich_indices: {integer} = {}
+        local need_enrich_meta: {any} = {}
+        for i, chunk in ipairs(chunks) do
+            local reused = plan.reused_chunks and plan.reused_chunks[i]
+            if reused then
+                prefixes[i] = reused.contextual_prefix or ""
+            else
+                need_enrich_chunks[#need_enrich_chunks + 1] = chunk
+                need_enrich_indices[#need_enrich_indices + 1] = i
+                need_enrich_meta[#need_enrich_meta + 1] = chunk_metadata and chunk_metadata[i] or nil
+            end
+        end
+
+        if #need_enrich_chunks > 0 and (enrich or enrich_batch or chunk_metadata) then
+            local enrichment, enrich_err = M.enrich_chunk_prefixes(
+                doc, summary_text, need_enrich_chunks, opts, enrich, enrich_batch,
+                chunk_metadata and need_enrich_meta or nil)
+            for j, orig_idx in ipairs(need_enrich_indices) do
+                prefixes[orig_idx] = enrichment.prefixes[j] or ""
+            end
             if enrich_err then
                 logger:warn("document chunks partially situated", {
                     error = enrich_err,
                     enriched = enrichment.enriched,
                     attempted = enrichment.attempted,
-                    chunk_count = #chunks,
+                    chunk_count = #need_enrich_chunks,
                 })
             end
         end
@@ -670,12 +713,14 @@ function M.plan_document_writes(documents: any, opts: MaterializationOptions, su
         for i, chunk in ipairs(chunks) do
             local prefix = (type(prefixes[i]) == "string" and prefixes[i]) or ""
             plan.chunk_prefixes[#plan.chunk_prefixes + 1] = prefix
-            -- Embed the chunk with its context prepended; the stored node keeps the
-            -- raw chunk and carries the prefix as metadata.
-            local embed = chunk
-            if prefix ~= "" then embed = prefix .. "\n\n" .. chunk end
-            embed_texts[#embed_texts + 1] = embed
-            plan.chunk_indices[#plan.chunk_indices + 1] = #embed_texts
+            if not (plan.reused_chunks and plan.reused_chunks[i]) then
+                -- Embed the chunk with its context prepended; the stored node keeps the
+                -- raw chunk and carries the prefix as metadata.
+                local embed = chunk
+                if prefix ~= "" then embed = prefix .. "\n\n" .. chunk end
+                embed_texts[#embed_texts + 1] = embed
+                plan.chunk_indices[i] = #embed_texts
+            end
         end
 
         -- Each unique source image becomes one chunk-class node. Dedup by content
@@ -848,7 +893,7 @@ end
 local function embedding_input_label(plan: DocPlan?, index: integer): string
     if not plan then return "chunk " .. tostring(index) end
     if index == plan.summary_index then return "summary" end
-    for chunk_index, embed_index in ipairs(plan.chunk_indices) do
+    for chunk_index, embed_index in pairs(plan.chunk_indices) do
         if index == embed_index then return "chunk " .. tostring(chunk_index) end
     end
     return "image input " .. tostring(index)
@@ -1027,22 +1072,57 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
         return nil, "document content too large: " .. tostring(#content) ..
             " chars (max " .. tostring(math.floor(max_doc_chars)) .. ")"
     end
-    local one_plans, one_embed_texts, plan_err = M.plan_document_writes({ doc }, materialization_opts, summarize, enrich, caption, enrich_batch)
+    local existing = nil
+    local store = target.store
+    local doc_meta_in = type(doc.metadata) == "table" and doc.metadata or {}
+    local ext_source = doc_meta_in.external_source or doc.external_source
+    local ext_id = doc_meta_in.external_id or doc.external_id
+    if store and type(store.get_document_reusable_children) == "function"
+        and type(ext_source) == "string" and ext_source ~= ""
+        and type(ext_id) == "string" and ext_id ~= "" then
+        local loaded, load_err = store:get_document_reusable_children({
+            store_id = store_row.id,
+            external_source = ext_source,
+            external_id = ext_id,
+            source_thread_id = target.source_thread_id,
+        })
+        if load_err then
+            logger:warn("reusable chunk lookup failed; falling back to full materialization", {
+                error = tostring(load_err),
+                external_id = ext_id,
+            })
+        else
+            existing = loaded
+        end
+    end
+
+    local reuse_context = existing and {
+        existing = existing,
+        embedding_model = store_row.embedding_model,
+        dims = dims,
+    } or nil
+    local one_plans, one_embed_texts, plan_err = M.plan_document_writes(
+        { doc }, materialization_opts, summarize, enrich, caption, enrich_batch, reuse_context)
     if plan_err then return nil, plan_err end
     if not one_plans or #one_plans == 0 then return nil, "no plan produced" end
     local plan = one_plans[1]
     local embed_texts = one_embed_texts or {}
-    if #embed_texts == 0 then
+    local has_reused = (plan.reused_summary ~= nil) or (plan.reused_chunks ~= nil and next(plan.reused_chunks) ~= nil)
+    if #embed_texts == 0 and not has_reused then
         return nil, "no materialized summary or chunks"
     end
 
-    local vectors, emb_err, cause = batch_embed(embedder, embed_texts, store_row.embedding_model, dims, plan)
-    if emb_err or type(vectors) ~= "table" or type(vectors.result) ~= "table" then
-        return nil, emb_err or "embed failed", cause
-    end
-    if #vectors.result ~= #embed_texts then
-        return nil, "embed returned " .. tostring(#vectors.result) ..
-            " vectors for " .. tostring(#embed_texts) .. " texts"
+    local vectors: any = { result = {} }
+    if #embed_texts > 0 then
+        local emb_err, cause
+        vectors, emb_err, cause = batch_embed(embedder, embed_texts, store_row.embedding_model, dims, plan)
+        if emb_err or type(vectors) ~= "table" or type(vectors.result) ~= "table" then
+            return nil, emb_err or "embed failed", cause
+        end
+        if #vectors.result ~= #embed_texts then
+            return nil, "embed returned " .. tostring(#vectors.result) ..
+                " vectors for " .. tostring(#embed_texts) .. " texts"
+        end
     end
 
     local meta = {}
@@ -1053,7 +1133,9 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
     if type(doc.source_ref) == "table" and type(meta.source_ref) ~= "table" then
         meta.source_ref = doc.source_ref
     end
-    meta.materialization = meta.materialization or materialization_opts
+    meta.materialization = materialization_opts
+    meta.embedding_model = store_row.embedding_model
+    meta.embedding_dimensions = dims
 
     local doc_meta = {}
     for k, v in pairs(meta) do doc_meta[k] = v end
@@ -1067,9 +1149,23 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
     doc_meta.error = nil
 
     local children = {}
+    local retained_children = {}
     local invalid_vector = nil
 
-    if plan.summary_index then
+    if plan.reused_summary then
+        local s_meta = {}
+        for k, v in pairs(meta) do s_meta[k] = v end
+        s_meta.role = "summary"
+        retained_children[#retained_children + 1] = {
+            node_id = plan.reused_summary.id,
+            node = {
+                node_type = kb_types.NODE_TYPE.SUMMARY,
+                content = plan.summary_text,
+                content_type = "text/plain",
+                metadata = s_meta,
+            },
+        }
+    elseif plan.summary_index then
         local vec = vectors.result[plan.summary_index]
         local vec_err = validate_vector(vec, dims, "summary")
         if vec_err then
@@ -1091,13 +1187,7 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
     end
 
     if not invalid_vector then
-        for chunk_idx, embed_index in ipairs(plan.chunk_indices) do
-            local vec = vectors.result[embed_index]
-            local vec_err = validate_vector(vec, dims, "chunk " .. tostring(chunk_idx))
-            if vec_err then
-                invalid_vector = vec_err
-                break
-            end
+        for chunk_idx = 1, #plan.chunk_texts do
             local c_meta = {}
             for k, v in pairs(meta) do c_meta[k] = v end
             c_meta.role = "chunk"
@@ -1107,15 +1197,36 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
             end
             local prefix = plan.chunk_prefixes and plan.chunk_prefixes[chunk_idx]
             c_meta.contextual_prefix = prefix ~= "" and prefix or nil
-            children[#children + 1] = {
-                node = {
-                    node_type = kb_types.NODE_TYPE.CHUNK,
-                    content = plan.chunk_texts[chunk_idx],
-                    content_type = "text/plain",
-                    metadata = c_meta,
-                },
-                embedding = vec,
-            }
+
+            local reused = plan.reused_chunks and plan.reused_chunks[chunk_idx]
+            if reused then
+                retained_children[#retained_children + 1] = {
+                    node_id = reused.node_id,
+                    node = {
+                        node_type = kb_types.NODE_TYPE.CHUNK,
+                        content = plan.chunk_texts[chunk_idx],
+                        content_type = "text/plain",
+                        metadata = c_meta,
+                    },
+                }
+            else
+                local embed_index = plan.chunk_indices[chunk_idx]
+                local vec = embed_index and vectors.result[embed_index] or nil
+                local vec_err = validate_vector(vec, dims, "chunk " .. tostring(chunk_idx))
+                if vec_err then
+                    invalid_vector = vec_err
+                    break
+                end
+                children[#children + 1] = {
+                    node = {
+                        node_type = kb_types.NODE_TYPE.CHUNK,
+                        content = plan.chunk_texts[chunk_idx],
+                        content_type = "text/plain",
+                        metadata = c_meta,
+                    },
+                    embedding = vec,
+                }
+            end
         end
     end
 
@@ -1159,7 +1270,7 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
         end
     end
 
-    if invalid_vector or #children == 0 then
+    if invalid_vector or (#children == 0 and #retained_children == 0) then
         return nil, invalid_vector or "no materialized summary or chunks"
     end
 
@@ -1173,6 +1284,10 @@ local function prepare_replacement(doc: any, target: any, materialization_opts: 
             metadata = doc_meta,
         },
         children = children,
+        retained_children = #retained_children > 0 and retained_children or nil,
+        diff_mode = #retained_children > 0 or nil,
+        expected_root_id = plan.reuse_root_id,
+        reuse_stats = plan.reuse_stats,
     }, nil
 end
 

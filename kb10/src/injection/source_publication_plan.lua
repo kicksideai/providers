@@ -24,6 +24,7 @@ local function next_state(before, source, id, root, change, delta)
     local replacement = change.replacement
     local metadata = replacement.document.metadata
     local counts = before.counts or {}
+    local retained = type(replacement.retained_children) == "table" and #replacement.retained_children or 0
     state.status = metadata.status
     state.publication_id = metadata.upload_publication_id
     state.counts = {
@@ -32,7 +33,7 @@ local function next_state(before, source, id, root, change, delta)
         chunk_count = (tonumber(counts.chunk_count) or 0) + delta.chunk_delta,
         summary_count = (tonumber(counts.summary_count) or 0) + delta.summary_delta,
         embedding_count = (tonumber(counts.embedding_count) or 0) + delta.embedding_delta,
-        child_embedding_count = #replacement.children,
+        child_embedding_count = #replacement.children + retained,
         root_count = 0,
     }
     return state
@@ -120,7 +121,9 @@ function M.new(store_id, thread_id, ordered)
         page.plans[#page.plans + 1] = {selector = selector, before = before, change = change, delta = delta}
         return result, nil
     end
-    page.store = {vector_dimensions = store.vector_dimensions, replace_document = store.replace_document,
+    page.store = {vector_dimensions = store.vector_dimensions,
+        get_document_reusable_children = store.get_document_reusable_children,
+        replace_document = store.replace_document,
         reject_source_revision = store.reject_source_revision, delete_documents_by_external_id = store.delete_documents_by_external_id,
         plan = plan}
     local deadline_full = source_deadline.new()

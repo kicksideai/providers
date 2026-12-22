@@ -45,6 +45,11 @@ entries:
     - kickside.kb10.api:concepts_move.endpoint
     - kickside.kb10.api:concepts_update.endpoint
     - kickside.kb10.api:delete_node.endpoint
+    - kickside.kb10.api:documents_create.endpoint
+    - kickside.kb10.api:documents_get.endpoint
+    - kickside.kb10.api:documents_restore.endpoint
+    - kickside.kb10.api:documents_update.endpoint
+    - kickside.kb10.api:documents_versions.endpoint
     - kickside.kb10.api:enrichment.endpoint
     - kickside.kb10.api:graph.endpoint
     - kickside.kb10.api:maintenance_get.endpoint

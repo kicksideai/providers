@@ -416,8 +416,61 @@ local function delete_sqlite_subtree_tx(tx: any, store_id: any, node_id: any, in
     if emb_err then return errors.wrap(emb_err, "failed to delete embeddings") end
     local fts_err = delete_sqlite_fts_tx(tx, owners, params)
     if fts_err then return fts_err end
+    if include_root then
+        local _, ver_err = tx:execute(cte .. [[DELETE FROM kb10_document_versions
+            WHERE store_id = $2 AND node_id IN (SELECT id FROM descendants)]], params)
+        if ver_err then return errors.wrap(ver_err, "failed to delete document versions") end
+    end
     local _, node_err = tx:execute(cte .. "DELETE FROM kb10_nodes WHERE id IN (SELECT id FROM descendants)", params)
     if node_err then return errors.wrap(node_err, "failed to delete nodes") end
+    return nil
+end
+
+-- Delete only a specific subset of child nodes (plus their embeddings, edges,
+-- and SQLite FTS rows), keeping retained sibling chunks and their HNSW/vec0
+-- vectors completely untouched in place.
+local function delete_children_subset_tx(tx: any, db_type: any, store_id: any, parent_id: any, ids: { string }): any?
+    if #ids == 0 then return nil end
+    local sqlite = db_type == sql.type.SQLITE
+    local batch_size = 200
+    local i = 1
+    while i <= #ids do
+        local chunk: { any } = {}
+        local last = math.min(#ids, i + batch_size - 1)
+        for j = i, last do chunk[#chunk + 1] = ids[j] end
+        local n = #chunk
+        if sqlite then
+            local params: { any } = { store_id }
+            for _, id in ipairs(chunk) do params[#params + 1] = id end
+            local ph = ops.placeholders(n, 2)
+            local edge_params: { any } = { store_id }
+            for _, id in ipairs(chunk) do edge_params[#edge_params + 1] = id end
+            for _, id in ipairs(chunk) do edge_params[#edge_params + 1] = id end
+            local _, edge_err = tx:execute(
+                "DELETE FROM kb10_edges WHERE store_id = $1 AND (from_node_id IN (" .. ph ..
+                ") OR to_node_id IN (" .. ops.placeholders(n, 2 + n) .. "))", edge_params)
+            if edge_err then return errors.wrap(edge_err, "failed to delete removed chunk edges") end
+            local owners = "SELECT fts_rowid, embedding_ids FROM kb10_nodes WHERE store_id = $1 AND id IN (" .. ph .. ")"
+            local emb_err = delete_sqlite_embeddings_tx(tx, owners, params)
+            if emb_err then return errors.wrap(emb_err, "failed to delete removed chunk embeddings") end
+            local fts_err = delete_sqlite_fts_tx(tx, owners, params)
+            if fts_err then return fts_err end
+            local del_params: { any } = { store_id, parent_id }
+            for _, id in ipairs(chunk) do del_params[#del_params + 1] = id end
+            local _, node_err = tx:execute(
+                "DELETE FROM kb10_nodes WHERE store_id = $1 AND parent_id = $2 AND id IN (" .. ops.placeholders(n, 3) .. ")",
+                del_params)
+            if node_err then return errors.wrap(node_err, "failed to delete removed chunk nodes") end
+        else
+            local del_params: { any } = { store_id, parent_id }
+            for _, id in ipairs(chunk) do del_params[#del_params + 1] = id end
+            local _, node_err = tx:execute(
+                "DELETE FROM kb10_nodes WHERE store_id = $1 AND parent_id = $2 AND id IN (" .. ops.placeholders(n, 3) .. ")",
+                del_params)
+            if node_err then return errors.wrap(node_err, "failed to delete removed chunk nodes") end
+        end
+        i = last + 1
+    end
     return nil
 end
 
@@ -720,6 +773,15 @@ local function replace_document_tx(tx: sql.Transaction, db_type: string, store_i
     local removed_chunks = 0
 
     local doc_id: any
+    local retained_children = (spec.diff_mode == true and type(spec.retained_children) == "table")
+        and spec.retained_children or nil
+    local use_diff = retained_children ~= nil and reused_id ~= nil
+        and (spec.expected_root_id == nil or spec.expected_root_id == reused_id)
+    local retained_summary_count = 0
+    local retained_chunk_count = 0
+    local retained_prefixed = 0
+    local retained_total = 0
+
     if reused_id then
         -- The generation being replaced still counts as a removed document: the
         -- deltas the caller derives from these counts describe the knowledge
@@ -730,10 +792,78 @@ local function replace_document_tx(tx: sql.Transaction, db_type: string, store_i
         removed_summaries = removed_summaries + (tonumber(reused_counts and reused_counts.summary_count) or 0)
         removed_chunks = removed_chunks + (tonumber(reused_counts and reused_counts.chunk_count) or 0)
 
-        local children_err = delete_children_tx(tx, db_type, store_id, reused_id)
-        if children_err then return nil, errors.wrap(children_err, "delete prior generation failed") end
-        local overwrite_err = overwrite_document_tx(tx, db_type, store_id, reused_id, document)
-        if overwrite_err then return nil, errors.wrap(overwrite_err, "replace document failed") end
+        if use_diff then
+            -- Verify every retained child still exists under this document with
+            -- its vector intact, delete only removed siblings, and update
+            -- metadata (chunk_index, lineage) in place on retained children.
+            local has_emb_sql = db_type == sql.type.POSTGRES
+                and "EXISTS (SELECT 1 FROM kb10_embeddings e WHERE e.store_id = $1 AND e.node_id = n.id) AS has_embedding"
+                or "CASE WHEN COALESCE(json_array_length(n.embedding_ids), 0) > 0 THEN 1 ELSE 0 END AS has_embedding"
+            local existing_rows, exist_err = tx:query(
+                "SELECT n.id, n.node_type, " .. has_emb_sql ..
+                " FROM kb10_nodes n WHERE n.store_id = $1 AND n.parent_id = $2",
+                { store_id, reused_id })
+            if exist_err then return nil, errors.wrap(exist_err, "failed to verify retained children") end
+            local existing_by_id: { [string]: any } = {}
+            for _, erow in ipairs(existing_rows or {}) do
+                existing_by_id[tostring(erow.id)] = {
+                    node_type = tostring(erow.node_type or ""),
+                    has_embedding = erow.has_embedding == true or tonumber(erow.has_embedding) == 1,
+                }
+            end
+            local keep_ids: { [string]: boolean } = {}
+            for _, item in ipairs(retained_children :: { any }) do
+                local nid = tostring(item.node_id or "")
+                local node_spec = type(item.node) == "table" and item.node or item
+                local current = existing_by_id[nid]
+                if not current or not current.has_embedding or current.node_type ~= node_spec.node_type then
+                    return nil, errors.new({
+                        kind = errors.CONFLICT,
+                        retryable = true,
+                        message = "retained document chunks changed before write",
+                    })
+                end
+                keep_ids[nid] = true
+            end
+            local removed_ids: { string } = {}
+            for eid in pairs(existing_by_id) do
+                if not keep_ids[eid] then removed_ids[#removed_ids + 1] = eid end
+            end
+            local del_err = delete_children_subset_tx(tx, db_type, store_id, reused_id, removed_ids)
+            if del_err then return nil, errors.wrap(del_err, "delete removed chunks failed") end
+
+            local overwrite_err = overwrite_document_tx(tx, db_type, store_id, reused_id, document)
+            if overwrite_err then return nil, errors.wrap(overwrite_err, "replace document failed") end
+
+            for _, item in ipairs(retained_children :: { any }) do
+                local nid = tostring(item.node_id)
+                local node_spec = type(item.node) == "table" and item.node or item
+                local clean_meta = node_metadata(node_spec.node_type, node_spec.metadata)
+                local meta_json, enc_err = json.encode(clean_meta)
+                if enc_err then return nil, errors.wrap(enc_err, "encode retained child metadata failed") end
+                local _, upd_err = tx:execute(
+                    "UPDATE kb10_nodes SET metadata = $1, updated_at = CURRENT_TIMESTAMP WHERE store_id = $2 AND id = $3",
+                    { meta_json, store_id, nid })
+                if upd_err then return nil, errors.wrap(upd_err, "update retained child metadata failed") end
+                if node_spec.node_type == kb10.NODE_TYPE.SUMMARY then
+                    retained_summary_count = retained_summary_count + 1
+                elseif node_spec.node_type == kb10.NODE_TYPE.CHUNK then
+                    retained_chunk_count = retained_chunk_count + 1
+                    local p, t = chunk_coverage(clean_meta)
+                    retained_prefixed = retained_prefixed + p
+                    retained_total = retained_total + t
+                end
+            end
+            if retained_prefixed ~= 0 or retained_total ~= 0 then
+                local cov_err = adjust_coverage_tx(tx, store_id, reused_id, retained_prefixed, retained_total)
+                if cov_err then return nil, cov_err end
+            end
+        else
+            local children_err = delete_children_tx(tx, db_type, store_id, reused_id)
+            if children_err then return nil, errors.wrap(children_err, "delete prior generation failed") end
+            local overwrite_err = overwrite_document_tx(tx, db_type, store_id, reused_id, document)
+            if overwrite_err then return nil, errors.wrap(overwrite_err, "replace document failed") end
+        end
         doc_id = reused_id
     else
         local new_id, doc_err = insert_node_tx(tx, db_type, store_id, document, binding)
@@ -741,8 +871,8 @@ local function replace_document_tx(tx: sql.Transaction, db_type: string, store_i
         doc_id = new_id
     end
 
-    local summary_count = 0
-    local chunk_count = 0
+    local summary_count = retained_summary_count
+    local chunk_count = retained_chunk_count
     local children = type(spec.children) == "table" and spec.children or {}
     local nodes: {kb10.NodeInput} = {}
     for _, child_spec in ipairs(children) do
@@ -755,16 +885,21 @@ local function replace_document_tx(tx: sql.Transaction, db_type: string, store_i
             chunk_count = chunk_count + 1
         end
     end
-    local child_ids, child_err = writer.insert_nodes_tx(tx, db_type, store_id, nodes)
-    if child_err or not child_ids then return nil, errors.wrap(child_err, "insert child failed") end
-    local embeddings: {any} = {}
-    for i, child_spec in ipairs(children) do
-        embeddings[i] = { node_id = child_ids[i], node_type = nodes[i].node_type,
-            parent_id = doc_id, embedding = child_spec.embedding }
+    local inserted_embeddings_count = 0
+    if #nodes > 0 then
+        local child_ids, child_err = writer.insert_nodes_tx(tx, db_type, store_id, nodes)
+        if child_err or not child_ids then return nil, errors.wrap(child_err, "insert child failed") end
+        local embeddings: {any} = {}
+        for i, child_spec in ipairs(children) do
+            embeddings[i] = { node_id = child_ids[i], node_type = nodes[i].node_type,
+                parent_id = doc_id, embedding = child_spec.embedding }
+        end
+        local embedding_ids, emb_err = insert_embeddings_tx(tx, db_type, store_id, embeddings, nil, encoded_embeddings)
+        if emb_err or not embedding_ids then return nil, errors.wrap(emb_err, "insert child embedding failed") end
+        inserted_embeddings_count = #embedding_ids
     end
-    local embedding_ids, emb_err = insert_embeddings_tx(tx, db_type, store_id, embeddings, nil, encoded_embeddings)
-    if emb_err or not embedding_ids then return nil, errors.wrap(emb_err, "insert child embedding failed") end
 
+    local total_embeddings = inserted_embeddings_count + retained_summary_count + retained_chunk_count
     return {
         document_node_id = doc_id,
         removed = removed,
@@ -774,7 +909,10 @@ local function replace_document_tx(tx: sql.Transaction, db_type: string, store_i
         removed_chunk_count = removed_chunks,
         summary_count = summary_count,
         chunk_count = chunk_count,
-        embedding_count = before and #embedding_ids or nil,
+        reused_chunk_count = retained_chunk_count,
+        reused_summary_count = retained_summary_count,
+        inserted_embedding_count = inserted_embeddings_count,
+        embedding_count = before and total_embeddings or nil,
         removed_embedding_count = before and (tonumber(reused_counts and reused_counts.child_embedding_count) or 0) or nil,
     }, nil
 end
@@ -1014,6 +1152,7 @@ function writer.delete_store(component_id: any)
     end
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_query_log WHERE store_id = $1", name = "kb10_query_log" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_tuning_state WHERE store_id = $1", name = "kb10_tuning_state" }
+    cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_versions WHERE store_id = $1", name = "kb10_document_versions" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_embeddings WHERE store_id = $1", name = "kb10_embeddings" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_edges WHERE store_id = $1",      name = "kb10_edges" }
     if db_type == sql.type.POSTGRES then
@@ -1407,7 +1546,8 @@ function writer.source_checkpoint_outcome(before: table, change: table): table
         return delta
     end
     local children = change.replacement.children
-    delta.embedding_delta = #children - (tonumber(counts.child_embedding_count) or 0)
+    local retained = type(change.replacement.retained_children) == "table" and change.replacement.retained_children or {}
+    delta.embedding_delta = (#children + #retained) - (tonumber(counts.child_embedding_count) or 0)
     if change.replacement.document.metadata.status == "failed" then
         delta.failed_delta = delta.failed_delta + 1
     else
@@ -1416,6 +1556,11 @@ function writer.source_checkpoint_outcome(before: table, change: table): table
     for _, child in ipairs(children) do
         if child.node.node_type == kb10.NODE_TYPE.SUMMARY then delta.summary_delta = delta.summary_delta + 1 end
         if child.node.node_type == kb10.NODE_TYPE.CHUNK then delta.chunk_delta = delta.chunk_delta + 1 end
+    end
+    for _, item in ipairs(retained) do
+        local node = type(item.node) == "table" and item.node or item
+        if node.node_type == kb10.NODE_TYPE.SUMMARY then delta.summary_delta = delta.summary_delta + 1 end
+        if node.node_type == kb10.NODE_TYPE.CHUNK then delta.chunk_delta = delta.chunk_delta + 1 end
     end
     return delta
 end
