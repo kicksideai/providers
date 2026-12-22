@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.github.pr_review
+
+entries:
+  - name: diff_fetcher
+    kind: library.lua
+    meta:
+      name: diff_fetcher
+      comment: Read-only GitHub PR metadata and risk-prioritized diff fetcher (never checks out or executes code).
+    source: file://diff_fetcher.lua
+    imports:
+      transport: kickside.github.client:transport
+
+  - name: static_detector
+    kind: library.lua
+    meta:
+      name: static_detector
+      comment: Deterministic prompt-injection-proof static security detector over PR diffs and paths.
+    source: file://static_detector.lua
+
+  - name: llm_reviewer
+    kind: library.lua
+    meta:
+      name: llm_reviewer
+      comment: Zero-tool OpenAI-compatible local cluster LLM semantic PR reviewer with randomized untrusted delimiters.
+    source: file://llm_reviewer.lua
+    modules: [http_client, json, uuid]
+
+  - name: risk_merger
+    kind: library.lua
+    meta:
+      name: risk_merger
+      comment: Deterministic fail-closed risk merger and Inbox triage review card formatter.
+    source: file://risk_merger.lua
+    modules: [json]
+
+  - name: service
+    kind: library.lua
+    meta:
+      name: service
+      comment: Zero-trust external pull request security review pipeline.
+    source: file://service.lua
+    imports:
+      diff_fetcher: kickside.github.pr_review:diff_fetcher
+      static_detector: kickside.github.pr_review:static_detector
+      llm_reviewer: kickside.github.pr_review:llm_reviewer
+      risk_merger: kickside.github.pr_review:risk_merger
+
+  - name: review_external_pr
+    kind: function.lua
+    security:
+      policies:
+        - kickside.github.security:secret_context_dispatch
+        - kickside.github.security:secret_context_read
+    meta:
+      comment: Runs read-only deterministic + zero-tool local LLM security review on an external GitHub PR.
+    source: file://_fn_review.lua
+    method: run
+    imports:
+      service: kickside.github.pr_review:service
+
+  - name: block.review_external_pr
+    kind: registry.entry
+    meta:
+      type: kickside.block
+      public: true
+      title: GitHub external PR security review
+      description: Fetches a PR diff read-only, runs deterministic security detectors plus a zero-tool local LLM review, and formats an Inbox triage report.
+    data:
+      block:
+        api_version: kickside.block/v1
+        input:
+          type: object
+          additionalProperties: false
+          required: [owner, repo, number]
+          properties:
+            owner: { type: string, minLength: 1 }
+            repo: { type: string, minLength: 1 }
+            number: { type: integer, minimum: 1 }
+            connection_id: { type: string }
+        config:
+          type: object
+          additionalProperties: false
+          properties:
+            connection_id: { type: string, title: GitHub connection }
+            include_internal: { type: boolean, title: Include internal PRs, default: false }
+            max_diff_bytes: { type: integer, title: Max diff bytes, default: 163840, minimum: 1024 }
+            max_pages: { type: integer, title: Max file pages, default: 10, minimum: 1 }
+            llm_endpoint: { type: string, title: Local LLM OpenAI-compatible base URL }
+            llm_model: { type: string, title: Local LLM model ID, default: gemma-4-26b }
+            llm_api_key: { type: string, title: Local LLM API key }
+            llm_timeout_seconds: { type: integer, title: Local LLM timeout (seconds), default: 90, minimum: 5 }
+        output:
+          type: object
+          additionalProperties: false
+          required: [status, effective_risk, recommendation, manual_review_required, pr, static_findings, llm_findings, truncated_files]
+          properties:
+            status: { type: string, enum: [reviewed, skipped] }
+            skipped_reason: { type: string }
+            effective_risk: { type: string, enum: [none, low, medium, high, critical] }
+            static_hard_floor: { type: string, enum: [none, low, medium, high, critical] }
+            llm_risk_level: { type: string, enum: [none, low, medium, high, critical] }
+            llm_status: { type: string, enum: [ok, skipped, error] }
+            prompt_injection_detected: { type: boolean }
+            recommendation: { type: string, enum: [skip_internal, standard_human_review, careful_human_review, block_and_investigate] }
+            manual_review_required: { type: boolean }
+            pr: { type: object, additionalProperties: true }
+            static_findings: { type: array, items: { type: object, additionalProperties: true } }
+            llm_findings: { type: array, items: { type: object, additionalProperties: true } }
+            truncated_files: { type: array, items: { type: object, additionalProperties: true } }
+            inbox_review: { type: object, additionalProperties: true }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+        ports:
+          - { id: high_risk, label: High/Critical risk, direction: out, condition: "output.status == 'reviewed' && (output.effective_risk == 'high' || output.effective_risk == 'critical')" }
+          - { id: review, label: Standard review, direction: out, condition: "output.status == 'reviewed' && output.effective_risk != 'high' && output.effective_risk != 'critical'" }
+          - { id: skipped, label: Skipped, direction: out, condition: "output.status == 'skipped'" }
+          - { id: failed, label: Failed, direction: out }
+        presentation:
+          category: Security
+          icon: tabler:shield-search
+          hue: amber
+          blurb: Inspects external pull request diffs read-only and routes risk findings to Inbox triage.
+        execution:
+          kind: function
+          function_id: kickside.github.pr_review:review_external_pr

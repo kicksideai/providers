@@ -16,6 +16,7 @@ entries:
     - kickside.github.repository:*
     - kickside.github.client:*
     - kickside.github.connection:*
+    - kickside.github.pr_review:*
     - kickside.github.security:*
     - kickside.github.source:*
     - kickside.github.traits:*
@@ -42,6 +43,7 @@ entries:
     - kickside.github.repository:*
     - kickside.github.client:*
     - kickside.github.connection:*
+    - kickside.github.pr_review:*
     - kickside.github.security:*
     - kickside.github.source:*
     - kickside.github.traits:*
