@@ -247,7 +247,7 @@ function M.restore()
     local store_row, store_err = resolve_store(kb_id)
     if store_err or not store_row then reply_error(res, store_err); return end
 
-    local target_version = math.tointeger(body.target_version)
+    local target_version = math.tointeger(body.target_version or body.version)
     local expected_version = math.tointeger(body.expected_version)
     if not target_version or target_version < 1 then
         reply_error(res, errors.new({ kind = errors.INVALID, message = "target_version must be a positive integer" }))

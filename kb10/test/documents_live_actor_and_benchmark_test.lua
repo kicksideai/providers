@@ -428,13 +428,27 @@ local function define_benchmarks()
                 end
                 local seed_docs_ms = now_ms() - t0
 
-                -- Insert 100 versions for target_doc_id
+                -- Insert 100 versions for target_doc_id plus 1,000 background versions
+                -- across other docs so query planner selectivity reflects real multi-doc scale.
+                local other_doc_ids: { string } = {}
                 local txv = assert(db:begin())
                 for v = 1, 100 do
                     assert(txv:execute([[INSERT INTO kb10_document_versions
                         (id, store_id, node_id, version, title, content, content_type, content_sha256, author_kind)
                         VALUES ($1, $2, $3, $4, 'Scale', 'body', 'text/markdown', 'sha', 'human')]],
                         { uuid.v7(), store_id, target_doc_id, v }))
+                end
+                local other_rows = assert(db:query(
+                    "SELECT id FROM kb10_nodes WHERE store_id = $1 AND id <> $2 LIMIT 20",
+                    { store_id, target_doc_id }))
+                for _, r in ipairs(other_rows) do other_doc_ids[#other_doc_ids + 1] = tostring(r.id) end
+                for _, oid in ipairs(other_doc_ids) do
+                    for v = 1, 50 do
+                        assert(txv:execute([[INSERT INTO kb10_document_versions
+                            (id, store_id, node_id, version, title, content, content_type, content_sha256, author_kind)
+                            VALUES ($1, $2, $3, $4, 'Other', 'background body', 'text/markdown', 'sha', 'human')]],
+                            { uuid.v7(), store_id, oid, v }))
+                    end
                 end
                 assert(txv:commit())
 
@@ -451,6 +465,11 @@ local function define_benchmarks()
                         { store_id, target_doc_id, s, sql.as.binary("abcd") }))
                 end
                 assert(txu:commit())
+
+                if dialect == sql.type.POSTGRES then
+                    assert(db:execute("ANALYZE kb10_document_versions"))
+                    assert(db:execute("ANALYZE kb10_document_updates"))
+                end
 
                 local explain_prefix = dialect == sql.type.POSTGRES and "EXPLAIN ANALYZE " or "EXPLAIN QUERY PLAN "
                 local t_v = now_ms()
