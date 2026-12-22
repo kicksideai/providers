@@ -36,12 +36,23 @@ local function now_ms(): number
     return time.now():unix_nano() / 1e6
 end
 
+local function record_bench(name: string, payload: any)
+    local encoded = assert(json.encode(payload))
+    print("BENCH_" .. name .. " " .. encoded)
+    local db = sql.get("app:db")
+    if db then
+        db:execute("CREATE TABLE IF NOT EXISTS kb10_bench_results (name TEXT NOT NULL, payload TEXT NOT NULL)")
+        db:execute("INSERT INTO kb10_bench_results (name, payload) VALUES ($1, $2)", { name, encoded })
+        db:release()
+    end
+end
+
 local function sql_scalar(query: string, params: { any }): integer
     local db = assert(sql.get("app:db"))
     local rows, err = db:query(query, params)
     db:release()
     assert(err == nil, tostring(err))
-    return tonumber(rows and rows[1] and (rows[1].c or rows[1].count)) or 0
+    return math.floor(tonumber(rows and rows[1] and (rows[1].c or rows[1].count)) or 0)
 end
 
 local function mock_vector(seed: number): { number }
@@ -95,16 +106,19 @@ local function define_tests()
 
     test.describe("Rust yrs WASM component inside Wippy", function()
         test.it("validates O(|delta|) updates, rejects corrupt/oversized payloads, merges human+agent edits, and diffs reconnects", function()
-            local base, s_err = yrs.seed_text("# Plan\n\nAlpha paragraph.\n\nBeta paragraph.\n", 1)
+            local base_raw, s_err = yrs.seed_text("# Plan\n\nAlpha paragraph.\n\nBeta paragraph.\n", 1)
             test.is_nil(s_err, tostring(s_err))
+            local base = assert(base_raw)
             test.is_true(type(base) == "string" and #base > 0)
 
-            local human_delta, h_err = yrs.apply_text_edit(
+            local human_raw, h_err = yrs.apply_text_edit(
                 base, "# Plan\n\nAlpha paragraph with human edit.\n\nBeta paragraph.\n", 101)
             test.is_nil(h_err, tostring(h_err))
-            local agent_delta, a_err = yrs.apply_text_edit(
+            local human_delta = assert(human_raw)
+            local agent_raw, a_err = yrs.apply_text_edit(
                 base, "# Plan\n\nAlpha paragraph.\n\nBeta paragraph updated by agent.\n", 202)
             test.is_nil(a_err, tostring(a_err))
+            local agent_delta = assert(agent_raw)
 
             -- Hot path validation on tiny delta only
             local sum, v_err = yrs.validate_update(human_delta, 65536, 4096)
@@ -354,20 +368,20 @@ local function define_benchmarks()
 
                     local md1 = make_sections(n_sections)
                     local t0 = now_ms()
-                    local r1, e1 = materializer.ingest_documents_into_store(store_id, target, { mkdoc(md1, 1, "edit:1") }, embedder, summarizer)
+                    local r1, e1 = materializer.ingest_documents_into_store(store_id, target, { mkdoc(md1, 1, "edit:1") }, embedder, summarizer, nil)
                     local full_ms = now_ms() - t0
                     test.is_nil(e1, tostring(e1))
                     local full_embeds = embeds
 
                     -- Edit 1 sentence in the middle section
-                    local mid = math.max(1, math.floor(n_sections / 2))
-                    local md2 = make_sections(n_sections, {
-                        [mid] = "Section " .. tostring(mid) .. " EDITED ONE SENTENCE for selective benchmark. " ..
-                            string.rep("Standard detail sentence " .. tostring(mid) .. ". ", 10),
-                    })
+                    local mid: integer = math.max(1, math.floor(n_sections / 2))
+                    local overrides: { [integer]: string } = {}
+                    overrides[mid] = "Section " .. tostring(mid) .. " EDITED ONE SENTENCE for selective benchmark. " ..
+                        string.rep("Standard detail sentence " .. tostring(mid) .. ". ", 10)
+                    local md2 = make_sections(n_sections, overrides)
                     embeds, sums = 0, 0
                     local t1 = now_ms()
-                    local r2, e2 = materializer.ingest_documents_into_store(store_id, target, { mkdoc(md2, 2, "edit:2") }, embedder, summarizer)
+                    local r2, e2 = materializer.ingest_documents_into_store(store_id, target, { mkdoc(md2, 2, "edit:2") }, embedder, summarizer, nil)
                     local sel_ms = now_ms() - t1
                     test.is_nil(e2, tostring(e2))
                     test.is_true(embeds <= 2, "selective edit must embed <= 2 chunks, got " .. tostring(embeds))
@@ -386,7 +400,7 @@ local function define_benchmarks()
                 store.delete_store(store_id)
                 if not ok then error(err) end
             end
-            print("BENCH_SELECTIVE_REEMBED " .. assert(json.encode(results)))
+            record_bench("SELECTIVE_REEMBED", results)
         end)
 
         test.it("2. Scale & Query Plans (EXPLAIN) at 10,000 docs + 100 versions + 1,000 live updates", function()
@@ -463,7 +477,7 @@ local function define_benchmarks()
                     test.is_true(upd_plan_str:find("Index", 1, true) ~= nil, upd_plan_str)
                 end
 
-                print("BENCH_QUERY_PLANS " .. assert(json.encode({
+                record_bench("QUERY_PLANS", {
                     dialect = dialect,
                     docs = 10000,
                     seed_docs_ms = math.floor(seed_docs_ms * 100) / 100,
@@ -471,7 +485,7 @@ local function define_benchmarks()
                     updates_query_ms = math.floor(upd_q_ms * 100) / 100,
                     versions_plan = ver_plan,
                     updates_plan = upd_plan,
-                })))
+                })
             end)
             store.delete_store(store_id)
             if not ok then error(err) end
@@ -539,7 +553,7 @@ local function define_benchmarks()
                     diff_ms = math.floor(diff_ms * 100) / 100,
                 }
             end
-            print("BENCH_YRS_WASM " .. assert(json.encode(rows)))
+            record_bench("YRS_WASM", rows)
         end)
 
         test.it("4. kb10.doc_room actor spawn, 100-update hot-path burst + compaction & idle auto-exit", function()
@@ -599,7 +613,7 @@ local function define_benchmarks()
                 local exit_ms = now_ms() - te
                 test.is_true(reclaimed)
 
-                print("BENCH_DOC_ROOM_ACTOR " .. assert(json.encode({
+                record_bench("DOC_ROOM_ACTOR", {
                     doc_bytes = #doc.content,
                     spawn_join_ms = math.floor(spawn_join_ms * 100) / 100,
                     updates = 100,
@@ -607,7 +621,7 @@ local function define_benchmarks()
                     per_update_avg_ms = math.floor((burst_ms / 100) * 100) / 100,
                     compactions = st.compactions,
                     idle_reclaim_ms = math.floor(exit_ms * 100) / 100,
-                })))
+                })
             end)
             store.delete_store(store_id)
             if not ok then error(err) end

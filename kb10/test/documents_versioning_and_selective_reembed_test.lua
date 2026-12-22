@@ -58,7 +58,7 @@ local function sql_scalar(query: string, params: { any }): integer
     local rows, err = db:query(query, params)
     db:release()
     assert(err == nil, tostring(err))
-    return tonumber(rows and rows[1] and (rows[1].c or rows[1].count)) or 0
+    return math.floor(tonumber(rows and rows[1] and (rows[1].c or rows[1].count)) or 0)
 end
 
 local function sql_chunk_map(store_id: string, doc_id: string): { [string]: { node_id: string, emb_id: string, chunk_index: integer?, prefix: string? } }

@@ -178,12 +178,13 @@ watch(() => [props.kbId, props.nodeId, props.currentVersion], () => {
               </div>
               <KbButton
                 v-if="canWrite && isOlderVersion"
-                size="sm"
                 variant="primary"
+                small
+                :icon="restoring ? undefined : 'tabler:history'"
+                :loading="restoring"
                 :disabled="restoring"
                 @click="restoreSelected"
               >
-                <Icon :icon="restoring ? 'tabler:loader-2' : 'tabler:history'" :class="restoring && 'spin'" aria-hidden="true" />
                 {{ restoring ? 'Restoring…' : `Restore v${snapshot.version}` }}
               </KbButton>
             </div>

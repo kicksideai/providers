@@ -133,5 +133,11 @@ function M.new(runtime: any?)
 end
 
 local default = M.new()
-for k, v in pairs(default) do M[k] = v end
+M.validate_update = default.validate_update
+M.merge_updates = default.merge_updates
+M.state_vector = default.state_vector
+M.diff_state = default.diff_state
+M.seed_text = default.seed_text
+M.apply_text_edit = default.apply_text_edit
+M.read_text = default.read_text
 return M

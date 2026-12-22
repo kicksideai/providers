@@ -147,7 +147,7 @@ function M.get(store_id: string, node_id: string): (any?, error?)
     ops.decode_metadata(rows)
     local row = rows[1]
     local meta = type(row.metadata) == "table" and row.metadata or {}
-    local current_version = tonumber(vrows and vrows[1] and vrows[1].version) or 0
+    local current_version: integer = math.floor(tonumber(vrows and vrows[1] and vrows[1].version) or 0)
     return {
         id = tostring(row.id),
         store_id = tostring(row.store_id),
@@ -290,7 +290,7 @@ function M.create(store_id: string, params: any): (any?, error?)
     local dialect, dt_err = ops.get_db_type(db)
     if dt_err then db:release(); return nil, dt_err end
     local tx, tx_err = db:begin()
-    if tx_err or not tx then db:release(); return nil, errors.wrap(tx_err, "failed to begin transaction") end
+    if tx_err or not tx then db:release(); return nil, errors.wrap(tx_err or "failed to begin transaction", "failed to begin transaction") end
 
     local lock_err = lock_store_tx(tx, dialect, store_id)
     if lock_err then return fail_tx(tx, db, lock_err) end
@@ -360,7 +360,7 @@ function M.edit(store_id: string, node_id: string, params: any): (any?, error?)
     local dialect, dt_err = ops.get_db_type(db)
     if dt_err then db:release(); return nil, dt_err end
     local tx, tx_err = db:begin()
-    if tx_err or not tx then db:release(); return nil, errors.wrap(tx_err, "failed to begin transaction") end
+    if tx_err or not tx then db:release(); return nil, errors.wrap(tx_err or "failed to begin transaction", "failed to begin transaction") end
 
     local lock_err = lock_store_tx(tx, dialect, store_id)
     if lock_err then return fail_tx(tx, db, lock_err) end
@@ -382,7 +382,7 @@ function M.edit(store_id: string, node_id: string, params: any): (any?, error?)
     local vrows, v_err = tx:query([[SELECT COALESCE(MAX(version), 0) AS version
         FROM kb10_document_versions WHERE store_id = $1 AND node_id = $2]], { store_id, node_id })
     if v_err then return fail_tx(tx, db, errors.wrap(v_err, "failed to read current document version")) end
-    local current_version = tonumber(vrows and vrows[1] and vrows[1].version) or 0
+    local current_version: integer = math.floor(tonumber(vrows and vrows[1] and vrows[1].version) or 0)
 
     if current_version ~= expected then
         return fail_tx(tx, db, errors.new({
@@ -400,8 +400,8 @@ function M.edit(store_id: string, node_id: string, params: any): (any?, error?)
         }))
     end
 
-    local base_version = current_version
-    local next_version = current_version + 1
+    local base_version: integer = current_version
+    local next_version: integer = current_version + 1
     if current_version == 0 then
         -- First edit of an imported/unversioned document: preserve its original
         -- text as immutable version 1 before recording the new edit as version 2.

@@ -210,11 +210,12 @@ onBeforeUnmount(() => { bodyObserver?.disconnect() })
             <span v-if="docVersion > 0" class="dr-chip" :title="`Version ${docVersion}`">v{{ docVersion }}</span>
             <KbButton
               v-if="canWrite && !editing && !loading"
-              size="sm"
+              variant="primary"
+              small
+              icon="tabler:pencil"
               class="dr-edit-btn"
               @click="startEdit"
             >
-              <Icon icon="tabler:pencil" aria-hidden="true" />
               Edit
             </KbButton>
             <ViewOriginalButton

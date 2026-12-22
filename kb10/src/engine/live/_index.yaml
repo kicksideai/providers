@@ -17,7 +17,7 @@ entries:
     path: kb10_yrs_wasm.wasm
     hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: validate-update
-    imports: [wasi:io, wasi:cli, wasi:random]
+    imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
     options:
       limits: { max_execution_ms: 5000 }
@@ -30,7 +30,7 @@ entries:
     path: kb10_yrs_wasm.wasm
     hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: merge-updates
-    imports: [wasi:io, wasi:cli, wasi:random]
+    imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
     options:
       limits: { max_execution_ms: 15000 }
@@ -43,7 +43,7 @@ entries:
     path: kb10_yrs_wasm.wasm
     hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: state-vector
-    imports: [wasi:io, wasi:cli, wasi:random]
+    imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
     options:
       limits: { max_execution_ms: 5000 }
@@ -56,7 +56,7 @@ entries:
     path: kb10_yrs_wasm.wasm
     hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: diff-state
-    imports: [wasi:io, wasi:cli, wasi:random]
+    imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
     options:
       limits: { max_execution_ms: 10000 }
@@ -69,7 +69,7 @@ entries:
     path: kb10_yrs_wasm.wasm
     hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: seed-text
-    imports: [wasi:io, wasi:cli, wasi:random]
+    imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
     options:
       limits: { max_execution_ms: 10000 }
@@ -82,7 +82,7 @@ entries:
     path: kb10_yrs_wasm.wasm
     hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: apply-text-edit
-    imports: [wasi:io, wasi:cli, wasi:random]
+    imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
     options:
       limits: { max_execution_ms: 15000 }
@@ -95,7 +95,7 @@ entries:
     path: kb10_yrs_wasm.wasm
     hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: read-text
-    imports: [wasi:io, wasi:cli, wasi:random]
+    imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
     options:
       limits: { max_execution_ms: 10000 }

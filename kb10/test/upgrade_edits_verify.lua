@@ -113,10 +113,7 @@ local run = test.run_cases(function()
             test.is_true(stopped and stopped.ok == true)
 
             -- 5. Non-destructive restore of v1 creates v4 matching original content.
-            local v4, rest_err = documents.restore(store_id, node_id, 1, {
-                expected_version = 3,
-                actor_id = "upgrade-editor",
-            })
+            local v4, rest_err = documents.restore(store_id, node_id, 1, 3, "upgrade-editor")
             test.is_nil(rest_err)
             test.not_nil(v4)
             test.eq(v4.version, 4)

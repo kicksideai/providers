@@ -267,8 +267,8 @@ onBeforeUnmount(() => {
       </div>
       <p class="de-conflict-body">{{ conflict.message }}</p>
       <div class="de-conflict-actions">
-        <KbButton size="sm" @click="reloadLatest">Reload latest</KbButton>
-        <KbButton size="sm" variant="primary" :disabled="saving" @click="overwriteAsNewVersion">Save mine as new version</KbButton>
+        <KbButton variant="ghost" small @click="reloadLatest">Reload latest</KbButton>
+        <KbButton variant="primary" small :disabled="saving" @click="overwriteAsNewVersion">Save mine as new version</KbButton>
       </div>
     </div>
 
@@ -320,14 +320,15 @@ onBeforeUnmount(() => {
         Only modified sections are re-embedded on save.
       </span>
       <div class="de-foot-actions">
-        <KbButton size="sm" :disabled="saving" @click="emit('cancel')">Cancel</KbButton>
+        <KbButton variant="ghost" small :disabled="saving" @click="emit('cancel')">Cancel</KbButton>
         <KbButton
-          size="sm"
           variant="primary"
+          small
+          :icon="saving ? undefined : 'tabler:device-floppy'"
+          :loading="saving"
           :disabled="saving || !title.trim()"
           @click="save()"
         >
-          <Icon :icon="saving ? 'tabler:loader-2' : 'tabler:device-floppy'" :class="saving && 'spin'" aria-hidden="true" />
           {{ saving ? 'Saving…' : isDirty ? 'Save changes' : 'Save' }}
         </KbButton>
       </div>

@@ -121,7 +121,7 @@ function M.append_update(store_id: string, node_id: string, seq: integer, actor_
     local db, db_err = ops.get_db()
     if db_err or not db then return nil, db_err end
     local tx, tx_err = db:begin()
-    if tx_err or not tx then db:release(); return nil, errors.wrap(tx_err, "failed to begin live append tx") end
+    if tx_err or not tx then db:release(); return nil, errors.wrap(tx_err or "tx begin failed", "failed to begin live append tx") end
 
     -- Ensure parent live row exists before inserting delta.
     local _, live_err = tx:execute([[INSERT INTO kb10_document_live
@@ -168,7 +168,7 @@ function M.compact(store_id: string, node_id: string, snapshot: string, compacte
     local db, db_err = ops.get_db()
     if db_err or not db then return nil, db_err end
     local tx, tx_err = db:begin()
-    if tx_err or not tx then db:release(); return nil, errors.wrap(tx_err, "failed to begin compaction tx") end
+    if tx_err or not tx then db:release(); return nil, errors.wrap(tx_err or "tx begin failed", "failed to begin compaction tx") end
 
     local res, upd_err = tx:execute([[UPDATE kb10_document_live
         SET snapshot = $1,
