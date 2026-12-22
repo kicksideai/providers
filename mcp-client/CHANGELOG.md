@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.16](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.15...mcp-client-v0.2.16) (2026-12-22)
+
+
+### Bug Fixes
+
+* client metadata address, fresh PhantomBuster results and two documentation repairs ([4d86a19](https://github.com/kicksideai/providers/commit/4d86a19b51a8c96349cd21dd9775a7eeefbb2f4a))
+* **mcp-client:** the client id is the document URL of the public address ([c2583a4](https://github.com/kicksideai/providers/commit/c2583a44060b1f863e24b9174635b5e4a7fdb13f))
+
 ## [0.2.15](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.14...mcp-client-v0.2.15) (2026-12-22)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.39](https://github.com/kicksideai/providers/compare/phantombuster-v0.1.38...phantombuster-v0.1.39) (2026-12-22)
+
+
+### Bug Fixes
+
+* client metadata address, fresh PhantomBuster results and two documentation repairs ([4d86a19](https://github.com/kicksideai/providers/commit/4d86a19b51a8c96349cd21dd9775a7eeefbb2f4a))
+
 ## [0.1.38](https://github.com/kicksideai/providers/compare/phantombuster-v0.1.37...phantombuster-v0.1.38) (2026-12-22)
 
 

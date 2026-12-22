@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.73](https://github.com/kicksideai/providers/compare/kb10-v0.2.72...kb10-v0.2.73) (2026-12-22)
+
+
+### Bug Fixes
+
+* client metadata address, fresh PhantomBuster results and two documentation repairs ([4d86a19](https://github.com/kicksideai/providers/commit/4d86a19b51a8c96349cd21dd9775a7eeefbb2f4a))
+
 ## [0.2.72](https://github.com/kicksideai/providers/compare/kb10-v0.2.71...kb10-v0.2.72) (2026-12-22)
 
 
