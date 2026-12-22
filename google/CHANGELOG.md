@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.44](https://github.com/kicksideai/providers/compare/google-v0.1.43...google-v0.1.44) (2026-12-22)
+
+
+### Bug Fixes
+
+* **providers:** connections follow the sharing rights: View reads, Edit writes ([3c11eeb](https://github.com/kicksideai/providers/commit/3c11eeb1ed72d6d87097b9bab2716290b0768127))
+* **providers:** Writing through a shared connection needs "Edit this item"; ask the owner of the connection. ([f8dc88f](https://github.com/kicksideai/providers/commit/f8dc88f4ce7fa0248efb8b55c93309a3aea1eeef))
+* **providers:** Writing through a shared connection needs "Edit this item"; ask the owner of the connection. ([4189276](https://github.com/kicksideai/providers/commit/41892764c24d4e71697d22ec267407643dcb1baf))
+
 ## [0.1.43](https://github.com/kicksideai/providers/compare/google-v0.1.42...google-v0.1.43) (2026-12-22)
 
 
