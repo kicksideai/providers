@@ -478,7 +478,7 @@ entries:
   - name: documents_live_implementation
     kind: library.lua
     meta:
-      comment: "Shared implementation for live CRDT join/updates/presence/leave/settle over kb10.doc_room."
+      comment: "Shared implementation for live CRDT join/updates/presence/leave/settle over kickside.kb10.engine.live:doc_room."
     source: file://documents_live.lua
     modules: [http, json, base64, security, uuid]
     imports:
@@ -488,20 +488,20 @@ entries:
       query_params: kickside.kb10.api:query_params
       store: kickside.kb10.persist:store
       document_live: kickside.kb10.persist:document_live
-      room_client: kickside.kb10.live:room_client
-      yrs_engine: kickside.kb10.live:yrs_engine
+      room_client: kickside.kb10.engine.live:room_client
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
       text_trim: kickside.contract:text_trim
 
   - name: documents_live_join
     kind: function.lua
     security:
       policies: &doc_room_client_policies
-        - kickside.kb10.live:doc_room_spawn_policy
-        - kickside.kb10.live:doc_room_host_policy
-        - kickside.kb10.live:doc_room_registry_policy
-        - kickside.kb10.live:doc_room_config_read_policy
-        - kickside.kb10.live:doc_room_wasm_policy
-        - kickside.kb10.live:doc_room_reply_policy
+        - kickside.kb10.engine.live:doc_room_spawn_policy
+        - kickside.kb10.engine.live:doc_room_host_policy
+        - kickside.kb10.engine.live:doc_room_registry_policy
+        - kickside.kb10.engine.live:doc_room_config_read_policy
+        - kickside.kb10.engine.live:doc_room_wasm_policy
+        - kickside.kb10.engine.live:doc_room_reply_policy
     source: file://documents_live_join.lua
     imports:
       implementation: kickside.kb10.api:documents_live_implementation
@@ -588,12 +588,12 @@ entries:
     security:
       policies:
         - kickside.kb10:document_content_publish
-        - kickside.kb10.live:doc_room_spawn_policy
-        - kickside.kb10.live:doc_room_host_policy
-        - kickside.kb10.live:doc_room_registry_policy
-        - kickside.kb10.live:doc_room_config_read_policy
-        - kickside.kb10.live:doc_room_wasm_policy
-        - kickside.kb10.live:doc_room_reply_policy
+        - kickside.kb10.engine.live:doc_room_spawn_policy
+        - kickside.kb10.engine.live:doc_room_host_policy
+        - kickside.kb10.engine.live:doc_room_registry_policy
+        - kickside.kb10.engine.live:doc_room_config_read_policy
+        - kickside.kb10.engine.live:doc_room_wasm_policy
+        - kickside.kb10.engine.live:doc_room_reply_policy
     source: file://documents_live_settle.lua
     imports:
       implementation: kickside.kb10.api:documents_live_implementation

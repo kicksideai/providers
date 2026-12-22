@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
--- Single-flight lazy-spawn RPC client for kickside.kb10.live:doc_room actors.
+-- Single-flight lazy-spawn RPC client for kickside.kb10.engine.live:doc_room actors.
 
 local process = require("process")
 local channel = require("channel")
@@ -9,9 +9,9 @@ local registry = require("registry")
 
 local M = {}
 
-local ROOM_PROCESS = "kickside.kb10.live:doc_room"
-local CMD_TOPIC = "kb10.doc_room.cmd"
-local PROCESS_CONFIG_ENTRY = "kickside.kb10.live:process_config"
+local ROOM_PROCESS = "kickside.kb10.engine.live:doc_room"
+local CMD_TOPIC = "kickside.kb10.engine.live.doc_room.cmd"
+local PROCESS_CONFIG_ENTRY = "kickside.kb10.engine.live:process_config"
 local DEFAULT_HOST = "app:processes"
 local DEFAULT_TIMEOUT = "10s"
 
@@ -25,7 +25,7 @@ local function resolve_host(override: any?): string
 end
 
 function M.room_name(store_id: string, node_id: string): string
-    return "kb10.doc_room." .. store_id .. "." .. node_id
+    return "kickside.kb10.engine.live:doc_room:" .. store_id .. ":" .. node_id
 end
 
 -- Lookup an active doc_room actor or lazily spawn one (single-flight safe).
@@ -35,7 +35,7 @@ function M.ensure_room(store_id: string, node_id: string, opts: any?): (any?, er
     local existing = process.registry.lookup(name)
     if existing then return existing, nil end
 
-    local ready_topic = "kb10.doc_room.ready." .. uuid.v7()
+    local ready_topic = "kickside.kb10.engine.live.doc_room.ready." .. uuid.v7()
     local ready_ch = process.listen(ready_topic, { message = true })
     local host = resolve_host(o.host)
     local spawn_cfg = {
@@ -89,7 +89,7 @@ function M.call(store_id: string, node_id: string, op: string, payload: any?, op
     local pid, room_err = M.ensure_room(store_id, node_id, o)
     if room_err or not pid then return nil, room_err end
 
-    local reply_topic = "kb10.doc_room.reply." .. uuid.v7()
+    local reply_topic = "kickside.kb10.engine.live.doc_room.reply." .. uuid.v7()
     local reply_ch = process.listen(reply_topic, { message = true })
     local msg: { [string]: any } = {
         op = op,

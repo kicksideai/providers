@@ -21,7 +21,7 @@ entries:
     - kickside.kb10.graph:*
     - kickside.kb10.graph.agents:*
     - kickside.kb10.injection:*
-    - kickside.kb10.live:*
+    - kickside.kb10.engine.live:*
     - kickside.kb10.migrations:*
     - kickside.kb10.persist:*
     - kickside.kb10.portability:*
@@ -81,7 +81,7 @@ entries:
     - kickside.kb10.graph:*
     - kickside.kb10.graph.agents:*
     - kickside.kb10.injection:*
-    - kickside.kb10.live:*
+    - kickside.kb10.engine.live:*
     - kickside.kb10.migrations:*
     - kickside.kb10.persist:*
     - kickside.kb10.portability:*

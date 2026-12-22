@@ -1,18 +1,18 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
--- Lua SDK wrapping the Rust yrs WebAssembly component (kickside.kb10.live:yrs_*).
+-- Lua SDK wrapping the Rust yrs WebAssembly component (kickside.kb10.engine.live:yrs_*).
 -- Enforces strict byte and block limits on the O(|delta|) hot path and cold paths.
 
 local funcs = require("funcs")
 
 local M = {}
 
-local FN_VALIDATE = "kickside.kb10.live:yrs_validate_update"
-local FN_MERGE = "kickside.kb10.live:yrs_merge_updates"
-local FN_STATE_VECTOR = "kickside.kb10.live:yrs_state_vector"
-local FN_DIFF = "kickside.kb10.live:yrs_diff_state"
-local FN_SEED_TEXT = "kickside.kb10.live:yrs_seed_text"
-local FN_APPLY_TEXT_EDIT = "kickside.kb10.live:yrs_apply_text_edit"
-local FN_READ_TEXT = "kickside.kb10.live:yrs_read_text"
+local FN_VALIDATE = "kickside.kb10.engine.live:yrs_validate_update"
+local FN_MERGE = "kickside.kb10.engine.live:yrs_merge_updates"
+local FN_STATE_VECTOR = "kickside.kb10.engine.live:yrs_state_vector"
+local FN_DIFF = "kickside.kb10.engine.live:yrs_diff_state"
+local FN_SEED_TEXT = "kickside.kb10.engine.live:yrs_seed_text"
+local FN_APPLY_TEXT_EDIT = "kickside.kb10.engine.live:yrs_apply_text_edit"
+local FN_READ_TEXT = "kickside.kb10.engine.live:yrs_read_text"
 
 local DEFAULT_MAX_DELTA_BYTES = 65536
 local DEFAULT_MAX_BLOCKS = 65536

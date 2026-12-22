@@ -6,9 +6,13 @@ export ENCRYPTION_KEY
 PYTHON ?= python3
 WIPPY_BIN ?= wippy
 
-.PHONY: build dev publish lint test test-upgrade
+.PHONY: build build-yrs-wasm dev publish lint test test-upgrade
 build: ui-install
 	cd ui && npm run build
+build-yrs-wasm:
+	cd build-inputs/yrs-wasm && cargo test --release && RUSTFLAGS="-C target-feature=+simd128" cargo build --release --target wasm32-wasip2
+	mkdir -p src/engine/live/assets
+	cp build-inputs/yrs-wasm/target/wasm32-wasip2/release/kb10_yrs_wasm.wasm src/engine/live/assets/kb10_yrs_wasm.wasm
 dev: ui-install
 	cd ui && npm run dev
 lint:

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
--- Live collaboration HTTP endpoints backed by per-document kb10.doc_room actors:
+-- Live collaboration HTTP endpoints backed by per-document kickside.kb10.engine.live:doc_room actors:
 --   POST /kb10/{id}/documents/{node_id}/live/join       (READ ACL; returns snapshot/diff + head_seq)
 --   POST /kb10/{id}/documents/{node_id}/live/updates    (WRITE ACL; O(|delta|) hot-path apply_update)
 --   GET  /kb10/{id}/documents/{node_id}/live/updates    (READ ACL; indexed catch-up after=seq)

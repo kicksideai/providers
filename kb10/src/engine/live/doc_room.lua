@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
--- Idiomatic Wippy per-document actor process (`kb10.doc_room`).
+-- Idiomatic Wippy per-document actor process (`kickside.kb10.engine.live:doc_room`).
 --
 -- Lifecycle:
 --   1. Lazy-spawned on first join / edit for an active (store_id, node_id),
---      single-flight registered under `kb10.doc_room.<store_id>.<node_id>`.
+--      single-flight registered under `kickside.kb10.engine.live:doc_room:<store_id>:<node_id>`.
 --   2. Warm-loads compacted yrs snapshot + uncompacted deltas + version metadata.
 --   3. Single-writer `channel.select` loop serializing:
 --        - join / leave / revoke_access (ACL-verified subscribers)
@@ -23,7 +23,8 @@ local process = require("process")
 local channel = require("channel")
 local time = require("time")
 local base64 = require("base64")
-local logger = require("logger"):named("kb10.doc_room")
+local contract = require("contract")
+local logger = require("logger"):named("kickside.kb10.engine.live.doc_room")
 local documents = require("documents")
 local document_live = require("document_live")
 local yrs = require("yrs_engine")
@@ -31,7 +32,10 @@ local sanitize = require("markdown_sanitize")
 local thread_ingest = require("thread_ingest")
 local trim = require("text_trim").trim
 
-local TOPIC = "kb10.doc_room.cmd"
+local TOPIC = "kickside.kb10.engine.live.doc_room.cmd"
+local EVENT_UPDATE = "kickside.kb10.engine.live.doc.update"
+local EVENT_PRESENCE = "kickside.kb10.engine.live.doc.presence"
+local EVENT_REVOKED = "kickside.kb10.engine.live.doc.revoked"
 local DEFAULT_COMPACT_COUNT = 100
 local DEFAULT_COMPACT_BYTES = 256 * 1024
 local HARD_MAX_PENDING_UPDATES = 256
@@ -41,7 +45,7 @@ local DEFAULT_IDLE_EXIT_MS = 30000
 local MAX_PRESENCE_BYTES = 2048
 
 local function room_name(store_id: string, node_id: string): string
-    return "kb10.doc_room." .. store_id .. "." .. node_id
+    return "kickside.kb10.engine.live:doc_room:" .. store_id .. ":" .. node_id
 end
 
 local function reply(msg: any, payload: any)
@@ -50,20 +54,30 @@ local function reply(msg: any, payload: any)
     end
 end
 
+-- Deliver a per-user realtime message through kickside.contract:realtime
+-- (kickside.realtime:notify). Never calls broadcast(), and never looks up
+-- user.* hubs directly from kb10.
+local function notify_user(state: any, user_id: string, topic: string, data: any)
+    if state.notify_fn then
+        state.notify_fn(user_id, topic, data)
+        return
+    end
+    local def = contract.get("kickside.contract:realtime")
+    if not def then return end
+    local owner = def:open()
+    if not owner then return end
+    local _, err = owner:notify({ user_id = user_id, topic = topic, data = data })
+    if err then
+        logger:warn("subscriber realtime notify failed", { user_id = user_id, topic = topic, error = tostring(err) })
+    end
+end
+
 -- Fan out an event ONLY to authorized room subscribers via per-user notify
--- (NEVER global broadcast!). If a subscriber has an explicit test sink or
--- realtime contract, route through it; otherwise deliver to `user.<id>` hub.
+-- (NEVER global broadcast!).
 local function fanout_subscribers(state: any, topic: string, data: any, exclude_user: string?)
     for user_id in pairs(state.subscribers) do
         if user_id ~= exclude_user then
-            if state.notify_fn then
-                state.notify_fn(user_id, topic, data)
-            else
-                local hub = process.registry.lookup("user." .. user_id)
-                if hub then
-                    process.send(hub, topic, data)
-                end
-            end
+            notify_user(state, user_id, topic, data)
         end
     end
 end
@@ -138,7 +152,7 @@ local function run_settle(state: any, actor_id: string?, author_kind: string?, p
             metadata = meta,
             source_ref = type(meta.source_ref) == "table" and meta.source_ref or {
                 kind = "manual",
-                origin = "kb10.doc_room",
+                origin = "kickside.kb10.engine.live.doc_room",
                 title = saved.title,
                 content_type = saved.content_type,
             },
@@ -277,12 +291,7 @@ local function handle_command(state: any, cmd: any): boolean
                 node_id = state.node_id,
                 reason = "access_revoked",
             }
-            if state.notify_fn then
-                state.notify_fn(user_id, "kb10.doc.revoked", notice)
-            else
-                local hub = process.registry.lookup("user." .. user_id)
-                if hub then process.send(hub, "kb10.doc.revoked", notice) end
-            end
+            notify_user(state, user_id, EVENT_REVOKED, notice)
         end
         reply(cmd, { ok = true, evicted = user_id })
         return false
@@ -357,7 +366,7 @@ local function handle_command(state: any, cmd: any): boolean
         }
 
         -- Fan out ONLY delta bytes + server-stamped actor_id to room subscribers.
-        fanout_subscribers(state, "kb10.doc.update", {
+        fanout_subscribers(state, EVENT_UPDATE, {
             store_id = state.store_id,
             node_id = state.node_id,
             seq = next_seq,
@@ -438,7 +447,7 @@ local function handle_command(state: any, cmd: any): boolean
             byte_size = #delta,
         }
 
-        fanout_subscribers(state, "kb10.doc.update", {
+        fanout_subscribers(state, EVENT_UPDATE, {
             store_id = state.store_id,
             node_id = state.node_id,
             seq = next_seq,
@@ -478,7 +487,7 @@ local function handle_command(state: any, cmd: any): boolean
             return false
         end
         -- Server-stamped actor_id prevents identity spoofing on carets/presence.
-        fanout_subscribers(state, "kb10.doc.presence", {
+        fanout_subscribers(state, EVENT_PRESENCE, {
             store_id = state.store_id,
             node_id = state.node_id,
             actor_id = user_id,

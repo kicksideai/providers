@@ -181,9 +181,9 @@ entries:
     targets:
       - entry: kickside.kb10.graph:enrichment_service.service
         path: .host
-      - entry: kickside.kb10.live:process_config
+      - entry: kickside.kb10.engine.live:process_config
         path: .meta.host
-      - entry: kickside.kb10.live:doc_room_host_policy
+      - entry: kickside.kb10.engine.live:doc_room_host_policy
         path: .policy.resources
 
   - name: target_db

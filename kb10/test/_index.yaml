@@ -946,9 +946,9 @@ entries:
       store: kickside.kb10.persist:store
       documents: kickside.kb10.persist:documents
       document_live: kickside.kb10.persist:document_live
-      yrs_engine: kickside.kb10.live:yrs_engine
-      markdown_sanitize: kickside.kb10.live:markdown_sanitize
-      room_client: kickside.kb10.live:room_client
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
+      markdown_sanitize: kickside.kb10.engine.live:markdown_sanitize
+      room_client: kickside.kb10.engine.live:room_client
       source_materializer: kickside.kb10.injection:source_materializer
       materializer_store: kickside.kb10.injection:materializer_store
       ops: kickside.kb10.persist:ops
@@ -967,9 +967,9 @@ entries:
       store: kickside.kb10.persist:store
       documents: kickside.kb10.persist:documents
       document_live: kickside.kb10.persist:document_live
-      yrs_engine: kickside.kb10.live:yrs_engine
-      markdown_sanitize: kickside.kb10.live:markdown_sanitize
-      room_client: kickside.kb10.live:room_client
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
+      markdown_sanitize: kickside.kb10.engine.live:markdown_sanitize
+      room_client: kickside.kb10.engine.live:room_client
       source_materializer: kickside.kb10.injection:source_materializer
       materializer_store: kickside.kb10.injection:materializer_store
       ops: kickside.kb10.persist:ops
@@ -987,5 +987,5 @@ entries:
       test: wippy.test:test
       store: kickside.kb10.persist:store
       documents: kickside.kb10.persist:documents
-      room_client: kickside.kb10.live:room_client
-      yrs_engine: kickside.kb10.live:yrs_engine
+      room_client: kickside.kb10.engine.live:room_client
+      yrs_engine: kickside.kb10.engine.live:yrs_engine

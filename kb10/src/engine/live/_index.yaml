@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: "1.0"
-namespace: kickside.kb10.live
+namespace: kickside.kb10.engine.live
 
 entries:
   - name: yrs_assets
     kind: fs.directory
     meta:
       comment: Filesystem holding the compiled Rust yrs WebAssembly component.
-    directory: ./src/live/assets
+    directory: ./src/engine/live/assets
 
   - name: yrs_validate_update
     kind: function.wasm
     meta:
       comment: O(|delta|) hot-path Yjs v1 update validator with hard byte/block limits.
-    fs: kickside.kb10.live:yrs_assets
+    fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: validate-update
     imports: [wasi:io, wasi:cli, wasi:random]
     pool: { type: inline }
@@ -26,9 +26,9 @@ entries:
     kind: function.wasm
     meta:
       comment: Cold-path Yjs v1 update merger and compactor via yrs::merge_updates_v1.
-    fs: kickside.kb10.live:yrs_assets
+    fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: merge-updates
     imports: [wasi:io, wasi:cli, wasi:random]
     pool: { type: inline }
@@ -39,9 +39,9 @@ entries:
     kind: function.wasm
     meta:
       comment: Extracts a Yjs v1 state vector from a binary document snapshot.
-    fs: kickside.kb10.live:yrs_assets
+    fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: state-vector
     imports: [wasi:io, wasi:cli, wasi:random]
     pool: { type: inline }
@@ -52,9 +52,9 @@ entries:
     kind: function.wasm
     meta:
       comment: Computes minimal missing Yjs v1 update diff relative to a client state vector.
-    fs: kickside.kb10.live:yrs_assets
+    fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: diff-state
     imports: [wasi:io, wasi:cli, wasi:random]
     pool: { type: inline }
@@ -65,9 +65,9 @@ entries:
     kind: function.wasm
     meta:
       comment: Seeds a Y.Text("content") CRDT binary snapshot from UTF-8 Markdown.
-    fs: kickside.kb10.live:yrs_assets
+    fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: seed-text
     imports: [wasi:io, wasi:cli, wasi:random]
     pool: { type: inline }
@@ -78,9 +78,9 @@ entries:
     kind: function.wasm
     meta:
       comment: Computes minimal conflict-free CRDT delta for an agent text replacement.
-    fs: kickside.kb10.live:yrs_assets
+    fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: apply-text-edit
     imports: [wasi:io, wasi:cli, wasi:random]
     pool: { type: inline }
@@ -91,9 +91,9 @@ entries:
     kind: function.wasm
     meta:
       comment: Reads UTF-8 Markdown text out of a compacted yrs binary snapshot.
-    fs: kickside.kb10.live:yrs_assets
+    fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
     method: read-text
     imports: [wasi:io, wasi:cli, wasi:random]
     pool: { type: inline }
@@ -104,7 +104,7 @@ entries:
     kind: library.lua
     meta:
       internal: true
-      comment: Typed Lua SDK wrapping kickside.kb10.live:yrs_* WASM functions.
+      comment: Typed Lua SDK wrapping kickside.kb10.engine.live:yrs_* WASM functions.
     source: file://yrs_engine.lua
     modules: [funcs]
 
@@ -120,18 +120,18 @@ entries:
   - name: process_config
     kind: registry.entry
     meta:
-      comment: Holds the configured process host for kb10.doc_room actors (rewritten by process_host).
+      comment: Holds the configured process host for kickside.kb10.engine.live:doc_room actors (rewritten by process_host).
       host: ""
 
   - name: doc_room_registry_policy
     kind: security.policy
     meta:
       private: true
-      comment: Grants consistent registry ownership for kb10.doc_room.* actor names only.
+      comment: Grants consistent registry ownership for kickside.kb10.engine.live:doc_room:* actor names only.
     groups: []
     policy:
       resources:
-        - "kb10.doc_room.*"
+        - "kickside.kb10.engine.live:doc_room:*"
       actions:
         - process.registry.register
         - process.registry.register.consistent
@@ -140,28 +140,31 @@ entries:
         - process.registry.lookup
       effect: allow
 
-  - name: doc_room_user_hub_lookup_policy
+  - name: doc_room_realtime_notify_policy
     kind: security.policy
     meta:
       private: true
-      comment: Looks up per-user relay hubs (user.*) for authorized room subscribers only (never global broadcast).
+      comment: Grants per-user realtime delivery through kickside.contract:realtime (notify only, never broadcast; zero direct user.* hub lookup).
     groups: []
     policy:
       resources:
-        - "user.*"
+        - "kickside.realtime:notify"
+        - "kickside.contract:realtime"
       actions:
-        - process.registry.lookup
+        - realtime.notify
+        - contract.get
+        - contract.open
       effect: allow
 
   - name: doc_room_wasm_policy
     kind: security.policy
     meta:
       private: true
-      comment: Invokes the Rust yrs WebAssembly component methods in kickside.kb10.live only.
+      comment: Invokes the Rust yrs WebAssembly component methods in kickside.kb10.engine.live only.
     groups: []
     policy:
       resources:
-        - "kickside.kb10.live:yrs_*"
+        - "kickside.kb10.engine.live:yrs_*"
       actions:
         - funcs.call
       effect: allow
@@ -170,11 +173,11 @@ entries:
     kind: security.policy
     meta:
       private: true
-      comment: Lazily spawns kickside.kb10.live:doc_room actors only.
+      comment: Lazily spawns kickside.kb10.engine.live:doc_room actors only.
     groups: []
     policy:
       resources:
-        - "kickside.kb10.live:doc_room"
+        - "kickside.kb10.engine.live:doc_room"
       actions:
         - process.spawn
       effect: allow
@@ -200,17 +203,20 @@ entries:
     groups: []
     policy:
       resources:
-        - "kickside.kb10.live:process_config"
+        - "kickside.kb10.engine.live:process_config"
       actions:
         - registry.get
       effect: allow
 
-  # Replies to callers waiting on an RPC and delivers to already-authorized subscriber hubs.
+  # Wippy's process.send(reply_pid, topic, msg) checks policy resource against
+  # the ephemeral caller PID string, so answering an RPC starter requires
+  # resources: "*" scoped solely to process.send (matching kickside.hub.install_run:worker_started
+  # and kickside.knowledge.injection:upload_complete_reply_transport).
   - name: doc_room_reply_policy
     kind: security.policy
     meta:
       private: true
-      comment: Delivers doc_room RPC replies and authorized per-user notifications.
+      comment: Allows doc_room and room_client to deliver RPC commands/replies to dynamic PIDs.
     groups: []
     policy:
       resources: "*"
@@ -224,19 +230,19 @@ entries:
       comment: Lazy-spawned per-document actor process serializing live CRDT updates, agent edits, compaction, settling, and idle auto-exit.
     security:
       policies:
-        - kickside.kb10.live:doc_room_registry_policy
-        - kickside.kb10.live:doc_room_user_hub_lookup_policy
-        - kickside.kb10.live:doc_room_wasm_policy
-        - kickside.kb10.live:doc_room_reply_policy
+        - kickside.kb10.engine.live:doc_room_registry_policy
+        - kickside.kb10.engine.live:doc_room_realtime_notify_policy
+        - kickside.kb10.engine.live:doc_room_wasm_policy
+        - kickside.kb10.engine.live:doc_room_reply_policy
         - kickside.kb10:document_content_publish
     source: file://doc_room.lua
     method: run
-    modules: [process, channel, time, base64, logger]
+    modules: [process, channel, time, base64, logger, contract]
     imports:
       documents: kickside.kb10.persist:documents
       document_live: kickside.kb10.persist:document_live
-      yrs_engine: kickside.kb10.live:yrs_engine
-      markdown_sanitize: kickside.kb10.live:markdown_sanitize
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
+      markdown_sanitize: kickside.kb10.engine.live:markdown_sanitize
       thread_ingest: kickside.knowledge.injection:thread_ingest
       text_trim: kickside.contract:text_trim
 
