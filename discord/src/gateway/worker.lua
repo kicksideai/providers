@@ -40,7 +40,7 @@ local function report(args: any, reason: string, message: any, state: string?)
     if not ok then error("Discord health write failed: " .. tostring(err)) end
 end
 
-local function dispatch_message(args: any, d: any)
+local function dispatch_message(args: any, d: any, addressed: boolean)
     if type(args.on_message) == "function" then
         local _, err = args.on_message(d)
         if err then report(args, "message_dispatch_failed", err) end
@@ -73,6 +73,7 @@ local function dispatch_message(args: any, d: any)
     local _, err = process.spawn(CHANNEL_DISPATCH_PROC_ID, args.host :: string, {
         component_id = args.component_id,
         event = d,
+        addressed = addressed,
     })
     if err then
         report(args, "message_dispatch_failed", err)
@@ -129,7 +130,7 @@ local function run_session(state: any, ws: any, args: any, events_ch: any, sessi
             return "reconnect"
         elseif k == "dispatch" then
             if action.t == "MESSAGE_CREATE" and protocol.admits_message(state, action.d) then
-                dispatch_message(args, action.d)
+                dispatch_message(args, action.d, protocol.addresses_bot(state, action.d))
             end
         end
         return nil

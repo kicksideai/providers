@@ -90,7 +90,7 @@ local function normalize_core(args: any): (any?, boolean, string?)
     if cid == "" then return nil, false, "component_id is required" end
 
     local is_dm = trim(data.guild_id) == ""
-    return {
+    local envelope: { [string]: any } = {
         provider = types.PROVIDER,
         reply_component_id = cid,
         reply_resource_id = channel_id,
@@ -101,7 +101,9 @@ local function normalize_core(args: any): (any?, boolean, string?)
         external_message_id = trim(data.id),
         text = type(data.content) == "string" and data.content or "",
         attachments = normalized_attachments(data.attachments),
-    }, is_dm, nil
+    }
+    if type(args.addressed) == "boolean" then envelope.addressed = args.addressed end
+    return envelope, is_dm, nil
 end
 
 -- normalize(args) -> the DM envelope. A guild channel message is rejected here so
