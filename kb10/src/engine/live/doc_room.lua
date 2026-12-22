@@ -510,6 +510,8 @@ local function handle_command(state: any, cmd: any): boolean
         end
         reply(cmd, {
             ok = true,
+            title = saved.title,
+            content = saved.content,
             version = saved.version,
             head_seq = state.head_seq,
             external_version = saved.external_version,

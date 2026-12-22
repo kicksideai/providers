@@ -120,6 +120,8 @@ function M.join()
     end
     request.reply(res, http.STATUS.OK, {
         success = true,
+        store_id = store_row.id,
+        node_id = node_id,
         head_seq = ans.head_seq,
         compacted_seq = ans.compacted_seq,
         settled_version = ans.settled_version,
@@ -293,6 +295,9 @@ function M.settle()
     end
     request.reply(res, http.STATUS.OK, {
         success = true,
+        id = node_id,
+        title = ans.title,
+        content = ans.content,
         version = ans.version,
         head_seq = ans.head_seq,
         external_version = ans.external_version,

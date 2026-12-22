@@ -149,11 +149,13 @@ entries:
     policy:
       resources:
         - "kickside.realtime:notify"
+        - "kickside.realtime:realtime_binding"
         - "kickside.contract:realtime"
       actions:
         - realtime.notify
         - contract.get
         - contract.open
+        - funcs.call
       effect: allow
 
   - name: doc_room_wasm_policy

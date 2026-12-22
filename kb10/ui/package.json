@@ -15,7 +15,8 @@
     "@wippy-fe/theme": "0.0.71",
     "@wippy-fe/webcomponent-core": "0.0.71",
     "@wippy-fe/webcomponent-vue": "0.0.71",
-    "@kickside/ui-kit": "*"
+    "@kickside/ui-kit": "*",
+    "yjs": "^13.6.24"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.0.0",

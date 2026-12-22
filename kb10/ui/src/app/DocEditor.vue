@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api, host } from '@wippy-fe/proxy'
 import { IconButton, KbButton } from './shared'
 import { sanitizeMarkdown, isSafeLinkUrl } from './markdownSanitize'
+import { useLiveDocument, computeTextSplice } from './useLiveDocument'
 
 export interface SavedDocument {
   id: string
@@ -36,9 +37,50 @@ const mode = ref<'write' | 'split' | 'preview'>('write')
 const saving = ref(false)
 const error = ref('')
 const statusNote = ref('')
+const remoteNote = ref('')
 const conflict = ref<{ currentVersion?: number; message: string } | null>(null)
-const liveStatus = ref<'idle' | 'connected' | 'offline'>('idle')
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
+let remoteTimer: ReturnType<typeof setTimeout> | null = null
+
+const live = useLiveDocument({
+  kbId: () => props.kbId,
+  nodeId: () => props.nodeId,
+  onRemoteText(newText, meta) {
+    const el = textareaRef.value
+    const prevText = draft.value
+    const selStart = el ? el.selectionStart : 0
+    const selEnd = el ? el.selectionEnd : 0
+    const splice = computeTextSplice(prevText, newText)
+    draft.value = newText
+
+    if (meta.authorKind === 'agent') {
+      remoteNote.value = 'Agent merged a live edit'
+    } else {
+      remoteNote.value = 'Collaborator updated live'
+    }
+    if (remoteTimer !== null) clearTimeout(remoteTimer)
+    remoteTimer = setTimeout(() => { remoteNote.value = '' }, 4000)
+
+    if (el && splice && document.activeElement === el) {
+      const delta = splice.insertText.length - splice.deleteCount
+      const nextStart = selStart > splice.index ? Math.max(splice.index, selStart + delta) : selStart
+      const nextEnd = selEnd > splice.index ? Math.max(splice.index, selEnd + delta) : selEnd
+      nextTick(() => {
+        if (textareaRef.value) textareaRef.value.setSelectionRange(nextStart, nextEnd)
+      })
+    }
+  },
+  onRevoked() {
+    error.value = 'Your access to this document was revoked. Live editing has ended.'
+  },
+})
+
+const liveStatus = computed(() => live.status.value)
+const peerBadge = computed(() => {
+  const count = live.peerCount.value
+  if (count <= 0) return ''
+  return `${count + 1} editing`
+})
 
 const isDirty = computed(() =>
   title.value !== props.initialTitle || draft.value !== props.initialContent,
@@ -49,40 +91,34 @@ const wordCount = computed(() => {
 })
 const sanitizedPreview = computed(() => sanitizeMarkdown(draft.value))
 
-watch(() => props.nodeId, () => {
-  title.value = props.initialTitle
-  draft.value = props.initialContent
-  expectedVersion.value = props.initialVersion
-  conflict.value = null
-  error.value = ''
-  statusNote.value = ''
-})
-
-// Join the per-document live actor room on editor mount if available; degrade
-// cleanly to direct CAS saves if live collaboration isn't enabled on this host.
-async function joinLiveRoom() {
-  if (!props.kbId || !props.nodeId) return
-  try {
-    const { data } = await api.post(`/api/v1/kb10/${props.kbId}/documents/${props.nodeId}/live/join`, {})
-    if (data?.success) {
-      liveStatus.value = 'connected'
-      if (typeof data.settled_version === 'number' && data.settled_version > expectedVersion.value) {
-        expectedVersion.value = data.settled_version
-      }
-    } else {
-      liveStatus.value = 'offline'
+async function connectRoom() {
+  const joined = await live.join(draft.value)
+  if (joined) {
+    if (joined.text) draft.value = joined.text
+    if (joined.settledVersion > expectedVersion.value) {
+      expectedVersion.value = joined.settledVersion
     }
-  } catch {
-    liveStatus.value = 'offline'
   }
 }
 
-async function leaveLiveRoom() {
-  if (liveStatus.value !== 'connected' || !props.kbId || !props.nodeId) return
-  try {
-    await api.post(`/api/v1/kb10/${props.kbId}/documents/${props.nodeId}/live/leave`, {})
-  } catch {
-    // Best-effort leave on unmount; room auto-exits on idle.
+watch(() => props.nodeId, () => {
+  void live.leave().then(() => {
+    title.value = props.initialTitle
+    draft.value = props.initialContent
+    expectedVersion.value = props.initialVersion
+    conflict.value = null
+    error.value = ''
+    statusNote.value = ''
+    remoteNote.value = ''
+    return connectRoom()
+  })
+})
+
+function onDraftInput(e: Event) {
+  const value = (e.target as HTMLTextAreaElement).value
+  draft.value = value
+  if (live.status.value === 'connected') {
+    live.applyLocalText(value)
   }
 }
 
@@ -117,7 +153,9 @@ function applyFormat(kind: string) {
     default: return
   }
 
-  draft.value = src.slice(0, start) + insert + src.slice(end)
+  const next = src.slice(0, start) + insert + src.slice(end)
+  draft.value = next
+  if (live.status.value === 'connected') live.applyLocalText(next)
   requestAnimationFrame(() => {
     if (!textareaRef.value) return
     textareaRef.value.focus()
@@ -127,7 +165,7 @@ function applyFormat(kind: string) {
 }
 
 async function save(forceVersion?: number) {
-  if (saving.value) return
+  if (saving.value || live.status.value === 'revoked') return
   const cleanTitle = title.value.trim()
   if (!cleanTitle) {
     error.value = 'Document title is required.'
@@ -138,9 +176,30 @@ async function save(forceVersion?: number) {
   statusNote.value = ''
   conflict.value = null
   const cleanContent = sanitizeMarkdown(draft.value)
-  const sendVersion = forceVersion !== undefined ? forceVersion : expectedVersion.value
 
   try {
+    // When connected to the live CRDT doc_room (and not forcing a CAS overwrite),
+    // flush any pending local Yjs delta and settle atomically through doc_room!
+    if (live.status.value === 'connected' && forceVersion === undefined) {
+      live.applyLocalText(cleanContent)
+      const settled = await live.settle(cleanTitle)
+      if (settled) {
+        expectedVersion.value = settled.version
+        draft.value = settled.content
+        title.value = settled.title || cleanTitle
+        statusNote.value = `Saved v${settled.version} — indexing changed sections…`
+        emit('saved', {
+          id: settled.id,
+          title: title.value,
+          content: draft.value,
+          version: settled.version,
+          content_type: props.contentType,
+        })
+        return
+      }
+    }
+
+    const sendVersion = forceVersion !== undefined ? forceVersion : expectedVersion.value
     const { data } = await api.put(`/api/v1/kb10/${props.kbId}/documents/${props.nodeId}`, {
       title: cleanTitle,
       content: cleanContent,
@@ -210,7 +269,7 @@ async function overwriteAsNewVersion() {
 function onKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
-    save()
+    void save()
   }
 }
 
@@ -231,11 +290,11 @@ const toolbarItems = [
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
-  joinLiveRoom()
+  void connectRoom()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
-  leaveLiveRoom()
+  if (remoteTimer !== null) clearTimeout(remoteTimer)
 })
 </script>
 
@@ -249,12 +308,18 @@ onBeforeUnmount(() => {
         aria-label="Document title"
         placeholder="Untitled document"
         maxlength="240"
+        :disabled="liveStatus === 'revoked'"
       />
       <div class="de-top-meta">
         <span class="de-pill" :class="liveStatus">
           <span class="de-dot" aria-hidden="true" />
-          {{ liveStatus === 'connected' ? 'Live room' : 'Versioned' }}
+          {{ liveStatus === 'connected' ? 'Live room' : liveStatus === 'revoked' ? 'Access revoked' : 'Versioned' }}
         </span>
+        <span v-if="peerBadge" class="de-pill peers" role="status">
+          <Icon icon="tabler:users" aria-hidden="true" />
+          {{ peerBadge }}
+        </span>
+        <span v-if="remoteNote" class="de-pill remote" role="status">{{ remoteNote }}</span>
         <span v-if="expectedVersion > 0" class="dr-chip">v{{ expectedVersion }}</span>
         <span class="de-words">{{ wordCount.toLocaleString() }} words</span>
       </div>
@@ -289,6 +354,7 @@ onBeforeUnmount(() => {
           :icon="item.icon"
           :label="item.label"
           size="sm"
+          :disabled="liveStatus === 'revoked'"
           @click="applyFormat(item.id)"
         />
       </div>
@@ -303,11 +369,13 @@ onBeforeUnmount(() => {
       <textarea
         v-if="mode !== 'preview'"
         ref="textareaRef"
-        v-model="draft"
+        :value="draft"
         class="de-input"
         aria-label="Document content"
         placeholder="Write Markdown content…"
         spellcheck="true"
+        :readonly="liveStatus === 'revoked'"
+        @input="onDraftInput"
       />
       <div v-if="mode !== 'write'" class="de-preview" aria-label="Document preview">
         <wc-resource-view class="dr-rv" content-type="text/markdown" :source="sanitizedPreview" />
@@ -326,7 +394,7 @@ onBeforeUnmount(() => {
           small
           :icon="saving ? undefined : 'tabler:device-floppy'"
           :loading="saving"
-          :disabled="saving || !title.trim()"
+          :disabled="saving || liveStatus === 'revoked' || !title.trim()"
           @click="save()"
         >
           {{ saving ? 'Saving…' : isDirty ? 'Save changes' : 'Save' }}

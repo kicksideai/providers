@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, expect, it, vi, describe } from 'vitest'
+import * as Y from 'yjs'
 import DocEditor from './DocEditor.vue'
 import DocReader from './DocReader.vue'
 import DocVersions from './DocVersions.vue'
 import { sanitizeMarkdown, isSafeLinkUrl, isSafeImageUrl, diffLines } from './markdownSanitize'
+import {
+  bytesToBase64,
+  base64ToBytes,
+  LIVE_TOPIC_UPDATE,
+  LIVE_TOPIC_PRESENCE,
+  LIVE_TOPIC_REVOKED,
+} from './useLiveDocument'
 
+const listeners = new Map<string, Set<(msg: unknown) => void>>()
 const proxy = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
@@ -13,16 +22,34 @@ const proxy = vi.hoisted(() => ({
   handleError: vi.fn(),
 }))
 
+function emitRealtime(topic: string, data: Record<string, unknown>) {
+  for (const fn of listeners.get(topic) || []) fn({ topic, data })
+}
+
 vi.mock('@wippy-fe/proxy', () => ({
   api: { get: proxy.get, post: proxy.post, put: proxy.put },
-  on: () => () => {},
+  on: (topic: string, cb: (msg: unknown) => void) => {
+    let set = listeners.get(topic)
+    if (!set) { set = new Set(); listeners.set(topic, set) }
+    set.add(cb)
+    return () => { set?.delete(cb) }
+  },
   loadByTagName: vi.fn(async () => {}),
   host: { handleError: proxy.handleError },
 }))
 
+function makeYjsSnapshot(text: string, clientId = 1): string {
+  const doc = new Y.Doc()
+  doc.clientID = clientId
+  doc.getText('content').insert(0, text)
+  return bytesToBase64(Y.encodeStateAsUpdate(doc))
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
-  proxy.post.mockResolvedValue({ data: { success: true, settled_version: 1 } })
+  listeners.clear()
+  // Default offline mode unless a test enables live room explicitly
+  proxy.post.mockResolvedValue({ data: { success: false } })
 })
 
 describe('markdownSanitize', () => {
@@ -63,7 +90,7 @@ describe('markdownSanitize', () => {
   })
 })
 
-describe('DocEditor', () => {
+describe('DocEditor offline CAS fallback', () => {
   it('saves sanitized Markdown with expected_version CAS and emits saved event', async () => {
     proxy.put.mockResolvedValueOnce({
       data: {
@@ -83,7 +110,7 @@ describe('DocEditor', () => {
     await flushPromises()
     await wrapper.find('input.de-title').setValue('Updated Guide')
     await wrapper.find('textarea.de-input').setValue('# Updated\n\n<script>alert(1)</script>Safe text')
-    await wrapper.find('button:has-text("Save"), .de-foot-actions button:last-child').trigger('click')
+    await wrapper.find('.de-foot-actions button:last-child').trigger('click')
     await flushPromises()
 
     expect(proxy.put).toHaveBeenCalledWith('/api/v1/kb10/kb-1/documents/doc-1', {
@@ -116,6 +143,114 @@ describe('DocEditor', () => {
     expect(wrapper.find('.de-conflict').exists()).toBe(true)
     expect(wrapper.text()).toContain('Version conflict detected')
     expect((wrapper.find('textarea.de-input').element as HTMLTextAreaElement).value).toBe('# My local edits')
+    wrapper.unmount()
+  })
+})
+
+describe('DocEditor real-time Yjs collaboration over Wippy realtime', () => {
+  it('merges concurrent local + remote Yjs binary updates live without reload, shows presence, settles, and handles revocation', async () => {
+    const baseText = '# Spec\n\nSection A: baseline.\n\nSection B: baseline.'
+    const snapB64 = makeYjsSnapshot(baseText, 1)
+    let postedDeltas: Uint8Array[] = []
+
+    proxy.post.mockImplementation(async (url: string, body: any) => {
+      if (url.endsWith('/live/join')) {
+        return {
+          data: {
+            success: true,
+            store_id: 'store-99',
+            node_id: 'doc-live',
+            head_seq: 0,
+            settled_version: 1,
+            can_write: true,
+            snapshot_b64: snapB64,
+            updates: [],
+          },
+        }
+      }
+      if (url.endsWith('/live/updates')) {
+        postedDeltas.push(base64ToBytes(body.update_b64))
+        return { data: { success: true, seq: postedDeltas.length } }
+      }
+      if (url.endsWith('/live/settle')) {
+        return {
+          data: {
+            success: true,
+            id: 'doc-live',
+            title: body.title || 'Live Spec',
+            content: '# Spec\n\nSection A: local edit.\n\nSection B: remote edit.',
+            version: 2,
+            head_seq: postedDeltas.length,
+          },
+        }
+      }
+      return { data: { success: true } }
+    })
+
+    const wrapper = mount(DocEditor, {
+      props: {
+        kbId: 'kb-1',
+        nodeId: 'doc-live',
+        initialTitle: 'Live Spec',
+        initialContent: baseText,
+        initialVersion: 1,
+      },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Live room')
+
+    // Local user edits Section A
+    const ta = wrapper.find('textarea.de-input')
+    await ta.setValue('# Spec\n\nSection A: local edit.\n\nSection B: baseline.')
+
+    // Remote collaborator edits Section B concurrently from the same base snapshot!
+    const peerDoc = new Y.Doc()
+    peerDoc.clientID = 202
+    Y.applyUpdate(peerDoc, base64ToBytes(snapB64))
+    const beforeSv = Y.encodeStateVector(peerDoc)
+    const peerText = peerDoc.getText('content')
+    const idxB = peerText.toString().indexOf('Section B: baseline.')
+    peerDoc.transact(() => {
+      peerText.delete(idxB, 'Section B: baseline.'.length)
+      peerText.insert(idxB, 'Section B: remote edit.')
+    })
+    const remoteDelta = Y.encodeStateAsUpdate(peerDoc, beforeSv)
+
+    // Deliver remote presence + Yjs delta over proxy realtime
+    emitRealtime(LIVE_TOPIC_PRESENCE, { store_id: 'store-99', node_id: 'doc-live', actor_id: 'user-b', payload: '{}' })
+    emitRealtime(LIVE_TOPIC_UPDATE, {
+      store_id: 'store-99',
+      node_id: 'doc-live',
+      seq: 7,
+      actor_id: 'user-b',
+      author_kind: 'human',
+      update_b64: bytesToBase64(remoteDelta),
+    })
+    await flushPromises()
+
+    // Both local AND remote edits converged seamlessly in the textarea without reload!
+    const mergedValue = (ta.element as HTMLTextAreaElement).value
+    expect(mergedValue).toContain('Section A: local edit.')
+    expect(mergedValue).toContain('Section B: remote edit.')
+    expect(wrapper.text()).toContain('2 editing')
+    expect(wrapper.text()).toContain('Collaborator updated live')
+
+    // Save flushes pending Yjs delta to /live/updates and settles via /live/settle
+    await wrapper.find('.de-foot-actions button:last-child').trigger('click')
+    await flushPromises()
+    expect(postedDeltas.length).toBeGreaterThanOrEqual(1)
+    expect(proxy.post).toHaveBeenCalledWith(
+      '/api/v1/kb10/kb-1/documents/doc-live/live/settle',
+      expect.objectContaining({ title: 'Live Spec' }),
+    )
+    expect(wrapper.emitted('saved')?.[0]?.[0]).toMatchObject({ version: 2 })
+
+    // Revocation event locks the editor cleanly
+    emitRealtime(LIVE_TOPIC_REVOKED, { store_id: 'store-99', node_id: 'doc-live', reason: 'access_revoked' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Access revoked')
+    expect((ta.element as HTMLTextAreaElement).readOnly).toBe(true)
+
     wrapper.unmount()
   })
 })
