@@ -179,7 +179,7 @@ local function now_value(deps: any): string
         if type(value) == "function" then value = value() end
         if type(value) == "string" and trim(value) ~= "" then return trim(value) end
     end
-    return time.now():utc():format(time.RFC3339)
+    return time.now():utc():format(time.RFC3339NANO)
 end
 
 local function snapshot_fresh(result: any, policy: any, deps: any): (string?, string?)

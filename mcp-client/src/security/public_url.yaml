@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.mcp_client.security
+entries:
+  - name: public_url_read
+    kind: security.policy
+    meta:
+      private: true
+      comment: The public client metadata document reads the deployment public address.
+    policy:
+      actions: env.get
+      resources: [PUBLIC_API_URL]
+      effect: allow

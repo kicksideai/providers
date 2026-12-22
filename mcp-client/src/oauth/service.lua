@@ -37,6 +37,18 @@ function M.url(value: any): (string?, string?, string?)
     return origin .. path, origin, path
 end
 
+local CALLBACK_PATH = "/api/public/oauth/callback"
+
+-- The client metadata document of the installation at a public address. Its
+-- URL is the client id an authorization server reads the document from.
+function M.document_url(address: string): string
+    return address .. "/api/public/mcp-client/client-metadata.json"
+end
+
+function M.callback_url(address: string): string
+    return address .. CALLBACK_PATH
+end
+
 local function request(method: string, url: string, options: any): (any?, any?, string?)
     if not M.url(url) then return nil, nil, "OAuth endpoints must use HTTPS (loopback HTTP is allowed for development)" end
     options.timeout, options.max_response_body = "15s", 1048576
@@ -117,8 +129,11 @@ function M.init_oauth(args: any): any
     if method ~= "none" and method ~= "client_secret_post" and method ~= "client_secret_basic" then return fail("Unsupported token endpoint authentication method") end
     if method ~= "none" and credentials.client_secret == "" then return fail("A client secret is required for this authentication method") end
     if credentials.client_id == "" then
-        if auth.client_id_metadata_document_supported == true and app_origin:sub(1, 8) == "https://" then
-            credentials.client_id = app_origin .. "/api/public/mcp-client/client-metadata.json"
+        -- The document lists only the callback of its own address.
+        local address = redirect:sub(1, -#CALLBACK_PATH - 1)
+        if auth.client_id_metadata_document_supported == true and app_origin:sub(1, 8) == "https://"
+            and redirect == M.callback_url(address) then
+            credentials.client_id = M.document_url(address)
             method = "none"
         elseif auth.registration_endpoint then
             local registered, _, registration_err = request("POST", auth.registration_endpoint, {
