@@ -7,9 +7,10 @@ local types = require("types")
 local M = {}
 M._component = component
 
-local function credential_context(component_id: string): (any?, error?)
+-- A write needs the actor's WRITE on the connection, a read needs READ.
+local function credential_context(component_id: string, write: boolean?): (any?, error?)
     local cmp = M._component
-    local ctx, err = cmp.get_runtime_context(component_id, cmp.ACCESS.READ)
+    local ctx, err = cmp.get_runtime_context(component_id, write and cmp.ACCESS.WRITE or cmp.ACCESS.READ)
     if err then return nil, err end
     return ctx, nil
 end
@@ -68,9 +69,9 @@ function M.credential_conn(component_id: string, ctx: any): (types.Conn?, error?
     return nil, errors.new({ kind = errors.INVALID, message = "Bitbucket connection has unsupported auth_type '" .. (auth_type :: string) .. "'" })
 end
 
-function M.connect(component_id: string): (types.Conn?, error?)
+function M.connect(component_id: string, write: boolean?): (types.Conn?, error?)
     if component_id == "" then return nil, errors.new({ kind = errors.INVALID, message = "Bitbucket connection component_id is required" }) end
-    local ctx, err = credential_context(component_id)
+    local ctx, err = credential_context(component_id, write)
     if err then return nil, errors.wrap(err, "read Bitbucket connection credentials") end
     return M.credential_conn(component_id, ctx)
 end

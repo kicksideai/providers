@@ -25,7 +25,7 @@ end
 
 local function handler(args: any): (any?, error?)
     local a = (args or {}) :: WriteArgs
-    local conn, err = transport.connect(ctx.get("connection_id") :: string?)
+    local conn, err = transport.connect(ctx.get("connection_id") :: string?, true)
     if not conn then return nil, err end
 
     local action = a.action

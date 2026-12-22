@@ -5,8 +5,13 @@ local types = require("types")
 local M = {}
 M._component = component
 
-local function credential_context_with(cmp: any, component_id: string): (any?, error?)
-    local allowed, access_err = cmp.get_runtime_context(component_id, cmp.ACCESS.READ)
+-- A write needs the actor's WRITE on the connection, a read needs READ.
+local function access_mask(cmp: any, write: boolean?): integer
+    return write and cmp.ACCESS.WRITE or cmp.ACCESS.READ
+end
+
+local function credential_context_with(cmp: any, component_id: string, write: boolean?): (any?, error?)
+    local allowed, access_err = cmp.get_runtime_context(component_id, access_mask(cmp, write))
     if access_err then return nil, access_err end
     if not allowed then return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "connection access denied" }) end
     return allowed, nil
@@ -20,13 +25,13 @@ local function credential_conn(component_id: string, ctx: any): (types.Conn?, er
     return ({ component_id = component_id, mode = "credential", token = token } :: types.Conn), nil
 end
 
-local function connect_with(cmp: any, component_id: string?): (types.Conn?, error?)
+local function connect_with(cmp: any, component_id: string?, write: boolean?): (types.Conn?, error?)
     if component_id and component_id ~= "" then
-        local oconn, oerr = cmp.open(component_id :: string, cmp.ACCESS.READ, types.OAUTH_CONTRACT)
+        local oconn, oerr = cmp.open(component_id :: string, access_mask(cmp, write), types.OAUTH_CONTRACT)
         if not oerr and oconn then
             return ({ component_id = component_id, mode = "oauth", oauth_conn = oconn } :: types.Conn), nil
         end
-        local ctx, cerr = credential_context_with(cmp, component_id :: string)
+        local ctx, cerr = credential_context_with(cmp, component_id :: string, write)
         if cerr then return nil, cerr end
         return credential_conn(component_id :: string, ctx)
     end
@@ -34,14 +39,14 @@ local function connect_with(cmp: any, component_id: string?): (types.Conn?, erro
     local oconn, oerr = cmp.open_by_meta({
         class = types.CONNECTION_CLASS,
         provider = types.PROVIDER,
-    }, cmp.ACCESS.READ, types.OAUTH_CONTRACT)
+    }, access_mask(cmp, write), types.OAUTH_CONTRACT)
     if not oerr and oconn then
         return ({ mode = "oauth", oauth_conn = oconn } :: types.Conn), nil
     end
     local ctx, cerr = cmp.get_runtime_context_by_meta({
         class = types.CONNECTION_CLASS,
         provider = types.PROVIDER,
-    }, cmp.ACCESS.READ)
+    }, access_mask(cmp, write))
     if cerr then
         return nil, errors.new({ kind = errors.INVALID, message = "no GitHub connection selected; configure the trait connection when there is no single default" })
     end
@@ -50,8 +55,8 @@ local function connect_with(cmp: any, component_id: string?): (types.Conn?, erro
 end
 M._connect_with = connect_with
 
-function M.connect(component_id: string?): (types.Conn?, error?)
-    return connect_with(M._component, component_id)
+function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?)
+    return connect_with(M._component, component_id, write)
 end
 
 M.request = api.request_json

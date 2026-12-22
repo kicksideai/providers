@@ -10,7 +10,8 @@ end
 
 local function with(tool: any, api: any, fn: any)
     local transport, previous_api = tool._transport, tool._api
-    tool._transport = { connect = function(): (any, any) return { bot_token = "tok" }, nil end }
+    local function connect(): (any, any) return { bot_token = "tok" }, nil end
+    tool._transport = { connect = connect, connect_write = connect }
     tool._api = api
     local ok, err = pcall(fn)
     tool._transport, tool._api = transport, previous_api

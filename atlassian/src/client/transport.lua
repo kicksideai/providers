@@ -222,11 +222,13 @@ end
 -- ambiguously. Reads the connection's private_context: credential connections
 -- carry site_url/deployment; OAuth connections are opened through the oauth
 -- contract (token fetched per request) and access is enforced by component.open.
-function transport.connect(component_id: string?): (atlassian_types.Conn?, error?)
+-- A write needs the actor's WRITE on the connection, a read needs READ.
+function transport.connect(component_id: string?, write: boolean?): (atlassian_types.Conn?, error?)
     if not component_id or component_id == "" then
         return nil, errors.new({ kind = errors.INVALID, message = "no Atlassian connection selected — configure the trait's connection" })
     end
-    local allowed, access_err = component.get_runtime_context(component_id :: string, component.ACCESS.READ)
+    local access_mask = write and component.ACCESS.WRITE or component.ACCESS.READ
+    local allowed, access_err = component.get_runtime_context(component_id :: string, access_mask)
     if access_err then return nil, access_err end
     if not allowed then return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "connection access denied" }) end
     local pc = allowed
@@ -236,7 +238,7 @@ function transport.connect(component_id: string?): (atlassian_types.Conn?, error
         (conn :: atlassian_types.Conn).component_id = component_id
         return (conn :: atlassian_types.Conn), err
     end
-    local oconn, oerr = component.open(component_id :: string, component.ACCESS.READ, atlassian_types.OAUTH_CONTRACT)
+    local oconn, oerr = component.open(component_id :: string, access_mask, atlassian_types.OAUTH_CONTRACT)
     if oerr then return nil, errors.wrap(oerr, "open oauth connection") end
     if not oconn then return nil, errors.new({ kind = errors.UNAVAILABLE, message = "open oauth connection returned no connection" }) end
     return oauth_conn(oconn, component_id)

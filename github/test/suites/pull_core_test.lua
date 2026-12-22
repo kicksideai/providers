@@ -96,6 +96,14 @@ local function define_tests()
             test.eq(page.error.code, "permission_denied")
             test.eq(page.error.message, "list GitHub issues: forbidden")
         end)
+
+        test.it("returns the refusal of a connection its caller may not use", function()
+            local refusal = errors.new({ kind = errors.PERMISSION_DENIED, message = "ask the owner" })
+            local page, err = pull_core.pull({ config = { owner = "o", repo = "r" } }, nil,
+                { transport = fake_transport(ROWS, { connect_error = refusal }) })
+            test.is_nil(page)
+            test.eq(err, refusal)
+        end)
     end)
 end
 

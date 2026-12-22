@@ -170,7 +170,7 @@ end
 
 local function normalize_core(args: any): (any?, boolean, error?)
     args = type(args) == "table" and args or {}
-    local conn, conn_err = transport.connect(trim(args.component_id or args.reply_component_id))
+    local conn, conn_err = transport.connect_ingress(trim(args.component_id or args.reply_component_id))
     if conn_err or not conn then return nil, false, conn_err end
 
     local update = update_data(args)

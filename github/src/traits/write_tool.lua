@@ -110,7 +110,7 @@ local function handler(args: Args): any
     end
 
     local tp = M._transport
-    local conn, err = tp.connect(connection_id())
+    local conn, err = tp.connect(connection_id(), true)
     if not conn then return nil, err end
 
     local result, request_err

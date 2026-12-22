@@ -78,7 +78,8 @@ function M.write(req, deps)
     if op ~= "create" and op ~= "update" and op ~= "delete" then
         return fail("gmail draft sink supports create, update, or delete only", false, "invalid_request", "item")
     end
-    local conn, cerr = tp.connect(connection_id)
+    local conn, cerr = tp.connect(connection_id, true)
+    if cerr and errors.is(cerr, errors.PERMISSION_DENIED) then return nil, cerr end
     if cerr or not conn then
         return fail(cerr or "Google connection unavailable", false, "auth_expired", "connection")
     end

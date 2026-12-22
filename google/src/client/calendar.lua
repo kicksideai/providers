@@ -64,8 +64,9 @@ function calendar.create_event(conn: google_types.Connection, calendar_id: strin
     return transport.post(conn, api() .. "/calendars/" .. (calendar_id or "primary") .. "/events", event_data)
 end
 
+-- Fields absent from event_data keep their value; a json.null field is removed.
 function calendar.update_event(conn: google_types.Connection, calendar_id: string?, event_id: string, event_data: any): (google_types.Result?, error?)
-    return transport.put(conn, api() .. "/calendars/" .. (calendar_id or "primary") .. "/events/" .. event_id, event_data)
+    return transport.patch(conn, api() .. "/calendars/" .. (calendar_id or "primary") .. "/events/" .. event_id, event_data)
 end
 
 function calendar.delete_event(conn: google_types.Connection, calendar_id: string?, event_id: string): (google_types.Result?, error?)

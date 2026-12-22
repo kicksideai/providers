@@ -93,3 +93,30 @@ entries:
       test: wippy.test:test
       repository: kickside.github.repository:service
       api: kickside.github.client:api
+
+  - name: write_access
+    kind: library.lua
+    source: file://write_access.lua
+    modules: [funcs, security, contract, sql, uuid]
+    imports:
+      test: wippy.test:test
+
+  - name: write_access_probe
+    kind: function.lua
+    source: file://write_access_probe.lua
+    method: run
+    imports:
+      write_access: app.suites:write_access
+      transport: kickside.github.client:transport
+      read_tool: kickside.github.traits:read_tool_lib
+      write_tool: kickside.github.traits:write_tool_lib
+      repository: kickside.github.repository:service
+
+  - name: write_access_test
+    kind: function.lua
+    meta: {type: test, suite: github}
+    source: file://write_access_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      write_access: app.suites:write_access
