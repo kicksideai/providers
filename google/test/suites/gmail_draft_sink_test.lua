@@ -58,6 +58,40 @@ local function define()
    local r=sink.write({config={connection_id="g"},identity_key="approval",idempotency_key="approval-1",input={to="recipient@example.test",body="Approved"}},deps(f))
    test.eq(r.success,false); test.eq(r.error.retriable,false)
   end)
+  test.it("deletes a draft and removes it from the fixture store", function()
+   local drafts={}
+   local f=fake(); local d=deps(f)
+   function d.gmail.create_draft(_,m)
+    f.calls[#f.calls+1]={create=m}
+    drafts["d1"]={id="d1",message={threadId="t1",payload={headers={
+     {name="Message-ID",value=m.message_id},
+     {name="X-Wippy-Idempotency-Digest",value=m.idempotency_digest},
+    }}}}
+    return {success=true,data={id="d1",message={threadId="t1"}}}
+   end
+   function d.gmail.find_draft_by_message_id(_,message_id)
+    f.calls[#f.calls+1]={find=message_id}
+    for _,item in pairs(drafts) do
+     if d.gmail.get_header(item.message.payload.headers,"Message-ID")==message_id then return {success=true,data=item} end
+    end
+    return {success=true,data=nil}
+   end
+   function d.gmail.delete_draft(_,id)
+    f.calls[#f.calls+1]={delete=id}
+    if not drafts[id] then return {success=false,error="not found"} end
+    drafts[id]=nil
+    return {success=true,data={id=id,deleted=true}}
+   end
+   local created=sink.write({config={connection_id="g"},identity_key="approval",idempotency_key="approval-del-1",input={to="recipient@example.test",body="Remove me"}},d)
+   test.eq(created.success,true); test.eq(created.result,"created")
+   local message_id=f.calls[3].create.message_id
+   local deleted=sink.write({config={connection_id="g"},sink_op="delete",identity_key="approval",idempotency_key="approval-del-2",dest_ref={draft_id=created.dest_ref.draft_id},input={}},d)
+   test.eq(deleted.success,true); test.eq(deleted.result,"deleted"); test.is_nil(deleted.dest_ref)
+   test.eq(f.calls[5].delete,"d1"); test.is_nil(drafts["d1"])
+   test.is_nil(d.gmail.find_draft_by_message_id({},message_id).data)
+   local missing=sink.write({config={connection_id="g"},sink_op="delete",identity_key="approval",idempotency_key="approval-del-3",input={}},d)
+   test.eq(missing.success,false); test.eq(missing.error.retriable,false)
+  end)
   test.it("returns the refusal of a connection its caller may not use", function()
    local refusal=errors.new({kind=errors.PERMISSION_DENIED,message="ask the owner"})
    local f=fake(); function f.connect() return nil,refusal end

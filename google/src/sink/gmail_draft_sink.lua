@@ -133,10 +133,14 @@ function M.write(req, deps)
         return fail(type(result) == "table" and result.error or "Gmail draft write failed", true, "provider_unavailable", "provider")
     end
     local data = type(result.data) == "table" and result.data or {}
+    local ref = nil
+    if op ~= "delete" then
+        ref = draft_ref(data, { draft_id = requested_draft_id(r, input), thread_id = input.thread_id })
+    end
     return {
         success = true,
         result = op == "delete" and "deleted" or op == "update" and "updated" or "created",
-        dest_ref = op == "delete" and nil or draft_ref(data, { draft_id = requested_draft_id(r, input), thread_id = input.thread_id }),
+        dest_ref = ref,
     }
 end
 return M
