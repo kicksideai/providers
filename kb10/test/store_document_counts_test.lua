@@ -105,6 +105,44 @@ return {run = test.run_cases(function()
             end
         end)
 
+        test.it("leaves no nodes, edges, embeddings or full-text rows of a deleted store", function()
+            with_store(function(id)
+                local doc, concept, chunk = uuid.v7(), uuid.v7(), uuid.v7()
+                local word = "purged" .. id:gsub("-", "")
+                assert(store.insert_nodes(id, {
+                    {id = doc, node_type = "document", content = word},
+                    {id = chunk, node_type = "chunk", parent_id = doc, content = word},
+                    {id = concept, node_type = "concept", content = word},
+                }))
+                assert(store.insert_edges(id, {{from_node_id = doc, to_node_id = concept, edge_type = "categorized_as"}}))
+                local vector = {}
+                for index = 1, 512 do vector[index] = index == 1 and 1 or 0 end
+                assert(store.insert_embeddings(id, {{node_id = chunk, node_type = "chunk", parent_id = doc, embedding = vector}}))
+
+                local db = assert(sql.get("app:db"))
+                local function count(query, value)
+                    return tonumber(assert(db:query(query, {value}))[1].n)
+                end
+                local function lexical()
+                    if db:type() ~= sql.type.SQLITE then return 0 end
+                    return count("SELECT COUNT(*) AS n FROM kb10_nodes_fts WHERE kb10_nodes_fts MATCH $1", word)
+                end
+                local tables = {"kb10_nodes", "kb10_edges", "kb10_embeddings"}
+                for _, name in ipairs(tables) do
+                    test.is_true(count("SELECT COUNT(*) AS n FROM " .. name .. " WHERE store_id=$1", id) > 0, name)
+                end
+                if db:type() == sql.type.SQLITE then test.is_true(lexical() > 0, "full-text rows") end
+
+                assert(store.delete_store(id))
+
+                for _, name in ipairs(tables) do
+                    test.eq(count("SELECT COUNT(*) AS n FROM " .. name .. " WHERE store_id=$1", id), 0, name)
+                end
+                test.eq(lexical(), 0, "full-text rows")
+                assert(select(2, db:release()) == nil)
+            end)
+        end)
+
         test.it("returns the same failed-root delta on an ordinary rejection replay", function()
             with_store(function(id)
                 local metadata = source_metadata("missing", 7)
