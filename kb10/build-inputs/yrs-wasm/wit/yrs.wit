@@ -21,9 +21,10 @@ world engine {
     // checks byte/block bounds without loading the full document snapshot.
     export validate-update: func(delta: list<u8>, limits: validation-limits) -> result<update-summary, yrs-error>;
 
-    // Cold path (compaction): merges snapshot + uncompacted deltas into one
-    // compacted Yjs v1 state snapshot using yrs::merge_updates_v1.
-    export merge-updates: func(updates: list<list<u8>>, max-output-bytes: u32) -> result<list<u8>, yrs-error>;
+    // Cold path (compaction): merges length-prefixed ([u32_le len][bytes]...)
+    // snapshot + uncompacted deltas into one compacted Yjs v1 state snapshot
+    // using yrs::merge_updates_v1. Uses top-level list<u8> for single-copy WIT transfer.
+    export merge-updates: func(packed-updates: list<u8>, max-output-bytes: u32) -> result<list<u8>, yrs-error>;
 
     // Cold path (reconnect): extracts a Yjs v1 state vector from a binary state.
     export state-vector: func(state: list<u8>) -> result<list<u8>, yrs-error>;

@@ -626,6 +626,265 @@ local function define_benchmarks()
             store.delete_store(store_id)
             if not ok then error(err) end
         end)
+
+        test.it("5. Multi-Collaborator Real-Time Editing, Latency (p50/p95/p99) & 50-Room Memory Reclamation", function()
+            local function percentile(sorted_vals: { number }, pct: number): number
+                if #sorted_vals == 0 then return 0 end
+                local idx = math.max(1, math.min(#sorted_vals, math.ceil((pct / 100.0) * #sorted_vals)))
+                return math.floor(sorted_vals[idx] * 1000) / 1000
+            end
+
+            local function lua_mem_kb(): number
+                collectgarbage("collect")
+                collectgarbage("collect")
+                return math.floor(collectgarbage("count") * 10) / 10
+            end
+
+            -- ── 5A. 5 concurrent collaborators (3 humans + 2 AI agents) on ONE live document ──
+            local collab_store = uuid.v7()
+            assert(store.create_store(collab_store, "bench-embed", {}, {}))
+            local h1, h2, h3, a1, a2, late_peer = uuid.v7(), uuid.v7(), uuid.v7(), uuid.v7(), uuid.v7(), uuid.v7()
+
+            local ok_a, err_a = pcall(function()
+                local initial_md = "# Live Collaboration Spec\n\n"
+                    .. "## Section 1 (Human 1)\nBaseline alpha content.\n\n"
+                    .. "## Section 2 (Human 2)\nBaseline beta content.\n\n"
+                    .. "## Section 3 (Human 3)\nBaseline gamma content.\n\n"
+                    .. "## Section 4 (Agent 1)\nBaseline delta content.\n\n"
+                    .. "## Section 5 (Agent 2)\nBaseline epsilon content.\n"
+                local doc = assert(documents.create(collab_store, {
+                    title = "Multi-Collab Spec",
+                    content = initial_md,
+                    actor_id = h1,
+                }))
+                local opts = { compact_count = 25, compact_bytes = 256 * 1024, idle_exit_ms = 150 }
+
+                local j1 = assert(room_client.call(collab_store, doc.node_id, "join", { actor_id = h1, can_write = true }, opts))
+                assert(room_client.call(collab_store, doc.node_id, "join", { actor_id = h2, can_write = true }, opts))
+                assert(room_client.call(collab_store, doc.node_id, "join", { actor_id = h3, can_write = true }, opts))
+                assert(room_client.call(collab_store, doc.node_id, "join", { actor_id = a1, can_write = true }, opts))
+                assert(room_client.call(collab_store, doc.node_id, "join", { actor_id = a2, can_write = true }, opts))
+
+                local base_snap = assert(base64.decode(j1.snapshot_b64))
+                local late_sv = assert(yrs.state_vector(base_snap))
+                local peer_states = { [1] = base_snap, [2] = base_snap, [3] = base_snap }
+                local peer_ids = { h1, h2, h3 }
+                local latencies: { number } = {}
+                local applied_deltas: { string } = {}
+                local t_collab_start = now_ms()
+
+                -- 60 interleaved human CRDT deltas across 3 distinct human peers (concurrent on separate sections!)
+                for round = 1, 20 do
+                    for p = 1, 3 do
+                        local cur_text = assert(yrs.read_text(peer_states[p]))
+                        local marker = "Baseline " .. (p == 1 and "alpha" or (p == 2 and "beta" or "gamma")) .. " content."
+                        local replacement = marker .. " [h" .. tostring(p) .. "-r" .. tostring(round) .. "]"
+                        local next_text = cur_text:gsub(marker, replacement, 1)
+                        local delta = assert(yrs.apply_text_edit(peer_states[p], next_text, 1000 * p + round))
+
+                        local t0 = now_ms()
+                        local res = assert(room_client.call(collab_store, doc.node_id, "apply_update", {
+                            actor_id = peer_ids[p], can_write = true, update_bytes = delta,
+                        }, opts))
+                        local dt = now_ms() - t0
+                        test.is_true(res.ok, tostring(res.error))
+                        latencies[#latencies + 1] = dt
+                        applied_deltas[#applied_deltas + 1] = delta
+                        peer_states[p] = assert(yrs.merge_updates({ peer_states[p], delta }))
+                    end
+                    -- Every 4 rounds, interleave an AI agent edit serialized through the exact same doc_room!
+                    if round % 4 == 0 then
+                        local ag_actor = (round % 8 == 0) and a2 or a1
+                        local snap_now = assert(room_client.call(collab_store, doc.node_id, "join", { actor_id = ag_actor, can_write = true }, opts))
+                        local live_text = assert(yrs.read_text(assert(base64.decode(snap_now.snapshot_b64))))
+                        local ag_tag = (ag_actor == a1) and (" [agent1-r" .. tostring(round) .. "]") or (" [agent2-r" .. tostring(round) .. "]")
+                        local t0 = now_ms()
+                        local ag_res = assert(room_client.call(collab_store, doc.node_id, "apply_agent_edit", {
+                            actor_id = ag_actor,
+                            can_write = true,
+                            content = live_text .. "\n" .. ag_tag,
+                            settle = (round == 20),
+                        }, opts))
+                        local dt = now_ms() - t0
+                        test.is_true(ag_res.ok, tostring(ag_res.error))
+                        latencies[#latencies + 1] = dt
+                    end
+                end
+                local collab_total_ms = now_ms() - t_collab_start
+
+                -- Verify exact monotonic sequence count (60 human + 5 agent = 65) and 100% convergence
+                local st = assert(room_client.call(collab_store, doc.node_id, "stats", {}, opts))
+                test.eq(st.head_seq, 65)
+                local settled = assert(documents.get(collab_store, doc.node_id))
+                test.is_true(settled.content:find("[h1-r20]", 1, true) ~= nil, "missing h1 final edit")
+                test.is_true(settled.content:find("[h2-r20]", 1, true) ~= nil, "missing h2 final edit")
+                test.is_true(settled.content:find("[h3-r20]", 1, true) ~= nil, "missing h3 final edit")
+                test.is_true(settled.content:find("[agent1-r20]", 1, true) ~= nil, "missing agent1 final edit")
+                test.is_true(settled.content:find("[agent2-r16]", 1, true) ~= nil, "missing agent2 edit")
+
+                -- Verify lagging 6th peer catches up byte-for-byte via minimal diff_state
+                local j_late = assert(room_client.call(collab_store, doc.node_id, "join", { actor_id = late_peer, can_write = false }, opts))
+                local head_snap = assert(base64.decode(j_late.snapshot_b64))
+                local catchup_diff = assert(yrs.diff_state(head_snap, late_sv))
+                local late_converged = assert(yrs.merge_updates({ base_snap, catchup_diff }))
+                test.eq(assert(yrs.read_text(late_converged)), assert(yrs.read_text(head_snap)))
+
+                -- Clean leave + wait for auto-exit
+                for _, uid in ipairs({ h1, h2, h3, a1, a2, late_peer }) do
+                    assert(room_client.call(collab_store, doc.node_id, "leave", { actor_id = uid }, opts))
+                end
+                local rname = room_client.room_name(collab_store, doc.node_id)
+                for _ = 1, 30 do
+                    time.sleep("25ms")
+                    if not process.registry.lookup(rname) then break end
+                end
+                test.is_nil(process.registry.lookup(rname))
+
+                table.sort(latencies)
+                record_bench("REALTIME_COLLAB_5PEERS", {
+                    collaborators = 5,
+                    total_ops = #latencies,
+                    head_seq = st.head_seq,
+                    compactions = st.compactions,
+                    total_ms = math.floor(collab_total_ms * 100) / 100,
+                    ops_per_sec = math.floor((#latencies / (collab_total_ms / 1000.0)) * 10) / 10,
+                    p50_ms = percentile(latencies, 50),
+                    p95_ms = percentile(latencies, 95),
+                    p99_ms = percentile(latencies, 99),
+                    max_ms = percentile(latencies, 100),
+                    catchup_diff_bytes = #catchup_diff,
+                    head_snapshot_bytes = #head_snap,
+                    converged = true,
+                })
+            end)
+            store.delete_store(collab_store)
+            if not ok_a then error(err_a) end
+
+            -- ── 5B. 50 Concurrent Active Rooms Memory Scaling & Idle Auto-Exit Reclamation ──
+            local mem_store = uuid.v7()
+            assert(store.create_store(mem_store, "bench-embed", {}, {}))
+            local mem_user = uuid.v7()
+
+            local ok_b, err_b = pcall(function()
+                local room_count = 50
+                local doc_ids: { string } = {}
+                local room_opts = { compact_count = 20, idle_exit_ms = 120 }
+                local base_content = make_sections(12)
+
+                for i = 1, room_count do
+                    local d = assert(documents.create(mem_store, {
+                        title = "Mem Room " .. tostring(i),
+                        content = base_content,
+                        actor_id = mem_user,
+                    }))
+                    doc_ids[i] = d.node_id
+                end
+
+                local lua_kb_baseline = lua_mem_kb()
+
+                -- Spawn all 50 live rooms concurrently and push 10 updates into each (500 live updates!)
+                local t_spawn = now_ms()
+                local snaps: { string } = {}
+                for i = 1, room_count do
+                    local j = assert(room_client.call(mem_store, doc_ids[i], "join", { actor_id = mem_user, can_write = true }, room_opts))
+                    test.is_true(j.ok)
+                    snaps[i] = assert(base64.decode(j.snapshot_b64))
+                end
+                local spawn_50_ms = now_ms() - t_spawn
+                local lua_kb_50_spawned = lua_mem_kb()
+
+                local multi_latencies: { number } = {}
+                local t_burst = now_ms()
+                for step = 1, 10 do
+                    for i = 1, room_count do
+                        local delta = assert(yrs.apply_text_edit(snaps[i], base_content .. " r" .. tostring(i) .. "s" .. tostring(step), 2000 + i * 20 + step))
+                        local t0 = now_ms()
+                        local res = assert(room_client.call(mem_store, doc_ids[i], "apply_update", {
+                            actor_id = mem_user, can_write = true, update_bytes = delta,
+                        }, room_opts))
+                        multi_latencies[#multi_latencies + 1] = now_ms() - t0
+                        test.is_true(res.ok, tostring(res.error))
+                        snaps[i] = assert(yrs.merge_updates({ snaps[i], delta }))
+                    end
+                end
+                local burst_500_ms = now_ms() - t_burst
+                local lua_kb_50_active = lua_mem_kb()
+
+                -- Verify all 50 actors are registered right now
+                local active_before = 0
+                for i = 1, room_count do
+                    if process.registry.lookup(room_client.room_name(mem_store, doc_ids[i])) then
+                        active_before = active_before + 1
+                    end
+                end
+                test.eq(active_before, room_count)
+
+                -- All users leave -> wait for idle auto-exit across ALL 50 rooms
+                for i = 1, room_count do
+                    assert(room_client.call(mem_store, doc_ids[i], "leave", { actor_id = mem_user }, room_opts))
+                end
+                local t_reclaim = now_ms()
+                local remaining = room_count
+                for _ = 1, 60 do
+                    time.sleep("25ms")
+                    remaining = 0
+                    for i = 1, room_count do
+                        if process.registry.lookup(room_client.room_name(mem_store, doc_ids[i])) then
+                            remaining = remaining + 1
+                        end
+                    end
+                    if remaining == 0 then break end
+                end
+                local reclaim_50_ms = now_ms() - t_reclaim
+                test.eq(remaining, 0, "ALL 50 doc_room actors must auto-exit on idle")
+                snaps = {}
+                local lua_kb_after_exit = lua_mem_kb()
+
+                -- Wave 2: 20 rapid spawn->edit->exit cycles to verify zero leak drift
+                for i = 1, 20 do
+                    local j = assert(room_client.call(mem_store, doc_ids[i], "join", { actor_id = mem_user, can_write = true }, room_opts))
+                    local s = assert(base64.decode(j.snapshot_b64))
+                    local d = assert(yrs.apply_text_edit(s, base_content .. " wave2-" .. tostring(i), 9000 + i))
+                    assert(room_client.call(mem_store, doc_ids[i], "apply_update", { actor_id = mem_user, can_write = true, update_bytes = d }, room_opts))
+                    assert(room_client.call(mem_store, doc_ids[i], "leave", { actor_id = mem_user }, room_opts))
+                end
+                for _ = 1, 60 do
+                    time.sleep("25ms")
+                    remaining = 0
+                    for i = 1, 20 do
+                        if process.registry.lookup(room_client.room_name(mem_store, doc_ids[i])) then
+                            remaining = remaining + 1
+                        end
+                    end
+                    if remaining == 0 then break end
+                end
+                test.eq(remaining, 0, "ALL 20 wave-2 actors must auto-exit on idle")
+                local lua_kb_after_wave2 = lua_mem_kb()
+
+                table.sort(multi_latencies)
+                record_bench("MULTI_ROOM_MEMORY_50", {
+                    rooms = room_count,
+                    updates_total = #multi_latencies,
+                    spawn_50_ms = math.floor(spawn_50_ms * 100) / 100,
+                    burst_500_ms = math.floor(burst_500_ms * 100) / 100,
+                    ops_per_sec = math.floor((#multi_latencies / (burst_500_ms / 1000.0)) * 10) / 10,
+                    p50_ms = percentile(multi_latencies, 50),
+                    p95_ms = percentile(multi_latencies, 95),
+                    p99_ms = percentile(multi_latencies, 99),
+                    active_before_exit = active_before,
+                    active_after_exit = remaining,
+                    reclaim_50_ms = math.floor(reclaim_50_ms * 100) / 100,
+                    lua_kb_baseline = lua_kb_baseline,
+                    lua_kb_50_spawned = lua_kb_50_spawned,
+                    lua_kb_50_active = lua_kb_50_active,
+                    lua_kb_after_exit = lua_kb_after_exit,
+                    lua_kb_after_wave2 = lua_kb_after_wave2,
+                    per_room_delta_kb = math.floor(((lua_kb_50_active - lua_kb_baseline) / room_count) * 10) / 10,
+                })
+            end)
+            store.delete_store(mem_store)
+            if not ok_b then error(err_b) end
+        end)
     end)
 end
 

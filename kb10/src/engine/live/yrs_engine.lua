@@ -89,13 +89,34 @@ function M.new(runtime: any?)
         }, nil
     end
 
+    -- Pack an array of binary Yjs updates into [u32_le len][bytes]... frames
+    -- for single-copy top-level list<u8> WIT transfer into yrs_merge_updates.
+    local function pack_updates(updates: { string }): string
+        local parts: { string } = {}
+        for i = 1, #updates do
+            local chunk = updates[i]
+            if type(chunk) == "string" and #chunk > 0 then
+                local n = #chunk
+                local b0 = n % 256
+                local b1 = math.floor(n / 256) % 256
+                local b2 = math.floor(n / 65536) % 256
+                local b3 = math.floor(n / 16777216) % 256
+                parts[#parts + 1] = string.char(b0, b1, b2, b3)
+                parts[#parts + 1] = chunk
+            end
+        end
+        return table.concat(parts)
+    end
+
     -- Cold path: compact [snapshot, delta1, delta2, ...] into one binary state.
     function api.merge_updates(updates: { string }, max_output_bytes: integer?): (string?, error?)
         if type(updates) ~= "table" then
             return nil, errors.new({ kind = errors.INVALID, message = "updates list is required" })
         end
+        local packed = pack_updates(updates)
+        if #packed == 0 then return "", nil end
         local limit = max_output_bytes or DEFAULT_MAX_SNAPSHOT_BYTES
-        local res, err = caller.call(FN_MERGE, updates, limit)
+        local res, err = caller.call(FN_MERGE, packed, limit)
         return unwrap_result(res, err, "yrs merge_updates failed")
     end
 

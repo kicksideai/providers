@@ -99,6 +99,55 @@ pub fn validate_update_core(
     })
 }
 
+pub fn unpack_framed_updates(packed: &[u8]) -> Result<Vec<&[u8]>, EngineError> {
+    let mut out = Vec::new();
+    let mut pos: usize = 0;
+    while pos < packed.len() {
+        if packed.len() - pos < 4 {
+            return Err(EngineError::invalid("truncated update length header in packed updates"));
+        }
+        let len = u32::from_le_bytes([
+            packed[pos],
+            packed[pos + 1],
+            packed[pos + 2],
+            packed[pos + 3],
+        ]) as usize;
+        pos += 4;
+        if packed.len() - pos < len {
+            return Err(EngineError::invalid("truncated update frame in packed updates"));
+        }
+        if len > 0 {
+            out.push(&packed[pos..pos + len]);
+        }
+        pos += len;
+    }
+    Ok(out)
+}
+
+pub fn merge_packed_updates_core(
+    packed: &[u8],
+    max_output_bytes: u32,
+) -> Result<Vec<u8>, EngineError> {
+    let limit = (max_output_bytes as usize).min(HARD_MAX_SNAPSHOT_BYTES);
+    if limit == 0 {
+        return Err(EngineError::invalid("max_output_bytes must be > 0"));
+    }
+    let slices = unpack_framed_updates(packed)?;
+    if slices.is_empty() {
+        return Ok(Vec::new());
+    }
+    let merged = merge_updates_v1(&slices)
+        .map_err(|e| EngineError::invalid(format!("failed to merge Yjs updates: {e}")))?;
+    if merged.len() > limit {
+        return Err(EngineError::too_large(format!(
+            "compacted CRDT state {} exceeds limit {}",
+            merged.len(),
+            limit
+        )));
+    }
+    Ok(merged)
+}
+
 pub fn merge_updates_core(
     updates: &[Vec<u8>],
     max_output_bytes: u32,
@@ -273,10 +322,10 @@ impl Guest for Component {
     }
 
     fn merge_updates(
-        updates: Vec<Vec<u8>>,
+        packed_updates: Vec<u8>,
         max_output_bytes: u32,
     ) -> Result<Vec<u8>, YrsError> {
-        merge_updates_core(&updates, max_output_bytes).map_err(Into::into)
+        merge_packed_updates_core(&packed_updates, max_output_bytes).map_err(Into::into)
     }
 
     fn state_vector(state: Vec<u8>) -> Result<Vec<u8>, YrsError> {
@@ -366,5 +415,20 @@ mod tests {
         assert!(!diff.is_empty());
         let caught_up = merge_updates_core(&[s1, diff], 1024 * 1024).unwrap();
         assert_eq!(read_text_core(&caught_up).unwrap(), "Hello collaborative world!");
+    }
+
+    #[test]
+    fn packed_framed_merge_handles_valid_and_rejects_truncated() {
+        let base = seed_text_core("Hello", 1).unwrap();
+        let d1 = apply_text_edit_core(&base, "Hello Rust", 2).unwrap();
+        let mut packed = Vec::new();
+        for u in [&base, &d1] {
+            packed.extend_from_slice(&(u.len() as u32).to_le_bytes());
+            packed.extend_from_slice(u);
+        }
+        let merged = merge_packed_updates_core(&packed, 1024 * 1024).unwrap();
+        assert_eq!(read_text_core(&merged).unwrap(), "Hello Rust");
+        assert_eq!(merge_packed_updates_core(&[1, 0, 0], 1024).unwrap_err().code, 1);
+        assert_eq!(merge_packed_updates_core(&[10, 0, 0, 0, 1, 2], 1024).unwrap_err().code, 1);
     }
 }
