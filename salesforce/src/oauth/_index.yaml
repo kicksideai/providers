@@ -10,7 +10,7 @@ entries:
     kind: registry.entry
     meta:
       type: kickside.settings:definition
-      validate_func: kickside.salesforce.oauth:validate_org_address
+    validate_func: kickside.salesforce.oauth:validate_org_address
     namespace: kickside.salesforce.oauth
     key: org_address
     value_type: string
