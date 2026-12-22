@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/kicksideai/providers/compare/wordpress-v1.0.2...wordpress-v1.0.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* each module's description says what a person can do with it ([#381](https://github.com/kicksideai/providers/issues/381)) ([efd8d9b](https://github.com/kicksideai/providers/commit/efd8d9b7fd1554d77891a110b2b9c68829f13b9c))
+
 ## [1.0.2](https://github.com/kicksideai/providers/compare/wordpress-v1.0.1...wordpress-v1.0.2) (2026-12-13)
 
 
