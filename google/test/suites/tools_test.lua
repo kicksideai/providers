@@ -132,7 +132,9 @@ local function define_tests()
                 test.eq(seen.fields, "nextPageToken,files(id,name,description)")
             end
             calendar.list_events({} :: any, "primary", {max_results = 1, page_token = "next", fields = "id,description"})
-            test.eq(seen.fields, "nextPageToken,items(id,description)")
+            test.eq(seen.fields, "nextPageToken,items(visibility,id,description)")
+            calendar.list_events({} :: any, "primary", {fields = "id, visibility,attendees(email)"})
+            test.eq(seen.fields, "nextPageToken,items(visibility,id,attendees(email))")
             calendar.list_events({} :: any, "primary", {})
             test.is_nil(seen.fields:find("description", 1, true))
             transport.get = get
@@ -435,6 +437,45 @@ local function define_tests()
             test.eq(page.events[1].attendees[1].responseStatus, "accepted")
             test.eq(page.next_page_token, "p2")
             test.eq(one.description, LONG)
+        end)
+
+        test.it("gives only the time of a private event", function()
+            local open = { id = "e2", summary = "Review", visibility = "public" }
+            local get, post, patch = transport.get, transport.post, transport.patch
+            for _, visibility in ipairs({ "private", "confidential" }) do
+                local event = { id = "e1", status = "confirmed", visibility = visibility, summary = "Doctor", description = "Bring the results",
+                    location = "Clinic", htmlLink = "https://calendar.example/e1", start = { dateTime = "2026-10-05T09:00:00Z" },
+                    ["end"] = { dateTime = "2026-10-05T10:00:00Z" }, organizer = { email = "own@example.test" },
+                    attendees = { { email = "sam@client.test" } } }
+                transport.get = function(_: any, url: string): any
+                    return { success = true, data = url:sub(-7) == "/events" and { items = { event, open }, nextPageToken = "p2" } or event }
+                end
+                transport.post, transport.patch = ok(event), ok(event)
+                local page: any = calendar_tool.handler({ action = "list_events", fields = "*" })
+                local answers = { page.events[1], calendar_tool.handler({ action = "get_event", event_id = "e1" }),
+                    calendar_tool.handler({ action = "create_event", summary = "Doctor", start_time = "2026-10-05T09:00:00Z", end_time = "2026-10-05T10:00:00Z" }),
+                    calendar_tool.handler({ action = "update_event", event_id = "e1", summary = "Doctor" }) }
+                local found: any = calendar_tool.handler({ action = "list_events", query = "doctor" })
+                transport.get, transport.post, transport.patch = get, post, patch
+
+                test.eq(#answers, 4)
+                for _, answer in ipairs(answers) do
+                    local seen: any = answer
+                    test.eq(seen.id, "e1")
+                    test.eq(seen.status, "confirmed")
+                    test.eq(seen.summary, "Private event")
+                    test.is_true(seen.private)
+                    test.eq(seen.start.dateTime, "2026-10-05T09:00:00Z")
+                    test.eq(seen["end"].dateTime, "2026-10-05T10:00:00Z")
+                    for _, hidden in ipairs({ "description", "location", "htmlLink", "organizer", "attendees" }) do test.is_nil(seen[hidden], hidden) end
+                end
+                test.is_true((answers[3] :: any).success, "the new event is reported as made")
+                test.is_true((answers[4] :: any).success, "the change is reported as made")
+                test.eq(page.events[2].summary, "Review")
+                test.eq(page.next_page_token, "p2")
+                test.eq(#found.events, 1, "a search names no private event it matches")
+                test.eq(found.events[1].id, "e2")
+            end
         end)
 
         test.it("returns every row of a Sheets range", function()

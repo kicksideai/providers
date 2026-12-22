@@ -1,5 +1,7 @@
 local test = require("test")
 local core = require("pull_core")
+local calendar = require("calendar")
+local google_transport = require("transport")
 
 local NOW = 1783677600 -- 2026-07-10T10:00:00Z
 
@@ -19,6 +21,27 @@ end
 
 local function pull(fake, config)
     return core.pull({ config = config or { connection = "google-1" } }, nil, { transport = fake, now = NOW })
+end
+
+-- What Google holds, read through the module's own calendar client.
+local function google_with(events)
+    local deps: any = { now = NOW, queries = {} }
+    deps.transport = { connect = function(id) return { component_id = id }, nil end, list_events = calendar.list_events }
+    local function read(method)
+        local get = google_transport.get
+        google_transport.get = function(_conn, _url, query)
+            deps.queries[#deps.queries + 1] = query
+            return { success = true, data = { items = events } }
+        end
+        local answer, err = method({ config = { connection = "google-1" } }, nil, deps)
+        google_transport.get = get
+        test.is_nil(err)
+        test.is_true(answer.success)
+        return answer
+    end
+    function deps.items() return read(core.pull).items end
+    function deps.keys() return read(core.pull_keys).keys end
+    return deps
 end
 
 local function define_tests()
@@ -80,6 +103,41 @@ local function define_tests()
             local result = pull(fake)
             test.eq(#result.items, 1)
             test.eq(result.items[1].payload.event_id, "active")
+        end)
+
+        test.it("gives no attendee of a private event", function()
+            local people = { { email = "owner@calendar.test" }, { email = "client@customer.test" } }
+            for _, visibility in ipairs({ "private", "confidential" }) do
+                local hidden = event("doctor", "2026-07-10T10:30:00Z", people)
+                hidden.visibility = visibility
+                local items = google_with({ hidden, event("open", "2026-07-10T11:00:00Z", people) }).items()
+                test.eq(#items, 2)
+                for _, item in ipairs(items) do test.eq(item.payload.event_id, "open") end
+            end
+        end)
+
+        test.it("keeps the identity of an event that becomes private and public again", function()
+            local plan = event("plan", "2026-07-10T10:30:00Z", { { email = "client@customer.test" } })
+            local google = google_with({ plan })
+            local first = google.items()[1]
+            plan.visibility = "private"
+            test.eq(#google.items(), 0)
+            local listed = google.keys()
+            test.eq(#listed, 1)
+            test.eq(listed[1].item_key, first.item_key)
+            test.eq(listed[1].dedup_key, first.dedup_key)
+            plan.visibility = "default"
+            local again = google.items()
+            test.eq(#again, 1)
+            test.eq(again[1].item_key, first.item_key)
+            test.eq(again[1].dedup_key, first.dedup_key)
+            test.eq(again[1].payload.title, "Planning")
+        end)
+
+        test.it("lists keys without asking for the text of an event", function()
+            local google = google_with({ event("plan", "2026-07-10T10:30:00Z", { { email = "client@customer.test" } }) })
+            test.eq(#google.keys(), 1)
+            test.eq(google.queries[1].fields, "nextPageToken,items(id,status,start,attendees(email))")
         end)
     end)
 end
