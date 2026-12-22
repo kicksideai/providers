@@ -72,7 +72,7 @@ local function raw_item(event: any, attendee: any): any?
     }
 end
 
-function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
+local function read(req: any, deps: any?, keys_only: boolean): (any?, error?)
     req = type(req) == "table" and req or {}
     deps = type(deps) == "table" and deps or {}
     local config = type(req.config) == "table" and req.config or {}
@@ -93,6 +93,7 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
     local lookahead_hours = positive_number((config :: any).lookahead_hours, DEFAULT_LOOKAHEAD_HOURS)
     local res, request_err = tp.list_events(conn, "primary", {
         fields = "*",
+        keys_only = keys_only,
         time_min = rfc3339(now),
         time_max = rfc3339(now + math.floor(lookahead_hours * 3600)),
         max_results = limit,
@@ -125,8 +126,14 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
     }
 end
 
-function M.pull_keys(req: any, opts: any?, deps: any?): (any?, error?)
-    local page, pull_err = M.pull(req, opts, deps)
+-- A private event names nobody, so it gives no item.
+function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
+    return read(req, deps, false)
+end
+
+-- An event delivered before it became private keeps its keys.
+function M.pull_keys(req: any, _opts: any?, deps: any?): (any?, error?)
+    local page, pull_err = read(req, deps, true)
     if pull_err then return nil, pull_err end
     if page.success ~= true then return page end
     local keys: { any } = {}
