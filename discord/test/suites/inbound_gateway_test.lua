@@ -19,6 +19,21 @@ local function define_tests()
             test.is_true(result.accepted, tostring(result.error))
             test.eq(result.text, "<@bot-1> question")
         end)
+        test.it("hands the gateway's addressed finding to the channel receiver", function()
+            local passed: any = nil
+            dispatch._funcs = { new = function() return { call = function(_self: any, _id: string, args: any)
+                passed = args
+                return { accepted = true, status = "routed" }, nil
+            end } end }
+            dispatch.run("conn-1", { id = "message-1" }, false)
+            test.eq(passed.addressed, false)
+            local result = inbound.receive_channel_message({ component_id = "conn-1", addressed = true, event = {
+                id = "message-2", guild_id = "guild-1", channel_id = "channel-1",
+                author = { id = "user-1", username = "User" }, content = "question",
+            } })
+            test.is_true(result.accepted, tostring(result.error))
+            test.eq(result.addressed, true)
+        end)
         test.it("ignores a message on an unrouted channel without writing connection health", function()
             dispatch._funcs = { new = function() return { call = function()
                 return { accepted = false, status = "unrouted", reason = "channel_unrouted",
