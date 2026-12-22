@@ -368,7 +368,7 @@ local function define_benchmarks()
 
                     local md1 = make_sections(n_sections)
                     local t0 = now_ms()
-                    local r1, e1 = materializer.ingest_documents_into_store(store_id, target, { mkdoc(md1, 1, "edit:1") }, embedder, summarizer, nil)
+                    local r1, e1 = materializer.ingest_documents_into_store(store_id, target, { mkdoc(md1, 1, "edit:1") }, embedder, summarizer, nil, nil, nil, nil)
                     local full_ms = now_ms() - t0
                     test.is_nil(e1, tostring(e1))
                     local full_embeds = embeds
@@ -381,7 +381,7 @@ local function define_benchmarks()
                     local md2 = make_sections(n_sections, overrides)
                     embeds, sums = 0, 0
                     local t1 = now_ms()
-                    local r2, e2 = materializer.ingest_documents_into_store(store_id, target, { mkdoc(md2, 2, "edit:2") }, embedder, summarizer, nil)
+                    local r2, e2 = materializer.ingest_documents_into_store(store_id, target, { mkdoc(md2, 2, "edit:2") }, embedder, summarizer, nil, nil, nil, nil)
                     local sel_ms = now_ms() - t1
                     test.is_nil(e2, tostring(e2))
                     test.is_true(embeds <= 2, "selective edit must embed <= 2 chunks, got " .. tostring(embeds))
@@ -696,7 +696,17 @@ local function define_benchmarks()
                     if round % 4 == 0 then
                         local ag_actor = (round % 8 == 0) and a2 or a1
                         local snap_now = assert(room_client.call(collab_store, doc.node_id, "join", { actor_id = ag_actor, can_write = true }, opts))
-                        local live_text = assert(yrs.read_text(assert(base64.decode(snap_now.snapshot_b64))))
+                        local parts: { string } = {}
+                        if type(snap_now.snapshot_b64) == "string" and snap_now.snapshot_b64 ~= "" then
+                            parts[#parts + 1] = assert(base64.decode(snap_now.snapshot_b64))
+                        end
+                        for _, u in ipairs(snap_now.updates or {}) do
+                            if type(u.update_b64) == "string" and u.update_b64 ~= "" then
+                                parts[#parts + 1] = assert(base64.decode(u.update_b64))
+                            end
+                        end
+                        local merged_now = #parts == 1 and parts[1] or assert(yrs.merge_updates(parts))
+                        local live_text = assert(yrs.read_text(merged_now))
                         local ag_tag = (ag_actor == a1) and (" [agent1-r" .. tostring(round) .. "]") or (" [agent2-r" .. tostring(round) .. "]")
                         local t0 = now_ms()
                         local ag_res = assert(room_client.call(collab_store, doc.node_id, "apply_agent_edit", {
@@ -724,7 +734,16 @@ local function define_benchmarks()
 
                 -- Verify lagging 6th peer catches up byte-for-byte via minimal diff_state
                 local j_late = assert(room_client.call(collab_store, doc.node_id, "join", { actor_id = late_peer, can_write = false }, opts))
-                local head_snap = assert(base64.decode(j_late.snapshot_b64))
+                local late_parts: { string } = {}
+                if type(j_late.snapshot_b64) == "string" and j_late.snapshot_b64 ~= "" then
+                    late_parts[#late_parts + 1] = assert(base64.decode(j_late.snapshot_b64))
+                end
+                for _, u in ipairs(j_late.updates or {}) do
+                    if type(u.update_b64) == "string" and u.update_b64 ~= "" then
+                        late_parts[#late_parts + 1] = assert(base64.decode(u.update_b64))
+                    end
+                end
+                local head_snap = #late_parts == 1 and late_parts[1] or assert(yrs.merge_updates(late_parts))
                 local catchup_diff = assert(yrs.diff_state(head_snap, late_sv))
                 local late_converged = assert(yrs.merge_updates({ base_snap, catchup_diff }))
                 test.eq(assert(yrs.read_text(late_converged)), assert(yrs.read_text(head_snap)))
@@ -738,7 +757,8 @@ local function define_benchmarks()
                     time.sleep("25ms")
                     if not process.registry.lookup(rname) then break end
                 end
-                test.is_nil(process.registry.lookup(rname))
+                local lingering = process.registry.lookup(rname)
+                test.is_nil(lingering)
 
                 table.sort(latencies)
                 record_bench("REALTIME_COLLAB_5PEERS", {

@@ -7,7 +7,7 @@ harness=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 wippy=${WIPPY_BIN:-wippy}
 registry=${WIPPY_REGISTRY:-https://hub.wippy.ai}
 table=$harness/upgrade/states.tsv
-current=0.2.72
+current=0.2.66
 engine=${1:-sqlite}
 state=${2:-$current}
 companions=(component contract core execution jobs knowledge models security settings uploads users)
@@ -68,24 +68,20 @@ esac
 cp "$harness/wippy.lock" .
 if [[ -d $harness/.wippy/vendor ]]; then cp -a "$harness/.wippy/vendor" .wippy/; fi
 config=(--config "$harness/.wippy.yaml")
-seed_source=$harness
-seed_replacements=()
-if [[ $state != "$current" && $state != "0.2.66" ]]; then
-    # An installation of an older release loads the host resources of the harness
-    # with the companions of its day, without the suites of the current sources.
-    seed_source=$stage/seed
+# Always seed from a stripped source tree so test entries referencing new kb10
+# symbols (e.g. kickside.kb10.persist:documents) are only loaded during verify.
+seed_source=$stage/seed
+if [[ $state != "$current" ]]; then
     pins="kickside/kb10=$state"
     for index in "${!companions[@]}"; do
         pins+=" kickside/${companions[index]}=${row[index + 1]}"
         seed_replacements+=(--set "workspace.replacements.kickside/${companions[index]}=")
     done
     "$harness/upgrade/seed_source.sh" "$harness" "$seed_source" "$pins"
-    cp "$harness/wippy.lock" verify.lock
-elif [[ $state == "0.2.66" ]]; then
-    seed_source=$stage/seed
-    "$harness/upgrade/seed_source.sh" "$harness" "$seed_source" "kickside/kb10=0.2.66"
-    cp "$harness/wippy.lock" verify.lock
+else
+    "$harness/upgrade/seed_source.sh" "$harness" "$seed_source" "kickside/kb10=$current"
 fi
+cp "$harness/wippy.lock" verify.lock
 "$wippy" update "${config[@]}" --src-dir "$seed_source" --profile published-upgrade-seed \
     "${seed_replacements[@]}" --registry "$registry"
 
@@ -93,7 +89,7 @@ for phase in seed verify; do
     replacements=()
     if [[ $phase == seed ]]; then
         replacements=("${seed_replacements[@]}")
-    elif [[ $state != "$current" ]]; then
+    else
         cp verify.lock wippy.lock
         "$wippy" update "${config[@]}" --src-dir "$harness" --registry "$registry"
     fi

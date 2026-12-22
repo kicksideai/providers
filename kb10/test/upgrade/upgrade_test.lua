@@ -13,7 +13,7 @@ local migration_runner = require("migration_runner")
 
 local OWNER = common.OWNER
 local MODEL = common.MODEL
-local CURRENT = "0.2.72"
+local CURRENT = "0.2.66"
 local KINDS = { "document", "wiki" }
 local ROW_KEYS_MIGRATION = "kickside.kb10.migrations:10_sqlite_search_row_keys"
 local open, knowledge, wait_for = common.open, common.knowledge, common.wait_for

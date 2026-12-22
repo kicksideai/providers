@@ -78,9 +78,11 @@ local run = test.run_cases(function()
             -- 3. Verify immutable version history contains both seeded v1 and edited v2.
             local history, hist_err = documents.list_versions(store_id, node_id, 10)
             test.is_nil(hist_err)
-            test.eq(#history, 2)
-            test.eq(history[1].version, 2)
-            test.eq(history[2].version, 1)
+            test.not_nil(history)
+            test.eq(history.total, 2)
+            test.eq(#history.versions, 2)
+            test.eq(history.versions[1].version, 2)
+            test.eq(history.versions[2].version, 1)
 
             -- 4. Open live kb10.doc_room actor on the upgraded doc, apply a real yrs WASM
             --    delta + agent edit, settle to v3, and cleanly shut down.

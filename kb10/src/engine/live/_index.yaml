@@ -15,7 +15,7 @@ entries:
       comment: O(|delta|) hot-path Yjs v1 update validator with hard byte/block limits.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
+    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
     method: validate-update
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -28,7 +28,7 @@ entries:
       comment: Cold-path Yjs v1 update merger and compactor via yrs::merge_updates_v1.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
+    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
     method: merge-updates
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -41,7 +41,7 @@ entries:
       comment: Extracts a Yjs v1 state vector from a binary document snapshot.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
+    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
     method: state-vector
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -54,7 +54,7 @@ entries:
       comment: Computes minimal missing Yjs v1 update diff relative to a client state vector.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
+    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
     method: diff-state
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -67,7 +67,7 @@ entries:
       comment: Seeds a Y.Text("content") CRDT binary snapshot from UTF-8 Markdown.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
+    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
     method: seed-text
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -80,7 +80,7 @@ entries:
       comment: Computes minimal conflict-free CRDT delta for an agent text replacement.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
+    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
     method: apply-text-edit
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -93,7 +93,7 @@ entries:
       comment: Reads UTF-8 Markdown text out of a compacted yrs binary snapshot.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:8a878e20e90c76778f1862e625db45b77c9abb228a7293eeed33ebc057e7a524
+    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
     method: read-text
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
