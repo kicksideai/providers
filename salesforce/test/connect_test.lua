@@ -248,8 +248,8 @@ local function define_tests()
 
         test.it("offers the reader with the connection picker", function()
             local trait = assert(registry.get(TOOLS .. "reader"))
-            test.eq(trait.data.provider, "salesforce")
-            test.eq(trait.data.web_component, "kickside-connection-trait-picker")
+            test.eq(trait.meta.provider, "salesforce")
+            test.eq(trait.meta.web_component, "kickside-connection-trait-picker")
             test.eq(#trait.data.tools, 4)
             for _, id in ipairs(trait.data.tools) do test.not_nil(registry.get(id)) end
         end)
