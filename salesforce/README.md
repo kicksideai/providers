@@ -4,7 +4,7 @@ Connects a person to their Salesforce org and gives agents a read capability.
 
 ## Set up
 
-Settings, Salesforce shows the steps. An administrator creates an External
+Settings, Integrations, Salesforce shows the steps. An administrator creates an External
 Client App in the org, then saves the org's My Domain address, the consumer key
 and the consumer secret. The environment variables `SALESFORCE_ORG_ADDRESS`,
 `SALESFORCE_CLIENT_ID` and `SALESFORCE_CLIENT_SECRET` serve as defaults.

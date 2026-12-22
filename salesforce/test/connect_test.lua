@@ -107,6 +107,14 @@ local function define_tests()
             end
         end)
 
+        test.it("shows the administrator eight steps with the callback address on the shared card", function()
+            local block = assert(registry.get("kickside.salesforce.oauth:settings_block"))
+            test.eq(block.data.component_tag, "kickside-settings-provider")
+            test.eq(block.data.config.namespace, block.data.namespace)
+            test.eq(#block.data.config.steps, 8)
+            test.contains(table.concat(block.data.config.steps, "\n"), "{callback}")
+        end)
+
         test.it("refuses an org address outside Salesforce when saving", function()
             for _, value in ipairs({ "login.salesforce.com", "evil.example.com" }) do
                 local saved = setting("org_address", value)

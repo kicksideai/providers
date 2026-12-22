@@ -9,15 +9,6 @@ entries:
       title: KickSide Salesforce
       comment: Salesforce connection through the customer's own External Client App, with a read capability.
 
-  - name: ui_server
-    kind: ns.requirement
-    meta:
-      comment: HTTP server the Salesforce setup page is served from.
-      description: HTTP server the Salesforce setup page is served from.
-    targets:
-      - entry: kickside.salesforce.ui:ui_static
-        path: .meta.server
-
   - name: env_storage
     kind: ns.requirement
     meta:

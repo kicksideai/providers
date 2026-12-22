@@ -5,13 +5,7 @@ WIPPY_BIN ?= wippy
 ENCRYPTION_KEY ?= 0000000000000000000000000000000000000000000000000000000000000000
 export ENCRYPTION_KEY
 
-.PHONY: build lint typecheck test-ui test test-stand-in lockrefresh publish
-build: ui-install
-	cd ui && npm run build
-typecheck: ui-install
-	cd ui && npm run type-check
-test-ui: ui-install
-	cd ui && npm test
+.PHONY: lint test test-stand-in lockrefresh publish
 lint:
 	cd test && wippy lint $(WIPPY_LINT_ARGS) --ns 'kickside.$(MODULE)' --ns 'kickside.$(MODULE).*'
 # The harness reaches the Salesforce stand-in under the org's host names, which
@@ -26,5 +20,3 @@ lockrefresh:
 publish:
 	@echo "Releases use GitHub Release Please (.github/workflows/release.yml)." >&2
 	@exit 1
-
-include ../ui-kit.mk

@@ -371,11 +371,8 @@
       "module": "salesforce",
       "type": "plugin",
       "visibility": "public",
-      "embed": [
-        "kickside.salesforce.ui:ui_fs"
-      ],
+      "embed": [],
       "targets": [
-        "build",
         "lint",
         "test",
         "publish"
