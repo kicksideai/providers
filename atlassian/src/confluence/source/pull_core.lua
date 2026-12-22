@@ -163,6 +163,7 @@ function M.pull(req: any, deps: Deps?): (any?, error?)
     if component_id == "" then component_id = trim(config.connection_id) end
     if component_id == "" then component_id = trim(ctx.get("component_id")) end
     local conn, cerr = tp.connect(component_id)
+    if cerr and errors.is(cerr, errors.PERMISSION_DENIED) then return nil, cerr end
     if cerr or not conn then return data_error.connection(tostring(cerr or "no connection")) end
 
     local limit = tonumber(req.limit) or DEFAULT_LIMIT

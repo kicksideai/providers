@@ -136,12 +136,6 @@ local function max_version(hw: any, items: { any }): string
     return max
 end
 
-local function connect(tp: any, component_id: string?): (any?, any?)
-    local conn, cerr = tp.connect(component_id)
-    if cerr or not conn then return nil, data_error.connection(tostring(cerr or "no connection")) end
-    return conn, nil
-end
-
 function M.pull(req: any, deps: Deps?): (any?, error?)
     req = type(req) == "table" and req or {}
     deps = type(deps) == "table" and deps or {}
@@ -157,8 +151,9 @@ function M.pull(req: any, deps: Deps?): (any?, error?)
     if limit < 1 then limit = 1 end
     if limit > MAX_LIMIT then limit = MAX_LIMIT end
 
-    local conn, e = connect(tp, component_id)
-    if e then return e end
+    local conn, cerr = tp.connect(component_id)
+    if cerr and errors.is(cerr, errors.PERMISSION_DENIED) then return nil, cerr end
+    if cerr or not conn then return data_error.connection(tostring(cerr or "no connection")) end
 
     local start_at: integer = (tonumber(cursor.start_at) or 0) :: integer
     local since: string? = nil

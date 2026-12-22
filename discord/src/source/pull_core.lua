@@ -193,6 +193,9 @@ local function prepare(req: any, deps: Deps): (Request?, any)
     local tp = deps.transport or transport
     local component_id = deps.component_id or (ctx.get("component_id") :: string)
     local conn, cerr = tp.connect(component_id)
+    if cerr and errors.is(cerr, errors.PERMISSION_DENIED) then
+        return nil, data_error.failure("permission_denied", tostring(cerr), false, "connection")
+    end
     if cerr or not conn then return nil, data_error.connection(tostring(cerr or "no connection")) end
 
     return { channel_id = channel_id, cursor = cursor, limit = limit, conn = conn, tp = tp }, nil

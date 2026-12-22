@@ -3,7 +3,7 @@ local write_access = require("write_access")
 
 return {run = test.run_cases(function()
     write_access.define({
-        title = "Jira and Confluence connections follow the sharing rights",
+        title = "Atlassian connections follow the sharing rights",
         impl_id = "kickside.atlassian.connection:atlassian_connection",
         provider = "atlassian",
         private_context = {site_url = "https://acme.atlassian.net", deployment = "cloud", email = "owner@example.test", api_token = "fixture-token"},
