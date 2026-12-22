@@ -105,7 +105,7 @@ local function utf8_tail(text: string, limit: integer): string
     return text:sub(start)
 end
 
-local function new(runtime: any?): any
+local function new(runtime: any): any
     local deps = runtime or {}
     local llm = deps.llm or require("llm")
     local prompt = deps.prompt or require("prompt")
@@ -116,20 +116,20 @@ local function new(runtime: any?): any
     -- under this name the code is model_missing; a resolver that could not tell, which
     -- wippy/llm names in details.resolver_kind, leaves recognition unavailable.
     local function generation_error(err: error, model: string): error
-        local kind, retryable, details = err:kind(), err:retryable(), err:details()
-        if kind == errors.NOT_FOUND then
+        local message = "ocr: generate failed: " .. err:message()
+        if err:kind() == errors.NOT_FOUND then
             local _, missing = llm.resolve_model(model)
             if missing and errors.is(missing, errors.NOT_FOUND) then
                 local resolver_kind = (missing:details() or {}).resolver_kind
                 if resolver_kind == nil or resolver_kind == errors.NOT_FOUND then
-                    details = {code = MODEL_MISSING}
-                else
-                    kind, retryable = errors.UNAVAILABLE, true
+                    return errors.new({kind = errors.NOT_FOUND, retryable = false, message = message,
+                        details = {code = MODEL_MISSING}})
                 end
+                return errors.new({kind = errors.UNAVAILABLE, retryable = true, message = message,
+                    details = err:details()})
             end
         end
-        return errors.new({kind = kind, retryable = retryable, details = details,
-            message = "ocr: generate failed: " .. err:message()})
+        return errors.new({kind = err:kind(), retryable = err:retryable(), details = err:details(), message = message})
     end
 
     -- Prepare the document's invariant request fields before any page work.
