@@ -635,9 +635,12 @@ local function define_benchmarks()
             end
 
             local function lua_mem_kb(): number
-                collectgarbage("collect")
-                collectgarbage("collect")
-                return math.floor(collectgarbage("count") * 10) / 10
+                if type(collectgarbage) == "function" then
+                    collectgarbage("collect")
+                    collectgarbage("collect")
+                    return math.floor(collectgarbage("count") * 10) / 10
+                end
+                return 0
             end
 
             -- ── 5A. 5 concurrent collaborators (3 humans + 2 AI agents) on ONE live document ──
@@ -964,8 +967,10 @@ local function define_rooms_mem()
                     if rem == 0 then break end
                 end
                 snaps = {}
-                collectgarbage("collect")
-                collectgarbage("collect")
+                if type(collectgarbage) == "function" then
+                    collectgarbage("collect")
+                    collectgarbage("collect")
+                end
                 time.sleep("600ms")
                 local t_50_exited = now_ms()
 
