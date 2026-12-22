@@ -630,9 +630,12 @@ function M.plan_document_writes(documents: any, opts: MaterializationOptions, su
 
         local reuse = nil
         if type(reuse_context) == "table" and reuse_context.existing then
+            local has_summary_model = type(opts and opts.summary_model) == "string" and trim(opts.summary_model) ~= ""
+            local expected_det_summary = (not has_summary_model) and M.build_summary_text(doc, opts) or nil
             reuse = chunk_diff.plan_reuse(
                 reuse_context.existing, chunks, doc, opts,
-                reuse_context.embedding_model or "", reuse_context.dims or 0)
+                reuse_context.embedding_model or "", reuse_context.dims or 0,
+                expected_det_summary)
         end
 
         local summary_text = ""

@@ -162,7 +162,7 @@ end
 --      summary was reused AND chunk_enrichment_model matches what produced it.
 --   4. Unmatched existing children are listed in removed_node_ids for atomic
 --      cleanup (no orphan nodes, embeddings, or FTS rows).
-function M.plan_reuse(existing: any, new_chunks: { string }, doc: any, opts: any, embedding_model: string, dims: integer): any
+function M.plan_reuse(existing: any, new_chunks: { string }, doc: any, opts: any, embedding_model: string, dims: integer, expected_deterministic_summary: string?): any
     if type(existing) ~= "table" or type(existing.root_id) ~= "string" or existing.root_id == "" then
         return nil
     end
@@ -232,8 +232,15 @@ function M.plan_reuse(existing: any, new_chunks: { string }, doc: any, opts: any
     local change_ratio = total > 0 and (changed_count / total) or 1.0
 
     -- Decide whether the existing summary can be reused.
+    -- When no LLM summary_model is configured, the summary is a deterministic
+    -- head excerpt of the document: only reuse it if the excerpt is identical
+    -- so search never serves stale replaced text from an old head excerpt.
     local doc_title = trim(doc and doc.title or (doc and doc.metadata and doc.metadata.title))
     local old_title = trim(root_meta.title)
+    local deterministic_match = want_summary_model ~= ""
+        or expected_deterministic_summary == nil
+        or existing_summary == nil
+        or existing_summary.content == expected_deterministic_summary
     local summary_reused: any = nil
     if existing_summary
         and existing_summary.has_embedding == true
@@ -243,6 +250,7 @@ function M.plan_reuse(existing: any, new_chunks: { string }, doc: any, opts: any
         and want_summary_model == stored_summary_model
         and want_summary_prompt == stored_summary_prompt
         and doc_title == old_title
+        and deterministic_match
         and change_ratio < RESUMMARIZE_CHANGE_RATIO then
         summary_reused = existing_summary
     end
