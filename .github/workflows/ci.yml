@@ -89,6 +89,10 @@ jobs:
         hub-url: https://hub.wippy.ai
     - name: Verify provider connection secret declarations
       run: make verify-connection-secrets
+    - name: Verify provider secret dependency floors and published identities
+      run: |
+        python3 -m unittest tests/test_secret_dependencies.py
+        node tests/test_published_identities.mjs
     - name: Materialize Wippy frontend build inputs
       run: make ui-kit
     - uses: kicksideai/.github/actions/legal-check@e1186b6a3f9aac84125b7d5300077b7b23a70804
@@ -233,6 +237,7 @@ jobs:
             mkdir -p "$TMPDIR"
             npm --prefix atlassian/ui ci
             npm --prefix atlassian/ui run type-check
+            npm --prefix atlassian/ui test
             npm --prefix atlassian/ui run build
             make -C atlassian lockrefresh
             cd atlassian/test
@@ -252,6 +257,7 @@ jobs:
             mkdir -p "$TMPDIR"
             npm --prefix atlassian/ui ci
             npm --prefix atlassian/ui run type-check
+            npm --prefix atlassian/ui test
             npm --prefix atlassian/ui run build
             make -C atlassian lockrefresh
             cd atlassian/test

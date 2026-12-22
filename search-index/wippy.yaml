@@ -1,7 +1,7 @@
 organization: kickside
 module: search-index
 type: library
-description: Hybrid vector and full-text search primitives over module-owned SQLite (vec0, fts5) and PostgreSQL (pgvector, tsvector) tables.
+description: "Finds text by meaning and by words, for modules that search."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

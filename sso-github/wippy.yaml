@@ -1,7 +1,7 @@
 organization: kickside
 module: sso-github
 type: plugin
-description: GitHub login provider for kickside/sso.
+description: "Let people sign in with GitHub."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

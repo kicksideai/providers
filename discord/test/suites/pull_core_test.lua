@@ -285,6 +285,17 @@ local function define_tests()
             test.eq(res.error.code, "auth_expired")
             test.eq(res.error.scope, "connection")
         end)
+
+        test.it("returns the refusal of a connection its caller may not use", function()
+            local fake: any = new_fake({})
+            function fake.connect(_component_id: string?): (any, error?)
+                return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "ask the owner" })
+            end
+            local res = pull_core.pull({ cursor = nil, config = { channel_id = CHANNEL }, limit = 10 }, deps(fake))
+            test.eq(res.error.code, "permission_denied")
+            test.eq(res.error.message, "ask the owner")
+            test.eq(res.error.scope, "connection")
+        end)
     end)
 end
 

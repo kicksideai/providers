@@ -2,7 +2,7 @@
 organization: kickside
 module: mail-ses
 type: plugin
-description: Amazon SES HTTP transport for KickSide Mail.
+description: "Send the e-mail of the workspace through Amazon SES."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

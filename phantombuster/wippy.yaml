@@ -1,7 +1,7 @@
 organization: kickside
 module: phantombuster
 type: plugin
-description: KickSide PhantomBuster — API-key connection provider with agent discovery, read/write tools, and an installable GTM candidate pull.
+description: "Connect PhantomBuster, run its agents and read what they collect."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

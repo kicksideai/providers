@@ -11,11 +11,13 @@ local M = {}
 
 local trim = require("text_trim").trim
 
--- Resolve the selected component under the caller's current access before the
--- trusted private-context read exposes the bot token to this transport.
-local function context(component_api: any, component_id: string?): (any?, error?)
+-- Resolve the selected component under the caller's current access (WRITE for a
+-- write, READ otherwise) before the trusted private-context read exposes the bot
+-- token to this transport.
+local function context(component_api: any, component_id: string?, write: boolean?): (any?, error?)
     if component_id and component_id ~= "" then
-        local allowed, access_err = component_api.get_runtime_context(component_id, component_api.ACCESS.READ)
+        local allowed, access_err = component_api.get_runtime_context(component_id,
+            write and component_api.ACCESS.WRITE or component_api.ACCESS.READ)
         if access_err then return nil, access_err end
         if not allowed then return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "connection access denied" }) end
         local ctx, err = component_api.get_private_runtime_context(component_id)
@@ -25,8 +27,8 @@ local function context(component_api: any, component_id: string?): (any?, error?
     return nil, errors.new({ kind = errors.INVALID, message = "a Discord connection_id is required" })
 end
 
-local function connect_with(component_api: any, component_id: string?): (types.Conn?, error?)
-    local ctx, err = context(component_api, component_id)
+local function connect_with(component_api: any, component_id: string?, write: boolean?): (types.Conn?, error?)
+    local ctx, err = context(component_api, component_id, write)
     if err or not ctx then return nil, err end
     local bot_token = trim(ctx.bot_token)
     if bot_token == "" then return nil, errors.new({ kind = errors.INVALID, message = "Discord connection is missing bot_token" }) end
@@ -38,8 +40,8 @@ local function connect_with(component_api: any, component_id: string?): (types.C
     } :: types.Conn), nil
 end
 
-function M.connect(component_id: string?): (types.Conn?, error?)
-    return connect_with(component, component_id)
+function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?)
+    return connect_with(component, component_id, write)
 end
 
 function M.inbound_context(connection_id: string): (any?, any?)

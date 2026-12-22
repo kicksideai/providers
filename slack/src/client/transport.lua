@@ -90,39 +90,55 @@ function M.update_reply(args: any): any
     return { success = true, message_ref = updated_ref }
 end
 
--- The socket hub and inbound adapter use this shared transport resolver.
--- Reply operations above have their own sealed-proof or WRITE gate.
-local function context(component_id: string?): (any?, error?)
-    if component_id and component_id ~= "" then
-        local ctx, err = component.get_private_runtime_context(component_id)
-        if err then return nil, err end
-        return ctx, nil
-    end
-    local rows, err = component.list_runtime_context({
-        meta = { class = types.CONNECTION_CLASS, provider = types.PROVIDER },
-        include = { private_context = true },
-    })
-    if err then return nil, err end
-    if type(rows) ~= "table" or #rows ~= 1 then
-        return nil, errors.new({ kind = errors.INVALID, message = "no Slack connection selected; configure the trait connection when there is no single default" })
-    end
-    local ctx = type(rows[1].private_context) == "table" and rows[1].private_context or {}
-    ctx.component_id = rows[1].component_id
-    return ctx, nil
+local SELECTOR = { class = types.CONNECTION_CLASS, provider = types.PROVIDER }
+
+local function selection_required(): error
+    return errors.new({ kind = errors.INVALID, message = "no Slack connection selected; configure the trait connection when there is no single default" })
 end
 
-function M.connect(component_id: string?): (types.Conn?, error?)
-    local ctx, err = context(component_id)
-    if err or not ctx then return nil, err end
+local function open(ctx: any, component_id: string?): (types.Conn?, error?)
     local bot_token = trim(ctx.bot_token)
     if bot_token == "" then return nil, errors.new({ kind = errors.INVALID, message = "Slack connection is missing bot_token" }) end
-    local component_id = type(ctx.component_id) == "string" and (ctx.component_id :: string) or component_id
     return ({
-        component_id = component_id,
+        component_id = type(ctx.component_id) == "string" and (ctx.component_id :: string) or component_id,
         bot_token = bot_token,
         app_token = trim(ctx.app_token),
         allow_bot_messages = ctx.allow_bot_messages == true,
     } :: types.Conn), nil
+end
+
+-- Resolves a connection the calling actor holds access_mask on. Without a
+-- component_id the only connection the actor holds it on is the default.
+local function connect_as_caller(component_id: string?, access_mask: integer): (types.Conn?, error?)
+    if component_id and component_id ~= "" then
+        local ctx, err = component.get_runtime_context(component_id, access_mask)
+        if err or not ctx then return nil, err end
+        return open(ctx, component_id)
+    end
+    local ctx, err = component.get_runtime_context_by_meta(SELECTOR, access_mask)
+    if err and (errors.is(err, errors.PERMISSION_DENIED) or errors.is(err, errors.INVALID)) then
+        return nil, selection_required()
+    end
+    if err or not ctx then return nil, err end
+    return open(ctx, nil)
+end
+
+function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?)
+    return connect_as_caller(component_id, write and component.ACCESS.WRITE or component.ACCESS.READ)
+end
+
+-- Provider ingress runs without a person: the inbound adapter
+-- read the connection that received the event at the system level.
+function M.connect_ingress(component_id: string?): (types.Conn?, error?)
+    if component_id and component_id ~= "" then
+        local ctx, err = component.get_private_runtime_context(component_id)
+        if err or not ctx then return nil, err end
+        return open(ctx, component_id)
+    end
+    local rows, err = component.list_runtime_context({ meta = SELECTOR, include = { private_context = true } })
+    if err then return nil, err end
+    if type(rows) ~= "table" or #rows ~= 1 then return nil, selection_required() end
+    return open(type(rows[1].private_context) == "table" and rows[1].private_context or {}, rows[1].component_id)
 end
 
 M.test_connection = api.test_connection

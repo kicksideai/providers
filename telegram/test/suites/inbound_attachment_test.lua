@@ -13,7 +13,7 @@ end
 
 local function transport(overrides: any?): any
     local base = {
-        connect = function() return { bot_token = "t" }, nil end,
+        connect_ingress = function() return { bot_token = "t" }, nil end,
         get_file = function() return { success = true, data = { file_path = "voice/file_5.oga", file_size = 10 } } end,
         download_file = function() return { success = true, data = "OggS-bytes" } end,
     }
@@ -124,7 +124,7 @@ local function define_tests()
         test.it("resolves a ref with the stamped component and returns only bytes", function()
             local asked: any = {}
             with_transport(transport({
-                connect = function(component_id)
+                connect_ingress = function(component_id)
                     asked.component_id = component_id
                     return { bot_token = "private" }, nil
                 end,
@@ -144,7 +144,7 @@ local function define_tests()
 
         test.it("allows only the unambiguous default when no component is stamped", function()
             local asked = "unset"
-            with_transport(transport({ connect = function(component_id)
+            with_transport(transport({ connect_ingress = function(component_id)
                 asked = component_id
                 return { bot_token = "t" }, nil
             end }), function()
@@ -152,7 +152,7 @@ local function define_tests()
                 test.eq(asked, "")
             end)
 
-            with_transport(transport({ connect = function()
+            with_transport(transport({ connect_ingress = function()
                 return nil, "no Telegram connection selected; configure the trait connection when there is no single default"
             end }), function()
                 local result = fetch.fetch_attachment({ ref = "AA" })
@@ -163,7 +163,7 @@ local function define_tests()
 
         test.it("rejects malformed refs before touching a connection", function()
             local calls = 0
-            with_transport(transport({ connect = function()
+            with_transport(transport({ connect_ingress = function()
                 calls = calls + 1
                 return { bot_token = "t" }, nil
             end }), function()

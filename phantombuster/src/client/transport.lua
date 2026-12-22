@@ -4,16 +4,17 @@ local types = require("types")
 
 local M = {}
 
-local function context(component_id: string?): (any?, error?)
+-- A write needs the actor's WRITE on the connection, a read needs READ.
+local function context(component_id: string?, write: boolean?): (any?, error?)
     local selected = type(component_id) == "string" and component_id or ""
     if selected == "" then return nil, errors.new({ kind = errors.INVALID, message = "PhantomBuster connection component_id is required" }) end
-    local ctx, err = component.get_runtime_context(selected, component.ACCESS.READ)
+    local ctx, err = component.get_runtime_context(selected, write and component.ACCESS.WRITE or component.ACCESS.READ)
     if err then return nil, err end
     return ctx, nil
 end
 
-function M.connect(component_id: string?): (types.Conn?, error?)
-    local ctx, err = context(component_id)
+function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?)
+    local ctx, err = context(component_id, write)
     if err or not ctx then return nil, err end
     local api_key = ctx.api_key
     if type(api_key) ~= "string" or api_key == "" then

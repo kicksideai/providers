@@ -1,7 +1,7 @@
 organization: kickside
 module: sso-oidc
 type: plugin
-description: Generic OIDC login provider for kickside/sso.
+description: "Let people sign in with any login service that supports OpenID Connect."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai

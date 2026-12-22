@@ -1,7 +1,7 @@
 organization: kickside
 module: google
 type: plugin
-description: KickSide Google — Google OAuth connection provider, agent traits and connection picker for Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts and Analytics.
+description: "Connect Gmail, Drive, Calendar, Docs, Sheets and more to your agents."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai
