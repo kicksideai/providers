@@ -1,5 +1,5 @@
 {
-  "salesforce_parser": "open: the list has not been parsed by @salesforce/soql-common 2.0.0",
+  "salesforce_parser": "open: the list has not been run through @salesforce/soql-common 2.0.0. Read against its published generated parser (forcedotcom/soql-tooling, soql-parser.lib, read 2026-12-21): clause order, comparison operators, chains of AND or of OR, brackets, IN lists, COUNT() and LIMIT agree; literal and escape forms are not readable there",
   "queries": [
     { "soql": "SELECT Id, Name FROM Account", "outcome": "ok", "rows": 3 },
     { "soql": "select id, name from account", "outcome": "ok", "rows": 3 },
