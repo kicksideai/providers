@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
-import { api } from '@wippy-fe/proxy'
 import { useIngest, type MyUpload } from './useIngest'
 import { KNOWLEDGE_UPLOAD_ACCEPT } from './ingestableFiles'
 import { sanitizeMarkdown } from './markdownSanitize'
@@ -105,27 +104,13 @@ function fmtSize(n?: number): string {
 // ── New editable Markdown document ──────────────────────────────────────────
 const docTitle = ref('')
 const docBody = ref('')
-const docBusy = ref(false)
-const docError = ref('')
 async function createDocument() {
   const t = docTitle.value.trim()
-  if (!t || docBusy.value) return
-  docBusy.value = true
-  docError.value = ''
-  try {
-    const { data } = await api.post(`/api/v1/kb10/${props.kbId}/documents`, {
-      title: t,
-      content: sanitizeMarkdown(docBody.value),
-      content_type: 'text/markdown',
-    })
-    if (!data?.success) throw new Error(data?.error || 'Could not create document')
+  if (!t || ing.busy.value) return
+  const ok = await ing.createDocument(t, sanitizeMarkdown(docBody.value))
+  if (ok) {
     docTitle.value = ''
     docBody.value = ''
-    emit('changed', true)
-  } catch (e: any) {
-    docError.value = e?.response?.data?.error || e?.message || 'Could not create document'
-  } finally {
-    docBusy.value = false
   }
 }
 
@@ -204,7 +189,6 @@ watch(() => props.kbId, () => { ing.clearItems(); ing.reset() })
 
     <!-- New editable Markdown document -->
     <section v-else-if="mode === 'doc'" class="ap-pane">
-      <div v-if="docError" class="ap-msg err"><Icon icon="tabler:alert-circle" />{{ docError }}</div>
       <div class="ap-form">
         <div class="ap-field">
           <label class="ap-label" for="ap-doc-title">Title</label>
@@ -225,9 +209,9 @@ watch(() => props.kbId, () => { ing.clearItems(); ing.reset() })
         </div>
         <div class="ap-actions">
           <span class="ap-hint"><Icon icon="tabler:history" aria-hidden="true" /> Versioned automatically and indexed incrementally.</span>
-          <button class="ap-submit" :disabled="!docTitle.trim() || docBusy" @click="createDocument">
-            <Icon :icon="docBusy ? 'tabler:loader-2' : 'tabler:file-plus'" :class="docBusy && 'spin'" aria-hidden="true" />
-            {{ docBusy ? 'Creating…' : 'Create document' }}
+          <button class="ap-submit" :disabled="!docTitle.trim() || ing.busy.value" @click="createDocument">
+            <Icon :icon="ing.busy.value ? 'tabler:loader-2' : 'tabler:file-plus'" :class="ing.busy.value && 'spin'" aria-hidden="true" />
+            {{ ing.busy.value ? 'Creating…' : 'Create document' }}
           </button>
         </div>
       </div>

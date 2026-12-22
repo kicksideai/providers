@@ -437,6 +437,35 @@ export function useIngest(kbId: () => string, onDone: (closePanel: boolean) => v
     }
   }
 
+  // ── New editable Markdown document ──────────────────────────────────────────
+  async function createDocument(title: string, content: string): Promise<boolean> {
+    const id = kbId()
+    const cleanTitle = title.trim()
+    if (!cleanTitle || !id) return false
+    reset()
+    submitting.value = true
+    try {
+      const { data } = await api.post(`/api/v1/kb10/${id}/documents`, {
+        title: cleanTitle,
+        content,
+        content_type: 'text/markdown',
+      })
+      if (data?.success) {
+        onDone(true)
+        scheduleReloads()
+        return true
+      }
+      errMsg.value = data?.error || 'Could not create document'
+      return false
+    } catch (e: any) {
+      errMsg.value = e?.response?.data?.error || e?.message || 'Could not create document'
+      host.handleError(e?.response?.status === 401 ? 'auth-expired' : 'other', e)
+      return false
+    } finally {
+      submitting.value = false
+    }
+  }
+
   return {
     items,
     busy,
@@ -452,5 +481,6 @@ export function useIngest(kbId: () => string, onDone: (closePanel: boolean) => v
     listMyUploads,
     ingestExistingUploads,
     ingestText,
+    createDocument,
   }
 }
