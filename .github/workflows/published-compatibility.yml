@@ -1,0 +1,50 @@
+name: Published compatibility
+
+'on':
+  push:
+    branches:
+    - main
+  pull_request:
+    branches:
+    - main
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: published-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  published-compatibility:
+    name: Published compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: kickside
+          POSTGRES_PASSWORD: kickside
+          POSTGRES_DB: postgres
+        ports:
+        - 5433:5432
+        options: --health-cmd "pg_isready -U kickside -d postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      WIPPY_REGISTRY: https://hub.wippy.ai
+      PGHOST: 127.0.0.1
+      PGPORT: '5433'
+      PGUSER: kickside
+      PGPASSWORD: kickside
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: kicksideai/.github/actions/setup-wippy@79c35d8cd61a22c9a43b56be5dd88c3c16d33f58
+      with:
+        version: 0.3.76a
+        hub-url: https://hub.wippy.ai
+    - uses: kicksideai/.github/actions/published-compatibility@79c35d8cd61a22c9a43b56be5dd88c3c16d33f58
+      with:
+        upgrade: 'true'
