@@ -71,17 +71,21 @@ pub fn validate_update_core(
     let update = Update::decode_v1(delta)
         .map_err(|e| EngineError::invalid(format!("malformed Yjs v1 update: {e}")))?;
 
+    let upper = update.state_vector();
+    let lower = update.state_vector_lower();
     let mut block_count: usize = 0;
-    for (_, blocks) in update.blocks.iter() {
-        block_count = block_count.saturating_add(blocks.len());
+    for (client_id, end_clock) in upper.iter() {
+        let start_clock = lower.get(client_id);
+        let span = (*end_clock).saturating_sub(start_clock) as usize;
+        block_count = block_count.saturating_add(span);
         if block_count > effective_max_blocks {
             return Err(EngineError::too_large(format!(
-                "CRDT update block count {} exceeds limit {}",
+                "CRDT update op count {} exceeds limit {}",
                 block_count, effective_max_blocks
             )));
         }
     }
-    let delete_count = update.delete_set.len();
+    let delete_count = update.delete_set().len();
     if delete_count > effective_max_blocks {
         return Err(EngineError::too_large(format!(
             "CRDT update delete count {} exceeds limit {}",

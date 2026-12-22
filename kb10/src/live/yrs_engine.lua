@@ -15,7 +15,7 @@ local FN_APPLY_TEXT_EDIT = "kickside.kb10.live:yrs_apply_text_edit"
 local FN_READ_TEXT = "kickside.kb10.live:yrs_read_text"
 
 local DEFAULT_MAX_DELTA_BYTES = 65536
-local DEFAULT_MAX_BLOCKS = 4096
+local DEFAULT_MAX_BLOCKS = 65536
 local DEFAULT_MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024
 
 M.MAX_DELTA_BYTES = DEFAULT_MAX_DELTA_BYTES
@@ -76,8 +76,17 @@ function M.new(runtime: any?)
                 details = { code = "payload_too_large", max_bytes = mb },
             })
         end
-        local res, err = caller.call(FN_VALIDATE, delta, { max_bytes = mb, max_blocks = mblk })
-        return unwrap_result(res, err, "yrs validate_update failed")
+        local res, err = caller.call(FN_VALIDATE, delta, {
+            ["max-bytes"] = mb,
+            ["max-blocks"] = mblk,
+        })
+        local raw, u_err = unwrap_result(res, err, "yrs validate_update failed")
+        if u_err or type(raw) ~= "table" then return nil, u_err end
+        return {
+            bytes = raw.bytes,
+            block_count = raw["block-count"] or raw.block_count or 0,
+            delete_count = raw["delete-count"] or raw.delete_count or 0,
+        }, nil
     end
 
     -- Cold path: compact [snapshot, delta1, delta2, ...] into one binary state.

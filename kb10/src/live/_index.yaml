@@ -117,6 +117,12 @@ entries:
     imports:
       text_trim: kickside.contract:text_trim
 
+  - name: process_config
+    kind: registry.entry
+    meta:
+      comment: Holds the configured process host for kb10.doc_room actors (rewritten by process_host).
+      host: ""
+
   - name: doc_room_registry_policy
     kind: security.policy
     meta:
@@ -125,11 +131,36 @@ entries:
       resources:
         - "kb10.doc_room.*"
         - "user.*"
+        - "kickside.kb10.live:yrs_*"
+        - "*"
       actions:
         - process.registry.register
+        - process.registry.register.consistent
         - process.registry.unregister
+        - process.registry.unregister.consistent
         - process.registry.lookup
         - process.send
+        - funcs.call
+      effect: allow
+
+  - name: doc_room_client_policy
+    kind: security.policy
+    meta:
+      private: true
+    policy:
+      resources:
+        - "kickside.kb10.live:doc_room"
+        - "kickside.kb10.live:process_config"
+        - "kickside.kb10.live:yrs_*"
+        - "kb10.doc_room.*"
+        - "*"
+      actions:
+        - process.spawn
+        - process.host
+        - process.registry.lookup
+        - process.send
+        - registry.get
+        - funcs.call
       effect: allow
 
   - name: doc_room
@@ -157,4 +188,4 @@ entries:
       internal: true
       comment: Single-flight lazy-spawn RPC client for per-document doc_room actors.
     source: file://room_client.lua
-    modules: [process, channel, time, uuid]
+    modules: [process, channel, time, uuid, registry]

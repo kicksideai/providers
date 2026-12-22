@@ -5,13 +5,24 @@ local process = require("process")
 local channel = require("channel")
 local time = require("time")
 local uuid = require("uuid")
+local registry = require("registry")
 
 local M = {}
 
 local ROOM_PROCESS = "kickside.kb10.live:doc_room"
 local CMD_TOPIC = "kb10.doc_room.cmd"
+local PROCESS_CONFIG_ENTRY = "kickside.kb10.live:process_config"
 local DEFAULT_HOST = "app:processes"
 local DEFAULT_TIMEOUT = "10s"
+
+local function resolve_host(override: any?): string
+    if type(override) == "string" and override ~= "" then return override end
+    local entry = registry.get(PROCESS_CONFIG_ENTRY)
+    if type(entry) == "table" and type(entry.meta) == "table" and type(entry.meta.host) == "string" and entry.meta.host ~= "" then
+        return entry.meta.host
+    end
+    return DEFAULT_HOST
+end
 
 function M.room_name(store_id: string, node_id: string): string
     return "kb10.doc_room." .. store_id .. "." .. node_id
@@ -26,7 +37,7 @@ function M.ensure_room(store_id: string, node_id: string, opts: any?): (any?, er
 
     local ready_topic = "kb10.doc_room.ready." .. uuid.v7()
     local ready_ch = process.listen(ready_topic, { message = true })
-    local host = type(o.host) == "string" and o.host ~= "" and o.host or DEFAULT_HOST
+    local host = resolve_host(o.host)
     local spawn_cfg = {
         store_id = store_id,
         node_id = node_id,

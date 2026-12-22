@@ -176,11 +176,13 @@ entries:
   - name: process_host
     kind: ns.requirement
     meta:
-      comment: Process host for the KB10 enrichment service.
-      description: Process host for the KB10 enrichment service.
+      comment: Process host for the KB10 enrichment service and live doc_room actors.
+      description: Process host for the KB10 enrichment service and live doc_room actors.
     targets:
       - entry: kickside.kb10.graph:enrichment_service.service
         path: .host
+      - entry: kickside.kb10.live:process_config
+        path: .meta.host
 
   - name: target_db
     kind: ns.requirement

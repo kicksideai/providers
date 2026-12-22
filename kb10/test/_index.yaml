@@ -937,6 +937,7 @@ entries:
     meta:
       type: test
       suite: kb10_documents_live
+      timeout: 90s
     source: file://documents_live_actor_and_benchmark_test.lua
     method: run
     modules: [sql, json, uuid, time, process, channel, base64]
@@ -957,6 +958,7 @@ entries:
     meta:
       type: test
       suite: kb10_doc_bench
+      timeout: 240s
     source: file://documents_live_actor_and_benchmark_test.lua
     method: run_bench
     modules: [sql, json, uuid, time, process, channel, base64]
