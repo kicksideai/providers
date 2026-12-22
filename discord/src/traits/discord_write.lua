@@ -16,7 +16,7 @@ local VALID = { send_message = true, add_reaction = true, trigger_typing = true 
 local trim = require("text_trim").trim
 
 local function open(): (any?, error?)
-    return M._transport.connect(ctx.get("connection_id") :: string?)
+    return M._transport.connect(ctx.get("connection_id") :: string?, true)
 end
 
 -- A failed Discord answer is the tool's domain error carrying the failed Result:

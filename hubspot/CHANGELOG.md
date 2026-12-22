@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.59](https://github.com/kicksideai/providers/compare/hubspot-v0.1.58...hubspot-v0.1.59) (2026-12-22)
+
+
+### Bug Fixes
+
+* **providers:** connections follow the sharing rights: View reads, Edit writes ([3c11eeb](https://github.com/kicksideai/providers/commit/3c11eeb1ed72d6d87097b9bab2716290b0768127))
+* **providers:** Writing through a shared connection needs "Edit this item"; ask the owner of the connection. ([f8dc88f](https://github.com/kicksideai/providers/commit/f8dc88f4ce7fa0248efb8b55c93309a3aea1eeef))
+* **providers:** Writing through a shared connection needs "Edit this item"; ask the owner of the connection. ([4189276](https://github.com/kicksideai/providers/commit/41892764c24d4e71697d22ec267407643dcb1baf))
+
+## [0.1.58](https://github.com/kicksideai/providers/compare/hubspot-v0.1.57...hubspot-v0.1.58) (2026-12-22)
+
+
+### Bug Fixes
+
+* each module's description says what a person can do with it ([#381](https://github.com/kicksideai/providers/issues/381)) ([efd8d9b](https://github.com/kicksideai/providers/commit/efd8d9b7fd1554d77891a110b2b9c68829f13b9c))
+
 ## [0.1.57](https://github.com/kicksideai/providers/compare/hubspot-v0.1.56...hubspot-v0.1.57) (2026-12-12)
 
 

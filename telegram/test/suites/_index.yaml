@@ -181,3 +181,60 @@ entries:
       actions: db.get
       resources: [app:db]
       effect: allow
+
+  - name: tool_access_read
+    kind: function.lua
+    source: file://src_link/traits/telegram_get.lua
+    method: handler
+    modules: [ctx]
+    imports:
+      text_trim: kickside.provider_text:trim
+      tool_result: kickside.contract:tool_result
+      transport: app.suites:secret_transport_source
+      api: app.suites:secret_transport_fixture
+
+  - name: tool_access_write
+    kind: function.lua
+    source: file://src_link/traits/telegram_write.lua
+    method: handler
+    modules: [ctx]
+    imports:
+      text_trim: kickside.provider_text:trim
+      tool_result: kickside.contract:tool_result
+      transport: app.suites:secret_transport_source
+      api: app.suites:secret_transport_fixture
+      types: kickside.telegram.client:types
+
+  - name: tool_access_contract
+    kind: contract.definition
+    methods:
+      - name: read
+      - name: write
+
+  - name: tool_access_binding
+    kind: contract.binding
+    contracts:
+      - contract: app.suites:tool_access_contract
+        methods:
+          read: app.suites:tool_access_read
+          write: app.suites:tool_access_write
+
+  - name: tool_access_calls
+    kind: security.policy
+    policy:
+      resources:
+        - app.suites:tool_access_contract
+        - app.suites:tool_access_binding
+        - app.suites:tool_access_read
+        - app.suites:tool_access_write
+      actions: [contract.get, contract.open, contract.call, funcs.call]
+      effect: allow
+
+  - name: tool_access_test
+    kind: function.lua
+    meta: {type: test, suite: telegram}
+    source: file://tool_access_test.lua
+    method: run
+    modules: [contract, security, registry, sql, uuid]
+    imports:
+      test: wippy.test:test

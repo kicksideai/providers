@@ -30,8 +30,10 @@ local function google_error(r: any): any
     return tool_result.domain_error(r.error, r)
 end
 
+local WRITES: { [string]: boolean } = { create_folder = true }
+
 local function handler(args: Args): (any?, error?)
-    local conn, err = transport.connect(connection_id())
+    local conn, err = transport.connect(connection_id(), WRITES[args.action])
     if not conn then return nil, err end
 
     local action = args.action

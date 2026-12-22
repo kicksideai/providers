@@ -162,3 +162,33 @@ entries:
       confluence_source: kickside.atlassian.confluence.source:pull_core
       jira_sink: kickside.atlassian.jira.sink:issue_sink
       confluence_sink: kickside.atlassian.confluence.sink:content_sink
+
+  - name: write_access
+    kind: library.lua
+    source: file://write_access.lua
+    modules: [funcs, security, contract, sql, uuid]
+    imports:
+      test: wippy.test:test
+
+  - name: write_access_probe
+    kind: function.lua
+    source: file://write_access_probe.lua
+    method: run
+    imports:
+      write_access: app.suites:write_access
+      transport: kickside.atlassian.client:transport
+      jira_get: kickside.atlassian.jira.traits:jira_get
+      jira_write: kickside.atlassian.jira.traits:jira_write
+      confluence_get: kickside.atlassian.confluence.traits:confluence_get
+      confluence_write: kickside.atlassian.confluence.traits:confluence_write
+      issue_sink: kickside.atlassian.jira.sink:issue_sink
+      content_sink: kickside.atlassian.confluence.sink:content_sink
+
+  - name: write_access_test
+    kind: function.lua
+    meta: {type: test, suite: atlassian}
+    source: file://write_access_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      write_access: app.suites:write_access

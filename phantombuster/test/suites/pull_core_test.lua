@@ -1,5 +1,6 @@
 local test = require("test")
 local errors = require("errors")
+local time = require("time")
 local pull_core = require("pull_core")
 local policy = require("operation_policy")
 
@@ -57,6 +58,29 @@ local function define_tests()
                 test.eq(page.success, true)
                 test.eq(#page.items, 1)
                 test.eq(page.next_cursor.receipt.captured_at, "2026-08-12T11:59:00Z")
+            end
+        end)
+
+        test.it("accepts a result that completed earlier in the current second", function()
+            for _, scenario in ipairs({
+                { operation = "candidate_snapshot", pull = pull_core.pull, row = { id = "person-1" } },
+                { operation = "activity_snapshot", pull = pull_core.pull_activities, row = { id = "activity-1" } },
+            }) do
+                local completed_at
+                local page = scenario.pull({ config = { actor_id = "actor-7", query = "CTO",
+                    max_rows_per_pull = 1, connection_id = "conn-1", owner_component_id = "owner-component",
+                    control_bounds = control_bounds_for(scenario.operation),
+                    operation_policy = operation_policy_for(scenario.operation, 1) } }, nil,
+                    { component_id = "conn-1", transport = {
+                        connect = function() return { api_key = "fake" }, nil end,
+                        get_agent_output = function()
+                            completed_at = time.now():utc():format(time.RFC3339NANO)
+                            return { success = true, completed = true, completed_at = completed_at,
+                                snapshot_id = "run-1", data = { scenario.row } }
+                        end } })
+                test.is_nil(page.error)
+                test.eq(page.success, true)
+                test.eq(page.next_cursor.receipt.captured_at, completed_at)
             end
         end)
 

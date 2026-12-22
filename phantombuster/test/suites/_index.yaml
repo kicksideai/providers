@@ -44,6 +44,7 @@ entries:
     meta: { type: test, suite: phantombuster }
     source: file://pull_core_test.lua
     method: run
+    modules: [time]
     imports:
       test: wippy.test:test
       pull_core: kickside.phantombuster.source:pull_core
@@ -72,3 +73,29 @@ entries:
     imports:
       test: wippy.test:test
       operation_policy: kickside.phantombuster.source:operation_policy
+
+  - name: write_access
+    kind: library.lua
+    source: file://write_access.lua
+    modules: [funcs, security, contract, sql, uuid]
+    imports:
+      test: wippy.test:test
+
+  - name: write_access_probe
+    kind: function.lua
+    source: file://write_access_probe.lua
+    method: run
+    imports:
+      write_access: app.suites:write_access
+      transport: kickside.phantombuster.client:transport
+      get_tool: kickside.phantombuster.traits:get_tool
+      write_tool: kickside.phantombuster.traits:write_tool
+
+  - name: write_access_test
+    kind: function.lua
+    meta: {type: test, suite: phantombuster}
+    source: file://write_access_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      write_access: app.suites:write_access

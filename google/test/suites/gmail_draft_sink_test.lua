@@ -58,6 +58,12 @@ local function define()
    local r=sink.write({config={connection_id="g"},identity_key="approval",idempotency_key="approval-1",input={to="recipient@example.test",body="Approved"}},deps(f))
    test.eq(r.success,false); test.eq(r.error.retriable,false)
   end)
+  test.it("returns the refusal of a connection its caller may not use", function()
+   local refusal=errors.new({kind=errors.PERMISSION_DENIED,message="ask the owner"})
+   local f=fake(); function f.connect() return nil,refusal end
+   local r,err=sink.write({config={connection_id="g"},identity_key="approval",idempotency_key="approval-1",input={to="recipient@example.test"}},deps(f))
+   test.is_nil(r); test.eq(err,refusal); test.eq(#f.calls,0)
+  end)
  end)
 end
 local cases=test.run_cases(define); return {run=function(o) return cases(o) end}

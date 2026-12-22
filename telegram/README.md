@@ -22,6 +22,7 @@ Create a bot-token connection and configure inbound delivery. Link external iden
 Provider registry declarations expose capabilities to the host. Connections
 keep user credentials in private context; shared contracts define how agents
 and application modules call those capabilities.
+Writing through a shared connection needs "Edit this item"; ask the owner of the connection.
 See the [registry and API reference](src/README.md) for the module contract.
 
 ## Requirements

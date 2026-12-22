@@ -60,7 +60,7 @@ entries:
       comment: Google read and write tools return complete structured records.
     source: file://tools_test.lua
     method: run
-    modules: [ctx]
+    modules: [ctx, json]
     imports:
       test: wippy.test:test
       transport: kickside.google.client:transport
@@ -146,3 +146,34 @@ entries:
     imports:
       test: wippy.test:test
       tree: kickside.google.source:drive_tree
+
+  - name: write_access
+    kind: library.lua
+    source: file://write_access.lua
+    modules: [funcs, security, contract, sql, uuid]
+    imports:
+      test: wippy.test:test
+
+  - name: write_access_probe
+    kind: function.lua
+    source: file://write_access_probe.lua
+    method: run
+    imports:
+      write_access: app.suites:write_access
+      transport: kickside.google.client:transport
+      gmail_tool: kickside.google.traits:gmail_tool_implementation
+      calendar_tool: kickside.google.traits:calendar_tool_implementation
+      drive_tool: kickside.google.traits:drive_tool_implementation
+      docs_tool: kickside.google.traits:docs_tool_implementation
+      sheets_tool: kickside.google.traits:sheets_tool_implementation
+      slides_tool: kickside.google.traits:slides_tool_implementation
+      gmail_draft: kickside.google.sink:gmail_draft_lib
+
+  - name: write_access_test
+    kind: function.lua
+    meta: {type: test, suite: google}
+    source: file://write_access_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      write_access: app.suites:write_access

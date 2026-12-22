@@ -39,14 +39,33 @@ local function define_tests()
             test.contains(content, "NORTHWIND-NATIVE-731")
         end)
 
-        test.it("extracts native links when the agent supplies only the page URL", function()
+        test.it("declares read, links, and search on the web_researcher trait", function()
+            local trait, err = registry.get("kickside.webscout.traits:web_researcher")
+            test.is_nil(err)
+            local declared = {}
+            for _, id in ipairs(trait.data.tools) do
+                declared[id] = true
+            end
+            test.is_true(declared["kickside.webscout.traits:read"])
+            test.is_true(declared["kickside.webscout.traits:links"])
+            test.is_true(declared["kickside.webscout.traits:search"])
+        end)
+
+        test.it("extracts unique native links without fragments when the agent supplies only the page URL", function()
             local entry, entry_err = registry.get("app:fixture")
             test.is_nil(entry_err)
             local links, err = caller():call("kickside.webscout.traits:links", { url = entry.data.url })
             test.is_nil(err)
+            local origin = entry.data.url:match("^https?://[^/]+")
             test.is_true(links.absolute_only)
-            test.eq(links.total_links, 1)
-            test.eq(links.links[1], entry.data.url:match("^https?://[^/]+") .. "/orders")
+            test.eq(links.total_links, 2)
+            local seen = {}
+            for _, link in ipairs(links.links) do
+                test.is_nil(link:find("#", 1, true))
+                seen[link] = true
+            end
+            test.is_true(seen[origin .. "/orders"])
+            test.is_true(seen[origin .. "/suppliers"])
         end)
     end)
 end

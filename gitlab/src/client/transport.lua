@@ -5,20 +5,21 @@ local types = require("types")
 local M = {}
 M._component = component
 
-local function credential_context(component_id: string): (any?, error?)
+-- A write needs the actor's WRITE on the connection, a read needs READ.
+local function credential_context(component_id: string, write: boolean?): (any?, error?)
     local cmp = M._component
-    local ctx, err = cmp.get_runtime_context(component_id, cmp.ACCESS.READ)
+    local ctx, err = cmp.get_runtime_context(component_id, write and cmp.ACCESS.WRITE or cmp.ACCESS.READ)
     if err then return nil, err end
     return ctx, nil
 end
 
 -- connect resolves a GitLab connection component into a Conn. The stored
 -- credential carries the access token and the optional instance base_url.
-function M.connect(component_id: string?): (types.Conn?, error?)
+function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?)
     if type(component_id) ~= "string" or component_id == "" then
         return nil, errors.new({ kind = errors.INVALID, message = "GitLab connection component_id is required" })
     end
-    local ctx, err = credential_context(component_id :: string)
+    local ctx, err = credential_context(component_id :: string, write)
     if err then return nil, errors.wrap(err, "read GitLab connection") end
     ctx = type(ctx) == "table" and ctx or {}
 

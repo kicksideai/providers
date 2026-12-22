@@ -28,7 +28,7 @@ check-dependencies:
 	bash ../scripts/verify_provider_dependencies.sh
 
 check-docs:
-	python3 -B ../test-support/check-mail-driver-docs.py . "$(COMPONENTS_DIR)/mail"
+	node ../test-support/check-mail-driver-docs.mjs . "$(COMPONENTS_DIR)/mail"
 
 verify: setup
 	$(MAKE) lint check test

@@ -32,6 +32,7 @@ jobs:
         RELEASE_PRS: ${{ steps.release.outputs.prs }}
       run: |
         set -euo pipefail
-        jq -r '.[].headBranchName' <<<"${RELEASE_PRS:-[]}" | while read -r branch; do
+        # Release Please lists a release without changes as pull request 0; it has no branch.
+        jq -r '.[] | select(.number > 0) | .headBranchName' <<<"${RELEASE_PRS:-[]}" | while read -r branch; do
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
         done

@@ -54,6 +54,18 @@ local function define_tests()
             end
         end)
 
+        test.it("returns the refusal of a connection its caller may not use", function()
+            local refusal = errors.new({ kind = errors.PERMISSION_DENIED, message = "ask the owner" })
+            local refused = { transport = { connect = function(): (any?, error?) return nil, refusal end }, jira = {}, confluence = {} }
+            local request = { config = { connection_id = "connection", project_key = "ABC", space_key = "DOC" },
+                identity_key = "record", idempotency_key = "run", input = {} }
+            for _, call in ipairs({ jira_source.pull, confluence_source.pull, jira_sink.write, confluence_sink.write }) do
+                local result, err = call(request, refused)
+                test.is_nil(result)
+                test.eq(err, refusal)
+            end
+        end)
+
         test.it("forwards typed API failures through every source and sink call path", function()
             local function unavailable(message: string): error
                 return errors.new({ kind = errors.UNAVAILABLE, message = message })

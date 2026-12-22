@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.73](https://github.com/kicksideai/providers/compare/kb10-v0.2.72...kb10-v0.2.73) (2026-12-22)
+
+
+### Bug Fixes
+
+* client metadata address, fresh PhantomBuster results and two documentation repairs ([4d86a19](https://github.com/kicksideai/providers/commit/4d86a19b51a8c96349cd21dd9775a7eeefbb2f4a))
+
+## [0.2.72](https://github.com/kicksideai/providers/compare/kb10-v0.2.71...kb10-v0.2.72) (2026-12-22)
+
+
+### Bug Fixes
+
+* each module's description says what a person can do with it ([#381](https://github.com/kicksideai/providers/issues/381)) ([efd8d9b](https://github.com/kicksideai/providers/commit/efd8d9b7fd1554d77891a110b2b9c68829f13b9c))
+* **kb10:** stop refreshing once a knowledge base is being deleted ([83e1203](https://github.com/kicksideai/providers/commit/83e1203c9316126601cfff3e885bd8b8e7b85314))
+* **kb10:** stop refreshing once component deletion begins ([8963387](https://github.com/kicksideai/providers/commit/896338710f4457e63165b69d49c53c20446f4604))
+
 ## [0.2.71](https://github.com/kicksideai/providers/compare/kb10-v0.2.70...kb10-v0.2.71) (2026-12-21)
 
 

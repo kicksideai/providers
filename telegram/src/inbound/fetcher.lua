@@ -28,7 +28,7 @@ function M.fetch_attachment(args: any): (any?, any?)
         return { error = "invalid component_id" }
     end
 
-    local conn, conn_err = M._transport.connect(component_id)
+    local conn, conn_err = M._transport.connect_ingress(component_id)
     if conn_err or not conn then return { error = tostring(conn_err or "no Telegram connection") } end
 
     local file, file_err = M._transport.get_file(conn, ref)

@@ -54,6 +54,16 @@ OAuth connection.
 | [`kickside.sso.providers.microsoft/tenant`](src/_index.yaml) | `string` |
 | [`kickside.sso.providers.microsoft/scopes`](src/_index.yaml) | `json` |
 
+### Tenant
+
+Set `tenant` to your own tenant ID or domain to admit only your organization; its
+email addresses find existing accounts. With `organizations`, `common` or
+`consumers`, people from other organizations or with personal accounts can sign in,
+and an email address finds or creates an account only when the token carries the
+optional claim `xms_edov`. Add `email` and `xms_edov` to the ID token under
+**App registrations → Token configuration** (or in the manifest's `optionalClaims`)
+in Microsoft Entra. People who are already linked sign in without it.
+
 ## Links
 
 - [KickSide](https://kickside.ai)

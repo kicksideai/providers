@@ -138,7 +138,7 @@ function M.write(req: any, deps: Deps?): (any?, error?)
     if channel_id == "" then return data_error.invalid_config("sink config.channel_id is required") end
 
     local connection_id = trim((config :: any).connection_id)
-    local conn, cerr = tp.connect(connection_id ~= "" and connection_id or nil)
+    local conn, cerr = tp.connect(connection_id ~= "" and connection_id or nil, true)
     if cerr then return nil, cerr end
 
     local sink_op = trim(req.sink_op)
