@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.18](https://github.com/kicksideai/providers/compare/sso-microsoft-v0.1.17...sso-microsoft-v0.1.18) (2026-12-22)
+
+
+### Bug Fixes
+
+* each module's description says what a person can do with it ([#381](https://github.com/kicksideai/providers/issues/381)) ([efd8d9b](https://github.com/kicksideai/providers/commit/efd8d9b7fd1554d77891a110b2b9c68829f13b9c))
+* **sso-microsoft:** set your own tenant ID, or send the optional claims email and xms_edov, for sign-in by email address ([fd3a235](https://github.com/kicksideai/providers/commit/fd3a2352bfad034fc7785466bcd9780bc4da107a))
+* **sso-microsoft:** set your own tenant ID, or send the optional claims email and xms_edov, for sign-in by email address ([853ccd3](https://github.com/kicksideai/providers/commit/853ccd3b8b01ecc18f97098a7a36601bb348ef75))
+
 ## [0.1.17](https://github.com/kicksideai/providers/compare/sso-microsoft-v0.1.16...sso-microsoft-v0.1.17) (2026-12-11)
 
 
