@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.11](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.10...webscout-brave-v0.1.11) (2026-12-22)
+
+
+### Bug Fixes
+
+* each module's description says what a person can do with it ([#381](https://github.com/kicksideai/providers/issues/381)) ([efd8d9b](https://github.com/kicksideai/providers/commit/efd8d9b7fd1554d77891a110b2b9c68829f13b9c))
+
 ## [0.1.10](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.9...webscout-brave-v0.1.10) (2026-12-13)
 
 
