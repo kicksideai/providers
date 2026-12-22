@@ -128,3 +128,14 @@ entries:
       kb10_ops: kickside.kb10.persist:ops
       kb10: kickside.kb10:types
       text_trim: kickside.contract:text_trim
+
+  - name: document_live
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Durable persistence for live CRDT snapshots and append-only binary deltas.
+    source: file://document_live.lua
+    modules: [sql, uuid]
+    imports:
+      kb10_ops: kickside.kb10.persist:ops
+      text_trim: kickside.contract:text_trim

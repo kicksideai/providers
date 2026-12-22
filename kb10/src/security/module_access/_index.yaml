@@ -21,6 +21,7 @@ entries:
     - kickside.kb10.graph:*
     - kickside.kb10.graph.agents:*
     - kickside.kb10.injection:*
+    - kickside.kb10.live:*
     - kickside.kb10.migrations:*
     - kickside.kb10.persist:*
     - kickside.kb10.portability:*
@@ -47,6 +48,12 @@ entries:
     - kickside.kb10.api:delete_node.endpoint
     - kickside.kb10.api:documents_create.endpoint
     - kickside.kb10.api:documents_get.endpoint
+    - kickside.kb10.api:documents_live_get_updates.endpoint
+    - kickside.kb10.api:documents_live_join.endpoint
+    - kickside.kb10.api:documents_live_leave.endpoint
+    - kickside.kb10.api:documents_live_presence.endpoint
+    - kickside.kb10.api:documents_live_settle.endpoint
+    - kickside.kb10.api:documents_live_updates.endpoint
     - kickside.kb10.api:documents_restore.endpoint
     - kickside.kb10.api:documents_update.endpoint
     - kickside.kb10.api:documents_versions.endpoint
@@ -74,6 +81,7 @@ entries:
     - kickside.kb10.graph:*
     - kickside.kb10.graph.agents:*
     - kickside.kb10.injection:*
+    - kickside.kb10.live:*
     - kickside.kb10.migrations:*
     - kickside.kb10.persist:*
     - kickside.kb10.portability:*

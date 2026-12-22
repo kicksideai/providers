@@ -222,3 +222,16 @@ entries:
     imports:
       migration: wippy.migration:migration
     method: migrate
+
+  - name: 20_document_live
+    kind: function.lua
+    meta:
+      type: migration
+      tags: [kickside, kb10, schema]
+      comment: Live CRDT document state and append-only binary delta log with monotonic sequence fence.
+      target_db: ""
+      timestamp: "2026-12-22T15:01:00Z"
+    source: file://20_document_live.lua
+    imports:
+      migration: wippy.migration:migration
+    method: migrate

@@ -157,6 +157,12 @@ entries:
       - { entry: kickside.kb10.api:documents_update.endpoint, path: .meta.router }
       - { entry: kickside.kb10.api:documents_versions.endpoint, path: .meta.router }
       - { entry: kickside.kb10.api:documents_restore.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_live_join.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_live_updates.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_live_get_updates.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_live_presence.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_live_leave.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_live_settle.endpoint, path: .meta.router }
 
   - name: ui_server
     kind: ns.requirement
@@ -213,6 +219,8 @@ entries:
       - entry: kickside.kb10.migrations:18_maintenance_workload_identity
         path: .meta.target_db
       - entry: kickside.kb10.migrations:19_document_versions
+        path: .meta.target_db
+      - entry: kickside.kb10.migrations:20_document_live
         path: .meta.target_db
       - entry: kickside.kb10:db_config
         path: .meta.db_id

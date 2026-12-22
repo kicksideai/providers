@@ -420,6 +420,12 @@ local function delete_sqlite_subtree_tx(tx: any, store_id: any, node_id: any, in
         local _, ver_err = tx:execute(cte .. [[DELETE FROM kb10_document_versions
             WHERE store_id = $2 AND node_id IN (SELECT id FROM descendants)]], params)
         if ver_err then return errors.wrap(ver_err, "failed to delete document versions") end
+        local _, upd_err = tx:execute(cte .. [[DELETE FROM kb10_document_updates
+            WHERE store_id = $2 AND node_id IN (SELECT id FROM descendants)]], params)
+        if upd_err then return errors.wrap(upd_err, "failed to delete document updates") end
+        local _, live_err = tx:execute(cte .. [[DELETE FROM kb10_document_live
+            WHERE store_id = $2 AND node_id IN (SELECT id FROM descendants)]], params)
+        if live_err then return errors.wrap(live_err, "failed to delete document live state") end
     end
     local _, node_err = tx:execute(cte .. "DELETE FROM kb10_nodes WHERE id IN (SELECT id FROM descendants)", params)
     if node_err then return errors.wrap(node_err, "failed to delete nodes") end
@@ -1152,6 +1158,8 @@ function writer.delete_store(component_id: any)
     end
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_query_log WHERE store_id = $1", name = "kb10_query_log" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_tuning_state WHERE store_id = $1", name = "kb10_tuning_state" }
+    cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_updates WHERE store_id = $1", name = "kb10_document_updates" }
+    cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_live WHERE store_id = $1", name = "kb10_document_live" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_versions WHERE store_id = $1", name = "kb10_document_versions" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_embeddings WHERE store_id = $1", name = "kb10_embeddings" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_edges WHERE store_id = $1",      name = "kb10_edges" }
