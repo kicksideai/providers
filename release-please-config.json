@@ -65,6 +65,7 @@
     },
     "discord": {
       "component": "discord",
+      "separate-pull-requests": true,
       "changelog-path": "CHANGELOG.md"
     },
     "fireflies": {
@@ -113,6 +114,7 @@
     },
     "slack": {
       "component": "slack",
+      "separate-pull-requests": true,
       "changelog-path": "CHANGELOG.md"
     },
     "sso-github": {
@@ -133,6 +135,7 @@
     },
     "telegram": {
       "component": "telegram",
+      "separate-pull-requests": true,
       "changelog-path": "CHANGELOG.md"
     },
     "webscout": {
