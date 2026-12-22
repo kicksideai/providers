@@ -105,7 +105,7 @@ local function utf8_tail(text: string, limit: integer): string
     return text:sub(start)
 end
 
-local function new(runtime: any): any
+local function new(runtime: any?): any
     local deps = runtime or {}
     local llm = deps.llm or require("llm")
     local prompt = deps.prompt or require("prompt")
