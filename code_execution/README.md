@@ -55,6 +55,13 @@ resource access determine which tools are available.
 | [`RunCode`](src/traits/_index.yaml) | See the operation schema |
 | [`RecommendTools`](src/traits/_index.yaml) | `fields` |
 
+### Tools that ask for approval
+
+Code can't ask a person. In work that an agent started from a chat with approvals, a
+tool call that asks for approval (`meta.approval`) returns `nil` and an error that says
+so; every other tool runs. The caller must be allowed `funcs.call` on
+`wippy.agent:approval_check`, or every tool call there is refused.
+
 ### Host requirements
 
 Bind these exact requirement IDs through the module’s dependency declaration

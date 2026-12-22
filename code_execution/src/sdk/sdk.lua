@@ -18,6 +18,8 @@ local time = require("time")
 
 local M: any = {}
 local SDK_CONTEXT = "__kickside_code_execution_context"
+-- wippy.agent:approval_guard: under this context key a tool that asks for approval is refused.
+local APPROVAL_GUARD_KEY = "tool_approval_guard"
 
 -- The most a single sdk.sleep call may pause. A cap is mandatory: user code must be able to
 -- pace calls (rate-limit, poll, backoff) without holding the sandbox indefinitely on one
@@ -78,11 +80,16 @@ local function validate_args(schema: any, args: any): (boolean, string?)
     return false, tostring(err)
 end
 
--- invoke: validate then call the real tool through funcs under the ambient actor.
+-- invoke: validate, ask the approval guard, then call the real tool through funcs under the ambient actor.
 local function invoke(spec: any, args: any): (any, any?)
     local ok, verr = validate_args(spec.input_schema_json, args)
     if not ok then
         return nil, "invalid arguments for tool '" .. tostring(spec.label or spec.id) .. "': " .. tostring(verr)
+    end
+    if (ctx :: any).get(APPROVAL_GUARD_KEY) ~= nil then
+        -- The eval import table loads no library, so the SDK asks the guard's own function.
+        local _, refused = (funcs :: any).call("wippy.agent:approval_check", { registry_id = spec.id, args = args or {} })
+        if refused then return nil, refused end
     end
     return (funcs :: any).new():call(spec.id, args or {})
 end

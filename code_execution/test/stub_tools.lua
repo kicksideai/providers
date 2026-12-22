@@ -3,6 +3,7 @@
 -- `secret` is a second real tool used only to prove that a registered tool outside the
 -- whitelist is absent from the sandbox SDK.
 
+local ctx = require("ctx")
 local security = require("security")
 
 local function echo(args: any): any
@@ -14,4 +15,10 @@ local function secret(_args: any): any
     return { ok = true }
 end
 
-return { echo = echo, secret = secret }
+-- A tool that asks for approval. The answer tells whether the guard arrived in its
+-- context, for tools that start work of their own.
+local function marked(args: any): any
+    return { ran = true, guarded = ctx.get("tool_approval_guard") ~= nil, note = args.note }
+end
+
+return { echo = echo, secret = secret, marked = marked }

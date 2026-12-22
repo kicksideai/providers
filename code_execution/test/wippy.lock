@@ -34,8 +34,8 @@ modules:
       version: 0.1.46
       hash: 10563bfbfa2b9d0fee762de8b82546377c8320e08f6742bfe62c9a768a31448f
     - name: wippy/agent
-      version: 0.5.13
-      hash: 857b603fc6f036b053380bf6c8f00f42f6eb2720fe3df5f8fcb436a35dfdddf1
+      version: 0.5.24
+      hash: a1a598c2f2016965ceb86efcdbca60542555c6375568c10246084bca2499294f
     - name: wippy/bootloader
       version: 0.3.18
       hash: c7e71b358539b450b49b55e725f60f2dac8218e1c596cf3a473ce71e36b10a9b

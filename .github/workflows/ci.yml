@@ -324,6 +324,7 @@ jobs:
             npm --prefix code_execution/ui ci
             npm --prefix code_execution/ui run type-check
             npm --prefix code_execution/ui run build
+            code_execution/scripts/direct-calls.sh
             make -C code_execution lockrefresh
             cd code_execution/test
             wippy lint
@@ -343,6 +344,7 @@ jobs:
             npm --prefix code_execution/ui ci
             npm --prefix code_execution/ui run type-check
             npm --prefix code_execution/ui run build
+            code_execution/scripts/direct-calls.sh
             make -C code_execution lockrefresh
             cd code_execution/test
             databases=()

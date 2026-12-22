@@ -636,6 +636,57 @@ local function define_tests()
             test.eq(out.result.res.echoed.message, "cx")
             test.eq(out.result.res.actor_id, ACTOR)
         end)
+
+        -- Under the approval guard: work an agent started, where nobody can be asked.
+        test.describe("under the approval guard", function()
+            local MARKED = "app:stub_marked_tool"
+            local SOURCE = [[
+                local send, send_err = sdk.tools["app:stub_marked_tool"]({ action = "send" })
+                local read, read_err = sdk.tools["app:stub_marked_tool"]({ action = "read", note = "n" })
+                local echo, echo_err = sdk.tools["app:stub_echo_tool"]({ message = "hi" })
+                return { sent = send ~= nil, send_err = send_err and tostring(send_err), read = read,
+                    read_err = read_err and tostring(read_err), echo = echo, echo_err = echo_err and tostring(echo_err) }
+            ]]
+
+            local function run_under(guard: any, tool_ids: any, policy: string?): any
+                local scope = assert(security.new_scope({ assert(security.policy(policy or "app:code_execution_suite_policy")) }))
+                local executor: any = funcs.new():with_actor(assert(security.new_actor(ACTOR, {}))):with_scope(scope)
+                if guard ~= nil then executor = executor:with_context({ tool_approval_guard = guard }) end
+                local out, err = executor:call(RUN_CODE, { input = {}, config = { code = SOURCE, tool_ids = tool_ids } })
+                test.is_nil(err, tostring(err))
+                test.is_true(out.ok, json.encode(out.error or {}))
+                return out.result
+            end
+
+            test.it("refuses the call that asks for approval and runs the others", function()
+                for _, tool_ids in ipairs({ {}, { MARKED, ECHO } }) do
+                    local result = run_under({}, tool_ids)
+                    test.is_false(result.sent)
+                    test.contains(result.send_err,
+                        "Send letter needs your approval, and nobody can be asked inside delegated work or a workflow.")
+                    test.is_true(result.read and result.read.ran, tostring(result.read_err))
+                    test.is_true(result.read.guarded, "the tool hands the guard on to what it starts")
+                    test.eq(result.echo.echoed.message, "hi")
+                end
+            end)
+
+            test.it("counts the guard as set whatever its value", function()
+                test.is_false(run_under(false, {}).sent)
+            end)
+
+            test.it("decides for a person who may call tools but not read their entries", function()
+                local result = run_under({}, {}, "app:code_execution_member_policy")
+                test.is_false(result.sent)
+                test.contains(result.send_err, "Send letter needs your approval")
+                test.eq(result.echo and result.echo.echoed.message, "hi", tostring(result.echo_err))
+            end)
+
+            test.it("runs every tool when the guard is not set", function()
+                local result = run_under(nil, {})
+                test.is_true(result.sent, tostring(result.send_err))
+                test.is_false(result.read.guarded)
+            end)
+        end)
     end)
 end
 
