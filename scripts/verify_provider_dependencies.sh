@@ -90,7 +90,7 @@ verify_module sso-github kickside/sso kickside/settings
 verify_module sso-google kickside/sso kickside/settings
 verify_module sso-microsoft kickside/sso kickside/settings
 verify_module sso-oidc kickside/sso kickside/settings
-drivers="$(python3 -B "$root/scripts/mail_driver_modules.py" "$root"/*)"
+drivers="$(node "$root/scripts/mail-driver-modules.mjs" "$root"/*)"
 while IFS= read -r driver; do
   if [[ -n "$driver" ]]; then
     verify_module "${driver##*/}" kickside/mail kickside/settings
