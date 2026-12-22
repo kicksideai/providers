@@ -157,6 +157,17 @@ local function define_tests()
             test.is_nil(out.truncated)
         end)
 
+        test.it("marks the last Cloud search page final and gives no next token", function()
+            with_conn(function(): any
+                return {success = true, data = {issues = {{id = "3", key = "ABC-3", fields = {summary = "Last"}}}, isLast = true}}
+            end)
+            local out: any = jira_get.handler({action = "search_issues", next_page_token = "previous-page"})
+            test.is_true(out.success)
+            test.eq(out.issues[1].key, "ABC-3")
+            test.is_true(out.is_last)
+            test.is_nil(out.next_page_token)
+        end)
+
         test.it("returns every issue field the tool reads", function()
             local seen: any = nil
             local issue = { id = "10001", key = "ABC-7", fields = {
