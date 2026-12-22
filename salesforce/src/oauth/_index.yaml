@@ -139,7 +139,7 @@ entries:
       namespace: kickside.salesforce.oauth
       title: Salesforce
       icon: simple-icons:salesforce
-      help: A Salesforce administrator sets up an app in your own org once, then every person opens Connections, chooses Salesforce, Connect, then Allow. One connection per Salesforce user is enough, because Salesforce keeps five approvals per person and ends the oldest after that. Salesforce gives API access in Enterprise, Performance, Unlimited and Developer Edition, and in Professional Edition with the paid API add-on. Every person who connects needs the permission API Enabled.
+      help: 'A Salesforce administrator does these steps once, and the app stays in your own org. Salesforce gives API access in Enterprise, Performance, Unlimited and Developer Edition, and in Professional Edition with the paid API add-on. Every person who connects needs the permission API Enabled. After the setup each person opens Connections, chooses Salesforce, Connect, then Allow. One connection per Salesforce user is enough: Salesforce keeps five approvals per person and ends the oldest after that.'
       steps:
         - In Setup, open External Client App Manager and choose New. You need the permission "Create, edit, and delete External Client Apps".
         - Enter a name and a contact e-mail, and set the distribution to Local.
@@ -148,4 +148,4 @@ entries:
         - Tick Require secret for the web server flow and for refresh, then choose Create.
         - Under Policies, set "Admin approved users are pre-authorized" and choose the permission set of the people who may connect.
         - Copy the consumer key and consumer secret.
-        - Enter your org's My Domain address, the key and the secret below, then save.
+        - Below, enter your org's My Domain address, such as acme.my.salesforce.com (a sandbox has its own), the key and the secret, then save.
