@@ -120,3 +120,17 @@ entries:
     imports:
       test: wippy.test:test
       write_access: app.suites:write_access
+
+  - name: pr_review_test
+    kind: function.lua
+    meta: {type: test, suite: github}
+    source: file://pr_review_test.lua
+    method: run
+    modules: [json, registry]
+    imports:
+      test: wippy.test:test
+      diff_fetcher: kickside.github.pr_review:diff_fetcher
+      static_detector: kickside.github.pr_review:static_detector
+      llm_reviewer: kickside.github.pr_review:llm_reviewer
+      risk_merger: kickside.github.pr_review:risk_merger
+      pr_review_service: kickside.github.pr_review:service
