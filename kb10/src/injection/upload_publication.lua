@@ -4,23 +4,43 @@ local ops = require("ops")
 local store = require("store")
 local uuid = require("uuid")
 
--- document(req, publication_id) -> the store and the id of the document that
--- holds the source identity, narrowed to one publication when it is named.
-local function document(req: any, publication_id: string?): (any?, any?, error?)
+-- load_document(req, publication_id, include_metadata) -> the matching source
+-- document row in one database query on one pooled connection (no TOCTOU gap
+-- between finding the root id and reading its metadata).
+local function load_document(req: any, publication_id: string?, include_metadata: boolean): (any?, error?)
     local _, access_err = component.validate_access(req.kb_id, component.ACCESS.WRITE)
-    if access_err then return nil, nil, access_err end
+    if access_err then return nil, access_err end
     local row, store_err = store.get_store(req.kb_id)
-    if store_err then return nil, nil, store_err end
+    if store_err then return nil, store_err end
     local binding = ops.source_binding(row.id, "knowledge.kb", req.external_id, req.kb_id)
-    if not binding then return nil, nil, errors.new({kind = errors.INVALID, message = "invalid source identity"}) end
+    if not binding then return nil, errors.new({kind = errors.INVALID, message = "invalid source identity"}) end
     local db, db_err = ops.get_db()
-    if db_err then return nil, nil, db_err end
+    if db_err then return nil, db_err end
     local dialect, dialect_err = ops.get_db_type(db)
-    if dialect_err then db:release(); return nil, nil, dialect_err end
-    local id, read_err = ops.find_source_root_tx(db, dialect, row.id, binding, publication_id)
+    if dialect_err then db:release(); return nil, dialect_err end
+    local result, read_err
+    if include_metadata then
+        local rows, query_err = db:query("SELECT id, metadata FROM kb10_nodes WHERE " .. ops.SOURCE_BOUND ..
+            " AND " .. ops.source_root_key(dialect) .. " = " ..
+            ops.source_root_tuple(dialect, "$1, $2, $3, $4"),
+            {row.id, binding.source_scope, binding.external_source, binding.external_id})
+        if query_err then
+            read_err = errors.wrap(query_err, "failed to read source document version")
+        elseif rows and rows[1] then
+            ops.decode_metadata(rows)
+            result = rows[1]
+        end
+    else
+        local id, find_err = ops.find_source_root_tx(db, dialect, row.id, binding, publication_id)
+        if find_err then
+            read_err = find_err
+        elseif id then
+            result = {id = id}
+        end
+    end
     local _, release_err = db:release()
-    if read_err or release_err then return nil, nil, read_err or release_err end
-    return row, id, nil
+    if read_err or release_err then return nil, read_err or release_err end
+    return result, nil
 end
 
 local function identified(req: any): boolean
@@ -33,9 +53,9 @@ local function matches(input: any): (any?, error?)
     if not identified(req) or type(req.publication_id) ~= "string" or not uuid.validate(req.publication_id) then
         return nil, errors.new({kind = errors.INVALID, message = "invalid Knowledge upload publication"})
     end
-    local _, id, err = document(req, req.publication_id)
+    local doc, err = load_document(req, req.publication_id, false)
     if err then return nil, err end
-    return {current = id ~= nil}, nil
+    return {current = doc ~= nil}, nil
 end
 
 -- current_version(input) -> whether a document holds the source identity, and
@@ -45,12 +65,10 @@ local function current_version(input: any): (any?, error?)
     if not identified(req) then
         return nil, errors.new({kind = errors.INVALID, message = "invalid Knowledge document identity"})
     end
-    local row, id, err = document(req, nil)
+    local doc, err = load_document(req, nil, true)
     if err then return nil, err end
-    if not id then return {exists = false}, nil end
-    local node, node_err = store.get_node(row.id, id)
-    if node_err then return nil, node_err end
-    local metadata = type(node.metadata) == "table" and node.metadata or {}
+    if not doc then return {exists = false}, nil end
+    local metadata = type(doc.metadata) == "table" and doc.metadata or {}
     return {exists = true, external_version = metadata.external_version}, nil
 end
 
