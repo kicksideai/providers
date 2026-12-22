@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 organization: kickside
 module: mail-resend
+type: plugin
 description: "Send the e-mail of the workspace through Resend."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers

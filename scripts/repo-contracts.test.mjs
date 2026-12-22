@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+// Rules of this repository. The rules that every repository keeps are in kicksideai/.github, actions/repo-rules.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { parse } from 'yaml'
+
+const url = path => new URL(`../${path}`, import.meta.url)
+const read = path => readFileSync(url(path), 'utf8')
+const load = path => parse(read(path), { version: '1.1', maxAliasCount: -1 })
+const files = (directory, suffix) => readdirSync(url(directory), { recursive: true })
+  .filter(name => name.endsWith(suffix)).map(name => `${directory}/${name.replaceAll('\\', '/')}`).sort()
+const modules = Object.values(JSON.parse(read('.github/modules.json')).modules).map(module => module.path).sort()
+
+test('the root Makefile lists every module', () => {
+  const listed = read('Makefile').match(/^MODULES\s*:=\s*(.+)$/m)[1].trim().split(/\s+/).sort()
+  assert.deepEqual(listed, modules)
+})
+
+test('a module Makefile builds what the module embeds and never publishes', () => {
+  const problems = []
+  for (const module of modules) {
+    if (!existsSync(url(`${module}/Makefile`))) {
+      problems.push(`${module}: no Makefile`)
+      continue
+    }
+    const makefile = read(`${module}/Makefile`).replace(/\\\n/g, ' ')
+    for (const duplicate of ['TYPE', 'VIS', 'EMBED']) {
+      if (new RegExp(`^${duplicate}\\s*:?=`, 'm').test(makefile)) problems.push(`${module}/Makefile: ${duplicate} repeats wippy.yaml`)
+    }
+    if (load(`${module}/wippy.yaml`).embed?.length && !/^build:(?!=)/m.test(makefile)) problems.push(`${module}/Makefile: no build target`)
+    for (const recipe of makefile.split('\n').filter(line => line.startsWith('\t'))) {
+      for (const command of recipe.split(/;|&&|\|\|/)) {
+        if (/(?:\bwippy|\$[({]WIPPY[)}]"?)\s+publish\b/.test(command) && !command.includes('--dry-run')) {
+          problems.push(`${module}/Makefile: publishes: ${command.trim()}`)
+        }
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})
+
+// Lua source without its comments and strings.
+const code = source => source.replace(/--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|\[(=*)\[[\s\S]*?\]\2\]|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g,
+  match => match.replace(/[^\n]/g, ' '))
+
+test('HubSpot sources are typed, at most 600 lines a file, and carry no tests', () => {
+  const problems = []
+  const sources = files('hubspot/src', '.lua')
+  assert.ok(sources.length > 0)
+  for (const path of sources) {
+    const source = read(path)
+    if (path.endsWith('_test.lua')) problems.push(`${path}: a test belongs in the harness`)
+    const length = source.replace(/\n$/, '').split('\n').length
+    if (length > 600) problems.push(`${path}: ${length} lines`)
+    for (const [index, line] of code(source).split('\n').entries()) {
+      if (/\bany\b/.test(line)) problems.push(`${path}:${index + 1}: any; narrow from unknown`)
+    }
+  }
+  for (const path of files('hubspot/src', '.yaml')) {
+    if (/\btype:\s*test\b/.test(read(path))) problems.push(`${path}: a published entry is a test`)
+  }
+  assert.deepEqual(problems, [])
+})
