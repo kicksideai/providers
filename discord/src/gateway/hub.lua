@@ -76,7 +76,7 @@ local function construct(dependencies: any): any
 
         local events_ch = process.events()
         local inbox = process.inbox()
-        local self_pid = tostring(process.pid())
+        local self_pid = type(process.pid) == "function" and tostring(process.pid()) or ""
         local monitor_miss: any = nil
         while true do
             local registered, reg_err = notifier.register()

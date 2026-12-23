@@ -54,7 +54,7 @@ local function construct(dependencies: any): any
         local options_ok, options_err = process.set_options({trap_links = true})
         if not options_ok then error(options_err) end
         local events_ch, inbox = process.events(), process.inbox()
-        local self_pid = tostring(process.pid())
+        local self_pid = type(process.pid) == "function" and tostring(process.pid()) or ""
         local monitor_miss: any = nil
         while true do
             local registered, reg_err = process.registry.register(consts.HUB_NAME, nil, process.registry.CONSISTENT)

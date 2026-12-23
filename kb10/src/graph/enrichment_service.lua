@@ -255,7 +255,7 @@ local function run_enrichment(store_id: string, component_id: string, document_n
 end
 
 local function claim_singleton(name: string, events_ch: any): (boolean, boolean, any)
-    local self_pid = tostring(process.pid())
+    local self_pid = type(process.pid) == "function" and tostring(process.pid()) or ""
     local monitor_miss: any = nil
     while true do
         local registered, reg_err = process.registry.register(name, nil, process.registry.CONSISTENT)
