@@ -161,3 +161,14 @@ entries:
     imports:
       kb10_ops: kickside.kb10.persist:ops
       text_trim: kickside.contract:text_trim
+
+  - name: wiki_structure
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Durable persistence for Wiki page hierarchy (kb10_wiki_pages) and section-level explicit wiki links (kb10_wiki_links).
+    source: file://wiki_structure.lua
+    modules: [sql, json, uuid, time]
+    imports:
+      kb10_ops: kickside.kb10.persist:ops
+      text_trim: kickside.contract:text_trim

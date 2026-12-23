@@ -45,6 +45,10 @@ local function define_tests()
                 ["kickside.kb10.api:resummarize.endpoint"] = true,
                 ["kickside.kb10.api:search.endpoint"] = true,
                 ["kickside.kb10.api:source.endpoint"] = true,
+                ["kickside.kb10.api:wiki_links_search.endpoint"] = true,
+                ["kickside.kb10.api:wiki_page_connections.endpoint"] = true,
+                ["kickside.kb10.api:wiki_page_update.endpoint"] = true,
+                ["kickside.kb10.api:wiki_tree.endpoint"] = true,
             }
             local listed = {}
             for _, id in ipairs(declaration.data.policy.resources) do
@@ -137,6 +141,10 @@ local function define_tests()
                 "kickside.kb10.api:reembed.endpoint",
                 "kickside.kb10.api:resummarize.endpoint",
                 "kickside.kb10.api:maintenance_get.endpoint",
+                "kickside.kb10.api:wiki_links_search.endpoint",
+                "kickside.kb10.api:wiki_page_connections.endpoint",
+                "kickside.kb10.api:wiki_page_update.endpoint",
+                "kickside.kb10.api:wiki_tree.endpoint",
             }) do
                 test.not_nil(registry.get(id), id)
                 test.eq(policy:evaluate(actor, "access", id), "allow", id)
@@ -207,6 +215,10 @@ local function define_tests()
                 ["kickside.kb10.api:resummarize.endpoint"] = true,
                 ["kickside.kb10.api:search.endpoint"] = true,
                 ["kickside.kb10.api:source.endpoint"] = true,
+                ["kickside.kb10.api:wiki_links_search.endpoint"] = true,
+                ["kickside.kb10.api:wiki_page_connections.endpoint"] = true,
+                ["kickside.kb10.api:wiki_page_update.endpoint"] = true,
+                ["kickside.kb10.api:wiki_tree.endpoint"] = true,
             }
             for _, entry in ipairs(assert(registry.find({[".kind"] = "http.endpoint"}))) do
                 if expected[tostring(entry.id)] then

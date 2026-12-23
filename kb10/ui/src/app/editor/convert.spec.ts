@@ -57,7 +57,30 @@ describe('lossless block-by-block Markdown <-> Tiptap converter', () => {
       '',
       'Standard editable paragraph below the locked block.',
     ].join('\n'),
+
+    wiki_section_links: [
+      '# Enterprise Playbook',
+      '',
+      '## Negotiation',
+      '',
+      'Before offering a discount, verify [[node:01950000-0000-7000-8000-000000000010#who-decides|Discount Policy -> Who Decides]] and [[node:01950000-0000-7000-8000-000000000011|Pricing Tiers]].',
+    ].join('\n'),
   }
+
+  it('parses inline [[node:<uuid>#<slug>|Label]] tokens into editable wikiLink nodes and serializes back losslessly', () => {
+    const md = 'Check [[node:01950000-0000-7000-8000-000000000010#who-decides|Discount Policy -> Who Decides]] today.'
+    const doc = toDoc(md)
+    const para = doc.content?.[0]
+    expect(para?.type).toBe('paragraph')
+    const linkNode = para?.content?.find((n) => n.type === 'wikiLink')
+    expect(linkNode).toBeTruthy()
+    expect(linkNode?.attrs).toEqual({
+      nodeId: '01950000-0000-7000-8000-000000000010',
+      sectionSlug: 'who-decides',
+      label: 'Discount Policy -> Who Decides',
+    })
+    expect(toMarkdown(doc, '')).toBe(md)
+  })
 
   it.each(Object.entries(FIXTURES))('round-trips %s with zero semantic loss', (_name, md) => {
     const doc = toDoc(md)

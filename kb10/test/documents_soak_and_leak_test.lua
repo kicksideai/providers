@@ -149,7 +149,7 @@ local function define_tests()
                     can_write = true,
                     format = "tiptap",
                     name = "Tab Crasher",
-                }, { idle_exit_ms = 60, settle_idle_ms = 80, presence_ttl_ms = 140, presence_sweep_ms = 50 })
+                }, { idle_exit_ms = 60, settle_idle_ms = 80, presence_ttl_ms = 450, presence_sweep_ms = 50 })
                 test.is_nil(jerr)
                 test.is_true(j.ok)
 

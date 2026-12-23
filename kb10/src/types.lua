@@ -292,7 +292,7 @@ M.KB_TYPE = { DOCUMENT = "document", WIKI = "wiki" } :: KbTypeSet
 -- links them. Owned here (the engine) so the model-agnostic control plane never
 -- names node types.
 M.NODE_TYPE = { DOCUMENT = "document", SUMMARY = "summary", CHUNK = "chunk", CONCEPT = "concept" }
-M.EDGE_TYPE = { SUBTOPIC_OF = "subtopic_of", CATEGORIZED_AS = "categorized_as", RELATED_TO = "related_to" }
+M.EDGE_TYPE = { SUBTOPIC_OF = "subtopic_of", CATEGORIZED_AS = "categorized_as", RELATED_TO = "related_to", LINKS_TO = "links_to" }
 M.CONCEPT_TYPE = { TOPIC = "topic", DOCUMENT = "document", ROOT = "root" }
 
 -- Whether concept metadata flags the concept as its taxonomy's root.

@@ -952,6 +952,22 @@ entries:
       yrs_engine: kickside.kb10.engine.live:yrs_engine
       ops: kickside.kb10.persist:ops
 
+  - name: wiki_overhaul_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_documents
+      timeout: 90s
+    source: file://wiki_overhaul_test.lua
+    method: run
+    modules: [sql, uuid]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      wiki_structure: kickside.kb10.persist:wiki_structure
+      ops: kickside.kb10.persist:ops
+
   - name: documents_soak_and_leak_test
     kind: function.lua
     meta:

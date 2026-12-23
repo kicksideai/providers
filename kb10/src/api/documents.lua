@@ -23,6 +23,7 @@ local documents = require("documents")
 local document_live = require("document_live")
 local library_org = require("library_org")
 local document_collab = require("document_collab")
+local wiki_structure = require("wiki_structure")
 local room_client = require("room_client")
 local thread_ingest = require("thread_ingest")
 local trim = require("text_trim").trim
@@ -185,6 +186,19 @@ function M.create()
         end
     end
 
+    -- Optional Wiki page hierarchy metadata + deterministic heading/link sync.
+    local wiki_meta: any = nil
+    if body.parent_page_id ~= nil or body.position ~= nil or body.icon ~= nil or body.is_home ~= nil or body.pinned ~= nil then
+        wiki_meta = wiki_structure.upsert_page_meta(store_row.id, saved.node_id, {
+            parent_page_id = body.parent_page_id,
+            position = body.position,
+            icon = body.icon,
+            is_home = body.is_home,
+            pinned = body.pinned,
+        })
+    end
+    wiki_structure.sync_document(store_row.id, saved.node_id, saved.content)
+
     local queued, queue_err = queue_settled(kb_id, saved)
     request.reply(res, http.STATUS.OK, {
         success = true,
@@ -199,6 +213,11 @@ function M.create()
             content_sha256 = saved.content_sha256,
             metadata = saved.metadata,
             concept_id = attached_concept_id,
+            parent_page_id = wiki_meta and wiki_meta.parent_page_id or nil,
+            position = wiki_meta and wiki_meta.position or 0,
+            icon = wiki_meta and wiki_meta.icon or "",
+            is_home = wiki_meta and wiki_meta.is_home == true or false,
+            pinned = wiki_meta and wiki_meta.pinned == true or false,
             folder_id = org_row and org_row.folder_id or nil,
             is_template = org_row and org_row.is_template == true or false,
             trashed_at = org_row and org_row.trashed_at or nil,
@@ -259,6 +278,7 @@ function M.update()
     })
     if edit_err or not saved then reply_error(res, edit_err); return end
     library_org.touch_editor(store_row.id, node_id, actor_id, type(body.actor_name) == "string" and body.actor_name or nil, body.author_kind or "human")
+    wiki_structure.sync_document(store_row.id, node_id, saved.content)
 
     local queued, queue_err = queue_settled(kb_id, saved)
     request.reply(res, http.STATUS.OK, {
@@ -346,6 +366,7 @@ function M.restore()
     if rest_err or not saved then reply_error(res, rest_err); return end
 
     library_org.touch_editor(store_row.id, node_id, actor_id, type(body.actor_name) == "string" and body.actor_name or nil, "human")
+    wiki_structure.sync_document(store_row.id, node_id, saved.content)
     -- Reset live CRDT room / stored live state so open & subsequent editors pick up the restored content.
     document_live.clear(store_row.id, node_id)
     room_client.call_if_active(store_row.id, node_id, "reset_live", {

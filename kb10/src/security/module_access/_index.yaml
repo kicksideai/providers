@@ -75,6 +75,10 @@ entries:
     - kickside.kb10.api:resummarize.endpoint
     - kickside.kb10.api:search.endpoint
     - kickside.kb10.api:source.endpoint
+    - kickside.kb10.api:wiki_links_search.endpoint
+    - kickside.kb10.api:wiki_page_connections.endpoint
+    - kickside.kb10.api:wiki_page_update.endpoint
+    - kickside.kb10.api:wiki_tree.endpoint
     actions: access
     effect: allow
 - name: module_runtime

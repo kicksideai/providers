@@ -20,6 +20,7 @@ import { MarkdownManager } from '@tiptap/markdown'
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap'
 import { Marked } from 'marked'
 import * as Y from 'yjs'
+import { WikiLink } from './wikiLink'
 
 export const YJS_FIELD = 'default'
 export const LARGE_DOC_READONLY_BYTES = 300 * 1024
@@ -65,6 +66,7 @@ export function createExtensions(): AnyExtension[] {
     Image.configure({ inline: true, allowBase64: false }),
     TaskList,
     TaskItem.configure({ nested: true }),
+    WikiLink,
     Verbatim,
   ]
 }

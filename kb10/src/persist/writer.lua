@@ -1167,6 +1167,8 @@ function writer.delete_store(component_id: any)
     end
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_query_log WHERE store_id = $1", name = "kb10_query_log" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_tuning_state WHERE store_id = $1", name = "kb10_tuning_state" }
+    cascade[#cascade + 1] = { sql = "DELETE FROM kb10_wiki_links WHERE store_id = $1", name = "kb10_wiki_links" }
+    cascade[#cascade + 1] = { sql = "DELETE FROM kb10_wiki_pages WHERE store_id = $1", name = "kb10_wiki_pages" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_comments WHERE store_id = $1", name = "kb10_document_comments" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_suggestions WHERE store_id = $1", name = "kb10_document_suggestions" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_org WHERE store_id = $1", name = "kb10_document_org" }

@@ -75,6 +75,7 @@ entries:
       engines: kickside.knowledge:engines
       query_params: kickside.kb10.api:query_params
       thread_ingest: kickside.knowledge.injection:thread_ingest
+      wiki_structure: kickside.kb10.persist:wiki_structure
 
   - name: graph
     kind: function.lua
@@ -400,6 +401,7 @@ entries:
       document_live: kickside.kb10.persist:document_live
       library_org: kickside.kb10.persist:library_org
       document_collab: kickside.kb10.persist:document_collab
+      wiki_structure: kickside.kb10.persist:wiki_structure
       room_client: kickside.kb10.engine.live:room_client
       thread_ingest: kickside.knowledge.injection:thread_ingest
       text_trim: kickside.contract:text_trim
@@ -502,6 +504,7 @@ entries:
       query_params: kickside.kb10.api:query_params
       store: kickside.kb10.persist:store
       document_live: kickside.kb10.persist:document_live
+      wiki_structure: kickside.kb10.persist:wiki_structure
       room_client: kickside.kb10.engine.live:room_client
       yrs_engine: kickside.kb10.engine.live:yrs_engine
       text_trim: kickside.contract:text_trim
@@ -820,3 +823,85 @@ entries:
     method: POST
     func: documents_comments_resolve
     path: /kb10/{id}/documents/{node_id}/comments/{comment_id}/resolve
+
+  # Wiki page hierarchy, section-link search, and backlink connections.
+  - name: wiki_implementation
+    kind: library.lua
+    meta:
+      comment: "Shared implementation for Wiki page tree, hierarchy updates, section-link autocomplete, and backlinks."
+    source: file://wiki.lua
+    modules: [http, json, security, uuid]
+    imports:
+      component: kickside.component:component
+      http_errors: kickside.contract:http_errors
+      request: kickside.kb10.api:request
+      query_params: kickside.kb10.api:query_params
+      store: kickside.kb10.persist:store
+      wiki_structure: kickside.kb10.persist:wiki_structure
+      document_collab: kickside.kb10.persist:document_collab
+      room_client: kickside.kb10.engine.live:room_client
+      text_trim: kickside.contract:text_trim
+
+  - name: wiki_tree
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kb10.engine.live:doc_room_registry_policy
+        - kickside.kb10.engine.live:doc_room_reply_policy
+    source: file://wiki_tree.lua
+    imports:
+      implementation: kickside.kb10.api:wiki_implementation
+    method: handler
+
+  - name: wiki_tree.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: GET
+    func: wiki_tree
+    path: /kb10/{id}/wiki/tree
+
+  - name: wiki_page_update
+    kind: function.lua
+    source: file://wiki_page_update.lua
+    imports:
+      implementation: kickside.kb10.api:wiki_implementation
+    method: handler
+
+  - name: wiki_page_update.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: PATCH
+    func: wiki_page_update
+    path: /kb10/{id}/wiki/pages/{node_id}
+
+  - name: wiki_links_search
+    kind: function.lua
+    source: file://wiki_links_search.lua
+    imports:
+      implementation: kickside.kb10.api:wiki_implementation
+    method: handler
+
+  - name: wiki_links_search.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: GET
+    func: wiki_links_search
+    path: /kb10/{id}/wiki/links/search
+
+  - name: wiki_page_connections
+    kind: function.lua
+    source: file://wiki_page_connections.lua
+    imports:
+      implementation: kickside.kb10.api:wiki_implementation
+    method: handler
+
+  - name: wiki_page_connections.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: GET
+    func: wiki_page_connections
+    path: /kb10/{id}/wiki/pages/{node_id}/connections

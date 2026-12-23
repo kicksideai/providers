@@ -21,6 +21,7 @@ vi.mock('@wippy-fe/proxy', () => ({
     get: (url: string) => {
       if (url === '/api/v1/knowledge/kb') return proxy.detail(url)
       if (url.endsWith('/folders')) return Promise.resolve({ data: { success: true, folders: [] } })
+      if (url.endsWith('/wiki/tree')) return Promise.resolve({ data: { success: true, pages: [], topics: [], top_sections: [], total_links: 0 } })
       return proxy.get(url)
     },
     post: proxy.post,
@@ -56,7 +57,7 @@ it.each(['document', 'wiki', 'graph'] as const)('shows waiting work in the %s vi
   const component = view === 'document' ? KbDocument : KbWiki
   const endpoint = view === 'document'
     ? '/api/v1/kb10/kb/browse?scope=documents&limit=50&offset=0&include_indexing=true'
-    : '/api/v1/kb10/kb/graph?include_indexing=true'
+    : '/api/v1/kb10/kb/graph?include_indexing=true&include_sections=true'
   const wrapper = shallowMount(component, { global: { stubs: { KbNotice: false } } })
   await flushPromises()
   expect(wrapper.findAllComponents(KbNotice)).toHaveLength(0)

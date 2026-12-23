@@ -2,7 +2,7 @@ import { ref as d, computed as I, onBeforeUnmount as We, watch as Be, defineComp
 import { Icon as te } from "@iconify/vue";
 import { api as J, host as Le, loadByTagName as st } from "@wippy-fe/proxy";
 import { u as it, a as rt } from "./wc-runtime-CuuaQDIp.js";
-import { s as ut, E as Ve, i as Ke, f as dt, c as ct, u as vt, n as ie, _ as we, a as ft, b as mt, d as W, e as pt, g as bt, h as Ee, r as yt, j as gt, k as kt, l as _t, m as Ue, o as ht, p as wt } from "./AddPanel.vue_vue_type_script_setup_true_lang-Da5Hrg58.js";
+import { s as ut, E as Ve, i as Ke, f as dt, c as ct, u as vt, n as ie, _ as we, a as ft, b as mt, d as W, e as pt, g as bt, h as Ee, r as yt, j as gt, k as kt, l as _t, m as Ue, o as ht, p as wt } from "./AddPanel.vue_vue_type_script_setup_true_lang-DQaF_ctI.js";
 import { _ as Fe } from "./KbButton.vue_vue_type_script_setup_true_lang-tUNGjhRC.js";
 const Ct = 400;
 function $t(C, U = {}) {
@@ -222,7 +222,7 @@ const xt = ["aria-current"], Tt = { class: "kx-cut" }, Nt = {
 }, il = ["onClick"], rl = { class: "kx-cut" }, ul = /* @__PURE__ */ je({
   __name: "KbDocument",
   setup(C) {
-    const U = tt(() => import("./TiptapDocWorkspace-4p2mn-6E.js")), X = it(), $ = rt(), m = I(() => X.value.config?.kb_id || ""), re = I(() => X.value.config?.route || "");
+    const U = tt(() => import("./TiptapDocWorkspace-DZWiJcjc.js")), X = it(), $ = rt(), m = I(() => X.value.config?.kb_id || ""), re = I(() => X.value.config?.route || "");
     let x = "", ue = !1, T = 0;
     const r = d("documents"), g = d(""), M = d([]), Y = d(!1), G = d(""), N = d(!1), le = d(!1), S = d(!1), {
       loading: ae,

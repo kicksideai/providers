@@ -12,6 +12,9 @@ import {
   type LibraryFolder,
   type DocumentSuggestion,
   type DocumentComment,
+  type WikiHeading,
+  type WikiLinkTarget,
+  type WikiPageNode,
   nodeLabel,
   isRawRenderable,
   uploadIdOf,
@@ -20,10 +23,12 @@ import { relativeTime } from '../docMeta'
 import { IconButton, KbButton, KbDrawer, OriginalOverlay, StatusPill } from '../shared'
 import NodeMenu, { type KbMenuItem } from '../NodeMenu.vue'
 import { createExtensions, LARGE_DOC_READONLY_BYTES, toMarkdown, YJS_FIELD } from './convert'
+import { extractDocHeadings, type DocHeadingAnchor } from './wikiLink'
 import { useCollabDoc } from './useCollabDoc'
 import { renderSuggestionSnippetHtml } from './inlineDiff'
 import TiptapToolbar from './TiptapToolbar.vue'
 import SlashMenu, { type SlashItem } from './SlashMenu.vue'
+import WikiLinkMenu from './WikiLinkMenu.vue'
 import DocHistoryView from './DocHistoryView.vue'
 
 // Direct Tiptap 3.35 visual editor workspace matching documents-proto/shots/edit-*.png
@@ -45,6 +50,12 @@ const props = withDefaults(defineProps<{
   userName?: string
   libraryOrg?: boolean
   relativePath?: string
+  wikiMode?: boolean
+  wikiPages?: WikiPageNode[]
+  scrollToSection?: string
+  breadcrumbs?: { id: string; title: string }[]
+  hasRightRail?: boolean
+  showMobileNav?: boolean
 }>(), {
   backLabel: 'Back',
   showBack: true,
@@ -53,6 +64,12 @@ const props = withDefaults(defineProps<{
   userName: 'You',
   libraryOrg: true,
   relativePath: '',
+  wikiMode: false,
+  wikiPages: () => [],
+  scrollToSection: '',
+  breadcrumbs: () => [],
+  hasRightRail: false,
+  showMobileNav: false,
 })
 
 const emit = defineEmits<{
@@ -61,6 +78,12 @@ const emit = defineEmits<{
   (e: 'org-changed'): void
   (e: 'delete-permanent', node: BrowseNode): void
   (e: 'select-topic', topicId: string): void
+  (e: 'open-wiki-link', payload: { nodeId: string; sectionSlug?: string }): void
+  (e: 'headings-change', headings: WikiHeading[]): void
+  (e: 'active-heading', slug: string): void
+  (e: 'create-subpage'): void
+  (e: 'open-crumb', pageId: string): void
+  (e: 'open-mobile-nav'): void
 }>()
 
 const loading = ref(true)
@@ -107,7 +130,7 @@ const isEditable = computed(() => props.canWrite && !isSpreadsheet.value && !isL
 
 const pendingSuggestions = computed(() => suggestions.value.filter((s) => s.status === 'pending'))
 const openComments = computed(() => comments.value.filter((c) => !c.resolved))
-const showSide = computed(() => pendingSuggestions.value.length > 0 || openComments.value.length > 0 || commentOpen.value)
+const showSide = computed(() => pendingSuggestions.value.length > 0 || openComments.value.length > 0 || commentOpen.value || props.hasRightRail)
 
 // Slash command popover state
 const slashOpen = ref(false)
@@ -116,6 +139,16 @@ const slashIndex = ref(0)
 const slashPos = ref({ top: 0, left: 0 })
 const slashFrom = ref(0)
 const slashMenuRef = ref<InstanceType<typeof SlashMenu> | null>(null)
+
+// [[ WikiLink autocomplete popover state
+const linkOpen = ref(false)
+const linkQuery = ref('')
+const linkIndex = ref(0)
+const linkPos = ref({ top: 0, left: 0 })
+const linkFrom = ref(0)
+const linkMenuRef = ref<InstanceType<typeof WikiLinkMenu> | null>(null)
+const docHeadings = ref<DocHeadingAnchor[]>([])
+const workScrollRef = ref<HTMLElement | null>(null)
 const proseRef = ref<HTMLElement | null>(null)
 
 const collab = useCollabDoc({
@@ -140,6 +173,7 @@ const collab = useCollabDoc({
   },
 })
 
+let unmounted = false
 const editor = shallowRef<Editor | null>(null)
 
 function mountEditor() {
@@ -172,6 +206,28 @@ function mountEditor() {
           void handleManualSave()
           return true
         }
+        if (linkOpen.value) {
+          const list = linkMenuRef.value?.items || []
+          if (event.key === 'Escape') {
+            linkOpen.value = false
+            return true
+          }
+          if (event.key === 'ArrowDown' && list.length) {
+            event.preventDefault()
+            linkIndex.value = (linkIndex.value + 1) % list.length
+            return true
+          }
+          if (event.key === 'ArrowUp' && list.length) {
+            event.preventDefault()
+            linkIndex.value = (linkIndex.value - 1 + list.length) % list.length
+            return true
+          }
+          if (event.key === 'Enter' && list.length) {
+            event.preventDefault()
+            pickWikiLink(list[linkIndex.value] || list[0])
+            return true
+          }
+        }
         if (slashOpen.value) {
           const list = slashMenuRef.value?.filtered || []
           if (event.key === 'Escape') {
@@ -197,14 +253,141 @@ function mountEditor() {
         return false
       },
     },
+    onCreate({ editor: ed }) {
+      syncHeadings(ed)
+      if (props.scrollToSection) {
+        setTimeout(() => scrollToHeading(props.scrollToSection), 60)
+      }
+    },
     onUpdate({ editor: ed }) {
+      updateWikiLinkMenu(ed)
       updateSlashMenu(ed)
+      syncHeadings(ed)
     },
   })
 }
 
+function syncHeadings(ed: CoreEditor) {
+  const next = extractDocHeadings(ed)
+  docHeadings.value = next
+  emit('headings-change', next.map(({ slug, title: hTitle, level }) => ({ slug, title: hTitle, level })))
+}
+
+function scrollToHeading(slug: string) {
+  if (!slug) return
+  const target = docHeadings.value.find((h) => h.slug === slug)
+  const root = proseRef.value
+  if (!root) return
+  let el: HTMLElement | null = null
+  if (target && editor.value) {
+    try {
+      const dom = editor.value.view.nodeDOM(target.pos)
+      if (dom instanceof HTMLElement) el = dom
+    } catch { /* fallback below */ }
+  }
+  if (!el) {
+    const idx = docHeadings.value.findIndex((h) => h.slug === slug)
+    const nodes = root.querySelectorAll('h1, h2, h3, h4')
+    if (idx >= 0 && nodes[idx] instanceof HTMLElement) el = nodes[idx] as HTMLElement
+  }
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el.classList.remove('wk-sec-flash')
+    void el.offsetWidth
+    el.classList.add('wk-sec-flash')
+    setTimeout(() => el?.classList.remove('wk-sec-flash'), 1600)
+    emit('active-heading', slug)
+  }
+}
+
+function onWorkScroll() {
+  if (!props.wikiMode || !docHeadings.value.length || !proseRef.value || !workScrollRef.value) return
+  const boxTop = workScrollRef.value.getBoundingClientRect().top + 96
+  const headings = proseRef.value.querySelectorAll('h1, h2, h3, h4')
+  let active = docHeadings.value[0]?.slug || ''
+  headings.forEach((el, idx) => {
+    const rect = el.getBoundingClientRect()
+    if (rect.top <= boxTop && docHeadings.value[idx]) {
+      active = docHeadings.value[idx].slug
+    }
+  })
+  if (active) emit('active-heading', active)
+}
+
+function updateWikiLinkMenu(ed: CoreEditor) {
+  if (!props.wikiMode || !isEditable.value) { linkOpen.value = false; return }
+  const { from, empty } = ed.state.selection
+  if (!empty) { linkOpen.value = false; return }
+  const $from = ed.state.selection.$from
+  const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
+  const match = /\[\[([^\[\]]*)$/.exec(textBefore)
+  if (!match) {
+    linkOpen.value = false
+    return
+  }
+  slashOpen.value = false
+  linkQuery.value = match[1] || ''
+  linkIndex.value = 0
+  linkFrom.value = from - match[1].length - 2
+  try {
+    const coords = ed.view.coordsAtPos(from)
+    const hostRect = proseRef.value?.getBoundingClientRect()
+    if (hostRect) {
+      linkPos.value = {
+        top: Math.max(8, coords.bottom - hostRect.top + 6),
+        left: Math.max(8, Math.min(coords.left - hostRect.left, hostRect.width - 310)),
+      }
+    }
+  } catch {
+    linkPos.value = { top: 48, left: 32 }
+  }
+  linkOpen.value = true
+}
+
+function pickWikiLink(target: WikiLinkTarget) {
+  const ed = editor.value
+  if (!ed) return
+  const to = ed.state.selection.from
+  const label = target.kind === 'section' && target.parent_title
+    ? `${target.parent_title} → ${target.section_title || target.title}`
+    : target.title
+  ed.chain()
+    .focus()
+    .deleteRange({ from: linkFrom.value, to })
+    .insertContent([
+      {
+        type: 'wikiLink',
+        attrs: {
+          nodeId: target.node_id,
+          sectionSlug: target.kind === 'section' ? (target.section_slug || '') : '',
+          label,
+        },
+      },
+      { type: 'text', text: ' ' },
+    ])
+    .run()
+  linkOpen.value = false
+}
+
+function triggerWikiLinkPicker() {
+  const ed = editor.value
+  if (!ed || !isEditable.value) return
+  ed.chain().focus().insertContent('[[').run()
+}
+
+function onProseClick(e: MouseEvent) {
+  const el = (e.target as HTMLElement | null)?.closest?.('[data-wiki-link]') as HTMLElement | null
+  if (!el) return
+  const nodeId = el.getAttribute('data-node-id') || ''
+  if (!nodeId) return
+  e.preventDefault()
+  e.stopPropagation()
+  const sectionSlug = el.getAttribute('data-section-slug') || ''
+  emit('open-wiki-link', { nodeId, sectionSlug: sectionSlug || undefined })
+}
+
 function updateSlashMenu(ed: CoreEditor) {
-  if (!isEditable.value) { slashOpen.value = false; return }
+  if (!isEditable.value || linkOpen.value) { slashOpen.value = false; return }
   const { from, empty } = ed.state.selection
   if (!empty) { slashOpen.value = false; return }
   const $from = ed.state.selection.$from
@@ -237,8 +420,12 @@ function pickSlashItem(item: SlashItem) {
   if (!ed) return
   const to = ed.state.selection.from
   ed.chain().focus().deleteRange({ from: slashFrom.value, to }).run()
-  item.run(ed)
   slashOpen.value = false
+  if (item.action === 'subpage') {
+    emit('create-subpage')
+    return
+  }
+  item.run(ed)
 }
 
 function destroyEditor() {
@@ -293,8 +480,10 @@ async function loadDocument() {
     suggestions.value = Array.isArray(sugRes?.data?.suggestions) ? sugRes.data.suggestions : []
     comments.value = Array.isArray(comRes?.data?.comments) ? comRes.data.comments : []
 
+    if (unmounted) return
     if (!isSpreadsheet.value && !isLargeReadOnly.value) {
       await collab.join(loadedContent, loadedVersion)
+      if (unmounted) return
       mountEditor()
     }
   } catch (e: any) {
@@ -529,7 +718,16 @@ watch([() => props.kbId, () => props.node.id], async ([nextKb, nextId], [prevKb,
   await loadDocument()
 }, { immediate: true })
 
+watch(() => props.scrollToSection, (slug) => {
+  if (slug && !loading.value) {
+    setTimeout(() => scrollToHeading(slug), 50)
+  }
+})
+
+defineExpose({ scrollToHeading })
+
 onBeforeUnmount(() => {
+  unmounted = true
   // Always tear down Tiptap/ProseMirror FIRST so y-tiptap & CollaborationCaret
   // detach all listeners before useCollabDoc snapshots, flushes, and destroys Y.Doc.
   destroyEditor()
@@ -553,19 +751,36 @@ onBeforeUnmount(() => {
   <div v-else class="doc-shell">
     <!-- 56px document bar matching documents-proto/src/App.vue -->
     <div class="doc-bar">
-      <IconButton v-if="showBack" icon="tabler:arrow-left" :label="backLabel" @click="emit('back')" />
-      <input
-        v-if="isEditable"
-        v-model="title"
-        class="doc-bar-title-input kx-cut"
-        type="text"
-        aria-label="Document title"
-        @blur="collab.dirtySinceSettle.value ? handleManualSave() : undefined"
-        @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+      <IconButton
+        v-if="showMobileNav"
+        class="doc-phone"
+        icon="tabler:menu-2"
+        label="Pages"
+        @click="emit('open-mobile-nav')"
       />
-      <h2 v-else class="doc-bar-title kx-cut">{{ title }}</h2>
+      <IconButton v-if="showBack" icon="tabler:arrow-left" :label="backLabel" @click="emit('back')" />
+      <div class="wk-docbar-title-col">
+        <nav v-if="breadcrumbs.length" class="wk-docbar-crumbs doc-wide" aria-label="Breadcrumb">
+          <template v-for="b in breadcrumbs" :key="b.id">
+            <button type="button" class="wk-docbar-crumb" @click="emit('open-crumb', b.id)">{{ b.title }}</button>
+            <Icon icon="tabler:chevron-right" class="wk-crumb-sep" aria-hidden="true" />
+          </template>
+        </nav>
+        <input
+          v-if="isEditable"
+          v-model="title"
+          class="doc-bar-title-input kx-cut"
+          type="text"
+          aria-label="Document title"
+          @blur="collab.dirtySinceSettle.value ? handleManualSave() : undefined"
+          @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+        />
+        <h2 v-else class="doc-bar-title kx-cut">{{ title }}</h2>
+      </div>
       <span class="doc-quiet doc-wide" data-testid="save-state">{{ collab.saveState.value }}</span>
       <span class="doc-grow" />
+
+      <slot name="bar-extra" />
 
       <span
         v-if="collab.activeEditors.value.length > 0"
@@ -594,7 +809,9 @@ onBeforeUnmount(() => {
     <TiptapToolbar
       v-if="isEditable && !loading"
       :editor="editor"
+      :wiki-mode="wikiMode"
       @comment="commentOpen = true"
+      @wiki-link="triggerWikiLinkPicker"
     />
 
     <div v-if="trashedAt" class="doc-banner warn" role="status">
@@ -613,8 +830,8 @@ onBeforeUnmount(() => {
       <span>{{ error }}</span>
     </div>
 
-    <div class="doc-work" :class="{ 'has-side': showSide }">
-      <article ref="proseRef" class="doc-prose">
+    <div ref="workScrollRef" class="doc-work" :class="{ 'has-side': showSide }" @scroll="onWorkScroll">
+      <article ref="proseRef" class="doc-prose" @click="onProseClick">
         <div v-if="loading" class="doc-skel">
           <div v-for="i in 6" :key="i" class="doc-skel-line" />
         </div>
@@ -632,7 +849,20 @@ onBeforeUnmount(() => {
             :active-index="slashIndex"
             :top="slashPos.top"
             :left="slashPos.left"
+            :wiki-mode="wikiMode"
             @pick="pickSlashItem"
+          />
+          <WikiLinkMenu
+            v-if="wikiMode"
+            ref="linkMenuRef"
+            :kb-id="kbId"
+            :open="linkOpen"
+            :query="linkQuery"
+            :active-index="linkIndex"
+            :top="linkPos.top"
+            :left="linkPos.left"
+            :pages="wikiPages"
+            @pick="pickWikiLink"
           />
         </template>
 
@@ -656,7 +886,9 @@ onBeforeUnmount(() => {
         </div>
       </article>
 
-      <aside v-if="showSide" class="doc-side" aria-label="Suggestions and comments">
+      <aside v-if="showSide" class="doc-side" :class="{ 'is-wiki-rail': hasRightRail }" aria-label="Outline, connections, suggestions, and comments">
+        <slot name="right-rail" />
+
         <div v-for="s in pendingSuggestions" :key="s.id" class="doc-card" data-testid="suggestion-card">
           <div class="doc-card-head">
             <Icon :icon="s.author_kind === 'agent' ? 'tabler:robot' : 'tabler:user'" aria-hidden="true" />

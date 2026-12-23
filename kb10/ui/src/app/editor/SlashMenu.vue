@@ -9,12 +9,17 @@ export interface SlashItem {
   label: string
   hint: string
   icon: string
+  wikiOnly?: boolean
+  action?: 'wiki-link' | 'subpage'
   run: (editor: Editor) => void
 }
 
 const ITEMS: SlashItem[] = [
   { id: 'h1', label: 'Heading 1', hint: 'Large section heading', icon: 'tabler:h-1', run: (e) => e.chain().focus().toggleHeading({ level: 1 }).run() },
   { id: 'h2', label: 'Heading 2', hint: 'Subsection heading', icon: 'tabler:h-2', run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run() },
+  { id: 'wiki-link', label: 'Link page or section', hint: 'Insert [[Page#Section]] anchor', icon: 'tabler:link-plus', wikiOnly: true, action: 'wiki-link', run: (e) => e.chain().focus().insertContent('[[').run() },
+  { id: 'subpage', label: 'New subpage', hint: 'Create a nested child page', icon: 'tabler:file-plus', wikiOnly: true, action: 'subpage', run: () => {} },
+  { id: 'callout', label: 'Callout', hint: 'Highlighted note or policy box', icon: 'tabler:bulb', run: (e) => e.chain().focus().toggleBlockquote().insertContent('Note: ').run() },
   { id: 'bullet', label: 'Bullet list', hint: 'Unordered list', icon: 'tabler:list', run: (e) => e.chain().focus().toggleBulletList().run() },
   { id: 'ordered', label: 'Numbered list', hint: 'Ordered steps', icon: 'tabler:list-numbers', run: (e) => e.chain().focus().toggleOrderedList().run() },
   { id: 'task', label: 'Checklist', hint: 'Interactive to-do items', icon: 'tabler:checkbox', run: (e) => e.chain().focus().toggleTaskList().run() },
@@ -30,15 +35,17 @@ const props = defineProps<{
   activeIndex: number
   top: number
   left: number
+  wikiMode?: boolean
 }>()
 const emit = defineEmits<{
   (e: 'pick', item: SlashItem): void
 }>()
 
 const filtered = computed(() => {
+  const base = props.wikiMode ? ITEMS : ITEMS.filter((item) => !item.wikiOnly)
   const q = props.query.trim().toLowerCase()
-  if (!q) return ITEMS
-  return ITEMS.filter((item) => item.label.toLowerCase().includes(q) || item.hint.toLowerCase().includes(q))
+  if (!q) return base
+  return base.filter((item) => item.label.toLowerCase().includes(q) || item.hint.toLowerCase().includes(q))
 })
 
 defineExpose({ filtered })

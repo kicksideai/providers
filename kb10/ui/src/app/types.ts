@@ -69,6 +69,100 @@ export interface LiveEditorPeer {
   can_write?: boolean
 }
 
+export interface WikiHeading {
+  slug: string
+  title: string
+  level: number
+}
+
+export interface WikiTopicRef {
+  id: string
+  label: string
+  description?: string
+  count?: number
+}
+
+export interface WikiPageNode {
+  id: string
+  title: string
+  parent_page_id?: string | null
+  position: number
+  icon?: string
+  is_home: boolean
+  pinned: boolean
+  excerpt?: string
+  headings: WikiHeading[]
+  topics: WikiTopicRef[]
+  incoming_links: number
+  outgoing_links: number
+  content_type?: string
+  external_id?: string
+  external_source?: string
+  metadata?: Record<string, any>
+  last_editor_id?: string | null
+  last_editor_name?: string | null
+  last_editor_kind?: string | null
+  active_editors?: number
+  pending_suggestions?: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface WikiTopSection {
+  page_id: string
+  page_title: string
+  section_slug: string
+  section_title: string
+  link_count: number
+}
+
+export interface WikiTreeResponse {
+  home: WikiPageNode | null
+  description?: string
+  pages: WikiPageNode[]
+  topics: WikiTopicRef[]
+  top_sections: WikiTopSection[]
+  total_links: number
+}
+
+export interface WikiLinkTarget {
+  kind: 'page' | 'section'
+  node_id: string
+  title: string
+  parent_title?: string
+  section_slug?: string
+  section_title?: string
+  level?: number
+  icon?: string
+}
+
+export interface WikiConnection {
+  id: string
+  page_id: string
+  page_title: string
+  from_section_slug?: string
+  from_section_title?: string
+  to_section_slug?: string
+  to_section_title?: string
+  link_text?: string
+  context_snippet?: string
+}
+
+export interface WikiPageConnections {
+  incoming: WikiConnection[]
+  outgoing: WikiConnection[]
+  topics: WikiTopicRef[]
+  local_graph: {
+    center_id: string
+    neighbors: { id: string; title: string; direction: 'in' | 'out' }[]
+  }
+}
+
+export function slugifyHeading(title: string): string {
+  const s = (title || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return s || 'section'
+}
+
 export interface GraphConcept {
   id: string
   node_type?: string
@@ -76,7 +170,17 @@ export interface GraphConcept {
   concept_type?: string
   description?: string
   is_root?: boolean
+  is_home?: boolean
+  pinned?: boolean
   parent_id?: string | null
+  parent_page_id?: string | null
+  page_id?: string
+  page_title?: string
+  section_slug?: string
+  headings?: WikiHeading[]
+  topics?: WikiTopicRef[]
+  incoming_links?: number
+  outgoing_links?: number
   document_count?: number
   edge_count?: number
 }
@@ -85,8 +189,14 @@ export interface GraphEdge {
   id: string
   from_node_id: string
   to_node_id: string
+  from_page_id?: string
+  to_page_id?: string
+  from_section_slug?: string
+  to_section_slug?: string
   from_label?: string
   to_label?: string
+  link_text?: string
+  context_snippet?: string
   edge_type?: string
   weight?: number
 }
