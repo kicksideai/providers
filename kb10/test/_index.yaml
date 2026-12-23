@@ -932,6 +932,26 @@ entries:
       source_materializer: kickside.kb10.injection:source_materializer
       materializer_store: kickside.kb10.injection:materializer_store
 
+  - name: library_org_and_collab_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_documents
+      timeout: 90s
+    source: file://library_org_and_collab_test.lua
+    method: run
+    modules: [sql, uuid, base64]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      document_live: kickside.kb10.persist:document_live
+      library_org: kickside.kb10.persist:library_org
+      document_collab: kickside.kb10.persist:document_collab
+      room_client: kickside.kb10.engine.live:room_client
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
+      ops: kickside.kb10.persist:ops
+
   - name: documents_live_actor_test
     kind: function.lua
     meta:

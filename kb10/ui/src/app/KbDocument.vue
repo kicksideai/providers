@@ -1,74 +1,133 @@
+<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, onBeforeUnmount, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api, loadByTagName } from '@wippy-fe/proxy'
 import { useProps, useEvents } from '@wippy-fe/webcomponent-vue'
-import { type BrowseNode, nodeLabel } from './types'
-import { contextualPrefixCoverage, docIcon, docBadge, relativeTime } from './docMeta'
+import { type BrowseNode, type LibraryFolder, nodeLabel } from './types'
+import { docIcon, relativeTime } from './docMeta'
 import { useKbBrowse, type DocumentScope } from './useKbBrowse'
 import { useKbAccess } from './useKbAccess'
 import {
-  KbShell, RailHeader, IconButton, SearchField, KbNotice, KbDrawer, KbConfirm, KbSearch, KbTabs,
+  KbShell, RailHeader, RailItem, IconButton, KbButton, SearchField,
+  StatusPill, KbNotice, KbDrawer, KbConfirm, KbSearch,
 } from './shared'
+import NodeMenu, { type KbMenuItem } from './NodeMenu.vue'
 import EmptyState from './EmptyState.vue'
-import DocReader from './DocReader.vue'
 import AddPanel from './AddPanel.vue'
 
-// Document KB detail (kx-kb-document): a two-pane library composed on the shared
-// chrome — a compact document rail flush against an open reading area that
-// renders the document through <wc-resource-view> (markdown / pdf / image /
-// office), with the original file previewable alongside the extracted text.
-// Mirrors the wiki's borderless rail + reader so both KB types read the same.
+// Lazy-load the Tiptap 3.35 + Yjs collaborative editor chunk on first document open
+// so the Library folder table boots fast and keeps idle memory minimal.
+const TiptapDocWorkspace = defineAsyncComponent(() => import('./editor/TiptapDocWorkspace.vue'))
+
 interface P { config?: { kb_id?: string; route?: string } | null }
-interface E {
-  navigate: string
-}
+interface E { navigate: string }
 const props = useProps<P>()
 const emit = useEvents<E>()
 const kbId = computed(() => props.value.config?.kb_id || '')
 const routeParam = computed(() => props.value.config?.route || '')
-// The host can accept a navigation event without echoing it back through config.
+
 let routedId = ''
 let applyingRoute = false
+let routeRequest = 0
+
 const scope = ref<DocumentScope>('documents')
-const tabs = [
-  { id: 'documents', label: 'Documents' },
-  { id: 'failures', label: 'Indexing failures' },
-]
-const listTitle = computed(() => scope.value === 'documents' ? 'Documents' : 'Indexing failures')
+const activeFolderId = ref('')
+const folders = ref<LibraryFolder[]>([])
+const newFolderOpen = ref(false)
+const newFolderName = ref('')
+const folderBusy = ref(false)
+const mobileFoldersOpen = ref(false)
+const creatingDoc = ref(false)
 
-// Browse + delete + realtime reconciliation come from the shared composable.
-// Pagination is server-side: documents holds only the current page, total is the
-// real match count, and the pager walks pages.
-const { loading, notice, indexingNotice, indexingRetrying, documents, deleting, scheduleRefresh, remove, findDoc,
-  page, pageSize, total, hasPrev, hasNext, next, prev } =
-  useKbBrowse(() => kbId.value, { includeIndexing: true, scope: () => scope.value })
+const {
+  loading, notice, indexingNotice, indexingRetrying, documents, deleting, scopeCounts,
+  scheduleRefresh, remove, findDoc, page, pageSize, total, hasPrev, hasNext, next, prev,
+} = useKbBrowse(() => kbId.value, {
+  includeIndexing: true,
+  scope: () => scope.value,
+  folderId: () => activeFolderId.value,
+})
 
-// Adding and deleting documents are writes; they are offered only to a caller
-// whose access to the base includes write.
 const { canWrite, error: accessError } = useKbAccess(() => kbId.value)
 
-// The filter is page-local: it narrows the documents already loaded for the
-// current page, not the whole KB. Server-side search is out of scope, so this is
-// deliberately not a global search — the count keeps showing the true total.
+async function loadFolders() {
+  const id = kbId.value
+  if (!id) { folders.value = []; return }
+  try {
+    const { data } = await api.get(`/api/v1/kb10/${encodeURIComponent(id)}/folders`)
+    if (id !== kbId.value) return
+    if (data?.success && Array.isArray(data.folders)) {
+      folders.value = data.folders as LibraryFolder[]
+    }
+  } catch {
+    // Older/mocked servers without /folders simply show root library cleanly.
+  }
+}
+
+async function createFolder() {
+  const id = kbId.value
+  const name = newFolderName.value.trim()
+  if (!id || !name || folderBusy.value) return
+  folderBusy.value = true
+  try {
+    const { data } = await api.post(`/api/v1/kb10/${encodeURIComponent(id)}/folders`, {
+      name,
+      parent_id: activeFolderId.value || undefined,
+    })
+    if (data?.success && data.folder) {
+      newFolderName.value = ''
+      newFolderOpen.value = false
+      await loadFolders()
+    }
+  } finally {
+    folderBusy.value = false
+  }
+}
+
+async function deleteFolder(folder: LibraryFolder) {
+  const id = kbId.value
+  if (!id) return
+  try {
+    const { data } = await api.delete(`/api/v1/kb10/${encodeURIComponent(id)}/folders/${encodeURIComponent(folder.id)}`)
+    if (data?.success) {
+      if (activeFolderId.value === folder.id) activeFolderId.value = ''
+      await loadFolders()
+      scheduleRefresh()
+    }
+  } catch {
+    // Handled via reload.
+  }
+}
+
+const activeFolder = computed(() => folders.value.find((f) => f.id === activeFolderId.value) || null)
+const childFolders = computed(() => {
+  if (scope.value !== 'documents') return []
+  return folders.value.filter((f) => (f.parent_id || '') === activeFolderId.value)
+})
+
+const viewTitle = computed(() => {
+  if (scope.value === 'templates') return 'Templates'
+  if (scope.value === 'trash') return 'Trash'
+  if (scope.value === 'failures') return 'Indexing failures'
+  return activeFolder.value ? activeFolder.value.name : 'All documents'
+})
+
 const q = ref('')
 const filtered = computed(() => {
   const s = q.value.trim().toLowerCase()
   return s ? documents.value.filter((n) => nodeLabel(n).toLowerCase().includes(s)) : documents.value
 })
 
-// "A-B of TOTAL" for the current window. rangeEnd clamps to total so the last,
-// possibly short, page reads correctly.
 const rangeStart = computed(() => (total.value === 0 ? 0 : page.value * pageSize.value + 1))
 const rangeEnd = computed(() => Math.min((page.value + 1) * pageSize.value, total.value))
 
 const selectedId = ref('')
 const linkedDocument = ref<BrowseNode | null>(null)
 const selected = computed(() => {
-  if (deleting.value[selectedId.value]) return null
+  if (!selectedId.value || deleting.value[selectedId.value]) return null
   return findDoc(selectedId.value) || (linkedDocument.value?.id === selectedId.value ? linkedDocument.value : null)
 })
-let routeRequest = 0
 
 const addOpen = ref(false)
 const searchOpen = ref(false)
@@ -76,6 +135,126 @@ const confirmTarget = ref<BrowseNode | null>(null)
 const confirmBusy = computed(() => !!confirmTarget.value && !!deleting.value[confirmTarget.value.id])
 const retryNotice = ref('')
 const retrying = ref<Record<string, boolean>>({})
+const moveTarget = ref<BrowseNode | null>(null)
+
+// Row overflow menu (···)
+const rowMenu = ref<{ open: boolean; x: number; y: number; node: BrowseNode | null; folder: LibraryFolder | null }>({
+  open: false, x: 0, y: 0, node: null, folder: null,
+})
+
+const rowMenuItems = computed<KbMenuItem[]>(() => {
+  if (rowMenu.value.folder) {
+    const items: KbMenuItem[] = [{ id: 'open-folder', label: 'Open folder', icon: 'tabler:folder-open' }]
+    if (canWrite.value) {
+      items.push({ id: 'delete-folder', label: 'Delete folder', icon: 'tabler:trash', danger: true })
+    }
+    return items
+  }
+  const n = rowMenu.value.node
+  if (!n) return []
+  const items: KbMenuItem[] = [{ id: 'open', label: 'Open', icon: 'tabler:arrow-right' }]
+  if (canWrite.value) {
+    items.push({ id: 'sep1', divider: true })
+    if (folders.value.length > 0 && !n.trashed_at) {
+      items.push({ id: 'move', label: 'Move to folder…', icon: 'tabler:folder-symlink' })
+    }
+    if (!n.trashed_at) {
+      items.push({
+        id: 'template',
+        label: n.is_template ? 'Remove from templates' : 'Save as template',
+        icon: 'tabler:template',
+      })
+    }
+    items.push({ id: 'sep2', divider: true })
+    if (n.trashed_at) {
+      items.push({ id: 'restore-trash', label: 'Restore from Trash', icon: 'tabler:restore' })
+      items.push({ id: 'delete', label: 'Delete permanently', icon: 'tabler:trash', danger: true })
+    } else {
+      items.push({ id: 'trash', label: 'Move to Trash', icon: 'tabler:trash', danger: true })
+      items.push({ id: 'delete', label: 'Delete permanently', icon: 'tabler:trash-x', danger: true })
+    }
+  }
+  return items
+})
+
+function openNodeMenu(e: MouseEvent | undefined, node: BrowseNode) {
+  const el = e?.currentTarget as HTMLElement | null | undefined
+  const r = el?.getBoundingClientRect()
+  rowMenu.value = { open: true, x: r ? r.right : (e?.clientX ?? 240), y: r ? r.bottom + 4 : (e?.clientY ?? 140), node, folder: null }
+}
+
+function openFolderMenu(e: MouseEvent | undefined, folder: LibraryFolder) {
+  const el = e?.currentTarget as HTMLElement | null | undefined
+  const r = el?.getBoundingClientRect()
+  rowMenu.value = { open: true, x: r ? r.right : (e?.clientX ?? 240), y: r ? r.bottom + 4 : (e?.clientY ?? 140), node: null, folder }
+}
+
+async function patchDocOrg(node: BrowseNode, patch: Record<string, any>) {
+  const id = kbId.value
+  if (!id) return
+  try {
+    const { data } = await api.patch(
+      `/api/v1/kb10/${encodeURIComponent(id)}/documents/${encodeURIComponent(node.id)}/org`,
+      patch,
+    )
+    if (data?.success) {
+      moveTarget.value = null
+      await loadFolders()
+      scheduleRefresh()
+    }
+  } catch {
+    // Handled by refresh.
+  }
+}
+
+async function onRowMenuPick(actionId: string) {
+  if (rowMenu.value.folder) {
+    const f = rowMenu.value.folder
+    if (actionId === 'open-folder') selectFolder(f.id)
+    else if (actionId === 'delete-folder') await deleteFolder(f)
+    return
+  }
+  const n = rowMenu.value.node
+  if (!n) return
+  if (actionId === 'open') openDocument(n)
+  else if (actionId === 'move') moveTarget.value = n
+  else if (actionId === 'template') await patchDocOrg(n, { is_template: !n.is_template })
+  else if (actionId === 'trash') await patchDocOrg(n, { trash: true })
+  else if (actionId === 'restore-trash') await patchDocOrg(n, { restore: true })
+  else if (actionId === 'delete') askRemove(n)
+}
+
+async function createBlankDocument(templateId?: string) {
+  const id = kbId.value
+  if (!id || !canWrite.value || creatingDoc.value) return
+  creatingDoc.value = true
+  try {
+    const { data } = await api.post(`/api/v1/kb10/${encodeURIComponent(id)}/documents`, {
+      title: 'Untitled document',
+      content: '# Untitled document\n\n',
+      folder_id: scope.value === 'documents' && activeFolderId.value ? activeFolderId.value : undefined,
+      is_template: scope.value === 'templates',
+      template_id: templateId,
+    })
+    if (data?.success && data.document) {
+      const created: BrowseNode = {
+        id: data.document.id,
+        node_type: 'document',
+        content_type: data.document.content_type || 'text/markdown',
+        content: data.document.content || '',
+        metadata: data.document.metadata || { title: data.document.title },
+        folder_id: data.document.folder_id || null,
+        is_template: !!data.document.is_template,
+      }
+      linkedDocument.value = created
+      openDocument(created)
+      await loadFolders()
+      scheduleRefresh()
+    }
+  } finally {
+    creatingDoc.value = false
+  }
+}
 
 async function retrySource(node: BrowseNode) {
   const id = kbId.value
@@ -99,8 +278,9 @@ async function retrySource(node: BrowseNode) {
   }
 }
 
-function select(n: BrowseNode) {
+function openDocument(n: BrowseNode) {
   if (deleting.value[n.id]) return
+  searchOpen.value = false
   const changed = selectedId.value !== n.id
   selectedId.value = n.id
   if (changed && !applyingRoute) {
@@ -108,21 +288,47 @@ function select(n: BrowseNode) {
     emit('navigate', n.id)
   }
 }
+
+function closeDocument() {
+  selectedId.value = ''
+  linkedDocument.value = null
+  if (routedId) {
+    routedId = ''
+    emit('navigate', '')
+  }
+  void loadFolders()
+  scheduleRefresh()
+}
+
 function selectById(id: string) {
   const n = findDoc(id)
-  if (n) { select(n); searchOpen.value = false }
+  if (n) { openDocument(n); searchOpen.value = false }
 }
-function contextualCoverage(n: BrowseNode) { return contextualPrefixCoverage(n) }
 
-function selectScope(id: string) {
-  if (id === scope.value) return
+function selectScope(nextScope: DocumentScope) {
   routeRequest++
   searchOpen.value = false
   retryNotice.value = ''
   selectedId.value = ''
   linkedDocument.value = null
+  mobileFoldersOpen.value = false
   q.value = ''
-  scope.value = id === 'failures' ? 'failures' : 'documents'
+  activeFolderId.value = ''
+  scope.value = nextScope
+  if (routedId) { routedId = ''; emit('navigate', '') }
+}
+
+function selectFolder(folderId: string) {
+  routeRequest++
+  searchOpen.value = false
+  retryNotice.value = ''
+  selectedId.value = ''
+  linkedDocument.value = null
+  mobileFoldersOpen.value = false
+  q.value = ''
+  scope.value = 'documents'
+  activeFolderId.value = folderId
+  if (routedId) { routedId = ''; emit('navigate', '') }
 }
 
 function askRemove(n: BrowseNode) { confirmTarget.value = n }
@@ -139,12 +345,24 @@ async function doRemove() {
       emit('navigate', '')
     }
     confirmTarget.value = null
+    await loadFolders()
   }
 }
 
+function editorDisplay(n: BrowseNode): { name: string; isAgent: boolean } {
+  if (n.last_editor_kind === 'agent') {
+    return { name: n.last_editor_name || 'Agent', isAgent: true }
+  }
+  if (n.last_editor_name) {
+    return { name: n.last_editor_name, isAgent: false }
+  }
+  const src = n.metadata?.source
+  if (src === 'editor') return { name: 'Edited', isAgent: false }
+  return { name: 'Imported', isAgent: false }
+}
+
 function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape') return
-  if (searchOpen.value) searchOpen.value = false
+  if (e.key === 'Escape' && searchOpen.value) searchOpen.value = false
 }
 
 onMounted(() => {
@@ -156,23 +374,14 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
 })
 
-// Honor a deep-linked doc id once the list lands; else keep the current one,
-// else open the first.
-watch(documents, (docs) => {
-  if (linkedDocument.value && findDoc(linkedDocument.value.id)) linkedDocument.value = null
-  if (selected.value) return
-  const available = docs.filter((doc) => !deleting.value[doc.id])
-  const wanted = available.find((doc) => doc.id === routedId)
-  const target = wanted || available[0]
-  if (target) { applyingRoute = true; try { select(target) } finally { applyingRoute = false } }
-  else if (!findDoc(selectedId.value)) selectedId.value = ''
-})
-
 watch(kbId, () => {
   selectedId.value = ''
+  linkedDocument.value = null
+  activeFolderId.value = ''
   retryNotice.value = ''
   retrying.value = {}
-})
+  void loadFolders()
+}, { immediate: true })
 
 watch([kbId, routeParam], async ([id, route]) => {
   routedId = route
@@ -189,10 +398,10 @@ watch([kbId, routeParam], async ([id, route]) => {
       return
     }
   }
-  selectScope(target.metadata?.status === 'failed' ? 'failures' : 'documents')
+  if (target.metadata?.status === 'failed') scope.value = 'failures'
   linkedDocument.value = findDoc(target.id) ? null : target
   applyingRoute = true
-  try { select(target) } finally { applyingRoute = false }
+  try { openDocument(target) } finally { applyingRoute = false }
 }, { immediate: true })
 </script>
 
@@ -206,92 +415,278 @@ watch([kbId, routeParam], async ([id, route]) => {
 
     <KbShell>
       <template #rail>
-        <RailHeader :title="listTitle" :count="total">
+        <RailHeader title="Folders" :count="total">
           <template #actions>
-            <IconButton v-if="scope === 'documents'" icon="tabler:search" label="Search" :active="searchOpen" @click="searchOpen = !searchOpen" />
-            <IconButton v-if="canWrite" icon="tabler:plus" label="Add document" :active="addOpen" @click="addOpen = true" />
+            <IconButton
+              v-if="canWrite"
+              icon="tabler:folder-plus"
+              label="New folder"
+              size="sm"
+              :active="newFolderOpen"
+              @click="newFolderOpen = !newFolderOpen"
+            />
           </template>
         </RailHeader>
 
-        <KbTabs :tabs="tabs" :active="scope" @select="selectScope" />
+        <form v-if="newFolderOpen && canWrite" class="kd-new-folder" @submit.prevent="createFolder">
+          <input
+            v-model="newFolderName"
+            class="kd-new-folder-input"
+            type="text"
+            placeholder="Folder name…"
+            aria-label="New folder name"
+            autofocus
+          />
+          <IconButton icon="tabler:check" label="Create folder" size="sm" :disabled="!newFolderName.trim() || folderBusy" @click="createFolder" />
+          <IconButton icon="tabler:x" label="Cancel" size="sm" @click="newFolderOpen = false; newFolderName = ''" />
+        </form>
 
-        <div class="kd-filter">
-          <SearchField v-model="q" :placeholder="scope === 'failures' ? 'Filter indexing failures…' : 'Filter documents…'" />
+        <div class="kx-rail-body">
+          <nav class="kx-rail-nav" aria-label="Library folders">
+            <RailItem
+              label="All documents"
+              icon="tabler:files"
+              :active="scope === 'documents' && !activeFolderId"
+              @select="selectScope('documents')"
+            />
+            <RailItem
+              v-for="f in folders"
+              :key="f.id"
+              :label="f.name"
+              :icon="activeFolderId === f.id && scope === 'documents' ? 'tabler:folder-open' : 'tabler:folder'"
+              :active="scope === 'documents' && activeFolderId === f.id"
+              :count="f.document_count"
+              @select="selectFolder(f.id)"
+            />
+            <RailItem
+              label="Templates"
+              icon="tabler:template"
+              :active="scope === 'templates'"
+              :count="scopeCounts.templates"
+              @select="selectScope('templates')"
+            />
+            <RailItem
+              label="Trash"
+              icon="tabler:trash"
+              :active="scope === 'trash'"
+              :count="scopeCounts.trash"
+              @select="selectScope('trash')"
+            />
+            <RailItem
+              label="Indexing failures"
+              icon="tabler:alert-triangle"
+              :active="scope === 'failures'"
+              @select="selectScope('failures')"
+            />
+          </nav>
+        </div>
+      </template>
+
+      <!-- Main content: Search panel, OR direct Tiptap 3 visual document editor, OR Library table -->
+      <div v-if="searchOpen" class="kx-main-scroll kd-main">
+        <KbSearch
+          :kb-id="kbId"
+          layout="panel"
+          ask
+          @open="(h) => h.parent_id && selectById(h.parent_id)"
+          @close="searchOpen = false"
+        />
+      </div>
+
+      <div v-else-if="selected && selected.metadata?.status === 'failed'" class="doc-shell">
+        <div class="doc-bar">
+          <IconButton icon="tabler:arrow-left" :label="`Back to ${viewTitle}`" @click="closeDocument" />
+          <h2 class="doc-bar-title kx-cut">{{ nodeLabel(selected) }}</h2>
+          <span class="doc-grow" />
+          <KbButton
+            v-if="selected.retry_source_event_id"
+            small
+            icon="tabler:refresh"
+            :loading="!!retrying[selected.retry_source_event_id]"
+            @click="retrySource(selected)"
+          >Retry indexing</KbButton>
+        </div>
+        <div class="doc-prose">
+          <div class="doc-alert err" role="status">
+            <Icon icon="tabler:alert-circle" aria-hidden="true" />
+            <span>Indexing failed: {{ selected.metadata?.error || 'This document could not be read.' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <TiptapDocWorkspace
+        v-else-if="selected"
+        :kb-id="kbId"
+        :node="selected"
+        :can-write="canWrite"
+        :back-label="`Back to ${viewTitle}`"
+        :folders="folders"
+        @back="closeDocument"
+        @updated="scheduleRefresh()"
+        @org-changed="loadFolders(); scheduleRefresh()"
+        @delete-permanent="askRemove"
+      />
+
+      <div v-else class="doc-shell">
+        <!-- 56px folder action bar matching documents-proto/src/App.vue -->
+        <div class="doc-bar">
+          <button type="button" class="doc-phone-folder" @click="mobileFoldersOpen = true">
+            <Icon icon="tabler:folder-open" aria-hidden="true" />
+            <span>{{ viewTitle }}</span>
+            <span class="doc-tools-caret" aria-hidden="true" />
+          </button>
+          <h2 class="doc-bar-title doc-wide">{{ viewTitle }}</h2>
+          <span class="doc-grow" />
+          <div class="doc-wide doc-bar-search">
+            <SearchField
+              v-model="q"
+              placeholder="Search in this library"
+              @keydown.enter.prevent="q.trim() ? (searchOpen = true) : undefined"
+            />
+          </div>
+          <span class="doc-phone">
+            <IconButton icon="tabler:search" label="Search" @click="searchOpen = true" />
+          </span>
+          <span v-if="canWrite" class="doc-wide">
+            <KbButton variant="ghost" icon="tabler:upload" small @click="addOpen = true">Upload</KbButton>
+          </span>
+          <KbButton
+            v-if="canWrite && scope !== 'trash' && scope !== 'failures'"
+            icon="tabler:plus"
+            small
+            :loading="creatingDoc"
+            :disabled="creatingDoc"
+            @click="createBlankDocument()"
+          >New</KbButton>
         </div>
 
-        <nav class="kd-list" :aria-label="listTitle">
-          <div v-if="loading && !documents.length" class="kd-list-skel"><div v-for="i in 6" :key="i" class="kd-skel-row" /></div>
+        <!-- 44px Library table matching documents-proto/src/App.vue -->
+        <div class="doc-list" role="table" :aria-label="`Documents in ${viewTitle}`">
+          <div class="doc-row doc-row-head" role="row">
+            <span />
+            <span>Name</span>
+            <span class="doc-wide">Last change by</span>
+            <span class="doc-right">Changed</span>
+            <span />
+          </div>
+
+          <div v-if="loading && !documents.length && !childFolders.length" class="kd-list-skel">
+            <div v-for="i in 6" :key="i" class="kd-skel-row" />
+          </div>
+
+          <!-- Subfolder rows -->
+          <div
+            v-for="f in childFolders"
+            :key="'folder-' + f.id"
+            class="doc-row doc-row-clickable"
+            role="row"
+            @click="selectFolder(f.id)"
+          >
+            <Icon icon="tabler:folder" class="doc-row-icon folder" aria-hidden="true" />
+            <span class="doc-row-name"><span class="kx-cut">{{ f.name }}</span></span>
+            <span class="doc-wide doc-quiet kx-cut">{{ f.document_count || 0 }} {{ (f.document_count || 0) === 1 ? 'document' : 'documents' }}</span>
+            <span class="doc-right doc-quiet" />
+            <span @click.stop="openFolderMenu($event, f)">
+              <IconButton icon="tabler:dots" :label="'More for ' + f.name" size="sm" />
+            </span>
+          </div>
+
+          <!-- Document rows -->
           <div
             v-for="n in filtered"
             :key="n.id"
-            class="kd-row"
-            :class="{ on: selectedId === n.id }"
+            class="doc-row doc-row-clickable"
+            :class="{ 'is-deleting': !!deleting[n.id] }"
+            role="row"
+            @click="openDocument(n)"
           >
-            <button class="kd-row-select" type="button" :disabled="!!deleting[n.id]" @click="select(n)">
-              <span class="kd-row-ic"><Icon :icon="docIcon(n)" aria-hidden="true" /></span>
-              <span class="kd-row-main">
-                <span class="kd-row-title">{{ nodeLabel(n) }}</span>
-                <span v-if="typeof n.metadata?.relative_path === 'string' && n.metadata.relative_path"
-                  class="kd-row-sub" :title="n.metadata.relative_path">{{ n.metadata.relative_path }}</span>
-                <span class="kd-row-sub">{{ docBadge(n) }}<template v-if="n.created_at"> · {{ relativeTime(n.created_at) }}</template></span>
-                <span v-if="contextualCoverage(n)" class="kd-row-sub kd-row-coverage">
-                  {{ contextualCoverage(n)!.prefixed }}/{{ contextualCoverage(n)!.total }} contextual
-                </span>
-                <span v-else class="kd-row-sub kd-row-coverage">Context unknown</span>
+            <Icon :icon="docIcon(n)" class="doc-row-icon" aria-hidden="true" />
+            <span class="doc-row-name">
+              <span class="kx-cut">{{ nodeLabel(n) }}</span>
+              <span
+                v-if="typeof n.metadata?.relative_path === 'string' && n.metadata.relative_path"
+                class="doc-row-path kx-cut"
+                :title="n.metadata.relative_path"
+              >{{ n.metadata.relative_path }}</span>
+              <StatusPill v-if="(n.active_editors || 0) > 0" severity="success">{{ n.active_editors }} editing</StatusPill>
+              <StatusPill v-if="(n.pending_suggestions || 0) > 0" severity="info">{{ n.pending_suggestions }} new</StatusPill>
+              <StatusPill v-if="n.metadata?.status === 'failed'" severity="danger">Not readable</StatusPill>
+            </span>
+            <span class="doc-wide doc-quiet kx-cut doc-row-by">
+              <Icon v-if="editorDisplay(n).isAgent" icon="tabler:robot" aria-hidden="true" />{{ editorDisplay(n).name }}
+            </span>
+            <span class="doc-right doc-quiet">{{ relativeTime(n.updated_at || n.created_at) }}</span>
+            <span class="doc-row-acts" @click.stop>
+              <IconButton
+                v-if="n.retry_source_event_id"
+                icon="tabler:refresh"
+                :label="`Retry indexing ${nodeLabel(n)}`"
+                size="sm"
+                :spin="!!retrying[n.retry_source_event_id]"
+                :disabled="!!retrying[n.retry_source_event_id] || !!deleting[n.id]"
+                @click="retrySource(n)"
+              />
+              <span @click.stop="openNodeMenu($event, n)">
+                <IconButton
+                  icon="tabler:dots"
+                  :label="`More for ${nodeLabel(n)}`"
+                  size="sm"
+                  :disabled="!!deleting[n.id]"
+                />
               </span>
-            </button>
-            <IconButton
-              v-if="n.retry_source_event_id"
-              icon="tabler:refresh"
-              :label="`Retry indexing ${nodeLabel(n)}`"
-              size="sm"
-              :spin="!!retrying[n.retry_source_event_id]"
-              :disabled="!!retrying[n.retry_source_event_id] || !!deleting[n.id]"
-              @click="retrySource(n)"
-            />
-            <IconButton
-              v-if="canWrite"
-              class="kd-row-del"
-              icon="tabler:trash"
-              :label="`Delete ${nodeLabel(n)}`"
-              variant="danger"
-              size="sm"
-              :spin="!!deleting[n.id]"
-              :disabled="!!deleting[n.id]"
-              @click="askRemove(n)"
-            />
+            </span>
           </div>
-          <div v-if="!loading && !notice && !filtered.length" class="kd-list-empty">
-            <template v-if="scope === 'failures'">{{ documents.length ? 'No indexing failures match.' : 'No indexing failures.' }}</template>
-            <template v-else-if="documents.length">No documents match.</template>
-            <template v-else-if="indexingNotice">Documents appear here after indexing.</template>
-            <template v-else>No documents yet.</template>
-          </div>
-        </nav>
+
+          <EmptyState
+            v-if="!loading && !notice && !filtered.length && !childFolders.length"
+            class="kd-empty"
+            :icon="scope === 'trash' ? 'tabler:trash' : scope === 'templates' ? 'tabler:template' : 'tabler:files'"
+            :title="scope === 'failures' ? 'No indexing failures' : scope === 'trash' ? 'Trash is empty' : scope === 'templates' ? 'No templates yet' : (indexingNotice ? 'Documents appear here after indexing.' : 'No documents yet.')"
+            :hint="scope === 'documents' && canWrite ? 'Create a new visual document or upload files to build this library.' : ''"
+            tone="muted"
+          />
+        </div>
 
         <div v-if="total > pageSize" class="kd-pager">
           <IconButton icon="tabler:chevron-left" label="Previous page" size="sm" :disabled="!hasPrev" @click="prev" />
           <span class="kd-pager-label">{{ rangeStart }}–{{ rangeEnd }} of {{ total }}</span>
           <IconButton icon="tabler:chevron-right" label="Next page" size="sm" :disabled="!hasNext" @click="next" />
         </div>
-      </template>
-
-      <div class="kx-main-scroll kd-reader">
-        <KbSearch v-if="searchOpen" :kb-id="kbId" layout="panel" ask @open="(h) => h.parent_id && selectById(h.parent_id)" @close="searchOpen = false" />
-        <DocReader v-else-if="selected" :kb-id="kbId" :node="selected" :can-write="canWrite" @updated="scheduleRefresh()" />
-        <EmptyState
-          v-else
-          class="kd-empty"
-          icon="tabler:files"
-          title="Select a document"
-          hint="Pick a document from the list to read it here."
-          tone="muted"
-        />
       </div>
     </KbShell>
 
-    <KbDrawer v-if="canWrite" :open="addOpen" title="Add to library" icon="tabler:plus" @close="addOpen = false">
+    <NodeMenu
+      :open="rowMenu.open"
+      :x="rowMenu.x"
+      :y="rowMenu.y"
+      :items="rowMenuItems"
+      @pick="onRowMenuPick"
+      @close="rowMenu.open = false"
+    />
+
+    <KbDrawer v-if="canWrite" :open="addOpen" title="Upload to library" icon="tabler:upload" @close="addOpen = false">
       <AddPanel :kb-id="kbId" noun="document" @changed="closePanel => { if (closePanel) addOpen = false; scheduleRefresh() }" />
+    </KbDrawer>
+
+    <KbDrawer :open="mobileFoldersOpen" title="Folders" icon="tabler:folder" @close="mobileFoldersOpen = false">
+      <nav class="kx-rail-nav" aria-label="Folders">
+        <RailItem label="All documents" icon="tabler:files" :active="scope === 'documents' && !activeFolderId" @select="selectScope('documents')" />
+        <RailItem v-for="f in folders" :key="f.id" :label="f.name" icon="tabler:folder" :active="scope === 'documents' && activeFolderId === f.id" :count="f.document_count" @select="selectFolder(f.id)" />
+        <RailItem label="Templates" icon="tabler:template" :active="scope === 'templates'" :count="scopeCounts.templates" @select="selectScope('templates')" />
+        <RailItem label="Trash" icon="tabler:trash" :active="scope === 'trash'" :count="scopeCounts.trash" @select="selectScope('trash')" />
+        <RailItem label="Indexing failures" icon="tabler:alert-triangle" :active="scope === 'failures'" @select="selectScope('failures')" />
+      </nav>
+    </KbDrawer>
+
+    <KbDrawer :open="!!moveTarget" title="Move to folder" icon="tabler:folder-symlink" @close="moveTarget = null">
+      <div v-if="moveTarget" class="doc-move-list">
+        <button type="button" class="kx-rail-item" :class="{ on: !moveTarget.folder_id }" @click="patchDocOrg(moveTarget, { folder_id: '' })">
+          <Icon icon="tabler:files" aria-hidden="true" /><span>No folder (Library root)</span>
+        </button>
+        <button v-for="f in folders" :key="f.id" type="button" class="kx-rail-item" :class="{ on: moveTarget.folder_id === f.id }" @click="patchDocOrg(moveTarget, { folder_id: f.id })">
+          <Icon icon="tabler:folder" aria-hidden="true" /><span class="kx-cut">{{ f.name }}</span>
+        </button>
+      </div>
     </KbDrawer>
 
     <KbConfirm
@@ -306,7 +701,7 @@ watch([kbId, routeParam], async ([id, route]) => {
       @cancel="confirmTarget = null"
       @confirm="doRemove"
     >
-      Remove <strong>{{ confirmTarget ? nodeLabel(confirmTarget) : '' }}</strong> from this library? It and its indexed chunks are deleted; the change applies once indexing catches up.
+      Remove <strong>{{ confirmTarget ? nodeLabel(confirmTarget) : '' }}</strong> permanently from this library? It and its indexed chunks are deleted; the change applies once indexing catches up.
     </KbConfirm>
   </div>
 </template>

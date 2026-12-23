@@ -195,13 +195,41 @@ local function scope_count_column(scope: string?): string?
     return nil
 end
 
-local function browse_filter(db_type: any, store_id: any, opts: kb10.BrowseNodesOptions)
+local function is_org_scope(opts: any): boolean
+    return opts.scope == "templates" or opts.scope == "trash"
+        or (opts.scope == "documents" and type(opts.folder_id) == "string" and opts.folder_id ~= "")
+end
+
+local function browse_filter(db_type: any, store_id: any, opts: any)
     local clause = " FROM kb10_nodes WHERE store_id = $1"
-    local params = { store_id }
-    if scope_count_column(opts.scope) then
-        local failed = opts.scope == "failures" and "true" or "false"
+    local params: { any } = { store_id }
+    local tpl_true = db_type == sql.type.POSTGRES and "o.is_template = TRUE" or "o.is_template = 1"
+    local tpl_false = db_type == sql.type.POSTGRES and "o.is_template = FALSE" or "o.is_template = 0"
+
+    if opts.scope == "templates" then
+        return clause .. " AND " .. ops.SOURCE_ROOT .. " AND " .. ops.failed_document_sql(db_type) .. " = false" ..
+            " AND EXISTS (SELECT 1 FROM kb10_document_org o WHERE o.store_id = kb10_nodes.store_id" ..
+            " AND o.node_id = kb10_nodes.id AND o.trashed_at IS NULL AND " .. tpl_true .. ")", params
+    end
+    if opts.scope == "trash" then
+        return clause .. " AND " .. ops.SOURCE_ROOT ..
+            " AND EXISTS (SELECT 1 FROM kb10_document_org o WHERE o.store_id = kb10_nodes.store_id" ..
+            " AND o.node_id = kb10_nodes.id AND o.trashed_at IS NOT NULL)", params
+    end
+    if opts.scope == "documents" then
+        local base = clause .. " AND " .. ops.SOURCE_ROOT .. " AND " .. ops.failed_document_sql(db_type) .. " = false"
+        if type(opts.folder_id) == "string" and opts.folder_id ~= "" then
+            table.insert(params, opts.folder_id)
+            return base .. " AND EXISTS (SELECT 1 FROM kb10_document_org o WHERE o.store_id = kb10_nodes.store_id" ..
+                " AND o.node_id = kb10_nodes.id AND o.folder_id = $" .. #params ..
+                " AND o.trashed_at IS NULL AND " .. tpl_false .. ")", params
+        end
+        return base .. " AND NOT EXISTS (SELECT 1 FROM kb10_document_org o WHERE o.store_id = kb10_nodes.store_id" ..
+            " AND o.node_id = kb10_nodes.id AND (o.trashed_at IS NOT NULL OR " .. tpl_true .. "))", params
+    end
+    if opts.scope == "failures" then
         return clause .. " AND " .. ops.SOURCE_ROOT .. " AND " ..
-            ops.failed_document_sql(db_type) .. " = " .. failed, params
+            ops.failed_document_sql(db_type) .. " = true", params
     end
     if opts.parent_id and opts.parent_id ~= "" then
         table.insert(params, opts.parent_id)
@@ -232,7 +260,7 @@ local function decode_node_rows(rows: {StoredNode})
     end
 end
 
-local function read_nodes(handle: any, db_type: any, store_id: any, browse_opts: kb10.BrowseNodesOptions)
+local function read_nodes(handle: any, db_type: any, store_id: any, browse_opts: any)
     local fields = "id, store_id, parent_id, node_type, content_type, metadata, contextual_prefix_chunks, contextual_prefix_total_chunks, created_at, updated_at, external_source, external_id"
     if browse_opts.include_content then fields = fields .. ", content" end
     local clause, params = browse_filter(db_type, store_id, browse_opts)
@@ -244,7 +272,7 @@ local function read_nodes(handle: any, db_type: any, store_id: any, browse_opts:
     -- created_at and id for a stable, repeatable order across pages. Nodes without
     -- a chunk_index (concepts, documents, summaries) fall through to created_at/id.
     local order_by: string
-    if scope_count_column(browse_opts.scope) then
+    if scope_count_column(browse_opts.scope) or is_org_scope(browse_opts) then
         order_by = " ORDER BY created_at ASC, id ASC"
     elseif db_type == sql.type.SQLITE then
         -- (expr IS NULL) sorts NULL chunk_index last without relying on the
@@ -260,12 +288,30 @@ local function read_nodes(handle: any, db_type: any, store_id: any, browse_opts:
     return handle:query(query, params)
 end
 
-local function count_nodes(handle: any, db_type: any, store_id: any, opts: kb10.BrowseNodesOptions)
-    local column = scope_count_column(opts.scope)
-    if column then
-        local rows, err = handle:query("SELECT " .. column .. " AS total FROM kb10_stores WHERE id = $1", { store_id })
+local function count_nodes(handle: any, db_type: any, store_id: any, opts: any)
+    if opts.scope == "failures" then
+        local rows, err = handle:query("SELECT failed_count AS total FROM kb10_stores WHERE id = $1", { store_id })
         if err then return nil, err end
         return rows[1] and tonumber(rows[1].total) or 0
+    end
+    if opts.scope == "documents" and not is_org_scope(opts) then
+        local rows, err = handle:query("SELECT document_count AS total FROM kb10_stores WHERE id = $1", { store_id })
+        if err then return nil, err end
+        local raw_total = rows[1] and tonumber(rows[1].total) or 0
+        if raw_total == 0 then return 0 end
+        local tpl_true = db_type == sql.type.POSTGRES and "o.is_template = TRUE" or "o.is_template = 1"
+        local excl_rows, excl_err = handle:query([[
+            SELECT COUNT(*) AS excluded
+            FROM kb10_document_org o
+            JOIN kb10_nodes n ON n.store_id = o.store_id AND n.id = o.node_id
+            WHERE o.store_id = $1 AND n.node_type = 'document' AND n.parent_id IS NULL
+              AND (o.trashed_at IS NOT NULL OR ]] .. tpl_true .. [[)
+              AND ]] .. ops.failed_document_sql(db_type, "n.") .. [[ = false
+        ]], { store_id })
+        if excl_err then return nil, excl_err end
+        local excluded = excl_rows and excl_rows[1] and tonumber(excl_rows[1].excluded) or 0
+        local net = raw_total - excluded
+        return net > 0 and net or 0
     end
 
     local clause, params = browse_filter(db_type, store_id, opts)

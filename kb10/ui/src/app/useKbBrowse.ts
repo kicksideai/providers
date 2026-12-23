@@ -15,19 +15,21 @@ import { formatIndexingNotice } from './indexingNotice'
 // node disappears only after the engine materializes the delete and the component
 // meta refresh tells us to reconcile. A queued row stays visible (spinner) until
 // the browse read model no longer contains its node ID.
-export type DocumentScope = 'documents' | 'failures'
+export type DocumentScope = 'documents' | 'failures' | 'templates' | 'trash'
 const RECONCILE_WINDOW_MS = 400
 
 export function useKbBrowse(kbId: () => string, opts: {
   onChanged?: () => void
   includeIndexing?: boolean
   scope?: () => DocumentScope
+  folderId?: () => string
 } = {}) {
   const loading = ref(false)
   const notice = ref('')
   const indexingNotice = ref('')
   const indexingRetrying = ref(false)
   const nodes = ref<BrowseNode[]>([])
+  const scopeCounts = ref<{ templates: number; trash: number }>({ templates: 0, trash: 0 })
   // Server-side pagination: one page is fetched at a time (?limit&offset) and the
   // real total comes from the browse API's count. total drives the pager rather
   // than documents.length, which is a single capped window.
@@ -72,7 +74,9 @@ export function useKbBrowse(kbId: () => string, opts: {
       const offset = page.value * pageSize.value
       const indexing = opts.includeIndexing ? '&include_indexing=true' : ''
       const scope = opts.scope?.()
-      const filter = scope ? `scope=${scope}` : 'node_type=document'
+      const folderId = opts.folderId?.() || ''
+      const folderParam = scope === 'documents' && folderId ? `&folder_id=${encodeURIComponent(folderId)}` : ''
+      const filter = scope ? `scope=${scope}${folderParam}` : 'node_type=document'
       const { data } = await api.get(`/api/v1/kb10/${id}/browse?${filter}&limit=${pageSize.value}&offset=${offset}${indexing}`)
       if (seq !== loadSeq || kbId() !== id) return
       if (!data?.success) {
@@ -81,6 +85,12 @@ export function useKbBrowse(kbId: () => string, opts: {
       }
       nodes.value = (data.nodes || []) as BrowseNode[]
       total.value = Number(data.total) || 0
+      if (data.scope_counts && typeof data.scope_counts === 'object') {
+        scopeCounts.value = {
+          templates: Number(data.scope_counts.templates) || 0,
+          trash: Number(data.scope_counts.trash) || 0,
+        }
+      }
       indexingNotice.value = formatIndexingNotice(data.pending_source)
       indexingRetrying.value = data.pending_source?.retrying === true
       return true
@@ -224,7 +234,7 @@ export function useKbBrowse(kbId: () => string, opts: {
     pendingTimers.clear()
   })
 
-  watch([kbId, () => opts.scope?.()], ([id], [previousId]) => {
+  watch([kbId, () => opts.scope?.(), () => opts.folderId?.()], ([id], [previousId]) => {
     cancelRefresh()
     page.value = 0
     total.value = 0
@@ -236,7 +246,7 @@ export function useKbBrowse(kbId: () => string, opts: {
   }, { immediate: true })
 
   return {
-    loading, notice, indexingNotice, indexingRetrying, nodes, documents, deleting, load, reload: load, remove, findDoc,
+    loading, notice, indexingNotice, indexingRetrying, nodes, documents, deleting, scopeCounts, load, reload: load, remove, findDoc,
     page, pageSize, total, pageCount, hasPrev, hasNext, next, prev, goToPage, scheduleRefresh,
   }
 }

@@ -80,6 +80,7 @@ type VectorSearchOptions = {
 
 type BrowseNodesOptions = {
     scope: string?,
+    folder_id: string?,
     parent_id: string?,
     top_level: boolean?,
     node_type: string?,

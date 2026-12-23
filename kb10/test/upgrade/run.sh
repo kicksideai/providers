@@ -71,7 +71,7 @@ config=(--config "$harness/.wippy.yaml")
 # Always seed from a stripped source tree so test entries referencing new kb10
 # symbols (e.g. kickside.kb10.persist:documents) are only loaded during verify.
 seed_source=$stage/seed
-if [[ $state != "$current" ]]; then
+if [[ ${row[1]:-} != "-" ]]; then
     pins="kickside/kb10=$state"
     for index in "${!companions[@]}"; do
         pins+=" kickside/${companions[index]}=${row[index + 1]}"
@@ -79,7 +79,7 @@ if [[ $state != "$current" ]]; then
     done
     "$harness/upgrade/seed_source.sh" "$harness" "$seed_source" "$pins"
 else
-    "$harness/upgrade/seed_source.sh" "$harness" "$seed_source" "kickside/kb10=$current"
+    "$harness/upgrade/seed_source.sh" "$harness" "$seed_source" "kickside/kb10=$state"
 fi
 cp "$harness/wippy.lock" verify.lock
 "$wippy" update "${config[@]}" --src-dir "$seed_source" --profile published-upgrade-seed \

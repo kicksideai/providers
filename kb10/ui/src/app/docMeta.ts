@@ -35,14 +35,15 @@ export function docBadge(n: BrowseNode): string {
 }
 
 export function docIcon(n: BrowseNode): string {
-  const ct = n.content_type || ''
   const m = n.metadata || {}
+  const orig = String(m.original_mime_type || m.source_mime || '').toLowerCase()
+  const ct = orig || (n.content_type || '').toLowerCase()
   if (m.source_url) return 'tabler:world'
   if (ct === 'application/pdf') return 'tabler:file-type-pdf'
-  if (ct === 'text/markdown') return 'tabler:markdown'
-  if (ct === 'text/csv' || ct.includes('spreadsheet') || ct.includes('excel')) return 'tabler:table'
+  if (ct.includes('wordprocessingml') || ct === 'application/msword') return 'tabler:file-type-docx'
+  if (ct.includes('spreadsheet') || ct.includes('excel')) return 'tabler:file-type-xls'
+  if (ct === 'text/csv') return 'tabler:table'
   if (ct === 'application/json') return 'tabler:json'
-  if (ct.includes('word') || ct.includes('document')) return 'tabler:file-text'
   if (ct.includes('presentation') || ct.includes('powerpoint')) return 'tabler:presentation'
   if (ct === 'text/html') return 'tabler:file-code'
   if (ct.startsWith('image/')) return 'tabler:photo'

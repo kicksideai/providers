@@ -139,3 +139,25 @@ entries:
     imports:
       kb10_ops: kickside.kb10.persist:ops
       text_trim: kickside.contract:text_trim
+
+  - name: library_org
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Durable persistence for Library folders, templates, Trash soft-delete, and last-editor metadata.
+    source: file://library_org.lua
+    modules: [sql, uuid, time]
+    imports:
+      kb10_ops: kickside.kb10.persist:ops
+      text_trim: kickside.contract:text_trim
+
+  - name: document_collab
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Durable persistence for document edit suggestions (Accept/Decline) and comments.
+    source: file://document_collab.lua
+    modules: [sql, uuid, time]
+    imports:
+      kb10_ops: kickside.kb10.persist:ops
+      text_trim: kickside.contract:text_trim

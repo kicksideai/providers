@@ -243,6 +243,7 @@ entries:
     imports:
       documents: kickside.kb10.persist:documents
       document_live: kickside.kb10.persist:document_live
+      library_org: kickside.kb10.persist:library_org
       yrs_engine: kickside.kb10.engine.live:yrs_engine
       markdown_sanitize: kickside.kb10.engine.live:markdown_sanitize
       thread_ingest: kickside.knowledge.injection:thread_ingest

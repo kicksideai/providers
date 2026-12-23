@@ -110,6 +110,60 @@ function M.seed_snapshot(store_id: string, node_id: string, snapshot: string, se
     return true, nil
 end
 
+-- Race-free CAS seed: stores initial Yjs snapshot ONLY if no non-empty
+-- snapshot and no deltas exist yet. Returns true if this caller won the seed,
+-- false if an existing live state was already present.
+function M.seed_snapshot_cas(store_id: string, node_id: string, snapshot: string, settled_version: integer?): (boolean?, error?)
+    if not valid_ids(store_id, node_id) then return nil, invalid("valid store_id and node_id are required") end
+    if type(snapshot) ~= "string" or #snapshot == 0 then return nil, invalid("non-empty snapshot required") end
+    local sv = math.tointeger(settled_version) or 0
+
+    local db, db_err = ops.get_db()
+    if db_err or not db then return nil, db_err end
+    local tx, tx_err = db:begin()
+    if tx_err or not tx then db:release(); return nil, errors.wrap(tx_err or "tx begin failed", "failed to begin seed tx") end
+
+    local ins_res, ins_err = tx:execute([[INSERT INTO kb10_document_live
+        (store_id, node_id, snapshot, compacted_seq, head_seq, settled_version, settled_seq)
+        VALUES ($1, $2, $3, 0, 0, $4, 0)
+        ON CONFLICT (store_id, node_id) DO NOTHING]],
+        { store_id, node_id, as_binary(snapshot), sv })
+    if ins_err then return fail_tx(tx, db, errors.wrap(ins_err, "failed to insert live seed")) end
+
+    local won = ins_res ~= nil and tonumber(ins_res.rows_affected) == 1
+    if not won then
+        local upd_res, upd_err = tx:execute([[UPDATE kb10_document_live
+            SET snapshot = $1, settled_version = $2, updated_at = CURRENT_TIMESTAMP
+            WHERE store_id = $3 AND node_id = $4 AND head_seq = 0 AND compacted_seq = 0 AND length(snapshot) = 0]],
+            { as_binary(snapshot), sv, store_id, node_id })
+        if upd_err then return fail_tx(tx, db, errors.wrap(upd_err, "failed to update empty live seed")) end
+        won = upd_res ~= nil and tonumber(upd_res.rows_affected) == 1
+    end
+
+    local _, commit_err = tx:commit()
+    if commit_err then return fail_tx(tx, db, errors.wrap(commit_err, "failed to commit seed")) end
+    db:release()
+    return won, nil
+end
+
+-- Clear live CRDT state (used when restoring a historical version so the next
+-- open cleanly re-seeds from the restored Markdown snapshot).
+function M.clear(store_id: string, node_id: string): (boolean?, error?)
+    if not valid_ids(store_id, node_id) then return nil, invalid("valid store_id and node_id are required") end
+    local db, db_err = ops.get_db()
+    if db_err or not db then return nil, db_err end
+    local tx, tx_err = db:begin()
+    if tx_err or not tx then db:release(); return nil, tx_err end
+    local _, d1 = tx:execute("DELETE FROM kb10_document_updates WHERE store_id = $1 AND node_id = $2", { store_id, node_id })
+    if d1 then return fail_tx(tx, db, d1) end
+    local _, d2 = tx:execute("DELETE FROM kb10_document_live WHERE store_id = $1 AND node_id = $2", { store_id, node_id })
+    if d2 then return fail_tx(tx, db, d2) end
+    local _, c_err = tx:commit()
+    if c_err then return fail_tx(tx, db, c_err) end
+    db:release()
+    return true, nil
+end
+
 -- O(|delta|) hot-path durable append: inserts ONE binary delta row at `seq`
 -- guarded by PRIMARY KEY (store_id, node_id, seq) as a split-brain DB fence,
 -- and advances kb10_document_live.head_seq atomically.

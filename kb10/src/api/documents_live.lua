@@ -86,6 +86,19 @@ local function resolve_target(kb_id: string, req: any): (any?, string?, error?)
     return row, node_id, nil
 end
 
+local function resolve_actor_name(actor: any, body_name: any): string?
+    local name = type(body_name) == "string" and trim(body_name) or ""
+    if name ~= "" and name ~= "You" then return name end
+    if actor then
+        local meta = actor:meta()
+        if type(meta) == "table" then
+            local mname = trim(tostring(meta.name or meta.display_name or meta.email or ""))
+            if mname ~= "" then return mname end
+        end
+    end
+    return name ~= "" and name or nil
+end
+
 function M.join()
     local res, kb_id, ctx_err = request.open(component.ACCESS.READ)
     if ctx_err then return nil, ctx_err end
@@ -98,6 +111,7 @@ function M.join()
 
     local can_write = select(1, request.validate_access(kb_id, component.ACCESS.WRITE)) == true
     local actor = security.actor()
+    local actor_name = resolve_actor_name(actor, body.name)
     local state_vector = nil
     if type(body.state_vector_b64) == "string" and body.state_vector_b64 ~= "" then
         local decoded, d_err = base64.decode(body.state_vector_b64)
@@ -112,6 +126,10 @@ function M.join()
         actor_id = actor and actor:id() or "",
         can_write = can_write,
         state_vector = state_vector,
+        format = body.format == "tiptap" and "tiptap" or nil,
+        name = actor_name,
+        color = type(body.color) == "string" and body.color or nil,
+        kind = body.kind == "agent" and "agent" or "human",
     })
     if call_err or not ans then reply_error(res, call_err); return end
     if ans.ok ~= true then
@@ -122,6 +140,10 @@ function M.join()
         success = true,
         store_id = store_row.id,
         node_id = node_id,
+        self_name = actor_name,
+        seeded = ans.seeded == true,
+        content = ans.content,
+        title = ans.title,
         head_seq = ans.head_seq,
         compacted_seq = ans.compacted_seq,
         settled_version = ans.settled_version,
@@ -129,6 +151,7 @@ function M.join()
         snapshot_b64 = ans.snapshot_b64,
         diff_b64 = ans.diff_b64,
         updates = ans.updates or {},
+        editors = ans.editors or {},
     })
 end
 
@@ -176,6 +199,29 @@ function M.post_update()
     local raw_delta, dec_err = base64.decode(body.update_b64)
     if dec_err or type(raw_delta) ~= "string" or #raw_delta == 0 then
         reply_error(res, errors.new({ kind = errors.INVALID, message = "invalid base64 in update_b64" }))
+        return
+    end
+
+    if body.seed == true then
+        local ans, call_err = room_client.call(store_row.id, node_id, "seed", {
+            actor_id = actor_id,
+            can_write = true,
+            update_bytes = raw_delta,
+            force = body.force == true,
+        })
+        if call_err or not ans then reply_error(res, call_err); return end
+        if ans.ok ~= true then
+            request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
+            return
+        end
+        request.reply(res, http.STATUS.OK, {
+            success = true,
+            seeded = ans.seeded == true,
+            already_seeded = ans.already_seeded == true,
+            head_seq = ans.head_seq,
+            snapshot_b64 = ans.snapshot_b64,
+            updates = ans.updates,
+        })
         return
     end
 
@@ -246,6 +292,10 @@ function M.presence()
     local ans, call_err = room_client.call(store_row.id, node_id, "presence", {
         actor_id = actor and actor:id() or "",
         payload = type(body.payload) == "string" and body.payload or "",
+        awareness_b64 = type(body.awareness_b64) == "string" and body.awareness_b64 or nil,
+        name = resolve_actor_name(actor, body.name),
+        color = type(body.color) == "string" and body.color or nil,
+        kind = body.kind == "agent" and "agent" or "human",
     })
     if call_err or not ans then reply_error(res, call_err); return end
     if ans.ok ~= true then
@@ -282,10 +332,13 @@ function M.settle()
     if b_err or not body then reply_error(res, b_err); return end
 
     local actor = security.actor()
+    local md = type(body.markdown) == "string" and body.markdown
+        or (type(body.content) == "string" and body.content or nil)
     local ans, call_err = room_client.call(store_row.id, node_id, "settle", {
         actor_id = actor and actor:id() or "",
+        actor_name = resolve_actor_name(actor, body.actor_name),
         can_write = true,
-        markdown = type(body.markdown) == "string" and body.markdown or nil,
+        markdown = md,
         title = type(body.title) == "string" and body.title or nil,
     })
     if call_err or not ans then reply_error(res, call_err); return end

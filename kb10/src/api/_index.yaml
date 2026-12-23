@@ -36,7 +36,11 @@ entries:
   - name: browse
     kind: function.lua
     source: file://browse.lua
-    modules: [http, json, registry, security, sql]
+    modules: [http, json, registry, security, sql, uuid]
+    security:
+      policies:
+        - kickside.kb10.engine.live:doc_room_registry_policy
+        - kickside.kb10.engine.live:doc_room_reply_policy
     imports:
       http_errors: kickside.contract:http_errors
       component: kickside.component:component
@@ -44,6 +48,9 @@ entries:
       query_params: kickside.kb10.api:query_params
       thread_ingest: kickside.knowledge.injection:thread_ingest
       failed_upload_source: kickside.kb10.injection:failed_upload_source
+      library_org: kickside.kb10.persist:library_org
+      document_collab: kickside.kb10.persist:document_collab
+      room_client: kickside.kb10.engine.live:room_client
     method: handler
 
   - name: browse.endpoint
@@ -390,6 +397,10 @@ entries:
       query_params: kickside.kb10.api:query_params
       store: kickside.kb10.persist:store
       documents: kickside.kb10.persist:documents
+      document_live: kickside.kb10.persist:document_live
+      library_org: kickside.kb10.persist:library_org
+      document_collab: kickside.kb10.persist:document_collab
+      room_client: kickside.kb10.engine.live:room_client
       thread_ingest: kickside.knowledge.injection:thread_ingest
       text_trim: kickside.contract:text_trim
 
@@ -460,7 +471,10 @@ entries:
   - name: documents_restore
     kind: function.lua
     security:
-      policies: [kickside.kb10:document_content_publish]
+      policies:
+        - kickside.kb10:document_content_publish
+        - kickside.kb10.engine.live:doc_room_registry_policy
+        - kickside.kb10.engine.live:doc_room_reply_policy
     source: file://documents_restore.lua
     imports:
       implementation: kickside.kb10.api:documents_implementation
@@ -606,3 +620,203 @@ entries:
     method: POST
     func: documents_live_settle
     path: /kb10/{id}/documents/{node_id}/live/settle
+
+  # Library organization: folders, templates, and soft-delete Trash.
+  - name: library_org_implementation
+    kind: library.lua
+    meta:
+      comment: "Shared implementation for Library folders, templates, and Trash organization."
+    source: file://library_org.lua
+    modules: [http, json, security, uuid]
+    imports:
+      component: kickside.component:component
+      http_errors: kickside.contract:http_errors
+      request: kickside.kb10.api:request
+      store: kickside.kb10.persist:store
+      library_org: kickside.kb10.persist:library_org
+      text_trim: kickside.contract:text_trim
+
+  - name: folders_list
+    kind: function.lua
+    source: file://folders_list.lua
+    imports:
+      implementation: kickside.kb10.api:library_org_implementation
+    method: handler
+
+  - name: folders_list.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: GET
+    func: folders_list
+    path: /kb10/{id}/folders
+
+  - name: folders_create
+    kind: function.lua
+    source: file://folders_create.lua
+    imports:
+      implementation: kickside.kb10.api:library_org_implementation
+    method: handler
+
+  - name: folders_create.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: POST
+    func: folders_create
+    path: /kb10/{id}/folders
+
+  - name: folders_update
+    kind: function.lua
+    source: file://folders_update.lua
+    imports:
+      implementation: kickside.kb10.api:library_org_implementation
+    method: handler
+
+  - name: folders_update.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: PATCH
+    func: folders_update
+    path: /kb10/{id}/folders/{folder_id}
+
+  - name: folders_delete
+    kind: function.lua
+    source: file://folders_delete.lua
+    imports:
+      implementation: kickside.kb10.api:library_org_implementation
+    method: handler
+
+  - name: folders_delete.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: DELETE
+    func: folders_delete
+    path: /kb10/{id}/folders/{folder_id}
+
+  - name: documents_org_update
+    kind: function.lua
+    source: file://documents_org_update.lua
+    imports:
+      implementation: kickside.kb10.api:library_org_implementation
+    method: handler
+
+  - name: documents_org_update.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: PATCH
+    func: documents_org_update
+    path: /kb10/{id}/documents/{node_id}/org
+
+  # Document collaboration: edit suggestions (Accept/Decline) and comments.
+  - name: document_collab_implementation
+    kind: library.lua
+    meta:
+      comment: "Shared implementation for document edit suggestions and comments."
+    source: file://document_collab.lua
+    modules: [http, json, security, uuid]
+    imports:
+      component: kickside.component:component
+      http_errors: kickside.contract:http_errors
+      request: kickside.kb10.api:request
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      document_collab: kickside.kb10.persist:document_collab
+      library_org: kickside.kb10.persist:library_org
+      thread_ingest: kickside.knowledge.injection:thread_ingest
+      text_trim: kickside.contract:text_trim
+
+  - name: documents_suggestions_list
+    kind: function.lua
+    source: file://documents_suggestions_list.lua
+    imports:
+      implementation: kickside.kb10.api:document_collab_implementation
+    method: handler
+
+  - name: documents_suggestions_list.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: GET
+    func: documents_suggestions_list
+    path: /kb10/{id}/documents/{node_id}/suggestions
+
+  - name: documents_suggestions_create
+    kind: function.lua
+    source: file://documents_suggestions_create.lua
+    imports:
+      implementation: kickside.kb10.api:document_collab_implementation
+    method: handler
+
+  - name: documents_suggestions_create.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: POST
+    func: documents_suggestions_create
+    path: /kb10/{id}/documents/{node_id}/suggestions
+
+  - name: documents_suggestions_resolve
+    kind: function.lua
+    security:
+      policies: [kickside.kb10:document_content_publish]
+    source: file://documents_suggestions_resolve.lua
+    imports:
+      implementation: kickside.kb10.api:document_collab_implementation
+    method: handler
+
+  - name: documents_suggestions_resolve.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: POST
+    func: documents_suggestions_resolve
+    path: /kb10/{id}/documents/{node_id}/suggestions/{suggestion_id}/resolve
+
+  - name: documents_comments_list
+    kind: function.lua
+    source: file://documents_comments_list.lua
+    imports:
+      implementation: kickside.kb10.api:document_collab_implementation
+    method: handler
+
+  - name: documents_comments_list.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: GET
+    func: documents_comments_list
+    path: /kb10/{id}/documents/{node_id}/comments
+
+  - name: documents_comments_create
+    kind: function.lua
+    source: file://documents_comments_create.lua
+    imports:
+      implementation: kickside.kb10.api:document_collab_implementation
+    method: handler
+
+  - name: documents_comments_create.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: POST
+    func: documents_comments_create
+    path: /kb10/{id}/documents/{node_id}/comments
+
+  - name: documents_comments_resolve
+    kind: function.lua
+    source: file://documents_comments_resolve.lua
+    imports:
+      implementation: kickside.kb10.api:document_collab_implementation
+    method: handler
+
+  - name: documents_comments_resolve.endpoint
+    kind: http.endpoint
+    meta:
+      router: ""
+    method: POST
+    func: documents_comments_resolve
+    path: /kb10/{id}/documents/{node_id}/comments/{comment_id}/resolve

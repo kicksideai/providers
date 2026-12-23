@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, defineAsyncComponent } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api, loadByTagName } from '@wippy-fe/proxy'
 import {
+  type BrowseNode,
   type GraphConcept,
   type GraphEdge,
   conceptColor,
@@ -14,22 +15,20 @@ import {
   isRawRenderable,
   uploadIdOf,
 } from './types'
-import { KbTabs, type KbTab, OriginalOverlay, KbSummary, ViewOriginalButton } from './shared'
+import { KbTabs, type KbTab, OriginalOverlay, ViewOriginalButton } from './shared'
 
-// The wiki reading column. For the selected concept it resolves the DOCUMENT
-// nodes attached to it, fetches each one's original ingested source, and renders
-// it as one clean prose column through the shared <wc-resource-view> (markdown /
-// pdf / image renderers live in their own kickside bundles, never here). A pure
-// category with no documents renders its sub-pages as a browse grid. Sub-pages
-// and related links live in the meta rail, so the measure stays uncluttered.
-const props = defineProps<{
+const TiptapDocWorkspace = defineAsyncComponent(() => import('./editor/TiptapDocWorkspace.vue'))
+
+const props = withDefaults(defineProps<{
   kbId: string
   concept: GraphConcept | null
   edges: GraphEdge[]
   conceptsById: Map<string, GraphConcept>
-}>()
+  canWrite?: boolean
+}>(), { canWrite: false })
 const emit = defineEmits<{
   (e: 'navigate', concept: GraphConcept): void
+  (e: 'updated'): void
 }>()
 
 interface DocPage {
@@ -83,6 +82,30 @@ const subPages = computed(() => subPagesOf(props.concept, props.edges, props.con
 const related = computed(() => relatedOf(props.concept, props.edges, props.conceptsById))
 
 const hasArticle = computed(() => pages.value.length > 0)
+const wikiTopicPills = computed(() => {
+  const pills: { id: string; label: string }[] = []
+  const seen = new Set<string>()
+  for (const s of subPages.value) {
+    if (!seen.has(s.id)) { seen.add(s.id); pills.push({ id: s.id, label: s.label || s.id }) }
+  }
+  for (const r of related.value) {
+    if (!seen.has(r.concept.id)) { seen.add(r.concept.id); pills.push({ id: r.concept.id, label: r.concept.label || r.concept.id }) }
+  }
+  return pills
+})
+function asBrowseNode(p: DocPage): BrowseNode {
+  return {
+    id: p.id,
+    node_type: 'document',
+    content: p.content,
+    content_type: p.contentType,
+    metadata: p.metadata,
+  }
+}
+function onTopicPillClick(topicId: string) {
+  const c = props.conceptsById.get(topicId)
+  if (c) emit('navigate', c)
+}
 
 type DocTab = 'rendered' | 'chunks'
 const docTabs = computed<KbTab[]>(() => {
@@ -198,15 +221,18 @@ async function load() {
   }
 }
 
-watch(() => [props.concept?.id, props.kbId], () => load(), { immediate: true })
+watch([() => props.concept?.id, () => props.kbId], ([nextId, nextKb], [prevId, prevKb]) => {
+  if (prevId !== undefined && nextId === prevId && nextKb === prevKb) return
+  load()
+}, { immediate: true })
 watch(() => props.concept?.id, () => { origPage.value = null })
 </script>
 
 <template>
   <article v-if="concept" class="wr">
-    <!-- The KB header already names the wiki, so the root page skips its own
-         title and opens straight into its description + section grid. -->
-    <header v-if="!concept.is_root || concept.description" class="wr-head">
+    <!-- The KB header already names the wiki, and a single-document page renders
+         its title directly inside the Tiptap workspace bar (matching documents-proto). -->
+    <header v-if="(!concept.is_root || concept.description) && !(pages.length === 1 && docTab === 'rendered')" class="wr-head">
       <template v-if="!concept.is_root">
         <div class="wr-title-row">
           <h1 class="wr-title">{{ concept.label || concept.id }}</h1>
@@ -253,8 +279,16 @@ watch(() => props.concept?.id, () => { origPage.value = null })
               {{ pageOpen(p.id) ? 'Collapse' : 'Read' }}
             </button>
           </div>
-          <KbSummary v-if="summaryById.get(p.id)" :text="summaryById.get(p.id) as string" />
-          <wc-resource-view v-if="pageOpen(p.id)" class="wr-rv" content-type="text/markdown" :source="p.content" />
+          <TiptapDocWorkspace
+            v-if="pageOpen(p.id)"
+            :kb-id="kbId"
+            :node="asBrowseNode(p)"
+            :can-write="canWrite"
+            :show-back="false"
+            :topics="pages.length === 1 ? wikiTopicPills : []"
+            @select-topic="onTopicPillClick"
+            @updated="emit('updated')"
+          />
           <div v-if="provenanceItems(p, pageOpen(p.id)).length" class="wr-prov">
             <div v-for="item in provenanceItems(p, pageOpen(p.id))" :key="item.key" class="wr-prov-row">
               <span class="wr-prov-k">{{ item.label }}</span>
@@ -316,9 +350,9 @@ watch(() => props.concept?.id, () => { origPage.value = null })
         <span>This page has no content yet.</span>
       </div>
 
-      <!-- Cross-links: sub-pages (only when an article fills the page; for an
-           index the grid already lists them) and related concepts. -->
-      <footer v-if="related.length || (hasArticle && subPages.length)" class="wr-foot">
+      <!-- Cross-links: sub-pages and related concepts (omitted when a single
+           document already renders the unified Topics pills bar inside the editor). -->
+      <footer v-if="(related.length || (hasArticle && subPages.length)) && !(hasArticle && pages.length === 1)" class="wr-foot">
         <div v-if="hasArticle && subPages.length" class="wr-foot-group">
           <span class="wr-foot-h">Sub-pages</span>
           <div class="wr-foot-links">

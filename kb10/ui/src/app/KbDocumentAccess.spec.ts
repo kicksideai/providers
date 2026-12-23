@@ -3,6 +3,7 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 import KbDocument from './KbDocument.vue'
 import IconButton from './shared/IconButton.vue'
+import KbButton from './shared/KbButton.vue'
 
 const proxy = vi.hoisted(() => ({ get: vi.fn(), handleError: vi.fn() }))
 vi.mock('@wippy-fe/proxy', () => ({
@@ -21,38 +22,43 @@ const nodes = [{ id: 'handbook', node_type: 'document', metadata: { title: 'Hand
 function serve(detail: unknown) {
   proxy.get.mockImplementation(async (url: string) => {
     if (url === '/api/v1/knowledge/kb') return { data: detail }
+    if (url.endsWith('/folders')) return { data: { success: true, folders: [] } }
     return { data: { success: true, nodes, total: nodes.length } }
   })
 }
 
-async function actionLabels() {
-  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false, RailHeader: false } } })
+async function mountLibrary() {
+  const wrapper = shallowMount(KbDocument, {
+    global: { stubs: { KbShell: false, RailHeader: false, KbButton: false } },
+  })
   await flushPromises()
-  const labels = wrapper.findAllComponents(IconButton).map(button => button.props('label'))
-  return { wrapper, labels }
+  const iconLabels = wrapper.findAllComponents(IconButton).map((b) => b.props('label'))
+  const buttonTexts = wrapper.findAllComponents(KbButton).map((b) => b.text().trim())
+  return { wrapper, iconLabels, buttonTexts }
 }
 
 beforeEach(() => { vi.clearAllMocks() })
 
-it('offers no Add document and no document Delete to a member with read access', async () => {
+it('offers no write actions (New folder, Upload, New) to a member with read access', async () => {
   serve({ success: true, id: 'kb', access_level: 1 })
-  const { wrapper, labels } = await actionLabels()
+  const { wrapper, iconLabels, buttonTexts } = await mountLibrary()
   try {
     expect(proxy.get).toHaveBeenCalledWith('/api/v1/knowledge/kb')
-    expect(labels).toContain('Search')
-    expect(labels).not.toContain('Add document')
-    expect(labels).not.toContain('Delete Handbook')
+    expect(iconLabels).not.toContain('New folder')
+    expect(buttonTexts).not.toContain('Upload')
+    expect(buttonTexts).not.toContain('New')
   } finally {
     wrapper.unmount()
   }
 })
 
-it.each([2, 3, 15])('offers Add document and document Delete to a caller with access level %i', async (access_level) => {
+it.each([2, 3, 15])('offers New folder, Upload, and New to a caller with access level %i', async (access_level) => {
   serve({ success: true, id: 'kb', access_level })
-  const { wrapper, labels } = await actionLabels()
+  const { wrapper, iconLabels, buttonTexts } = await mountLibrary()
   try {
-    expect(labels).toContain('Add document')
-    expect(labels).toContain('Delete Handbook')
+    expect(iconLabels).toContain('New folder')
+    expect(buttonTexts).toContain('Upload')
+    expect(buttonTexts).toContain('New')
   } finally {
     wrapper.unmount()
   }
@@ -60,12 +66,16 @@ it.each([2, 3, 15])('offers Add document and document Delete to a caller with ac
 
 it('shows the access read failure and offers no write actions', async () => {
   serve({ success: false, error: 'knowledge base not found' })
-  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false, RailHeader: false, KbNotice: false } } })
+  const wrapper = shallowMount(KbDocument, {
+    global: { stubs: { KbShell: false, RailHeader: false, KbNotice: false, KbButton: false } },
+  })
   try {
     await flushPromises()
-    const labels = wrapper.findAllComponents(IconButton).map(button => button.props('label'))
-    expect(labels).not.toContain('Add document')
-    expect(labels).not.toContain('Delete Handbook')
+    const iconLabels = wrapper.findAllComponents(IconButton).map((b) => b.props('label'))
+    const buttonTexts = wrapper.findAllComponents(KbButton).map((b) => b.text().trim())
+    expect(iconLabels).not.toContain('New folder')
+    expect(buttonTexts).not.toContain('Upload')
+    expect(buttonTexts).not.toContain('New')
     expect(wrapper.text()).toContain('knowledge base not found')
   } finally {
     wrapper.unmount()

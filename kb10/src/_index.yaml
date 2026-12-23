@@ -163,6 +163,17 @@ entries:
       - { entry: kickside.kb10.api:documents_live_presence.endpoint, path: .meta.router }
       - { entry: kickside.kb10.api:documents_live_leave.endpoint, path: .meta.router }
       - { entry: kickside.kb10.api:documents_live_settle.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:folders_list.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:folders_create.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:folders_update.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:folders_delete.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_org_update.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_suggestions_list.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_suggestions_create.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_suggestions_resolve.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_comments_list.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_comments_create.endpoint, path: .meta.router }
+      - { entry: kickside.kb10.api:documents_comments_resolve.endpoint, path: .meta.router }
 
   - name: ui_server
     kind: ns.requirement
@@ -225,6 +236,10 @@ entries:
       - entry: kickside.kb10.migrations:19_document_versions
         path: .meta.target_db
       - entry: kickside.kb10.migrations:20_document_live
+        path: .meta.target_db
+      - entry: kickside.kb10.migrations:21_library_organization
+        path: .meta.target_db
+      - entry: kickside.kb10.migrations:22_document_collaboration
         path: .meta.target_db
       - entry: kickside.kb10:db_config
         path: .meta.db_id
