@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.79](https://github.com/kicksideai/providers/compare/kb10-v0.2.78...kb10-v0.2.79) (2026-12-23)
+
+
+### Features
+
+* **kb10:** add yrs-wasm Y.XmlFragment markdown serializer, daily dirty-document reconciler, and EVENTUAL doc_room conflict compensation ([#431](https://github.com/kicksideai/providers/issues/431)) ([77a9aa8](https://github.com/kicksideai/providers/commit/77a9aa8c855d86f1aeb6f04c78544e21e9c2e7e9))
+
 ## [0.2.78](https://github.com/kicksideai/providers/compare/kb10-v0.2.77...kb10-v0.2.78) (2026-12-23)
 
 
