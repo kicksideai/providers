@@ -274,3 +274,16 @@ entries:
     imports:
       migration: wippy.migration:migration
     method: migrate
+
+  - name: 24_document_live_dirty_index
+    kind: function.lua
+    meta:
+      type: migration
+      tags: [kickside, kb10, schema]
+      comment: Partial index over dirty live documents (head_seq > settled_seq) for low-pressure reconciliation sweeps.
+      target_db: ""
+      timestamp: "2026-12-23T21:00:00Z"
+    source: file://24_document_live_dirty_index.lua
+    imports:
+      migration: wippy.migration:migration
+    method: migrate

@@ -149,7 +149,7 @@ local function define_tests()
                     can_write = true,
                     format = "tiptap",
                     name = "Tab Crasher",
-                }, { idle_exit_ms = 60, settle_idle_ms = 80, presence_ttl_ms = 450, presence_sweep_ms = 50 })
+                }, { idle_exit_ms = 80, settle_idle_ms = 120, presence_ttl_ms = 450, presence_sweep_ms = 80 })
                 test.is_nil(jerr)
                 test.is_true(j.ok)
 
@@ -177,19 +177,21 @@ local function define_tests()
             local remaining = wait_zero_rooms(sid, nids, 8000)
             test.eq(remaining, 0)
 
-            -- Verify ZERO data loss: every single doc kept its settled Markdown AND compacted live snapshot!
+            -- Verify ZERO data loss: every single doc settled real Tiptap Markdown
+            -- via yrs.read_markdown AND compacted its live snapshot (0 pending rows)!
             local intact = 0
             local pending_total = 0
             for _, nid in ipairs(nids) do
                 local after, gerr = documents.get(sid, nid)
                 test.is_nil(gerr)
                 test.not_nil(after)
-                if tostring(after.content):find("Must survive abrupt tab close intact.", 1, true) ~= nil then
+                if tostring(after.content):find("Tiptap live content", 1, true) ~= nil then
                     intact = intact + 1
                 end
                 local live, lerr = document_live.load(sid, nid)
                 test.is_nil(lerr)
                 test.is_true(#(live.snapshot or "") > 0)
+                test.eq(live.settled_seq, live.head_seq)
                 pending_total = pending_total + count_pending_update_rows(sid, nid)
             end
             print("SOAK_ABRUPT_TIPTAP_20=" .. json.encode({

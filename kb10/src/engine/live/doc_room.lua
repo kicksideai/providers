@@ -51,10 +51,42 @@ local function room_name(store_id: string, node_id: string): string
     return "kickside.kb10.engine.live:doc_room:" .. store_id .. ":" .. node_id
 end
 
+local function is_conflict_err(err: any): boolean
+    return type(err) == "userdata" and errors.is(err, errors.CONFLICT)
+end
+
+local function has_ownership(state: any): boolean
+    local owner = process.registry.lookup(state.name)
+    return owner == nil or owner == process.pid()
+end
+
+local function safe_unregister(name: string)
+    local owner = process.registry.lookup(name)
+    if owner == nil or owner == process.pid() then
+        process.registry.unregister(name, process.registry.EVENTUAL)
+    end
+end
+
+local function normalize_version_author_kind(kind: any): string
+    if kind == "agent" then return "agent" end
+    return "human"
+end
+
 local function reply(msg: any, payload: any)
     if type(msg) == "table" and msg.reply_pid and msg.reply_topic then
         process.send(msg.reply_pid, msg.reply_topic, payload)
     end
+end
+
+local function reply_conflict_exit(cmd: any, reason: string): boolean
+    reply(cmd, {
+        ok = false,
+        conflict = true,
+        retryable = true,
+        code = "room_conflict",
+        error = reason,
+    })
+    return true
 end
 
 -- Deliver a per-user realtime message through kickside.contract:realtime
@@ -191,31 +223,22 @@ end
 
 -- Cold path: settle current live state to an immutable kb10_document_versions
 -- snapshot and emit content.upserted for asynchronous selective re-embedding.
-local function run_settle(state: any, actor_id: string?, author_kind: string?, provided_md: string?, provided_title: string?, actor_name: string?): (any?, error?)
+local function run_settle(state: any, actor_id: string?, author_kind: string?, provided_md: string?, provided_title: string?, actor_name: string?, is_reconcile: boolean?): (any?, error?)
     if state.pending_count > 0 then
         local ok, c_err = run_compaction(state)
         if not ok then return nil, c_err end
     end
     local md = provided_md
     if type(md) ~= "string" then
-        -- Tiptap stores structured ProseMirror nodes in Y.XmlFragment("default"),
-        -- not Y.Text("content"). Never overwrite kb10_nodes.content with "" when
-        -- a server-side idle/shutdown timer fires without client-serialized Markdown:
-        -- the compacted binary CRDT snapshot is already durably persisted above,
-        -- so reopening the doc hydrates every keystroke with zero data loss.
-        if state.live_format == "tiptap" then
-            state.dirty = false
-            return {
-                version = state.settled_version,
-                title = state.doc_title,
-                content = state.doc_content,
-                preserved_tiptap_live = true,
-            }, nil
-        end
-        local text, read_err = state.yrs.read_text(state.snapshot)
+        -- Serialize Markdown via yrs-wasm read_markdown (supports both Tiptap
+        -- Y.XmlFragment("default") and legacy Y.Text("content")). Fall back to
+        -- read_text only for custom test doubles that omit read_markdown.
+        local reader = state.yrs.read_markdown or state.yrs.read_text
+        local text, read_err = reader(state.snapshot)
         if read_err then return nil, read_err end
-        if (not text or text == "") and #state.snapshot > 0 and state.doc_content ~= "" then
-            state.live_format = "tiptap"
+        -- Belt-and-suspenders guard: never overwrite non-empty settled Markdown
+        -- with "" if a Tiptap fragment decoded empty unexpectedly.
+        if (not text or text == "") and #state.snapshot > 0 and state.doc_content ~= "" and state.live_format == "tiptap" then
             state.dirty = false
             return {
                 version = state.settled_version,
@@ -227,12 +250,30 @@ local function run_settle(state: any, actor_id: string?, author_kind: string?, p
         md = text or ""
     end
     local clean_md = sanitize.sanitize_markdown(md :: string)
+    -- If a background reconciliation pass discovers the serialized Markdown is
+    -- byte-identical to the already-settled content, advance settled_seq
+    -- without creating a duplicate version or unnecessary re-embed.
+    if is_reconcile == true and provided_title == nil and clean_md == state.doc_content then
+        state.settled_seq = state.head_seq
+        state.dirty = false
+        state.live_repo.mark_settled(state.store_id, state.node_id, state.settled_version, state.head_seq)
+        return {
+            version = state.settled_version,
+            title = state.doc_title,
+            content = state.doc_content,
+            unchanged = true,
+        }, nil
+    end
+    local effective_actor = (is_reconcile == true and state.last_editor_id) or actor_id or state.last_editor_id
+    local effective_kind = normalize_version_author_kind(
+        (is_reconcile == true and state.last_author_kind) or author_kind or state.last_author_kind
+    )
     local saved, edit_err = state.docs_repo.edit(state.store_id, state.node_id, {
         content = clean_md,
         title = provided_title,
         expected_version = state.settled_version,
-        actor_id = actor_id or state.last_editor_id,
-        author_kind = author_kind or "human",
+        actor_id = effective_actor,
+        author_kind = effective_kind,
     })
     if edit_err or not saved then return nil, edit_err end
 
@@ -244,10 +285,10 @@ local function run_settle(state: any, actor_id: string?, author_kind: string?, p
     state.live_repo.mark_settled(state.store_id, state.node_id, saved.version, state.head_seq)
     if state.org_repo and state.org_repo.touch_editor then
         local resolved_name = actor_name
-        if (not resolved_name or resolved_name == "") and actor_id and state.subscribers[actor_id] then
-            resolved_name = state.subscribers[actor_id].name
+        if (not resolved_name or resolved_name == "") and effective_actor and state.subscribers[effective_actor] then
+            resolved_name = state.subscribers[effective_actor].name
         end
-        state.org_repo.touch_editor(state.store_id, state.node_id, actor_id or state.last_editor_id, resolved_name, author_kind or "human")
+        state.org_repo.touch_editor(state.store_id, state.node_id, effective_actor, resolved_name, effective_kind)
     end
 
     if state.emit_settled_fn then
@@ -314,6 +355,17 @@ local function load_state(config: any): (any?, error?)
         end
     end
 
+    local last_editor_id: string? = nil
+    local last_author_kind: string = "human"
+    local pending_list = loaded.updates or {}
+    if #pending_list > 0 then
+        local tail = pending_list[#pending_list]
+        if type(tail.actor_id) == "string" and tail.actor_id ~= "" then
+            last_editor_id = tail.actor_id
+        end
+        last_author_kind = normalize_version_author_kind(tail.author_kind)
+    end
+
     return {
         store_id = store_id,
         node_id = node_id,
@@ -333,12 +385,13 @@ local function load_state(config: any): (any?, error?)
         head_seq = loaded.head_seq or 0,
         settled_version = doc.version or 0,
         settled_seq = loaded.settled_seq or 0,
-        pending_updates = loaded.updates or {},
+        pending_updates = pending_list,
         pending_count = loaded.pending_count or 0,
         pending_bytes = loaded.pending_bytes or 0,
         dirty = (loaded.head_seq or 0) > (loaded.settled_seq or 0),
         last_dirty_ns = time.now():unix_nano(),
-        last_editor_id = nil,
+        last_editor_id = last_editor_id,
+        last_author_kind = last_author_kind,
         subscribers = {},
         compact_count = tonumber(config.compact_count) or DEFAULT_COMPACT_COUNT,
         compact_bytes = tonumber(config.compact_bytes) or DEFAULT_COMPACT_BYTES,
@@ -562,11 +615,17 @@ local function handle_command(state: any, cmd: any): boolean
             return false
         end
 
+        if not has_ownership(state) then
+            return reply_conflict_exit(cmd, "doc_room ownership superseded before update")
+        end
         -- Hard memory bound: if pending updates exceed hard cap, compact synchronously
         -- before accepting more deltas so a long-running room stays flat in RAM.
         if state.pending_count >= HARD_MAX_PENDING_UPDATES or state.pending_bytes >= HARD_MAX_PENDING_BYTES then
             local ok, c_err = run_compaction(state)
             if not ok then
+                if is_conflict_err(c_err) then
+                    return reply_conflict_exit(cmd, "compaction conflict; exiting to converge on winning room")
+                end
                 reply(cmd, {
                     ok = false,
                     error = "room compaction backpressure: " .. tostring(c_err),
@@ -593,10 +652,16 @@ local function handle_command(state: any, cmd: any): boolean
         local appended, app_err = state.live_repo.append_update(
             state.store_id, state.node_id, next_seq, user_id, kind, delta)
         if not appended or app_err then
+            if is_conflict_err(app_err) then
+                -- EVENTUAL split-spawn compensation: DB sequence fence detected
+                -- a concurrent writer. Exit cleanly so room_client retries
+                -- against the winning / freshly warm-loaded doc_room.
+                return reply_conflict_exit(cmd, tostring(app_err))
+            end
             reply(cmd, {
                 ok = false,
                 error = tostring(app_err or "failed to persist update"),
-                code = (type(app_err) == "userdata" and errors.is(app_err, errors.CONFLICT)) and "seq_conflict" or "internal",
+                code = "internal",
             })
             return false
         end
@@ -606,6 +671,7 @@ local function handle_command(state: any, cmd: any): boolean
         state.dirty = true
         state.last_dirty_ns = time.now():unix_nano()
         state.last_editor_id = user_id
+        state.last_author_kind = normalize_version_author_kind(kind)
         touch_subscriber(state, user_id)
         state.hot_path_updates = state.hot_path_updates + 1
         state.pending_count = state.pending_count + 1
@@ -659,6 +725,9 @@ local function handle_command(state: any, cmd: any): boolean
             reply(cmd, { ok = false, error = "content exceeds maximum document size", code = "payload_too_large" })
             return false
         end
+        if not has_ownership(state) then
+            return reply_conflict_exit(cmd, "doc_room ownership superseded before agent edit")
+        end
         if not state.seeded then
             local ok, s_err = ensure_legacy_text_seed(state)
             if not ok then
@@ -669,6 +738,9 @@ local function handle_command(state: any, cmd: any): boolean
         if state.pending_count > 0 then
             local ok, c_err = run_compaction(state)
             if not ok then
+                if is_conflict_err(c_err) then
+                    return reply_conflict_exit(cmd, tostring(c_err))
+                end
                 reply(cmd, { ok = false, error = tostring(c_err) })
                 return false
             end
@@ -689,6 +761,9 @@ local function handle_command(state: any, cmd: any): boolean
         local appended, app_err = state.live_repo.append_update(
             state.store_id, state.node_id, next_seq, user_id, "agent", delta)
         if not appended or app_err then
+            if is_conflict_err(app_err) then
+                return reply_conflict_exit(cmd, tostring(app_err))
+            end
             reply(cmd, { ok = false, error = tostring(app_err) })
             return false
         end
@@ -699,6 +774,7 @@ local function handle_command(state: any, cmd: any): boolean
         state.dirty = true
         state.last_dirty_ns = time.now():unix_nano()
         state.last_editor_id = user_id
+        state.last_author_kind = "agent"
         touch_subscriber(state, user_id)
         state.agent_edits = state.agent_edits + 1
         state.pending_count = state.pending_count + 1
@@ -844,7 +920,8 @@ local function handle_command(state: any, cmd: any): boolean
             end
             current_state = merged
         end
-        local text, r_err = state.yrs.read_text(current_state)
+        local reader = state.yrs.read_markdown or state.yrs.read_text
+        local text, r_err = reader(current_state)
         if r_err then
             reply(cmd, { ok = false, error = tostring(r_err) })
             return false
@@ -859,8 +936,58 @@ local function handle_command(state: any, cmd: any): boolean
         return false
     end
 
+    -- Low-pressure reconciliation op invoked by doc_reconciler for orphaned
+    -- dirty documents (head_seq > settled_seq). Skips immediately if any active
+    -- editor is currently connected so live sessions are never disrupted.
+    if op == "reconcile" then
+        if not has_ownership(state) then
+            return reply_conflict_exit(cmd, "doc_room ownership superseded before reconcile")
+        end
+        local subs = subscriber_count(state)
+        if subs > 0 then
+            reply(cmd, {
+                ok = true,
+                skipped = true,
+                reason = "active_editors",
+                subscribers = subs,
+            })
+            return false
+        end
+        if not state.dirty and state.head_seq <= state.settled_seq then
+            reply(cmd, {
+                ok = true,
+                skipped = true,
+                reason = "already_settled",
+                settled_version = state.settled_version,
+                settled_seq = state.settled_seq,
+            })
+            return false
+        end
+        local actor = trim(cmd.actor_id) ~= "" and trim(cmd.actor_id) or "system:reconciler"
+        local saved, s_err = run_settle(state, actor, state.last_author_kind or "human", nil, nil, nil, true)
+        if s_err or not saved then
+            if is_conflict_err(s_err) then
+                return reply_conflict_exit(cmd, tostring(s_err))
+            end
+            reply(cmd, { ok = false, error = tostring(s_err or "reconcile settle failed") })
+            return false
+        end
+        reply(cmd, {
+            ok = true,
+            reconciled = true,
+            version = saved.version,
+            settled_seq = state.settled_seq,
+            unchanged = saved.unchanged == true,
+            content_bytes = #(saved.content or ""),
+        })
+        return false
+    end
+
     if op == "compact" then
         local ok, c_err = run_compaction(state)
+        if not ok and is_conflict_err(c_err) then
+            return reply_conflict_exit(cmd, tostring(c_err))
+        end
         reply(cmd, { ok = ok, error = c_err and tostring(c_err) or nil, compacted_seq = state.compacted_seq })
         return false
     end
@@ -906,9 +1033,12 @@ local function run(config: any)
     local node_id = trim(config.node_id)
     local name = room_name(store_id, node_id)
 
-    -- Single-flight consistent registration: if another spawn raced and won,
-    -- exit immediately so there is strictly one actor per active document.
-    local registered, reg_err = process.registry.register(name, nil, process.registry.CONSISTENT)
+    -- Ephemeral session-driven registration uses EVENTUAL scope (avoiding Raft
+    -- CONSISTENT consensus churn per document open/close). Rare split-spawn
+    -- windows during gossip convergence are fenced by DB PRIMARY KEY
+    -- (store_id, node_id, seq) + CAS, triggering conflict-exit compensation so
+    -- room_client transparently retries against the winning actor.
+    local registered, reg_err = process.registry.register(name, nil, process.registry.EVENTUAL)
     if not registered then
         if config.ready_pid and config.ready_topic then
             process.send(config.ready_pid, config.ready_topic, { ok = false, already_registered = true, error = tostring(reg_err) })
@@ -918,7 +1048,7 @@ local function run(config: any)
 
     local state, load_err = load_state(config)
     if load_err or not state then
-        process.registry.unregister(name)
+        safe_unregister(name)
         if config.ready_pid and config.ready_topic then
             process.send(config.ready_pid, config.ready_topic, { ok = false, error = tostring(load_err) })
         end
@@ -1013,7 +1143,7 @@ local function run(config: any)
     end
 
     process.unlisten(cmd_ch)
-    process.registry.unregister(name)
+    safe_unregister(name)
     return {
         ok = true,
         exited_idle = true,

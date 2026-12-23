@@ -15,7 +15,7 @@ entries:
       comment: O(|delta|) hot-path Yjs v1 update validator with hard byte/block limits.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
+    hash: sha256:97b954b1d25b4f704258c79434979ebca937a146dba675689b6dd578be0a608b
     method: validate-update
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -28,7 +28,7 @@ entries:
       comment: Cold-path Yjs v1 update merger and compactor via yrs::merge_updates_v1.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
+    hash: sha256:97b954b1d25b4f704258c79434979ebca937a146dba675689b6dd578be0a608b
     method: merge-updates
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -41,7 +41,7 @@ entries:
       comment: Extracts a Yjs v1 state vector from a binary document snapshot.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
+    hash: sha256:97b954b1d25b4f704258c79434979ebca937a146dba675689b6dd578be0a608b
     method: state-vector
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -54,7 +54,7 @@ entries:
       comment: Computes minimal missing Yjs v1 update diff relative to a client state vector.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
+    hash: sha256:97b954b1d25b4f704258c79434979ebca937a146dba675689b6dd578be0a608b
     method: diff-state
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -67,7 +67,7 @@ entries:
       comment: Seeds a Y.Text("content") CRDT binary snapshot from UTF-8 Markdown.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
+    hash: sha256:97b954b1d25b4f704258c79434979ebca937a146dba675689b6dd578be0a608b
     method: seed-text
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -80,7 +80,7 @@ entries:
       comment: Computes minimal conflict-free CRDT delta for an agent text replacement.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
+    hash: sha256:97b954b1d25b4f704258c79434979ebca937a146dba675689b6dd578be0a608b
     method: apply-text-edit
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
@@ -93,8 +93,21 @@ entries:
       comment: Reads UTF-8 Markdown text out of a compacted yrs binary snapshot.
     fs: kickside.kb10.engine.live:yrs_assets
     path: kb10_yrs_wasm.wasm
-    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
+    hash: sha256:97b954b1d25b4f704258c79434979ebca937a146dba675689b6dd578be0a608b
     method: read-text
+    imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
+    pool: { type: inline }
+    options:
+      limits: { max_execution_ms: 10000 }
+
+  - name: yrs_read_markdown
+    kind: function.wasm
+    meta:
+      comment: Serializes Markdown from Tiptap Y.XmlFragment("default") or falls back to Y.Text("content").
+    fs: kickside.kb10.engine.live:yrs_assets
+    path: kb10_yrs_wasm.wasm
+    hash: sha256:97b954b1d25b4f704258c79434979ebca937a146dba675689b6dd578be0a608b
+    method: read-markdown
     imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
     pool: { type: inline }
     options:
@@ -127,16 +140,14 @@ entries:
     kind: security.policy
     meta:
       private: true
-      comment: Grants consistent registry ownership for kickside.kb10.engine.live:doc_room:* actor names only.
+      comment: Grants EVENTUAL registry ownership for ephemeral kickside.kb10.engine.live:doc_room:* session actors (zero CONSISTENT Raft churn).
     groups: []
     policy:
       resources:
         - "kickside.kb10.engine.live:doc_room:*"
       actions:
         - process.registry.register
-        - process.registry.register.consistent
         - process.registry.unregister
-        - process.registry.unregister.consistent
         - process.registry.lookup
       effect: allow
 
@@ -256,3 +267,71 @@ entries:
       comment: Single-flight lazy-spawn RPC client for per-document doc_room actors.
     source: file://room_client.lua
     modules: [process, channel, time, uuid, registry]
+
+  - name: doc_reconciler_registry_policy
+    kind: security.policy
+    meta:
+      private: true
+      comment: Grants cluster-singleton consistent registration for kickside.kb10.engine.live:doc_reconciler.
+    groups: []
+    policy:
+      resources:
+        - "kickside.kb10.engine.live:doc_reconciler"
+      actions:
+        - process.registry.register
+        - process.registry.register.consistent
+        - process.registry.unregister
+        - process.registry.unregister.consistent
+        - process.registry.lookup
+      effect: allow
+
+  - name: doc_reconciler_lib
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Low-pressure dirty-document reconciliation sweep helpers.
+    source: file://doc_reconciler.lua
+    modules: [process, channel, time, logger]
+    imports:
+      document_live: kickside.kb10.persist:document_live
+      room_client: kickside.kb10.engine.live:room_client
+
+  - name: doc_reconciler
+    kind: process.lua
+    meta:
+      comment: Cluster-singleton low-pressure sweeper reconciling orphaned dirty live CRDT documents (delayed boot check + daily cadence).
+    security:
+      policies:
+        - kickside.kb10.engine.live:doc_reconciler_registry_policy
+        - kickside.kb10.engine.live:doc_room_registry_policy
+        - kickside.kb10.engine.live:doc_room_spawn_policy
+        - kickside.kb10.engine.live:doc_room_host_policy
+        - kickside.kb10.engine.live:doc_room_config_read_policy
+        - kickside.kb10.engine.live:doc_room_reply_policy
+    source: file://doc_reconciler.lua
+    method: run
+    modules: [process, channel, time, logger]
+    imports:
+      document_live: kickside.kb10.persist:document_live
+      room_client: kickside.kb10.engine.live:room_client
+
+  - name: doc_reconciler.service
+    kind: process.service
+    process: kickside.kb10.engine.live:doc_reconciler
+    host: ""
+    lifecycle:
+      auto_start: true
+      restart:
+        max_attempts: 0
+      security:
+        actor:
+          id: kickside.kb10.engine.live:doc_reconciler
+        policies:
+          - kickside.kb10.engine.live:doc_reconciler_registry_policy
+          - kickside.kb10.engine.live:doc_room_registry_policy
+          - kickside.kb10.engine.live:doc_room_spawn_policy
+          - kickside.kb10.engine.live:doc_room_host_policy
+          - kickside.kb10.engine.live:doc_room_config_read_policy
+          - kickside.kb10.engine.live:doc_room_reply_policy
+        groups:
+          - wippy.security:process

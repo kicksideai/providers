@@ -986,6 +986,25 @@ entries:
       yrs_engine: kickside.kb10.engine.live:yrs_engine
       ops: kickside.kb10.persist:ops
 
+  - name: documents_reconciler_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_documents_live
+      timeout: 90s
+    source: file://documents_reconciler_test.lua
+    method: run
+    modules: [sql, uuid, time, process, base64]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      document_live: kickside.kb10.persist:document_live
+      room_client: kickside.kb10.engine.live:room_client
+      doc_reconciler: kickside.kb10.engine.live:doc_reconciler_lib
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
+      ops: kickside.kb10.persist:ops
+
   - name: documents_live_actor_test
     kind: function.lua
     meta:

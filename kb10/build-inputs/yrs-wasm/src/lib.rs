@@ -8,6 +8,8 @@ wit_bindgen::generate!({
     path: "wit",
 });
 
+mod markdown;
+
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
 use yrs::{
@@ -294,6 +296,21 @@ pub fn read_text_core(state: &[u8]) -> Result<String, EngineError> {
     Ok(ytext.get_string(&txn))
 }
 
+pub fn read_markdown_core(state: &[u8]) -> Result<String, EngineError> {
+    if state.is_empty() {
+        return Ok(String::new());
+    }
+    let doc = Doc::new();
+    let update = Update::decode_v1(state)
+        .map_err(|e| EngineError::invalid(format!("malformed CRDT state: {e}")))?;
+    {
+        let mut txn = doc.transact_mut();
+        txn.apply_update(update)
+            .map_err(|e| EngineError::internal(format!("apply state failed: {e}")))?;
+    }
+    Ok(markdown::doc_to_markdown(&doc))
+}
+
 #[cfg(target_arch = "wasm32")]
 struct Component;
 
@@ -350,6 +367,10 @@ impl Guest for Component {
 
     fn read_text(state: Vec<u8>) -> Result<String, YrsError> {
         read_text_core(&state).map_err(Into::into)
+    }
+
+    fn read_markdown(state: Vec<u8>) -> Result<String, YrsError> {
+        read_markdown_core(&state).map_err(Into::into)
     }
 }
 
@@ -430,5 +451,140 @@ mod tests {
         assert_eq!(read_text_core(&merged).unwrap(), "Hello Rust");
         assert_eq!(merge_packed_updates_core(&[1, 0, 0], 1024).unwrap_err().code, 1);
         assert_eq!(merge_packed_updates_core(&[10, 0, 0, 0, 1, 2], 1024).unwrap_err().code, 1);
+    }
+
+    #[test]
+    fn read_markdown_serializes_all_tiptap_nodes_and_wikilinks() {
+        use std::collections::HashMap;
+        use std::sync::Arc;
+        use yrs::{Any, Xml, XmlElementPrelim, XmlFragment, XmlTextPrelim};
+
+        let doc = Doc::new();
+        let frag = doc.get_or_insert_xml_fragment("default");
+        let bytes = {
+            let mut txn = doc.transact_mut();
+
+            // Heading 1
+            let h1 = frag.push_back(&mut txn, XmlElementPrelim::empty("heading"));
+            h1.insert_attribute(&mut txn, "level", "1");
+            let h1_t = h1.push_back(&mut txn, XmlTextPrelim::new(""));
+            h1_t.insert(&mut txn, 0, "Architecture Guide");
+
+            // Paragraph with marks + link + wikiLink atoms (using format() like y-tiptap)
+            let p = frag.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+            let pt = p.push_back(&mut txn, XmlTextPrelim::new(""));
+            pt.insert(&mut txn, 0, "Plain bold and italic and fn() see docs and ");
+            let mut bold = HashMap::new();
+            bold.insert(Arc::from("bold"), Any::Bool(true));
+            pt.format(&mut txn, 6, 4, bold);
+            let mut italic = HashMap::new();
+            italic.insert(Arc::from("italic"), Any::Bool(true));
+            pt.format(&mut txn, 15, 6, italic);
+            let mut code = HashMap::new();
+            code.insert(Arc::from("code"), Any::Bool(true));
+            pt.format(&mut txn, 26, 4, code);
+            let mut link_inner = HashMap::new();
+            link_inner.insert("href".to_string(), Any::String(Arc::from("https://example.com")));
+            let mut link = HashMap::new();
+            link.insert(Arc::from("link"), Any::Map(Arc::new(link_inner)));
+            pt.format(&mut txn, 35, 4, link);
+
+            let wl = p.push_back(&mut txn, XmlElementPrelim::empty("wikiLink"));
+            wl.insert_attribute(&mut txn, "nodeId", "01950000-0000-7000-8000-000000000001");
+            wl.insert_attribute(&mut txn, "sectionSlug", "pricing-tiers");
+            wl.insert_attribute(&mut txn, "label", "Pricing");
+
+            // Task list
+            let tl = frag.push_back(&mut txn, XmlElementPrelim::empty("taskList"));
+            let ti1 = tl.push_back(&mut txn, XmlElementPrelim::empty("taskItem"));
+            ti1.insert_attribute(&mut txn, "checked", "true");
+            let ti1_p = ti1.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+            let ti1_t = ti1_p.push_back(&mut txn, XmlTextPrelim::new(""));
+            ti1_t.insert(&mut txn, 0, "Done task");
+            let ti2 = tl.push_back(&mut txn, XmlElementPrelim::empty("taskItem"));
+            ti2.insert_attribute(&mut txn, "checked", "false");
+            let ti2_p = ti2.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+            let ti2_t = ti2_p.push_back(&mut txn, XmlTextPrelim::new(""));
+            ti2_t.insert(&mut txn, 0, "Open task");
+
+            // Bullet list + ordered list
+            let bl = frag.push_back(&mut txn, XmlElementPrelim::empty("bulletList"));
+            let bi = bl.push_back(&mut txn, XmlElementPrelim::empty("listItem"));
+            let bip = bi.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+            let bit = bip.push_back(&mut txn, XmlTextPrelim::new(""));
+            bit.insert(&mut txn, 0, "Bullet one");
+
+            let ol = frag.push_back(&mut txn, XmlElementPrelim::empty("orderedList"));
+            let oi = ol.push_back(&mut txn, XmlElementPrelim::empty("listItem"));
+            let oip = oi.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+            let oit = oip.push_back(&mut txn, XmlTextPrelim::new(""));
+            oit.insert(&mut txn, 0, "Step one");
+
+            // Blockquote
+            let bq = frag.push_back(&mut txn, XmlElementPrelim::empty("blockquote"));
+            let bqp = bq.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+            let bqt = bqp.push_back(&mut txn, XmlTextPrelim::new(""));
+            bqt.insert(&mut txn, 0, "Quoted guidance");
+
+            // Code block
+            let cb = frag.push_back(&mut txn, XmlElementPrelim::empty("codeBlock"));
+            cb.insert_attribute(&mut txn, "language", "lua");
+            let cbt = cb.push_back(&mut txn, XmlTextPrelim::new(""));
+            cbt.insert(&mut txn, 0, "return 42");
+
+            // Table
+            let tbl = frag.push_back(&mut txn, XmlElementPrelim::empty("table"));
+            let r1 = tbl.push_back(&mut txn, XmlElementPrelim::empty("tableRow"));
+            for h in ["Service", "Fee"] {
+                let th = r1.push_back(&mut txn, XmlElementPrelim::empty("tableHeader"));
+                let thp = th.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+                let tht = thp.push_back(&mut txn, XmlTextPrelim::new(""));
+                tht.insert(&mut txn, 0, h);
+            }
+            let r2 = tbl.push_back(&mut txn, XmlElementPrelim::empty("tableRow"));
+            for c in ["Hosting", "1,200 | USD"] {
+                let td = r2.push_back(&mut txn, XmlElementPrelim::empty("tableCell"));
+                let tdp = td.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+                let tdt = tdp.push_back(&mut txn, XmlTextPrelim::new(""));
+                tdt.insert(&mut txn, 0, c);
+            }
+
+            // Horizontal rule + Verbatim
+            frag.push_back(&mut txn, XmlElementPrelim::empty("horizontalRule"));
+            let vb = frag.push_back(&mut txn, XmlElementPrelim::empty("verbatim"));
+            vb.insert_attribute(&mut txn, "src", "<!-- page: 2 -->");
+
+            txn.encode_state_as_update_v1(&StateVector::default())
+        };
+
+        let md = read_markdown_core(&bytes).unwrap();
+        assert!(md.contains("# Architecture Guide"), "got:\n{md}");
+        assert!(md.contains("Plain **bold** and *italic* and `fn()` see [docs](https://example.com) and [[node:01950000-0000-7000-8000-000000000001#pricing-tiers|Pricing]]"), "got:\n{md}");
+        assert!(md.contains("- [x] Done task\n- [ ] Open task"), "got:\n{md}");
+        assert!(md.contains("- Bullet one"), "got:\n{md}");
+        assert!(md.contains("1. Step one"), "got:\n{md}");
+        assert!(md.contains("> Quoted guidance"), "got:\n{md}");
+        assert!(md.contains("```lua\nreturn 42\n```"), "got:\n{md}");
+        assert!(md.contains("| Service | Fee |\n| --- | --- |\n| Hosting | 1,200 \\| USD |"), "got:\n{md}");
+        assert!(md.contains("---"), "got:\n{md}");
+        assert!(md.contains("<!-- page: 2 -->"), "got:\n{md}");
+    }
+
+    #[test]
+    fn read_markdown_handles_real_browser_yjs_xml_fragment_and_legacy_text_fallback() {
+        // Real yjs@13 binary update populating Y.XmlFragment("default") with <paragraph>Tiptap live content</paragraph>
+        let real_yjs: Vec<u8> = vec![
+            0x01, 0x03, 0x01, 0x00, 0x07, 0x01, 0x07, b'd', b'e', b'f', b'a', b'u', b'l', b't',
+            0x03, 0x09, b'p', b'a', b'r', b'a', b'g', b'r', b'a', b'p', b'h',
+            0x07, 0x00, 0x01, 0x00, 0x06, 0x04, 0x00, 0x01, 0x01, 0x13,
+            b'T', b'i', b'p', b't', b'a', b'p', b' ', b'l', b'i', b'v', b'e', b' ', b'c', b'o', b'n', b't', b'e', b'n', b't',
+            0x00,
+        ];
+        assert_eq!(read_markdown_core(&real_yjs).unwrap(), "Tiptap live content");
+        assert_eq!(read_text_core(&real_yjs).unwrap(), "");
+
+        let legacy = seed_text_core("# Legacy\n\nStill works.", 1).unwrap();
+        assert_eq!(read_markdown_core(&legacy).unwrap(), "# Legacy\n\nStill works.");
+        assert_eq!(read_markdown_core(&[]).unwrap(), "");
     }
 }

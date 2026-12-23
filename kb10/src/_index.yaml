@@ -191,10 +191,12 @@ entries:
   - name: process_host
     kind: ns.requirement
     meta:
-      comment: Process host for the KB10 enrichment service and live doc_room actors.
-      description: Process host for the KB10 enrichment service and live doc_room actors.
+      comment: Process host for the KB10 enrichment service, live doc_room actors, and daily dirty-document reconciler.
+      description: Process host for the KB10 enrichment service, live doc_room actors, and daily dirty-document reconciler.
     targets:
       - entry: kickside.kb10.graph:enrichment_service.service
+        path: .host
+      - entry: kickside.kb10.engine.live:doc_reconciler.service
         path: .host
       - entry: kickside.kb10.engine.live:process_config
         path: .meta.host
@@ -246,6 +248,8 @@ entries:
       - entry: kickside.kb10.migrations:22_document_collaboration
         path: .meta.target_db
       - entry: kickside.kb10.migrations:23_wiki_hierarchy_and_links
+        path: .meta.target_db
+      - entry: kickside.kb10.migrations:24_document_live_dirty_index
         path: .meta.target_db
       - entry: kickside.kb10:db_config
         path: .meta.db_id
