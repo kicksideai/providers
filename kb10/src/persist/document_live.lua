@@ -20,8 +20,8 @@ end
 -- Runtime helper for BYTEA/BLOB bindings (sql.as.binary exists at runtime in
 -- Wippy 0.3.66a+ even where the static sql.as stub omits the field).
 local function as_binary(bytes: string): any
-    local as_any: any = sql.as
-    return as_any.binary(bytes)
+    local binary_fn: (string) -> any = (sql.as :: any)["binary"]
+    return binary_fn(bytes)
 end
 
 local function fail_tx(tx: any, db: any, err: any): (nil, any)
