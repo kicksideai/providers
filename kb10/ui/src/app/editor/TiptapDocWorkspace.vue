@@ -329,6 +329,7 @@ async function onRestored(restored: { version: number; title: string; content: s
   title.value = restored.title
   rawContent.value = restored.content
   historyOpen.value = false
+  destroyEditor()
   await collab.leave(false)
   await collab.join(restored.content, restored.version)
   mountEditor()
@@ -367,7 +368,7 @@ async function addComment() {
   try {
     const { data } = await api.post(
       `/api/v1/kb10/${encodeURIComponent(props.kbId)}/documents/${encodeURIComponent(props.node.id)}/comments`,
-      { body, author_name: props.userName || 'Member' },
+      { body, author_name: collab.myName.value !== 'You' ? collab.myName.value : (props.userName || 'Member') },
     )
     if (data?.success && data.comment) {
       comments.value = [data.comment as DocumentComment, ...comments.value]
@@ -424,7 +425,7 @@ function exportMarkdown() {
   a.href = url
   a.download = `${(title.value || 'document').replace(/[^a-z0-9._-]+/gi, '-')}.md`
   a.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 async function updateOrg(patch: Record<string, any>) {
@@ -514,13 +515,16 @@ function faceClass(idx: number, kind?: string): string {
 
 watch([() => props.kbId, () => props.node.id], async ([nextKb, nextId], [prevKb, prevId]) => {
   if (prevKb !== undefined && nextKb === prevKb && nextId === prevId) return
-  await collab.leave(true)
   destroyEditor()
+  await collab.leave(true, title.value)
   await loadDocument()
 }, { immediate: true })
 
 onBeforeUnmount(() => {
+  // Always tear down Tiptap/ProseMirror FIRST so y-tiptap & CollaborationCaret
+  // detach all listeners before useCollabDoc snapshots, flushes, and destroys Y.Doc.
   destroyEditor()
+  void collab.dispose(true, title.value)
 })
 </script>
 

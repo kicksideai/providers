@@ -952,6 +952,24 @@ entries:
       yrs_engine: kickside.kb10.engine.live:yrs_engine
       ops: kickside.kb10.persist:ops
 
+  - name: documents_soak_and_leak_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_documents_live
+      timeout: 120s
+    source: file://documents_soak_and_leak_test.lua
+    method: run
+    modules: [sql, json, uuid, time, process, base64]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      document_live: kickside.kb10.persist:document_live
+      room_client: kickside.kb10.engine.live:room_client
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
+      ops: kickside.kb10.persist:ops
+
   - name: documents_live_actor_test
     kind: function.lua
     meta:

@@ -2,7 +2,7 @@
 // Real-time Yjs Y.XmlFragment("default") + y-protocols/awareness composable for
 // Tiptap 3.35 visual collaborative editing over kb10's per-document doc_room actor.
 
-import { ref, computed, onBeforeUnmount } from 'vue'
+import { ref, computed } from 'vue'
 import * as Y from 'yjs'
 import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate } from 'y-protocols/awareness'
 import { api, on } from '@wippy-fe/proxy'
@@ -77,8 +77,8 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
   const editors = ref<LiveEditorPeer[]>([])
   const dirtySinceSettle = ref(false)
 
-  const doc = new Y.Doc()
-  const awareness = new Awareness(doc)
+  let doc = new Y.Doc()
+  let awareness = new Awareness(doc)
   const resolvedSelfName = ref('')
 
   const myName = computed(() => resolvedSelfName.value || opts.userName?.() || 'You')
@@ -88,12 +88,107 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
   let flushTimer: ReturnType<typeof setTimeout> | null = null
   let settleTimer: ReturnType<typeof setTimeout> | null = null
   let catchupTimer: ReturnType<typeof setInterval> | null = null
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null
   let presenceTimer: ReturnType<typeof setTimeout> | null = null
   let unsubs: (() => void)[] = []
   const appliedSeqs = new Set<number>()
   let inFlightFlush: Promise<void> | null = null
   let destroyed = false
   let active = false
+
+  const onDocUpdate = (update: Uint8Array, origin: unknown) => {
+    if (!active || destroyed || origin === 'server' || origin === 'seed') return
+    if (!opts.canWrite()) return
+    pendingDeltas.push(update)
+    dirtySinceSettle.value = true
+    scheduleFlush()
+    scheduleSettle()
+  }
+
+  const onAwarenessUpdate = (_changes: unknown, origin: unknown) => {
+    if (origin === 'server' || !active || destroyed) return
+    schedulePresenceSend()
+  }
+
+  function bindDocListeners(targetDoc: Y.Doc, targetAwareness: Awareness) {
+    targetDoc.on('update', onDocUpdate)
+    targetAwareness.on('update', onAwarenessUpdate)
+  }
+
+  function destroyDocPair(targetDoc: Y.Doc, targetAwareness: Awareness) {
+    try { targetDoc.off('update', onDocUpdate) } catch {}
+    try { targetAwareness.off('update', onAwarenessUpdate) } catch {}
+    try { targetAwareness.destroy() } catch {}
+    try { targetDoc.destroy() } catch {}
+  }
+
+  function resetDoc() {
+    const prevDoc = doc
+    const prevAwareness = awareness
+    doc = new Y.Doc()
+    awareness = new Awareness(doc)
+    bindDocListeners(doc, awareness)
+    destroyDocPair(prevDoc, prevAwareness)
+  }
+
+  bindDocListeners(doc, awareness)
+
+  function readBearerToken(): string {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('@wippy_token_info') : null
+      if (!raw) return ''
+      const parsed = JSON.parse(raw)
+      return typeof parsed?.token === 'string' ? parsed.token : ''
+    } catch {
+      return ''
+    }
+  }
+
+  function onPageHide() {
+    if (!active || destroyed || status.value !== 'connected') return
+    const kb = opts.kbId()
+    const node = opts.nodeId()
+    if (!kb || !node) return
+    const token = readBearerToken()
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (token) headers.Authorization = `Bearer ${token}`
+    // Best-effort keepalive flush/leave so abrupt tab close frees the doc_room immediately.
+    if (opts.canWrite() && pendingDeltas.length > 0) {
+      try {
+        const merged = pendingDeltas.length === 1 ? pendingDeltas[0] : Y.mergeUpdates(pendingDeltas)
+        pendingDeltas = []
+        void fetch(`/api/v1/kb10/${encodeURIComponent(kb)}/documents/${encodeURIComponent(node)}/live/updates`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ update_b64: bytesToBase64(merged) }),
+          keepalive: true,
+        }).catch(() => {})
+      } catch {}
+    }
+    if (opts.canWrite() && dirtySinceSettle.value) {
+      try {
+        const md = readMarkdownFromDoc(doc, baselineMarkdown.value)
+        void fetch(`/api/v1/kb10/${encodeURIComponent(kb)}/documents/${encodeURIComponent(node)}/live/settle`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ content: md, actor_name: myName.value }),
+          keepalive: true,
+        }).catch(() => {})
+      } catch {}
+    }
+    try {
+      void fetch(`/api/v1/kb10/${encodeURIComponent(kb)}/documents/${encodeURIComponent(node)}/live/leave`, {
+        method: 'POST',
+        headers,
+        body: '{}',
+        keepalive: true,
+      }).catch(() => {})
+    } catch {}
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', onPageHide)
+  }
 
   const activeEditors = computed<LiveEditorPeer[]>(() => {
     const map = new Map<string, LiveEditorPeer>()
@@ -109,6 +204,12 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
       if (appliedSeqs.has(seq)) return
       appliedSeqs.add(seq)
       if (seq > headSeq.value) headSeq.value = seq
+      if (appliedSeqs.size > 4096) {
+        const floor = headSeq.value - 1024
+        for (const s of appliedSeqs) {
+          if (s < floor) appliedSeqs.delete(s)
+        }
+      }
     }
     try {
       const bytes = base64ToBytes(b64)
@@ -296,21 +397,6 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
     }, opts.settleIdleMs ?? 20_000)
   }
 
-  // Wire local Yjs doc updates & awareness updates once.
-  doc.on('update', (update: Uint8Array, origin: unknown) => {
-    if (!active || origin === 'server' || origin === 'seed') return
-    if (!opts.canWrite()) return
-    pendingDeltas.push(update)
-    dirtySinceSettle.value = true
-    scheduleFlush()
-    scheduleSettle()
-  })
-
-  awareness.on('update', (_changes: unknown, origin: unknown) => {
-    if (origin === 'server' || !active) return
-    schedulePresenceSend()
-  })
-
   async function join(initialMarkdown: string, initialVersion = 0): Promise<{
     markdown: string
     settledVersion: number
@@ -319,6 +405,7 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
     const kb = opts.kbId()
     const node = opts.nodeId()
     cleanupTimersAndSubs()
+    resetDoc()
     appliedSeqs.clear()
     pendingDeltas = []
     dirtySinceSettle.value = false
@@ -422,6 +509,9 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
       if ((opts.catchupMs ?? 3000) > 0) {
         catchupTimer = setInterval(() => { void pollCatchup() }, opts.catchupMs ?? 3000)
       }
+      // Periodic 30s presence heartbeat keeps active open tabs alive within the
+      // server's 90s stale-subscriber TTL without holding dead tabs open.
+      heartbeatTimer = setInterval(() => { void sendAwareness() }, 30_000)
       return {
         markdown: readMarkdownFromDoc(doc, baselineMarkdown.value),
         settledVersion: settledVersion.value,
@@ -514,13 +604,18 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
     if (flushTimer !== null) { clearTimeout(flushTimer); flushTimer = null }
     if (settleTimer !== null) { clearTimeout(settleTimer); settleTimer = null }
     if (catchupTimer !== null) { clearInterval(catchupTimer); catchupTimer = null }
+    if (heartbeatTimer !== null) { clearInterval(heartbeatTimer); heartbeatTimer = null }
     if (presenceTimer !== null) { clearTimeout(presenceTimer); presenceTimer = null }
   }
 
-  async function leave(settleIfDirty = true) {
+  async function leave(settleIfDirty = true, explicitTitle?: string, snapshotMd?: string) {
     const wasConnected = status.value === 'connected'
+    let mdToSettle = snapshotMd
+    if (wasConnected && settleIfDirty && dirtySinceSettle.value && opts.canWrite() && typeof mdToSettle !== 'string') {
+      try { mdToSettle = readMarkdownFromDoc(doc, baselineMarkdown.value) } catch {}
+    }
     if (wasConnected && settleIfDirty && dirtySinceSettle.value && opts.canWrite()) {
-      await settle().catch(() => {})
+      await settle(explicitTitle, mdToSettle).catch(() => {})
     } else if (wasConnected) {
       await flush().catch(() => {})
     }
@@ -534,16 +629,31 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
     }
   }
 
-  onBeforeUnmount(() => {
+  // Ordered teardown called by TiptapDocWorkspace AFTER editor.destroy():
+  // snapshots Markdown synchronously before destroying Y.Doc/Awareness, flushes
+  // & settles dirty edits, notifies /live/leave, and removes window listeners.
+  async function dispose(settleIfDirty = true, explicitTitle?: string) {
+    if (destroyed) return
+    let finalMd: string | undefined
+    if (settleIfDirty && dirtySinceSettle.value && opts.canWrite()) {
+      try { finalMd = readMarkdownFromDoc(doc, baselineMarkdown.value) } catch {}
+    }
     destroyed = true
-    void leave(true)
-    awareness.destroy()
-    doc.destroy()
-  })
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', onPageHide)
+    }
+    const docToDestroy = doc
+    const awarenessToDestroy = awareness
+    try {
+      await leave(settleIfDirty, explicitTitle, finalMd)
+    } finally {
+      destroyDocPair(docToDestroy, awarenessToDestroy)
+    }
+  }
 
   return {
-    doc,
-    awareness,
+    get doc() { return doc },
+    get awareness() { return awareness },
     status,
     saveState,
     storeId,
@@ -556,6 +666,7 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
     myColor,
     join,
     leave,
+    dispose,
     flush,
     settle,
     replaceContent,

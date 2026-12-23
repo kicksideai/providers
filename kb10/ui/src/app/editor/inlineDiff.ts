@@ -11,6 +11,12 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;')
 }
 
+// Unescape CommonMark backslash punctuation escapes (e.g. \[tag\] -> [tag])
+// produced by Markdown serializers so History Diff shows clean human text.
+function cleanMarkdownText(text: string): string {
+  return text.replace(/\\([\\`*_{}[\]()#+\-.!|])/g, '$1')
+}
+
 function tokenizeWords(line: string): string[] {
   return line.match(/\S+|\s+/g) || []
 }
@@ -114,7 +120,7 @@ function diffParagraphText(oldText: string, newText: string): DiffSpan[] {
 function renderInlineSpans(spans: DiffSpan[]): string {
   return spans
     .map((s) => {
-      const esc = escapeHtml(s.text)
+      const esc = escapeHtml(cleanMarkdownText(s.text))
       if (s.kind === 'del') return `<del>${esc}</del>`
       if (s.kind === 'ins') return `<ins>${esc}</ins>`
       return esc
@@ -128,17 +134,67 @@ function stripHeading(line: string): { level: number; text: string } | null {
   return { level: m[1].length, text: m[2] }
 }
 
-function renderBlockHtml(line: string, diffHtml?: string): string {
+function renderListLines(block: string, wrapTag?: 'del' | 'ins'): string | null {
+  const lines = block.split('\n').map((l) => l.trim()).filter(Boolean)
+  if (!lines.length) return null
+  const isTask = lines.every((l) => /^[-*+]\s+\[[ xX]\]\s+/.test(l))
+  if (isTask) {
+    const items = lines.map((l) => {
+      const m = /^[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(l)!
+      const mark = m[1].toLowerCase() === 'x' ? '☑ ' : '☐ '
+      const txt = escapeHtml(cleanMarkdownText(m[2]))
+      const inner = wrapTag ? `<${wrapTag}>${txt}</${wrapTag}>` : txt
+      return `<li style="list-style:none">${mark}${inner}</li>`
+    }).join('')
+    return `<ul data-type="taskList">${items}</ul>`
+  }
+  const isUnordered = lines.every((l) => /^[-*+]\s+/.test(l))
+  if (isUnordered) {
+    const items = lines.map((l) => {
+      const txt = escapeHtml(cleanMarkdownText(l.replace(/^[-*+]\s+/, '')))
+      return `<li>${wrapTag ? `<${wrapTag}>${txt}</${wrapTag}>` : txt}</li>`
+    }).join('')
+    return `<ul>${items}</ul>`
+  }
+  const isOrdered = lines.every((l) => /^\d+\.\s+/.test(l))
+  if (isOrdered) {
+    const items = lines.map((l) => {
+      const txt = escapeHtml(cleanMarkdownText(l.replace(/^\d+\.\s+/, '')))
+      return `<li>${wrapTag ? `<${wrapTag}>${txt}</${wrapTag}>` : txt}</li>`
+    }).join('')
+    return `<ol>${items}</ol>`
+  }
+  return null
+}
+
+function renderBlockHtml(line: string, diffHtml?: string, wrapTag?: 'del' | 'ins'): string {
+  const fence = /^```[^\n]*\n([\s\S]*?)\n```$/.exec(line)
+  if (fence) {
+    const code = escapeHtml(fence[1])
+    return `<pre><code>${wrapTag ? `<${wrapTag}>${code}</${wrapTag}>` : code}</code></pre>`
+  }
+  if (!diffHtml) {
+    const listHtml = renderListLines(line, wrapTag)
+    if (listHtml) return listHtml
+  }
   const h = stripHeading(line)
   if (h) {
     const tag = `h${Math.min(h.level, 3)}`
-    return `<${tag}>${diffHtml ?? escapeHtml(h.text)}</${tag}>`
+    const body = diffHtml ?? escapeHtml(cleanMarkdownText(h.text))
+    return `<${tag}>${wrapTag && !diffHtml ? `<${wrapTag}>${body}</${wrapTag}>` : body}</${tag}>`
   }
   const bq = /^>\s?(.*)$/.exec(line)
-  if (bq) return `<blockquote><p>${diffHtml ?? escapeHtml(bq[1])}</p></blockquote>`
+  if (bq) {
+    const body = diffHtml ?? escapeHtml(cleanMarkdownText(bq[1]))
+    return `<blockquote><p>${wrapTag && !diffHtml ? `<${wrapTag}>${body}</${wrapTag}>` : body}</p></blockquote>`
+  }
   const li = /^[-*+]\s+(.*)$/.exec(line)
-  if (li) return `<ul><li>${diffHtml ?? escapeHtml(li[1])}</li></ul>`
-  return `<p>${diffHtml ?? escapeHtml(line)}</p>`
+  if (li) {
+    const body = diffHtml ?? escapeHtml(cleanMarkdownText(li[1]))
+    return `<ul><li>${wrapTag && !diffHtml ? `<${wrapTag}>${body}</${wrapTag}>` : body}</li></ul>`
+  }
+  const body = diffHtml ?? escapeHtml(cleanMarkdownText(line))
+  return `<p>${wrapTag && !diffHtml ? `<${wrapTag}>${body}</${wrapTag}>` : body}</p>`
 }
 
 function parseTable(block: string): string[][] | null {
@@ -213,14 +269,10 @@ export function renderVisualDiffHtml(beforeMd: string, afterMd: string): string 
       out.push(renderBlockHtml(insBlocks[k], inline))
     }
     for (let k = pairs; k < delBlocks.length; k++) {
-      const h = stripHeading(delBlocks[k])
-      const txt = h ? h.text : delBlocks[k]
-      out.push(renderBlockHtml(delBlocks[k], `<del>${escapeHtml(txt)}</del>`))
+      out.push(renderBlockHtml(delBlocks[k], undefined, 'del'))
     }
     for (let k = pairs; k < insBlocks.length; k++) {
-      const h = stripHeading(insBlocks[k])
-      const txt = h ? h.text : insBlocks[k]
-      out.push(renderBlockHtml(insBlocks[k], `<ins>${escapeHtml(txt)}</ins>`))
+      out.push(renderBlockHtml(insBlocks[k], undefined, 'ins'))
     }
   }
   return out.join('\n')
