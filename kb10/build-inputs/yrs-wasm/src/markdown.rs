@@ -8,7 +8,7 @@ use yrs::types::text::YChange;
 use yrs::types::Attrs;
 use yrs::{
     Any, Doc, GetString, Out, ReadTxn, Text, Transact, Xml, XmlElementRef, XmlFragment,
-    XmlNode, XmlTextRef,
+    XmlOut, XmlTextRef,
 };
 
 pub const XML_ROOT: &str = "default";
@@ -54,17 +54,17 @@ fn attr_usize<T: ReadTxn>(txn: &T, el: &XmlElementRef, key: &str, default: usize
         .unwrap_or(default)
 }
 
-fn render_block<T: ReadTxn>(txn: &T, node: XmlNode, depth: usize) -> Option<String> {
+fn render_block<T: ReadTxn>(txn: &T, node: XmlOut, depth: usize) -> Option<String> {
     if depth > MAX_DEPTH {
         return None;
     }
     match node {
-        XmlNode::Element(el) => render_block_element(txn, &el, depth),
-        XmlNode::Text(txt) => {
+        XmlOut::Element(el) => render_block_element(txn, &el, depth),
+        XmlOut::Text(txt) => {
             let s = render_xml_text(txn, &txt, depth);
             if s.is_empty() { None } else { Some(s) }
         }
-        XmlNode::Fragment(f) => {
+        XmlOut::Fragment(f) => {
             let mut parts = Vec::new();
             for c in f.children(txn) {
                 if let Some(r) = render_block(txn, c, depth + 1) {
@@ -176,7 +176,7 @@ fn render_list<T: ReadTxn>(
     };
     for child in el.children(txn) {
         let item = match child {
-            XmlNode::Element(e) => e,
+            XmlOut::Element(e) => e,
             _ => continue,
         };
         let marker = match kind {
@@ -251,13 +251,13 @@ fn render_table<T: ReadTxn>(txn: &T, table: &XmlElementRef, depth: usize) -> Opt
     let mut rows: Vec<Vec<String>> = Vec::new();
     for child in table.children(txn) {
         let row_el = match child {
-            XmlNode::Element(e) if e.tag().as_ref() == "tableRow" => e,
+            XmlOut::Element(e) if e.tag().as_ref() == "tableRow" => e,
             _ => continue,
         };
         let mut cells = Vec::new();
         for cell_node in row_el.children(txn) {
             let cell_el = match cell_node {
-                XmlNode::Element(e) => e,
+                XmlOut::Element(e) => e,
                 _ => continue,
             };
             let mut parts = Vec::new();
@@ -310,9 +310,9 @@ fn render_inline_children<T: ReadTxn>(txn: &T, el: &XmlElementRef, depth: usize)
     let mut out = String::new();
     for child in el.children(txn) {
         match child {
-            XmlNode::Text(txt) => out.push_str(&render_xml_text(txn, &txt, depth)),
-            XmlNode::Element(child_el) => out.push_str(&render_inline_element(txn, &child_el, depth + 1)),
-            XmlNode::Fragment(f) => {
+            XmlOut::Text(txt) => out.push_str(&render_xml_text(txn, &txt, depth)),
+            XmlOut::Element(child_el) => out.push_str(&render_inline_element(txn, &child_el, depth + 1)),
+            XmlOut::Fragment(f) => {
                 for sub in f.children(txn) {
                     if let Some(b) = render_block(txn, sub, depth + 1) {
                         out.push_str(&b);
@@ -475,15 +475,15 @@ fn collect_plain_text<T: ReadTxn>(txn: &T, el: &XmlElementRef) -> String {
     let mut out = String::new();
     for child in el.children(txn) {
         match child {
-            XmlNode::Text(t) => out.push_str(&t.get_string(txn)),
-            XmlNode::Element(e) => {
+            XmlOut::Text(t) => out.push_str(&t.get_string(txn)),
+            XmlOut::Element(e) => {
                 if e.tag().as_ref() == "hardBreak" {
                     out.push('\n');
                 } else {
                     out.push_str(&collect_plain_text(txn, &e));
                 }
             }
-            XmlNode::Fragment(_) => {}
+            XmlOut::Fragment(_) => {}
         }
     }
     out
