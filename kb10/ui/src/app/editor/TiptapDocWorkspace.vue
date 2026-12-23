@@ -19,7 +19,7 @@ import {
 import { relativeTime } from '../docMeta'
 import { IconButton, KbButton, KbDrawer, OriginalOverlay, StatusPill } from '../shared'
 import NodeMenu, { type KbMenuItem } from '../NodeMenu.vue'
-import { extensions, LARGE_DOC_READONLY_BYTES, toMarkdown, YJS_FIELD } from './convert'
+import { createExtensions, LARGE_DOC_READONLY_BYTES, toMarkdown, YJS_FIELD } from './convert'
 import { useCollabDoc } from './useCollabDoc'
 import { renderSuggestionSnippetHtml } from './inlineDiff'
 import TiptapToolbar from './TiptapToolbar.vue'
@@ -144,7 +144,7 @@ function mountEditor() {
   editor.value = new Editor({
     editable: isEditable.value,
     extensions: [
-      ...extensions,
+      ...createExtensions(),
       Collaboration.configure({
         document: collab.doc,
         field: YJS_FIELD,
