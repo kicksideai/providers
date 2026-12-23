@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.46](https://github.com/kicksideai/providers/compare/google-v0.1.45...google-v0.1.46) (2026-12-23)
+
+
+### Bug Fixes
+
+* **google:** return nil dest_ref when deleting a Gmail draft ([#412](https://github.com/kicksideai/providers/issues/412)) ([dc437a0](https://github.com/kicksideai/providers/commit/dc437a0e30d5d512ba9c3d75a9d193a008b0a159))
+* **google:** return only the time of private calendar events ([#411](https://github.com/kicksideai/providers/issues/411)) ([04a2369](https://github.com/kicksideai/providers/commit/04a2369b84e6b175689140b10da167ed170c7ecb))
+
 ## [0.1.45](https://github.com/kicksideai/providers/compare/google-v0.1.44...google-v0.1.45) (2026-12-22)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.32](https://github.com/kicksideai/providers/compare/code-execution-v0.1.31...code-execution-v0.1.32) (2026-12-23)
+
+
+### Features
+
+* **code-execution:** code in work an agent started can't run a tool that asks for approval ([#379](https://github.com/kicksideai/providers/issues/379)) ([1ecf3e7](https://github.com/kicksideai/providers/commit/1ecf3e70278d15bf13db1ad33296333797b9fd44))
+
 ## [0.1.31](https://github.com/kicksideai/providers/compare/code-execution-v0.1.30...code-execution-v0.1.31) (2026-12-22)
 
 

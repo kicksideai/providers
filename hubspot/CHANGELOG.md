@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.60](https://github.com/kicksideai/providers/compare/hubspot-v0.1.59...hubspot-v0.1.60) (2026-12-23)
+
+
+### Bug Fixes
+
+* **hubspot:** call HubSpot's 2026-09 API version ([#384](https://github.com/kicksideai/providers/issues/384)) ([10ac2e0](https://github.com/kicksideai/providers/commit/10ac2e09ed42659fab690cf90b2d6860ca937852))
+
 ## [0.1.59](https://github.com/kicksideai/providers/compare/hubspot-v0.1.58...hubspot-v0.1.59) (2026-12-22)
 
 
