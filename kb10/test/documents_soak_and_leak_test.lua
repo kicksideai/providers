@@ -62,10 +62,10 @@ local function count_pending_update_rows(store_id: string, node_id: string): int
     )
     db:release()
     test.is_nil(qerr)
-    return tonumber(rows and rows[1] and rows[1].cnt) or 0
+    return math.floor(tonumber(rows and rows[1] and rows[1].cnt) or 0)
 end
 
-local function run()
+local function define_tests()
     test.describe("Document editing server soak, stale-TTL eviction, Tiptap data-safety & compaction", function()
         test.it("1. 50-doc rapid open/edit/settle/leave soak reclaims 100% of doc_room processes and compacts DB rows", function()
             local sid = make_store("50docs")
@@ -266,4 +266,4 @@ local function run()
     end)
 end
 
-return { run = run }
+return { run = test.run_cases(define_tests) }
