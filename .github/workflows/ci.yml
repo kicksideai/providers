@@ -1,12 +1,12 @@
 name: CI
-'on':
+on:
   push:
     branches:
-    - main
-    - ci-bootstrap
+      - main
+      - ci-bootstrap
   pull_request:
     branches:
-    - main
+      - main
   workflow_call:
     inputs:
       kickside_ref:
@@ -32,1460 +32,122 @@ concurrency:
 env:
   WIPPY_REGISTRY: https://hub.wippy.ai
   PGHOST: 127.0.0.1
-  PGPORT: '5433'
+  PGPORT: "5433"
   PGUSER: kickside
   PGPASSWORD: kickside
-  PYTHONDONTWRITEBYTECODE: '1'
-  ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
-  RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') || startsWith(github.ref_name, 'release-please--')
-    }}
+  PYTHONDONTWRITEBYTECODE: "1"
+  ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+  RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') || startsWith(github.ref_name, 'release-please--') }}
 jobs:
   secret-scan:
-    uses: kicksideai/.github/.github/workflows/secret-scan.yml@5401fa65bed7d8648125957520e94206ed1ffd0b
+    uses: kicksideai/.github/.github/workflows/secret-scan.yml@deec407c41e1f07241c4c8ae162b94e77e9594f2
   release-config:
     runs-on: ubuntu-24.04
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        persist-credentials: false
-    - name: Validate Release Please configuration
-      run: |
-        python3 - <<'PY'
-        import json
-        from pathlib import Path
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "22"
+      - name: Validate Release Please configuration
+        run: >-
+          node -e '
 
-        packages = json.loads(Path("release-please-config.json").read_text())["packages"]
-        manifest = json.loads(Path(".release-please-manifest.json").read_text())
-        modules = json.loads(Path(".github/modules.json").read_text())["modules"]
-        module_paths = {module["path"] for module in modules.values()}
+          const fs = require("node:fs");
 
-        errors = []
-        for path in sorted(packages.keys() - manifest.keys()):
-            if not packages[path].get("initial-version"):
-                errors.append(f"Package {path!r} has neither a manifest entry nor an initial-version.")
-        for path in sorted(module_paths - packages.keys()):
-            errors.append(f"Module {path!r} has no package in release-please-config.json.")
-        for path in sorted(manifest.keys() - packages.keys()):
-            errors.append(f"Manifest entry {path!r} has no package in release-please-config.json.")
+          const packages = JSON.parse(fs.readFileSync("release-please-config.json", "utf8")).packages;
 
-        for error in errors:
-            print(error)
-        raise SystemExit(bool(errors))
-        PY
+          const manifest = JSON.parse(fs.readFileSync(".release-please-manifest.json", "utf8"));
+
+          const modules = JSON.parse(fs.readFileSync(".github/modules.json", "utf8")).modules;
+
+          const modulePaths = new Set(Object.values(modules).map((m) => m.path));
+
+          const errors = [];
+
+          for (const p of Object.keys(packages).sort()) {
+            if (!(p in manifest) && !packages[p]["initial-version"]) errors.push(`Package ${p} has neither a manifest entry nor an initial-version.`);
+          }
+
+          for (const p of [...modulePaths].sort()) {
+            if (!(p in packages)) errors.push(`Module ${p} has no package in release-please-config.json.`);
+          }
+
+          for (const p of Object.keys(manifest).sort()) {
+            if (!(p in packages)) errors.push(`Manifest entry ${p} has no package in release-please-config.json.`);
+          }
+
+          for (const e of errors) console.error(e);
+
+          if (errors.length > 0) process.exit(1);
+
+          '
   legal-check:
     name: Third-party notices and SPDX headers
     runs-on: ubuntu-24.04
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        fetch-depth: 0
-        persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-      with:
-        node-version: '22'
-    - uses: kicksideai/.github/actions/setup-wippy@5401fa65bed7d8648125957520e94206ed1ffd0b
-      with:
-        version: 0.3.66a
-        hub-url: https://hub.wippy.ai
-    - name: Verify provider connection secret declarations
-      run: make verify-connection-secrets
-    - name: Verify provider secret dependency floors and published identities
-      run: |
-        npm ci --ignore-scripts --no-audit --no-fund
-        node --test tests/secret-dependencies.test.mjs scripts/repo-contracts.test.mjs
-        node tests/test_published_identities.mjs
-    - name: Materialize Wippy frontend build inputs
-      run: make ui-kit
-    - uses: kicksideai/.github/actions/repo-rules@0f1002eb9f99ecb1e44a9b937cafa7c7a3798c97
-    - uses: kicksideai/.github/actions/legal-check@e1186b6a3f9aac84125b7d5300077b7b23a70804
-      with:
-        base: ${{ github.event.pull_request.base.sha }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "22"
+      - uses: kicksideai/.github/actions/setup-wippy@5401fa65bed7d8648125957520e94206ed1ffd0b
+        with:
+          version: 0.3.66a
+          hub-url: https://hub.wippy.ai
+      - name: Verify provider connection secret declarations
+        run: make verify-connection-secrets
+      - name: Verify provider secret dependency floors and published identities
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/secret-dependencies.test.mjs scripts/repo-contracts.test.mjs
+          node tests/test_published_identities.mjs
+      - name: Materialize Wippy frontend build inputs
+        run: make ui-kit
+      - uses: kicksideai/.github/actions/repo-rules@0f1002eb9f99ecb1e44a9b937cafa7c7a3798c97
+      - uses: kicksideai/.github/actions/legal-check@e1186b6a3f9aac84125b7d5300077b7b23a70804
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+  select-modules:
+    name: Affected modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      modules: ${{ steps.select.outputs.modules }}
+      has_modules: ${{ steps.select.outputs.has_modules }}
+      full: ${{ steps.select.outputs.full }}
+      reason: ${{ steps.select.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "22"
+      - name: Install selector dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test module selection
+        run: node --test scripts/select-modules.test.mjs
+      - name: Select affected modules
+        id: select
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: node scripts/select-modules.mjs
   modules:
+    needs: select-modules
+    if: ${{ needs.select-modules.outputs.has_modules == 'true' }}
     name: ${{ matrix.module }} / ${{ matrix.engine }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-        - module: mail-mailgun
-          wippy_version: 0.3.70a
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            export TMPDIR="$PWD/mail-mailgun/test/.wippy/tmp"
-            mkdir -p "$TMPDIR"
-            make -C mail-mailgun verify
-            version=$(jq -er '.["mail-mailgun"] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config mail-mailgun --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: mail-mailgun
-          wippy_version: 0.3.70a
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            export TMPDIR="$PWD/mail-mailgun/test/.wippy/tmp"
-            mkdir -p "$TMPDIR"
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_mail_mailgun"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            make -C mail-mailgun verify WIPPY_ARGS="--profile postgres --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$database"
-        - module: mail-sendgrid
-          wippy_version: 0.3.70a
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            export TMPDIR="$PWD/mail-sendgrid/test/.wippy/tmp"
-            mkdir -p "$TMPDIR"
-            make -C mail-sendgrid verify
-            version=$(jq -er '.["mail-sendgrid"] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config mail-sendgrid --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: mail-sendgrid
-          wippy_version: 0.3.70a
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            export TMPDIR="$PWD/mail-sendgrid/test/.wippy/tmp"
-            mkdir -p "$TMPDIR"
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_mail_sendgrid"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            make -C mail-sendgrid verify WIPPY_ARGS="--profile postgres --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$database"
-        - module: mail-resend
-          wippy_version: 0.3.70a
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            export TMPDIR="$PWD/mail-resend/test/.wippy/tmp"
-            mkdir -p "$TMPDIR"
-            make -C mail-resend verify
-            version=$(jq -er '.["mail-resend"] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config mail-resend --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: mail-resend
-          wippy_version: 0.3.70a
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            export TMPDIR="$PWD/mail-resend/test/.wippy/tmp"
-            mkdir -p "$TMPDIR"
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_mail_resend"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            make -C mail-resend verify WIPPY_ARGS="--profile postgres --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$database"
-        - module: mail-ses
-          wippy_version: 0.3.70a
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            export TMPDIR="$PWD/mail-ses/test/.wippy/tmp"
-            mkdir -p "$TMPDIR"
-            make -C mail-ses verify
-            version=$(jq -er '.["mail-ses"] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config mail-ses --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: mail-ses
-          wippy_version: 0.3.70a
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            export TMPDIR="$PWD/mail-ses/test/.wippy/tmp"
-            mkdir -p "$TMPDIR"
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_mail_ses"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            make -C mail-ses verify WIPPY_ARGS="--profile postgres --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT --set vars.pg_database=$database"
-        - module: asr
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C asr lockrefresh
-            cd asr/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path asr '.[$path]' .release-please-manifest.json)
-            wippy publish --config asr --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: asr
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C asr lockrefresh
-            cd asr/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path asr '.[$path]' .release-please-manifest.json)
-            wippy publish --config asr --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: atlassian
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix atlassian/ui ci
-            npm --prefix atlassian/ui run type-check
-            npm --prefix atlassian/ui test
-            npm --prefix atlassian/ui run build
-            make -C atlassian lockrefresh
-            cd atlassian/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path atlassian '.[$path]' .release-please-manifest.json)
-            wippy publish --config atlassian --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.atlassian.ui:ui_fs
-        - module: atlassian
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix atlassian/ui ci
-            npm --prefix atlassian/ui run type-check
-            npm --prefix atlassian/ui test
-            npm --prefix atlassian/ui run build
-            make -C atlassian lockrefresh
-            cd atlassian/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path atlassian '.[$path]' .release-please-manifest.json)
-            wippy publish --config atlassian --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.atlassian.ui:ui_fs
-        - module: bitbucket
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C bitbucket lockrefresh
-            cd bitbucket/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path bitbucket '.[$path]' .release-please-manifest.json)
-            wippy publish --config bitbucket --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: bitbucket
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C bitbucket lockrefresh
-            cd bitbucket/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path bitbucket '.[$path]' .release-please-manifest.json)
-            wippy publish --config bitbucket --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: code_execution
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix code_execution/ui ci
-            npm --prefix code_execution/ui run type-check
-            npm --prefix code_execution/ui run build
-            code_execution/scripts/direct-calls.sh
-            make -C code_execution lockrefresh
-            cd code_execution/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path code_execution '.[$path]' .release-please-manifest.json)
-            wippy publish --config code_execution --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.code_execution:ui_fs
-        - module: code_execution
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix code_execution/ui ci
-            npm --prefix code_execution/ui run type-check
-            npm --prefix code_execution/ui run build
-            code_execution/scripts/direct-calls.sh
-            make -C code_execution lockrefresh
-            cd code_execution/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path code_execution '.[$path]' .release-please-manifest.json)
-            wippy publish --config code_execution --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.code_execution:ui_fs
-        - module: discord
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C discord lockrefresh
-            cd discord/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path discord '.[$path]' .release-please-manifest.json)
-            wippy publish --config discord --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: discord
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C discord lockrefresh
-            cd discord/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path discord '.[$path]' .release-please-manifest.json)
-            wippy publish --config discord --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: fireflies
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C fireflies lockrefresh
-            cd fireflies/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path fireflies '.[$path]' .release-please-manifest.json)
-            wippy publish --config fireflies --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: fireflies
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C fireflies lockrefresh
-            cd fireflies/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path fireflies '.[$path]' .release-please-manifest.json)
-            wippy publish --config fireflies --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: github
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix github/ui ci
-            npm --prefix github/ui run type-check
-            npm --prefix github/ui run build
-            make -C github lockrefresh
-            cd github/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path github '.[$path]' .release-please-manifest.json)
-            wippy publish --config github --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.github.ui:ui_fs
-        - module: github
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix github/ui ci
-            npm --prefix github/ui run type-check
-            npm --prefix github/ui run build
-            make -C github lockrefresh
-            cd github/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path github '.[$path]' .release-please-manifest.json)
-            wippy publish --config github --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.github.ui:ui_fs
-        - module: gitlab
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C gitlab lockrefresh
-            cd gitlab/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path gitlab '.[$path]' .release-please-manifest.json)
-            wippy publish --config gitlab --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: gitlab
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C gitlab lockrefresh
-            cd gitlab/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path gitlab '.[$path]' .release-please-manifest.json)
-            wippy publish --config gitlab --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: wordpress
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            sudo unshare --net "$(command -v node)" wordpress/test/redirect/check.mjs "$(command -v wippy)"
-            make -C wordpress lockrefresh
-            cd wordpress/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path wordpress '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config wordpress --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: wordpress
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C wordpress lockrefresh
-            cd wordpress/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path wordpress '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config wordpress --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: google
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix google/ui ci
-            npm --prefix google/ui test
-            npm --prefix google/ui run type-check
-            npm --prefix google/ui run build
-            make -C google lockrefresh
-            cd google/test
-            wippy lint
-            make -C .. test 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path google '.[$path]' .release-please-manifest.json)
-            wippy publish --config google --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.google.ui:ui_fs
-        - module: google
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix google/ui ci
-            npm --prefix google/ui run type-check
-            npm --prefix google/ui run build
-            make -C google lockrefresh
-            cd google/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            make -C .. test WIPPY_TEST_ARGS="--profile postgres --set vars.pg_database=${databases[0]} --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433" 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path google '.[$path]' .release-please-manifest.json)
-            wippy publish --config google --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.google.ui:ui_fs
-        - module: hubspot
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix hubspot/ui ci
-            npm --prefix hubspot/ui run type-check
-            npm --prefix hubspot/ui run build
-            make -C hubspot lockrefresh
-            cd hubspot/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path hubspot '.[$path]' .release-please-manifest.json)
-            wippy publish --config hubspot --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.hubspot.ui:ui_fs
-        - module: hubspot
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix hubspot/ui ci
-            npm --prefix hubspot/ui run type-check
-            npm --prefix hubspot/ui run build
-            make -C hubspot lockrefresh
-            cd hubspot/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path hubspot '.[$path]' .release-please-manifest.json)
-            wippy publish --config hubspot --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.hubspot.ui:ui_fs
-        - module: kb10
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C kb10 typecheck-ui test-ui build
-            make -C kb10 lockrefresh
-            make -C kb10 test-upgrade DB=sqlite
-            cd kb10/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path kb10 '.[$path]' .release-please-manifest.json)
-            wippy publish --config kb10 --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.kb10.ui:ui_fs
-        - module: kb10
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C kb10 typecheck-ui test-ui build
-            make -C kb10 lockrefresh
-            make -C kb10 test-upgrade DB=postgres
-            cd kb10/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            createdb "${database}_rollback"
-            databases+=("${database}_rollback")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path kb10 '.[$path]' .release-please-manifest.json)
-            wippy publish --config kb10 --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.kb10.ui:ui_fs
-        - module: llm-ocr
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C llm-ocr lockrefresh
-            cd llm-ocr/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path llm-ocr '.[$path]' .release-please-manifest.json)
-            wippy publish --config llm-ocr --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: llm-ocr
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C llm-ocr lockrefresh
-            cd llm-ocr/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path llm-ocr '.[$path]' .release-please-manifest.json)
-            wippy publish --config llm-ocr --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: mcp-client
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix mcp-client/ui ci
-            npm --prefix mcp-client/ui run type-check
-            npm --prefix mcp-client/ui test
-            npm --prefix mcp-client/ui run build
-            make -C mcp-client lockrefresh
-            cd mcp-client/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path mcp-client '.[$path]' .release-please-manifest.json)
-            wippy publish --config mcp-client --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.mcp_client:ui_fs
-        - module: mcp-client
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix mcp-client/ui ci
-            npm --prefix mcp-client/ui run type-check
-            npm --prefix mcp-client/ui test
-            npm --prefix mcp-client/ui run build
-            make -C mcp-client lockrefresh
-            cd mcp-client/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path mcp-client '.[$path]' .release-please-manifest.json)
-            wippy publish --config mcp-client --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.mcp_client:ui_fs
-        - module: memory
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            node --test tests/memory-package.test.mjs
-            make -C memory typecheck test-ui build
-            make -C memory lockrefresh
-            cd memory/test
-            wippy lint --level error
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path memory '.[$path]' .release-please-manifest.json)
-            wippy publish --config memory --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.memory:ui_fs
-        - module: memory
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            node --test tests/memory-package.test.mjs
-            make -C memory typecheck test-ui build
-            make -C memory lockrefresh
-            cd memory/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            migration_database="${database}_migration"
-            createdb "$database"
-            databases+=("$database")
-            createdb "$migration_database"
-            databases+=("$migration_database")
-            wippy lint --level error --profile postgres --set "vars.pg_database=$database" --set "vars.pg_migration_database=$migration_database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=$database" --set "vars.pg_migration_database=$migration_database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path memory '.[$path]' .release-please-manifest.json)
-            wippy publish --config memory --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.memory:ui_fs
-        - module: phantombuster
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix phantombuster/ui ci
-            npm --prefix phantombuster/ui run type-check
-            npm --prefix phantombuster/ui run build
-            make -C phantombuster lockrefresh
-            cd phantombuster/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path phantombuster '.[$path]' .release-please-manifest.json)
-            wippy publish --config phantombuster --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.phantombuster:ui_fs
-        - module: phantombuster
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix phantombuster/ui ci
-            npm --prefix phantombuster/ui run type-check
-            npm --prefix phantombuster/ui run build
-            make -C phantombuster lockrefresh
-            cd phantombuster/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path phantombuster '.[$path]' .release-please-manifest.json)
-            wippy publish --config phantombuster --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.phantombuster:ui_fs
-        - module: simplefin
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix simplefin/ui ci
-            npm --prefix simplefin/ui run type-check
-            npm --prefix simplefin/ui run build
-            make -C simplefin lockrefresh
-            cd simplefin/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path simplefin '.[$path]' .release-please-manifest.json)
-            wippy publish --config simplefin --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.simplefin:ui_fs
-        - module: simplefin
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            npm --prefix simplefin/ui ci
-            npm --prefix simplefin/ui run type-check
-            npm --prefix simplefin/ui run build
-            make -C simplefin lockrefresh
-            cd simplefin/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path simplefin '.[$path]' .release-please-manifest.json)
-            wippy publish --config simplefin --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.simplefin:ui_fs
-        - module: slack
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C slack lockrefresh
-            cd slack/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path slack '.[$path]' .release-please-manifest.json)
-            wippy publish --config slack --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: slack
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C slack lockrefresh
-            cd slack/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path slack '.[$path]' .release-please-manifest.json)
-            wippy publish --config slack --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: sso-github
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C sso-github lockrefresh
-            cd sso-github/test
-            wippy lint --level error
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path sso-github '.[$path]' .release-please-manifest.json)
-            wippy publish --config sso-github --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: sso-github
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C sso-github lockrefresh
-            cd sso-github/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --level error --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path sso-github '.[$path]' .release-please-manifest.json)
-            wippy publish --config sso-github --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: sso-google
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C sso-google lockrefresh
-            cd sso-google/test
-            wippy lint --level error
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path sso-google '.[$path]' .release-please-manifest.json)
-            wippy publish --config sso-google --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: sso-google
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C sso-google lockrefresh
-            cd sso-google/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --level error --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path sso-google '.[$path]' .release-please-manifest.json)
-            wippy publish --config sso-google --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: sso-microsoft
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C sso-microsoft lockrefresh
-            cd sso-microsoft/test
-            wippy lint --level error
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path sso-microsoft '.[$path]' .release-please-manifest.json)
-            wippy publish --config sso-microsoft --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: sso-microsoft
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C sso-microsoft lockrefresh
-            cd sso-microsoft/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --level error --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path sso-microsoft '.[$path]' .release-please-manifest.json)
-            wippy publish --config sso-microsoft --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: sso-oidc
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C sso-oidc lockrefresh
-            cd sso-oidc/test
-            wippy lint --level error
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path sso-oidc '.[$path]' .release-please-manifest.json)
-            wippy publish --config sso-oidc --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: sso-oidc
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C sso-oidc lockrefresh
-            cd sso-oidc/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --level error --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path sso-oidc '.[$path]' .release-please-manifest.json)
-            wippy publish --config sso-oidc --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: telegram
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C telegram lockrefresh
-            cd telegram/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path telegram '.[$path]' .release-please-manifest.json)
-            wippy publish --config telegram --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: telegram
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C telegram lockrefresh
-            cd telegram/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path telegram '.[$path]' .release-please-manifest.json)
-            wippy publish --config telegram --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: webscout
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C webscout lockrefresh
-            cd webscout/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path webscout '.[$path]' .release-please-manifest.json)
-            wippy publish --config webscout --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.webscout:ui_fs
-        - module: webscout
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C webscout lockrefresh
-            cd webscout/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path webscout '.[$path]' .release-please-manifest.json)
-            wippy publish --config webscout --version "$version" --dry-run --create --module-visibility public --module-type plugin --embed kickside.webscout:ui_fs
-        - module: webscout-brave
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C webscout-brave lockrefresh
-            cd webscout-brave/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path webscout-brave '.[$path]' .release-please-manifest.json)
-            wippy publish --config webscout-brave --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: webscout-brave
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C webscout-brave lockrefresh
-            cd webscout-brave/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path webscout-brave '.[$path]' .release-please-manifest.json)
-            wippy publish --config webscout-brave --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: webscout-tavily
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C webscout-tavily lockrefresh
-            cd webscout-tavily/test
-            wippy lint
-            wippy test  2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path webscout-tavily '.[$path]' .release-please-manifest.json)
-            wippy publish --config webscout-tavily --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: webscout-tavily
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C webscout-tavily lockrefresh
-            cd webscout-tavily/test
-            databases=()
-            cleanup_databases() { for database in "${databases[@]}"; do dropdb "$database"; done; }
-            trap cleanup_databases EXIT
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_0"
-            createdb "$database"
-            databases+=("$database")
-            wippy lint --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=${databases[0]}" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path webscout-tavily '.[$path]' .release-please-manifest.json)
-            wippy publish --config webscout-tavily --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: notion
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C notion lockrefresh
-            cd notion/test
-            wippy lint
-            wippy test 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path notion '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config notion --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: notion
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C notion lockrefresh
-            cd notion/test
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_notion"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            wippy lint --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path notion '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config notion --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: provider-text
-          engine: package
-          commands: |
-            set -euo pipefail
-            export TMPDIR="$PWD/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C provider-text lint
-        - module: search-index
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C search-index lockrefresh
-            cd search-index/test
-            wippy lint
-            wippy test 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path search-index '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config search-index --version "$version" --dry-run --create --module-visibility public --module-type library
-        - module: search-index
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C search-index lockrefresh
-            cd search-index/test
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_search_index"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            wippy lint --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path search-index '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config search-index --version "$version" --dry-run --create --module-visibility public --module-type library
-        - module: search-index
-          engine: postgres-0.7
-          postgres_image: pgvector/pgvector:0.7.4-pg16
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C search-index lockrefresh
-            cd search-index/test
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_search_index"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            wippy lint --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path search-index '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config search-index --version "$version" --dry-run --create --module-visibility public --module-type library
-        - module: linear
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C linear lockrefresh
-            cd linear/test
-            wippy lint
-            wippy test 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path linear '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config linear --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: linear
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C linear lockrefresh
-            cd linear/test
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_linear"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            wippy lint --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path linear '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config linear --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: airtable
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C airtable lockrefresh
-            cd airtable/test
-            wippy lint
-            wippy test 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path airtable '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config airtable --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: airtable
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C airtable lockrefresh
-            cd airtable/test
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_airtable"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            wippy lint --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path airtable '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config airtable --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: dropbox
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C dropbox lockrefresh
-            cd dropbox/test
-            wippy lint
-            wippy test 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path dropbox '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config dropbox --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: dropbox
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C dropbox lockrefresh
-            cd dropbox/test
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_dropbox"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            wippy lint --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path dropbox '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config dropbox --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: box
-          engine: sqlite
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C box lockrefresh
-            cd box/test
-            wippy lint
-            wippy test 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path box '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config box --version "$version" --dry-run --create --module-visibility public --module-type plugin
-        - module: box
-          engine: postgres
-          commands: |
-            set -euo pipefail
-            source_root="$PWD"
-            export TMPDIR="$source_root/.scratch"
-            mkdir -p "$TMPDIR"
-            make -C box lockrefresh
-            cd box/test
-            database="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_box"
-            createdb "$database"
-            trap 'dropdb "$database"' EXIT
-            wippy lint --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433
-            wippy test --profile postgres --set "vars.pg_database=$database" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log
-            LC_ALL=C sed -E 's/\x1B\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log
-            awk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log
-            cd "$source_root"
-            version=$(jq -er --arg path box '.[$path] // "0.1.0"' .release-please-manifest.json)
-            wippy publish --config box --version "$version" --dry-run --create --module-visibility public --module-type plugin
+      matrix: ${{ fromJSON(needs.select-modules.outputs.matrix) }}
     services:
       postgres:
         image: ${{ matrix.postgres_image || 'pgvector/pgvector:pg17' }}
@@ -1494,62 +156,69 @@ jobs:
           POSTGRES_PASSWORD: kickside
           POSTGRES_DB: postgres
         ports:
-        - 5433:5432
-        options: --health-cmd "pg_isready -U kickside -d postgres" --health-interval 5s --health-timeout
-          5s --health-retries 10
+          - 5433:5432
+        options: --health-cmd "pg_isready -U kickside -d postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        persist-credentials: false
-        fetch-depth: 0
-        path: source
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-      with:
-        node-version: '22'
-    - uses: kicksideai/.github/actions/setup-wippy@5401fa65bed7d8648125957520e94206ed1ffd0b
-      with:
-        version: ${{ matrix.wippy_version || '0.3.66a' }}
-        hub-url: https://hub.wippy.ai
-    - name: Check out converters module sources
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        repository: kicksideai/converters
-        ref: main
-        path: converters
-        token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
-        persist-credentials: false
-    - name: Check out components module sources
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        repository: kicksideai/components
-        ref: main
-        path: components
-        token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
-        persist-credentials: false
-    - name: Check out kickside module sources
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        repository: kicksideai/kickside
-        ref: ${{ inputs.kickside_ref || 'main' }}
-        path: kickside
-        token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
-        persist-credentials: false
-    - name: Record KickSide integration revision
-      run: git rev-parse HEAD
-      working-directory: kickside
-    - name: Install the repository check dependencies
-      run: npm ci --ignore-scripts --no-audit --no-fund
-    - name: Check Mail driver structure
-      if: matrix.engine == 'sqlite'
-      env:
-        MODULE: ${{ matrix.module }}
-      run: |
-        driver=$(node scripts/mail-driver-modules.mjs "$MODULE")
-        if [[ -n "$driver" ]]; then
-          python3 -B ../components/scripts/check_structure.py "$driver" --peer ../components/mail
-        fi
-    - name: Build, lint and Lua module tests
-      run: ${{ matrix.commands }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: source
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "22"
+      - uses: kicksideai/.github/actions/setup-wippy@5401fa65bed7d8648125957520e94206ed1ffd0b
+        with:
+          version: ${{ matrix.wippy_version || '0.3.66a' }}
+          hub-url: https://hub.wippy.ai
+      - name: Check out converters module sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: kicksideai/converters
+          ref: main
+          path: converters
+          token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Check out components module sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: kicksideai/components
+          ref: main
+          path: components
+          token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Check out kickside module sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: kicksideai/kickside
+          ref: ${{ inputs.kickside_ref || 'main' }}
+          path: kickside
+          token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Record KickSide integration revision
+        run: git rev-parse HEAD
+        working-directory: kickside
+      - name: Install the repository check dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check Mail driver structure
+        if: matrix.engine == 'sqlite'
+        env:
+          MODULE: ${{ matrix.module }}
+        run: |
+          driver=$(node scripts/mail-driver-modules.mjs "$MODULE")
+          if [[ -n "$driver" ]]; then
+            node ../components/scripts/check_structure.mjs "$driver" --peer ../components/mail
+          fi
+      - name: Build, lint and Lua module tests
+        env:
+          MODULE_NAME: ${{ matrix.module }}
+          MODULE_ENGINE: ${{ matrix.engine }}
+          MODULE_SHARD: ${{ matrix.shard }}
+        run: |-
+          MODULE_COMMANDS=$(jq -er --arg m "$MODULE_NAME" --arg e "$MODULE_ENGINE" --arg s "${MODULE_SHARD:-}" \
+            '.include[] | select(.module == $m and .engine == $e and ((.shard // "") | tostring) == $s) | .commands' \
+            .github/module-matrix.json)
+          bash -eo pipefail -c "$MODULE_COMMANDS"
     defaults:
       run:
         working-directory: source
