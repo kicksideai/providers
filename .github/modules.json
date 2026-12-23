@@ -372,7 +372,8 @@
       "type": "plugin",
       "visibility": "public",
       "embed": [
-        "kickside.kb10.ui:ui_fs"
+        "kickside.kb10.ui:ui_fs",
+        "kickside.kb10.engine.live:yrs_assets"
       ],
       "targets": [
         "build",

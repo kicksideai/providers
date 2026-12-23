@@ -694,4 +694,63 @@ function reader.publication_outcomes(store_id: any, refs: any)
     return rows or {},nil
 end
 
+-- Load an existing source document root and its direct children (summary/chunks)
+-- along with whether each child currently owns a stored vector, without moving
+-- vector bytes over the wire. Used by selective chunk re-embedding.
+function reader.get_document_reusable_children(store_id: string, external_source: string, external_id: string, source_thread_id: string?): (any?, error?)
+    if type(store_id) ~= "string" or store_id == "" or type(external_id) ~= "string" or external_id == "" then
+        return nil, nil
+    end
+    local binding = ops.source_binding(store_id, external_source, external_id, source_thread_id)
+    if not binding then return nil, nil end
+    local db, err = ops.get_db()
+    if err or not db then return nil, err end
+    local dialect, dt_err = ops.get_db_type(db)
+    if dt_err then db:release(); return nil, dt_err end
+
+    local store_rows, store_err = db:query("SELECT embedding_model FROM kb10_stores WHERE id = $1", { store_id })
+    if store_err then db:release(); return nil, store_err end
+    local store_embed_model = store_rows and store_rows[1] and store_rows[1].embedding_model or nil
+
+    local root_rows, root_err = db:query("SELECT id, metadata FROM kb10_nodes WHERE " .. ops.SOURCE_BOUND ..
+        " AND " .. ops.source_root_key(dialect) .. " = " ..
+        ops.source_root_tuple(dialect, "$1, $2, $3, $4"),
+        { store_id, binding.source_scope, binding.external_source, binding.external_id })
+    if root_err then db:release(); return nil, errors.wrap(root_err, "failed to load existing source root") end
+    if not root_rows or #root_rows == 0 then
+        db:release()
+        return nil, nil
+    end
+    ops.decode_metadata(root_rows)
+    local root = root_rows[1]
+    local root_id = tostring(root.id)
+
+    local has_emb_sql = dialect == sql.type.POSTGRES
+        and "EXISTS (SELECT 1 FROM kb10_embeddings e WHERE e.store_id = $1 AND e.node_id = n.id) AS has_embedding"
+        or "CASE WHEN COALESCE(json_array_length(n.embedding_ids), 0) > 0 THEN 1 ELSE 0 END AS has_embedding"
+    local child_rows, child_err = db:query([[SELECT n.id, n.node_type, n.content, n.metadata, ]] .. has_emb_sql .. [[
+        FROM kb10_nodes n WHERE n.store_id = $1 AND n.parent_id = $2]], { store_id, root_id })
+    db:release()
+    if child_err then return nil, errors.wrap(child_err, "failed to load existing document children") end
+
+    ops.decode_metadata(child_rows)
+    local children = {}
+    for _, row in ipairs(child_rows or {}) do
+        local has_emb = row.has_embedding == true or tonumber(row.has_embedding) == 1
+        children[#children + 1] = {
+            id = tostring(row.id),
+            node_type = tostring(row.node_type or ""),
+            content = type(row.content) == "string" and row.content or "",
+            metadata = type(row.metadata) == "table" and row.metadata or {},
+            has_embedding = has_emb,
+        }
+    end
+    return {
+        root_id = root_id,
+        root_metadata = type(root.metadata) == "table" and root.metadata or {},
+        embedding_model = store_embed_model,
+        children = children,
+    }, nil
+end
+
 return reader

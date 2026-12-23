@@ -4,19 +4,92 @@ namespace: app.kb10_upgrade
 entries:
   - name: seed
     kind: function.lua
-    meta: { type: upgrade_test, suite: kb10_published_upgrade, timeout: 120s }
+    meta: { type: upgrade_test, suite: kb10_published_upgrade, timeout: 900s, state: 0.2.66 }
     source: file://upgrade_test.lua
     method: seed
-    modules: [contract, funcs, registry, security, sql, time]
+    modules: [json, registry, sql]
     imports: &imports
       test: wippy.test:test
+      common: app.kb10_upgrade:common
+      dataset: app.kb10_upgrade:dataset
+      picture: app.kb10_upgrade:picture
+      kb_nodes: kickside.kb10.reader:kb_nodes
       models: kickside.models.persist:repo
       store: kickside.kb10.persist:store
       migration_runner: wippy.migration:runner
   - name: verify
     kind: function.lua
-    meta: { type: upgrade_test, suite: kb10_published_upgrade, timeout: 120s }
+    meta: { type: upgrade_test, suite: kb10_published_upgrade, timeout: 900s, state: 0.2.66 }
     source: file://upgrade_test.lua
     method: verify
-    modules: [contract, funcs, registry, security, sql, time]
+    modules: [json, registry, sql]
     imports: *imports
+  - name: common
+    kind: library.lua
+    source: file://common.lua
+    modules: [contract, funcs, security, time]
+  - name: dataset
+    kind: library.lua
+    source: file://dataset.lua
+    modules: [contract, fs, json, registry, sql, store, time]
+    imports:
+      common: app.kb10_upgrade:common
+      test: wippy.test:test
+      kb_nodes: kickside.kb10.reader:kb_nodes
+      kb_store: kickside.kb10.persist:store
+      upload_query_repo: kickside.uploads.persist:upload_query_repo
+  - name: picture
+    kind: library.lua
+    source: file://picture.lua
+    modules: [fs, hash, json, sql]
+    imports:
+      common: app.kb10_upgrade:common
+      test: wippy.test:test
+      kb_nodes: kickside.kb10.reader:kb_nodes
+      store: kickside.kb10.persist:store
+      upload_query_repo: kickside.uploads.persist:upload_query_repo
+  - name: as_user
+    kind: function.lua
+    source: file://as_user.lua
+    method: run
+    modules: [security]
+    imports:
+      component: kickside.component:component
+      ingest_upload: kickside.knowledge.api:ingest_upload
+      upload_query_repo: kickside.uploads.persist:upload_query_repo
+      uploads: kickside.uploads:uploads
+  - name: provider
+    kind: registry.entry
+    meta: { type: llm.provider, name: kb10-upgrade-fixture }
+    driver: { id: app.kb10_upgrade:driver }
+  - name: driver
+    kind: contract.binding
+    contracts:
+      - contract: wippy.llm:provider
+        methods: { status: app.kb10_upgrade:status }
+      - contract: wippy.llm:generator
+        methods: { generate: app.kb10_upgrade:generate }
+      - contract: wippy.llm:embedder
+        methods: { embed: app.kb10_upgrade:embed }
+      - contract: wippy.llm:structured_output
+        methods: { structured_output: app.kb10_upgrade:structured_output }
+  - name: status
+    kind: function.lua
+    source: file://provider.lua
+    method: status
+    modules: &provider_modules [funcs, sql]
+  - name: generate
+    kind: function.lua
+    source: file://provider.lua
+    method: generate
+    modules: *provider_modules
+  - name: embed
+    kind: function.lua
+    source: file://provider.lua
+    method: embed
+    modules: *provider_modules
+  - name: structured_output
+    kind: function.lua
+    source: file://provider.lua
+    method: structured_output
+    modules: *provider_modules

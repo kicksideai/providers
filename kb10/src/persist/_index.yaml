@@ -116,3 +116,26 @@ entries:
     imports:
       ops: kickside.kb10.persist:ops
       text_limits: kickside.kb10:text_limits
+
+  - name: documents
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Durable editable document CRUD, immutable version snapshots, and optimistic concurrency (CAS).
+    source: file://documents.lua
+    modules: [sql, json, hash, uuid]
+    imports:
+      kb10_ops: kickside.kb10.persist:ops
+      kb10: kickside.kb10:types
+      text_trim: kickside.contract:text_trim
+
+  - name: document_live
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Durable persistence for live CRDT snapshots and append-only binary deltas.
+    source: file://document_live.lua
+    modules: [sql, uuid]
+    imports:
+      kb10_ops: kickside.kb10.persist:ops
+      text_trim: kickside.contract:text_trim

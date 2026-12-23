@@ -1,0 +1,120 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+-- Single-flight lazy-spawn RPC client for kickside.kb10.engine.live:doc_room actors.
+
+local process = require("process")
+local channel = require("channel")
+local time = require("time")
+local uuid = require("uuid")
+local registry = require("registry")
+
+local M = {}
+
+local ROOM_PROCESS = "kickside.kb10.engine.live:doc_room"
+local CMD_TOPIC = "kickside.kb10.engine.live.doc_room.cmd"
+local PROCESS_CONFIG_ENTRY = "kickside.kb10.engine.live:process_config"
+local DEFAULT_HOST = "app:processes"
+local DEFAULT_TIMEOUT = "10s"
+
+local function resolve_host(override: any?): string
+    if type(override) == "string" and override ~= "" then return override end
+    local entry = registry.get(PROCESS_CONFIG_ENTRY)
+    if type(entry) == "table" and type(entry.meta) == "table" and type(entry.meta.host) == "string" and entry.meta.host ~= "" then
+        return entry.meta.host
+    end
+    return DEFAULT_HOST
+end
+
+function M.room_name(store_id: string, node_id: string): string
+    return "kickside.kb10.engine.live:doc_room:" .. store_id .. ":" .. node_id
+end
+
+-- Lookup an active doc_room actor or lazily spawn one (single-flight safe).
+function M.ensure_room(store_id: string, node_id: string, opts: any?): (any?, error?)
+    local o = type(opts) == "table" and opts or {}
+    local name = M.room_name(store_id, node_id)
+    local existing = process.registry.lookup(name)
+    if existing then return existing, nil end
+
+    local ready_topic = "kickside.kb10.engine.live.doc_room.ready." .. uuid.v7()
+    local ready_ch = process.listen(ready_topic, { message = true })
+    local host = resolve_host(o.host)
+    local spawn_cfg = {
+        store_id = store_id,
+        node_id = node_id,
+        ready_pid = process.pid(),
+        ready_topic = ready_topic,
+        compact_count = o.compact_count,
+        compact_bytes = o.compact_bytes,
+        settle_idle_ms = o.settle_idle_ms,
+        idle_exit_ms = o.idle_exit_ms,
+    }
+    local pid, spawn_err = process.spawn(ROOM_PROCESS, host, spawn_cfg)
+    if spawn_err or not pid then
+        process.unlisten(ready_ch)
+        -- Another caller may have won the registration race simultaneously.
+        local raced = process.registry.lookup(name)
+        if raced then return raced, nil end
+        return nil, errors.new({
+            kind = errors.UNAVAILABLE,
+            retryable = true,
+            message = "failed to spawn doc_room: " .. tostring(spawn_err),
+        })
+    end
+
+    local selected = channel.select({
+        ready_ch:case_receive(),
+        time.after(o.timeout or DEFAULT_TIMEOUT):case_receive(),
+    })
+    process.unlisten(ready_ch)
+    if selected.channel ~= ready_ch then
+        return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "doc_room startup timed out" })
+    end
+    local ready = selected.value:payload():data()
+    if type(ready) == "table" and ready.ok == true then
+        return ready.pid or pid, nil
+    end
+    if type(ready) == "table" and ready.already_registered == true then
+        local winner = process.registry.lookup(name)
+        if winner then return winner, nil end
+    end
+    return nil, errors.new({
+        kind = errors.INTERNAL,
+        message = tostring(type(ready) == "table" and ready.error or "doc_room failed to start"),
+    })
+end
+
+-- Send a command to the document's actor and await its serialized reply.
+function M.call(store_id: string, node_id: string, op: string, payload: any?, opts: any?): (any?, error?)
+    local o = type(opts) == "table" and opts or {}
+    local pid, room_err = M.ensure_room(store_id, node_id, o)
+    if room_err or not pid then return nil, room_err end
+
+    local reply_topic = "kickside.kb10.engine.live.doc_room.reply." .. uuid.v7()
+    local reply_ch = process.listen(reply_topic, { message = true })
+    local msg: { [string]: any } = {
+        op = op,
+        reply_pid = process.pid(),
+        reply_topic = reply_topic,
+    }
+    if type(payload) == "table" then
+        for k, v in pairs(payload) do msg[k] = v end
+    end
+
+    local _, send_err = process.send(pid, CMD_TOPIC, msg)
+    if send_err then
+        process.unlisten(reply_ch)
+        return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "doc_room send failed: " .. tostring(send_err) })
+    end
+
+    local selected = channel.select({
+        reply_ch:case_receive(),
+        time.after(o.timeout or DEFAULT_TIMEOUT):case_receive(),
+    })
+    process.unlisten(reply_ch)
+    if selected.channel ~= reply_ch then
+        return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "doc_room call timed out: " .. op })
+    end
+    return selected.value:payload():data(), nil
+end
+
+return M

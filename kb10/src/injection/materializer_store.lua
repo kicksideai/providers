@@ -115,38 +115,48 @@ local function validate_replace_document(args: { [string]: any }): string?
     local doc_event_id = trim(doc_metadata.thread_event_id)
     local doc_event_seq = tonumber(doc_metadata.thread_event_seq)
 
-    for _, child in ipairs(type(args.children) == "table" and args.children or {}) do
-        local node = type(child.node) == "table" and child.node or child
-        if not source_node_type(node.node_type) then
-            return "replace_document child must be a document/summary/chunk source node"
+    local function validate_child_list(list: any): string?
+        for _, child in ipairs(type(list) == "table" and list or {}) do
+            local node = type(child.node) == "table" and child.node or child
+            if not source_node_type(node.node_type) then
+                return "replace_document child must be a document/summary/chunk source node"
+            end
+            local child_ok, child_lineage_err = require_source_lineage("replace_document", {}, node.metadata)
+            if not child_ok then return child_lineage_err end
+            local child_metadata = type(node.metadata) == "table" and node.metadata or {}
+            if child_metadata.source_ref.thread_id ~= doc_thread then
+                local _, err = reject_mismatched_lineage("replace_document", "child.source_ref.thread_id")
+                return err
+            end
+            if trim(child_metadata.external_source) ~= doc_source then
+                local _, err = reject_mismatched_lineage("replace_document", "child.external_source")
+                return err
+            end
+            if trim(child_metadata.external_id) ~= doc_external_id then
+                local _, err = reject_mismatched_lineage("replace_document", "child.external_id")
+                return err
+            end
+            if trim(child_metadata.external_version) ~= doc_external_version then
+                local _, err = reject_mismatched_lineage("replace_document", "child.external_version")
+                return err
+            end
+            if trim(child_metadata.thread_event_id) ~= doc_event_id then
+                local _, err = reject_mismatched_lineage("replace_document", "child.thread_event_id")
+                return err
+            end
+            if tonumber(child_metadata.thread_event_seq) ~= doc_event_seq then
+                local _, err = reject_mismatched_lineage("replace_document", "child.thread_event_seq")
+                return err
+            end
         end
-        local child_ok, child_lineage_err = require_source_lineage("replace_document", {}, node.metadata)
-        if not child_ok then return child_lineage_err end
-        local child_metadata = type(node.metadata) == "table" and node.metadata or {}
-        if child_metadata.source_ref.thread_id ~= doc_thread then
-            local _, err = reject_mismatched_lineage("replace_document", "child.source_ref.thread_id")
-            return err
-        end
-        if trim(child_metadata.external_source) ~= doc_source then
-            local _, err = reject_mismatched_lineage("replace_document", "child.external_source")
-            return err
-        end
-        if trim(child_metadata.external_id) ~= doc_external_id then
-            local _, err = reject_mismatched_lineage("replace_document", "child.external_id")
-            return err
-        end
-        if trim(child_metadata.external_version) ~= doc_external_version then
-            local _, err = reject_mismatched_lineage("replace_document", "child.external_version")
-            return err
-        end
-        if trim(child_metadata.thread_event_id) ~= doc_event_id then
-            local _, err = reject_mismatched_lineage("replace_document", "child.thread_event_id")
-            return err
-        end
-        if tonumber(child_metadata.thread_event_seq) ~= doc_event_seq then
-            local _, err = reject_mismatched_lineage("replace_document", "child.thread_event_seq")
-            return err
-        end
+        return nil
+    end
+
+    local child_err = validate_child_list(args.children)
+    if child_err then return child_err end
+    if args.diff_mode == true then
+        local retained_err = validate_child_list(args.retained_children)
+        if retained_err then return retained_err end
     end
     return nil
 end
@@ -160,6 +170,11 @@ end
 
 function M.vector_dimensions(_self: any, _args: any): (number, string?)
     return kb10_store.VECTOR_DIMENSIONS, nil
+end
+
+function M.get_document_reusable_children(_self: any, args: any): (any?, error?)
+    local a = arg_table(args)
+    return kb10_store.get_document_reusable_children(a.store_id, a.external_source, a.external_id, a.source_thread_id)
 end
 
 function M.insert_node(_self: any, args: any): (any, string?)
@@ -202,6 +217,9 @@ function M.replace_document(self: any, args: any): (any, any?)
     return kb10_store.replace_document(a.store_id, {
         document = a.document,
         children = a.children,
+        retained_children = a.retained_children,
+        diff_mode = a.diff_mode,
+        expected_root_id = a.expected_root_id,
         source_thread_id = a.document.metadata.source_ref.thread_id,
     })
 end
@@ -234,6 +252,9 @@ function M.write_fanout(stores, write)
                 return writer.replace_source_fanout_document_tx(tx, dialect, id, {
                     document = args.document,
                     children = args.children,
+                    retained_children = args.retained_children,
+                    diff_mode = args.diff_mode,
+                    expected_root_id = args.expected_root_id,
                     source_thread_id = args.document.metadata.source_ref.thread_id,
                 })
             end

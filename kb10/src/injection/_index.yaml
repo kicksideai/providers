@@ -43,6 +43,15 @@ entries:
       comment: Ordered spreadsheet records over a seekable byte reader.
     source: file://tabular_records.lua
 
+  - name: chunk_diff
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Deterministic content-defined Markdown segmentation and selective chunk reuse planning.
+    source: file://chunk_diff.lua
+    imports:
+      text_trim: kickside.contract:text_trim
+
   # Storage-facing projection slice: materialization config, summary/chunk planning,
   # document replacement, and canonical deletes. Engine-agnostic through the
   # materializer_store adapter; kb_types/engines are cross-module into knowledge.
@@ -64,6 +73,7 @@ entries:
       model_settings: kickside.kb10:model_settings
       model_budget: kickside.kb10:model_budget
       tabular_chunker: kickside.kb10.injection:tabular_chunker
+      chunk_diff: kickside.kb10.injection:chunk_diff
       doc2md: kickside.convert.doc2md:doc2md
 
   - name: artifact_input
@@ -106,6 +116,16 @@ entries:
     kind: function.lua
     source: file://upload_publication.lua
     method: matches
+    modules: [uuid]
+    imports:
+      component: kickside.component:component
+      ops: kickside.kb10.persist:ops
+      store: kickside.kb10.persist:store
+
+  - name: read_document_version
+    kind: function.lua
+    source: file://upload_publication.lua
+    method: current_version
     modules: [uuid]
     imports:
       component: kickside.component:component

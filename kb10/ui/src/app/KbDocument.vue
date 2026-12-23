@@ -278,7 +278,7 @@ watch([kbId, routeParam], async ([id, route]) => {
 
       <div class="kx-main-scroll kd-reader">
         <KbSearch v-if="searchOpen" :kb-id="kbId" layout="panel" ask @open="(h) => h.parent_id && selectById(h.parent_id)" @close="searchOpen = false" />
-        <DocReader v-else-if="selected" :kb-id="kbId" :node="selected" />
+        <DocReader v-else-if="selected" :kb-id="kbId" :node="selected" :can-write="canWrite" @updated="scheduleRefresh()" />
         <EmptyState
           v-else
           class="kd-empty"

@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+package kickside:yrs;
+
+world engine {
+    record validation-limits {
+        max-bytes: u32,
+        max-blocks: u32,
+    }
+
+    record update-summary {
+        bytes: u32,
+        block-count: u32,
+        delete-count: u32,
+    }
+
+    record yrs-error {
+        code: u8,
+        message: string,
+    }
+
+    // O(|delta|) hot path: decodes ONLY the incoming Yjs v1 update bytes and
+    // checks byte/block bounds without loading the full document snapshot.
+    export validate-update: func(delta: list<u8>, limits: validation-limits) -> result<update-summary, yrs-error>;
+
+    // Cold path (compaction): merges length-prefixed ([u32_le len][bytes]...)
+    // snapshot + uncompacted deltas into one compacted Yjs v1 state snapshot
+    // using yrs::merge_updates_v1. Uses top-level list<u8> for single-copy WIT transfer.
+    export merge-updates: func(packed-updates: list<u8>, max-output-bytes: u32) -> result<list<u8>, yrs-error>;
+
+    // Cold path (reconnect): extracts a Yjs v1 state vector from a binary state.
+    export state-vector: func(state: list<u8>) -> result<list<u8>, yrs-error>;
+
+    // Cold path (reconnect): computes the minimal missing Yjs v1 diff from
+    // `state` relative to `client-sv`.
+    export diff-state: func(state: list<u8>, client-sv: list<u8>) -> result<list<u8>, yrs-error>;
+
+    // Cold path (initial seed / agent text diff): seeds a Y.Text("content") or
+    // computes a minimal CRDT delta for an agent text replacement.
+    export seed-text: func(text: string, client-id: u64) -> result<list<u8>, yrs-error>;
+    export apply-text-edit: func(state: list<u8>, new-text: string, client-id: u64) -> result<list<u8>, yrs-error>;
+    export read-text: func(state: list<u8>) -> result<string, yrs-error>;
+}

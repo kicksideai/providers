@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useIngest, type MyUpload } from './useIngest'
 import { KNOWLEDGE_UPLOAD_ACCEPT } from './ingestableFiles'
+import { sanitizeMarkdown } from './markdownSanitize'
 
 // The one ingest panel shared by all three KB kinds. Three sources over a single
 // progress model: multi-file upload (Uploads-page style per-file progress),
@@ -12,10 +13,11 @@ const emit = defineEmits<{ (e: 'changed', closePanel: boolean): void }>()
 
 const ing = useIngest(() => props.kbId, (closePanel) => emit('changed', closePanel))
 
-type Mode = 'file' | 'uploads' | 'text'
+type Mode = 'file' | 'doc' | 'uploads' | 'text'
 const mode = ref<Mode>('file')
 const modes: { id: Mode; label: string; icon: string }[] = [
   { id: 'file', label: 'Upload files', icon: 'tabler:cloud-upload' },
+  { id: 'doc', label: 'New document', icon: 'tabler:file-plus' },
   { id: 'text', label: 'Paste text', icon: 'tabler:text-plus' },
   { id: 'uploads', label: 'My uploads', icon: 'tabler:folder' },
 ]
@@ -99,6 +101,19 @@ function fmtSize(n?: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`
 }
 
+// ── New editable Markdown document ──────────────────────────────────────────
+const docTitle = ref('')
+const docBody = ref('')
+async function createDocument() {
+  const t = docTitle.value.trim()
+  if (!t || ing.busy.value) return
+  const ok = await ing.createDocument(t, sanitizeMarkdown(docBody.value))
+  if (ok) {
+    docTitle.value = ''
+    docBody.value = ''
+  }
+}
+
 // ── Text ──────────────────────────────────────────────────────────────────────
 const title = ref('')
 const text = ref('')
@@ -170,6 +185,36 @@ watch(() => props.kbId, () => { ing.clearItems(); ing.reset() })
         <span class="ap-drop-t">Drop files or click to browse</span>
         <span class="ap-drop-s">Upload several at once — PDF, Word, Excel, PowerPoint, and plain text.</span>
       </button>
+    </section>
+
+    <!-- New editable Markdown document -->
+    <section v-else-if="mode === 'doc'" class="ap-pane">
+      <div class="ap-form">
+        <div class="ap-field">
+          <label class="ap-label" for="ap-doc-title">Title</label>
+          <input id="ap-doc-title" v-model="docTitle" class="ap-input" type="text" placeholder="Give this document a title" autocomplete="off" maxlength="240" />
+        </div>
+        <div class="ap-field">
+          <div class="ap-label-row">
+            <label class="ap-label" for="ap-doc-body">Markdown content</label>
+            <span v-if="docBody.length" class="ap-count">{{ docBody.length.toLocaleString() }} chars</span>
+          </div>
+          <textarea
+            id="ap-doc-body"
+            v-model="docBody"
+            class="ap-textarea"
+            rows="12"
+            placeholder="# Heading&#10;&#10;Write your document in Markdown…"
+          />
+        </div>
+        <div class="ap-actions">
+          <span class="ap-hint"><Icon icon="tabler:history" aria-hidden="true" /> Versioned automatically and indexed incrementally.</span>
+          <button class="ap-submit" :disabled="!docTitle.trim() || ing.busy.value" @click="createDocument">
+            <Icon :icon="ing.busy.value ? 'tabler:loader-2' : 'tabler:file-plus'" :class="ing.busy.value && 'spin'" aria-hidden="true" />
+            {{ ing.busy.value ? 'Creating…' : 'Create document' }}
+          </button>
+        </div>
+      </div>
     </section>
 
     <!-- My uploads -->

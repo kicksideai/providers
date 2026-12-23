@@ -180,6 +180,17 @@ entries:
       outcomes: kickside.kb10.injection:publication_outcomes
       store: kickside.kb10.persist:store
 
+  - name: document_version_test
+    kind: function.lua
+    meta: {type: test, suite: knowledge_injection}
+    source: file://document_version_test.lua
+    method: run
+    modules: [funcs, json, security, sql, uuid]
+    imports:
+      projection_owner: app:projection_owner_fixture
+      store: kickside.kb10.persist:store
+      test: wippy.test:test
+
   - name: graph_change_publish_test
     kind: function.lua
     meta:
@@ -904,3 +915,98 @@ entries:
     imports:
       test: wippy.test:test
       identity: kickside.execution:execution_identity
+
+  - name: documents_versioning_and_selective_reembed_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_documents
+    source: file://documents_versioning_and_selective_reembed_test.lua
+    method: run
+    modules: [sql, json, uuid]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      ops: kickside.kb10.persist:ops
+      source_materializer: kickside.kb10.injection:source_materializer
+      materializer_store: kickside.kb10.injection:materializer_store
+
+  - name: documents_live_actor_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_documents_live
+      timeout: 90s
+    source: file://documents_live_actor_and_benchmark_test.lua
+    method: run
+    modules: [sql, json, uuid, time, process, channel, base64]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      document_live: kickside.kb10.persist:document_live
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
+      markdown_sanitize: kickside.kb10.engine.live:markdown_sanitize
+      room_client: kickside.kb10.engine.live:room_client
+      source_materializer: kickside.kb10.injection:source_materializer
+      materializer_store: kickside.kb10.injection:materializer_store
+      ops: kickside.kb10.persist:ops
+
+  - name: documents_benchmark_suite
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_doc_bench
+      timeout: 240s
+    source: file://documents_live_actor_and_benchmark_test.lua
+    method: run_bench
+    modules: [sql, json, uuid, time, process, channel, base64]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      document_live: kickside.kb10.persist:document_live
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
+      markdown_sanitize: kickside.kb10.engine.live:markdown_sanitize
+      room_client: kickside.kb10.engine.live:room_client
+      source_materializer: kickside.kb10.injection:source_materializer
+      materializer_store: kickside.kb10.injection:materializer_store
+      ops: kickside.kb10.persist:ops
+
+  - name: documents_rooms_memory_bench
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_doc_bench
+      timeout: 120s
+    source: file://documents_live_actor_and_benchmark_test.lua
+    method: run_rooms_mem
+    modules: [sql, json, uuid, time, process, channel, base64]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      document_live: kickside.kb10.persist:document_live
+      yrs_engine: kickside.kb10.engine.live:yrs_engine
+      markdown_sanitize: kickside.kb10.engine.live:markdown_sanitize
+      room_client: kickside.kb10.engine.live:room_client
+      source_materializer: kickside.kb10.injection:source_materializer
+      materializer_store: kickside.kb10.injection:materializer_store
+      ops: kickside.kb10.persist:ops
+
+  - name: kb10_upgrade_edits_verify
+    kind: function.lua
+    meta:
+      type: upgrade_test
+      suite: kb10_published_upgrade
+      timeout: 120s
+    source: file://upgrade_edits_verify.lua
+    method: run
+    modules: [sql, json, base64]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      room_client: kickside.kb10.engine.live:room_client
+      yrs_engine: kickside.kb10.engine.live:yrs_engine

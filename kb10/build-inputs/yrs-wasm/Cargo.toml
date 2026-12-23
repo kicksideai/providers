@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+[package]
+name = "kb10_yrs_wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license-file = "../../../LICENSE.md"
+description = "WebAssembly component wrapping yrs (Yjs v1 wire-compatible CRDT) for O(|delta|) validation, compaction, state-vector diffing, and agent text edits"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.58"
+yrs = "0.21"
+
+[profile.release]
+opt-level = 3
+strip = true
+lto = true
