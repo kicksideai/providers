@@ -17,6 +17,13 @@ local function invalid(message: string): error
     return errors.new({ kind = errors.INVALID, retryable = false, message = message })
 end
 
+-- Runtime helper for BYTEA/BLOB bindings (sql.as.binary exists at runtime in
+-- Wippy 0.3.66a+ even where the static sql.as stub omits the field).
+local function as_binary(bytes: string): any
+    local as_any: any = sql.as
+    return as_any.binary(bytes)
+end
+
 local function fail_tx(tx: any, db: any, err: any): (nil, any)
     tx:rollback()
     db:release()
@@ -97,7 +104,7 @@ function M.seed_snapshot(store_id: string, node_id: string, snapshot: string, se
         (store_id, node_id, snapshot, compacted_seq, head_seq, settled_version, settled_seq)
         VALUES ($1, $2, $3, 0, 0, $4, 0)
         ON CONFLICT (store_id, node_id) DO NOTHING]],
-        { store_id, node_id, sql.as.binary(snapshot), sv })
+        { store_id, node_id, as_binary(snapshot), sv })
     db:release()
     if err then return nil, errors.wrap(err, "failed to seed live snapshot") end
     return true, nil
@@ -128,14 +135,14 @@ function M.append_update(store_id: string, node_id: string, seq: integer, actor_
         (store_id, node_id, snapshot, compacted_seq, head_seq, settled_version, settled_seq)
         VALUES ($1, $2, $3, 0, 0, 0, 0)
         ON CONFLICT (store_id, node_id) DO NOTHING]],
-        { store_id, node_id, sql.as.binary("") })
+        { store_id, node_id, as_binary("") })
     if live_err then return fail_tx(tx, db, errors.wrap(live_err, "failed to ensure live document row")) end
 
     -- Monotonic sequence fence: duplicate (store_id, node_id, seq) fails here!
     local _, ins_err = tx:execute([[INSERT INTO kb10_document_updates
         (store_id, node_id, seq, actor_id, author_kind, update_bytes, byte_size)
         VALUES ($1, $2, $3, $4, $5, $6, $7)]],
-        { store_id, node_id, s, actor_param, kind, sql.as.binary(update_bytes), #update_bytes })
+        { store_id, node_id, s, actor_param, kind, as_binary(update_bytes), #update_bytes })
     if ins_err then
         return fail_tx(tx, db, errors.new({
             kind = errors.CONFLICT,
@@ -176,7 +183,7 @@ function M.compact(store_id: string, node_id: string, snapshot: string, compacte
             head_seq = CASE WHEN head_seq < $2 THEN $2 ELSE head_seq END,
             updated_at = CURRENT_TIMESTAMP
         WHERE store_id = $3 AND node_id = $4 AND compacted_seq <= $2]],
-        { sql.as.binary(snapshot), cseq, store_id, node_id })
+        { as_binary(snapshot), cseq, store_id, node_id })
     if upd_err then return fail_tx(tx, db, errors.wrap(upd_err, "failed to store compacted snapshot")) end
     if not res or tonumber(res.rows_affected) ~= 1 then
         return fail_tx(tx, db, errors.new({

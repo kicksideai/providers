@@ -454,16 +454,17 @@ local function define_benchmarks()
                 assert(txv:commit())
 
                 -- Insert 1,000 live updates for target_doc_id
+                local as_any: any = sql.as
                 local txu = assert(db:begin())
                 assert(txu:execute([[INSERT INTO kb10_document_live
                     (store_id, node_id, snapshot, compacted_seq, head_seq, settled_version, settled_seq)
                     VALUES ($1, $2, $3, 0, 1000, 100, 1000)]],
-                    { store_id, target_doc_id, sql.as.binary("snap") }))
+                    { store_id, target_doc_id, as_any.binary("snap") }))
                 for s = 1, 1000 do
                     assert(txu:execute([[INSERT INTO kb10_document_updates
                         (store_id, node_id, seq, actor_id, author_kind, update_bytes, byte_size)
                         VALUES ($1, $2, $3, 'bench', 'human', $4, 4)]],
-                        { store_id, target_doc_id, s, sql.as.binary("abcd") }))
+                        { store_id, target_doc_id, s, as_any.binary("abcd") }))
                 end
                 assert(txu:commit())
 
