@@ -145,7 +145,7 @@ function M.run(config: any?)
     if interval_ms < 1000 then interval_ms = 1000 end
 
     if sleep_or_cancel(events_ch, startup_delay_ms) then
-        process.registry.unregister(reg_name)
+        process.registry.unregister(reg_name, process.registry.CONSISTENT)
         return { ok = true, stopped = true }
     end
 
@@ -161,7 +161,7 @@ function M.run(config: any?)
         end
     end
 
-    process.registry.unregister(reg_name)
+    process.registry.unregister(reg_name, process.registry.CONSISTENT)
     return { ok = true, stopped = true }
 end
 

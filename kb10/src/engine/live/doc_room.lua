@@ -964,7 +964,7 @@ local function run(config: any)
 
     local state, load_err = load_state(config)
     if load_err or not state then
-        process.registry.unregister(name)
+        process.registry.unregister(name, process.registry.CONSISTENT)
         if config.ready_pid and config.ready_topic then
             process.send(config.ready_pid, config.ready_topic, { ok = false, error = tostring(load_err) })
         end
@@ -1059,7 +1059,7 @@ local function run(config: any)
     end
 
     process.unlisten(cmd_ch)
-    process.registry.unregister(name)
+    process.registry.unregister(name, process.registry.CONSISTENT)
     return {
         ok = true,
         exited_idle = true,

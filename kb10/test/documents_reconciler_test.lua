@@ -208,6 +208,16 @@ local function define_tests()
 
             room_client.call(sid, doc.node_id, "leave", { actor_id = "user-ann" })
             test.is_true(wait_room_exited(sid, doc.node_id, 5000))
+
+            -- Verify CONSISTENT registry entry was cleanly released on idle exit
+            -- (no orphaned cluster registration blocking re-claim).
+            local rname = room_client.room_name(sid, doc.node_id)
+            local reclaimed, r_err = process.registry.register(rname, nil, process.registry.CONSISTENT)
+            test.is_nil(r_err)
+            test.is_true(reclaimed)
+            process.registry.unregister(rname, process.registry.CONSISTENT)
+            test.is_nil(process.registry.lookup(rname))
+
             store.delete_store(cid)
         end)
     end)

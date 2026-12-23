@@ -470,28 +470,24 @@ mod tests {
             let h1_t = h1.push_back(&mut txn, XmlTextPrelim::new(""));
             h1_t.insert(&mut txn, 0, "Architecture Guide");
 
-            // Paragraph with marks + link + wikiLink atoms
+            // Paragraph with marks + link + wikiLink atoms (using format() like y-tiptap)
             let p = frag.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
             let pt = p.push_back(&mut txn, XmlTextPrelim::new(""));
-            pt.insert(&mut txn, 0, "Plain ");
+            pt.insert(&mut txn, 0, "Plain bold and italic and fn() see docs and ");
             let mut bold = HashMap::new();
             bold.insert(Arc::from("bold"), Any::Bool(true));
-            pt.insert_with_attributes(&mut txn, 6, "bold", bold);
-            pt.insert(&mut txn, 10, " and ");
+            pt.format(&mut txn, 6, 4, bold);
             let mut italic = HashMap::new();
             italic.insert(Arc::from("italic"), Any::Bool(true));
-            pt.insert_with_attributes(&mut txn, 15, "italic", italic);
-            pt.insert(&mut txn, 21, " and ");
+            pt.format(&mut txn, 15, 6, italic);
             let mut code = HashMap::new();
             code.insert(Arc::from("code"), Any::Bool(true));
-            pt.insert_with_attributes(&mut txn, 26, "fn()", code);
-            pt.insert(&mut txn, 30, " see ");
+            pt.format(&mut txn, 26, 4, code);
             let mut link_inner = HashMap::new();
             link_inner.insert("href".to_string(), Any::String(Arc::from("https://example.com")));
             let mut link = HashMap::new();
             link.insert(Arc::from("link"), Any::Map(Arc::new(link_inner)));
-            pt.insert_with_attributes(&mut txn, 35, "docs", link);
-            pt.insert(&mut txn, 39, " and ");
+            pt.format(&mut txn, 35, 4, link);
 
             let wl = p.push_back(&mut txn, XmlElementPrelim::empty("wikiLink"));
             wl.insert_attribute(&mut txn, "nodeId", "01950000-0000-7000-8000-000000000001");
