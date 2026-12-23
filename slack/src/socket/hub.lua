@@ -71,8 +71,38 @@ local function construct(dependencies: any): any
         local options_ok, options_err = process.set_options({trap_links = true})
         if not options_ok then error(options_err) end
         local events_ch, inbox = process.events(), process.inbox()
-        local registered, reg_err = process.registry.register(consts.HUB_NAME, nil, process.registry.CONSISTENT)
-        if not registered then error(reg_err) end
+        local self_pid = type(process.pid) == "function" and tostring(process.pid()) or ""
+        local monitor_miss: any = nil
+        while true do
+            local registered, reg_err = process.registry.register(consts.HUB_NAME, nil, process.registry.CONSISTENT)
+            if registered and not reg_err then break end
+            local already = reg_err ~= nil and (pcall(function() return errors.is(reg_err, errors.ALREADY_EXISTS) end) and errors.is(reg_err, errors.ALREADY_EXISTS) or string.lower(tostring(reg_err)):find("already", 1, true) ~= nil)
+            if not already then error(reg_err) end
+            local owner, lookup_err = process.registry.lookup(consts.HUB_NAME, process.registry.CONSISTENT)
+            if lookup_err and not (pcall(function() return errors.is(lookup_err, errors.NOT_FOUND) end) and errors.is(lookup_err, errors.NOT_FOUND)) then error(lookup_err) end
+            if owner then
+                local owner_pid = tostring(owner)
+                if owner_pid == self_pid then break end
+                local monitored, monitor_err = process.monitor(owner_pid)
+                if monitor_err or not monitored then
+                    if monitor_miss then error(monitor_err or "slack hub monitor failed") end
+                    monitor_miss = monitor_err or true
+                else
+                    while true do
+                        local res = channel.select({ events_ch:case_receive() })
+                        if not res.ok then return end
+                        local ev = res.value
+                        if type(ev) == "table" then
+                            if ev.kind == process.event.CANCEL then return end
+                            if tostring(ev.from) == owner_pid and (ev.kind == process.event.EXIT or ev.kind == process.event.LINK_DOWN or ev.kind == process.event.MONITOR_DOWN) then break end
+                        end
+                    end
+                    monitor_miss = nil
+                end
+            elseif monitor_miss then
+                error(monitor_miss)
+            end
+        end
 
         local ready, ready_err = (migrations_ready or migrations_applied)()
         if ready_err or not ready then

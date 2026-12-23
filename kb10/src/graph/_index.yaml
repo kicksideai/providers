@@ -361,7 +361,7 @@ entries:
     kind: security.policy
     policy:
       resources: 'dataflow.*'
-      actions: [process.registry.register, process.registry.unregister, process.registry.lookup]
+      actions: [process.registry.register, process.registry.unregister, process.registry.register.eventual, process.registry.unregister.eventual, process.registry.lookup]
       effect: allow
 
   - name: placement_agent_spawn

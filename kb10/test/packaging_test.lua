@@ -101,7 +101,13 @@ local function define_tests()
             test.is_nil(value(policy, "groups"))
             local rules = value(policy, "policy")
             test.eq(rules.resources, "dataflow.*")
-            local actions = { "process.registry.register", "process.registry.unregister", "process.registry.lookup" }
+            local actions = {
+                "process.registry.register",
+                "process.registry.unregister",
+                "process.registry.register.eventual",
+                "process.registry.unregister.eventual",
+                "process.registry.lookup",
+            }
             test.eq(#rules.actions, #actions)
             for index, action in ipairs(actions) do test.eq(rules.actions[index], action) end
             for _, name in ipairs({ "concept_placement", "enrichment_flow" }) do
