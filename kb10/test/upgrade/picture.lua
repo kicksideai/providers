@@ -139,12 +139,31 @@ function M.answers(manifest: table): table
         local queryable = common.open("kickside.contract:queryable", base.query_binding, base.id)
         for _, document in ipairs(base.documents) do
             local result = assert(queryable:query({ query = document.query, limit = 5 }))
-            local list = {}
+            local entries: { { score: string, line: string } } = {}
             for _, item in ipairs(result.items or {}) do
                 local meta = item.meta
                 local by_words = meta.lexical_rank and not meta.vector_similarity
-                list[#list + 1] = tostring(item.content):gsub("%s+", " "):sub(1, 60) .. " #" .. digest(item.content):sub(1, 12)
-                    .. " " .. (by_words and "by words" or string.format("%.6f", meta.vector_similarity or meta.similarity))
+                local score = by_words and "by words" or string.format("%.6f", meta.vector_similarity or meta.similarity)
+                entries[#entries + 1] = {
+                    score = score,
+                    line = tostring(item.content):gsub("%s+", " "):sub(1, 60) .. " #" .. digest(item.content):sub(1, 12)
+                        .. " " .. score,
+                }
+            end
+            -- Stabilize only contiguous items with identical rendered scores so
+            -- pgvector/HNSW tie-breaks do not cause false upgrade diffs.
+            local list: { string } = {}
+            local idx = 1
+            while idx <= #entries do
+                local stop = idx
+                while stop < #entries and entries[stop + 1].score == entries[idx].score do
+                    stop = stop + 1
+                end
+                local group: { string } = {}
+                for k = idx, stop do group[#group + 1] = entries[k].line end
+                table.sort(group)
+                for _, line in ipairs(group) do list[#list + 1] = line end
+                idx = stop + 1
             end
             out[base.name .. " / answers for " .. document.key .. " (" .. document.query .. ")"] = canonical(list)
         end
