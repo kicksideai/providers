@@ -47,7 +47,7 @@ local function define(name: string, binding: string, build: (any, string) -> any
             local upload_id = uuid.v7()
             upload_ids[#upload_ids + 1] = upload_id
             assert(uploads.create(upload_id, user_id, #content, "text/plain", "app:uploads", "fixture.txt",
-                "document", {filename = "Drive fixture.txt"}, "completed", hash.sha256(content)))
+                "document", {filename = "Drive fixture.txt"}, "completed", hash.sha256(upload_id .. ":" .. content)))
             assert(artifacts.create_artifact({upload_id = upload_id, kind = "markdown", role = "primary",
                 mime_type = "text/plain", content = content, storage_id = "app:uploads"}))
             return upload_id
