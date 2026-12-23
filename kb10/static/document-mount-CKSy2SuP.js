@@ -7,7 +7,7 @@ import { d as _t, _ as Fe, r as wt } from "./StatusPill.vue_vue_type_script_setu
 import { _ as Ce } from "./KbButton.vue_vue_type_script_setup_true_lang-tUNGjhRC.js";
 const $t = 400;
 function Ct(s, N = {}) {
-  const S = f(!1), h = f(""), v = f(""), L = f(!1), y = f([]), V = f({ templates: 0, trash: 0 }), R = f(0), d = f(50), w = f(0), M = I(() => Math.max(1, Math.ceil(w.value / d.value))), G = I(() => R.value > 0), H = I(() => R.value < M.value - 1), D = f({}), ne = 2e4, B = /* @__PURE__ */ new Map(), oe = /* @__PURE__ */ new Map();
+  const S = f(!1), h = f(""), v = f(""), L = f(!1), y = f([]), V = f({ templates: 0, trash: 0 }), R = f(0), d = f(50), w = f(0), M = I(() => Math.max(1, Math.ceil(w.value / d.value))), H = I(() => R.value > 0), Q = I(() => R.value < M.value - 1), D = f({}), ne = 2e4, B = /* @__PURE__ */ new Map(), oe = /* @__PURE__ */ new Map();
   function se(r) {
     const p = { ...D.value };
     delete p[r], D.value = p;
@@ -48,10 +48,10 @@ function Ct(s, N = {}) {
     p !== R.value && (R.value = p, ve(), j());
   }
   function Se() {
-    H.value && F(R.value + 1);
+    Q.value && F(R.value + 1);
   }
   function de() {
-    G.value && F(R.value - 1);
+    H.value && F(R.value - 1);
   }
   async function xe(r) {
     const p = s();
@@ -113,10 +113,10 @@ function Ct(s, N = {}) {
   function U() {
     A = !0, ve(), W++, S.value = !1, B.forEach((r) => clearTimeout(r)), B.clear(), oe.clear(), D.value = {};
   }
-  let Q = null, E = 0;
+  let J = null, E = 0;
   function Te(r) {
     const p = ++E;
-    if (A = !1, Q && (Q(), Q = null), !r) return;
+    if (A = !1, J && (J(), J = null), !r) return;
     const _ = ct(
       r,
       () => {
@@ -130,10 +130,10 @@ function Ct(s, N = {}) {
       _ && _();
       return;
     }
-    Q = _;
+    J = _;
   }
   return qe(() => {
-    E++, ve(), W++, Q && Q(), B.forEach((r) => clearTimeout(r)), B.clear();
+    E++, ve(), W++, J && J(), B.forEach((r) => clearTimeout(r)), B.clear();
   }), De([s, () => N.scope?.(), () => N.folderId?.()], ([r], [p]) => {
     ve(), R.value = 0, w.value = 0, y.value = [], v.value = "", L.value = !1, r !== p && Te(r), j();
   }, { immediate: !0 }), {
@@ -153,8 +153,8 @@ function Ct(s, N = {}) {
     pageSize: d,
     total: w,
     pageCount: M,
-    hasPrev: G,
-    hasNext: H,
+    hasPrev: H,
+    hasNext: Q,
     next: Se,
     prev: de,
     goToPage: F,
@@ -267,7 +267,7 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
 }), Ot = ["aria-current"], At = { class: "kx-cut" }, Pt = {
   key: 1,
   class: "kx-rail-count"
-}, Y = /* @__PURE__ */ Ee({
+}, G = /* @__PURE__ */ Ee({
   __name: "RailItem",
   props: {
     label: {},
@@ -326,9 +326,9 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
 }, _l = ["onClick"], wl = { class: "kx-cut" }, $l = /* @__PURE__ */ Ee({
   __name: "KbDocument",
   setup(s) {
-    const N = at(() => import("./TiptapDocWorkspace-CGHLhIFk.js")), S = ut(), h = dt(), v = I(() => S.value.config?.kb_id || ""), L = I(() => S.value.config?.route || "");
+    const N = at(() => import("./TiptapDocWorkspace-B-8VxeaH.js")), S = ut(), h = dt(), v = I(() => S.value.config?.kb_id || ""), L = I(() => S.value.config?.route || "");
     let y = "", V = !1, R = 0;
-    const d = f("documents"), w = f(""), M = f([]), G = f(!1), H = f(""), D = f(!1), ne = f(!1), B = f(!1), {
+    const d = f("documents"), w = f(""), M = f([]), H = f(!1), Q = f(""), D = f(!1), ne = f(!1), B = f(!1), {
       loading: oe,
       notice: se,
       indexingNotice: ie,
@@ -350,7 +350,7 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
       includeIndexing: !0,
       scope: () => d.value,
       folderId: () => w.value
-    }), { canWrite: U, error: Q } = mt(() => v.value);
+    }), { canWrite: U, error: J } = mt(() => v.value);
     async function E() {
       const a = v.value;
       if (!a) {
@@ -365,7 +365,7 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
       }
     }
     async function Te() {
-      const a = v.value, e = H.value.trim();
+      const a = v.value, e = Q.value.trim();
       if (!(!a || !e || D.value)) {
         D.value = !0;
         try {
@@ -373,7 +373,7 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
             name: e,
             parent_id: w.value || void 0
           });
-          t?.success && t.folder && (H.value = "", G.value = !1, await E());
+          t?.success && t.folder && (Q.value = "", H.value = !1, await E());
         } finally {
           D.value = !1;
         }
@@ -391,7 +391,7 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
     const p = I(() => M.value.find((a) => a.id === w.value) || null), _ = I(() => d.value !== "documents" ? [] : M.value.filter((a) => (a.parent_id || "") === w.value)), $ = I(() => d.value === "templates" ? "Templates" : d.value === "trash" ? "Trash" : d.value === "failures" ? "Indexing failures" : p.value ? p.value.name : "All documents"), k = f(""), ge = I(() => {
       const a = k.value.trim().toLowerCase();
       return a ? W.value.filter((e) => ue(e).toLowerCase().includes(a)) : W.value;
-    }), Me = I(() => q.value === 0 ? 0 : xe.value * be.value + 1), Be = I(() => Math.min((xe.value + 1) * be.value, q.value)), b = f(""), O = f(null), J = I(() => !b.value || A.value[b.value] ? null : de(b.value) || (O.value?.id === b.value ? O.value : null)), Ne = f(!1), X = f(!1), P = f(null), Ye = I(() => !!P.value && !!A.value[P.value.id]), le = f(""), re = f({}), Z = f(null), z = f({
+    }), Me = I(() => q.value === 0 ? 0 : xe.value * be.value + 1), Be = I(() => Math.min((xe.value + 1) * be.value, q.value)), b = f(""), O = f(null), X = I(() => !b.value || A.value[b.value] ? null : de(b.value) || (O.value?.id === b.value ? O.value : null)), Ne = f(!1), Y = f(!1), P = f(null), Ye = I(() => !!P.value && !!A.value[P.value.id]), le = f(""), re = f({}), Z = f(null), z = f({
       open: !1,
       x: 0,
       y: 0,
@@ -493,7 +493,7 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
     }
     function _e(a) {
       if (A.value[a.id]) return;
-      X.value = !1;
+      Y.value = !1;
       const e = b.value !== a.id;
       b.value = a.id, e && !V && (y = a.id, h("navigate", a.id));
     }
@@ -502,13 +502,13 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
     }
     function et(a) {
       const e = de(a);
-      e && (_e(e), X.value = !1);
+      e && (_e(e), Y.value = !1);
     }
     function ae(a) {
-      R++, X.value = !1, le.value = "", b.value = "", O.value = null, ne.value = !1, k.value = "", w.value = "", d.value = a, y && (y = "", h("navigate", ""));
+      R++, Y.value = !1, le.value = "", b.value = "", O.value = null, ne.value = !1, k.value = "", w.value = "", d.value = a, y && (y = "", h("navigate", ""));
     }
     function Re(a) {
-      R++, X.value = !1, le.value = "", b.value = "", O.value = null, ne.value = !1, k.value = "", d.value = "documents", w.value = a, y && (y = "", h("navigate", ""));
+      R++, Y.value = !1, le.value = "", b.value = "", O.value = null, ne.value = !1, k.value = "", d.value = "documents", w.value = a, y && (y = "", h("navigate", ""));
     }
     function Pe(a) {
       P.value = a;
@@ -522,7 +522,7 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
       return a.last_editor_kind === "agent" ? { name: a.last_editor_name || "Agent", isAgent: !0 } : a.last_editor_name ? { name: a.last_editor_name, isAgent: !1 } : a.metadata?.source === "editor" ? { name: "Edited", isAgent: !1 } : { name: "Imported", isAgent: !1 };
     }
     function Ke(a) {
-      a.key === "Escape" && X.value && (X.value = !1);
+      a.key === "Escape" && Y.value && (Y.value = !1);
     }
     return nt(() => {
       window.addEventListener("keydown", Ke), rt("wc-resource-view", { timeoutMs: 1e4 }).catch(() => {
@@ -551,12 +551,12 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
         V = !1;
       }
     }, { immediate: !0 }), (a, e) => (o(), g("div", zt, [
-      l(Q) ? (o(), C(l(we), {
+      l(J) ? (o(), C(l(we), {
         key: 0,
         class: "kd-notice"
       }, {
         default: x(() => [
-          T(c(l(Q)), 1)
+          T(c(l(J)), 1)
         ]),
         _: 1
       })) : m("", !0),
@@ -611,32 +611,32 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
                 icon: "tabler:folder-plus",
                 label: "New folder",
                 size: "sm",
-                active: G.value,
-                onClick: e[0] || (e[0] = (t) => G.value = !G.value)
+                active: H.value,
+                onClick: e[0] || (e[0] = (t) => H.value = !H.value)
               }, null, 8, ["active"])) : m("", !0)
             ]),
             _: 1
           }, 8, ["count"]),
-          G.value && l(U) ? (o(), g("form", {
+          H.value && l(U) ? (o(), g("form", {
             key: 0,
             class: "kd-new-folder",
             onSubmit: pe(Te, ["prevent"])
           }, [
             st(n("input", {
-              "onUpdate:modelValue": e[1] || (e[1] = (t) => H.value = t),
+              "onUpdate:modelValue": e[1] || (e[1] = (t) => Q.value = t),
               class: "kd-new-folder-input",
               type: "text",
               placeholder: "Folder name…",
               "aria-label": "New folder name",
               autofocus: ""
             }, null, 512), [
-              [it, H.value]
+              [it, Q.value]
             ]),
             u(l(K), {
               icon: "tabler:check",
               label: "Create folder",
               size: "sm",
-              disabled: !H.value.trim() || D.value,
+              disabled: !Q.value.trim() || D.value,
               onClick: Te
             }, null, 8, ["disabled"]),
             u(l(K), {
@@ -644,19 +644,19 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
               label: "Cancel",
               size: "sm",
               onClick: e[2] || (e[2] = (t) => {
-                G.value = !1, H.value = "";
+                H.value = !1, Q.value = "";
               })
             })
           ], 32)) : m("", !0),
           n("div", Kt, [
             n("nav", Vt, [
-              u(l(Y), {
+              u(l(G), {
                 label: "All documents",
                 icon: "tabler:files",
                 active: d.value === "documents" && !w.value,
                 onSelect: e[3] || (e[3] = (t) => ae("documents"))
               }, null, 8, ["active"]),
-              (o(!0), g(fe, null, me(M.value, (t) => (o(), C(l(Y), {
+              (o(!0), g(fe, null, me(M.value, (t) => (o(), C(l(G), {
                 key: t.id,
                 label: t.name,
                 icon: w.value === t.id && d.value === "documents" ? "tabler:folder-open" : "tabler:folder",
@@ -664,21 +664,21 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
                 count: t.document_count,
                 onSelect: (i) => Re(t.id)
               }, null, 8, ["label", "icon", "active", "count", "onSelect"]))), 128)),
-              u(l(Y), {
+              u(l(G), {
                 label: "Templates",
                 icon: "tabler:template",
                 active: d.value === "templates",
                 count: l(j).templates,
                 onSelect: e[4] || (e[4] = (t) => ae("templates"))
               }, null, 8, ["active", "count"]),
-              u(l(Y), {
+              u(l(G), {
                 label: "Trash",
                 icon: "tabler:trash",
                 active: d.value === "trash",
                 count: l(j).trash,
                 onSelect: e[5] || (e[5] = (t) => ae("trash"))
               }, null, 8, ["active", "count"]),
-              u(l(Y), {
+              u(l(G), {
                 label: "Indexing failures",
                 icon: "tabler:alert-triangle",
                 active: d.value === "failures",
@@ -688,29 +688,29 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
           ])
         ]),
         default: x(() => [
-          X.value ? (o(), g("div", Wt, [
+          Y.value ? (o(), g("div", Wt, [
             u(l(bt), {
               "kb-id": v.value,
               layout: "panel",
               ask: "",
               onOpen: e[7] || (e[7] = (t) => t.parent_id && et(t.parent_id)),
-              onClose: e[8] || (e[8] = (t) => X.value = !1)
+              onClose: e[8] || (e[8] = (t) => Y.value = !1)
             }, null, 8, ["kb-id"])
-          ])) : J.value && J.value.metadata?.status === "failed" ? (o(), g("div", jt, [
+          ])) : X.value && X.value.metadata?.status === "failed" ? (o(), g("div", jt, [
             n("div", Xt, [
               u(l(K), {
                 icon: "tabler:arrow-left",
                 label: `Back to ${$.value}`,
                 onClick: Ae
               }, null, 8, ["label"]),
-              n("h2", Yt, c(l(ue)(J.value)), 1),
+              n("h2", Yt, c(l(ue)(X.value)), 1),
               e[32] || (e[32] = n("span", { class: "doc-grow" }, null, -1)),
-              J.value.retry_source_event_id ? (o(), C(l(Ce), {
+              X.value.retry_source_event_id ? (o(), C(l(Ce), {
                 key: 0,
                 small: "",
                 icon: "tabler:refresh",
-                loading: !!re.value[J.value.retry_source_event_id],
-                onClick: e[9] || (e[9] = (t) => Oe(J.value))
+                loading: !!re.value[X.value.retry_source_event_id],
+                onClick: e[9] || (e[9] = (t) => Oe(X.value))
               }, {
                 default: x(() => [...e[31] || (e[31] = [
                   T("Retry indexing", -1)
@@ -724,13 +724,13 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
                   icon: "tabler:alert-circle",
                   "aria-hidden": "true"
                 }),
-                n("span", null, "Indexing failed: " + c(J.value.metadata?.error || "This document could not be read."), 1)
+                n("span", null, "Indexing failed: " + c(X.value.metadata?.error || "This document could not be read."), 1)
               ])
             ])
-          ])) : J.value ? (o(), C(l(N), {
-            key: 2,
+          ])) : X.value ? (o(), C(l(N), {
+            key: X.value.id,
             "kb-id": v.value,
-            node: J.value,
+            node: X.value,
             "can-write": l(U),
             "back-label": `Back to ${$.value}`,
             folders: M.value,
@@ -764,14 +764,14 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
                   modelValue: k.value,
                   "onUpdate:modelValue": e[13] || (e[13] = (t) => k.value = t),
                   placeholder: "Search in this library",
-                  onKeydown: e[14] || (e[14] = ot(pe((t) => k.value.trim() ? X.value = !0 : void 0, ["prevent"]), ["enter"]))
+                  onKeydown: e[14] || (e[14] = ot(pe((t) => k.value.trim() ? Y.value = !0 : void 0, ["prevent"]), ["enter"]))
                 }, null, 8, ["modelValue"])
               ]),
               n("span", tl, [
                 u(l(K), {
                   icon: "tabler:search",
                   label: "Search",
-                  onClick: e[15] || (e[15] = (t) => X.value = !0)
+                  onClick: e[15] || (e[15] = (t) => Y.value = !0)
                 })
               ]),
               l(U) ? (o(), g("span", ll, [
@@ -993,13 +993,13 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
       }, {
         default: x(() => [
           n("nav", gl, [
-            u(l(Y), {
+            u(l(G), {
               label: "All documents",
               icon: "tabler:files",
               active: d.value === "documents" && !w.value,
               onSelect: e[22] || (e[22] = (t) => ae("documents"))
             }, null, 8, ["active"]),
-            (o(!0), g(fe, null, me(M.value, (t) => (o(), C(l(Y), {
+            (o(!0), g(fe, null, me(M.value, (t) => (o(), C(l(G), {
               key: t.id,
               label: t.name,
               icon: "tabler:folder",
@@ -1007,21 +1007,21 @@ const xt = { class: "kx-railhead" }, Tt = { class: "kx-railhead-title" }, Nt = {
               count: t.document_count,
               onSelect: (i) => Re(t.id)
             }, null, 8, ["label", "active", "count", "onSelect"]))), 128)),
-            u(l(Y), {
+            u(l(G), {
               label: "Templates",
               icon: "tabler:template",
               active: d.value === "templates",
               count: l(j).templates,
               onSelect: e[23] || (e[23] = (t) => ae("templates"))
             }, null, 8, ["active", "count"]),
-            u(l(Y), {
+            u(l(G), {
               label: "Trash",
               icon: "tabler:trash",
               active: d.value === "trash",
               count: l(j).trash,
               onSelect: e[24] || (e[24] = (t) => ae("trash"))
             }, null, 8, ["active", "count"]),
-            u(l(Y), {
+            u(l(G), {
               label: "Indexing failures",
               icon: "tabler:alert-triangle",
               active: d.value === "failures",
