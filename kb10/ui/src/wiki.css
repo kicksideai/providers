@@ -1,9 +1,6 @@
-/* kx-kb-wiki — documentation-site styles, layered over the shared kb10 sheet.
-   The chrome (shell, rail header, controls, drawer, tabs, notice, loading) comes
-   from the shared ui-kit sheets; this file holds only the wiki-specific surfaces:
-   the concept tree rows, the reading column, breadcrumb + taxonomy tools, the
-   inline taxonomy form, the search popover, and the article body. Colors and
-   geometry come from the shared --kx-* tokens (theme-aware in light and dark). */
+/* kx-kb-wiki — Wiki surface styles layered over styles.css (which provides the
+   shared documents-proto shell, 56px action bar, 44px document table, 42px
+   Tiptap toolbar, 720px prose canvas, and --kx-* / --p-* theme tokens). */
 
 :host { display: block; height: 100%; min-height: 0; }
 
@@ -11,21 +8,11 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  /* Fill the viewport so the nav rail runs top-to-bottom even when the reader
-     content is short: height:100% when the host chain provides it, else fall
-     back to (viewport − app nav + KB detail bar). */
   height: 100%;
   min-height: calc(100vh - 96px);
 }
 
-/* ── File-manager nav rail ───────────────────────────────────────────────────
-   A breadcrumb of ancestors over a flat, un-indented list of the current
-   folder's direct children. Folders (subtopics) drill in; leaves (documents)
-   open in the reader. No progressive indentation, so a deep tree never pushes
-   rows off-screen. The rail is width-resizable from its right edge. */
-
-/* The rail owns a positioning context for the right-edge resize handle, and
-   pads its body so rows clear the handle. */
+/* The rail owns a positioning context for the right-edge resize handle. */
 .wk .kx-rail { position: relative; }
 .wk.wk-dragging { user-select: none; }
 .wk.wk-dragging * { cursor: col-resize !important; }
@@ -39,7 +26,54 @@
 .wn-resizer-grip { width: 3px; height: 56px; border-radius: 999px; background: var(--p-content-border-color); transition: background .14s; }
 .wn-resizer:hover .wn-resizer-grip, .wk.wk-dragging .wn-resizer-grip { background: var(--p-primary-color); }
 
-/* Rail filter: flatten the whole tree into a search result list. */
+/* ── Wiki Topics hierarchy rail (documents-proto/shots/wiki-1440-{light,dark}.png) ── */
+.wn-wiki-nav { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
+.wn-wiki-row {
+  position: relative;
+  display: flex; align-items: center; min-width: 0;
+}
+.wn-wiki-item { flex: 1; min-width: 0; }
+.wn-wiki-item.has-sub { padding-right: 28px; }
+.wn-wiki-row.active .wn-wiki-item.on {
+  background: color-mix(in srgb, var(--p-primary-color) 12%, transparent);
+  color: var(--p-primary-color);
+  font-weight: 600;
+}
+.wn-wiki-row.active .wn-wiki-item.on svg { color: var(--p-primary-color); }
+.wn-wiki-row.nested .wn-wiki-item { height: 32px; font-size: 12.5px; }
+
+.wn-wiki-chev {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 22px; height: 22px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 6px; background: transparent; cursor: pointer;
+  color: var(--p-text-muted-color); transition: background .12s, color .12s, opacity .12s;
+}
+.wn-wiki-chev:hover { background: var(--kx-surface-2); color: var(--p-text-color); }
+.wn-wiki-chev svg { width: 14px; height: 14px; }
+
+/* Hover-revealed kebab on a wiki nav row — overlaid cleanly on the right so active
+   pill widths remain identical across every row (Overview, topics, subtopics). */
+.wn-kebab {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border: none; background: transparent;
+  border-radius: var(--kx-radius-6); cursor: pointer;
+  color: var(--p-text-muted-color);
+  opacity: 0; pointer-events: none; transition: opacity .12s, background .12s, color .12s;
+}
+.wn-wiki-row .wn-kebab {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+}
+.wn-wiki-row.has-sub .wn-kebab { right: 28px; }
+.wn-wiki-row:hover .wn-kebab,
+.wn-wiki-row:focus-within .wn-kebab { opacity: .85; pointer-events: auto; background: var(--kx-surface-2); }
+.wn-wiki-row:hover .kx-rail-count,
+.wn-wiki-row:focus-within .kx-rail-count { opacity: 0; pointer-events: none; }
+.wn-item:hover .wn-kebab { opacity: .75; pointer-events: auto; }
+.wn-kebab:hover { background: var(--kx-surface-2); color: var(--p-text-color); opacity: 1; }
+.wn-kebab svg { width: 15px; height: 15px; }
+
+/* ── Filter & GraphView file-manager nav rail (shared ConceptNavRail) ──────── */
 .wn-filter {
   flex: none; display: flex; align-items: center; gap: 6px;
   margin: 8px 8px 4px; padding: 0 9px; height: var(--kx-control-height-sm);
@@ -54,15 +88,14 @@
 }
 .wn-filter-input::placeholder { color: color-mix(in srgb, var(--p-text-color) 45%, transparent); }
 .wn-filter-x {
-  flex: none; display: inline-flex; width: 18px; height: 18px; border: none;
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border: none;
   border-radius: 8px; background: transparent; color: color-mix(in srgb, var(--p-text-color) 45%, transparent); cursor: pointer;
 }
 .wn-filter-x:hover { color: var(--p-text-color); background: var(--kx-surface-1); }
 .wn-filter-x svg { width: 13px; height: 13px; }
 
-.wn { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-
-/* Folder header: the current level's name with an up control. */
+.wn { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px 8px 12px; }
 .wn-folder { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 2px 6px; }
 .wn-up {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
@@ -76,31 +109,27 @@
   min-width: 0; flex: 1; font-size: 12px; font-weight: 700; color: var(--p-text-color);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-
-/* The flat level list (and search results share these rows). */
-.wn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.wn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .wn-item {
   position: relative;
   display: flex; align-items: center; gap: 8px;
-  padding: 0 8px; min-height: var(--kx-row-height); border-radius: var(--kx-radius-8); min-width: 0;
+  padding: 0 8px; min-height: 34px; border-radius: 8px; min-width: 0;
   cursor: pointer; transition: background .12s, color .12s;
 }
 .wn-item:hover { background: var(--kx-surface-2); }
 .wn-item.active {
   background: color-mix(in srgb, var(--p-primary-color) 12%, transparent);
-  box-shadow: inset 2px 0 0 var(--p-primary-color);
 }
-.wn-item.active .wn-label { color: var(--p-primary-color); font-weight: 700; }
+.wn-item.active .wn-label { color: var(--p-primary-color); font-weight: 600; }
 .wn-ico { display: inline-flex; flex: none; }
 .wn-ico svg { width: 16px; height: 16px; }
 .wn-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 5px 0; }
 .wn-label {
-  flex: 1; min-width: 0; font-size: 12.5px; font-weight: 550; color: var(--p-text-color);
+  flex: 1; min-width: 0; font-size: 13px; font-weight: 500; color: var(--p-text-color);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .wn-item-text .wn-label { flex: none; }
-.wn-item:not(.folder) .wn-label { font-weight: 500; color: var(--p-text-muted-color); }
-/* The locating path under a search result. */
+.wn-item:not(.folder) .wn-label { color: var(--p-text-muted-color); }
 .wn-path {
   font-size: 10.5px; color: color-mix(in srgb, var(--p-text-color) 45%, transparent); min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -109,58 +138,104 @@
 .wn-count {
   flex: none; min-width: 18px; height: 16px; padding: 0 5px; border-radius: 999px;
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
-  background: var(--kx-surface-2); color: color-mix(in srgb, var(--p-text-color) 45%, transparent);
+  font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--p-text-muted-color);
 }
-.wn-item.active .wn-count { background: color-mix(in srgb, var(--p-primary-color) 18%, transparent); color: var(--p-primary-color); }
-/* Folder affordance: the drill-in chevron, lit on hover. */
+.wn-item.active .wn-count { color: var(--p-primary-color); }
 .wn-go { flex: none; width: 15px; height: 15px; color: color-mix(in srgb, var(--p-text-color) 45%, transparent); transition: color .12s, transform .12s; }
 .wn-item.folder:hover .wn-go { color: var(--p-text-muted-color); transform: translateX(1px); }
 .wn-empty { padding: 14px 10px; font-size: 12px; color: var(--p-text-muted-color); text-align: center; }
 
-/* ── Center: reading column ──────────────────────────────────────────────── */
-/* Content is left-aligned against the nav (no centering gutter); index grids
-   and headers use the available width, while prose bodies constrain themselves
-   to the reading measure below so reading stays easy. */
-.wk-doc-inner { max-width: 1280px; }
-/* Prose + its cross-links hold to the comfortable measure. */
-.wr-doc, .wr-foot, .wr-lede, .wk-tax { max-width: var(--kx-reading-measure); }
+/* ── Main Wiki surface: flush .doc-shell, header breadcrumbs, topic overview ── */
+.wr-shell { height: 100%; }
 
-/* Breadcrumb trail + taxonomy tools as one slim line above the page. Back /
-   Edit / Share / Delete are in the standard KB bar; the scroll's own gap spaces
-   this off the title, so the line adds no band of its own. */
-.wk-pagebar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 24px; margin-bottom: -4px;
+.wk-bar-heading {
+  display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden;
 }
-.wk-pagebar .wk-crumbs { flex: 1; }
-.wk-pagebar .wk-tools { flex: none; }
-
-.wk-crumbs { display: flex; align-items: center; gap: 1px; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+.wk-crumbs-inline {
+  display: inline-flex; align-items: center; gap: 2px; min-width: 0; flex-shrink: 1; overflow: hidden;
+}
 .wk-crumb {
   flex: 0 1 auto; min-width: 0;
-  height: 24px; padding: 0 7px; border-radius: var(--kx-radius-6);
-  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+  height: 26px; padding: 0 6px; border-radius: 6px;
+  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
   background: transparent; border: none; color: var(--p-text-muted-color);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   transition: background .12s, color .12s;
 }
 .wk-crumb:hover { background: var(--kx-surface-2); color: var(--p-text-color); }
-.wk-crumb-sep { width: 13px; height: 13px; color: color-mix(in srgb, var(--p-text-color) 45%, transparent); flex: none; }
+.wk-crumb-sep { width: 14px; height: 14px; color: var(--p-text-muted-color); opacity: .65; flex: none; }
 
-/* Article header */
-.wr { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-.wr-head { display: flex; flex-direction: column; gap: 9px; }
-.wr-eyebrow {
-  display: inline-flex; align-items: center; gap: 7px;
-  font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
-  color: var(--p-text-muted-color);
+.wk-topic-desc {
+  margin: 0; padding: 0 24px 12px;
+  font-size: 13.5px; line-height: 1.55; color: var(--p-text-muted-color);
+  max-width: 760px;
 }
-.wr-eyebrow-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-/* Title row: title left, inline original toggle pinned right. */
-.wr-title-row { display: flex; align-items: flex-start; gap: 14px; }
-.wr-title { margin: 0; flex: 1; min-width: 0; font-size: 27px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; color: var(--p-text-color); }
-.wr-lede { margin: 0; font-size: 15px; line-height: 1.6; color: var(--p-text-muted-color); }
+
+.wk-row-go { width: 15px; height: 15px; color: var(--p-text-muted-color); opacity: .65; }
+
+/* Subtle source path chip inside Tiptap footer for imported folder files */
+.wk-path-meta {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: auto;
+  font-size: 12px; color: var(--p-text-muted-color); max-width: 320px;
+}
+.wk-path-meta svg { width: 13px; height: 13px; flex: none; }
+
+/* Topic Overview scroll area & refined cards */
+.wk-overview-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 6px 24px 36px;
+  display: flex; flex-direction: column; gap: 18px;
+}
+
+.wr-lede {
+  margin: 0; max-width: 720px;
+  font-size: 14px; line-height: 1.6; color: var(--p-text-muted-color);
+}
+
+.wr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+  gap: 12px;
+}
+.wr-card {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 16px; border-radius: 12px; cursor: pointer; text-align: left; font: inherit;
+  background: var(--kx-surface-1);
+  border: 1px solid var(--p-content-border-color);
+  transition: border-color .14s, background .14s, box-shadow .14s, transform .14s;
+}
+.wr-card:hover {
+  background: var(--p-content-background);
+  border-color: color-mix(in srgb, var(--c, var(--p-primary-color)) 45%, var(--p-content-border-color));
+  box-shadow: 0 6px 20px -6px color-mix(in srgb, var(--p-text-color) 12%, transparent);
+  transform: translateY(-1px);
+}
+.wr-card-top { display: flex; align-items: center; justify-content: space-between; }
+.wr-card-ic {
+  width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--c, var(--p-primary-color)) 14%, transparent);
+  color: var(--c, var(--p-primary-color));
+}
+.wr-card-ic svg { width: 17px; height: 17px; }
+.wr-card-go {
+  width: 15px; height: 15px; color: var(--p-text-muted-color);
+  opacity: 0; transition: opacity .14s, transform .14s;
+}
+.wr-card:hover .wr-card-go { opacity: 1; transform: translate(1px, -1px); }
+.wr-card-name {
+  font-size: 14.5px; font-weight: 650; line-height: 1.3; color: var(--p-text-color);
+}
+.wr-card-desc {
+  font-size: 13px; line-height: 1.5; color: var(--p-text-muted-color);
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.wr-card-meta {
+  display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: auto; padding-top: 4px;
+  font-size: 12px; color: var(--p-text-muted-color);
+}
+.wr-card-stat { display: inline-flex; align-items: center; gap: 4px; }
+.wr-card-stat svg { width: 13px; height: 13px; opacity: .75; }
 
 /* State rows (loading / error / empty) */
 .wr-state {
@@ -170,161 +245,58 @@
 }
 .wr-state.err { color: var(--p-danger-500); }
 .wr-state svg { width: 17px; height: 17px; }
-.wr-state .spin.big { width: 22px; height: 22px; }
 
-/* Document body (rendered by the external resource-view component) */
-.wr-doc { display: flex; flex-direction: column; gap: 8px; }
-.wr-doc-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-/* Page action bar: title (when stacked) left, original toggle pinned right. */
-.wr-doc-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.wr-orig-btn { margin-left: auto; flex: none; }
-.wr-orig-btn.on { border-color: var(--p-primary-color); color: var(--p-primary-color); background: color-mix(in srgb, var(--p-primary-color) 14%, transparent); }
-.wr-doc-toggle {
-  flex: none; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap;
-  padding: 3px 9px; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 600;
-  background: var(--kx-surface-2); border: 1px solid var(--p-content-border-color); color: var(--p-text-color);
+/* Reader footer: related topics pills */
+.wr-foot {
+  display: flex; flex-direction: column; gap: 12px;
+  margin-top: 12px; padding-top: 16px;
+  border-top: 1px solid var(--p-content-border-color);
 }
-.wr-doc-toggle:hover { border-color: var(--p-primary-color); color: var(--p-primary-color); }
-.wr-doc-toggle svg { width: 14px; height: 14px; }
-.wr-doc-sep {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase;
-  color: color-mix(in srgb, var(--p-text-color) 45%, transparent); padding-bottom: 4px; border-bottom: 1px solid var(--p-content-border-color);
+.wr-foot-group { display: flex; flex-direction: column; gap: 8px; }
+.wr-foot-h {
+  font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--p-text-muted-color);
 }
-.wr-rv { display: block; min-width: 0; }
-.wr-doc-rule { border: none; border-top: 1px solid var(--p-content-border-color); margin: 12px 0; }
+.wr-foot-links { display: flex; flex-wrap: wrap; gap: 6px; }
 
-/* Chunks (indexing) view — normalized with the document KB. */
-.wr-chunks { display: flex; flex-direction: column; gap: 16px; max-width: var(--kx-reading-measure); }
-.wr-chunks-doc { display: flex; flex-direction: column; gap: 10px; }
-.wr-chunk { padding: 12px 14px; border-radius: var(--kx-radius-14); border: 1px solid var(--p-content-border-color); background: var(--kx-surface-1); cursor: pointer; transition: border-color .14s; }
-.wr-chunk:hover { border-color: color-mix(in srgb, var(--p-text-color) 18%, transparent); }
-.wr-chunk-h { width: 100%; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px; }
-.wr-chunk-n { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 6px; font-size: 11px; font-weight: 700; background: var(--kx-surface-2); color: var(--p-text-muted-color); font-variant-numeric: tabular-nums; }
-.wr-chunk-label { font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--p-text-muted-color); }
-.wr-chunk-chev { width: 16px; height: 16px; margin-left: auto; color: color-mix(in srgb, var(--p-text-color) 45%, transparent); }
-.wr-chunk-cx { display: flex; align-items: flex-start; gap: 7px; margin: 9px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 11.5px; line-height: 1.5; font-style: italic; background: color-mix(in srgb, var(--p-primary-color) 6%, transparent); color: var(--p-text-muted-color); }
-.wr-chunk-cx svg { width: 13px; height: 13px; flex: none; margin-top: 2px; color: var(--p-primary-color); }
-.wr-chunk-body { margin: 10px 0 0; font-size: 12.5px; line-height: 1.65; color: var(--p-text-muted-color); white-space: pre-wrap; }
-.wr-chunk-body.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-
-/* Provenance footer for a rendered page */
-.wr-prov {
-  display: flex; flex-wrap: wrap; gap: 6px 18px;
-  padding: 12px 14px; border-radius: var(--kx-radius-14);
-  background: var(--kx-surface-1); border: 1px solid var(--p-content-border-color);
-}
-.wr-prov-row { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; font-size: 12px; }
-.wr-prov-k { font-weight: 700; color: color-mix(in srgb, var(--p-text-color) 45%, transparent); text-transform: uppercase; letter-spacing: .03em; font-size: 10px; }
-.wr-prov-v { color: var(--p-text-muted-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
-a.wr-prov-v { color: var(--p-primary-color); text-decoration: none; }
-a.wr-prov-v:hover { text-decoration: underline; }
-
-/* Category index: sub-page card grid */
-.wr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.wr-card {
-  display: flex; flex-direction: column; gap: 7px;
-  padding: 14px; border-radius: var(--kx-radius-14); cursor: pointer; text-align: left;
-  background: var(--kx-surface-1); border: 1px solid var(--p-content-border-color);
-  transition: border-color .14s, box-shadow .14s, transform .14s;
-}
-.wr-card:hover {
-  border-color: color-mix(in srgb, var(--c, var(--p-primary-color)) 45%, var(--p-content-border-color));
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--p-text-color) 8%, transparent);
-  transform: translateY(-1px);
-}
-.wr-card-top { display: flex; align-items: center; justify-content: space-between; }
-.wr-card-ic {
-  width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
-  background: color-mix(in srgb, var(--c, var(--p-primary-color)) 16%, transparent);
-  color: var(--c, var(--p-primary-color));
-}
-.wr-card-ic svg { width: 16px; height: 16px; }
-.wr-card-go { width: 15px; height: 15px; color: color-mix(in srgb, var(--p-text-color) 45%, transparent); opacity: 0; transition: opacity .14s; }
-.wr-card:hover .wr-card-go { opacity: 1; }
-.wr-card-name { font-size: 14px; font-weight: 700; color: var(--p-text-color); }
-.wr-card-desc {
-  font-size: 12.5px; line-height: 1.5; color: var(--p-text-muted-color);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.wr-card-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: color-mix(in srgb, var(--p-text-color) 45%, transparent); margin-top: 2px; }
-
-/* Contextual page (concept) tools, shown in the content bar. */
-.wk-tools { display: inline-flex; gap: 4px; flex: none; }
-
-/* Inline taxonomy form — sits above the page, no modal, no side panel. */
+/* Inline taxonomy form (mounted inside KbDrawer in WikiView & GraphView) */
 .wk-tax {
-  display: flex; flex-direction: column; gap: 9px;
-  padding: 14px; border-radius: var(--kx-radius-14);
-  background: var(--kx-surface-1); border: 1px solid var(--p-content-border-color);
+  display: flex; flex-direction: column; gap: 10px;
 }
 .wk-tax-h {
   display: flex; align-items: center; justify-content: space-between;
   font-size: 12.5px; font-weight: 700; color: var(--p-text-color);
 }
 .wk-tax-input, .wk-tax-textarea {
-  width: 100%; font: inherit; font-size: 13px; color: var(--p-text-color);
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; color: var(--p-text-color);
   background: var(--p-content-background); border: 1px solid var(--p-content-border-color); border-radius: var(--kx-radius-8);
   transition: border-color .14s, box-shadow .14s;
 }
 .wk-tax-input { height: var(--kx-control-height); padding: 0 11px; }
-.wk-tax-textarea { padding: 8px 11px; resize: vertical; min-height: 56px; line-height: 1.5; }
+.wk-tax-textarea { padding: 8px 11px; resize: vertical; min-height: 64px; line-height: 1.5; }
 .wk-tax-input:focus, .wk-tax-textarea:focus { outline: none; border-color: var(--p-primary-color); box-shadow: var(--p-focus-ring-shadow); }
 .wk-tax-del { display: flex; flex-direction: column; gap: 9px; }
 .wk-tax-counts { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 11.5px; color: var(--p-text-muted-color); }
 .wk-tax-counts span { display: inline-flex; align-items: center; gap: 5px; }
-.wk-tax-counts svg { width: 13px; height: 13px; color: color-mix(in srgb, var(--p-text-color) 45%, transparent); }
+.wk-tax-counts svg { width: 13px; height: 13px; color: var(--p-text-muted-color); }
 .wk-tax-err { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; color: var(--p-danger-500); }
 .wk-tax-err svg { width: 14px; height: 14px; flex: none; margin-top: 1px; }
 .wk-tax-foot { display: flex; justify-content: flex-end; gap: 7px; }
 
-/* Reader footer: sub-page + related cross-links, inline (not a nav column). */
-.wr-foot {
-  display: flex; flex-direction: column; gap: 14px;
-  margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--p-content-border-color);
-}
-.wr-foot-group { display: flex; flex-direction: column; gap: 8px; }
-.wr-foot-h {
-  font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
-  color: color-mix(in srgb, var(--p-text-color) 45%, transparent);
-}
-.wr-foot-links { display: flex; flex-wrap: wrap; gap: 6px; }
-.wr-foot-link {
-  display: inline-flex; align-items: center; gap: 7px;
-  height: var(--kx-control-height-sm); padding: 0 11px; border-radius: 999px;
-  font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
-  background: var(--kx-surface-1); color: var(--p-text-color); border: 1px solid var(--p-content-border-color);
-  transition: border-color .14s, background .14s;
-}
-.wr-foot-link:hover { background: var(--kx-surface-2); border-color: color-mix(in srgb, var(--p-text-color) 18%, transparent); }
-.wr-foot-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.wr-foot-kind { font-size: 9.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: color-mix(in srgb, var(--p-text-color) 45%, transparent); }
+/* View switch separator */
+.kb-view-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--kc-border); }
 
-/* ── Responsive: narrow detail areas (rail stacks via the shared .kx-shell) ── */
+/* ── Responsive 390px phone layout matching documents-proto/shots/wiki-390-{light,dark}.png ── */
 @media (max-width: 760px) {
-  .wk-doc-inner { padding: 20px 22px 64px; }
-  /* Single-column card index; keep provenance values from forcing overflow. */
-  .wr-grid { grid-template-columns: 1fr; }
-  .wr-prov-v { max-width: 100%; }
-  /* The rail becomes a full-width band (shared .kx-shell), so width isn't
-     draggable: hide the handle and ignore the persisted width. */
+  .wk .kx-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .wk .kx-rail { display: none; }
   .wn-resizer { display: none; }
+  .wk-topic-desc { padding: 0 16px 10px; }
+  .wk-overview-scroll { padding: 4px 16px 28px; }
+  .wr-grid { grid-template-columns: minmax(0, 1fr); }
+  .wk-path-meta { margin-left: 0; max-width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wr-card, .wn-row, .wr-foot-link { transition: none; }
+  .wr-card, .wn-wiki-item, .wn-item { transition: none; }
 }
-
-/* View switch separator in the rail header actions. */
-.kb-view-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--kc-border); }
-
-/* Hover-revealed kebab on a wiki nav row — opens the concept actions menu. */
-.wn-kebab {
-  flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border: none; background: transparent;
-  border-radius: var(--kx-radius-6); cursor: pointer; color: color-mix(in srgb, var(--p-text-color) 45%, transparent);
-  opacity: 0; transition: opacity .12s, background .12s, color .12s;
-}
-.wn-item:hover .wn-kebab { opacity: .7; }
-.wn-kebab:hover { background: var(--kx-surface-2); color: var(--p-text-color); opacity: 1; }
-.wn-kebab svg { width: 15px; height: 15px; }

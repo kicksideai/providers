@@ -1,6 +1,6 @@
 import { defineComponent as _, ref as a, watch as v, nextTick as C, onMounted as x, onBeforeUnmount as b, openBlock as u, createBlock as B, Transition as F, withCtx as U, createElementBlock as k, withModifiers as L, normalizeClass as T, createElementVNode as c, createVNode as y, unref as N, toDisplayString as V, createCommentVNode as p } from "vue";
 import { Icon as $ } from "@iconify/vue";
-import { _ as q } from "./AddPanel.vue_vue_type_script_setup_true_lang-ClMHSbCZ.js";
+import { d as q } from "./AddPanel.vue_vue_type_script_setup_true_lang-Da5Hrg58.js";
 import { api as M } from "@wippy-fe/proxy";
 const O = ["aria-label"], R = { class: "kc-orig-h" }, S = { class: "kc-orig-title" }, z = { class: "kc-orig-title-t" }, D = { class: "kc-orig-b" }, I = ["content-type", "source-url", "filename"], H = /* @__PURE__ */ _({
   __name: "OriginalOverlay",

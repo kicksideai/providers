@@ -43,12 +43,16 @@ const props = withDefaults(defineProps<{
   folders?: LibraryFolder[]
   topics?: WikiTopicPill[]
   userName?: string
+  libraryOrg?: boolean
+  relativePath?: string
 }>(), {
   backLabel: 'Back',
   showBack: true,
   folders: () => [],
   topics: () => [],
   userName: 'You',
+  libraryOrg: true,
+  relativePath: '',
 })
 
 const emit = defineEmits<{
@@ -458,18 +462,23 @@ const menuItems = computed<KbMenuItem[]>(() => {
   if (props.canWrite) {
     items.push({ id: 'sep1', divider: true })
     if (isEditable.value) items.push({ id: 'save', label: 'Save version', icon: 'tabler:device-floppy' })
-    if (props.folders.length > 0) items.push({ id: 'move', label: 'Move to folder…', icon: 'tabler:folder-symlink' })
-    items.push({
-      id: 'template',
-      label: isTemplate.value ? 'Remove from templates' : 'Save as template',
-      icon: 'tabler:template',
-    })
-    items.push({ id: 'sep2', divider: true })
-    if (trashedAt.value) {
-      items.push({ id: 'restore-trash', label: 'Restore from Trash', icon: 'tabler:restore' })
-      items.push({ id: 'delete', label: 'Delete permanently', icon: 'tabler:trash', danger: true })
+    if (props.libraryOrg) {
+      if (props.folders.length > 0) items.push({ id: 'move', label: 'Move to folder…', icon: 'tabler:folder-symlink' })
+      items.push({
+        id: 'template',
+        label: isTemplate.value ? 'Remove from templates' : 'Save as template',
+        icon: 'tabler:template',
+      })
+      items.push({ id: 'sep2', divider: true })
+      if (trashedAt.value) {
+        items.push({ id: 'restore-trash', label: 'Restore from Trash', icon: 'tabler:restore' })
+        items.push({ id: 'delete', label: 'Delete permanently', icon: 'tabler:trash', danger: true })
+      } else {
+        items.push({ id: 'trash', label: 'Move to Trash', icon: 'tabler:trash', danger: true })
+      }
     } else {
-      items.push({ id: 'trash', label: 'Move to Trash', icon: 'tabler:trash', danger: true })
+      items.push({ id: 'sep2', divider: true })
+      items.push({ id: 'delete', label: 'Delete page', icon: 'tabler:trash', danger: true })
     }
   }
   return items
@@ -627,17 +636,23 @@ onBeforeUnmount(() => {
           />
         </template>
 
-        <div v-if="topics.length" class="doc-links">
-          <span class="doc-quiet">Topics</span>
-          <button
-            v-for="t in topics"
-            :key="t.id"
-            type="button"
-            class="doc-topic-btn"
-            @click="emit('select-topic', t.id)"
-          >
-            <StatusPill icon="tabler:topology-star-3">{{ t.label }}</StatusPill>
-          </button>
+        <div v-if="topics.length || relativePath" class="doc-links">
+          <template v-if="topics.length">
+            <span class="doc-quiet">Topics</span>
+            <button
+              v-for="t in topics"
+              :key="t.id"
+              type="button"
+              class="doc-topic-btn"
+              @click="emit('select-topic', t.id)"
+            >
+              <StatusPill icon="tabler:topology-star-3">{{ t.label }}</StatusPill>
+            </button>
+          </template>
+          <span v-if="relativePath" class="wk-path-meta kx-cut" :title="relativePath">
+            <Icon icon="tabler:folder" aria-hidden="true" />
+            <span>{{ relativePath }}</span>
+          </span>
         </div>
       </article>
 

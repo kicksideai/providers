@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, defineAsyncComponent } from 'vue'
 import { Icon } from '@iconify/vue'
@@ -12,10 +13,11 @@ import {
   subPagesOf,
   relatedOf,
   childCountOf,
-  isRawRenderable,
-  uploadIdOf,
 } from './types'
-import { KbTabs, type KbTab, OriginalOverlay, ViewOriginalButton } from './shared'
+import { docIcon, relativeTime } from './docMeta'
+import { IconButton, KbButton, SearchField, StatusPill } from './shared'
+import EmptyState from './EmptyState.vue'
+import NodeMenu, { type KbMenuItem } from './NodeMenu.vue'
 
 const TiptapDocWorkspace = defineAsyncComponent(() => import('./editor/TiptapDocWorkspace.vue'))
 
@@ -25,10 +27,25 @@ const props = withDefaults(defineProps<{
   edges: GraphEdge[]
   conceptsById: Map<string, GraphConcept>
   canWrite?: boolean
-}>(), { canWrite: false })
+  crumbs?: GraphConcept[]
+  editable?: boolean
+  creatingPage?: boolean
+}>(), {
+  canWrite: false,
+  crumbs: () => [],
+  editable: false,
+  creatingPage: false,
+})
+
 const emit = defineEmits<{
   (e: 'navigate', concept: GraphConcept): void
   (e: 'updated'): void
+  (e: 'new-page'): void
+  (e: 'upload'): void
+  (e: 'open-search'): void
+  (e: 'open-topics'): void
+  (e: 'open-structure', pos: { x: number; y: number }): void
+  (e: 'delete-page', node: BrowseNode): void
 }>()
 
 interface DocPage {
@@ -37,62 +54,72 @@ interface DocPage {
   content: string
   contentType: string
   metadata: Record<string, any>
+  externalId?: string
+  externalSource?: string
+  createdAt?: string
+  updatedAt?: string
+  lastEditorName?: string | null
+  lastEditorKind?: string | null
+  pendingSuggestions?: number
+  activeEditors?: number
 }
-
-function sourceUrl(nodeId: string): string {
-  return `/api/v1/kb10/${props.kbId}/nodes/${encodeURIComponent(nodeId)}/source`
-}
-
-interface ChunkNode { id: string; content: string; prefix: string }
-interface DocChunks { id: string; title: string; summary: string; chunks: ChunkNode[] }
 
 const loading = ref(false)
 const error = ref('')
 const pages = ref<DocPage[]>([])
-const chunkDocs = ref<DocChunks[]>([])
-const openChunk = ref<Record<string, boolean>>({})
-const docTab = ref<'rendered' | 'chunks'>('rendered')
-// The selected original, rendered in the contained full-surface overlay, or null
-// when it is closed. Keyed by its source page id so the per-page toggle can show
-// the open/closed label for the page it belongs to.
-const origPage = ref<{ id: string; contentType: string; sourceUrl: string; title: string } | null>(null)
-
-const chunkCount = computed(() => chunkDocs.value.reduce((n, d) => n + d.chunks.length, 0))
-// Per-document summary keyed by node id, for the card at the top of each page.
-const summaryById = computed(() => {
-  const m = new Map<string, string>()
-  for (const d of chunkDocs.value) if (d.summary) m.set(d.id, d.summary)
-  return m
-})
-const hasChunks = computed(() => chunkCount.value > 0 || chunkDocs.value.some((d) => d.summary))
-function toggleChunk(id: string) { openChunk.value = { ...openChunk.value, [id]: !openChunk.value[id] } }
-
-// A topic with many docs must not mount every full markdown view at once (it stalls
-// the page). With more than one doc each renders collapsed — title + summary — and
-// the heavy <wc-resource-view> mounts only when the reader expands that doc. A lone
-// doc always renders inline.
-const expandedPages = ref<Record<string, boolean>>({})
-const multiDoc = computed(() => pages.value.length > 1)
-function pageOpen(id: string): boolean { return !multiDoc.value || !!expandedPages.value[id] }
-function togglePage(id: string) { expandedPages.value = { ...expandedPages.value, [id]: !expandedPages.value[id] } }
-watch(pages, () => { expandedPages.value = {} })
+const activePageId = ref('')
+const listQuery = ref('')
+const overviewQuery = ref('')
 
 const attachedDocIds = computed(() => attachedDocIdsOf(props.concept, props.edges))
 const subPages = computed(() => subPagesOf(props.concept, props.edges, props.conceptsById))
 const related = computed(() => relatedOf(props.concept, props.edges, props.conceptsById))
-
-const hasArticle = computed(() => pages.value.length > 0)
-const wikiTopicPills = computed(() => {
-  const pills: { id: string; label: string }[] = []
-  const seen = new Set<string>()
-  for (const s of subPages.value) {
-    if (!seen.has(s.id)) { seen.add(s.id); pills.push({ id: s.id, label: s.label || s.id }) }
+const parentConcept = computed<GraphConcept | null>(() =>
+  props.crumbs.length ? props.crumbs[props.crumbs.length - 1] : null)
+const rootConcept = computed<GraphConcept | null>(() => {
+  for (const c of props.conceptsById.values()) {
+    if (c.is_root) return c
   }
-  for (const r of related.value) {
-    if (!seen.has(r.concept.id)) { seen.add(r.concept.id); pills.push({ id: r.concept.id, label: r.concept.label || r.concept.id }) }
-  }
-  return pills
+  return null
 })
+
+// Single-doc topics & directly selected documents open straight into Tiptap.
+// Multi-doc topics show a Library-style table; clicking any row opens it full-surface.
+const activePage = computed<DocPage | null>(() => {
+  if (pages.value.length === 1) return pages.value[0]
+  if (activePageId.value) return pages.value.find((p) => p.id === activePageId.value) || null
+  return null
+})
+const showingMultiDocTable = computed(() => pages.value.length > 1 && !activePage.value)
+
+const topicTitle = computed(() => {
+  if (!props.concept) return 'Wiki'
+  if (props.concept.is_root) return 'Overview'
+  return props.concept.label || props.concept.id
+})
+
+const filteredPages = computed(() => {
+  const q = listQuery.value.trim().toLowerCase()
+  if (!q) return pages.value
+  return pages.value.filter((p) => {
+    const path = relativePathOf(p).toLowerCase()
+    return p.title.toLowerCase().includes(q) || path.includes(q)
+  })
+})
+
+const filteredSubPages = computed(() => {
+  const q = (showingMultiDocTable.value ? listQuery.value : overviewQuery.value).trim().toLowerCase()
+  if (!q) return subPages.value
+  return subPages.value.filter((s) =>
+    (s.label || s.id).toLowerCase().includes(q)
+    || (s.description || '').toLowerCase().includes(q))
+})
+
+function relativePathOf(p: DocPage): string {
+  const raw = p.metadata?.relative_path
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : ''
+}
+
 function asBrowseNode(p: DocPage): BrowseNode {
   return {
     id: p.id,
@@ -100,107 +127,153 @@ function asBrowseNode(p: DocPage): BrowseNode {
     content: p.content,
     content_type: p.contentType,
     metadata: p.metadata,
+    external_id: p.externalId,
+    external_source: p.externalSource,
+    created_at: p.createdAt,
+    updated_at: p.updatedAt,
+    last_editor_name: p.lastEditorName,
+    last_editor_kind: p.lastEditorKind,
+    pending_suggestions: p.pendingSuggestions,
+    active_editors: p.activeEditors,
   }
 }
+
+function editorDisplay(p: DocPage): { name: string; isAgent: boolean } {
+  if (p.lastEditorKind === 'agent') {
+    return { name: p.lastEditorName || 'Agent', isAgent: true }
+  }
+  if (p.lastEditorName) return { name: p.lastEditorName, isAgent: false }
+  if (p.metadata?.source === 'editor') return { name: 'Edited', isAgent: false }
+  return { name: 'Imported', isAgent: false }
+}
+
+// Bottom "Topics" pills shown inside TiptapDocWorkspace (matching wiki-1440-{light,dark}.png)
+const wikiTopicPills = computed(() => {
+  const pills: { id: string; label: string }[] = []
+  const seen = new Set<string>()
+  const pushConcept = (c: GraphConcept | null | undefined) => {
+    if (!c || c.is_root || c.node_type === 'document' || seen.has(c.id)) return
+    seen.add(c.id)
+    pills.push({ id: c.id, label: c.label || c.id })
+  }
+  // If viewing a topic's page, include the topic itself, parent, subtopics, and related topics
+  if (props.concept && props.concept.node_type !== 'document') {
+    pushConcept(props.concept)
+  } else if (parentConcept.value) {
+    pushConcept(parentConcept.value)
+  }
+  for (const s of subPages.value) pushConcept(s)
+  for (const r of related.value) pushConcept(r.concept)
+  return pills
+})
+
+const showEditorBack = computed(() => {
+  if (pages.value.length > 1 && activePage.value) return true
+  if (parentConcept.value) return true
+  if (rootConcept.value && props.concept && rootConcept.value.id !== props.concept.id) return true
+  return false
+})
+
+const editorBackLabel = computed(() => {
+  if (pages.value.length > 1 && activePage.value) return `Back to ${topicTitle.value}`
+  if (parentConcept.value) return `Back to ${parentConcept.value.label || parentConcept.value.id}`
+  return 'Back to Overview'
+})
+
+function onEditorBack() {
+  if (pages.value.length > 1 && activePage.value) {
+    activePageId.value = ''
+    return
+  }
+  if (parentConcept.value) {
+    emit('navigate', parentConcept.value)
+    return
+  }
+  if (rootConcept.value && props.concept && rootConcept.value.id !== props.concept.id) {
+    emit('navigate', rootConcept.value)
+    return
+  }
+  emit('open-topics')
+}
+
 function onTopicPillClick(topicId: string) {
+  if (props.concept?.id === topicId && pages.value.length > 1 && activePage.value) {
+    activePageId.value = ''
+    return
+  }
   const c = props.conceptsById.get(topicId)
   if (c) emit('navigate', c)
 }
 
-type DocTab = 'rendered' | 'chunks'
-const docTabs = computed<KbTab[]>(() => {
-  const tabs: KbTab[] = [{ id: 'rendered', label: 'Rendered', icon: 'tabler:article' }]
-  if (hasChunks.value) tabs.push({ id: 'chunks', label: 'Chunks', icon: 'tabler:layout-grid', count: chunkCount.value || undefined })
-  return tabs
+// Row overflow menu for multi-doc table
+const rowMenu = ref<{ open: boolean; x: number; y: number; page: DocPage | null }>({
+  open: false, x: 0, y: 0, page: null,
 })
-
-// The original file behind a page, rendered with the shared <wc-resource-view>
-// (same renderer as Uploads). Upload-sourced pages render their raw bytes by
-// type (image / pdf / office); a non-upload pdf falls back to the node source.
-function originalMime(p: DocPage): string {
-  return p.metadata?.original_mime_type || p.metadata?.source_mime || ''
+const rowMenuItems = computed<KbMenuItem[]>(() => {
+  const p = rowMenu.value.page
+  if (!p) return []
+  const items: KbMenuItem[] = [{ id: 'open', label: 'Open page', icon: 'tabler:arrow-right' }]
+  if (props.canWrite) {
+    items.push({ id: 'sep', divider: true })
+    items.push({ id: 'delete', label: 'Delete page', icon: 'tabler:trash', danger: true })
+  }
+  return items
+})
+function openRowMenu(e: MouseEvent | undefined, page: DocPage) {
+  const el = e?.currentTarget as HTMLElement | null | undefined
+  const r = el?.getBoundingClientRect()
+  rowMenu.value = { open: true, x: r ? r.right : (e?.clientX ?? 240), y: r ? r.bottom + 4 : (e?.clientY ?? 140), page }
 }
-function originalOf(p: DocPage): { contentType: string; sourceUrl: string } | null {
-  const mime = originalMime(p)
-  const uid = uploadIdOf(p.metadata)
-  // The node source endpoint streams the original bytes for any ingested file.
-  if (uid && isRawRenderable(mime)) return { contentType: mime, sourceUrl: sourceUrl(p.id) }
-  if (mime === 'application/pdf') return { contentType: 'application/pdf', sourceUrl: sourceUrl(p.id) }
-  return null
-}
-function toggleOriginal(p: DocPage) {
-  if (origPage.value?.id === p.id) { origPage.value = null; return }
-  const o = originalOf(p)
-  if (o) origPage.value = { id: p.id, contentType: o.contentType, sourceUrl: o.sourceUrl, title: p.title }
+function onRowMenuPick(actionId: string) {
+  const p = rowMenu.value.page
+  if (!p) return
+  if (actionId === 'open') activePageId.value = p.id
+  else if (actionId === 'delete') emit('delete-page', asBrowseNode(p))
 }
 
-// The page whose original the inline header trigger controls: the first page on
-// the measure that carries a renderable original.
-const primaryOriginal = computed<DocPage | null>(() => pages.value.find((p) => originalOf(p)) || null)
-const hasOriginal = computed(() => !!primaryOriginal.value)
-// The header trigger is open when its primary page's overlay is the one showing.
-const primaryOriginalOpen = computed(() => !!primaryOriginal.value && origPage.value?.id === primaryOriginal.value.id)
-
-function provenanceItems(p: DocPage, showDetails: boolean) {
-  const m = p.metadata || {}
-  const filename = m.filename || m.original_filename
-  const url = m.source_url
-  const page = m.page ?? m.page_number
-  const hasPage = page !== undefined && page !== null && page !== ''
-  const relativePath = typeof m.relative_path === 'string' && m.relative_path.trim() ? m.relative_path : ''
-  const out: { key: string; label: string; value: string; href?: string }[] = []
-  // Keep the path visible so collapsed documents with the same title can be distinguished.
-  if (relativePath) out.push({ key: 'path', label: 'Path', value: relativePath })
-  if (!showDetails || (!filename && !url && !hasPage)) return out
-  const mime = m.original_mime_type || m.source_mime
-  if (filename) out.push({ key: 'filename', label: 'File', value: String(filename) })
-  if (mime) out.push({ key: 'mime', label: 'Type', value: String(mime) })
-  if (url) out.push({ key: 'source', label: 'Source', value: String(url), href: String(url) })
-  if (hasPage) out.push({ key: 'page', label: 'Page', value: String(page) })
-  return out
+const structBtnRef = ref<any>(null)
+function onStructClick() {
+  const el = structBtnRef.value?.$el as HTMLElement | undefined
+  const r = el?.getBoundingClientRect()
+  emit('open-structure', { x: r ? r.right : 240, y: r ? r.bottom + 4 : 64 })
 }
 
 async function fetchDoc(id: string): Promise<DocPage | null> {
   const { data } = await api.get(`/api/v1/kb10/${props.kbId}/browse?node_id=${encodeURIComponent(id)}`)
   if (!data?.success || !data.node) return null
   const node = data.node
-  const content = (node.content || '') as string
-  if (!content.trim()) return null
+  const content = typeof node.content === 'string' ? node.content : ''
   const metadata = node.metadata || {}
-  const title = metadata.title || metadata.filename || metadata.source_url || props.conceptsById.get(id)?.label || 'Document'
-  return { id, title, content, contentType: node.content_type || 'text/markdown', metadata }
+  if (!content.trim() && metadata.status !== 'failed') return null
+  const title = metadata.title || metadata.filename || metadata.original_filename || metadata.source_url || props.conceptsById.get(id)?.label || 'Untitled page'
+  return {
+    id,
+    title,
+    content,
+    contentType: node.content_type || 'text/markdown',
+    metadata,
+    externalId: node.external_id,
+    externalSource: node.external_source,
+    createdAt: node.created_at,
+    updatedAt: node.updated_at,
+    lastEditorName: node.last_editor_name,
+    lastEditorKind: node.last_editor_kind,
+    pendingSuggestions: Number(node.pending_suggestions) || 0,
+    activeEditors: Number(node.active_editors) || 0,
+  }
 }
 
 onMounted(() => { loadByTagName('wc-resource-view', { timeoutMs: 10000 }).catch(() => {}) })
 
-// The indexing detail behind a page: the document summary + its chunks (each
-// with the contextual prefix the enrichment model added), same as the document KB.
-async function fetchChunks(id: string, title: string): Promise<DocChunks | null> {
-  try {
-    const { data } = await api.get(`/api/v1/kb10/${props.kbId}/browse?parent_id=${encodeURIComponent(id)}&include_content=true&limit=200`)
-    if (!data?.success) return null
-    const kids = (data.nodes || []) as any[]
-    const chunks: ChunkNode[] = kids
-      .filter((k) => k.node_type === 'chunk')
-      .sort((a, b) => Number((a.metadata || {}).index ?? (a.metadata || {}).chunk_index ?? 0) - Number((b.metadata || {}).index ?? (b.metadata || {}).chunk_index ?? 0))
-      .map((k) => ({ id: k.id, content: String(k.content || ''), prefix: String((k.metadata || {}).contextual_prefix || '') }))
-    const summary = String((kids.find((k) => k.node_type === 'summary') || {}).content || '')
-    if (!chunks.length && !summary) return null
-    return { id, title, summary, chunks }
-  } catch { return null }
-}
-
-// Monotonic id: clicking through concepts fires overlapping loads, so a slow
-// earlier fetch must not overwrite the page the user is now on.
 let loadRunId = 0
 async function load() {
   const c = props.concept
   const run = ++loadRunId
   pages.value = []
-  chunkDocs.value = []
-  openChunk.value = {}
+  activePageId.value = ''
+  listQuery.value = ''
+  overviewQuery.value = ''
   error.value = ''
-  docTab.value = 'rendered'
   if (!c || !props.kbId) return
   const ids = attachedDocIds.value
   if (!ids.length) return
@@ -210,12 +283,9 @@ async function load() {
     if (run !== loadRunId) return
     pages.value = results.filter((p): p is DocPage => p != null)
     if (!pages.value.length && ids.length) error.value = 'The source for this page could not be loaded.'
-    const cs = await Promise.all(pages.value.map((p) => fetchChunks(p.id, p.title)))
-    if (run !== loadRunId) return
-    chunkDocs.value = cs.filter((d): d is DocChunks => d != null)
   } catch (e: any) {
     if (run !== loadRunId) return
-    error.value = e?.response?.data?.error || e?.message || 'could not load this page'
+    error.value = e?.response?.data?.error || e?.message || 'Could not load this page'
   } finally {
     if (run === loadRunId) loading.value = false
   }
@@ -225,163 +295,350 @@ watch([() => props.concept?.id, () => props.kbId], ([nextId, nextKb], [prevId, p
   if (prevId !== undefined && nextId === prevId && nextKb === prevKb) return
   load()
 }, { immediate: true })
-watch(() => props.concept?.id, () => { origPage.value = null })
 </script>
 
 <template>
-  <article v-if="concept" class="wr">
-    <!-- The KB header already names the wiki, and a single-document page renders
-         its title directly inside the Tiptap workspace bar (matching documents-proto). -->
-    <header v-if="(!concept.is_root || concept.description) && !(pages.length === 1 && docTab === 'rendered')" class="wr-head">
-      <template v-if="!concept.is_root">
-        <div class="wr-title-row">
-          <h1 class="wr-title">{{ concept.label || concept.id }}</h1>
-          <ViewOriginalButton
-            v-if="primaryOriginal"
-            class="wr-orig-btn"
-            :class="{ on: primaryOriginalOpen }"
-            :label="primaryOriginalOpen ? 'Hide original' : 'View original'"
-            @open="toggleOriginal(primaryOriginal)"
-          />
-        </div>
-      </template>
-      <p v-if="concept.description" class="wr-lede">{{ concept.description }}</p>
-    </header>
-
-    <div v-if="loading" class="wr-state">
-      <Icon icon="tabler:loader-2" class="spin big" aria-hidden="true" />
-      <span>Loading page…</span>
-    </div>
-
-    <div v-else-if="error" class="wr-state err">
-      <Icon icon="tabler:alert-circle" aria-hidden="true" />
-      <span>{{ error }}</span>
-    </div>
-
-    <template v-else>
-      <KbTabs
-        v-if="hasArticle && (hasOriginal || hasChunks)"
-        :tabs="docTabs"
-        :active="docTab"
-        @select="docTab = $event as DocTab"
-      />
-
-      <!-- Rendered: the extracted content is markdown, so it always renders
-           through the markdown viewer rather than as plain text. -->
-      <div v-if="hasArticle && docTab === 'rendered'" class="wr-doc">
-        <section v-for="(p, idx) in pages" :key="p.id" class="wr-doc-page">
-          <!-- Page separator: the page title, only when several pages stack. The
-               original-file trigger sits inline in the reading header. -->
-          <div v-if="pages.length > 1" class="wr-doc-head">
-            <span class="wr-doc-sep">{{ p.title }}</span>
-            <button type="button" class="wr-doc-toggle" :aria-expanded="pageOpen(p.id)" @click="togglePage(p.id)">
-              <Icon :icon="pageOpen(p.id) ? 'tabler:chevron-up' : 'tabler:chevron-down'" aria-hidden="true" />
-              {{ pageOpen(p.id) ? 'Collapse' : 'Read' }}
-            </button>
-          </div>
-          <TiptapDocWorkspace
-            v-if="pageOpen(p.id)"
-            :kb-id="kbId"
-            :node="asBrowseNode(p)"
-            :can-write="canWrite"
-            :show-back="false"
-            :topics="pages.length === 1 ? wikiTopicPills : []"
-            @select-topic="onTopicPillClick"
-            @updated="emit('updated')"
-          />
-          <div v-if="provenanceItems(p, pageOpen(p.id)).length" class="wr-prov">
-            <div v-for="item in provenanceItems(p, pageOpen(p.id))" :key="item.key" class="wr-prov-row">
-              <span class="wr-prov-k">{{ item.label }}</span>
-              <a v-if="item.href" class="wr-prov-v" :href="item.href" target="_blank" rel="noopener noreferrer">{{ item.value }}</a>
-              <span v-else class="wr-prov-v" :title="item.key === 'path' ? item.value : undefined">{{ item.value }}</span>
-            </div>
-          </div>
-          <hr v-if="idx < pages.length - 1" class="wr-doc-rule" />
-        </section>
-      </div>
-
-      <!-- Chunks: how the page was indexed — each chunk with the contextual prefix
-           the enrichment model added. The summary is surfaced on the Rendered tab. -->
-      <div v-else-if="hasArticle && docTab === 'chunks'" class="wr-chunks">
-        <section v-for="d in chunkDocs" :key="d.id" class="wr-chunks-doc">
-          <div v-if="chunkDocs.length > 1" class="wr-doc-sep">{{ d.title }}</div>
-          <div
-            v-for="(c, i) in d.chunks"
-            :key="c.id"
-            class="wr-chunk"
-            :class="{ open: openChunk[c.id] }"
-          >
-            <button type="button" class="wr-chunk-h" :aria-expanded="!!openChunk[c.id]" @click="toggleChunk(c.id)">
-              <span class="wr-chunk-n">{{ i + 1 }}</span>
-              <span class="wr-chunk-label">Chunk {{ i + 1 }}</span>
-              <Icon class="wr-chunk-chev" :icon="openChunk[c.id] ? 'tabler:chevron-up' : 'tabler:chevron-down'" aria-hidden="true" />
-            </button>
-            <p v-if="c.prefix" class="wr-chunk-cx"><Icon icon="tabler:sparkles" aria-hidden="true" /><span>{{ c.prefix }}</span></p>
-            <p class="wr-chunk-body" :class="{ clamp: !openChunk[c.id] }">{{ c.content }}</p>
-          </div>
-        </section>
-      </div>
-
-      <!-- Pure category: sub-pages as a browse grid that fills the measure. -->
-      <div v-else-if="subPages.length" class="wr-grid">
-        <button
-          v-for="s in subPages"
-          :key="s.id"
-          class="wr-card"
-          :style="{ '--c': conceptColor(s).fill }"
-          @click="emit('navigate', s)"
-        >
-          <span class="wr-card-top">
-            <span class="wr-card-ic"><Icon :icon="conceptIcon(s)" aria-hidden="true" /></span>
-            <Icon class="wr-card-go" icon="tabler:arrow-up-right" aria-hidden="true" />
-          </span>
-          <span class="wr-card-name">{{ s.label || s.id }}</span>
-          <span v-if="s.description" class="wr-card-desc">{{ s.description }}</span>
-          <span class="wr-card-meta">
-            <span v-if="s.document_count">{{ s.document_count }} {{ s.document_count === 1 ? 'page' : 'pages' }}</span>
-            <span v-if="childCountOf(s.id, edges)">{{ childCountOf(s.id, edges) }} subtopics</span>
-            <span v-if="!s.document_count && !childCountOf(s.id, edges)">empty</span>
-          </span>
+  <div v-if="concept" class="doc-shell wr-shell">
+    <!-- Loading state -->
+    <template v-if="loading">
+      <div class="doc-bar">
+        <button type="button" class="doc-phone-folder" @click="emit('open-topics')">
+          <Icon icon="tabler:topology-star-3" aria-hidden="true" />
+          <span class="kx-cut">{{ topicTitle }}</span>
+          <span class="doc-tools-caret" aria-hidden="true" />
         </button>
+        <h2 class="doc-bar-title doc-wide kx-cut">{{ topicTitle }}</h2>
       </div>
-
-      <div v-else class="wr-state muted">
-        <Icon icon="tabler:notebook-off" aria-hidden="true" />
-        <span>This page has no content yet.</span>
+      <div class="doc-prose">
+        <div class="doc-skel">
+          <div v-for="i in 6" :key="i" class="doc-skel-line" />
+        </div>
       </div>
-
-      <!-- Cross-links: sub-pages and related concepts (omitted when a single
-           document already renders the unified Topics pills bar inside the editor). -->
-      <footer v-if="(related.length || (hasArticle && subPages.length)) && !(hasArticle && pages.length === 1)" class="wr-foot">
-        <div v-if="hasArticle && subPages.length" class="wr-foot-group">
-          <span class="wr-foot-h">Sub-pages</span>
-          <div class="wr-foot-links">
-            <button v-for="s in subPages" :key="s.id" class="wr-foot-link" @click="emit('navigate', s)">
-              <span class="wr-foot-dot" :style="{ background: conceptColor(s).fill }" />{{ s.label || s.id }}
-            </button>
-          </div>
-        </div>
-        <div v-if="related.length" class="wr-foot-group">
-          <span class="wr-foot-h">Related</span>
-          <div class="wr-foot-links">
-            <button v-for="r in related" :key="r.concept.id" class="wr-foot-link" @click="emit('navigate', r.concept)">
-              <span class="wr-foot-dot" :style="{ background: conceptColor(r.concept).fill }" />{{ r.concept.label || r.concept.id }}
-              <span class="wr-foot-kind">{{ r.label }}</span>
-            </button>
-          </div>
-        </div>
-      </footer>
     </template>
 
-    <!-- Original-file viewer as the contained full-surface modal (position:fixed
-         scrim, centered card), no OS fullscreen. -->
-    <OriginalOverlay
-      contained
-      :open="!!origPage"
-      :title="origPage?.title || concept?.label || ''"
-      :content-type="origPage?.contentType || ''"
-      :source-url="origPage?.sourceUrl || ''"
-      @close="origPage = null"
+    <!-- Error state -->
+    <template v-else-if="error">
+      <div class="doc-bar">
+        <button type="button" class="doc-phone-folder" @click="emit('open-topics')">
+          <Icon icon="tabler:topology-star-3" aria-hidden="true" />
+          <span class="kx-cut">{{ topicTitle }}</span>
+          <span class="doc-tools-caret" aria-hidden="true" />
+        </button>
+        <h2 class="doc-bar-title doc-wide kx-cut">{{ topicTitle }}</h2>
+      </div>
+      <div class="wr-state err">
+        <Icon icon="tabler:alert-circle" aria-hidden="true" />
+        <span>{{ error }}</span>
+      </div>
+    </template>
+
+    <!-- Full-surface Tiptap 3.35 visual editor (single-doc topic, direct doc node,
+         or a page opened from a multi-doc topic table). Zero legacy wrapper chrome! -->
+    <TiptapDocWorkspace
+      v-else-if="activePage"
+      :key="activePage.id"
+      :kb-id="kbId"
+      :node="asBrowseNode(activePage)"
+      :can-write="canWrite"
+      :library-org="false"
+      :show-back="showEditorBack"
+      :back-label="editorBackLabel"
+      :topics="wikiTopicPills"
+      :relative-path="relativePathOf(activePage)"
+      @back="onEditorBack"
+      @select-topic="onTopicPillClick"
+      @updated="emit('updated')"
+      @delete-permanent="emit('delete-page', $event)"
     />
-  </article>
+
+    <!-- Multi-doc topic: Library-style table -> click any page to open full-surface Tiptap -->
+    <template v-else-if="showingMultiDocTable">
+      <div class="doc-bar">
+        <button type="button" class="doc-phone-folder" @click="emit('open-topics')">
+          <Icon icon="tabler:topology-star-3" aria-hidden="true" />
+          <span class="kx-cut">{{ topicTitle }}</span>
+          <span class="doc-tools-caret" aria-hidden="true" />
+        </button>
+        <div class="wk-bar-heading doc-wide">
+          <nav v-if="crumbs.length" class="wk-crumbs-inline" aria-label="Topic path">
+            <template v-for="c in crumbs" :key="c.id">
+              <button type="button" class="wk-crumb" @click="emit('navigate', c)">{{ c.label || c.id }}</button>
+              <Icon class="wk-crumb-sep" icon="tabler:chevron-right" aria-hidden="true" />
+            </template>
+          </nav>
+          <h2 class="doc-bar-title kx-cut">{{ topicTitle }}</h2>
+        </div>
+        <span class="doc-grow" />
+        <div class="doc-wide doc-bar-search">
+          <SearchField
+            v-model="listQuery"
+            placeholder="Search in this topic"
+            @enter="listQuery.trim() ? emit('open-search') : undefined"
+          />
+        </div>
+        <span class="doc-phone">
+          <IconButton icon="tabler:search" label="Search wiki" @click="emit('open-search')" />
+        </span>
+        <span v-if="canWrite" class="doc-wide">
+          <KbButton variant="ghost" icon="tabler:upload" small @click="emit('upload')">Upload</KbButton>
+        </span>
+        <KbButton
+          v-if="canWrite"
+          icon="tabler:plus"
+          small
+          :loading="creatingPage"
+          :disabled="creatingPage"
+          @click="emit('new-page')"
+        >New page</KbButton>
+        <IconButton
+          v-if="editable"
+          ref="structBtnRef"
+          icon="tabler:dots"
+          label="Topic options"
+          size="sm"
+          @click="onStructClick"
+        />
+      </div>
+
+      <p v-if="concept.description" class="wk-topic-desc">{{ concept.description }}</p>
+
+      <div class="doc-list" role="table" :aria-label="`Pages in ${topicTitle}`">
+        <div class="doc-row doc-row-head" role="row">
+          <span />
+          <span>Name</span>
+          <span class="doc-wide">Last change by</span>
+          <span class="doc-right">Changed</span>
+          <span />
+        </div>
+
+        <!-- Subtopics in this topic -->
+        <div
+          v-for="s in filteredSubPages"
+          :key="'topic-' + s.id"
+          class="doc-row doc-row-clickable"
+          role="row"
+          @click="emit('navigate', s)"
+        >
+          <Icon icon="tabler:topology-star-3" class="doc-row-icon folder" aria-hidden="true" />
+          <span class="doc-row-name"><span class="kx-cut">{{ s.label || s.id }}</span></span>
+          <span class="doc-wide doc-quiet kx-cut">{{ s.document_count || 0 }} {{ (s.document_count || 0) === 1 ? 'page' : 'pages' }}</span>
+          <span class="doc-right doc-quiet" />
+          <span class="doc-row-acts">
+            <Icon class="wk-row-go" icon="tabler:chevron-right" aria-hidden="true" />
+          </span>
+        </div>
+
+        <!-- Document pages in this topic -->
+        <div
+          v-for="p in filteredPages"
+          :key="p.id"
+          class="doc-row doc-row-clickable"
+          role="row"
+          data-testid="wiki-page-row"
+          @click="activePageId = p.id"
+        >
+          <Icon :icon="docIcon(asBrowseNode(p))" class="doc-row-icon" aria-hidden="true" />
+          <span class="doc-row-name">
+            <span class="kx-cut">{{ p.title }}</span>
+            <span
+              v-if="relativePathOf(p)"
+              class="doc-row-path kx-cut"
+              :title="relativePathOf(p)"
+            >{{ relativePathOf(p) }}</span>
+            <StatusPill v-if="(p.activeEditors || 0) > 0" severity="success">{{ p.activeEditors }} editing</StatusPill>
+            <StatusPill v-if="(p.pendingSuggestions || 0) > 0" severity="info">{{ p.pendingSuggestions }} new</StatusPill>
+            <StatusPill v-if="p.metadata?.status === 'failed'" severity="danger">Not readable</StatusPill>
+          </span>
+          <span class="doc-wide doc-quiet kx-cut doc-row-by">
+            <Icon v-if="editorDisplay(p).isAgent" icon="tabler:robot" aria-hidden="true" />{{ editorDisplay(p).name }}
+          </span>
+          <span class="doc-right doc-quiet">{{ relativeTime(p.updatedAt || p.createdAt) }}</span>
+          <span class="doc-row-acts" @click.stop>
+            <span @click.stop="openRowMenu($event, p)">
+              <IconButton
+                icon="tabler:dots"
+                :label="`More for ${p.title}`"
+                size="sm"
+              />
+            </span>
+          </span>
+        </div>
+
+        <EmptyState
+          v-if="!filteredPages.length && !filteredSubPages.length"
+          icon="tabler:search-off"
+          title="No matching pages"
+          hint="Try a different filter or search the entire wiki."
+          tone="muted"
+        />
+
+        <!-- Related cross-links at bottom of multi-doc list -->
+        <footer v-if="related.length" class="wr-foot">
+          <div class="wr-foot-group">
+            <span class="wr-foot-h">Related topics</span>
+            <div class="wr-foot-links">
+              <button v-for="r in related" :key="r.concept.id" type="button" class="doc-topic-btn" @click="emit('navigate', r.concept)">
+                <StatusPill icon="tabler:topology-star-3">{{ r.concept.label || r.concept.id }}</StatusPill>
+              </button>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </template>
+
+    <!-- Pure category / Overview: polished Topic Overview card grid -->
+    <template v-else-if="subPages.length">
+      <div class="doc-bar">
+        <button type="button" class="doc-phone-folder" @click="emit('open-topics')">
+          <Icon :icon="concept.is_root ? 'tabler:home' : 'tabler:topology-star-3'" aria-hidden="true" />
+          <span class="kx-cut">{{ topicTitle }}</span>
+          <span class="doc-tools-caret" aria-hidden="true" />
+        </button>
+        <div class="wk-bar-heading doc-wide">
+          <nav v-if="crumbs.length" class="wk-crumbs-inline" aria-label="Topic path">
+            <template v-for="c in crumbs" :key="c.id">
+              <button type="button" class="wk-crumb" @click="emit('navigate', c)">{{ c.label || c.id }}</button>
+              <Icon class="wk-crumb-sep" icon="tabler:chevron-right" aria-hidden="true" />
+            </template>
+          </nav>
+          <h2 class="doc-bar-title kx-cut">{{ topicTitle }}</h2>
+        </div>
+        <span class="doc-grow" />
+        <div class="doc-wide doc-bar-search">
+          <SearchField
+            v-model="overviewQuery"
+            placeholder="Filter topics…"
+            @enter="overviewQuery.trim() ? emit('open-search') : undefined"
+          />
+        </div>
+        <span class="doc-phone">
+          <IconButton icon="tabler:search" label="Search wiki" @click="emit('open-search')" />
+        </span>
+        <span v-if="canWrite" class="doc-wide">
+          <KbButton variant="ghost" icon="tabler:upload" small @click="emit('upload')">Upload</KbButton>
+        </span>
+        <KbButton
+          v-if="canWrite"
+          icon="tabler:plus"
+          small
+          :loading="creatingPage"
+          :disabled="creatingPage"
+          @click="emit('new-page')"
+        >New page</KbButton>
+        <IconButton
+          v-if="editable"
+          ref="structBtnRef"
+          icon="tabler:dots"
+          label="Topic options"
+          size="sm"
+          @click="onStructClick"
+        />
+      </div>
+
+      <div class="wk-overview-scroll">
+        <p v-if="concept.description" class="wr-lede">{{ concept.description }}</p>
+
+        <div v-if="filteredSubPages.length" class="wr-grid">
+          <button
+            v-for="s in filteredSubPages"
+            :key="s.id"
+            type="button"
+            class="wr-card"
+            :style="{ '--c': conceptColor(s).fill }"
+            @click="emit('navigate', s)"
+          >
+            <span class="wr-card-top">
+              <span class="wr-card-ic"><Icon :icon="conceptIcon(s)" aria-hidden="true" /></span>
+              <Icon class="wr-card-go" icon="tabler:arrow-up-right" aria-hidden="true" />
+            </span>
+            <span class="wr-card-name">{{ s.label || s.id }}</span>
+            <span v-if="s.description" class="wr-card-desc">{{ s.description }}</span>
+            <span class="wr-card-meta">
+              <span v-if="s.document_count" class="wr-card-stat">
+                <Icon icon="tabler:file-text" aria-hidden="true" />
+                {{ s.document_count }} {{ s.document_count === 1 ? 'page' : 'pages' }}
+              </span>
+              <span v-if="childCountOf(s.id, edges)" class="wr-card-stat">
+                <Icon icon="tabler:topology-star-3" aria-hidden="true" />
+                {{ childCountOf(s.id, edges) }} {{ childCountOf(s.id, edges) === 1 ? 'subtopic' : 'subtopics' }}
+              </span>
+              <span v-if="!s.document_count && !childCountOf(s.id, edges)" class="wr-card-stat">No pages yet</span>
+            </span>
+          </button>
+        </div>
+
+        <EmptyState
+          v-else
+          icon="tabler:search-off"
+          title="No matching topics"
+          hint="Try a different filter or search across the full wiki."
+          tone="muted"
+        />
+
+        <footer v-if="related.length" class="wr-foot">
+          <div class="wr-foot-group">
+            <span class="wr-foot-h">Related topics</span>
+            <div class="wr-foot-links">
+              <button v-for="r in related" :key="r.concept.id" type="button" class="doc-topic-btn" @click="emit('navigate', r.concept)">
+                <StatusPill icon="tabler:topology-star-3">{{ r.concept.label || r.concept.id }}</StatusPill>
+              </button>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </template>
+
+    <!-- Empty topic state -->
+    <template v-else>
+      <div class="doc-bar">
+        <button type="button" class="doc-phone-folder" @click="emit('open-topics')">
+          <Icon :icon="concept.is_root ? 'tabler:home' : 'tabler:topology-star-3'" aria-hidden="true" />
+          <span class="kx-cut">{{ topicTitle }}</span>
+          <span class="doc-tools-caret" aria-hidden="true" />
+        </button>
+        <h2 class="doc-bar-title doc-wide kx-cut">{{ topicTitle }}</h2>
+        <span class="doc-grow" />
+        <span v-if="canWrite" class="doc-wide">
+          <KbButton variant="ghost" icon="tabler:upload" small @click="emit('upload')">Upload</KbButton>
+        </span>
+        <KbButton
+          v-if="canWrite"
+          icon="tabler:plus"
+          small
+          :loading="creatingPage"
+          :disabled="creatingPage"
+          @click="emit('new-page')"
+        >New page</KbButton>
+        <IconButton
+          v-if="editable"
+          ref="structBtnRef"
+          icon="tabler:dots"
+          label="Topic options"
+          size="sm"
+          @click="onStructClick"
+        />
+      </div>
+
+      <div class="wk-overview-scroll">
+        <EmptyState
+          icon="tabler:file-plus"
+          title="No pages in this topic yet"
+          :hint="canWrite ? 'Start writing a new page right here, or upload existing files to populate this topic.' : 'Pages attached to this topic will appear here.'"
+          :cta="canWrite ? 'New page' : undefined"
+          cta-icon="tabler:plus"
+          tone="muted"
+          @cta="emit('new-page')"
+        />
+      </div>
+    </template>
+
+    <NodeMenu
+      :open="rowMenu.open"
+      :x="rowMenu.x"
+      :y="rowMenu.y"
+      :items="rowMenuItems"
+      @pick="onRowMenuPick"
+      @close="rowMenu.open = false"
+    />
+  </div>
 </template>

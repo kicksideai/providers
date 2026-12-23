@@ -165,6 +165,26 @@ function M.create()
     end
     local org_row = library_org.update_document_org(store_row.id, saved.node_id, org_opts)
 
+    -- Optional Wiki topic placement: attach the newly created page directly to
+    -- the requested non-root concept so it appears under that topic right away.
+    local attached_concept_id: string? = nil
+    if type(body.concept_id) == "string" then
+        local cid = trim(body.concept_id)
+        if cid ~= "" and uuid.validate(cid) then
+            local target = store.get_node(store_row.id, cid)
+            local target_meta = type(target) == "table" and type(target.metadata) == "table" and target.metadata or {}
+            if type(target) == "table" and target.node_type == "concept" and target_meta.is_root ~= true then
+                local edge_id = store.insert_edge(store_row.id, {
+                    from_node_id = saved.node_id,
+                    to_node_id = cid,
+                    edge_type = "categorized_as",
+                    metadata = { manual = true },
+                })
+                if edge_id then attached_concept_id = cid end
+            end
+        end
+    end
+
     local queued, queue_err = queue_settled(kb_id, saved)
     request.reply(res, http.STATUS.OK, {
         success = true,
@@ -178,6 +198,7 @@ function M.create()
             external_version = saved.external_version,
             content_sha256 = saved.content_sha256,
             metadata = saved.metadata,
+            concept_id = attached_concept_id,
             folder_id = org_row and org_row.folder_id or nil,
             is_template = org_row and org_row.is_template == true or false,
             trashed_at = org_row and org_row.trashed_at or nil,
