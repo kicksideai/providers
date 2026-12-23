@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.78](https://github.com/kicksideai/providers/compare/kb10-v0.2.77...kb10-v0.2.78) (2026-12-23)
+
+
+### Features
+
+* **kb10:** overhaul Wiki with page hierarchy, [[Page#Section]] links, and interactive graph ([#429](https://github.com/kicksideai/providers/issues/429)) ([e3ba4c8](https://github.com/kicksideai/providers/commit/e3ba4c81775339079c5eb830b089a5df3bcf2c5f))
+
 ## [0.2.77](https://github.com/kicksideai/providers/compare/kb10-v0.2.76...kb10-v0.2.77) (2026-12-23)
 
 
