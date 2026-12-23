@@ -6,6 +6,10 @@ local node_store = require("node_store")
 local query_params = require("query_params")
 local thread_ingest = require("thread_ingest")
 local failed_upload_source = require("failed_upload_source")
+local library_org = require("library_org")
+local document_collab = require("document_collab")
+local room_client = require("room_client")
+local uuid = require("uuid")
 local registry = require("registry")
 
 local function new(dependencies: any?): any
@@ -64,9 +68,18 @@ local function handler()
     local parent_id = req:query("parent_id")
     local node_type = req:query("node_type")
     local scope = req:query("scope")
+    local folder_id = req:query("folder_id")
+    if folder_id and folder_id ~= "" then
+        if not uuid.validate(folder_id) then
+            query_params.bad_request(res, "folder_id must be a valid UUID")
+            return
+        end
+    else
+        folder_id = nil
+    end
     if scope and scope ~= "" then
-        if scope ~= "documents" and scope ~= "failures" then
-            query_params.bad_request(res, "scope must be documents or failures")
+        if scope ~= "documents" and scope ~= "failures" and scope ~= "templates" and scope ~= "trash" then
+            query_params.bad_request(res, "scope must be documents, failures, templates, or trash")
             return
         end
         if (parent_id and parent_id ~= "") or (node_type and node_type ~= "" and node_type ~= "document") then
@@ -139,6 +152,7 @@ local function handler()
         store_id = store_row.id,
         opts = {
             scope = scope,
+            folder_id = folder_id,
             parent_id = browse_parent,
             top_level = browse_parent == nil,
             node_type = (node_type and node_type ~= "") and node_type or nil,
@@ -154,12 +168,23 @@ local function handler()
         return
     end
 
+    local doc_ids: { string } = {}
+    for _, row in ipairs(page.nodes) do
+        if row.node_type == "document" and row.parent_id == nil then
+            doc_ids[#doc_ids + 1] = row.id
+        end
+    end
+    local org_meta = (#doc_ids > 0) and (library_org.batch_org_meta(store_row.id, doc_ids) or {}) or {}
+    local sug_counts = (#doc_ids > 0) and (document_collab.batch_pending_suggestion_counts(store_row.id, doc_ids) or {}) or {}
+    local live_editors = (#doc_ids > 0) and room_client.peek_editors(store_row.id, doc_ids) or {}
+
     local can_retry = scope == "failures" and registry.get("kickside.knowledge.api:retry_source.endpoint")
         and select(2, component.validate_access(kb_id, component.ACCESS.WRITE)) == nil
     local nodes = {}
     for _, row in ipairs(page.nodes) do
         local metadata = row.metadata
         if type(metadata) ~= "table" then metadata = {} end
+        local org = org_meta[row.id]
 
         local node = {
             id = row.id,
@@ -170,7 +195,15 @@ local function handler()
             content_type = row.content_type,
             metadata = metadata,
             created_at = row.created_at,
-            updated_at = row.updated_at
+            updated_at = row.updated_at,
+            folder_id = org and org.folder_id or nil,
+            is_template = org and org.is_template == true or false,
+            trashed_at = org and org.trashed_at or nil,
+            last_editor_id = org and org.last_editor_id or nil,
+            last_editor_name = org and org.last_editor_name or nil,
+            last_editor_kind = org and org.last_editor_kind or nil,
+            pending_suggestions = sug_counts[row.id] or 0,
+            active_editors = live_editors[row.id] or 0,
         }
 
         if include_content then
@@ -188,6 +221,10 @@ local function handler()
     if req:query("include_indexing") == "true" then
         pending_source = thread_ingest.pending_source(kb_id, comp.impl_id)
     end
+    local scope_counts
+    if scope == "documents" or scope == "templates" or scope == "trash" then
+        scope_counts = library_org.scope_counts(store_row.id)
+    end
     res:set_status(http.STATUS.OK)
     res:write_json({
         success = true,
@@ -195,6 +232,7 @@ local function handler()
         count = #nodes,
         total = page.total,
         pending_source = pending_source,
+        scope_counts = scope_counts,
     })
 end
 

@@ -15,6 +15,7 @@ import TaxonomyForm from './TaxonomyForm.vue'
 import ConceptNavRail from './ConceptNavRail.vue'
 import NodeMenu, { type KbMenuItem } from './NodeMenu.vue'
 import { useRailResizer } from './useRailResizer'
+import { useKbAccess } from './useKbAccess'
 
 // The wiki reading surface: the shared folder nav rail beside an open reading area.
 // Concept structure edits run through the shared TaxonomyForm, reached from a row's
@@ -33,6 +34,7 @@ const emit = defineEmits<{
 }>()
 
 const { navWidth, railRef, navDragging, onStart } = useRailResizer()
+const { canWrite } = useKbAccess(() => props.kbId)
 
 const conceptsById = computed(() => {
   const m = new Map<string, GraphConcept>()
@@ -169,8 +171,8 @@ function onAdded(closePanel: boolean) { if (closePanel) sheet.value = ''; emit('
       </div>
 
       <div v-else class="kx-main-scroll wk-doc-inner">
-        <div v-if="crumbTrail.length || editable" class="wk-pagebar">
-          <nav v-if="crumbTrail.length" class="wk-crumbs" aria-label="Wiki path">
+        <div v-if="crumbTrail.length" class="wk-pagebar">
+          <nav class="wk-crumbs" aria-label="Wiki path">
             <template v-for="(c, i) in crumbTrail" :key="c.id">
               <Icon v-if="i" class="wk-crumb-sep" icon="tabler:chevron-right" aria-hidden="true" />
               <button class="wk-crumb" @click="emit('select', c.id)">{{ c.label || c.id }}</button>
@@ -204,7 +206,9 @@ function onAdded(closePanel: boolean) { if (closePanel) sheet.value = ''; emit('
           :concept="selected"
           :edges="edges"
           :concepts-by-id="conceptsById"
+          :can-write="canWrite"
           @navigate="(c: GraphConcept) => emit('select', c.id)"
+          @updated="emit('changed')"
         />
       </div>
     </KbShell>

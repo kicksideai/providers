@@ -20,6 +20,10 @@ local request = require("request")
 local query_params = require("query_params")
 local store = require("store")
 local documents = require("documents")
+local document_live = require("document_live")
+local library_org = require("library_org")
+local document_collab = require("document_collab")
+local room_client = require("room_client")
 local thread_ingest = require("thread_ingest")
 local trim = require("text_trim").trim
 
@@ -129,15 +133,37 @@ function M.create()
     if store_err or not store_row then reply_error(res, store_err); return end
 
     local actor = security.actor()
+    local actor_id = actor and actor:id() or nil
+    local content = body.content
+    local title = body.title
+    if type(body.template_id) == "string" and uuid.validate(trim(body.template_id)) then
+        local tpl, tpl_err = documents.get(store_row.id, trim(body.template_id))
+        if tpl_err or not tpl then reply_error(res, tpl_err or errors.new({ kind = errors.NOT_FOUND, message = "template not found" })); return end
+        if type(content) ~= "string" or content == "" then content = tpl.content end
+        if type(title) ~= "string" or trim(title) == "" then title = tpl.title end
+    end
     local saved, create_err = documents.create(store_row.id, {
-        title = body.title,
-        content = body.content,
+        title = title,
+        content = content,
         content_type = body.content_type,
         external_id = body.external_id,
         author_kind = body.author_kind or "human",
-        actor_id = actor and actor:id() or nil,
+        actor_id = actor_id,
     })
     if create_err or not saved then reply_error(res, create_err); return end
+
+    local org_opts: { [string]: any } = {
+        last_editor_id = actor_id,
+        last_editor_name = type(body.actor_name) == "string" and body.actor_name or nil,
+        last_editor_kind = body.author_kind or "human",
+    }
+    if type(body.folder_id) == "string" and trim(body.folder_id) ~= "" then
+        org_opts.folder_id = trim(body.folder_id)
+    end
+    if type(body.is_template) == "boolean" then
+        org_opts.is_template = body.is_template
+    end
+    local org_row = library_org.update_document_org(store_row.id, saved.node_id, org_opts)
 
     local queued, queue_err = queue_settled(kb_id, saved)
     request.reply(res, http.STATUS.OK, {
@@ -152,6 +178,11 @@ function M.create()
             external_version = saved.external_version,
             content_sha256 = saved.content_sha256,
             metadata = saved.metadata,
+            folder_id = org_row and org_row.folder_id or nil,
+            is_template = org_row and org_row.is_template == true or false,
+            trashed_at = org_row and org_row.trashed_at or nil,
+            last_editor_name = org_row and org_row.last_editor_name or nil,
+            last_editor_kind = org_row and org_row.last_editor_kind or nil,
         },
         indexed_queued = queue_err == nil and queued ~= nil,
     })
@@ -169,6 +200,17 @@ function M.get()
 
     local doc, doc_err = documents.get(store_row.id, node_id)
     if doc_err or not doc then reply_error(res, doc_err); return end
+    local org = library_org.get_document_org(store_row.id, node_id)
+    local sug_counts = document_collab.batch_pending_suggestion_counts(store_row.id, { node_id })
+    if type(org) == "table" then
+        doc.folder_id = org.folder_id
+        doc.is_template = org.is_template == true
+        doc.trashed_at = org.trashed_at
+        doc.last_editor_id = org.last_editor_id
+        doc.last_editor_name = org.last_editor_name
+        doc.last_editor_kind = org.last_editor_kind
+    end
+    doc.pending_suggestions = sug_counts and sug_counts[node_id] or 0
     request.reply(res, http.STATUS.OK, { success = true, document = doc })
 end
 
@@ -185,15 +227,17 @@ function M.update()
     if store_err or not store_row then reply_error(res, store_err); return end
 
     local actor = security.actor()
+    local actor_id = actor and actor:id() or nil
     local saved, edit_err = documents.edit(store_row.id, node_id, {
         title = body.title,
         content = body.content,
         content_type = body.content_type,
         expected_version = body.expected_version,
         author_kind = body.author_kind or "human",
-        actor_id = actor and actor:id() or nil,
+        actor_id = actor_id,
     })
     if edit_err or not saved then reply_error(res, edit_err); return end
+    library_org.touch_editor(store_row.id, node_id, actor_id, type(body.actor_name) == "string" and body.actor_name or nil, body.author_kind or "human")
 
     local queued, queue_err = queue_settled(kb_id, saved)
     request.reply(res, http.STATUS.OK, {
@@ -276,8 +320,18 @@ function M.restore()
     end
 
     local actor = security.actor()
-    local saved, rest_err = documents.restore(store_row.id, node_id, target_version, expected_version, actor and actor:id() or nil)
+    local actor_id = actor and actor:id() or nil
+    local saved, rest_err = documents.restore(store_row.id, node_id, target_version, expected_version, actor_id)
     if rest_err or not saved then reply_error(res, rest_err); return end
+
+    library_org.touch_editor(store_row.id, node_id, actor_id, type(body.actor_name) == "string" and body.actor_name or nil, "human")
+    -- Reset live CRDT room / stored live state so open & subsequent editors pick up the restored content.
+    document_live.clear(store_row.id, node_id)
+    room_client.call_if_active(store_row.id, node_id, "reset_live", {
+        content = saved.content,
+        title = saved.title,
+        version = saved.version,
+    })
 
     local queued, queue_err = queue_settled(kb_id, saved)
     request.reply(res, http.STATUS.OK, {

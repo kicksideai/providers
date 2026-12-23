@@ -2,6 +2,7 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
+import RailItem from './shared/RailItem.vue'
 
 const proxy = vi.hoisted(() => ({
   get: vi.fn(),
@@ -12,7 +13,11 @@ const proxy = vi.hoisted(() => ({
 }))
 vi.mock('@wippy-fe/proxy', () => ({
   api: {
-    get: (url: string) => (url.startsWith('/api/v1/knowledge/') ? proxy.detail(url) : proxy.get(url)),
+    get: (url: string) => {
+      if (url.startsWith('/api/v1/knowledge/')) return proxy.detail(url)
+      if (url.endsWith('/folders')) return Promise.resolve({ data: { success: true, folders: [] } })
+      return proxy.get(url)
+    },
   },
   on: proxy.on,
   host: { handleError: proxy.handleError },
@@ -43,7 +48,7 @@ it.each([
   { event: 'component.deleted', message: { event: 'component.deleted', component_id: 'kb' } },
   { event: 'wrapped component.deleting', message: { topic: 'component.kb', data: { event: 'component.deleting' } } },
 ])('cancels pending and subsequent document browse refreshes on $event', async ({ message }) => {
-  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false, KbTabs: false } } })
+  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false, RailItem: false } } })
   try {
     await flushPromises()
     expect(proxy.get).toHaveBeenCalledExactlyOnceWith('/api/v1/kb10/kb/browse?scope=documents&limit=50&offset=0&include_indexing=true')
@@ -56,7 +61,8 @@ it.each([
     expect(proxy.get).toHaveBeenCalledTimes(1)
 
     send({ event: 'component.meta.changed', component_id: 'kb', meta: { document_count: 0 } })
-    await wrapper.findAll('[role="tab"]')[1].trigger('click')
+    const failItem = wrapper.findAllComponents(RailItem).find((r) => r.props('label') === 'Indexing failures')!
+    await failItem.trigger('click')
     await vi.advanceTimersByTimeAsync(1000)
     await flushPromises()
     expect(proxy.get).toHaveBeenCalledTimes(1)

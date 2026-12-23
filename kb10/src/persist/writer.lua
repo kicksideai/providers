@@ -417,6 +417,15 @@ local function delete_sqlite_subtree_tx(tx: any, store_id: any, node_id: any, in
     local fts_err = delete_sqlite_fts_tx(tx, owners, params)
     if fts_err then return fts_err end
     if include_root then
+        local _, com_err = tx:execute(cte .. [[DELETE FROM kb10_document_comments
+            WHERE store_id = $2 AND node_id IN (SELECT id FROM descendants)]], params)
+        if com_err then return errors.wrap(com_err, "failed to delete document comments") end
+        local _, sug_err = tx:execute(cte .. [[DELETE FROM kb10_document_suggestions
+            WHERE store_id = $2 AND node_id IN (SELECT id FROM descendants)]], params)
+        if sug_err then return errors.wrap(sug_err, "failed to delete document suggestions") end
+        local _, org_err = tx:execute(cte .. [[DELETE FROM kb10_document_org
+            WHERE store_id = $2 AND node_id IN (SELECT id FROM descendants)]], params)
+        if org_err then return errors.wrap(org_err, "failed to delete document organization") end
         local _, ver_err = tx:execute(cte .. [[DELETE FROM kb10_document_versions
             WHERE store_id = $2 AND node_id IN (SELECT id FROM descendants)]], params)
         if ver_err then return errors.wrap(ver_err, "failed to delete document versions") end
@@ -1158,6 +1167,10 @@ function writer.delete_store(component_id: any)
     end
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_query_log WHERE store_id = $1", name = "kb10_query_log" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_tuning_state WHERE store_id = $1", name = "kb10_tuning_state" }
+    cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_comments WHERE store_id = $1", name = "kb10_document_comments" }
+    cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_suggestions WHERE store_id = $1", name = "kb10_document_suggestions" }
+    cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_org WHERE store_id = $1", name = "kb10_document_org" }
+    cascade[#cascade + 1] = { sql = "DELETE FROM kb10_folders WHERE store_id = $1", name = "kb10_folders" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_updates WHERE store_id = $1", name = "kb10_document_updates" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_live WHERE store_id = $1", name = "kb10_document_live" }
     cascade[#cascade + 1] = { sql = "DELETE FROM kb10_document_versions WHERE store_id = $1", name = "kb10_document_versions" }

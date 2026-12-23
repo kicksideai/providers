@@ -715,6 +715,30 @@ Lockfiles: `atlassian/ui/package-lock.json`, `code_execution/ui/package-lock.jso
 
 license: [License text](#license-text-48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0)
 
+### npm: @floating-ui/core@1.8.1
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce)
+
+### npm: @floating-ui/dom@1.8.1
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce)
+
+### npm: @floating-ui/utils@0.2.13
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce)
+
 ### npm: @jridgewell/gen-mapping@0.3.13
 
 License: MIT
@@ -814,6 +838,278 @@ License: MIT
 Lockfiles: `hubspot/ui/package-lock.json`, `memory/ui/package-lock.json`
 
 LICENSE.md: [License text](#license-text-39a2ce8d759cfcb59eccc49b0a417ad5c943f960c1bcdfba4720ca7547029af7)
+
+### npm: @tiptap/core@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-blockquote@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-bold@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-bubble-menu@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-bullet-list@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-code@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-code-block@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-collaboration@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-collaboration-caret@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-document@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-dropcursor@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-floating-menu@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-gapcursor@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-hard-break@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-heading@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-horizontal-rule@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-image@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-italic@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-link@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-list@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-list-item@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-list-keymap@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-ordered-list@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-paragraph@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-strike@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-table@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-text@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extension-underline@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/extensions@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/markdown@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/pm@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/starter-kit@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/vue-3@3.35.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9)
+
+### npm: @tiptap/y-tiptap@3.3.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-fd69bd7c93b6c32f43c8244c3182029c1af6cc14bb259a0195750f1661e9e304)
 
 ### npm: @vue/devtools-api@8.2.1
 
@@ -1095,6 +1391,22 @@ Lockfiles: `atlassian/ui/package-lock.json`, `code_execution/ui/package-lock.jso
 
 LICENSE: [License text](#license-text-456fe85ad3e71db9523313cf7437b0f90c392d8a48c869908e46716b26d2cf53)
 
+### npm: linkifyjs@4.4.0
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-58e6f3677452cca096ce5328ebf7de37a1406bbeeb2f263c1b2ededc8c7d0228)
+
+### npm: marked@17.0.6
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE.md: [License text](#license-text-8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c)
+
 ### npm: merge2@1.4.1
 
 License: MIT
@@ -1150,6 +1462,14 @@ License: MIT
 Lockfiles: `atlassian/ui/package-lock.json`, `code_execution/ui/package-lock.json`, `github/ui/package-lock.json`, `google/ui/package-lock.json`, `hubspot/ui/package-lock.json`, `kb10/ui/package-lock.json`, `mcp-client/ui/package-lock.json`, `phantombuster/ui/package-lock.json`, `simplefin/ui/package-lock.json`
 
 LICENSE: [License text](#license-text-ea9e6806c48a8a043ad8f2446527dc860617068265cffbef3efa4aaba39f18d8)
+
+### npm: orderedmap@2.1.1
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-869c30f368eb08735e779027b9f4bc9fea2f39624351856aebe42741f0bc0884)
 
 ### npm: path-parse@1.0.7
 
@@ -1247,6 +1567,110 @@ Lockfiles: `hubspot/ui/package-lock.json`, `memory/ui/package-lock.json`
 
 LICENSE.md: [License text](#license-text-39a2ce8d759cfcb59eccc49b0a417ad5c943f960c1bcdfba4720ca7547029af7)
 
+### npm: prosemirror-changeset@2.5.0
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-7543dfe82fa61d5bb2478c78cbd9dfb2cbd500b6ac2893b24ed925773b67fb70)
+
+### npm: prosemirror-commands@1.7.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
+### npm: prosemirror-dropcursor@1.8.4
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
+### npm: prosemirror-gapcursor@1.4.1
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
+### npm: prosemirror-history@1.5.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
+### npm: prosemirror-inputrules@1.7.0
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
+### npm: prosemirror-keymap@1.2.3
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
+### npm: prosemirror-model@1.26.0
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
+### npm: prosemirror-schema-list@1.6.1
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
+### npm: prosemirror-state@1.4.4
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
+### npm: prosemirror-tables@1.8.5
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-d1d2046ebbe6362f9ad8fd4d62e9074f2553f289c0e1de895a650f10ba5f4239)
+
+### npm: prosemirror-transform@1.13.1
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
+### npm: prosemirror-view@1.45.0
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8)
+
 ### npm: queue-microtask@1.2.3
 
 License: MIT
@@ -1286,6 +1710,14 @@ License: MIT
 Lockfiles: `atlassian/ui/package-lock.json`, `code_execution/ui/package-lock.json`, `github/ui/package-lock.json`, `google/ui/package-lock.json`, `hubspot/ui/package-lock.json`, `kb10/ui/package-lock.json`, `mcp-client/ui/package-lock.json`, `phantombuster/ui/package-lock.json`, `simplefin/ui/package-lock.json`
 
 LICENSE: [License text](#license-text-93a1506953b08ad4874e1cc0971a1d2ac387ca510da91e4d05e460a6c4966fa3)
+
+### npm: rope-sequence@1.3.4
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-530424aebdd0e73f53238d1f89df250057bc8d8ce090cf5954197fadce5bf226)
 
 ### npm: run-parallel@1.2.0
 
@@ -1374,6 +1806,22 @@ License: MIT
 Lockfiles: `atlassian/ui/package-lock.json`, `code_execution/ui/package-lock.json`, `github/ui/package-lock.json`, `google/ui/package-lock.json`, `hubspot/ui/package-lock.json`, `kb10/ui/package-lock.json`, `mcp-client/ui/package-lock.json`, `phantombuster/ui/package-lock.json`, `simplefin/ui/package-lock.json`
 
 LICENSE: [License text](#license-text-0154425673db15cdfa80ecba2c9b1f1a867f7197a006764712849bfc3a93cbb7)
+
+### npm: w3c-keyname@2.2.8
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-869c30f368eb08735e779027b9f4bc9fea2f39624351856aebe42741f0bc0884)
+
+### npm: y-protocols@1.0.7
+
+License: MIT
+
+Lockfiles: `kb10/ui/package-lock.json`
+
+LICENSE: [License text](#license-text-5446db1e43fe52faf3faab7e9959fe3762ac11bdc61c0945934c498affd52d73)
 
 ### npm: yjs@13.6.33
 
@@ -1682,6 +2130,31 @@ DEALINGS IN THE SOFTWARE.
       of your accepting any such warranty or additional liability.
 
    END OF TERMS AND CONDITIONS
+```
+
+## License text 0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce
+
+```text
+MIT License
+
+Copyright (c) 2021-present Floating UI contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ## License text 0f0ca96f50793990031ebc488a38f7292ff70bce8ab6a8e5eeda674abc32ccdf
@@ -2548,6 +3021,30 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+## License text 530424aebdd0e73f53238d1f89df250057bc8d8ce090cf5954197fadce5bf226
+
+```text
+Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ## License text 5446db1e43fe52faf3faab7e9959fe3762ac11bdc61c0945934c498affd52d73
 
 ```text
@@ -2604,6 +3101,30 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+## License text 58e6f3677452cca096ce5328ebf7de37a1406bbeeb2f263c1b2ededc8c7d0228
+
+```text
+Copyright (c) 2024 Nick Frasser
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ## License text 5a3b0007c4203f10fe11b3fe8747253eb994f135e10b73e1f88ada941af09c6e
@@ -3123,6 +3644,30 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## License text 7543dfe82fa61d5bb2478c78cbd9dfb2cbd500b6ac2893b24ed925773b67fb70
+
+```text
+Copyright (C) 2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ## License text 769d154fbde32a915af110b1123650bc79f4cbe675acc66e005265bf069c6c6c
 
 ```text
@@ -3216,6 +3761,30 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## License text 869c30f368eb08735e779027b9f4bc9fea2f39624351856aebe42741f0bc0884
+
+```text
+Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ## License text 8d9b8158455aa7ab4d28d3196ec414812b231f554416f8dd51d45b5024dfde62
 
 ```text
@@ -3239,6 +3808,55 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## License text 8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c
+
+```text
+# License information
+
+## Contribution License Agreement
+
+If you contribute code to this project, you are implicitly allowing your code
+to be distributed under the MIT license. You are also implicitly verifying that
+all code is your original work. `</legalese>`
+
+## Marked
+
+Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/)
+Copyright (c) 2011-2018, Christopher Jeffrey (https://github.com/chjj/)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+## Markdown
+
+Copyright © 2004, John Gruber
+http://daringfireball.net/
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+* Neither the name “Markdown” nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+This software is provided by the copyright holders and contributors “as is” and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
 ```
 
 ## License text 91887c62d26f64b8d6e98b1dca57e75aca62e6f9af79fb0783f8f1904abaeea6
@@ -4552,6 +5170,32 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## License text c96e5ecb55ac593157ad1d21d1f44a611187f494a0f04c235a1ae692c88d6ba9
+
+```text
+MIT License
+
+Copyright (c) 2025, Tiptap GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## License text c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5
 
 ```text
@@ -4614,6 +5258,30 @@ SOFTWARE.
 The MIT License (MIT)
 
 Copyright (c) 2017-present, Jon Schlinkert.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+## License text d1d2046ebbe6362f9ad8fd4d62e9074f2553f289c0e1de895a650f10ba5f4239
+
+```text
+Copyright (C) 2015-2016 by Marijn Haverbeke <marijnh@gmail.com> and others
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -4922,6 +5590,30 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+## License text ef0b452ced6304db2ce78ca66de1fc7b97bab05bc1750c95df359ed3fe1d65c8
+
+```text
+Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ## License text efcfee7981ff72431fffb06925cad00a23dce079ed4354f61030ad5abdb78829
 
 ```text
@@ -5041,6 +5733,33 @@ ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
+## License text fd69bd7c93b6c32f43c8244c3182029c1af6cc14bb259a0195750f1661e9e304
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2019 Kevin Jahns <kevin.jahns@protonmail.com>.
+Copyright (c) 2025 Tiptap GmbH.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## License text ff3f1cd12af8866d9bde961d6cc40df774cd131d484de31d3170c4b02b21a7b5

@@ -117,4 +117,46 @@ function M.call(store_id: string, node_id: string, op: string, payload: any?, op
     return selected.value:payload():data(), nil
 end
 
+-- Non-spawning RPC: sends a command ONLY if a doc_room actor is already active.
+function M.call_if_active(store_id: string, node_id: string, op: string, payload: any?, timeout: string?): (any?, error?)
+    local pid = process.registry.lookup(M.room_name(store_id, node_id))
+    if not pid then return nil, nil end
+
+    local reply_topic = "kickside.kb10.engine.live.doc_room.reply." .. uuid.v7()
+    local reply_ch = process.listen(reply_topic, { message = true })
+    local msg: { [string]: any } = {
+        op = op,
+        reply_pid = process.pid(),
+        reply_topic = reply_topic,
+    }
+    if type(payload) == "table" then
+        for k, v in pairs(payload) do msg[k] = v end
+    end
+    local _, send_err = process.send(pid, CMD_TOPIC, msg)
+    if send_err then
+        process.unlisten(reply_ch)
+        return nil, nil
+    end
+    local selected = channel.select({
+        reply_ch:case_receive(),
+        time.after(timeout or "500ms"):case_receive(),
+    })
+    process.unlisten(reply_ch)
+    if selected.channel ~= reply_ch then return nil, nil end
+    return selected.value:payload():data(), nil
+end
+
+-- Non-spawning batch peek for Library table rows: inspects ONLY active doc_room
+-- actors already in the process registry (0 spawns, 0 overhead on idle docs).
+function M.peek_editors(store_id: string, node_ids: { string }): { [string]: integer }
+    local out: { [string]: integer } = {}
+    for _, nid in ipairs(node_ids) do
+        local ans = M.call_if_active(store_id, nid, "stats", nil, "250ms")
+        if type(ans) == "table" and ans.ok == true and tonumber(ans.subscribers) and tonumber(ans.subscribers) > 0 then
+            out[nid] = tonumber(ans.subscribers) :: integer
+        end
+    end
+    return out
+end
+
 return M

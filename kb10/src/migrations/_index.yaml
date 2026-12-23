@@ -235,3 +235,29 @@ entries:
     imports:
       migration: wippy.migration:migration
     method: migrate
+
+  - name: 21_library_organization
+    kind: function.lua
+    meta:
+      type: migration
+      tags: [kickside, kb10, schema]
+      comment: Library folders, templates, soft-delete Trash state, and last-editor attribution.
+      target_db: ""
+      timestamp: "2026-12-23T14:30:00Z"
+    source: file://21_library_organization.lua
+    imports:
+      migration: wippy.migration:migration
+    method: migrate
+
+  - name: 22_document_collaboration
+    kind: function.lua
+    meta:
+      type: migration
+      tags: [kickside, kb10, schema]
+      comment: Document edit suggestions (Accept/Decline) and document comments.
+      target_db: ""
+      timestamp: "2026-12-23T14:31:00Z"
+    source: file://22_document_collaboration.lua
+    imports:
+      migration: wippy.migration:migration
+    method: migrate

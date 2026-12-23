@@ -12,6 +12,61 @@ export interface BrowseNode {
   retry_source_event_id?: string
   created_at?: string
   updated_at?: string
+  folder_id?: string | null
+  is_template?: boolean
+  trashed_at?: string | null
+  last_editor_id?: string | null
+  last_editor_name?: string | null
+  last_editor_kind?: 'human' | 'agent' | 'import' | 'system' | string | null
+  pending_suggestions?: number
+  active_editors?: number
+}
+
+export interface LibraryFolder {
+  id: string
+  store_id?: string
+  parent_id?: string | null
+  name: string
+  document_count?: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface DocumentSuggestion {
+  id: string
+  node_id: string
+  author_id?: string | null
+  author_name: string
+  author_kind: 'agent' | 'human' | 'import' | 'system' | string
+  summary: string
+  base_version: number
+  proposed_content: string
+  status: 'pending' | 'accepted' | 'declined'
+  resolved_by?: string | null
+  resolved_at?: string | null
+  created_at: string
+}
+
+export interface DocumentComment {
+  id: string
+  node_id: string
+  author_id?: string | null
+  author_name: string
+  author_kind: 'human' | 'agent' | 'system' | string
+  body: string
+  anchor_quote?: string | null
+  resolved: boolean
+  resolved_by?: string | null
+  resolved_at?: string | null
+  created_at: string
+}
+
+export interface LiveEditorPeer {
+  actor_id: string
+  name?: string | null
+  color?: string | null
+  kind?: 'human' | 'agent' | string
+  can_write?: boolean
 }
 
 export interface GraphConcept {

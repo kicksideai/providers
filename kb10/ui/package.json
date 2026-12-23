@@ -12,11 +12,25 @@
   ],
   "type": "module",
   "dependencies": {
+    "@kickside/ui-kit": "*",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-code": "^3.35.3",
+    "@tiptap/extension-collaboration": "^3.35.3",
+    "@tiptap/extension-collaboration-caret": "^3.35.3",
+    "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/extension-list": "^3.35.3",
+    "@tiptap/extension-table": "^3.35.3",
+    "@tiptap/markdown": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@tiptap/vue-3": "^3.35.3",
+    "@tiptap/y-tiptap": "^3.3.3",
     "@wippy-fe/theme": "0.0.71",
     "@wippy-fe/webcomponent-core": "0.0.71",
     "@wippy-fe/webcomponent-vue": "0.0.71",
-    "@kickside/ui-kit": "*",
-    "yjs": "^13.6.24"
+    "marked": "^17.0.6",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.0.0",

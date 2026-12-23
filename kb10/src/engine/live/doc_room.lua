@@ -27,6 +27,7 @@ local contract = require("contract")
 local logger = require("logger"):named("kickside.kb10.engine.live.doc_room")
 local documents = require("documents")
 local document_live = require("document_live")
+local library_org = require("library_org")
 local yrs = require("yrs_engine")
 local sanitize = require("markdown_sanitize")
 local thread_ingest = require("thread_ingest")
@@ -36,13 +37,14 @@ local TOPIC = "kickside.kb10.engine.live.doc_room.cmd"
 local EVENT_UPDATE = "kickside.kb10.engine.live.doc.update"
 local EVENT_PRESENCE = "kickside.kb10.engine.live.doc.presence"
 local EVENT_REVOKED = "kickside.kb10.engine.live.doc.revoked"
+local EVENT_RESET = "kickside.kb10.engine.live.doc.reset"
 local DEFAULT_COMPACT_COUNT = 100
 local DEFAULT_COMPACT_BYTES = 256 * 1024
 local HARD_MAX_PENDING_UPDATES = 256
 local HARD_MAX_PENDING_BYTES = 512 * 1024
 local DEFAULT_SETTLE_IDLE_MS = 120000
 local DEFAULT_IDLE_EXIT_MS = 30000
-local MAX_PRESENCE_BYTES = 2048
+local MAX_PRESENCE_BYTES = 4096
 
 local function room_name(store_id: string, node_id: string): string
     return "kickside.kb10.engine.live:doc_room:" .. store_id .. ":" .. node_id
@@ -88,6 +90,45 @@ local function subscriber_count(state: any): integer
     return n
 end
 
+local function list_editors(state: any): { any }
+    local out: { any } = {}
+    for _, sub in pairs(state.subscribers) do
+        out[#out + 1] = {
+            actor_id = sub.user_id,
+            name = sub.name,
+            color = sub.color,
+            kind = sub.kind or "human",
+            can_write = sub.can_write == true,
+        }
+    end
+    table.sort(out, function(a, b) return tostring(a.actor_id) < tostring(b.actor_id) end)
+    return out
+end
+
+local function encode_pending(state: any): { any }
+    local out: { any } = {}
+    for _, u in ipairs(state.pending_updates) do
+        out[#out + 1] = {
+            seq = u.seq,
+            actor_id = u.actor_id,
+            author_kind = u.author_kind,
+            update_b64 = base64.encode(u.update_bytes),
+        }
+    end
+    return out
+end
+
+local function ensure_legacy_text_seed(state: any): (boolean, error?)
+    if state.seeded then return true, nil end
+    local seeded, seed_err = state.yrs.seed_text(state.doc_content or "", 1)
+    if seed_err or not seeded then return false, seed_err end
+    local _, persist_err = state.live_repo.seed_snapshot(state.store_id, state.node_id, seeded, state.settled_version)
+    if persist_err then return false, persist_err end
+    state.snapshot = seeded
+    state.seeded = true
+    return true, nil
+end
+
 -- Cold path: merge snapshot + uncompacted deltas via yrs WASM and prune old rows.
 local function run_compaction(state: any): (boolean, error?)
     if state.pending_count == 0 then return true, nil end
@@ -112,7 +153,7 @@ end
 
 -- Cold path: settle current live state to an immutable kb10_document_versions
 -- snapshot and emit content.upserted for asynchronous selective re-embedding.
-local function run_settle(state: any, actor_id: string?, author_kind: string?, provided_md: string?, provided_title: string?): (any?, error?)
+local function run_settle(state: any, actor_id: string?, author_kind: string?, provided_md: string?, provided_title: string?, actor_name: string?): (any?, error?)
     if state.pending_count > 0 then
         local ok, c_err = run_compaction(state)
         if not ok then return nil, c_err end
@@ -135,8 +176,17 @@ local function run_settle(state: any, actor_id: string?, author_kind: string?, p
 
     state.settled_version = saved.version
     state.settled_seq = state.head_seq
+    state.doc_content = saved.content or clean_md
+    state.doc_title = saved.title or state.doc_title
     state.dirty = false
     state.live_repo.mark_settled(state.store_id, state.node_id, saved.version, state.head_seq)
+    if state.org_repo and state.org_repo.touch_editor then
+        local resolved_name = actor_name
+        if (not resolved_name or resolved_name == "") and actor_id and state.subscribers[actor_id] then
+            resolved_name = state.subscribers[actor_id].name
+        end
+        state.org_repo.touch_editor(state.store_id, state.node_id, actor_id or state.last_editor_id, resolved_name, author_kind or "human")
+    end
 
     if state.emit_settled_fn then
         state.emit_settled_fn(state.store_id, saved)
@@ -191,14 +241,7 @@ local function load_state(config: any): (any?, error?)
     if load_err or not loaded then return nil, load_err end
 
     local snapshot = loaded.snapshot or ""
-    if not loaded.exists then
-        -- First time this document opens live: seed yrs snapshot from stored Markdown.
-        local seeded, seed_err = yrs_api.seed_text(doc.content or "", 1)
-        if seed_err or not seeded then return nil, seed_err end
-        snapshot = seeded
-        local _, persist_err = live_repo.seed_snapshot(store_id, node_id, snapshot, doc.version)
-        if persist_err then return nil, persist_err end
-    end
+    local is_seeded = (loaded.exists == true and #snapshot > 0) or (loaded.head_seq or 0) > 0
 
     return {
         store_id = store_id,
@@ -206,9 +249,13 @@ local function load_state(config: any): (any?, error?)
         name = room_name(store_id, node_id),
         docs_repo = docs_repo,
         live_repo = live_repo,
+        org_repo = config.org_repo or library_org,
         yrs = yrs_api,
         notify_fn = config.notify_fn,
         emit_settled_fn = config.emit_settled_fn,
+        doc_content = doc.content or "",
+        doc_title = doc.title or "",
+        seeded = is_seeded,
         snapshot = snapshot,
         compacted_seq = loaded.compacted_seq or 0,
         head_seq = loaded.head_seq or 0,
@@ -239,13 +286,38 @@ local function handle_command(state: any, cmd: any): boolean
             reply(cmd, { ok = false, error = "actor_id is required", code = "permission_denied" })
             return false
         end
+        local sub_name = trim(type(cmd.name) == "string" and cmd.name or "")
+        local sub_color = trim(type(cmd.color) == "string" and cmd.color or "")
+        local sub_kind = (cmd.kind == "agent") and "agent" or "human"
         state.subscribers[user_id] = {
             user_id = user_id,
+            name = sub_name ~= "" and sub_name or nil,
+            color = sub_color ~= "" and sub_color or nil,
+            kind = sub_kind,
             can_write = cmd.can_write == true,
             joined_at = time.now():unix_nano(),
         }
+        local editors = list_editors(state)
+        fanout_subscribers(state, EVENT_PRESENCE, {
+            store_id = state.store_id,
+            node_id = state.node_id,
+            actor_id = user_id,
+            event = "joined",
+            editors = editors,
+        }, user_id)
+
+        -- Tiptap / Y.XmlFragment clients use race-free client-side CAS seeding
+        -- on first open; legacy Y.Text callers auto-seed here seamlessly.
+        if not state.seeded and cmd.format ~= "tiptap" then
+            local ok, s_err = ensure_legacy_text_seed(state)
+            if not ok then
+                reply(cmd, { ok = false, error = tostring(s_err) })
+                return false
+            end
+        end
+
         -- Cold-path reconnect diff if client supplied a state_vector.
-        if type(cmd.state_vector) == "string" and #cmd.state_vector > 0 then
+        if state.seeded and type(cmd.state_vector) == "string" and #cmd.state_vector > 0 then
             if state.pending_count > 0 then
                 local ok, c_err = run_compaction(state)
                 if not ok then
@@ -260,33 +332,107 @@ local function handle_command(state: any, cmd: any): boolean
             end
             reply(cmd, {
                 ok = true,
+                seeded = state.seeded,
                 head_seq = state.head_seq,
                 compacted_seq = state.compacted_seq,
                 settled_version = state.settled_version,
                 can_write = cmd.can_write == true,
                 diff_b64 = diff and #diff > 0 and base64.encode(diff) or "",
                 updates = {},
+                editors = editors,
             })
             return false
         end
 
-        local out_updates = {}
-        for _, u in ipairs(state.pending_updates) do
-            out_updates[#out_updates + 1] = {
-                seq = u.seq,
-                actor_id = u.actor_id,
-                author_kind = u.author_kind,
-                update_b64 = base64.encode(u.update_bytes),
-            }
-        end
         reply(cmd, {
             ok = true,
+            seeded = state.seeded,
+            content = state.doc_content,
+            title = state.doc_title,
             head_seq = state.head_seq,
             compacted_seq = state.compacted_seq,
             settled_version = state.settled_version,
             can_write = cmd.can_write == true,
             snapshot_b64 = state.snapshot ~= "" and base64.encode(state.snapshot) or "",
-            updates = out_updates,
+            updates = encode_pending(state),
+            editors = editors,
+        })
+        return false
+    end
+
+    -- Race-free first-open CAS seed for Tiptap Y.XmlFragment("default"), with
+    -- explicit force migration when upgrading a legacy Y.Text-only live snapshot.
+    if op == "seed" then
+        local user_id = trim(cmd.actor_id)
+        if user_id == "" or cmd.can_write ~= true then
+            reply(cmd, { ok = false, error = "write access required", code = "permission_denied" })
+            return false
+        end
+        local force_migrate = cmd.force == true
+        if state.seeded and not force_migrate then
+            reply(cmd, {
+                ok = true,
+                already_seeded = true,
+                head_seq = state.head_seq,
+                compacted_seq = state.compacted_seq,
+                settled_version = state.settled_version,
+                snapshot_b64 = state.snapshot ~= "" and base64.encode(state.snapshot) or "",
+                updates = encode_pending(state),
+            })
+            return false
+        end
+        local bytes = cmd.update_bytes
+        if type(bytes) ~= "string" or #bytes == 0 then
+            reply(cmd, { ok = false, error = "non-empty seed update required", code = "invalid" })
+            return false
+        end
+        local _, val_err = state.yrs.validate_update(bytes, yrs.MAX_SNAPSHOT_BYTES, yrs.MAX_BLOCKS * 4)
+        if val_err then
+            reply(cmd, { ok = false, error = tostring(val_err), code = "invalid_crdt_update" })
+            return false
+        end
+        if force_migrate and state.seeded then
+            local _, clr_err = state.live_repo.clear(state.store_id, state.node_id)
+            if clr_err then
+                reply(cmd, { ok = false, error = tostring(clr_err) })
+                return false
+            end
+            state.snapshot = ""
+            state.compacted_seq = 0
+            state.head_seq = 0
+            state.pending_updates = {}
+            state.pending_count = 0
+            state.pending_bytes = 0
+            state.seeded = false
+        end
+        local won, seed_err = state.live_repo.seed_snapshot_cas(state.store_id, state.node_id, bytes, state.settled_version)
+        if seed_err then
+            reply(cmd, { ok = false, error = tostring(seed_err) })
+            return false
+        end
+        if won then
+            state.snapshot = bytes
+            state.seeded = true
+            reply(cmd, { ok = true, seeded = true, head_seq = state.head_seq, settled_version = state.settled_version })
+            return false
+        end
+        -- Another actor/node won the DB CAS race; reload winner state.
+        local reloaded = state.live_repo.load(state.store_id, state.node_id)
+        if reloaded then
+            state.snapshot = reloaded.snapshot or ""
+            state.compacted_seq = reloaded.compacted_seq or 0
+            state.head_seq = reloaded.head_seq or 0
+            state.pending_updates = reloaded.updates or {}
+            state.pending_count = reloaded.pending_count or 0
+            state.pending_bytes = reloaded.pending_bytes or 0
+            state.seeded = #state.snapshot > 0 or state.head_seq > 0
+        end
+        reply(cmd, {
+            ok = true,
+            already_seeded = true,
+            head_seq = state.head_seq,
+            snapshot_b64 = state.snapshot ~= "" and base64.encode(state.snapshot) or "",
+            updates = encode_pending(state),
         })
         return false
     end
@@ -294,6 +440,13 @@ local function handle_command(state: any, cmd: any): boolean
     if op == "leave" then
         local user_id = trim(cmd.actor_id)
         state.subscribers[user_id] = nil
+        fanout_subscribers(state, EVENT_PRESENCE, {
+            store_id = state.store_id,
+            node_id = state.node_id,
+            actor_id = user_id,
+            event = "left",
+            editors = list_editors(state),
+        }, user_id)
         reply(cmd, { ok = true, subscribers = subscriber_count(state) })
         return false
     end
@@ -368,6 +521,7 @@ local function handle_command(state: any, cmd: any): boolean
         end
 
         state.head_seq = next_seq
+        state.seeded = true
         state.dirty = true
         state.last_editor_id = user_id
         state.hot_path_updates = state.hot_path_updates + 1
@@ -422,6 +576,13 @@ local function handle_command(state: any, cmd: any): boolean
             reply(cmd, { ok = false, error = "content exceeds maximum document size", code = "payload_too_large" })
             return false
         end
+        if not state.seeded then
+            local ok, s_err = ensure_legacy_text_seed(state)
+            if not ok then
+                reply(cmd, { ok = false, error = tostring(s_err) })
+                return false
+            end
+        end
         if state.pending_count > 0 then
             local ok, c_err = run_compaction(state)
             if not ok then
@@ -450,6 +611,7 @@ local function handle_command(state: any, cmd: any): boolean
         end
 
         state.head_seq = next_seq
+        state.seeded = true
         state.dirty = true
         state.last_editor_id = user_id
         state.agent_edits = state.agent_edits + 1
@@ -498,16 +660,26 @@ local function handle_command(state: any, cmd: any): boolean
             return false
         end
         local payload = type(cmd.payload) == "string" and cmd.payload or ""
-        if #payload > MAX_PRESENCE_BYTES then
-            reply(cmd, { ok = false, error = "presence payload exceeds 2048 bytes", code = "payload_too_large" })
+        local awareness_b64 = type(cmd.awareness_b64) == "string" and cmd.awareness_b64 or ""
+        if #payload > MAX_PRESENCE_BYTES or #awareness_b64 > MAX_PRESENCE_BYTES then
+            reply(cmd, { ok = false, error = "presence payload exceeds 4096 bytes", code = "payload_too_large" })
             return false
         end
+        local sub = state.subscribers[user_id]
+        if type(cmd.name) == "string" and trim(cmd.name) ~= "" then sub.name = trim(cmd.name) end
+        if type(cmd.color) == "string" and trim(cmd.color) ~= "" then sub.color = trim(cmd.color) end
+        if cmd.kind == "agent" or cmd.kind == "human" then sub.kind = cmd.kind end
         -- Server-stamped actor_id prevents identity spoofing on carets/presence.
         fanout_subscribers(state, EVENT_PRESENCE, {
             store_id = state.store_id,
             node_id = state.node_id,
             actor_id = user_id,
+            name = sub.name,
+            color = sub.color,
+            kind = sub.kind,
+            awareness_b64 = awareness_b64 ~= "" and awareness_b64 or nil,
             payload = payload,
+            editors = list_editors(state),
         }, user_id)
         reply(cmd, { ok = true })
         return false
@@ -519,7 +691,9 @@ local function handle_command(state: any, cmd: any): boolean
             reply(cmd, { ok = false, error = "write access required", code = "permission_denied" })
             return false
         end
-        local saved, s_err = run_settle(state, user_id, cmd.author_kind or "human", cmd.markdown, cmd.title)
+        local md = type(cmd.markdown) == "string" and cmd.markdown
+            or (type(cmd.content) == "string" and cmd.content or nil)
+        local saved, s_err = run_settle(state, user_id, cmd.author_kind or "human", md, cmd.title, cmd.actor_name)
         if s_err or not saved then
             reply(cmd, { ok = false, error = tostring(s_err or "settle failed") })
             return false
@@ -532,6 +706,33 @@ local function handle_command(state: any, cmd: any): boolean
             head_seq = state.head_seq,
             external_version = saved.external_version,
         })
+        return false
+    end
+
+    -- Reset live CRDT state after a Restore or direct server content replacement
+    -- so connected editors cleanly re-hydrate from the restored Markdown.
+    if op == "reset_live" then
+        state.live_repo.clear(state.store_id, state.node_id)
+        state.snapshot = ""
+        state.seeded = false
+        state.compacted_seq = 0
+        state.head_seq = 0
+        state.pending_updates = {}
+        state.pending_count = 0
+        state.pending_bytes = 0
+        state.dirty = false
+        if type(cmd.content) == "string" then state.doc_content = cmd.content end
+        if type(cmd.title) == "string" then state.doc_title = cmd.title end
+        if tonumber(cmd.version) then state.settled_version = tonumber(cmd.version) end
+        state.settled_seq = 0
+        fanout_subscribers(state, EVENT_RESET, {
+            store_id = state.store_id,
+            node_id = state.node_id,
+            version = state.settled_version,
+            content = state.doc_content,
+            title = state.doc_title,
+        }, nil)
+        reply(cmd, { ok = true, version = state.settled_version })
         return false
     end
 
@@ -582,6 +783,8 @@ local function handle_command(state: any, cmd: any): boolean
             store_id = state.store_id,
             node_id = state.node_id,
             subscribers = subscriber_count(state),
+            editors = list_editors(state),
+            seeded = state.seeded,
             head_seq = state.head_seq,
             compacted_seq = state.compacted_seq,
             pending_count = state.pending_count,

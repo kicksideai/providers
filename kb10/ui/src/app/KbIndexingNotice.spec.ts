@@ -3,8 +3,11 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import AddPanel from './AddPanel.vue'
 import IconButton from './shared/IconButton.vue'
+import KbButton from './shared/KbButton.vue'
 import KbNotice from './shared/KbNotice.vue'
 import RailHeader from './shared/RailHeader.vue'
+import RailItem from './shared/RailItem.vue'
+import EmptyState from './EmptyState.vue'
 
 const proxy = vi.hoisted(() => ({
   get: vi.fn(),
@@ -14,8 +17,14 @@ const proxy = vi.hoisted(() => ({
   view: 'wiki' as 'wiki' | 'graph',
 }))
 vi.mock('@wippy-fe/proxy', () => ({
-  // The knowledge detail read (the caller's access) is separate from the browse reads counted here.
-  api: { get: (url: string) => url === '/api/v1/knowledge/kb' ? proxy.detail(url) : proxy.get(url), post: proxy.post },
+  api: {
+    get: (url: string) => {
+      if (url === '/api/v1/knowledge/kb') return proxy.detail(url)
+      if (url.endsWith('/folders')) return Promise.resolve({ data: { success: true, folders: [] } })
+      return proxy.get(url)
+    },
+    post: proxy.post,
+  },
   on: proxy.on,
   host: { handleError: vi.fn() },
   loadByTagName: vi.fn(async () => {}),
@@ -81,17 +90,18 @@ it.each(['document', 'wiki', 'graph'] as const)('shows waiting work in the %s vi
 
 it('uses the accepted and failed page totals when switching document scopes', async () => {
   proxy.get.mockResolvedValueOnce({ data: { success: true, total: 91, nodes: [] } })
-  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false, KbTabs: false } } })
+  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false, RailItem: false } } })
   await flushPromises()
-  expect(wrapper.findComponent(RailHeader).props()).toMatchObject({ title: 'Documents', count: 91 })
+  expect(wrapper.findComponent(RailHeader).props()).toMatchObject({ title: 'Folders', count: 91 })
   expect(proxy.get).toHaveBeenLastCalledWith(expect.stringContaining('scope=documents&limit=50&offset=0'))
 
   const send = proxy.on.mock.calls[0][1]
   send({ event: 'component.meta.changed', component_id: 'kb', meta: {} })
   proxy.get.mockResolvedValueOnce({ data: { success: true, total: 2, nodes: [] } })
-  await wrapper.findAll('[role="tab"]')[1].trigger('click')
+  const failItem = wrapper.findAllComponents(RailItem).find((r) => r.props('label') === 'Indexing failures')!
+  await failItem.trigger('click')
   await flushPromises()
-  expect(wrapper.findComponent(RailHeader).props()).toMatchObject({ title: 'Indexing failures', count: 2 })
+  expect(wrapper.findComponent(RailHeader).props()).toMatchObject({ title: 'Folders', count: 2 })
   expect(proxy.get).toHaveBeenLastCalledWith(expect.stringContaining('scope=failures&limit=50&offset=0'))
   await vi.advanceTimersByTimeAsync(400)
   expect(proxy.get).toHaveBeenCalledTimes(2)
@@ -99,22 +109,21 @@ it('uses the accepted and failed page totals when switching document scopes', as
   wrapper.unmount()
 })
 
-it('keeps an empty document rail consistent with delayed or pending indexing', async () => {
-  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false, KbNotice: false } } })
+it('keeps an empty document library consistent with delayed or pending indexing', async () => {
+  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false, KbNotice: false, EmptyState: false } } })
   try {
     await flushPromises()
-    expect(wrapper.text()).toContain('No documents yet.')
+    expect(wrapper.findComponent(EmptyState).props('title')).toBe('No documents yet.')
     const send = proxy.on.mock.calls[0][1]
     for (const retrying of [false, true]) {
       proxy.get.mockResolvedValueOnce({ data: { success: true, pending_source: { count: 2, status: 'active', retrying } } })
       send({ event: 'component.meta.changed', component_id: 'kb', meta: {} })
       await vi.advanceTimersByTimeAsync(400)
       await flushPromises()
-      expect(wrapper.findAll('[role="status"]').map(notice => notice.text())).toEqual(retrying
+      expect(wrapper.findAll('[role="status"]').map((notice) => notice.text())).toEqual(retrying
         ? ['Indexing — 2 changes waiting', 'Work is delayed and will retry automatically.']
         : ['Indexing — 2 changes waiting'])
-      expect(wrapper.text()).toContain('Documents appear here after indexing.')
-      expect(wrapper.text()).not.toContain('No documents yet')
+      expect(wrapper.findComponent(EmptyState).props('title')).toBe('Documents appear here after indexing.')
     }
   } finally {
     wrapper.unmount()
@@ -122,20 +131,21 @@ it('keeps an empty document rail consistent with delayed or pending indexing', a
 })
 
 it('retries only the failed indexing attempt offered by the server', async () => {
-  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false, KbTabs: false, KbNotice: false } } })
+  const wrapper = shallowMount(KbDocument, { global: { stubs: { KbShell: false, RailItem: false, KbNotice: false } } })
   try {
     await flushPromises()
     proxy.get.mockResolvedValueOnce({ data: { success: true, total: 2, nodes: [
       { id: 'retryable', retry_source_event_id: 'failed-event', metadata: { title: 'Drive file', status: 'failed' } },
       { id: 'other', metadata: { title: 'Other file', status: 'failed' } },
     ] } })
-    await wrapper.findAll('[role="tab"]')[1].trigger('click')
+    const failItem = wrapper.findAllComponents(RailItem).find((r) => r.props('label') === 'Indexing failures')!
+    await failItem.trigger('click')
     await flushPromises()
 
-    const retries = wrapper.findAllComponents(IconButton).filter(button => button.props('label').startsWith('Retry'))
+    const retries = wrapper.findAllComponents(IconButton).filter((button) => button.props('label').startsWith('Retry'))
     expect(retries).toHaveLength(1)
     let settle!: (result: unknown) => void
-    proxy.post.mockReturnValueOnce(new Promise(resolve => { settle = resolve }))
+    proxy.post.mockReturnValueOnce(new Promise((resolve) => { settle = resolve }))
     retries[0].vm.$emit('click')
     retries[0].vm.$emit('click')
     expect(proxy.post).toHaveBeenCalledExactlyOnceWith('/api/v1/knowledge/kb/retry-source', {
@@ -146,7 +156,7 @@ it('retries only the failed indexing attempt offered by the server', async () =>
     expect(wrapper.text()).toContain('Indexing retry requested.')
     await vi.advanceTimersByTimeAsync(400)
     await flushPromises()
-    expect(wrapper.findAllComponents(IconButton).some(button => button.props('label').startsWith('Retry'))).toBe(false)
+    expect(wrapper.findAllComponents(IconButton).some((button) => button.props('label').startsWith('Retry'))).toBe(false)
   } finally {
     wrapper.unmount()
   }
@@ -154,12 +164,12 @@ it('retries only the failed indexing attempt offered by the server', async () =>
 
 it('coalesces spaced ingestion events and panel refreshes for the current document catalog', async () => {
   const wrapper = shallowMount(KbDocument, {
-    global: { stubs: { KbShell: false, RailHeader: false, KbDrawer: false } },
+    global: { stubs: { KbShell: false, RailHeader: false, KbDrawer: false, KbButton: false } },
   })
   try {
     await flushPromises()
-    const add = wrapper.findAllComponents(IconButton).find(button => button.props('label') === 'Add document')!
-    add.vm.$emit('click', new MouseEvent('click'))
+    const uploadBtn = wrapper.findAllComponents(KbButton).find((b) => b.text().trim() === 'Upload')!
+    await uploadBtn.trigger('click')
     await flushPromises()
     const panel = wrapper.findComponent(AddPanel)
     expect(panel.exists()).toBe(true)
