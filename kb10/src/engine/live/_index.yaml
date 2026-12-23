@@ -100,6 +100,19 @@ entries:
     options:
       limits: { max_execution_ms: 10000 }
 
+  - name: yrs_read_markdown
+    kind: function.wasm
+    meta:
+      comment: Serializes Markdown from Tiptap Y.XmlFragment("default") or falls back to Y.Text("content").
+    fs: kickside.kb10.engine.live:yrs_assets
+    path: kb10_yrs_wasm.wasm
+    hash: sha256:e7cf23a124a4c53538e25785198e7c07b2c0cc67b3341550d4db5dd7fed15863
+    method: read-markdown
+    imports: [wasi:io, wasi:cli, wasi:random, wasi:clocks]
+    pool: { type: inline }
+    options:
+      limits: { max_execution_ms: 10000 }
+
   - name: yrs_engine
     kind: library.lua
     meta:
@@ -256,3 +269,71 @@ entries:
       comment: Single-flight lazy-spawn RPC client for per-document doc_room actors.
     source: file://room_client.lua
     modules: [process, channel, time, uuid, registry]
+
+  - name: doc_reconciler_registry_policy
+    kind: security.policy
+    meta:
+      private: true
+      comment: Grants cluster-singleton consistent registration for kickside.kb10.engine.live:doc_reconciler.
+    groups: []
+    policy:
+      resources:
+        - "kickside.kb10.engine.live:doc_reconciler"
+      actions:
+        - process.registry.register
+        - process.registry.register.consistent
+        - process.registry.unregister
+        - process.registry.unregister.consistent
+        - process.registry.lookup
+      effect: allow
+
+  - name: doc_reconciler_lib
+    kind: library.lua
+    meta:
+      internal: true
+      comment: Low-pressure dirty-document reconciliation sweep helpers.
+    source: file://doc_reconciler.lua
+    modules: [process, channel, time, logger]
+    imports:
+      document_live: kickside.kb10.persist:document_live
+      room_client: kickside.kb10.engine.live:room_client
+
+  - name: doc_reconciler
+    kind: process.lua
+    meta:
+      comment: Cluster-singleton low-pressure sweeper reconciling orphaned dirty live CRDT documents (delayed boot check + daily cadence).
+    security:
+      policies:
+        - kickside.kb10.engine.live:doc_reconciler_registry_policy
+        - kickside.kb10.engine.live:doc_room_registry_policy
+        - kickside.kb10.engine.live:doc_room_spawn_policy
+        - kickside.kb10.engine.live:doc_room_host_policy
+        - kickside.kb10.engine.live:doc_room_config_read_policy
+        - kickside.kb10.engine.live:doc_room_reply_policy
+    source: file://doc_reconciler.lua
+    method: run
+    modules: [process, channel, time, logger]
+    imports:
+      document_live: kickside.kb10.persist:document_live
+      room_client: kickside.kb10.engine.live:room_client
+
+  - name: doc_reconciler.service
+    kind: process.service
+    process: kickside.kb10.engine.live:doc_reconciler
+    host: ""
+    lifecycle:
+      auto_start: true
+      restart:
+        max_attempts: 0
+      security:
+        actor:
+          id: kickside.kb10.engine.live:doc_reconciler
+        policies:
+          - kickside.kb10.engine.live:doc_reconciler_registry_policy
+          - kickside.kb10.engine.live:doc_room_registry_policy
+          - kickside.kb10.engine.live:doc_room_spawn_policy
+          - kickside.kb10.engine.live:doc_room_host_policy
+          - kickside.kb10.engine.live:doc_room_config_read_policy
+          - kickside.kb10.engine.live:doc_room_reply_policy
+        groups:
+          - wippy.security:process

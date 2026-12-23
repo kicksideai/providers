@@ -34,9 +34,12 @@ world engine {
     // `state` relative to `client-sv`.
     export diff-state: func(state: list<u8>, client-sv: list<u8>) -> result<list<u8>, yrs-error>;
 
-    // Cold path (initial seed / agent text diff): seeds a Y.Text("content") or
-    // computes a minimal CRDT delta for an agent text replacement.
+    // Cold path (initial seed / agent text diff / server-side settle):
+    // seeds a Y.Text("content"), computes minimal agent text deltas, reads
+    // raw Y.Text("content"), or serializes Markdown from Tiptap's
+    // Y.XmlFragment("default") (falling back cleanly to Y.Text("content")).
     export seed-text: func(text: string, client-id: u64) -> result<list<u8>, yrs-error>;
     export apply-text-edit: func(state: list<u8>, new-text: string, client-id: u64) -> result<list<u8>, yrs-error>;
     export read-text: func(state: list<u8>) -> result<string, yrs-error>;
+    export read-markdown: func(state: list<u8>) -> result<string, yrs-error>;
 }

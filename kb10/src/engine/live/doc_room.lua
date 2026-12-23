@@ -198,24 +198,15 @@ local function run_settle(state: any, actor_id: string?, author_kind: string?, p
     end
     local md = provided_md
     if type(md) ~= "string" then
-        -- Tiptap stores structured ProseMirror nodes in Y.XmlFragment("default"),
-        -- not Y.Text("content"). Never overwrite kb10_nodes.content with "" when
-        -- a server-side idle/shutdown timer fires without client-serialized Markdown:
-        -- the compacted binary CRDT snapshot is already durably persisted above,
-        -- so reopening the doc hydrates every keystroke with zero data loss.
-        if state.live_format == "tiptap" then
-            state.dirty = false
-            return {
-                version = state.settled_version,
-                title = state.doc_title,
-                content = state.doc_content,
-                preserved_tiptap_live = true,
-            }, nil
-        end
-        local text, read_err = state.yrs.read_text(state.snapshot)
+        -- Serialize Markdown via yrs-wasm read_markdown (supports both Tiptap
+        -- Y.XmlFragment("default") and legacy Y.Text("content")). Fall back to
+        -- read_text only for custom test doubles that omit read_markdown.
+        local reader = state.yrs.read_markdown or state.yrs.read_text
+        local text, read_err = reader(state.snapshot)
         if read_err then return nil, read_err end
-        if (not text or text == "") and #state.snapshot > 0 and state.doc_content ~= "" then
-            state.live_format = "tiptap"
+        -- Belt-and-suspenders guard: never overwrite non-empty settled Markdown
+        -- with "" if a Tiptap fragment decoded empty unexpectedly.
+        if (not text or text == "") and #state.snapshot > 0 and state.doc_content ~= "" and state.live_format == "tiptap" then
             state.dirty = false
             return {
                 version = state.settled_version,
@@ -227,6 +218,20 @@ local function run_settle(state: any, actor_id: string?, author_kind: string?, p
         md = text or ""
     end
     local clean_md = sanitize.sanitize_markdown(md :: string)
+    -- If a background system reconciliation pass discovers the serialized
+    -- Markdown is byte-identical to the already-settled content, advance
+    -- settled_seq without creating a duplicate version or unnecessary re-embed.
+    if author_kind == "system" and provided_title == nil and clean_md == state.doc_content then
+        state.settled_seq = state.head_seq
+        state.dirty = false
+        state.live_repo.mark_settled(state.store_id, state.node_id, state.settled_version, state.head_seq)
+        return {
+            version = state.settled_version,
+            title = state.doc_title,
+            content = state.doc_content,
+            unchanged = true,
+        }, nil
+    end
     local saved, edit_err = state.docs_repo.edit(state.store_id, state.node_id, {
         content = clean_md,
         title = provided_title,
@@ -844,7 +849,8 @@ local function handle_command(state: any, cmd: any): boolean
             end
             current_state = merged
         end
-        local text, r_err = state.yrs.read_text(current_state)
+        local reader = state.yrs.read_markdown or state.yrs.read_text
+        local text, r_err = reader(current_state)
         if r_err then
             reply(cmd, { ok = false, error = tostring(r_err) })
             return false
@@ -855,6 +861,46 @@ local function handle_command(state: any, cmd: any): boolean
             head_seq = state.head_seq,
             compacted_seq = state.compacted_seq,
             settled_version = state.settled_version,
+        })
+        return false
+    end
+
+    -- Low-pressure reconciliation op invoked by doc_reconciler for orphaned
+    -- dirty documents (head_seq > settled_seq). Skips immediately if any active
+    -- editor is currently connected so live sessions are never disrupted.
+    if op == "reconcile" then
+        local subs = subscriber_count(state)
+        if subs > 0 then
+            reply(cmd, {
+                ok = true,
+                skipped = true,
+                reason = "active_editors",
+                subscribers = subs,
+            })
+            return false
+        end
+        if not state.dirty and state.head_seq <= state.settled_seq then
+            reply(cmd, {
+                ok = true,
+                skipped = true,
+                reason = "already_settled",
+                settled_version = state.settled_version,
+                settled_seq = state.settled_seq,
+            })
+            return false
+        end
+        local saved, s_err = run_settle(state, trim(cmd.actor_id) ~= "" and trim(cmd.actor_id) or "system:reconciler", trim(cmd.author_kind) ~= "" and trim(cmd.author_kind) or "system")
+        if s_err or not saved then
+            reply(cmd, { ok = false, error = tostring(s_err or "reconcile settle failed") })
+            return false
+        end
+        reply(cmd, {
+            ok = true,
+            reconciled = true,
+            version = saved.version,
+            settled_seq = state.settled_seq,
+            unchanged = saved.unchanged == true,
+            content_bytes = #(saved.content or ""),
         })
         return false
     end

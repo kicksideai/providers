@@ -312,4 +312,56 @@ function M.list_updates_after(store_id: string, node_id: string, after_seq: inte
     }, nil
 end
 
+-- Low-pressure indexed query for orphaned dirty live documents
+-- (uses partial index idx_kb10_doc_live_dirty WHERE head_seq > settled_seq).
+function M.list_dirty_for_reconcile(cooldown_seconds: integer?, limit: integer?): ({ any }?, error?)
+    local cd = math.tointeger(cooldown_seconds)
+    if cd == nil then cd = 600 end
+    if cd < 0 then cd = 0 end
+    local lim = math.tointeger(limit) or 10
+    if lim < 1 then lim = 1 end
+    if lim > 50 then lim = 50 end
+
+    local db, db_err = ops.get_db()
+    if db_err or not db then return nil, db_err end
+
+    local rows, q_err
+    if ops.is_postgres() then
+        rows, q_err = db:query([[SELECT l.store_id, l.node_id, l.head_seq, l.settled_seq, l.updated_at
+            FROM kb10_document_live l
+            INNER JOIN kb10_nodes n
+                ON n.store_id = l.store_id AND n.id = l.node_id
+               AND n.node_type = 'document' AND n.parent_id IS NULL
+            WHERE l.head_seq > l.settled_seq
+              AND l.updated_at <= (now() - ($1 * interval '1 second'))
+            ORDER BY l.updated_at ASC
+            LIMIT $2]], { cd, lim })
+    else
+        local modifier = "-" .. tostring(cd) .. " seconds"
+        rows, q_err = db:query([[SELECT l.store_id, l.node_id, l.head_seq, l.settled_seq, l.updated_at
+            FROM kb10_document_live l
+            INNER JOIN kb10_nodes n
+                ON n.store_id = l.store_id AND n.id = l.node_id
+               AND n.node_type = 'document' AND n.parent_id IS NULL
+            WHERE l.head_seq > l.settled_seq
+              AND l.updated_at <= datetime('now', $1)
+            ORDER BY l.updated_at ASC
+            LIMIT $2]], { modifier, lim })
+    end
+    db:release()
+    if q_err then return nil, errors.wrap(q_err, "failed to list dirty live documents") end
+
+    local out: { any } = {}
+    for _, r in ipairs(rows or {}) do
+        out[#out + 1] = {
+            store_id = tostring(r.store_id),
+            node_id = tostring(r.node_id),
+            head_seq = math.floor(tonumber(r.head_seq) or 0),
+            settled_seq = math.floor(tonumber(r.settled_seq) or 0),
+            updated_at = r.updated_at,
+        }
+    end
+    return out, nil
+end
+
 return M

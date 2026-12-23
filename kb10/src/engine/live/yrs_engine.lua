@@ -13,6 +13,7 @@ local FN_DIFF = "kickside.kb10.engine.live:yrs_diff_state"
 local FN_SEED_TEXT = "kickside.kb10.engine.live:yrs_seed_text"
 local FN_APPLY_TEXT_EDIT = "kickside.kb10.engine.live:yrs_apply_text_edit"
 local FN_READ_TEXT = "kickside.kb10.engine.live:yrs_read_text"
+local FN_READ_MARKDOWN = "kickside.kb10.engine.live:yrs_read_markdown"
 
 local DEFAULT_MAX_DELTA_BYTES = 65536
 local DEFAULT_MAX_BLOCKS = 65536
@@ -144,10 +145,17 @@ function M.new(runtime: any?)
         return unwrap_result(res, err, "yrs apply_text_edit failed")
     end
 
-    -- Cold path: read UTF-8 Markdown text out of binary CRDT state.
+    -- Cold path: read UTF-8 Markdown text out of binary CRDT state (legacy Y.Text).
     function api.read_text(state: string): (string?, error?)
         local res, err = caller.call(FN_READ_TEXT, state or "")
         return unwrap_result(res, err, "yrs read_text failed")
+    end
+
+    -- Cold path: serialize Markdown from Tiptap Y.XmlFragment("default") or
+    -- fall back to legacy Y.Text("content").
+    function api.read_markdown(state: string): (string?, error?)
+        local res, err = caller.call(FN_READ_MARKDOWN, state or "")
+        return unwrap_result(res, err, "yrs read_markdown failed")
     end
 
     return api
@@ -161,4 +169,5 @@ M.diff_state = default.diff_state
 M.seed_text = default.seed_text
 M.apply_text_edit = default.apply_text_edit
 M.read_text = default.read_text
+M.read_markdown = default.read_markdown
 return M
