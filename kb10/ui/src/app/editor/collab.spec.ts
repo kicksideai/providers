@@ -118,4 +118,35 @@ describe('real-time Y.XmlFragment convergence, awareness carets, and visual inli
     legacy.destroy()
     client.destroy()
   })
+
+  it('unescapes CommonMark punctuation escapes and renders lists/checklists/code cleanly in visual History Diff', () => {
+    const before = [
+      '# Plan',
+      '',
+      'Line with \\[ALPHA-1\\] tag.',
+      '',
+      '- [ ] Check gauges',
+      '- [x] Verify seals',
+    ].join('\n')
+    const after = [
+      '# Plan',
+      '',
+      'Line with \\[ALPHA-2\\] tag.',
+      '',
+      '- [x] Check gauges',
+      '- [x] Verify seals',
+      '',
+      '```ts',
+      'const ok = true',
+      '```',
+    ].join('\n')
+
+    const html = renderVisualDiffHtml(before, after)
+    expect(html).not.toContain('\\[')
+    expect(html).not.toContain('\\]')
+    expect(html).toContain('[ALPHA-1]')
+    expect(html).toContain('[ALPHA-2]')
+    expect(html).toContain('<pre><code>')
+    expect(html).toContain('const ok = true')
+  })
 })

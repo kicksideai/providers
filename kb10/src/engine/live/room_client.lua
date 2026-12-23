@@ -47,6 +47,8 @@ function M.ensure_room(store_id: string, node_id: string, opts: any?): (any?, er
         compact_bytes = o.compact_bytes,
         settle_idle_ms = o.settle_idle_ms,
         idle_exit_ms = o.idle_exit_ms,
+        presence_ttl_ms = o.presence_ttl_ms,
+        presence_sweep_ms = o.presence_sweep_ms,
     }
     local pid, spawn_err = process.spawn(ROOM_PROCESS, host, spawn_cfg)
     if spawn_err or not pid then

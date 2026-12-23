@@ -49,23 +49,27 @@ export const Verbatim = Node.create({
   },
 })
 
-export const extensions: AnyExtension[] = [
-  StarterKit.configure({
-    undoRedo: false,
-    code: false,
-    link: {
-      openOnClick: false,
-      HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
-      validate: (href: string) => sanitizeUrl(href, false) !== null,
-    },
-  }),
-  Code.extend({ excludes: '' }),
-  TableKit,
-  Image.configure({ inline: true, allowBase64: false }),
-  TaskList,
-  TaskItem.configure({ nested: true }),
-  Verbatim,
-]
+export function createExtensions(): AnyExtension[] {
+  return [
+    StarterKit.configure({
+      undoRedo: false,
+      code: false,
+      link: {
+        openOnClick: false,
+        HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
+        validate: (href: string) => sanitizeUrl(href, false) !== null,
+      },
+    }),
+    Code.extend({ excludes: '' }),
+    TableKit,
+    Image.configure({ inline: true, allowBase64: false }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    Verbatim,
+  ]
+}
+
+export const extensions: AnyExtension[] = createExtensions()
 
 export const schema = getSchema(extensions)
 // Keep a clean Marked instance for HTML normalization & block tokenization,

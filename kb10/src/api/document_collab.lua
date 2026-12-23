@@ -206,9 +206,17 @@ function M.create_comment()
     local body, b_err = parse_json(req, 32768)
     if b_err or not body then reply_error(res, b_err); return end
     local actor = security.actor()
+    local resolved_name = type(body.author_name) == "string" and trim(body.author_name) or ""
+    if (resolved_name == "" or resolved_name == "Member" or resolved_name == "You") and actor then
+        local meta = actor:meta()
+        if type(meta) == "table" then
+            local mname = trim(tostring(meta.name or meta.display_name or meta.email or ""))
+            if mname ~= "" then resolved_name = mname end
+        end
+    end
     local comment, err = document_collab.create_comment(store_row.id, node_id, {
         author_id = actor and actor:id() or nil,
-        author_name = body.author_name,
+        author_name = resolved_name ~= "" and resolved_name or body.author_name,
         author_kind = body.author_kind or "human",
         body = body.body,
         anchor_quote = body.anchor_quote,

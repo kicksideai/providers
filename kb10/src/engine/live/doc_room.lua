@@ -44,6 +44,7 @@ local HARD_MAX_PENDING_UPDATES = 256
 local HARD_MAX_PENDING_BYTES = 512 * 1024
 local DEFAULT_SETTLE_IDLE_MS = 120000
 local DEFAULT_IDLE_EXIT_MS = 30000
+local DEFAULT_PRESENCE_TTL_MS = 90000
 local MAX_PRESENCE_BYTES = 4096
 
 local function room_name(store_id: string, node_id: string): string
@@ -118,6 +119,42 @@ local function encode_pending(state: any): { any }
     return out
 end
 
+local function touch_subscriber(state: any, user_id: string)
+    local sub = state.subscribers[user_id]
+    if sub then
+        sub.last_seen_ns = time.now():unix_nano()
+    end
+end
+
+-- Evict subscribers whose tab crashed or dropped network without calling /live/leave.
+-- Returns the number of evicted subscribers.
+local function evict_stale_subscribers(state: any): integer
+    local ttl_ms = tonumber(state.presence_ttl_ms) or DEFAULT_PRESENCE_TTL_MS
+    if ttl_ms <= 0 then return 0 end
+    local cutoff_ns = time.now():unix_nano() - (ttl_ms * 1000000)
+    local evicted: { string } = {}
+    for uid, sub in pairs(state.subscribers) do
+        local seen = tonumber(sub.last_seen_ns) or tonumber(sub.joined_at) or 0
+        if seen > 0 and seen < cutoff_ns then
+            evicted[#evicted + 1] = uid
+        end
+    end
+    if #evicted == 0 then return 0 end
+    for _, uid in ipairs(evicted) do
+        state.subscribers[uid] = nil
+    end
+    state.stale_evictions = (state.stale_evictions or 0) + #evicted
+    if subscriber_count(state) > 0 then
+        fanout_subscribers(state, EVENT_PRESENCE, {
+            store_id = state.store_id,
+            node_id = state.node_id,
+            event = "expired",
+            editors = list_editors(state),
+        }, nil)
+    end
+    return #evicted
+end
+
 local function ensure_legacy_text_seed(state: any): (boolean, error?)
     if state.seeded then return true, nil end
     local seeded, seed_err = state.yrs.seed_text(state.doc_content or "", 1)
@@ -126,6 +163,7 @@ local function ensure_legacy_text_seed(state: any): (boolean, error?)
     if persist_err then return false, persist_err end
     state.snapshot = seeded
     state.seeded = true
+    state.live_format = "text"
     return true, nil
 end
 
@@ -160,8 +198,32 @@ local function run_settle(state: any, actor_id: string?, author_kind: string?, p
     end
     local md = provided_md
     if type(md) ~= "string" then
+        -- Tiptap stores structured ProseMirror nodes in Y.XmlFragment("default"),
+        -- not Y.Text("content"). Never overwrite kb10_nodes.content with "" when
+        -- a server-side idle/shutdown timer fires without client-serialized Markdown:
+        -- the compacted binary CRDT snapshot is already durably persisted above,
+        -- so reopening the doc hydrates every keystroke with zero data loss.
+        if state.live_format == "tiptap" then
+            state.dirty = false
+            return {
+                version = state.settled_version,
+                title = state.doc_title,
+                content = state.doc_content,
+                preserved_tiptap_live = true,
+            }, nil
+        end
         local text, read_err = state.yrs.read_text(state.snapshot)
         if read_err then return nil, read_err end
+        if (not text or text == "") and #state.snapshot > 0 and state.doc_content ~= "" then
+            state.live_format = "tiptap"
+            state.dirty = false
+            return {
+                version = state.settled_version,
+                title = state.doc_title,
+                content = state.doc_content,
+                preserved_tiptap_live = true,
+            }, nil
+        end
         md = text or ""
     end
     local clean_md = sanitize.sanitize_markdown(md :: string)
@@ -242,6 +304,15 @@ local function load_state(config: any): (any?, error?)
 
     local snapshot = loaded.snapshot or ""
     local is_seeded = (loaded.exists == true and #snapshot > 0) or (loaded.head_seq or 0) > 0
+    local detected_format = "unknown"
+    if #snapshot > 0 then
+        local legacy_txt = yrs_api.read_text(snapshot)
+        if type(legacy_txt) == "string" and #legacy_txt > 0 then
+            detected_format = "text"
+        elseif (doc.content or "") ~= "" then
+            detected_format = "tiptap"
+        end
+    end
 
     return {
         store_id = store_id,
@@ -256,6 +327,7 @@ local function load_state(config: any): (any?, error?)
         doc_content = doc.content or "",
         doc_title = doc.title or "",
         seeded = is_seeded,
+        live_format = detected_format,
         snapshot = snapshot,
         compacted_seq = loaded.compacted_seq or 0,
         head_seq = loaded.head_seq or 0,
@@ -265,15 +337,19 @@ local function load_state(config: any): (any?, error?)
         pending_count = loaded.pending_count or 0,
         pending_bytes = loaded.pending_bytes or 0,
         dirty = (loaded.head_seq or 0) > (loaded.settled_seq or 0),
+        last_dirty_ns = time.now():unix_nano(),
         last_editor_id = nil,
         subscribers = {},
         compact_count = tonumber(config.compact_count) or DEFAULT_COMPACT_COUNT,
         compact_bytes = tonumber(config.compact_bytes) or DEFAULT_COMPACT_BYTES,
         settle_idle_ms = tonumber(config.settle_idle_ms) or DEFAULT_SETTLE_IDLE_MS,
         idle_exit_ms = tonumber(config.idle_exit_ms) or DEFAULT_IDLE_EXIT_MS,
+        presence_ttl_ms = tonumber(config.presence_ttl_ms) or DEFAULT_PRESENCE_TTL_MS,
+        presence_sweep_ms = tonumber(config.presence_sweep_ms) or math.max(50, math.floor((tonumber(config.presence_ttl_ms) or DEFAULT_PRESENCE_TTL_MS) / 3)),
         hot_path_updates = 0,
         compactions = 0,
         agent_edits = 0,
+        stale_evictions = 0,
     }, nil
 end
 
@@ -289,13 +365,16 @@ local function handle_command(state: any, cmd: any): boolean
         local sub_name = trim(type(cmd.name) == "string" and cmd.name or "")
         local sub_color = trim(type(cmd.color) == "string" and cmd.color or "")
         local sub_kind = (cmd.kind == "agent") and "agent" or "human"
+        local now_ns = time.now():unix_nano()
+        evict_stale_subscribers(state)
         state.subscribers[user_id] = {
             user_id = user_id,
             name = sub_name ~= "" and sub_name or nil,
             color = sub_color ~= "" and sub_color or nil,
             kind = sub_kind,
             can_write = cmd.can_write == true,
-            joined_at = time.now():unix_nano(),
+            joined_at = now_ns,
+            last_seen_ns = now_ns,
         }
         local editors = list_editors(state)
         fanout_subscribers(state, EVENT_PRESENCE, {
@@ -413,6 +492,8 @@ local function handle_command(state: any, cmd: any): boolean
         if won then
             state.snapshot = bytes
             state.seeded = true
+            state.live_format = "tiptap"
+            touch_subscriber(state, user_id)
             reply(cmd, { ok = true, seeded = true, head_seq = state.head_seq, settled_version = state.settled_version })
             return false
         end
@@ -523,7 +604,9 @@ local function handle_command(state: any, cmd: any): boolean
         state.head_seq = next_seq
         state.seeded = true
         state.dirty = true
+        state.last_dirty_ns = time.now():unix_nano()
         state.last_editor_id = user_id
+        touch_subscriber(state, user_id)
         state.hot_path_updates = state.hot_path_updates + 1
         state.pending_count = state.pending_count + 1
         state.pending_bytes = state.pending_bytes + #delta
@@ -612,8 +695,11 @@ local function handle_command(state: any, cmd: any): boolean
 
         state.head_seq = next_seq
         state.seeded = true
+        state.live_format = "text"
         state.dirty = true
+        state.last_dirty_ns = time.now():unix_nano()
         state.last_editor_id = user_id
+        touch_subscriber(state, user_id)
         state.agent_edits = state.agent_edits + 1
         state.pending_count = state.pending_count + 1
         state.pending_bytes = state.pending_bytes + #delta
@@ -666,6 +752,7 @@ local function handle_command(state: any, cmd: any): boolean
             return false
         end
         local sub = state.subscribers[user_id]
+        sub.last_seen_ns = time.now():unix_nano()
         if type(cmd.name) == "string" and trim(cmd.name) ~= "" then sub.name = trim(cmd.name) end
         if type(cmd.color) == "string" and trim(cmd.color) ~= "" then sub.color = trim(cmd.color) end
         if cmd.kind == "agent" or cmd.kind == "human" then sub.kind = cmd.kind end
@@ -691,6 +778,7 @@ local function handle_command(state: any, cmd: any): boolean
             reply(cmd, { ok = false, error = "write access required", code = "permission_denied" })
             return false
         end
+        touch_subscriber(state, user_id)
         local md = type(cmd.markdown) == "string" and cmd.markdown
             or (type(cmd.content) == "string" and cmd.content or nil)
         local saved, s_err = run_settle(state, user_id, cmd.author_kind or "human", md, cmd.title, cmd.actor_name)
@@ -795,6 +883,8 @@ local function handle_command(state: any, cmd: any): boolean
             hot_path_updates = state.hot_path_updates,
             compactions = state.compactions,
             agent_edits = state.agent_edits,
+            stale_evictions = state.stale_evictions or 0,
+            live_format = state.live_format,
         })
         return false
     end
@@ -844,21 +934,32 @@ local function run(config: any)
 
     local settle_timer: any = nil
     local idle_timer: any = nil
+    local sweep_timer: any = nil
 
-    local function arm_timers()
+    -- Allocate at most ONE pending timer per kind so rapid editing bursts never
+    -- accumulate hundreds of live Go runtime timer channels.
+    local function ensure_timers()
         if state.dirty then
-            settle_timer = time.after(tostring(state.settle_idle_ms) .. "ms")
+            if not settle_timer then
+                settle_timer = time.after(tostring(state.settle_idle_ms) .. "ms")
+            end
         else
             settle_timer = nil
         end
         if subscriber_count(state) == 0 then
-            idle_timer = time.after(tostring(state.idle_exit_ms) .. "ms")
+            sweep_timer = nil
+            if not idle_timer then
+                idle_timer = time.after(tostring(state.idle_exit_ms) .. "ms")
+            end
         else
             idle_timer = nil
+            if not sweep_timer and state.presence_ttl_ms > 0 then
+                sweep_timer = time.after(tostring(state.presence_sweep_ms) .. "ms")
+            end
         end
     end
 
-    arm_timers()
+    ensure_timers()
 
     while true do
         local cases: { any } = {
@@ -867,6 +968,7 @@ local function run(config: any)
         }
         if settle_timer then cases[#cases + 1] = settle_timer:case_receive() end
         if idle_timer then cases[#cases + 1] = idle_timer:case_receive() end
+        if sweep_timer then cases[#cases + 1] = sweep_timer:case_receive() end
 
         local selected = channel.select(cases)
         if selected.channel == events_ch then
@@ -880,21 +982,33 @@ local function run(config: any)
             local cmd = selected.value:payload():data()
             local should_exit = handle_command(state, cmd)
             if should_exit then break end
-            arm_timers()
+            ensure_timers()
+        elseif sweep_timer and selected.channel == sweep_timer then
+            sweep_timer = nil
+            evict_stale_subscribers(state)
+            ensure_timers()
         elseif settle_timer and selected.channel == settle_timer then
             settle_timer = nil
             if state.dirty then
-                local _, s_err = run_settle(state, state.last_editor_id, "human")
-                if s_err then logger:warn("idle settle failed", { node_id = node_id, error = tostring(s_err) }) end
+                local elapsed_ms = math.floor((time.now():unix_nano() - (state.last_dirty_ns or 0)) / 1000000)
+                if elapsed_ms < state.settle_idle_ms then
+                    local remain = math.max(50, state.settle_idle_ms - elapsed_ms)
+                    settle_timer = time.after(tostring(remain) .. "ms")
+                else
+                    local _, s_err = run_settle(state, state.last_editor_id, "human")
+                    if s_err then logger:warn("idle settle failed", { node_id = node_id, error = tostring(s_err) }) end
+                end
             end
-            arm_timers()
+            ensure_timers()
         elseif idle_timer and selected.channel == idle_timer then
             idle_timer = nil
+            evict_stale_subscribers(state)
             if subscriber_count(state) == 0 then
                 if state.pending_count > 0 then run_compaction(state) end
                 if state.dirty then run_settle(state, state.last_editor_id, "human") end
                 break
             end
+            ensure_timers()
         end
     end
 

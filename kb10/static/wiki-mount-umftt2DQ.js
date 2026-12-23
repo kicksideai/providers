@@ -181,7 +181,7 @@ const en = {
   },
   emits: ["navigate", "updated"],
   setup(l, { emit: r }) {
-    const e = Lt(() => import("./TiptapDocWorkspace-CGHLhIFk.js")), t = l, d = r;
+    const e = Lt(() => import("./TiptapDocWorkspace-B-8VxeaH.js")), t = l, d = r;
     function a(y) {
       return `/api/v1/kb10/${t.kbId}/nodes/${encodeURIComponent(y)}/source`;
     }

@@ -516,6 +516,7 @@ watch([kbId, routeParam], async ([id, route]) => {
 
       <TiptapDocWorkspace
         v-else-if="selected"
+        :key="selected.id"
         :kb-id="kbId"
         :node="selected"
         :can-write="canWrite"
