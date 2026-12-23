@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.76](https://github.com/kicksideai/providers/compare/kb10-v0.2.75...kb10-v0.2.76) (2026-12-23)
+
+
+### Bug Fixes
+
+* **kb10:** harden doc_room lifecycle, presence TTL eviction, Tiptap teardown, and history diff rendering ([#425](https://github.com/kicksideai/providers/issues/425)) ([f573228](https://github.com/kicksideai/providers/commit/f573228aaf53be2bdf512ffd306037bc01755884))
+
 ## [0.2.75](https://github.com/kicksideai/providers/compare/kb10-v0.2.74...kb10-v0.2.75) (2026-12-23)
 
 
