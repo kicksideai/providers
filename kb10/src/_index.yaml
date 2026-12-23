@@ -414,7 +414,7 @@ entries:
       default: true
       label: Document
       title: Document
-      comment: Files and pages chunked, embedded, and retrieved by semantic search.
+      comment: Live editable documents with version history, files, and pages chunked, embedded, and retrieved by semantic search.
       icon: tabler:files
       create_ui_id: kx-kb-create
       manage_ui_id: kx-kb-document

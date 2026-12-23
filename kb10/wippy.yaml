@@ -1,16 +1,19 @@
 organization: kickside
 module: kb10
 type: plugin
-description: "Stores and searches the documents of your knowledge bases."
+description: "Create, collaboratively edit, version, and search documents and linked wikis in your knowledge bases."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai
 keywords:
   - kickside
   - knowledge
+  - documents
+  - editor
+  - wiki
+  - collaborative
+  - search
   - kb10
-  - rag
-  - embeddings
 exclude_meta:
   type:
     - test
