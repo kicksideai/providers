@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.75](https://github.com/kicksideai/providers/compare/kb10-v0.2.74...kb10-v0.2.75) (2026-12-23)
+
+
+### Features
+
+* **kb10:** Tiptap 3 visual collaborative editor, Library folders/templates/trash, suggestions, comments, and inline visual history ([#423](https://github.com/kicksideai/providers/issues/423)) ([61c7108](https://github.com/kicksideai/providers/commit/61c7108733109a535317c2dbcd111d2b63c0fe6d))
+
 ## [0.2.74](https://github.com/kicksideai/providers/compare/kb10-v0.2.73...kb10-v0.2.74) (2026-12-23)
 
 
