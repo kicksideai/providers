@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.77](https://github.com/kicksideai/providers/compare/kb10-v0.2.76...kb10-v0.2.77) (2026-12-23)
+
+
+### Features
+
+* **kb10:** facelift Wiki rail, multi-doc table, topic overview, and direct Tiptap pages ([#427](https://github.com/kicksideai/providers/issues/427)) ([dae2e48](https://github.com/kicksideai/providers/commit/dae2e48a329f9bbc792983e931da0de0cfa5fc35))
+
 ## [0.2.76](https://github.com/kicksideai/providers/compare/kb10-v0.2.75...kb10-v0.2.76) (2026-12-23)
 
 
