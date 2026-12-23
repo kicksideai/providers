@@ -38,14 +38,15 @@ jobs:
       PGPORT: '5433'
       PGUSER: kickside
       PGPASSWORD: kickside
+      ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: kicksideai/.github/actions/setup-wippy@63e60d832e2fdf926b443de71431eca48a7c62c4
+    - uses: kicksideai/.github/actions/setup-wippy@84995cf45e906d30492cc4a91d0760b6ffb4644e
       with:
-        version: 0.3.76a
+        version: 0.3.79a
         hub-url: https://hub.wippy.ai
-    - uses: kicksideai/.github/actions/published-compatibility@63e60d832e2fdf926b443de71431eca48a7c62c4
+    - uses: kicksideai/.github/actions/published-compatibility@84995cf45e906d30492cc4a91d0760b6ffb4644e
       with:
         upgrade: 'true'
