@@ -324,9 +324,11 @@ function M.list_dirty_for_reconcile(cooldown_seconds: integer?, limit: integer?)
 
     local db, db_err = ops.get_db()
     if db_err or not db then return nil, db_err end
+    local db_type, type_err = ops.get_db_type(db)
+    if type_err then db:release(); return nil, type_err end
 
     local rows, q_err
-    if ops.is_postgres() then
+    if db_type == sql.type.POSTGRES then
         rows, q_err = db:query([[SELECT l.store_id, l.node_id, l.head_seq, l.settled_seq, l.updated_at
             FROM kb10_document_live l
             INNER JOIN kb10_nodes n

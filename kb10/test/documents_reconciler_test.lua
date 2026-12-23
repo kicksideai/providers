@@ -91,7 +91,8 @@ local function define_tests()
             test.is_nil(app_err)
             test.is_true(ok_app)
             -- Confirm zero doc_room is running for Doc A
-            test.is_nil(process.registry.lookup(room_client.room_name(sid, doc_crash.node_id)))
+            local pid_a = process.registry.lookup(room_client.room_name(sid, doc_crash.node_id))
+            test.is_nil(pid_a)
 
             -- Doc B: actively being edited right now (must be SKIPPED by reconciler!)
             local doc_active, err_b = documents.create(sid, {
@@ -161,7 +162,8 @@ local function define_tests()
             local after_b, gb_err = documents.get(sid, doc_active.node_id)
             test.is_nil(gb_err)
             test.eq(after_b.version, 1)
-            test.not_nil(process.registry.lookup(room_client.room_name(sid, doc_active.node_id)))
+            local pid_b = process.registry.lookup(room_client.room_name(sid, doc_active.node_id))
+            test.not_nil(pid_b)
 
             -- Clean up Doc B
             room_client.call(sid, doc_active.node_id, "leave", { actor_id = "user-ben" })
@@ -201,7 +203,7 @@ local function define_tests()
             })
             test.is_nil(serr); test.is_true(sd.ok)
 
-            local rd, rerr = room_client.call(sid, doc.node_id, "read_text", {})
+            local rd, rerr = room_client.call(sid, doc.node_id, "read_text", { actor_id = "user-ann" })
             test.is_nil(rerr)
             test.is_true(rd.ok)
             test.eq(rd.text, "Tiptap live content")
@@ -216,7 +218,8 @@ local function define_tests()
             test.is_nil(r_err)
             test.is_true(reclaimed)
             process.registry.unregister(rname, process.registry.CONSISTENT)
-            test.is_nil(process.registry.lookup(rname))
+            local after_unreg = process.registry.lookup(rname)
+            test.is_nil(after_unreg)
 
             store.delete_store(cid)
         end)
