@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.74](https://github.com/kicksideai/providers/compare/kb10-v0.2.73...kb10-v0.2.74) (2026-12-23)
+
+
+### Features
+
+* **kb10:** add editable versioned documents, selective chunk re-embedding, and yrs live collaboration ([#417](https://github.com/kicksideai/providers/issues/417)) ([25371f8](https://github.com/kicksideai/providers/commit/25371f80133f95611d8e8bfcc06499f12fcf9072))
+
 ## [0.2.73](https://github.com/kicksideai/providers/compare/kb10-v0.2.72...kb10-v0.2.73) (2026-12-22)
 
 

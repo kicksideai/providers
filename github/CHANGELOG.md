@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.37](https://github.com/kicksideai/providers/compare/github-v0.1.36...github-v0.1.37) (2026-12-23)
+
+
+### Features
+
+* **github:** add zero-trust external PR security review pipeline and block ([#416](https://github.com/kicksideai/providers/issues/416)) ([73b502c](https://github.com/kicksideai/providers/commit/73b502c293b56d451f329c1a93e0687b9513adc4))
+
 ## [0.1.36](https://github.com/kicksideai/providers/compare/github-v0.1.35...github-v0.1.36) (2026-12-22)
 
 

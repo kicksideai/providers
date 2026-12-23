@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.34](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.33...llm-ocr-v0.1.34) (2026-12-23)
+
+
+### Bug Fixes
+
+* **llm-ocr:** keep uploads when no model is configured and report model_missing ([#418](https://github.com/kicksideai/providers/issues/418)) ([4edab05](https://github.com/kicksideai/providers/commit/4edab053d0fe0626647a51517d39955176d1fef5))
+
 ## [0.1.33](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.32...llm-ocr-v0.1.33) (2026-12-22)
 
 
