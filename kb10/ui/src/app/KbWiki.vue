@@ -1,26 +1,26 @@
+<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { Icon } from '@iconify/vue'
 import { api, host } from '@wippy-fe/proxy'
-import { useProps, useEvents } from '@wippy-fe/webcomponent-vue'
 import {
   type GraphConcept,
   type GraphEdge,
-  buildTree,
+  type WikiTreeResponse,
   isEngineMissing,
   ENGINE_NOTICE,
 } from './types'
 import { KbNotice, KbLoading } from './shared'
 import WikiView from './WikiView.vue'
-import GraphView from './GraphView.vue'
+import WikiGraphView from './wiki/WikiGraphView.vue'
 import { subscribeComponentMeta } from './componentMeta'
 import { formatIndexingNotice } from './indexingNotice'
+import { useProps, useEvents } from '@wippy-fe/webcomponent-vue'
 
-// kx-kb-wiki — the kb10 concept-graph KB detail. This root owns everything the two
-// readings share: the single /graph data load, the realtime refresh, the deep-link
-// route, the selected node, and the indexing status. It hands that state to the
-// active view (the wiki reader or the graph canvas) and applies the picks /
-// mutations they emit. The view is switched by the host (knowledge top bar), which
-// passes the choice down via config.view.
+// kx-kb-wiki — unified Page-First Wiki + Interactive Section-Link Graph detail.
+// Owns /graph?include_sections=true + /wiki/tree data loading, realtime refresh,
+// deep-link route, and seamless Pages <-> Graph switching (staying in sync with
+// host config.view when provided).
 interface P { config?: { kb_id?: string; route?: string; view?: 'wiki' | 'graph' } | null }
 interface E {
   'kb-changed': { kb_id: string }
@@ -30,13 +30,8 @@ const props = useProps<P>()
 const emit = useEvents<E>()
 const kbId = computed(() => props.value.config?.kb_id || '')
 const routeParam = computed(() => props.value.config?.route || '')
-// Guards the selection→navigate sync while a route / default / post-edit selection
-// is being applied, so reflecting the URL doesn't echo a navigate back out.
 let applyingRoute = false
 
-// The active view (wiki reader / graph canvas) is driven by the host: the knowledge
-// page renders the Wiki|Graph switch in its top bar and passes the choice down via
-// config.view. Fall back to the persisted/default when mounted standalone.
 const VIEW_KEY = 'kb10:wiki:view'
 function readView(): 'wiki' | 'graph' {
   const v = props.value.config?.view
@@ -47,19 +42,21 @@ const view = ref<'wiki' | 'graph'>(readView())
 watch(() => props.value.config?.view, (v) => {
   if ((v === 'graph' || v === 'wiki') && v !== view.value) view.value = v
 })
+function setView(next: 'wiki' | 'graph') {
+  view.value = next
+  try { localStorage.setItem(VIEW_KEY, next) } catch { /* ignore storage quota */ }
+}
 
 const loading = ref(false)
 const notice = ref('')
 const indexingNotice = ref('')
 const concepts = ref<GraphConcept[]>([])
 const edges = ref<GraphEdge[]>([])
+const wikiTree = ref<WikiTreeResponse | null>(null)
 const selectedId = ref('')
+const targetSection = ref('')
+const connectionsNonce = ref(0)
 
-// Enrichment attention state maintained by the backend on component meta and
-// carried on the /graph response: a failed graph pass (enrichment.error) or a
-// dangling custom enrichment agent (enrichment.agent_missing). Rendered as a
-// needs-attention banner; failures offer a retry (POST /enrichment re-runs
-// placement for the unplaced documents).
 interface EnrichmentState { error?: string; agent_missing?: boolean; agent_error?: string }
 const enrichment = ref<EnrichmentState | null>(null)
 const retrying = ref(false)
@@ -76,8 +73,6 @@ async function retryEnrichment() {
   retrying.value = true
   try {
     await api.post(`/api/v1/kb10/${kbId.value}/enrichment`)
-    // The retry cleared the standing flag server-side; reflect that now. A pass
-    // that fails again re-raises the flag through the realtime meta refresh.
     enrichment.value = null
   } catch (e: any) {
     host.handleError(e?.response?.status === 401 ? 'auth-expired' : 'other', e)
@@ -91,8 +86,8 @@ const conceptsById = computed(() => {
   for (const c of concepts.value) m.set(c.id, c)
   return m
 })
-// The page the wiki reader opens by default: the first root of the hierarchy.
-const firstConceptId = computed(() => buildTree(concepts.value, edges.value)[0]?.concept.id || '')
+
+const pageIds = computed(() => new Set((wikiTree.value?.pages || []).map((p) => p.id)))
 
 let loadRunId = 0
 let kbDeleted = false
@@ -103,32 +98,43 @@ async function load(quiet = false) {
   if (!quiet) loading.value = true
   notice.value = ''
   try {
-    const { data } = await api.get(`/api/v1/kb10/${id}/graph?include_indexing=true`)
+    const [graphRes, treeRes] = await Promise.all([
+      api.get(`/api/v1/kb10/${id}/graph?include_indexing=true&include_sections=true`),
+      api.get(`/api/v1/kb10/${id}/wiki/tree`).catch(() => null),
+    ])
     if (run !== loadRunId || kbId.value !== id) return
+
+    const data = graphRes?.data
     if (data?.success) {
       concepts.value = (data.nodes || []) as GraphConcept[]
       edges.value = (data.edges || []) as GraphEdge[]
       indexingNotice.value = formatIndexingNotice(data.pending_source)
       const enr = (data.enrichment || {}) as EnrichmentState
       enrichment.value = enr.error || enr.agent_missing ? enr : null
-      // Drop a selection whose node vanished. Only reconcile when nothing is
-      // selected (first load, or the selected node was deleted) — otherwise a
-      // periodic realtime refresh would keep yanking selection back to the
-      // mount-time route param (config.route isn't updated on in-KB navigation),
-      // which flickers the nav. Route *changes* are handled by watch(routeParam).
-      if (selectedId.value && !conceptsById.value.has(selectedId.value)) selectedId.value = ''
-      if (!selectedId.value) {
-        if (routeParam.value && conceptsById.value.has(routeParam.value)) {
-          applyRoute(routeParam.value)
-        } else if (view.value === 'wiki' && firstConceptId.value) {
-          applyingRoute = true
-          selectedId.value = firstConceptId.value
-          applyingRoute = false
-        }
-      }
     } else {
       notice.value = data?.error && isEngineMissing(data.error) ? ENGINE_NOTICE : data?.error || ''
     }
+
+    if (treeRes?.data?.success) {
+      wikiTree.value = {
+        home: treeRes.data.home || null,
+        description: treeRes.data.description || '',
+        pages: Array.isArray(treeRes.data.pages) ? treeRes.data.pages : [],
+        topics: Array.isArray(treeRes.data.topics) ? treeRes.data.topics : [],
+        top_sections: Array.isArray(treeRes.data.top_sections) ? treeRes.data.top_sections : [],
+        total_links: Number(treeRes.data.total_links) || 0,
+      }
+    }
+
+    if (selectedId.value && !conceptsById.value.has(selectedId.value) && !pageIds.value.has(selectedId.value)) {
+      selectedId.value = ''
+    }
+    if (!selectedId.value && routeParam.value) {
+      if (conceptsById.value.has(routeParam.value) || pageIds.value.has(routeParam.value)) {
+        applyRoute(routeParam.value)
+      }
+    }
+    connectionsNonce.value++
   } catch (e: any) {
     if (run !== loadRunId) return
     const msg = e?.response?.data?.error || e?.message || 'could not load the knowledge base'
@@ -142,7 +148,7 @@ async function load(quiet = false) {
 function applyRoute(r: string) {
   if ((r || '') === (selectedId.value || '')) return
   if (!r) { selectedId.value = ''; return }
-  if (!conceptsById.value.has(r)) return
+  if (!conceptsById.value.has(r) && !pageIds.value.has(r)) return
   applyingRoute = true
   selectedId.value = r
   applyingRoute = false
@@ -150,8 +156,7 @@ function applyRoute(r: string) {
 watch(selectedId, (id) => { if (!applyingRoute) emit('navigate', id || '') })
 watch(routeParam, (r) => applyRoute(r))
 
-// Realtime: public component-meta changes are the canonical "this KB moved"
-// signal. Coalesce bursts into one quiet refresh so the active view updates in place.
+// Realtime component-meta refresh
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 function cancelRefresh() {
   if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null }
@@ -159,7 +164,7 @@ function cancelRefresh() {
 function scheduleRefresh() {
   if (kbDeleted || !kbId.value) return
   cancelRefresh()
-  refreshTimer = setTimeout(() => { refreshTimer = null; load(true) }, 400)
+  refreshTimer = setTimeout(() => { refreshTimer = null; void load(true) }, 400)
 }
 function stopForDeletion() {
   kbDeleted = true
@@ -191,29 +196,33 @@ onBeforeUnmount(() => {
   if (unbindRealtime) unbindRealtime()
 })
 
-// Switching to the reader with nothing open lands on the first page.
-watch(view, (v) => {
-  if (v === 'wiki' && !selectedId.value && firstConceptId.value) {
-    applyingRoute = true
-    selectedId.value = firstConceptId.value
-    applyingRoute = false
-  }
-})
-
 watch(kbId, (id) => {
   cancelRefresh()
   selectedId.value = ''
+  targetSection.value = ''
   indexingNotice.value = ''
+  wikiTree.value = null
   syncRealtime(id)
-  load()
+  void load()
 }, { immediate: true })
 
-function onSelect(id: string) { if (id !== selectedId.value) selectedId.value = id }
+function onSelect(id: string) {
+  if (id !== selectedId.value) selectedId.value = id
+}
+function onOpenPage(payload: { pageId: string; sectionSlug?: string }) {
+  selectedId.value = payload.pageId
+  targetSection.value = payload.sectionSlug || ''
+  setView('wiki')
+}
+function onOpenGraph(focusNodeId?: string) {
+  if (focusNodeId) selectedId.value = focusNodeId
+  setView('graph')
+}
 function onChanged() {
   if (kbId.value) emit('kb-changed', { kb_id: kbId.value })
-  load(true)
+  void load(true)
 }
-function onReload() { load() }
+function onReload() { void load() }
 </script>
 
 <template>
@@ -233,9 +242,9 @@ function onReload() { load() }
     </KbNotice>
 
     <KbLoading
-      v-if="loading && !concepts.length"
+      v-if="loading && !concepts.length && !(wikiTree?.pages?.length)"
       :icon="view === 'graph' ? 'tabler:topology-star-3' : undefined"
-      :label="view === 'graph' ? 'Building the concept graph…' : undefined"
+      :label="view === 'graph' ? 'Building the wiki graph…' : undefined"
     />
 
     <Transition v-else name="kb-fade" mode="out-in">
@@ -246,13 +255,31 @@ function onReload() { load() }
         :kb-id="kbId"
         :concepts="concepts"
         :edges="edges"
+        :wiki-tree="wikiTree"
         :selected-id="selectedId"
+        :target-section="targetSection"
+        :connections-nonce="connectionsNonce"
         :loading="loading"
         @select="onSelect"
+        @open-graph="onOpenGraph"
         @changed="onChanged"
         @reload="onReload"
-      />
-      <GraphView
+      >
+        <template #view-switch>
+          <div class="wk-view-seg" role="tablist" aria-label="Wiki mode">
+            <button type="button" role="tab" class="wk-seg-btn on" aria-selected="true" @click="setView('wiki')">
+              <Icon icon="tabler:book-2" aria-hidden="true" />
+              <span>Pages</span>
+            </button>
+            <button type="button" role="tab" class="wk-seg-btn" aria-selected="false" @click="setView('graph')">
+              <Icon icon="tabler:topology-star-3" aria-hidden="true" />
+              <span>Graph</span>
+            </button>
+          </div>
+        </template>
+      </WikiView>
+
+      <WikiGraphView
         v-else
         key="graph"
         class="kb-view"
@@ -262,9 +289,22 @@ function onReload() { load() }
         :selected-id="selectedId"
         :loading="loading"
         @select="onSelect"
-        @changed="onChanged"
+        @open-page="onOpenPage"
         @reload="onReload"
-      />
+      >
+        <template #view-switch>
+          <div class="wk-view-seg" role="tablist" aria-label="Wiki mode">
+            <button type="button" role="tab" class="wk-seg-btn" aria-selected="false" @click="setView('wiki')">
+              <Icon icon="tabler:book-2" aria-hidden="true" />
+              <span>Pages</span>
+            </button>
+            <button type="button" role="tab" class="wk-seg-btn on" aria-selected="true" @click="setView('graph')">
+              <Icon icon="tabler:topology-star-3" aria-hidden="true" />
+              <span>Graph</span>
+            </button>
+          </div>
+        </template>
+      </WikiGraphView>
     </Transition>
   </div>
 </template>

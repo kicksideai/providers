@@ -18,6 +18,7 @@ local request = require("request")
 local query_params = require("query_params")
 local store = require("store")
 local document_live = require("document_live")
+local wiki_structure = require("wiki_structure")
 local room_client = require("room_client")
 local yrs = require("yrs_engine")
 local trim = require("text_trim").trim
@@ -136,6 +137,9 @@ function M.join()
         request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
         return
     end
+    if type(ans.content) == "string" then
+        wiki_structure.sync_document(store_row.id, node_id, ans.content)
+    end
     request.reply(res, http.STATUS.OK, {
         success = true,
         store_id = store_row.id,
@@ -182,6 +186,9 @@ function M.post_update()
             request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
             return
         end
+        if body.settle == true then
+            wiki_structure.sync_document(store_row.id, node_id, body.agent_content)
+        end
         request.reply(res, http.STATUS.OK, {
             success = true,
             seq = ans.seq,
@@ -214,6 +221,9 @@ function M.post_update()
             request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
             return
         end
+        if body.settle == true then
+            wiki_structure.sync_document(store_row.id, node_id, body.agent_content)
+        end
         request.reply(res, http.STATUS.OK, {
             success = true,
             seeded = ans.seeded == true,
@@ -235,6 +245,9 @@ function M.post_update()
     if ans.ok ~= true then
         request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
         return
+    end
+    if type(ans.content) == "string" then
+        wiki_structure.sync_document(store_row.id, node_id, ans.content)
     end
     request.reply(res, http.STATUS.OK, {
         success = true,
@@ -302,6 +315,9 @@ function M.presence()
         request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
         return
     end
+    if type(ans.content) == "string" then
+        wiki_structure.sync_document(store_row.id, node_id, ans.content)
+    end
     request.reply(res, http.STATUS.OK, { success = true })
 end
 
@@ -345,6 +361,9 @@ function M.settle()
     if ans.ok ~= true then
         request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
         return
+    end
+    if type(ans.content) == "string" then
+        wiki_structure.sync_document(store_row.id, node_id, ans.content)
     end
     request.reply(res, http.STATUS.OK, {
         success = true,

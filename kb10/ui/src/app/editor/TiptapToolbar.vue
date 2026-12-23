@@ -11,9 +11,11 @@ import { sanitizeUrl } from './convert'
 const props = defineProps<{
   editor: Editor | null
   disabled?: boolean
+  wikiMode?: boolean
 }>()
 const emit = defineEmits<{
   (e: 'comment'): void
+  (e: 'wiki-link'): void
 }>()
 
 const styleOpen = ref(false)
@@ -180,6 +182,23 @@ function insertOrToggleTable() {
         size="sm"
         :disabled="disabled || !editor"
         @click="openUrlPrompt('image')"
+      />
+      <IconButton
+        v-if="wikiMode"
+        icon="tabler:link-plus"
+        label="Link page or section"
+        size="sm"
+        :disabled="disabled || !editor"
+        @click="emit('wiki-link')"
+      />
+      <IconButton
+        v-if="wikiMode"
+        icon="tabler:bulb"
+        label="Callout"
+        size="sm"
+        :active="!!editor?.isActive('blockquote')"
+        :disabled="disabled || !editor"
+        @click="editor?.chain().focus().toggleBlockquote().run()"
       />
       <IconButton
         icon="tabler:message-plus"

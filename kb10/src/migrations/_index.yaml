@@ -261,3 +261,16 @@ entries:
     imports:
       migration: wippy.migration:migration
     method: migrate
+
+  - name: 23_wiki_hierarchy_and_links
+    kind: function.lua
+    meta:
+      type: migration
+      tags: [kickside, kb10, schema]
+      comment: Wiki page hierarchy (nested pages, Home, pins, headings) and section-level explicit wiki links.
+      target_db: ""
+      timestamp: "2026-12-23T20:00:00Z"
+    source: file://23_wiki_hierarchy_and_links.lua
+    imports:
+      migration: wippy.migration:migration
+    method: migrate
