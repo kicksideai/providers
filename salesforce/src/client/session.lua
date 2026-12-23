@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- One read session on the selected connection: the shared provider client with
 -- the org's own origin taken from the token answer.
 local component = require("component")

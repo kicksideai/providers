@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Describe, search, list and record reads. Salesforce applies the person's
 -- sharing and field permissions; only described fields are asked for.
 local soql = require("soql")

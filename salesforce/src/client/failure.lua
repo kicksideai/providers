@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- What a person reads when Salesforce or the connection refuses.
 local M = {}
 

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- The hosts a Salesforce org answers under: My Domain for production, sandbox,
 -- developer and government orgs, and the Defense cloud's own suffix.
 local M = {}

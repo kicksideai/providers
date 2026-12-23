@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- An administrator sets up the app, a person connects through the real OAuth
 -- routes and reads through the agent tools. The org is the Salesforce stand-in,
 -- reached under its real host name.

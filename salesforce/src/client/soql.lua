@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Every query the module sends is built here, in these forms only:
 --   SELECT fields with one level of parent FROM one object
 --   WHERE = != < <= > >= LIKE IN joined by AND or OR in brackets
