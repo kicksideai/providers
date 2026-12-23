@@ -15,6 +15,8 @@ local OCR_SYSTEM = "You are an OCR engine. Transcribe ALL text visible in the im
 
 local DEFAULT_USER = "Transcribe the text in this page."
 local DEFAULT_MAX_TOKENS = 4000
+-- The error code of a page no model of the application could read.
+local MODEL_MISSING = "model_missing"
 -- The bytes of a length-cut generation kept in its error, enough to read a
 -- repetition loop at the end of the output.
 local LENGTH_TAIL_BYTES = 2048
@@ -109,6 +111,27 @@ local function new(runtime: any): any
     local prompt = deps.prompt or require("prompt")
     local base64 = deps.base64 or require("base64")
 
+    -- The error of a page the generation refused. "Not found" is also a provider's
+    -- answer about its own model, so the application's models decide: without a model
+    -- under this name the code is model_missing; a resolver that could not tell, which
+    -- wippy/llm names in details.resolver_kind, leaves recognition unavailable.
+    local function generation_error(err: error, model: string): error
+        local message = "ocr: generate failed: " .. err:message()
+        if err:kind() == errors.NOT_FOUND then
+            local _, missing = llm.resolve_model(model)
+            if missing and errors.is(missing, errors.NOT_FOUND) then
+                local resolver_kind = (missing:details() or {}).resolver_kind
+                if resolver_kind == nil or resolver_kind == errors.NOT_FOUND then
+                    return errors.new({kind = errors.NOT_FOUND, retryable = false, message = message,
+                        details = {code = MODEL_MISSING}})
+                end
+                return errors.new({kind = errors.UNAVAILABLE, retryable = true, message = message,
+                    details = err:details()})
+            end
+        end
+        return errors.new({kind = err:kind(), retryable = err:retryable(), details = err:details(), message = message})
+    end
+
     -- Prepare the document's invariant request fields before any page work.
     local function prepare(opts: any): (any?, string?)
         opts = type(opts) == "table" and opts or {}
@@ -163,8 +186,7 @@ local function new(runtime: any): any
                 prepare_request = prepare_request,
             })
             if gen_err then
-                return nil, errors.new({kind = gen_err:kind(), retryable = gen_err:retryable(), details = gen_err:details(),
-                    message = "ocr: generate failed: " .. gen_err:message()})
+                return nil, generation_error(gen_err, model)
             end
             if not response then return nil, "ocr: generate failed: no response" end
             local out = (response :: any).result
@@ -199,6 +221,7 @@ return {
     new = new,
     system_prompt = OCR_SYSTEM,
     NO_TEXT_REPLY = NO_TEXT_REPLY,
+    MODEL_MISSING = MODEL_MISSING,
     LENGTH_TAIL_BYTES = LENGTH_TAIL_BYTES,
     clamp_timeout_ms = clamp_timeout_ms,
     to_ms = to_ms,

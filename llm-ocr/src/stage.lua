@@ -422,7 +422,7 @@ local function run(params: any, deps: any): any
         if ok then committed_outcomes, committed_markdown = checkpoint_outcomes, markdown end
         return ok, err
     end
-    local start, persist_error, cancelled, backend_error = 1, nil, false, nil
+    local start, persist_error, cancelled, backend_error, model_missing = 1, nil, false, nil, false
     if #targets > 0 and not should_continue() then
         cancelled, start = true, #targets + 1
     elseif transcribe == nil and #targets > 0 then
@@ -452,6 +452,9 @@ local function run(params: any, deps: any): any
             -- and the stage fails so the job retries it.
             if errors.is(result.error, errors.UNAVAILABLE) then
                 backend_error = result.error
+            -- Without a model the page stays pending: the same upload reads it once one exists.
+            elseif type(result.error) == "userdata" and (result.error:details() or {}).code == ocr.MODEL_MISSING then
+                model_missing = true
             elseif result.error ~= nil then
                 if fail_page(item, result.error) then changed = true end
             elseif result.value.image_error then
@@ -477,6 +480,7 @@ local function run(params: any, deps: any): any
         if backend_error then
             return {success = false, error = tostring(backend_error), failure = {code = "recognition_unavailable"}}
         end
+        if model_missing then break end
         start = last + 1
         if start <= #targets and not should_continue() then cancelled = true; break end
     end
@@ -490,12 +494,18 @@ local function run(params: any, deps: any): any
             if outcome.source == "ocr" then transcribed = transcribed + 1 end
         elseif outcome.status == "failed" then failed = failed + 1 end
     end
-    local code: any = persist_error and "persist_failed" or (failed > 0 and "transcription_failed" or false)
+    local code: any = persist_error and "persist_failed" or (model_missing and ocr.MODEL_MISSING)
+        or (failed > 0 and "transcription_failed" or false)
     local metadata = {ocr_pages = transcribed, ocr_total_pages = #document_pages, ocr_page_outcomes = committed_outcomes,
         ocr_error = code, _ocr_error_detail = error_detail(page_errors, persist_error)}
     -- Failed pages are page outcomes. The stage fails only when it could not run
     -- (cancelled, checkpoint not stored) or when pages failed and the transcript
     -- holds no text at all: nothing was transcribed and no text layer remains.
+    -- Without a model the unread pages are no failure: the stage names the reason.
+    if model_missing and not persist_error then
+        log:warn("ocr has no model", {upload_id = upload_id, pages = transcribed, total_pages = #document_pages, model = model})
+        return {success = true, metadata = metadata}
+    end
     if persist_error or cancelled or (failed > 0 and not carries_text(committed_markdown)) then
         return {success = false, error = code or "OCR cancelled", metadata = metadata}
     end

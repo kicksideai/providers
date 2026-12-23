@@ -218,7 +218,7 @@ entries:
     component: kickside/widgets
 
   - name: dep.wippy.llm
-    version: '>=0.5.20'
+    version: '>=0.5.36'
     kind: ns.dependency
     meta:
       comment: Transcribes page images through the configured multimodal LLM.

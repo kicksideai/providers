@@ -125,6 +125,98 @@ return {run = test.run_cases(function()
             end
         end)
 
+        local function no_model()
+            llm._model_resolver = {resolve = function()
+                return nil, errors.new({kind = errors.NOT_FOUND, message = "No model is set up."})
+            end}
+            llm._models = {get_by_name = function() return nil, "No model found" end,
+                get_by_class = function() return {}, nil end}
+        end
+
+        it("keeps a file without text while no model is set up and reads it once one exists", function()
+            local resolver = llm._model_resolver
+            for _, model in ipairs({"class:fast", "profile-model"}) do
+                setting("ocr_model", model)
+                no_model()
+                requests = {}
+                local params = seed(nil)
+                local result = stage.process(params)
+                test.is_true(result.success, tostring(result.error))
+                test.eq(result.metadata.ocr_error, "model_missing")
+                test.eq(#result.metadata.ocr_page_outcomes, 0)
+                test.eq(result.metadata._ocr_error_detail, false)
+                test.eq(#requests, 0)
+                local _, missing = parts.read_primary_content(params.upload_id)
+                test.is_true(errors.is(missing, errors.NOT_FOUND))
+
+                llm._model_resolver = resolver
+                result = stage.process(params)
+                test.is_true(result.success, tostring(result.error))
+                test.eq(result.metadata.ocr_error, false)
+                test.eq(#requests, 1)
+                local primary, err = parts.read_primary_content(params.upload_id)
+                test.is_nil(err)
+                test.contains(primary.content, reply)
+            end
+        end)
+
+        it("keeps the text a document has while no model is set up", function()
+            no_model()
+            local original = "<!-- page 1 -->\n\nShort."
+            local params = seed(original)
+            local result = stage.process(params)
+            test.is_true(result.success, tostring(result.error))
+            test.eq(result.metadata.ocr_error, "model_missing")
+            local primary, err = parts.read_primary_content(params.upload_id)
+            test.is_nil(err)
+            test.eq(primary.content, original)
+        end)
+
+        it("fails when a model that is set up answers that it does not know the request", function()
+            llm._providers.open = function() return {generate = function(_, args)
+                requests[#requests + 1] = args
+                return nil, errors.new({kind = errors.NOT_FOUND, retryable = false, message = "provider answers 404"})
+            end} end
+            local result = stage.process(seed(nil))
+            test.is_false(result.success)
+            test.eq(#requests, 1)
+            test.eq(result.metadata.ocr_error, "transcription_failed")
+        end)
+
+        it("fails for a retry while the application cannot tell whether the model exists", function()
+            setting("ocr_model", "class:fast")
+            for _, kind in ipairs({errors.UNAVAILABLE, errors.INTERNAL}) do
+                no_model()
+                llm._model_resolver = {resolve = function()
+                    return nil, errors.new({kind = kind, message = "The model could not be read."})
+                end}
+                local result = stage.process(seed(nil))
+                test.is_false(result.success, tostring(kind))
+                test.eq(result.failure and result.failure.code, "recognition_unavailable")
+            end
+        end)
+
+        it("keeps the pages it read when the model is removed during a document", function()
+            local params = seed(nil)
+            local _, image_err = content.create_artifact({upload_id = params.upload_id, kind = "image", role = "rendered-page",
+                mime_type = "image/png", content = PNG, storage_id = STORAGE, ordinal = 2, metadata = {page = 2}})
+            test.is_nil(image_err)
+            local resolver = llm._model_resolver
+            local result = stage.run(params, {batch_size = 1, should_continue = function()
+                if #requests == 1 then no_model() end
+                return true
+            end})
+            test.is_true(result.success, tostring(result.error))
+            test.eq(result.metadata.ocr_error, "model_missing")
+            test.eq(result.metadata.ocr_pages, 1)
+            test.eq(result.metadata.ocr_total_pages, 2)
+            llm._model_resolver = resolver
+            result = stage.process(params)
+            test.is_true(result.success, tostring(result.error))
+            test.eq(result.metadata.ocr_error, false)
+            test.eq(#requests, 2)
+        end)
+
         it("rejects false metadata before generation through the stage", function()
             card.metadata = {ocr = false}
             local result = stage.process(seed(nil))
