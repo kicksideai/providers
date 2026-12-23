@@ -140,16 +140,14 @@ entries:
     kind: security.policy
     meta:
       private: true
-      comment: Grants consistent registry ownership for kickside.kb10.engine.live:doc_room:* actor names only.
+      comment: Grants EVENTUAL registry ownership for ephemeral kickside.kb10.engine.live:doc_room:* session actors (zero CONSISTENT Raft churn).
     groups: []
     policy:
       resources:
         - "kickside.kb10.engine.live:doc_room:*"
       actions:
         - process.registry.register
-        - process.registry.register.consistent
         - process.registry.unregister
-        - process.registry.unregister.consistent
         - process.registry.lookup
       effect: allow
 

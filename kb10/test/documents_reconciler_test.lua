@@ -150,7 +150,8 @@ local function define_tests()
             test.is_nil(va_err)
             test.eq(#vers_a.versions, 2)
             test.eq(vers_a.versions[1].version, 2)
-            test.eq(vers_a.versions[1].author_kind, "system")
+            test.eq(vers_a.versions[1].author_kind, "human")
+            test.eq(vers_a.versions[1].actor_id, "user-ann")
 
             local live_a, la_err = document_live.load(sid, doc_crash.node_id)
             test.is_nil(la_err)
@@ -211,16 +212,77 @@ local function define_tests()
             room_client.call(sid, doc.node_id, "leave", { actor_id = "user-ann" })
             test.is_true(wait_room_exited(sid, doc.node_id, 5000))
 
-            -- Verify CONSISTENT registry entry was cleanly released on idle exit
-            -- (no orphaned cluster registration blocking re-claim).
+            -- Verify EVENTUAL registry entry was cleanly released on idle exit
+            -- (no orphaned registration blocking re-claim).
             local rname = room_client.room_name(sid, doc.node_id)
-            local reclaimed, r_err = process.registry.register(rname, nil, process.registry.CONSISTENT)
+            local reclaimed, r_err = process.registry.register(rname, nil, process.registry.EVENTUAL)
             test.is_nil(r_err)
             test.is_true(reclaimed)
-            process.registry.unregister(rname, process.registry.CONSISTENT)
+            process.registry.unregister(rname, process.registry.EVENTUAL)
             local after_unreg = process.registry.lookup(rname)
             test.is_nil(after_unreg)
 
+            store.delete_store(cid)
+        end)
+
+        test.it("4. EVENTUAL conflict-exit compensation: stale doc_room exits on DB seq conflict and room_client transparently retries on warm-loaded winner", function()
+            local cid, sid = make_store("conflict-comp")
+            local doc, derr = documents.create(sid, {
+                title = "Split-Spawn Resilience",
+                content = "# Start",
+                actor_id = "user-a",
+            })
+            test.is_nil(derr)
+
+            local seed_snap = yrs.seed_text("# Start", 1)
+            local delta_other = yrs.apply_text_edit(seed_snap :: string, "# Start\n\nConcurrent peer edit.", 11)
+            local delta_local = yrs.apply_text_edit(seed_snap :: string, "# Start\n\nLocal edit after race.", 22)
+            test.not_nil(delta_other)
+            test.not_nil(delta_local)
+
+            local cfg = { idle_exit_ms = 80, presence_ttl_ms = 5000 }
+            local j, jerr = room_client.call(sid, doc.node_id, "join", {
+                actor_id = "user-a",
+                can_write = true,
+                name = "Alice",
+            }, cfg)
+            test.is_nil(jerr); test.is_true(j.ok)
+
+            local rname = room_client.room_name(sid, doc.node_id)
+            local pid_before = process.registry.lookup(rname)
+            test.not_nil(pid_before)
+
+            -- Simulate a concurrent split-spawn writer advancing seq=1 directly in DB
+            -- behind this doc_room's back (inducing a real DB PK seq_conflict!).
+            local ok_inj, inj_err = document_live.append_update(sid, doc.node_id, 1, "user-b", "human", delta_other :: string)
+            test.is_nil(inj_err)
+            test.is_true(ok_inj)
+
+            -- Sending an update through room_client MUST hit seq_conflict on the stale
+            -- actor, cause the stale actor to exit cleanly, and transparently retry
+            -- against a fresh warm-loaded actor at seq=2 with zero error!
+            local res, call_err = room_client.call(sid, doc.node_id, "apply_update", {
+                actor_id = "user-a",
+                can_write = true,
+                update_bytes = delta_local,
+            }, cfg)
+            test.is_nil(call_err)
+            test.not_nil(res)
+            test.is_true(res.ok)
+            test.eq(res.seq, 2)
+
+            local pid_after = process.registry.lookup(rname)
+            test.not_nil(pid_after)
+            test.is_true(pid_after ~= pid_before)
+
+            -- Both concurrent updates (seq=1 and seq=2) are durably preserved and merged!
+            local rd, rerr = room_client.call(sid, doc.node_id, "read_text", { actor_id = "user-a" }, cfg)
+            test.is_nil(rerr); test.is_true(rd.ok)
+            test.is_true(tostring(rd.text):find("Concurrent peer edit", 1, true) ~= nil)
+            test.is_true(tostring(rd.text):find("Local edit after race", 1, true) ~= nil)
+
+            -- Fresh warm-loaded actor exits cleanly on idle (0 subscribers -> 0 rooms!)
+            test.is_true(wait_room_exited(sid, doc.node_id, 5000))
             store.delete_store(cid)
         end)
     end)
