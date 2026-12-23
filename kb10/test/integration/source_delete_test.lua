@@ -53,9 +53,16 @@ local function define(name: string, binding: string, build: (any, string) -> any
             return upload_id
         end}
         local function write(origin: string, op: string, identity: string, key: string, input: any, receipt: any?): any
-            return assert(sink:write({origin = origin, config = {kb_id = id}, sink_op = op, identity_key = identity,
-                idempotency_key = key, resume_effect = false, input = input,
-                dest_ref = receipt and receipt.dest_ref, dest_version = receipt and receipt.dest_version}))
+            local answer
+            for _ = 1, 5 do
+                answer = assert(sink:write({origin = origin, config = {kb_id = id}, sink_op = op, identity_key = identity,
+                    idempotency_key = key, resume_effect = false, input = input,
+                    dest_ref = receipt and receipt.dest_ref, dest_version = receipt and receipt.dest_version}))
+                if answer.success or not (answer.error and answer.error.retriable == true and answer.error.code == "conflict") then
+                    return answer
+                end
+            end
+            return answer
         end
         local function deliver(origin: string, identity: string, content: string): any
             local answer = write(origin, "upsert", identity, origin .. ":" .. identity, build(context, content))
