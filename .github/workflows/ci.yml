@@ -40,7 +40,7 @@ env:
   RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') || startsWith(github.ref_name, 'release-please--') }}
 jobs:
   secret-scan:
-    uses: kicksideai/.github/.github/workflows/secret-scan.yml@deec407c41e1f07241c4c8ae162b94e77e9594f2
+    uses: kicksideai/.github/.github/workflows/secret-scan.yml@84995cf45e906d30492cc4a91d0760b6ffb4644e
   release-config:
     runs-on: ubuntu-24.04
     steps:
@@ -94,9 +94,9 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: "22"
-      - uses: kicksideai/.github/actions/setup-wippy@5401fa65bed7d8648125957520e94206ed1ffd0b
+      - uses: kicksideai/.github/actions/setup-wippy@84995cf45e906d30492cc4a91d0760b6ffb4644e
         with:
-          version: 0.3.66a
+          version: 0.3.79a
           hub-url: https://hub.wippy.ai
       - name: Verify provider connection secret declarations
         run: make verify-connection-secrets
@@ -107,8 +107,8 @@ jobs:
           node tests/test_published_identities.mjs
       - name: Materialize Wippy frontend build inputs
         run: make ui-kit
-      - uses: kicksideai/.github/actions/repo-rules@0f1002eb9f99ecb1e44a9b937cafa7c7a3798c97
-      - uses: kicksideai/.github/actions/legal-check@e1186b6a3f9aac84125b7d5300077b7b23a70804
+      - uses: kicksideai/.github/actions/repo-rules@84995cf45e906d30492cc4a91d0760b6ffb4644e
+      - uses: kicksideai/.github/actions/legal-check@84995cf45e906d30492cc4a91d0760b6ffb4644e
         with:
           base: ${{ github.event.pull_request.base.sha }}
   select-modules:
@@ -167,9 +167,9 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: "22"
-      - uses: kicksideai/.github/actions/setup-wippy@5401fa65bed7d8648125957520e94206ed1ffd0b
+      - uses: kicksideai/.github/actions/setup-wippy@84995cf45e906d30492cc4a91d0760b6ffb4644e
         with:
-          version: ${{ matrix.wippy_version || '0.3.66a' }}
+          version: ${{ matrix.wippy_version || '0.3.79a' }}
           hub-url: https://hub.wippy.ai
       - name: Check out converters module sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
