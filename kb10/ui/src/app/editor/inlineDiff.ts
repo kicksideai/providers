@@ -205,14 +205,78 @@ function parseTable(block: string): string[][] | null {
   return [splitRow(lines[0]), ...lines.slice(2).map(splitRow)]
 }
 
-function renderTableHtml(rows: string[][]): string {
+function renderTableHtml(rows: string[][], wrapTag?: 'del' | 'ins'): string {
   if (!rows.length) return ''
-  const head = rows[0].map((c) => `<th>${escapeHtml(c)}</th>`).join('')
+  const cell = (c: string) => {
+    const esc = escapeHtml(cleanMarkdownText(c))
+    return wrapTag ? `<${wrapTag}>${esc}</${wrapTag}>` : esc
+  }
+  const head = rows[0].map((c) => `<th>${cell(c)}</th>`).join('')
   const body = rows
     .slice(1)
-    .map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`)
+    .map((r) => `<tr>${r.map((c) => `<td>${cell(c)}</td>`).join('')}</tr>`)
     .join('')
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
+}
+
+function renderTableDiffHtml(oldRows: string[][], newRows: string[][]): string {
+  const cols = Math.max(
+    ...oldRows.map((r) => r.length),
+    ...newRows.map((r) => r.length),
+    1,
+  )
+  const pad = (r: string[]) => Array.from({ length: cols }, (_, idx) => r[idx] ?? '')
+  const diffCell = (a: string, b: string) =>
+    a === b ? escapeHtml(cleanMarkdownText(b)) : renderInlineSpans(diffWords(a, b))
+
+  const oldHead = pad(oldRows[0] || [])
+  const newHead = pad(newRows[0] || [])
+  const headHtml = oldHead.map((c, idx) => `<th>${diffCell(c, newHead[idx])}</th>`).join('')
+
+  const oldBody = oldRows.slice(1).map(pad)
+  const newBody = newRows.slice(1).map(pad)
+  const keyOf = (r: string[]) => r.join('\x00')
+  const m = oldBody.length
+  const n = newBody.length
+  const dp: Uint16Array[] = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1))
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = keyOf(oldBody[i]) === keyOf(newBody[j])
+        ? dp[i + 1][j + 1] + 1
+        : Math.max(dp[i + 1][j], dp[i][j + 1])
+    }
+  }
+
+  const bodyRows: string[] = []
+  let i = 0
+  let j = 0
+  while (i < m || j < n) {
+    if (i < m && j < n && keyOf(oldBody[i]) === keyOf(newBody[j])) {
+      bodyRows.push(`<tr>${newBody[j].map((c) => `<td>${escapeHtml(cleanMarkdownText(c))}</td>`).join('')}</tr>`)
+      i++
+      j++
+      continue
+    }
+    const delRows: string[][] = []
+    const insRows: string[][] = []
+    while (i < m && (j >= n || dp[i + 1][j] >= dp[i][j + 1]) && (j >= n || keyOf(oldBody[i]) !== keyOf(newBody[j]))) {
+      delRows.push(oldBody[i++])
+    }
+    while (j < n && (i >= m || dp[i][j + 1] > dp[i + 1][j]) && (i >= m || keyOf(oldBody[i]) !== keyOf(newBody[j]))) {
+      insRows.push(newBody[j++])
+    }
+    const pairs = Math.min(delRows.length, insRows.length)
+    for (let k = 0; k < pairs; k++) {
+      bodyRows.push(`<tr>${delRows[k].map((c, idx) => `<td>${diffCell(c, insRows[k][idx])}</td>`).join('')}</tr>`)
+    }
+    for (let k = pairs; k < delRows.length; k++) {
+      bodyRows.push(`<tr>${delRows[k].map((c) => `<td><del>${escapeHtml(cleanMarkdownText(c))}</del></td>`).join('')}</tr>`)
+    }
+    for (let k = pairs; k < insRows.length; k++) {
+      bodyRows.push(`<tr>${insRows[k].map((c) => `<td><ins>${escapeHtml(cleanMarkdownText(c))}</ins></td>`).join('')}</tr>`)
+    }
+  }
+  return `<table><thead><tr>${headHtml}</tr></thead><tbody>${bodyRows.join('')}</tbody></table>`
 }
 
 function splitParagraphs(md: string): string[] {
@@ -261,6 +325,12 @@ export function renderVisualDiffHtml(beforeMd: string, afterMd: string): string 
 
     const pairs = Math.min(delBlocks.length, insBlocks.length)
     for (let k = 0; k < pairs; k++) {
+      const oldTbl = parseTable(delBlocks[k])
+      const newTbl = parseTable(insBlocks[k])
+      if (oldTbl && newTbl) {
+        out.push(renderTableDiffHtml(oldTbl, newTbl))
+        continue
+      }
       const oldH = stripHeading(delBlocks[k])
       const newH = stripHeading(insBlocks[k])
       const oldText = oldH ? oldH.text : delBlocks[k]
@@ -269,10 +339,12 @@ export function renderVisualDiffHtml(beforeMd: string, afterMd: string): string 
       out.push(renderBlockHtml(insBlocks[k], inline))
     }
     for (let k = pairs; k < delBlocks.length; k++) {
-      out.push(renderBlockHtml(delBlocks[k], undefined, 'del'))
+      const tbl = parseTable(delBlocks[k])
+      out.push(tbl ? renderTableHtml(tbl, 'del') : renderBlockHtml(delBlocks[k], undefined, 'del'))
     }
     for (let k = pairs; k < insBlocks.length; k++) {
-      out.push(renderBlockHtml(insBlocks[k], undefined, 'ins'))
+      const tbl = parseTable(insBlocks[k])
+      out.push(tbl ? renderTableHtml(tbl, 'ins') : renderBlockHtml(insBlocks[k], undefined, 'ins'))
     }
   }
   return out.join('\n')

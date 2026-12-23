@@ -126,19 +126,36 @@ local function handler()
         end
         local metadata = node.metadata
         if type(metadata) ~= "table" then metadata = {} end
+        local payload: { [string]: any } = {
+            id = node.id,
+            parent_id = node.parent_id,
+            node_type = node.node_type,
+            external_source = node.external_source,
+            external_id = node.external_id,
+            content_type = node.content_type,
+            content = node.content,
+            metadata = metadata,
+            created_at = node.created_at,
+            updated_at = node.updated_at,
+        }
+        if node.node_type == "document" and node.parent_id == nil then
+            local org_map = library_org.batch_org_meta(store_row.id, { node.id }) or {}
+            local sug_map = document_collab.batch_pending_suggestion_counts(store_row.id, { node.id }) or {}
+            local live_map = room_client.peek_editors(store_row.id, { node.id }) or {}
+            local org = org_map[node.id]
+            payload.folder_id = org and org.folder_id or nil
+            payload.is_template = org and org.is_template == true or false
+            payload.trashed_at = org and org.trashed_at or nil
+            payload.last_editor_id = org and org.last_editor_id or nil
+            payload.last_editor_name = org and org.last_editor_name or nil
+            payload.last_editor_kind = org and org.last_editor_kind or nil
+            payload.pending_suggestions = sug_map[node.id] or 0
+            payload.active_editors = live_map[node.id] or 0
+        end
         res:set_status(http.STATUS.OK)
         res:write_json({
             success = true,
-            node = {
-                id = node.id,
-                parent_id = node.parent_id,
-                node_type = node.node_type,
-                content_type = node.content_type,
-                content = node.content,
-                metadata = metadata,
-                created_at = node.created_at,
-                updated_at = node.updated_at,
-            },
+            node = payload,
         })
         return
     end

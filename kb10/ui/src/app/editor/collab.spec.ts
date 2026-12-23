@@ -149,4 +149,31 @@ describe('real-time Y.XmlFragment convergence, awareness carets, and visual inli
     expect(html).toContain('<pre><code>')
     expect(html).toContain('const ok = true')
   })
+
+  it('renders edited Markdown pipe tables as real HTML tables with per-cell <del>/<ins> diff', () => {
+    const before = [
+      '## Who decides',
+      '',
+      '| Discount | Decides |',
+      '| --- | --- |',
+      '| Up to 15 % | Account manager |',
+      '| Above | Management |',
+    ].join('\n')
+    const after = [
+      '## Who decides',
+      '',
+      '| Discount | Decides |',
+      '| --- | --- |',
+      '| Up to 10 % | Account manager |',
+      '| Up to 20 % | Head of sales |',
+      '| Above | Management |',
+    ].join('\n')
+
+    const html = renderVisualDiffHtml(before, after)
+    expect(html).toContain('<table><thead><tr><th>Discount</th><th>Decides</th></tr></thead>')
+    expect(html).toContain('<del>15</del>')
+    expect(html).toContain('<ins>10</ins>')
+    expect(html).toContain('<td><ins>Up to 20 %</ins></td><td><ins>Head of sales</ins></td>')
+    expect(html).not.toContain('| --- |')
+  })
 })
