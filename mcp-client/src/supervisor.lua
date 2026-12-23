@@ -7,12 +7,50 @@ local function worker_key(component_id: string, isolation_key: string): string
     return component_id .. "\0" .. isolation_key
 end
 
+local function claim_singleton(name: string, events_ch: any): (boolean, boolean, any)
+    local self_pid = tostring(process.pid())
+    local monitor_miss: any = nil
+    while true do
+        local registered, reg_err = process.registry.register(name, nil, process.registry.CONSISTENT)
+        if registered and not reg_err then return true, false, nil end
+        local already = reg_err ~= nil and (pcall(function() return errors.is(reg_err, errors.ALREADY_EXISTS) end) and errors.is(reg_err, errors.ALREADY_EXISTS) or string.lower(tostring(reg_err)):find("already", 1, true) ~= nil)
+        if not already then return false, false, reg_err end
+        local owner, lookup_err = process.registry.lookup(name, process.registry.CONSISTENT)
+        if lookup_err and not (pcall(function() return errors.is(lookup_err, errors.NOT_FOUND) end) and errors.is(lookup_err, errors.NOT_FOUND)) then
+            return false, false, lookup_err
+        end
+        if owner then
+            local owner_pid = tostring(owner)
+            if owner_pid == self_pid then return true, false, nil end
+            local monitored, monitor_err = process.monitor(owner_pid)
+            if monitor_err or not monitored then
+                if monitor_miss then return false, false, monitor_err or "monitor failed" end
+                monitor_miss = monitor_err or true
+            else
+                while true do
+                    local res = channel.select({ events_ch:case_receive() })
+                    if not res.ok then return false, true, nil end
+                    local ev = res.value
+                    if type(ev) == "table" then
+                        if ev.kind == process.event.CANCEL then return false, true, nil end
+                        if tostring(ev.from) == owner_pid and (ev.kind == process.event.EXIT or ev.kind == process.event.LINK_DOWN or ev.kind == process.event.MONITOR_DOWN) then break end
+                    end
+                end
+                monitor_miss = nil
+            end
+        elseif monitor_miss then
+            return false, false, monitor_miss
+        end
+    end
+end
+
 local function main(_args: any)
     -- Callers on every node address the supervisor by its entry id.
-    local registered, reg_err = process.registry.register(NAME, nil, process.registry.CONSISTENT)
-    if not registered then error("register MCP supervisor: " .. tostring(reg_err)) end
-    local workers, pids = {}, {}
     local inbox, events = process.inbox(), process.events()
+    local claimed, cancelled, reg_err = claim_singleton(NAME, events)
+    if cancelled then return end
+    if not claimed then error("register MCP supervisor: " .. tostring(reg_err)) end
+    local workers, pids = {}, {}
     log:info("MCP client supervisor ready")
     while true do
         local selected = channel.select({ inbox:case_receive(), events:case_receive() })

@@ -76,8 +76,40 @@ local function construct(dependencies: any): any
 
         local events_ch = process.events()
         local inbox = process.inbox()
-        local registered, reg_err = notifier.register()
-        if not registered then error("Discord gateway registration failed: " .. tostring(reg_err)) end
+        local self_pid = tostring(process.pid())
+        local monitor_miss: any = nil
+        while true do
+            local registered, reg_err = notifier.register()
+            if registered and not reg_err then break end
+            local already = reg_err ~= nil and (pcall(function() return errors.is(reg_err, errors.ALREADY_EXISTS) end) and errors.is(reg_err, errors.ALREADY_EXISTS) or string.lower(tostring(reg_err)):find("already", 1, true) ~= nil)
+            if not already then error("Discord gateway registration failed: " .. tostring(reg_err)) end
+            local owner, lookup_err = process.registry.lookup(consts.HUB_NAME, process.registry.CONSISTENT)
+            if lookup_err and not (pcall(function() return errors.is(lookup_err, errors.NOT_FOUND) end) and errors.is(lookup_err, errors.NOT_FOUND)) then
+                error("Discord gateway owner lookup failed: " .. tostring(lookup_err))
+            end
+            if owner then
+                local owner_pid = tostring(owner)
+                if owner_pid == self_pid then break end
+                local monitored, monitor_err = process.monitor(owner_pid)
+                if monitor_err or not monitored then
+                    if monitor_miss then error("Discord gateway monitor failed: " .. tostring(monitor_err or "no acknowledgement")) end
+                    monitor_miss = monitor_err or true
+                else
+                    while true do
+                        local res = channel.select({ events_ch:case_receive() })
+                        if not res.ok then return end
+                        local ev = res.value
+                        if type(ev) == "table" then
+                            if ev.kind == process.event.CANCEL then return end
+                            if tostring(ev.from) == owner_pid and (ev.kind == process.event.EXIT or ev.kind == process.event.LINK_DOWN or ev.kind == process.event.MONITOR_DOWN) then break end
+                        end
+                    end
+                    monitor_miss = nil
+                end
+            elseif monitor_miss then
+                error("Discord gateway registration failed after owner exit: " .. tostring(monitor_miss))
+            end
+        end
 
         local ready, ready_err = (migrations_ready or migrations_applied)()
         if ready_err or not ready then
