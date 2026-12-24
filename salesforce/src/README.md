@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 # KickSide Salesforce
 
 Connects a person to their Salesforce org and gives agents a read capability.
