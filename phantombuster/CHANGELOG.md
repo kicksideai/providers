@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.41](https://github.com/kicksideai/providers/compare/phantombuster-v0.1.40...phantombuster-v0.1.41) (2026-12-24)
+
+
+### Features
+
+* **phantombuster:** ask before write tools run ([#370](https://github.com/kicksideai/providers/issues/370)) ([63c96a9](https://github.com/kicksideai/providers/commit/63c96a9d6d4448e8c12cc7aa9042bb9d790fb6f5))
+
 ## [0.1.40](https://github.com/kicksideai/providers/compare/phantombuster-v0.1.39...phantombuster-v0.1.40) (2026-12-24)
 
 

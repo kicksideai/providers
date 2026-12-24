@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.34](https://github.com/kicksideai/providers/compare/code-execution-v0.1.33...code-execution-v0.1.34) (2026-12-24)
+
+
+### Features
+
+* **code_execution:** ask before code run tools run ([#359](https://github.com/kicksideai/providers/issues/359)) ([827d69b](https://github.com/kicksideai/providers/commit/827d69b572ef1f2defa0ee7546d85d6bb7fe6b9a))
+
 ## [0.1.33](https://github.com/kicksideai/providers/compare/code-execution-v0.1.32...code-execution-v0.1.33) (2026-12-24)
 
 

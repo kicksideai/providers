@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/kicksideai/providers/compare/notion-v0.1.4...notion-v0.1.5) (2026-12-24)
+
+
+### Features
+
+* **notion:** ask before write tools run ([#369](https://github.com/kicksideai/providers/issues/369)) ([dcabfc5](https://github.com/kicksideai/providers/commit/dcabfc5b1c837e67296cb100b01cd524549d3656))
+
 ## [0.1.4](https://github.com/kicksideai/providers/compare/notion-v0.1.3...notion-v0.1.4) (2026-12-22)
 
 

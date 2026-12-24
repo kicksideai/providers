@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/kicksideai/providers/compare/wordpress-v1.0.3...wordpress-v1.1.0) (2026-12-24)
+
+
+### Features
+
+* **wordpress:** ask before site change tools run ([#372](https://github.com/kicksideai/providers/issues/372)) ([e1b394f](https://github.com/kicksideai/providers/commit/e1b394f7f2a4977055fb1247461a3b5416cb7402))
+
 ## [1.0.3](https://github.com/kicksideai/providers/compare/wordpress-v1.0.2...wordpress-v1.0.3) (2026-12-22)
 
 
