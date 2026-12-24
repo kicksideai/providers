@@ -26,7 +26,9 @@ entries:
       client_secret: kickside.sso.env:oidc_client_secret
       issuer: kickside.sso.env:oidc_issuer
     ui:
-      intro: "Point at any OIDC issuer (Okta, Auth0, Keycloak, dex, …). Its endpoints are discovered from /.well-known/openid-configuration; set the issuer before enabling."
+      intro: Register an app with your sign-in provider and enter its details here.
+      docs_label: Setup steps
+      docs_url: https://github.com/kicksideai/providers/blob/main/sso-oidc/README.md#set-up
     issuer_setting: issuer
     trust_email: false
     trust_email_setting: allow_unverified_email
@@ -48,7 +50,8 @@ entries:
     key: enabled
     value_type: bool
     default: false
-    description: Offer login via a generic OIDC issuer (Okta, Auth0, Keycloak, dex, …).
+    title: Enabled
+    description: Offer sign-in with this provider.
     scope: global
     editable: true
     visible: false
@@ -61,7 +64,8 @@ entries:
     key: issuer
     value_type: string
     default: ""
-    description: OIDC issuer URL; its /.well-known/openid-configuration is discovered automatically.
+    title: Issuer URL
+    description: The web address of the provider.
     scope: global
     editable: true
     visible: false
@@ -73,7 +77,8 @@ entries:
     key: client_id
     value_type: string
     default: ""
-    description: OIDC client id.
+    title: Client ID
+    description: From the app registered with the provider.
     scope: global
     editable: true
     visible: false
@@ -85,7 +90,8 @@ entries:
     key: client_secret
     value_type: secret
     default: ""
-    description: OIDC client secret.
+    title: Client secret
+    description: From the same app.
     scope: global
     editable: true
     visible: false
@@ -97,7 +103,8 @@ entries:
     key: scopes
     value_type: json
     default: []
-    description: Additional scopes (openid email profile are always requested).
+    title: Extra scopes
+    description: openid, email and profile are always requested.
     scope: global
     editable: true
     visible: false
@@ -110,10 +117,15 @@ entries:
     key: allow_unverified_email
     value_type: bool
     default: false
-    description: Allow unverified email
+    title: Allow unverified email
+    description: Someone could sign in with an address that is not theirs. Keep this off unless you trust the provider.
     scope: global
     editable: true
     visible: false
+    schema:
+      notice:
+        when: ["true"]
+        text: People can sign in with unconfirmed addresses.
 
   # Module-owned Settings block: this provider's own left-nav entry in the
   # "Single sign-on" group. The Settings page mounts kickside-sso-admin and hands

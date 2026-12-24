@@ -41,10 +41,24 @@ variables in the harness configuration for your test server.
 
 ## Provider configuration
 
-Install with `kickside/sso`. Open **System → Settings → SSO**, configure the
-provider credentials, and enable it. Register the callback displayed by the
-provider panel with the identity provider. SSO login is separate from a service
-OAuth connection.
+Install with `kickside/sso`. SSO login is separate from a service OAuth connection.
+
+### Set up
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open
+   **App registrations** and select **New registration**.
+2. Choose who can sign in. For your company only, choose accounts in this
+   organizational directory.
+3. Add a redirect URI of type **Web**:
+   `https://<your KickSide address>/api/public/sso/microsoft/callback`
+4. Copy the **Application (client) ID** and the **Directory (tenant) ID** from the
+   app's **Overview**.
+5. Under **Certificates & secrets**, create a client secret and copy its value.
+6. In KickSide, open **System → Settings → SSO**, enter the client ID,
+   the client secret and the tenant ID,
+   turn the provider on and save.
+
+### Settings
 
 | Setting | Type |
 | --- | --- |
@@ -56,13 +70,30 @@ OAuth connection.
 
 ### Tenant
 
-Set `tenant` to your own tenant ID or domain to admit only your organization; its
-email addresses find existing accounts. With `organizations`, `common` or
-`consumers`, people from other organizations or with personal accounts can sign in,
-and an email address finds or creates an account only when the token carries the
-optional claim `xms_edov`. Add `email` and `xms_edov` to the ID token under
-**App registrations → Token configuration** (or in the manifest's `optionalClaims`)
-in Microsoft Entra. People who are already linked sign in without it.
+Set your own tenant ID or domain to admit only your company. Its email addresses
+find existing accounts.
+
+With `organizations`, `common` or `consumers`, people from other companies or with
+personal accounts can sign in too. An email address then finds or creates an account
+only when Microsoft confirms it with the optional claim `xms_edov`. People who are
+already linked sign in without it.
+
+To add the claim:
+
+1. In the Microsoft Entra admin center, open **App registrations** and select your app.
+2. Open **Token configuration** and select **Add optional claim**.
+3. Select the token type **ID**, select `email` and `xms_edov`, and select **Add**.
+4. If `xms_edov` is not in the list, open **Manifest**, add both claims under
+   `optionalClaims`, keep the claims that are already there, and select **Save**:
+
+   ```json
+   "optionalClaims": {
+       "idToken": [
+           { "name": "email", "essential": false },
+           { "name": "xms_edov", "essential": false }
+       ]
+   }
+   ```
 
 ## Links
 

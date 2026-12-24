@@ -25,9 +25,9 @@ entries:
       client_secret: kickside.sso.env:microsoft_client_secret
       tenant: kickside.sso.env:microsoft_tenant
     ui:
-      intro: Register an app in Microsoft Entra ID, add a client secret, and set your tenant ID or domain. With "organizations", "common" or "consumers" people outside your company can sign in too, and an email address then counts only if the app sends the optional claim xms_edov.
-      docs_label: Entra app registrations
-      docs_url: https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade
+      intro: Register an app in Microsoft Entra ID and enter its details here.
+      docs_label: Setup steps
+      docs_url: https://github.com/kicksideai/providers/blob/main/sso-microsoft/README.md#set-up
     issuer_template: "https://login.microsoftonline.com/{tenant}/v2.0"
     tenant_setting: tenant
     trust_email: true
@@ -53,6 +53,7 @@ entries:
     key: enabled
     value_type: bool
     default: false
+    title: Enabled
     description: Offer "Sign in with Microsoft".
     scope: global
     editable: true
@@ -66,7 +67,8 @@ entries:
     key: client_id
     value_type: string
     default: ""
-    description: Microsoft Entra application (client) id.
+    title: Client ID
+    description: From the app's overview page.
     scope: global
     editable: true
     visible: false
@@ -78,7 +80,8 @@ entries:
     key: client_secret
     value_type: secret
     default: ""
-    description: Microsoft Entra client secret.
+    title: Client secret
+    description: The value from Certificates & secrets.
     scope: global
     editable: true
     visible: false
@@ -90,10 +93,15 @@ entries:
     key: tenant
     value_type: string
     default: "organizations"
-    description: Tenant ID or domain
+    title: Tenant
+    description: Your tenant ID or domain.
     scope: global
     editable: true
     visible: false
+    schema:
+      notice:
+        when: [organizations, common, consumers]
+        text: People outside your company can sign in too.
 
   - name: scopes
     kind: registry.entry
@@ -102,7 +110,8 @@ entries:
     key: scopes
     value_type: json
     default: []
-    description: Additional scopes (openid email profile are always requested).
+    title: Extra scopes
+    description: openid, email and profile are always requested.
     scope: global
     editable: true
     visible: false

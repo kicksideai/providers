@@ -41,10 +41,19 @@ variables in the harness configuration for your test server.
 
 ## Provider configuration
 
-Install with `kickside/sso`. Open **System → Settings → SSO**, configure the
-provider credentials, and enable it. Register the callback displayed by the
-provider panel with the identity provider. SSO login is separate from a service
-OAuth connection.
+Install with `kickside/sso`. SSO login is separate from a service OAuth connection.
+
+### Set up
+
+1. Register a web app (confidential client) with your sign-in provider.
+2. Set its redirect URI:
+   `https://<your KickSide address>/api/public/sso/oidc/callback`
+3. Copy the client ID, the client secret and the issuer URL. KickSide reads the
+   endpoints from `/.well-known/openid-configuration` under the issuer.
+4. In KickSide, open **System → Settings → SSO**, enter these three,
+   turn the provider on and save.
+
+### Settings
 
 | Setting | Type |
 | --- | --- |

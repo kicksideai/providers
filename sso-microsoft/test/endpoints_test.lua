@@ -12,6 +12,14 @@ local function define_tests()
             test.eq(d.seed_env.tenant, "kickside.sso.env:microsoft_tenant")
         end)
     end)
+    test.describe("Tenant setting", function()
+        test.it("tells an administrator when people outside the company can sign in", function()
+            local notice = registry.get("kickside.sso.providers.microsoft:tenant").data.schema.notice
+            test.eq(table.concat(notice.when, " "), "organizations common consumers")
+            test.is_true(#notice.text > 0)
+        end)
+    end)
+
     test.describe("Email confirmation", function()
         test.it("names the claim that confirms an email and the issuer of personal accounts", function()
             local d = registry.get("kickside.sso.providers.microsoft:provider").data

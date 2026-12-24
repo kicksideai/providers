@@ -41,10 +41,19 @@ variables in the harness configuration for your test server.
 
 ## Provider configuration
 
-Install with `kickside/sso`. Open **System → Settings → SSO**, configure the
-provider credentials, and enable it. Register the callback displayed by the
-provider panel with the identity provider. SSO login is separate from a service
-OAuth connection.
+Install with `kickside/sso`. SSO login is separate from a service OAuth connection.
+
+### Set up
+
+1. In GitHub, open [OAuth apps](https://github.com/settings/developers) under the
+   developer settings and register a new app.
+2. Set the authorization callback URL:
+   `https://<your KickSide address>/api/public/sso/github/callback`
+3. Copy the client ID, and create and copy a client secret.
+4. In KickSide, open **System → Settings → SSO**, enter both,
+   turn the provider on and save.
+
+### Settings
 
 | Setting | Type |
 | --- | --- |

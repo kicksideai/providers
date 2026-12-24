@@ -41,10 +41,19 @@ variables in the harness configuration for your test server.
 
 ## Provider configuration
 
-Install with `kickside/sso`. Open **System → Settings → SSO**, configure the
-provider credentials, and enable it. Register the callback displayed by the
-provider panel with the identity provider. SSO login is separate from a service
-OAuth connection.
+Install with `kickside/sso`. SSO login is separate from a service OAuth connection.
+
+### Set up
+
+1. In [Google Cloud credentials](https://console.cloud.google.com/apis/credentials),
+   create an OAuth client ID of type **Web application**.
+2. Add an authorized redirect URI:
+   `https://<your KickSide address>/api/public/sso/google/callback`
+3. Copy the client ID and the client secret.
+4. In KickSide, open **System → Settings → SSO**, enter both,
+   turn the provider on and save.
+
+### Settings
 
 | Setting | Type |
 | --- | --- |
