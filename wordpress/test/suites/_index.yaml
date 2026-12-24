@@ -122,6 +122,15 @@ entries:
       test: wippy.test:test
       transport: kickside.wordpress.client:transport
 
+  - name: mcp_tools_contract_test
+    kind: function.lua
+    meta: {type: test, suite: wordpress_packaging}
+    source: file://mcp_tools_contract_test.lua
+    method: run
+    modules: [funcs, json, registry, security, uuid]
+    imports:
+      test: wippy.test:test
+
   - name: call_delivery_tool
     kind: function.lua
     source: file://delivery_test.lua

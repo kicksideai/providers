@@ -992,7 +992,7 @@ entries:
       timeout: 90s
     source: file://wiki_tools_test.lua
     method: run
-    modules: [uuid]
+    modules: [registry, uuid]
     imports:
       test: wippy.test:test
       store: kickside.kb10.persist:store

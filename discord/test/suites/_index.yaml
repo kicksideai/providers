@@ -270,6 +270,17 @@ entries:
       discord_get: kickside.discord.traits:discord_get_lib
       discord_write: kickside.discord.traits:discord_write_lib
 
+  - name: traits_contract_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: discord
+    source: file://traits_contract_test.lua
+    method: run
+    modules: [registry]
+    imports:
+      test: wippy.test:test
+
   - name: channel_scope_test
     kind: function.lua
     meta: { type: test, suite: discord }

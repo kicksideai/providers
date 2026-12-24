@@ -77,7 +77,7 @@ entries:
       comment: GitHubRead and GitHubWrite argument validation and dispatch.
     source: file://traits_test.lua
     method: run
-    modules: [registry, json]
+    modules: [funcs, registry, json, security, uuid]
     imports:
       test: wippy.test:test
       read_tool: kickside.github.traits:read_tool_lib

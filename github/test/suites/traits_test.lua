@@ -1,11 +1,16 @@
 local test = require("test")
+local funcs = require("funcs")
 local json = require("json")
 local registry = require("registry")
+local security = require("security")
+local uuid = require("uuid")
 local read_tool = require("read_tool")
 local write_tool = require("write_tool")
 
 local READ_TOOL = "kickside.github.traits:read_tool"
 local WRITE_TOOL = "kickside.github.traits:write_tool"
+local REPO_READ_TOOL = "kickside.github.traits:repo_read_tool"
+local REPO_WRITE_TOOL = "kickside.github.traits:repo_write_tool"
 
 local function get_entry(id: string): any
     local entries, err = registry.find({ [".id"] = id })
@@ -108,10 +113,41 @@ local function define_tests()
         end)
 
         test.it("keeps connection selection out of model-facing schemas", function()
-            for _, id in ipairs({ READ_TOOL, WRITE_TOOL }) do
+            for _, id in ipairs({ READ_TOOL, WRITE_TOOL, REPO_READ_TOOL, REPO_WRITE_TOOL }) do
                 local schema_text = tostring(get_entry(id).meta.input_schema or "")
                 test.is_nil(schema_text:find("component_id", 1, true), id .. " exposes component_id")
                 test.is_nil(schema_text:find("connection_id", 1, true), id .. " exposes connection_id")
+            end
+        end)
+
+        test.it("enforces repo_read_tool and repo_write_tool contracts, scopes, approval, and fail-closed auth", function()
+            local rr = get_entry(REPO_READ_TOOL)
+            local rw = get_entry(REPO_WRITE_TOOL)
+            decode_schema(rr)
+            decode_schema(rw)
+            test.is_true(enum_contains(rr.meta.mcp.required_scopes, "state.read"))
+            test.is_false(enum_contains(rr.meta.mcp.required_scopes, "state.write"))
+            test.is_true(enum_contains(rw.meta.mcp.required_scopes, "state.read"))
+            test.is_true(enum_contains(rw.meta.mcp.required_scopes, "state.write"))
+            test.is_true(type(rw.meta.approval) == "table" and rw.meta.approval.required == true)
+
+            local scope = assert(security.new_scope({ assert(security.policy("app:user")) }))
+            local user = assert(security.new_actor("gh-repo-neg-" .. uuid.v7(), {}))
+            local missing = uuid.v4()
+            local calls = {
+                { id = REPO_READ_TOOL, args = { action = "list_repositories" } },
+                { id = REPO_WRITE_TOOL, args = { action = "create_branch", owner = "o", repo = "r", payload = { ref = "refs/heads/x", sha = "abc" } } },
+            }
+            for _, spec in ipairs(calls) do
+                local anon_out, anon_err = funcs.new():with_context({ connection_id = missing }):call(spec.id, spec.args)
+                test.is_true(anon_err ~= nil or (type(anon_out) == "table" and anon_out.success == false), spec.id .. " anon")
+
+                local no_conn_out, no_conn_err = funcs.new():with_actor(user):with_scope(scope):call(spec.id, spec.args)
+                test.is_true(no_conn_err ~= nil or (type(no_conn_out) == "table" and no_conn_out.success == false), spec.id .. " no_conn")
+
+                local bad_out, bad_err = funcs.new():with_actor(user):with_scope(scope)
+                    :with_context({ connection_id = missing }):call(spec.id, spec.args)
+                test.is_true(bad_err ~= nil or (type(bad_out) == "table" and bad_out.success == false), spec.id .. " missing")
             end
         end)
     end)

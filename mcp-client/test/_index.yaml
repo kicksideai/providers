@@ -230,6 +230,15 @@ entries:
     imports:
       test: wippy.test:test
 
+  - name: tools_trait_test
+    kind: function.lua
+    meta: { type: test, suite: mcp_client_metadata }
+    source: file://tools_trait_test.lua
+    method: run
+    modules: [funcs, registry, security, uuid]
+    imports:
+      test: wippy.test:test
+
   - name: dep.member_endpoint_contract
     kind: ns.dependency
     component: kickside/contract
