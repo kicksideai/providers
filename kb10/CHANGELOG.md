@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.83](https://github.com/kicksideai/providers/compare/kb10-v0.2.82...kb10-v0.2.83) (2026-12-24)
+
+
+### Bug Fixes
+
+* **kb10:** trigger conflict-exit compensation on stale settle conflicts ([#445](https://github.com/kicksideai/providers/issues/445)) ([384aada](https://github.com/kicksideai/providers/commit/384aada262c25e1a2551ad63c7b55d547344e8e3))
+
 ## [0.2.82](https://github.com/kicksideai/providers/compare/kb10-v0.2.81...kb10-v0.2.82) (2026-12-24)
 
 
