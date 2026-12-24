@@ -4,8 +4,8 @@ export VERSION
 MODULE := code-execution
 
 .PHONY: build publish lint test
-build:
-	cd ui && npm ci && npm run build
+build: ui-install
+	cd ui && npm run build
 lint:
 	cd test && wippy lint $(WIPPY_LINT_ARGS) --ns 'kickside.$(subst -,_,$(MODULE))' --ns 'kickside.$(subst -,_,$(MODULE)).*'
 test:
@@ -18,3 +18,5 @@ publish:
 .PHONY: lockrefresh
 lockrefresh:
 	cd test && wippy update $(WIPPY_UPDATE_ARGS)
+
+include ../ui-kit.mk

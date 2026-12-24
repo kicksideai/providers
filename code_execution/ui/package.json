@@ -22,7 +22,11 @@
       "build": "build"
     }
   },
+  "workspaces": [
+    "./.wippy/npm/@*/*"
+  ],
   "dependencies": {
+    "@kickside/ui-kit": "*",
     "@iconify/vue": "^5.0.0",
     "@wippy-fe/theme": "0.0.71",
     "@wippy-fe/webcomponent-core": "0.0.71",

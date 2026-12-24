@@ -1,3 +1,5 @@
+@import "@kickside/ui-kit/kx-tokens.css";
+
 .pbpick {
   display: grid;
   gap: 8px;
@@ -30,13 +32,13 @@
 }
 
 .pbpick-meta {
-  color: var(--p-success-600, var(--p-success-500));
+  color: var(--kx-ink-success);
 }
 
 .pbpick-meta.state-expired,
 .pbpick-meta.state-needs_reauth,
 .pbpick-meta.state-reauth_required {
-  color: var(--p-warn-600, var(--p-warn-500));
+  color: var(--kx-ink-warn);
 }
 
 .pbpick-hint {
@@ -44,5 +46,5 @@
 }
 
 .pbpick-error {
-  color: var(--p-danger-600, var(--p-danger-500));
+  color: var(--kx-ink-danger);
 }

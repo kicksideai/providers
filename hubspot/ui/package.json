@@ -11,7 +11,11 @@
     "package.json"
   ],
   "type": "module",
+  "workspaces": [
+    "./.wippy/npm/@*/*"
+  ],
   "dependencies": {
+    "@kickside/ui-kit": "*",
     "@wippy-fe/theme": "0.0.71",
     "@wippy-fe/webcomponent-core": "0.0.71",
     "@wippy-fe/webcomponent-vue": "0.0.71",

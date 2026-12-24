@@ -1,6 +1,8 @@
 /* Atlassian connect — shadow-DOM stylesheet (inlined). Uses the --p-* theme
    vocabulary so it renders in light and dark. */
 
+@import "@kickside/ui-kit/kx-tokens.css";
+
 :host,
 .atl {
   --atl-bg: var(--p-content-background);
@@ -103,7 +105,7 @@
 .atl-error {
   margin: 0;
   font-size: 13px;
-  color: var(--atl-danger);
+  color: var(--kx-ink-danger);
 }
 
 .atl-warn {
@@ -115,7 +117,7 @@
   border: 1px solid color-mix(in srgb, var(--p-warn-500) 35%, var(--atl-border));
   border-radius: 8px;
   background: color-mix(in srgb, var(--p-warn-500) 10%, transparent);
-  color: var(--p-warn-600, var(--p-warn-500));
+  color: var(--kx-ink-warn);
   font-size: 12px;
 }
 

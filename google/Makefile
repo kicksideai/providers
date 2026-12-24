@@ -19,8 +19,8 @@ test: prepare-test
 	cd test && "$(WIPPY_BIN)" install $(WIPPY_INSTALL_ARGS)
 	# Run omitted, boolean true and boolean false through the same harness.
 	node test/run-visibility-tests.mjs "$(WIPPY_BIN)" --set "vars.http_port=$(WIPPY_TEST_PORT)" $(WIPPY_TEST_ARGS)
-build:
-	cd ui && npm ci && npm run build
+build: ui-install
+	cd ui && npm run build
 publish:
 	@echo "Releases use GitHub Release Please (.github/workflows/release.yml)." >&2
 	@exit 1
@@ -29,3 +29,5 @@ publish:
 # The harness reads fixture copies that prepare-test makes, so the update loads them too.
 lockrefresh: prepare-test
 	cd test && wippy update $(WIPPY_UPDATE_ARGS)
+
+include ../ui-kit.mk

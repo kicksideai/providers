@@ -29,7 +29,7 @@ wippy-loading, wippy-error { height: 100%; }
 .mm-label { font-weight: 600; }
 .mm-hint { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--p-text-muted-color); font-size: 12px; line-height: 1.45; }
 .mm-hint svg { width: 14px; height: 14px; flex: none; margin-top: 1px; }
-.mm-hint-err { color: var(--p-danger-600, var(--p-danger-500)); }
+.mm-hint-err { color: var(--kx-ink-danger); }
 .mm-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .mm-form-foot { display: flex; justify-content: flex-end; padding-top: 4px; }
 .mm-suggest { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -71,7 +71,7 @@ wippy-loading, wippy-error { height: 100%; }
 .mm-conflict-bar {
   display: flex; align-items: center; gap: 8px; margin: 10px 10px 0; padding: 8px 10px;
   border-radius: var(--kx-radius-10); border: 1px solid var(--p-warn-500);
-  background: var(--kx-wash-warn); color: var(--p-warn-500);
+  background: var(--kx-wash-warn); color: var(--kx-ink-warn);
   font: inherit; font-size: 12.5px; font-weight: 600; text-align: left; cursor: pointer;
 }
 .mm-conflict-bar svg { width: 15px; height: 15px; flex: none; }
@@ -112,7 +112,7 @@ wippy-loading, wippy-error { height: 100%; }
 .mm-head-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mm-topic { font-size: 12.5px; font-weight: 600; color: var(--p-text-muted-color); }
 .mm-head-acts { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
-.mm-danger:hover:not(:disabled) { color: var(--p-danger-500); border-color: color-mix(in srgb, var(--p-danger-500) 45%, transparent); }
+.mm-danger:hover:not(:disabled) { color: var(--kx-ink-danger); border-color: color-mix(in srgb, var(--p-danger-500) 45%, transparent); }
 .mm-title { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.35; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .mm-edit { display: grid; gap: 8px; }
 .mm-edit-acts { display: flex; gap: 8px; }
@@ -176,7 +176,7 @@ wippy-loading, wippy-error { height: 100%; }
 .mm-run:last-child { border-bottom: none; }
 .mm-run-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .mm-run-t { font-weight: 600; }
-.mm-run-err { font-size: 12px; color: var(--p-danger-600, var(--p-danger-500)); overflow-wrap: anywhere; }
+.mm-run-err { font-size: 12px; color: var(--kx-ink-danger); overflow-wrap: anywhere; }
 
 .mm-sections { display: grid; gap: 22px; }
 .mm-section { display: grid; gap: 10px; }

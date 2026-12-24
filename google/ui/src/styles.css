@@ -1,3 +1,5 @@
+@import "@kickside/ui-kit/kx-tokens.css";
+
 .gpick {
   display: grid;
   gap: 8px;
@@ -32,14 +34,14 @@
 }
 
 .gmeta.state-connected {
-  color: var(--p-success-600);
+  color: var(--kx-ink-success);
   background: color-mix(in srgb, var(--p-success-500) 12%, transparent);
 }
 
 .gmeta.state-expired,
 .gmeta.state-needs_reauth,
 .gmeta.state-reauth_required {
-  color: var(--p-danger-600);
+  color: var(--kx-ink-danger);
   background: color-mix(in srgb, var(--p-danger-500) 12%, transparent);
 }
 
@@ -50,4 +52,4 @@
 }
 
 .ghint { color: var(--p-text-muted-color); }
-.gerr { color: var(--p-danger-600); }
+.gerr { color: var(--kx-ink-danger); }

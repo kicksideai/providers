@@ -1,7 +1,7 @@
 import { u as i, a as p, W as m } from "./wc-runtime-CuuaQDIp.js";
 import { defineComponent as f, computed as u, openBlock as a, createBlock as l } from "vue";
 import { _ as g } from "./PickerBody.vue_vue_type_script_setup_true_lang-DhxSgt-1.js";
-import { s as C } from "./styles-CV5852_Q.js";
+import { s as C } from "./styles-Vh50Iq9L.js";
 import { define as _ } from "@wippy-fe/proxy";
 const y = /* @__PURE__ */ f({
   __name: "ConfluencePicker",

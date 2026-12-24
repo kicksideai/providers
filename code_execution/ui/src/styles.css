@@ -1,4 +1,5 @@
 @import "@wippy-fe/theme/theme-config.css";
+@import "@kickside/ui-kit/kx-tokens.css";
 
 /* Run Code Block configuration. Host theme tokens keep the component portable across
    light and dark facades; all styles remain inside the web component's shadow root. */
@@ -57,7 +58,7 @@
 .ce-error {
   display: flex; align-items: center; gap: 8px; padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--p-danger-500) 35%, transparent); border-radius: 8px;
-  color: var(--p-danger-500); font-size: 12px;
+  color: var(--kx-ink-danger); font-size: 12px;
 }
 .ce-retry {
   margin-left: auto; padding: 4px 9px; appearance: none; cursor: pointer;
@@ -67,8 +68,8 @@
 .ce-retry:focus-visible { outline: 2px solid var(--p-primary-color); outline-offset: 1px; }
 .ce-assist-result { display: grid; gap: 8px; }
 .ce-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
-.ce-status.ok { color: var(--p-success-500); }
-.ce-status.bad { color: var(--p-danger-500); }
+.ce-status.ok { color: var(--kx-ink-success); }
+.ce-status.bad { color: var(--kx-ink-danger); }
 .ce-errors {
   margin: 0; padding: 8px 10px 8px 26px; border: 1px solid color-mix(in srgb, var(--p-danger-500) 35%, transparent);
   border-radius: 8px; color: var(--p-text-color); font-size: 12px; line-height: 1.5; list-style: disc;

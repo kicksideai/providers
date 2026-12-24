@@ -5,8 +5,8 @@ ENCRYPTION_KEY ?= 00000000000000000000000000000000000000000000000000000000000000
 export ENCRYPTION_KEY
 
 .PHONY: build lint test publish
-build:
-	cd ui && npm ci && npm run build
+build: ui-install
+	cd ui && npm run build
 lint:
 	cd test && wippy lint $(WIPPY_LINT_ARGS) --ns 'kickside.$(MODULE)' --ns 'kickside.$(MODULE).*'
 test:
@@ -18,3 +18,5 @@ publish:
 .PHONY: lockrefresh
 lockrefresh:
 	cd test && wippy update $(WIPPY_UPDATE_ARGS)
+
+include ../ui-kit.mk

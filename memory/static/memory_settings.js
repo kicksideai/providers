@@ -1,5 +1,5 @@
 import { l as o, P as i } from "./wc-runtime-DBE0CU59.js";
-import { m as n } from "./element-CzSM43lK.js";
+import { m as n } from "./element-BGfTgYn_.js";
 import { define as r } from "@wippy-fe/proxy";
 const m = { props: { type: "object", properties: { config: { type: "object", description: "Memory trait context { memory_id }.", default: {} } } } }, p = {
   wippy: m

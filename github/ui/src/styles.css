@@ -1,3 +1,5 @@
+@import "@kickside/ui-kit/kx-tokens.css";
+
 :host,
 .gh {
   --gh-bg: var(--p-content-background);
@@ -80,7 +82,7 @@
 }
 
 .gh-error {
-  color: var(--gh-danger);
+  color: var(--kx-ink-danger);
 }
 
 .gh-choice {
