@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.40](https://github.com/kicksideai/providers/compare/webscout-v0.1.39...webscout-v0.1.40) (2026-12-24)
+
+
+### Features
+
+* **webscout:** let the caller limit how much of a page comes back ([#341](https://github.com/kicksideai/providers/issues/341)) ([0263c67](https://github.com/kicksideai/providers/commit/0263c673fd2c3f9b5e8d5b55b77bfff200c85aca))
+
 ## [0.1.39](https://github.com/kicksideai/providers/compare/webscout-v0.1.38...webscout-v0.1.39) (2026-12-22)
 
 

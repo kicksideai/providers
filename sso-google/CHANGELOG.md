@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.18](https://github.com/kicksideai/providers/compare/sso-google-v0.1.17...sso-google-v0.1.18) (2026-12-24)
+
+
+### Bug Fixes
+
+* **modules:** ship user-facing Hub READMEs and add contract guard ([#435](https://github.com/kicksideai/providers/issues/435)) ([60246b1](https://github.com/kicksideai/providers/commit/60246b1ffd74bf9c6157bf0cf197a7cb9e84e985))
+* **sso:** clearer sign-in settings with setup steps ([#392](https://github.com/kicksideai/providers/issues/392)) ([4529a55](https://github.com/kicksideai/providers/commit/4529a5544425d74c412884fea3fb37326acc9333))
+
 ## [0.1.17](https://github.com/kicksideai/providers/compare/sso-google-v0.1.16...sso-google-v0.1.17) (2026-12-22)
 
 

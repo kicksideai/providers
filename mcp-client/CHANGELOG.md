@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.17](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.16...mcp-client-v0.2.17) (2026-12-24)
+
+
+### Bug Fixes
+
+* **providers:** add bounded standby backoff on repeated MONITOR_DOWN ([#437](https://github.com/kicksideai/providers/issues/437)) ([8ccaecb](https://github.com/kicksideai/providers/commit/8ccaecbb0b55c4d7950003f87a7b724014f111b4))
+* **providers:** standby monitor loops for CONSISTENT singletons and EVENTUAL dataflow policy ([#432](https://github.com/kicksideai/providers/issues/432)) ([23d0658](https://github.com/kicksideai/providers/commit/23d0658a18941cd2266ca63422668d9b7d8a7829))
+
 ## [0.2.16](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.15...mcp-client-v0.2.16) (2026-12-22)
 
 
