@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.28](https://github.com/kicksideai/providers/compare/slack-v0.1.27...slack-v0.1.28) (2026-12-24)
+
+
+### Features
+
+* **slack:** ask before write tools run ([#354](https://github.com/kicksideai/providers/issues/354)) ([526f023](https://github.com/kicksideai/providers/commit/526f0232451ac44499eb65facda6657ed4bb812a))
+
+
+### Bug Fixes
+
+* **providers:** add bounded standby backoff on repeated MONITOR_DOWN ([#437](https://github.com/kicksideai/providers/issues/437)) ([8ccaecb](https://github.com/kicksideai/providers/commit/8ccaecbb0b55c4d7950003f87a7b724014f111b4))
+* **providers:** connections follow the sharing rights: View reads, Edit writes ([3c11eeb](https://github.com/kicksideai/providers/commit/3c11eeb1ed72d6d87097b9bab2716290b0768127))
+* **providers:** standby monitor loops for CONSISTENT singletons and EVENTUAL dataflow policy ([#432](https://github.com/kicksideai/providers/issues/432)) ([23d0658](https://github.com/kicksideai/providers/commit/23d0658a18941cd2266ca63422668d9b7d8a7829))
+* **providers:** Writing through a shared connection needs "Edit this item"; ask the owner of the connection. ([f8dc88f](https://github.com/kicksideai/providers/commit/f8dc88f4ce7fa0248efb8b55c93309a3aea1eeef))
+* **providers:** Writing through a shared connection needs "Edit this item"; ask the owner of the connection. ([4189276](https://github.com/kicksideai/providers/commit/41892764c24d4e71697d22ec267407643dcb1baf))
+
 ## [0.1.27](https://github.com/kicksideai/providers/compare/slack-v0.1.26...slack-v0.1.27) (2026-12-22)
 
 
