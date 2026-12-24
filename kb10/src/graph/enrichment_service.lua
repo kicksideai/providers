@@ -257,6 +257,8 @@ end
 local function claim_singleton(name: string, events_ch: any): (boolean, boolean, any)
     local self_pid = type(process.pid) == "function" and tostring(process.pid()) or ""
     local monitor_miss: any = nil
+    local last_owner_pid: string? = nil
+    local same_owner_retries = 0
     while true do
         local registered, reg_err = process.registry.register(name, nil, process.registry.CONSISTENT)
         if registered and not reg_err then return true, false, nil end
@@ -269,6 +271,21 @@ local function claim_singleton(name: string, events_ch: any): (boolean, boolean,
         if owner then
             local owner_pid = tostring(owner)
             if owner_pid == self_pid then return true, false, nil end
+            if owner_pid == last_owner_pid then
+                same_owner_retries = same_owner_retries + 1
+                local delay_ms = math.min(2000, 250 * (2 ^ math.min(same_owner_retries - 1, 3)))
+                local timer = time.after(tostring(delay_ms) .. "ms")
+                while true do
+                    local res = channel.select({ events_ch:case_receive(), timer:case_receive() })
+                    if not res.ok then return false, true, nil end
+                    if res.channel == timer then break end
+                    local ev = res.value
+                    if type(ev) == "table" and ev.kind == process.event.CANCEL then return false, true, nil end
+                end
+            else
+                last_owner_pid = owner_pid
+                same_owner_retries = 0
+            end
             local monitored, monitor_err = process.monitor(owner_pid)
             if monitor_err or not monitored then
                 if monitor_miss then return false, false, monitor_err or "monitor failed" end

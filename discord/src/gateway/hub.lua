@@ -1,6 +1,7 @@
 local connection = require("connection")
 local process = require("process")
 local channel = require("channel")
+local time = require("time")
 local logger = require("logger")
 local env = require("env")
 local component = require("component")
@@ -78,6 +79,8 @@ local function construct(dependencies: any): any
         local inbox = process.inbox()
         local self_pid = type(process.pid) == "function" and tostring(process.pid()) or ""
         local monitor_miss: any = nil
+        local last_owner_pid: string? = nil
+        local same_owner_retries = 0
         while true do
             local registered, reg_err = notifier.register()
             if registered and not reg_err then break end
@@ -90,6 +93,21 @@ local function construct(dependencies: any): any
             if owner then
                 local owner_pid = tostring(owner)
                 if owner_pid == self_pid then break end
+                if owner_pid == last_owner_pid then
+                    same_owner_retries = same_owner_retries + 1
+                    local delay_ms = math.min(2000, 250 * (2 ^ math.min(same_owner_retries - 1, 3)))
+                    local timer = time.after(tostring(delay_ms) .. "ms")
+                    while true do
+                        local res = channel.select({ events_ch:case_receive(), timer:case_receive() })
+                        if not res.ok then return end
+                        if res.channel == timer then break end
+                        local ev = res.value
+                        if type(ev) == "table" and ev.kind == process.event.CANCEL then return end
+                    end
+                else
+                    last_owner_pid = owner_pid
+                    same_owner_retries = 0
+                end
                 local monitored, monitor_err = process.monitor(owner_pid)
                 if monitor_err or not monitored then
                     if monitor_miss then error("Discord gateway monitor failed: " .. tostring(monitor_err or "no acknowledgement")) end

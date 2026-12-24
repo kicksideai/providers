@@ -46,7 +46,7 @@ entries:
       comment: Telegram polling supervisor; enumerates Telegram connections and spawns one worker per bot token.
     source: file://hub.lua
     method: main
-    modules: [channel, logger, env, process, registry]
+    modules: [channel, logger, env, process, registry, time]
     imports:
       await: wippy.migration:await
       component: kickside.component:component

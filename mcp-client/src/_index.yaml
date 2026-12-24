@@ -135,7 +135,7 @@ entries:
     kind: process.lua
     source: file://supervisor.lua
     method: main
-    modules: [channel, logger, process]
+    modules: [channel, logger, process, time]
 
   - name: supervisor.service
     kind: process.service
