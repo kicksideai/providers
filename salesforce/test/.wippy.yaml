@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+vars:
+  pg_host: localhost
+  pg_port: 5433
+  pg_database: kickside_test_salesforce
+  pg_username: kickside
+  pg_password: kickside
+override:
+  # The stand-in answers under the org's host names on this address.
+  kickside.oauth.security:deny_private_provider:policy.conditions:
+    - field: resource
+      operator: ne
+      value: 127.0.0.1
+profiles:
+  postgres:
+    override:
+      app:db:kind: db.sql.postgres
+      app:db:host: ${pg_host}
+      app:db:port: ${pg_port}
+      app:db:database: ${pg_database}
+      app:db:username: ${pg_username}
+      app:db:password: ${pg_password}
+      app:db:options.sslmode: disable
+      app:db:pool.max_open: 16
+      app:db:pool.max_idle: 8
+registry:
+  dispatch_internal_kinds:
+  - registry.entry
+  - ns.requirement
+  - ns.dependency
+  - ns.definition
+  - security.scope
+  enable_history: true
+  history_type: memory
+workspace:
+  replacements:
+    kickside/salesforce: ..
+    kickside/oauth: ../../../kickside/platform/oauth
+    kickside/security: ../../../kickside/platform/security
+    kickside/realtime-dispatch: ../../../kickside/core/realtime-dispatch
+    kickside/component: ../../../kickside/core/component
+    kickside/connection: ../../../kickside/platform/connection
+    kickside/core: ../../../kickside/core/core
+    kickside/execution: ../../../kickside/core/execution
+    kickside/jobs: ../../../kickside/core/jobs
+    kickside/settings: ../../../kickside/platform/settings
+    kickside/users: ../../../kickside/platform/users

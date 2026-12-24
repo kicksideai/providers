@@ -7,6 +7,16 @@
   "bump-patch-for-minor-pre-major": true,
   "bootstrap-sha": "686ff9190d6924dd6df9d73b5d85879bcac31449",
   "packages": {
+    "salesforce": {
+      "component": "salesforce",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "salesforce/test",
+        "salesforce/.wippy",
+        "salesforce/wippy.lock"
+      ]
+    },
     "mail-mailgun": {
       "component": "mail-mailgun",
       "changelog-path": "CHANGELOG.md",

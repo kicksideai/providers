@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: salesforce-test
+description: Standalone runnable harness that boots kickside/salesforce and checks provider declarations.

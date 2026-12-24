@@ -365,6 +365,25 @@
       "pg_database": "kickside_test_hubspot",
       "extra_tests": []
     },
+    "salesforce": {
+      "path": "salesforce",
+      "organization": "kickside",
+      "module": "salesforce",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lint",
+        "test",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_salesforce",
+      "extra_tests": []
+    },
     "kb10": {
       "path": "kb10",
       "organization": "kickside",

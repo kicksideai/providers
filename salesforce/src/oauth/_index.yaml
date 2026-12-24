@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.salesforce.oauth
+entries:
+  - name: org_address
+    kind: env.variable
+    variable: SALESFORCE_ORG_ADDRESS
+    meta:
+      comment: My Domain host of the Salesforce org.
+  - name: setting_org_address
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.salesforce.oauth:validate_org_address
+    namespace: kickside.salesforce.oauth
+    key: org_address
+    value_type: string
+    default: ''
+    title: My Domain address
+    order: 10
+    description: My Domain address of the Salesforce org, such as acme.my.salesforce.com.
+    scope: global
+    editable: true
+
+  - name: validate_org_address
+    kind: function.lua
+    meta:
+      comment: Refuses an org address outside Salesforce's My Domain hosts.
+    source: file://validate_org_address.lua
+    method: validate
+    imports:
+      address: kickside.salesforce.client:address
+
+  - name: client_id
+    kind: env.variable
+    variable: SALESFORCE_CLIENT_ID
+    meta:
+      comment: Consumer key of the org's External Client App.
+  - name: setting_client_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.salesforce.oauth
+    key: client_id
+    value_type: secret
+    default: ''
+    title: Consumer key
+    order: 20
+    description: Consumer key of the org's External Client App.
+    scope: global
+    editable: true
+
+  - name: client_secret
+    kind: env.variable
+    variable: SALESFORCE_CLIENT_SECRET
+    meta:
+      comment: Consumer secret of the org's External Client App.
+  - name: setting_client_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.salesforce.oauth
+    key: client_secret
+    value_type: secret
+    default: ''
+    title: Consumer secret
+    order: 30
+    description: Consumer secret of the org's External Client App.
+    scope: global
+    editable: true
+
+  - name: provider
+    kind: registry.entry
+    meta:
+      type: component
+      title: Salesforce
+      comment: Sign in to your Salesforce org. An administrator sets up the app in Settings first.
+      group: CRM
+      tags:
+        - salesforce
+        - oauth
+      class:
+        - connection
+        - oauth_connection
+      component:
+        icon: simple-icons:salesforce
+      oauth_provider: salesforce
+    description: Connect Salesforce.
+    component_contract_id: kickside.oauth:oauth_connection
+    connector_contract:
+      implementation_id: kickside.oauth:base_connector
+      context_values:
+        oauth_authorization_endpoint: https://{tenant}/services/oauth2/authorize
+        oauth_token_endpoint: https://{tenant}/services/oauth2/token
+        oauth_userinfo_endpoint: https://{tenant}/services/oauth2/userinfo
+        oauth_tenant_env: kickside.salesforce.oauth:org_address
+        oauth_tenant_setting: kickside.salesforce.oauth:org_address
+        oauth_client_id_env: kickside.salesforce.oauth:client_id
+        oauth_client_secret_env: kickside.salesforce.oauth:client_secret
+        oauth_client_id_setting: kickside.salesforce.oauth:client_id
+        oauth_client_secret_setting: kickside.salesforce.oauth:client_secret
+        oauth_use_pkce: true
+        oauth_pkce_method: S256
+        oauth_token_auth_method: client_secret_post
+        oauth_token_body_encoding: form
+        oauth_extra_auth_params: {}
+        oauth_token_fields:
+          - instance_url
+        oauth_idle_lifetime_seconds: 2592000
+        oauth_error_texts:
+          access_denied: Your Salesforce administrator must allow you to use the KickSide app (Setup, External Client App Manager, the app, Policies).
+          invalid_grant: Salesforce ended this connection. Connect again.
+    default_scopes:
+      - api
+      - refresh_token
+      - openid
+    available_scopes:
+      - name: Records
+        description: Work with your records as you.
+        scope: api
+      - name: Stay connected
+        description: Keep the connection when you are away.
+        scope: refresh_token
+      - name: Identity
+        description: Know who you are.
+        scope: openid
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: salesforce
+    title: Salesforce
+    icon: simple-icons:salesforce
+    group: Integrations
+    order: 40
+    namespace: kickside.salesforce.oauth
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.salesforce.oauth
+      title: Salesforce
+      icon: simple-icons:salesforce
+      help: 'A Salesforce administrator does these steps once, and the app stays in your own org. Salesforce gives API access in Enterprise, Performance, Unlimited and Developer Edition, and in Professional Edition with the paid API add-on. Every person who connects needs the permission API Enabled. After the setup each person opens Connections, chooses Salesforce, Connect, then Allow. One connection per Salesforce user is enough: Salesforce keeps five approvals per person and ends the oldest after that.'
+      steps:
+        - In Setup, open External Client App Manager and choose New. You need the permission "Create, edit, and delete External Client Apps".
+        - Enter a name and a contact e-mail, and set the distribution to Local.
+        - 'Enable OAuth and paste this callback address: {callback}'
+        - Choose the scopes api, refresh_token and openid.
+        - Tick Require secret for the web server flow and for refresh, then choose Create.
+        - Under Policies, set "Admin approved users are pre-authorized" and choose the permission set of the people who may connect.
+        - Copy the consumer key and consumer secret.
+        - Below, enter your org's My Domain address, such as acme.my.salesforce.com (a sandbox has its own), the key and the secret, then save.

@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.salesforce
+
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Salesforce
+      comment: Salesforce connection through the customer's own External Client App, with a read capability.
+
+  - name: env_storage
+    kind: ns.requirement
+    meta:
+      comment: Host env storage for the app credentials set through the environment.
+      description: Host env storage for the app credentials set through the environment.
+    targets:
+      - entry: kickside.salesforce.oauth:client_id
+        path: .storage
+      - entry: kickside.salesforce.oauth:client_secret
+        path: .storage
+      - entry: kickside.salesforce.oauth:org_address
+        path: .storage
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.22'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: dep.kickside.oauth
+    kind: ns.dependency
+    component: kickside/oauth
+    version: '>=0.1.54'
+
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '>=0.3.30'
