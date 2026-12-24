@@ -160,3 +160,116 @@ entries:
       render: kickside.knowledge.traits:kb_render
       kb_nodes: kickside.kb10.reader:kb_nodes
       implementation: kickside.kb10.traits:node_tools_implementation
+
+  - name: wiki_tools_implementation
+    kind: library.lua
+    meta: { comment: Shared implementation behind the read-only Wiki browsing tools (ListWikiPages / ReadWikiPage / GetWikiLinks). }
+    source: file://wiki_tools.lua
+    modules: [uuid]
+    imports:
+      render: kickside.knowledge.traits:kb_render
+      kb_nodes: kickside.kb10.reader:kb_nodes
+      wiki_structure: kickside.kb10.persist:wiki_structure
+      component: kickside.component:component
+      tool_result: kickside.contract:tool_result
+      text_trim: kickside.contract:text_trim
+
+  - name: wiki_list_pages_tool
+    kind: function.lua
+    meta:
+      type: tool
+      mcp: { required_scopes: [state.read] }
+      title: List Wiki Pages
+      llm_alias: ListWikiPages
+      llm_description: "List the page hierarchy of a wiki knowledge base in sidebar order (Home, pinned pages, parent pages and indented child pages) with heading counts, incoming/outgoing link counts, and topics. Pass parent_page_id to list direct children of one page. Use ReadWikiPage to read a page (or section) and GetWikiLinks to inspect backlinks and outgoing links."
+      input_schema: |
+        {
+          "type": "object",
+          "properties": {
+            "kb_id": { "type": "string", "description": "Target KB id; required only when several KBs are configured (use the @kbid from QueryKB results)" },
+            "parent_page_id": { "type": "string", "description": "Optional parent page UUID to list only its direct child pages" },
+            "limit": { "type": "integer", "description": "Max pages returned (default 50)", "minimum": 1, "maximum": 100 },
+            "offset": { "type": "integer", "description": "Pagination offset", "minimum": 0 }
+          },
+          "required": []
+        }
+      output_schema: |
+        {
+          "description": "Refused access, an invalid parent_page_id, a missing KB/parent or a store failure is a typed error.",
+          "oneOf": [
+            { "type": "string", "description": "Markdown list of wiki pages in tree order with Home/pinned markers, heading counts, incoming/outgoing link counts, topics, and pagination continuation when truncated." },
+            { "type": "object", "description": "An unresolved kb_id returns this domain error; kb_ids names the configured KBs when several are.",
+              "properties": { "success": { "const": false }, "error": { "type": "string" }, "kb_ids": { "type": "array", "items": { "type": "string" } } },
+              "required": ["success", "error"] }
+          ]
+        }
+    source: file://wiki_list_pages_tool.lua
+    method: list_pages
+    imports:
+      implementation: kickside.kb10.traits:wiki_tools_implementation
+
+  - name: wiki_read_page_tool
+    kind: function.lua
+    meta:
+      type: tool
+      mcp: { required_scopes: [state.read] }
+      title: Read Wiki Page
+      llm_alias: ReadWikiPage
+      llm_description: "Read one wiki page in full (with its section heading index and #slug anchors), or pass section (a heading slug or title) to read only that section."
+      input_schema: |
+        {
+          "type": "object",
+          "properties": {
+            "kb_id": { "type": "string", "description": "Target KB id; required only when several KBs are configured (use the @kbid from QueryKB results)" },
+            "page_id": { "type": "string", "description": "Wiki page UUID (from ListWikiPages, QueryKB, or GetWikiLinks)" },
+            "section": { "type": "string", "description": "Optional heading slug (e.g. approval-matrix) or heading title to read only that section" }
+          },
+          "required": ["page_id"]
+        }
+      output_schema: |
+        {
+          "description": "Refused access, an invalid page_id, a missing page/section or a store failure is a typed error.",
+          "oneOf": [
+            { "type": "string", "description": "Markdown page header, optional ## Sections index with #slug anchors, and the full page or requested section content." },
+            { "type": "object", "description": "An unresolved kb_id returns this domain error; kb_ids names the configured KBs when several are.",
+              "properties": { "success": { "const": false }, "error": { "type": "string" }, "kb_ids": { "type": "array", "items": { "type": "string" } } },
+              "required": ["success", "error"] }
+          ]
+        }
+    source: file://wiki_read_page_tool.lua
+    method: read_page
+    imports:
+      implementation: kickside.kb10.traits:wiki_tools_implementation
+
+  - name: wiki_links_tool
+    kind: function.lua
+    meta:
+      type: tool
+      mcp: { required_scopes: [state.read] }
+      title: Get Wiki Page Links
+      llm_alias: GetWikiLinks
+      llm_description: "Inspect incoming backlinks, outgoing [[Page#Section]] links, and topics for one wiki page."
+      input_schema: |
+        {
+          "type": "object",
+          "properties": {
+            "kb_id": { "type": "string", "description": "Target KB id; required only when several KBs are configured (use the @kbid from QueryKB results)" },
+            "page_id": { "type": "string", "description": "Wiki page UUID (from ListWikiPages, QueryKB, or ReadWikiPage)" },
+            "limit": { "type": "integer", "description": "Max links per direction (default 25)", "minimum": 1, "maximum": 50 }
+          },
+          "required": ["page_id"]
+        }
+      output_schema: |
+        {
+          "description": "Refused access, an invalid page_id, a missing page or a store failure is a typed error.",
+          "oneOf": [
+            { "type": "string", "description": "Markdown summary with ## Incoming backlinks, ## Outgoing links (including section anchors, link text and snippet), and ## Topics." },
+            { "type": "object", "description": "An unresolved kb_id returns this domain error; kb_ids names the configured KBs when several are.",
+              "properties": { "success": { "const": false }, "error": { "type": "string" }, "kb_ids": { "type": "array", "items": { "type": "string" } } },
+              "required": ["success", "error"] }
+          ]
+        }
+    source: file://wiki_links_tool.lua
+    method: get_links
+    imports:
+      implementation: kickside.kb10.traits:wiki_tools_implementation

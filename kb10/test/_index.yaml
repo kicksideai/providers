@@ -966,6 +966,40 @@ entries:
       store: kickside.kb10.persist:store
       documents: kickside.kb10.persist:documents
       wiki_structure: kickside.kb10.persist:wiki_structure
+
+  - name: wiki_tools_access_stub
+    kind: library.lua
+    source: file://wiki_tools_access_stub.lua
+
+  - name: wiki_tools_under_test
+    kind: library.lua
+    source: file://src_link/traits/wiki_tools.lua
+    modules: [uuid]
+    imports:
+      render: kickside.knowledge.traits:kb_render
+      kb_nodes: kickside.kb10.reader:kb_nodes
+      wiki_structure: kickside.kb10.persist:wiki_structure
+      component: app:wiki_tools_access_stub
+      tool_result: kickside.contract:tool_result
+      text_trim: kickside.contract:text_trim
+
+  - name: wiki_tools_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: kb10_documents
+      timeout: 90s
+    source: file://wiki_tools_test.lua
+    method: run
+    modules: [uuid]
+    imports:
+      test: wippy.test:test
+      store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      library_org: kickside.kb10.persist:library_org
+      wiki_structure: kickside.kb10.persist:wiki_structure
+      wiki_tools: app:wiki_tools_under_test
+      access_stub: app:wiki_tools_access_stub
       ops: kickside.kb10.persist:ops
 
   - name: documents_soak_and_leak_test
