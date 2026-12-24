@@ -59,7 +59,8 @@ local function upgrade_cases()
                 end
                 scheduler = assert(process.spawn_monitored("kickside.core.jobs.service:worker","app:processes"))
                 local start_deadline = time.now():add("8s")
-                while not process.registry.lookup("kickside.core.jobs.worker_pool", process.registry.CONSISTENT) do
+                while not (process.registry.lookup("kickside.core.jobs.worker_pool", process.registry.LOCAL)
+                    or process.registry.lookup("kickside.core.jobs.worker_pool", process.registry.CONSISTENT)) do
                     if time.now():after(start_deadline) then error("test Jobs pool did not register") end
                     time.sleep("10ms")
                 end
