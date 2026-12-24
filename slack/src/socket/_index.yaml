@@ -98,7 +98,7 @@ entries:
       comment: Socket Mode supervisor -- waits for the component store, enumerates slack connections, and spawns/supervises one worker per connection. Channel coverage is resolved per message by kickside.channel:receive; the hub owns no routing.
     source: file://hub.lua
     method: main
-    modules: [channel, logger, env, process, registry]
+    modules: [channel, logger, env, process, registry, time]
     imports:
       await: wippy.migration:await
       component: kickside.component:component
