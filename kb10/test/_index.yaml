@@ -966,6 +966,7 @@ entries:
       store: kickside.kb10.persist:store
       documents: kickside.kb10.persist:documents
       wiki_structure: kickside.kb10.persist:wiki_structure
+      ops: kickside.kb10.persist:ops
 
   - name: wiki_tools_access_stub
     kind: library.lua
