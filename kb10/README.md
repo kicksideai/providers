@@ -133,6 +133,9 @@ resource access determine which tools are available.
 | [`BrowseKB`](src/traits/_index.yaml) | `limit`, `offset` |
 | [`TraverseKBGraph`](src/traits/_index.yaml) | `limit` |
 | [`SurveyKB`](src/traits/_index.yaml) | `limit` |
+| [`ListWikiPages`](src/traits/_index.yaml) | `parent_page_id`, `limit`, `offset` |
+| [`ReadWikiPage`](src/traits/_index.yaml) | `page_id`, `section` |
+| [`GetWikiLinks`](src/traits/_index.yaml) | `page_id`, `limit` |
 
 ### Host requirements
 
