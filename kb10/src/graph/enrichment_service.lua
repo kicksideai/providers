@@ -269,50 +269,82 @@ local function run_enrichment(store_id: string, component_id: string, document_n
     end
 end
 
-local function claim_singleton(name: string, events_ch: any): (boolean, boolean, any)
-    local self_pid = type(process.pid) == "function" and tostring(process.pid()) or ""
+local function is_transient_registry_error(err: any): boolean
+    if err == nil then return false end
+    if errors.is(err, errors.UNAVAILABLE) or errors.is(err, errors.TIMEOUT) then
+        return true
+    end
+    local ok, retryable = pcall(function() return (err :: any):retryable() end)
+    return ok and retryable == true
+end
+
+local function claim_singleton(name: string, events_ch: any, dependencies: any?): (boolean, boolean, any)
+    local deps = dependencies or {}
+    local proc = deps.process or process
+    local chan = deps.channel or channel
+    local clock = deps.time or time
+    local self_pid = type(proc.pid) == "function" and tostring(proc.pid()) or ""
     local monitor_miss: any = nil
     local last_owner_pid: string? = nil
     local same_owner_retries = 0
+    local transient_retries = 0
+    local function wait_backoff(attempt: integer): boolean
+        local delay_ms = math.min(2000, 250 * (2 ^ math.min(attempt - 1, 3)))
+        local timer = clock.after(tostring(delay_ms) .. "ms")
+        while true do
+            local res = chan.select({ events_ch:case_receive(), timer:case_receive() })
+            if not res or res.ok == false then return true end
+            if res.channel == timer then return false end
+            local ev = res.value
+            if type(ev) == "table" and (ev.kind == proc.event.CANCEL or ev.kind == proc.event.OUTDATED) then
+                return true
+            end
+        end
+    end
     while true do
-        local registered, reg_err = process.registry.register(name, nil, process.registry.CONSISTENT)
+        local registered, reg_err = proc.registry.register(name, nil, proc.registry.CONSISTENT)
         if registered and not reg_err then return true, false, nil end
-        local already = reg_err ~= nil and (pcall(function() return errors.is(reg_err, errors.ALREADY_EXISTS) end) and errors.is(reg_err, errors.ALREADY_EXISTS) or string.lower(tostring(reg_err)):find("already", 1, true) ~= nil)
-        if not already then return false, false, reg_err end
-        local owner, lookup_err = process.registry.lookup(name, process.registry.CONSISTENT)
+        local already = reg_err ~= nil and (pcall(function() return errors.is(reg_err, errors.ALREADY_EXISTS) end) and errors.is(reg_err, errors.ALREADY_EXISTS))
+        if not already then
+            if is_transient_registry_error(reg_err) then
+                transient_retries = transient_retries + 1
+                if wait_backoff(transient_retries) then return false, true, nil end
+                goto continue_claim
+            end
+            return false, false, reg_err
+        end
+        local owner, lookup_err = proc.registry.lookup(name, proc.registry.CONSISTENT)
         if lookup_err and not (pcall(function() return errors.is(lookup_err, errors.NOT_FOUND) end) and errors.is(lookup_err, errors.NOT_FOUND)) then
+            if is_transient_registry_error(lookup_err) then
+                transient_retries = transient_retries + 1
+                if wait_backoff(transient_retries) then return false, true, nil end
+                goto continue_claim
+            end
             return false, false, lookup_err
         end
+        transient_retries = 0
         if owner then
             local owner_pid = tostring(owner)
             if owner_pid == self_pid then return true, false, nil end
             if owner_pid == last_owner_pid then
                 same_owner_retries = same_owner_retries + 1
-                local delay_ms = math.min(2000, 250 * (2 ^ math.min(same_owner_retries - 1, 3)))
-                local timer = time.after(tostring(delay_ms) .. "ms")
-                while true do
-                    local res = channel.select({ events_ch:case_receive(), timer:case_receive() })
-                    if not res.ok then return false, true, nil end
-                    if res.channel == timer then break end
-                    local ev = res.value
-                    if type(ev) == "table" and ev.kind == process.event.CANCEL then return false, true, nil end
-                end
+                if wait_backoff(same_owner_retries) then return false, true, nil end
             else
                 last_owner_pid = owner_pid
                 same_owner_retries = 0
             end
-            local monitored, monitor_err = process.monitor(owner_pid)
+            local monitored, monitor_err = proc.monitor(owner_pid)
             if monitor_err or not monitored then
                 if monitor_miss then return false, false, monitor_err or "monitor failed" end
                 monitor_miss = monitor_err or true
             else
                 while true do
-                    local res = channel.select({ events_ch:case_receive() })
-                    if not res.ok then return false, true, nil end
+                    local res = chan.select({ events_ch:case_receive() })
+                    if not res or res.ok == false then return false, true, nil end
                     local ev = res.value
                     if type(ev) == "table" then
-                        if ev.kind == process.event.CANCEL then return false, true, nil end
-                        if tostring(ev.from) == owner_pid and (ev.kind == process.event.EXIT or ev.kind == process.event.LINK_DOWN or ev.kind == process.event.MONITOR_DOWN) then break end
+                        if ev.kind == proc.event.CANCEL or ev.kind == proc.event.OUTDATED then return false, true, nil end
+                        if tostring(ev.from) == owner_pid and (ev.kind == proc.event.EXIT or ev.kind == proc.event.LINK_DOWN or ev.kind == proc.event.MONITOR_DOWN) then break end
                     end
                 end
                 monitor_miss = nil
@@ -320,6 +352,7 @@ local function claim_singleton(name: string, events_ch: any): (boolean, boolean,
         elseif monitor_miss then
             return false, false, monitor_miss
         end
+        ::continue_claim::
     end
 end
 
@@ -430,6 +463,7 @@ end
 
 return {
     main = main,
+    _claim_singleton = claim_singleton,
     _run_concept_placement = run_concept_placement,
     _run_agent_enrichment = run_agent_enrichment,
     _run_enrichment = run_enrichment,

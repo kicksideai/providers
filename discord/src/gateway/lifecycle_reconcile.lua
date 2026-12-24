@@ -9,4 +9,8 @@ local function register(): (boolean?, error?)
     return process.registry.register(consts.HUB_NAME, nil, process.registry.CONSISTENT)
 end
 
-return { run = run, register = register }
+local function lookup(): (any?, error?)
+    return process.registry.lookup(consts.HUB_NAME, process.registry.CONSISTENT)
+end
+
+return { run = run, register = register, lookup = lookup }

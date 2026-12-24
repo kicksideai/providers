@@ -230,6 +230,15 @@ entries:
     imports:
       test: wippy.test:test
 
+  - name: supervisor_claim_test
+    kind: function.lua
+    meta: { type: test, suite: mcp_client }
+    source: file://supervisor_claim_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      supervisor: kickside.mcp_client:supervisor
+
   - name: tools_trait_test
     kind: function.lua
     meta: { type: test, suite: mcp_client_metadata }
