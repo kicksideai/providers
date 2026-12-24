@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.36](https://github.com/kicksideai/providers/compare/discord-v0.1.35...discord-v0.1.36) (2026-12-24)
+
+
+### Features
+
+* **discord:** addressed messages, allowed channels and file messages ([#403](https://github.com/kicksideai/providers/issues/403)) ([a1a9fdf](https://github.com/kicksideai/providers/commit/a1a9fdfd10a9378173e2304a153e8f9eeddd6175))
+* **discord:** ask before write tools run ([#360](https://github.com/kicksideai/providers/issues/360)) ([767545b](https://github.com/kicksideai/providers/commit/767545b55cc8682e9113d573598f7826f7b4bf21))
+
+
+### Bug Fixes
+
+* **providers:** add bounded standby backoff on repeated MONITOR_DOWN ([#437](https://github.com/kicksideai/providers/issues/437)) ([8ccaecb](https://github.com/kicksideai/providers/commit/8ccaecbb0b55c4d7950003f87a7b724014f111b4))
+* **providers:** connections follow the sharing rights: View reads, Edit writes ([3c11eeb](https://github.com/kicksideai/providers/commit/3c11eeb1ed72d6d87097b9bab2716290b0768127))
+* **providers:** standby monitor loops for CONSISTENT singletons and EVENTUAL dataflow policy ([#432](https://github.com/kicksideai/providers/issues/432)) ([23d0658](https://github.com/kicksideai/providers/commit/23d0658a18941cd2266ca63422668d9b7d8a7829))
+* **providers:** Writing through a shared connection needs "Edit this item"; ask the owner of the connection. ([f8dc88f](https://github.com/kicksideai/providers/commit/f8dc88f4ce7fa0248efb8b55c93309a3aea1eeef))
+* **providers:** Writing through a shared connection needs "Edit this item"; ask the owner of the connection. ([4189276](https://github.com/kicksideai/providers/commit/41892764c24d4e71697d22ec267407643dcb1baf))
+
 ## [0.1.35](https://github.com/kicksideai/providers/compare/discord-v0.1.34...discord-v0.1.35) (2026-12-22)
 
 
