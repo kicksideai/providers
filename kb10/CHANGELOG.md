@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.81](https://github.com/kicksideai/providers/compare/kb10-v0.2.80...kb10-v0.2.81) (2026-12-24)
+
+
+### Features
+
+* **kb10:** ask before concept merge tools run ([#366](https://github.com/kicksideai/providers/issues/366)) ([88d62b3](https://github.com/kicksideai/providers/commit/88d62b39ebfe841a4cb802e9290cd5f825f2446a))
+* **kb10:** expose ListWikiPages, ReadWikiPage, and GetWikiLinks via wiki_reader trait ([#439](https://github.com/kicksideai/providers/issues/439)) ([1f2c098](https://github.com/kicksideai/providers/commit/1f2c09848bdaaf2a4f974e31391d81c030cc54ed))
+
 ## [0.2.80](https://github.com/kicksideai/providers/compare/kb10-v0.2.79...kb10-v0.2.80) (2026-12-24)
 
 

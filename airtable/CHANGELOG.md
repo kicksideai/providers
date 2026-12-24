@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/kicksideai/providers/compare/airtable-v0.1.4...airtable-v0.1.5) (2026-12-24)
+
+
+### Features
+
+* **airtable:** ask before write tools run ([#355](https://github.com/kicksideai/providers/issues/355)) ([3e84134](https://github.com/kicksideai/providers/commit/3e84134654ed4ff99bba6615fa3f12e80601ea46))
+
 ## [0.1.4](https://github.com/kicksideai/providers/compare/airtable-v0.1.3...airtable-v0.1.4) (2026-12-22)
 
 

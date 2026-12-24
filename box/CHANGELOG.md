@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/kicksideai/providers/compare/box-v0.1.4...box-v0.1.5) (2026-12-24)
+
+
+### Features
+
+* **box:** ask before write tools run ([#358](https://github.com/kicksideai/providers/issues/358)) ([b295a83](https://github.com/kicksideai/providers/commit/b295a831399dfff7613fb91c24beffb41bfc4bd6))
+
 ## [0.1.4](https://github.com/kicksideai/providers/compare/box-v0.1.3...box-v0.1.4) (2026-12-22)
 
 

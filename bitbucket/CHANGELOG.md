@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.16](https://github.com/kicksideai/providers/compare/bitbucket-v0.1.15...bitbucket-v0.1.16) (2026-12-24)
+
+
+### Features
+
+* **bitbucket:** ask before write tools run ([#357](https://github.com/kicksideai/providers/issues/357)) ([72feea0](https://github.com/kicksideai/providers/commit/72feea09cda1787cc5233649eaa7d6c781b05ce6))
+
 ## [0.1.15](https://github.com/kicksideai/providers/compare/bitbucket-v0.1.14...bitbucket-v0.1.15) (2026-12-22)
 
 

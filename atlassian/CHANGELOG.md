@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.40](https://github.com/kicksideai/providers/compare/atlassian-v0.1.39...atlassian-v0.1.40) (2026-12-24)
+
+
+### Features
+
+* **atlassian:** ask before write tools run ([#356](https://github.com/kicksideai/providers/issues/356)) ([468ebf0](https://github.com/kicksideai/providers/commit/468ebf0ae0c769a7cf07bdb0e93e4e49679e958b))
+
+
+### Bug Fixes
+
+* **ui:** severity text reads in both themes ([#377](https://github.com/kicksideai/providers/issues/377)) ([3abe7aa](https://github.com/kicksideai/providers/commit/3abe7aa72e366ebe12fb3086278622eb5b28b788))
+
 ## [0.1.39](https://github.com/kicksideai/providers/compare/atlassian-v0.1.38...atlassian-v0.1.39) (2026-12-22)
 
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.38](https://github.com/kicksideai/providers/compare/github-v0.1.37...github-v0.1.38) (2026-12-24)
+
+
+### Features
+
+* **github:** ask before write tools run ([#362](https://github.com/kicksideai/providers/issues/362)) ([ab652b1](https://github.com/kicksideai/providers/commit/ab652b14bb15e0bda659f44bbb101fc76d2101e7))
+
+
+### Bug Fixes
+
+* **ui:** severity text reads in both themes ([#377](https://github.com/kicksideai/providers/issues/377)) ([3abe7aa](https://github.com/kicksideai/providers/commit/3abe7aa72e366ebe12fb3086278622eb5b28b788))
+
 ## [0.1.37](https://github.com/kicksideai/providers/compare/github-v0.1.36...github-v0.1.37) (2026-12-23)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/kicksideai/providers/compare/linear-v0.1.4...linear-v0.1.5) (2026-12-24)
+
+
+### Features
+
+* **linear:** ask before write tools run ([#367](https://github.com/kicksideai/providers/issues/367)) ([73f87cd](https://github.com/kicksideai/providers/commit/73f87cdb6709f5555ad6877746df928d606b7bf4))
+
 ## [0.1.4](https://github.com/kicksideai/providers/compare/linear-v0.1.3...linear-v0.1.4) (2026-12-22)
 
 
