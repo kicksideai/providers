@@ -150,6 +150,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
       title: Google Gmail Write
@@ -322,6 +323,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
       title: Google Drive Write
@@ -491,6 +493,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
       title: Google Calendar Write
@@ -671,6 +674,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
       title: Google Sheets Write
@@ -961,6 +965,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
       title: Google Slides Write
@@ -1119,6 +1124,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
       title: Google Docs Write
