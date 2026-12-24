@@ -300,6 +300,88 @@ local function define_tests()
             store.delete_store(store_id)
             if not ok then error(failure) end
         end)
+
+        test.it("triggers conflict-exit compensation and transparently retries settle when DB settled_version advances concurrently", function()
+            local store_id = uuid.v7()
+            local ann = uuid.v7()
+            assert(store.create_store(store_id, "embed-v1", {}, {}))
+
+            local ok, failure = pcall(function()
+                local doc = assert(documents.create(store_id, {
+                    title = "Concurrent Settle Spec",
+                    content = "# Conflict Spec\n\nInitial v1.\n",
+                    actor_id = ann,
+                }))
+                local node_id = doc.node_id
+                local room_opts = { compact_count = 10, idle_exit_ms = 500 }
+
+                local j = assert(room_client.call(store_id, node_id, "join", { actor_id = ann, can_write = true }, room_opts))
+                test.is_true(j.ok)
+                local stale_pid = process.registry.lookup(room_client.room_name(store_id, node_id))
+                test.not_nil(stale_pid)
+
+                local edit_res = assert(room_client.call(store_id, node_id, "apply_agent_edit", {
+                    actor_id = ann,
+                    can_write = true,
+                    content = "# Conflict Spec\n\nLive edit awaiting settle.\n",
+                }, room_opts))
+                test.is_true(edit_res.ok, tostring(edit_res.error))
+                test.eq(edit_res.seq, 1)
+
+                -- Simulate a concurrent peer/reconciler advancing DB version 1 -> 2 behind
+                -- the stale doc_room's cached settled_version = 1.
+                local bumped, bump_err = documents.edit(store_id, node_id, {
+                    content = "# Conflict Spec\n\nConcurrent peer v2.\n",
+                    expected_version = 1,
+                    actor_id = ann,
+                    author_kind = "human",
+                })
+                test.is_nil(bump_err, tostring(bump_err))
+                test.eq(bumped and bumped.version, 2)
+
+                -- Settle MUST detect the DB version conflict, exit the stale room,
+                -- warm-load settled_version = 2 in a fresh room, and settle cleanly to v3.
+                local settled = assert(room_client.call(store_id, node_id, "settle", {
+                    actor_id = ann,
+                    can_write = true,
+                }, room_opts))
+                test.is_true(settled.ok, tostring(settled.error))
+                test.eq(settled.version, 3)
+                test.is_true(tostring(settled.content):find("Live edit awaiting settle", 1, true) ~= nil)
+
+                local fresh_pid = process.registry.lookup(room_client.room_name(store_id, node_id))
+                test.not_nil(fresh_pid)
+                test.neq(tostring(fresh_pid), tostring(stale_pid))
+
+                -- Also verify apply_agent_edit with settle = true recovers from a concurrent version bump.
+                local bumped2, bump2_err = documents.edit(store_id, node_id, {
+                    content = "# Conflict Spec\n\nConcurrent peer v4.\n",
+                    expected_version = 3,
+                    actor_id = ann,
+                    author_kind = "human",
+                })
+                test.is_nil(bump2_err, tostring(bump2_err))
+                test.eq(bumped2 and bumped2.version, 4)
+
+                local ag = assert(room_client.call(store_id, node_id, "apply_agent_edit", {
+                    actor_id = ann,
+                    can_write = true,
+                    content = "# Conflict Spec\n\nAgent edit after v4 bump.\n",
+                    settle = true,
+                }, room_opts))
+                test.is_true(ag.ok, tostring(ag.error))
+                test.eq(ag.settled_version, 5)
+
+                local latest = assert(documents.get(store_id, node_id))
+                test.eq(latest.version, 5)
+                test.is_true(latest.content:find("Agent edit after v4 bump", 1, true) ~= nil)
+
+                assert(room_client.call(store_id, node_id, "shutdown", {}, room_opts))
+            end)
+
+            store.delete_store(store_id)
+            if not ok then error(failure) end
+        end)
     end)
 end
 

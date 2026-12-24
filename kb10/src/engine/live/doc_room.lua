@@ -753,7 +753,19 @@ local function handle_command(state: any, cmd: any): boolean
             return false
         end
         if not delta or #delta == 0 then
-            reply(cmd, { ok = true, seq = state.head_seq, noop = true })
+            local settled_version = state.settled_version
+            if cmd.settle == true and state.dirty then
+                local saved, s_err = run_settle(state, user_id, "agent", clean_md, cmd.title)
+                if s_err or not saved then
+                    if is_conflict_err(s_err) then
+                        return reply_conflict_exit(cmd, tostring(s_err))
+                    end
+                    reply(cmd, { ok = false, error = tostring(s_err or "settle failed") })
+                    return false
+                end
+                settled_version = saved.version
+            end
+            reply(cmd, { ok = true, seq = state.head_seq, noop = true, settled_version = settled_version })
             return false
         end
 
@@ -799,8 +811,11 @@ local function handle_command(state: any, cmd: any): boolean
         local settled_version = state.settled_version
         if cmd.settle == true then
             local saved, s_err = run_settle(state, user_id, "agent", clean_md, cmd.title)
-            if s_err then
-                reply(cmd, { ok = false, error = tostring(s_err) })
+            if s_err or not saved then
+                if is_conflict_err(s_err) then
+                    return reply_conflict_exit(cmd, tostring(s_err))
+                end
+                reply(cmd, { ok = false, error = tostring(s_err or "settle failed") })
                 return false
             end
             settled_version = saved.version
@@ -854,11 +869,17 @@ local function handle_command(state: any, cmd: any): boolean
             reply(cmd, { ok = false, error = "write access required", code = "permission_denied" })
             return false
         end
+        if not has_ownership(state) then
+            return reply_conflict_exit(cmd, "doc_room ownership superseded before settle")
+        end
         touch_subscriber(state, user_id)
         local md = type(cmd.markdown) == "string" and cmd.markdown
             or (type(cmd.content) == "string" and cmd.content or nil)
         local saved, s_err = run_settle(state, user_id, cmd.author_kind or "human", md, cmd.title, cmd.actor_name)
         if s_err or not saved then
+            if is_conflict_err(s_err) then
+                return reply_conflict_exit(cmd, tostring(s_err))
+            end
             reply(cmd, { ok = false, error = tostring(s_err or "settle failed") })
             return false
         end
