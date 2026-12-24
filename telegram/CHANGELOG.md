@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.15](https://github.com/kicksideai/providers/compare/telegram-v0.2.14...telegram-v0.2.15) (2026-12-24)
+
+
+### Features
+
+* **telegram:** ask before write tools run ([#371](https://github.com/kicksideai/providers/issues/371)) ([4278383](https://github.com/kicksideai/providers/commit/42783830dc98cb3ef681b5a2eb063b820593ce0b))
+
+
+### Bug Fixes
+
+* **providers:** add bounded standby backoff on repeated MONITOR_DOWN ([#437](https://github.com/kicksideai/providers/issues/437)) ([8ccaecb](https://github.com/kicksideai/providers/commit/8ccaecbb0b55c4d7950003f87a7b724014f111b4))
+* **providers:** connections follow the sharing rights: View reads, Edit writes ([3c11eeb](https://github.com/kicksideai/providers/commit/3c11eeb1ed72d6d87097b9bab2716290b0768127))
+* **providers:** standby monitor loops for CONSISTENT singletons and EVENTUAL dataflow policy ([#432](https://github.com/kicksideai/providers/issues/432)) ([23d0658](https://github.com/kicksideai/providers/commit/23d0658a18941cd2266ca63422668d9b7d8a7829))
+* **providers:** Writing through a shared connection needs "Edit this item"; ask the owner of the connection. ([f8dc88f](https://github.com/kicksideai/providers/commit/f8dc88f4ce7fa0248efb8b55c93309a3aea1eeef))
+* **providers:** Writing through a shared connection needs "Edit this item"; ask the owner of the connection. ([4189276](https://github.com/kicksideai/providers/commit/41892764c24d4e71697d22ec267407643dcb1baf))
+
 ## [0.2.14](https://github.com/kicksideai/providers/compare/telegram-v0.2.13...telegram-v0.2.14) (2026-12-22)
 
 
