@@ -54,6 +54,17 @@ local function define_tests()
                 test.eq(trait.data.tools[i], id)
                 local entry = assert(registry.get(id), id)
                 test.eq(entry.meta.type, "tool")
+                test.is_true(entry.meta.public, id .. " must set meta.public: true")
+            end
+            for _, id in ipairs({
+                "kickside.kb10.traits:kb_get_node_tool",
+                "kickside.kb10.traits:kb_browse_tool",
+                "kickside.kb10.traits:kb_graph_tool",
+                "kickside.kb10.traits:kb_summaries_tool",
+            }) do
+                local entry = assert(registry.get(id), id)
+                test.eq(entry.meta.type, "tool")
+                test.is_true(entry.meta.public, id .. " must set meta.public: true")
             end
         end)
 

@@ -24,6 +24,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      public: true
       mcp: { required_scopes: [state.read] }
       title: Get Knowledge Base Node
       llm_alias: GetKBNode
@@ -58,6 +59,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      public: true
       mcp: { required_scopes: [state.read] }
       title: Browse Knowledge Base
       llm_alias: BrowseKB
@@ -95,6 +97,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      public: true
       mcp: { required_scopes: [state.read] }
       title: Traverse Knowledge Base Graph
       llm_alias: TraverseKBGraph
@@ -131,6 +134,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      public: true
       mcp: { required_scopes: [state.read] }
       title: Survey Knowledge Base Summaries
       llm_alias: SurveyKB
@@ -178,6 +182,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      public: true
       mcp: { required_scopes: [state.read] }
       title: List Wiki Pages
       llm_alias: ListWikiPages
@@ -212,6 +217,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      public: true
       mcp: { required_scopes: [state.read] }
       title: Read Wiki Page
       llm_alias: ReadWikiPage
@@ -245,6 +251,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      public: true
       mcp: { required_scopes: [state.read] }
       title: Get Wiki Page Links
       llm_alias: GetWikiLinks
