@@ -5,6 +5,7 @@
 -- incoming/outgoing [[Page#Section]] backlinks.
 
 local test = require("test")
+local registry = require("registry")
 local uuid = require("uuid")
 local store = require("store")
 local documents = require("documents")
@@ -38,6 +39,24 @@ end
 
 local function define_tests()
     test.describe("kb10 wiki MCP tools", function()
+        test.it("registers the public wiki_reader agent trait with all three read-only wiki tools", function()
+            local trait = assert(registry.get("kickside.kb10.traits:wiki_reader"))
+            test.eq(trait.meta.type, "agent.trait")
+            test.is_true(trait.meta.public)
+            test.eq(trait.meta.web_component, "wc-kb-picker")
+            test.eq(#trait.data.tools, 3)
+            local expected = {
+                "kickside.kb10.traits:wiki_list_pages_tool",
+                "kickside.kb10.traits:wiki_read_page_tool",
+                "kickside.kb10.traits:wiki_links_tool",
+            }
+            for i, id in ipairs(expected) do
+                test.eq(trait.data.tools[i], id)
+                local entry = assert(registry.get(id), id)
+                test.eq(entry.meta.type, "tool")
+            end
+        end)
+
         test.it("requires kb_id and supports multi-KB disambiguation", function()
             access_stub.allow_all()
             local r1, err1 = wiki_tools.list_pages({}, {})

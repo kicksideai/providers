@@ -93,3 +93,12 @@ entries:
     imports:
       test: wippy.test:test
       write_access: app.suites:write_access
+
+  - name: traits_contract_test
+    kind: function.lua
+    meta: {type: test, suite: bitbucket}
+    source: file://traits_contract_test.lua
+    method: run
+    modules: [funcs, json, registry, security, uuid]
+    imports:
+      test: wippy.test:test

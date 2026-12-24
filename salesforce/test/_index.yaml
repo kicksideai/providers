@@ -246,3 +246,15 @@ entries:
       test: wippy.test:test
       soql: kickside.salesforce.client:soql
       address: kickside.salesforce.client:address
+
+  - name: tool_auth_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: salesforce
+      comment: Negative auth, missing/unshared connection refusal, and reader trait contract checks.
+    source: file://tool_auth_test.lua
+    method: run
+    modules: [funcs, registry, security, uuid]
+    imports:
+      test: wippy.test:test

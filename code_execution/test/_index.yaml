@@ -399,6 +399,14 @@ entries:
     modules: [funcs, security, json]
     imports: { test: wippy.test:test }
 
+  - name: code_execution_auth_isolation_test
+    kind: function.lua
+    meta: { type: test, suite: code_execution_trait }
+    source: file://suites/auth_isolation_test.lua
+    method: run
+    modules: [funcs, registry, security, uuid]
+    imports: { test: wippy.test:test }
+
   - name: code_execution_block_ownership_test
     kind: function.lua
     meta: { type: test, suite: code_execution_blocks }

@@ -243,3 +243,22 @@ entries:
       test: wippy.test:test
       fixture: app:http_fixture
       service: kickside.airtable.client:service
+  - name: tool_auth_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: airtable
+    source: file://tool_auth_test.lua
+    method: run
+    security:
+      actor: { id: "6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15" }
+      policies: [app:user]
+    modules:
+      - funcs
+      - json
+      - registry
+      - security
+      - uuid
+    imports:
+      test: wippy.test:test
+      component: kickside.component:component
