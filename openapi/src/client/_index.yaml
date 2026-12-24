@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.openapi.client
+entries:
+  - name: url_guard
+    kind: library.lua
+    source: file://url_guard.lua
+
+  - name: spec
+    kind: library.lua
+    source: file://spec.lua
+    modules:
+      - json
+
+  - name: http
+    kind: library.lua
+    source: file://http.lua
+    modules:
+      - http_client
+      - json
+      - base64
+      - time
+    imports:
+      url_guard: kickside.openapi.client:url_guard
+
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    modules:
+      - security
+      - json
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.openapi.client:url_guard
+      spec: kickside.openapi.client:spec
+      http: kickside.openapi.client:http

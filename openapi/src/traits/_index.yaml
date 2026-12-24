@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.openapi.traits
+entries:
+  - name: openapi_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: OpenAPI Reader
+      icon: tabler:api
+      comment: Discover operations, inspect schemas, and perform read-only GET/HEAD calls against a connected OpenAPI service.
+      tags: [openapi, api, connection, read-only, tools]
+      provider: openapi
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use OpenAPIListOperations to discover available endpoints, OpenAPIDescribeOperation
+      to inspect one operation's parameters and schemas, and OpenAPIRead to execute GET or
+      HEAD operations against the selected OpenAPI connection. Never invent endpoints or
+      attempt write methods through OpenAPIRead.
+    tools:
+      - kickside.openapi.traits:list_operations_tool
+      - kickside.openapi.traits:describe_operation_tool
+      - kickside.openapi.traits:read_tool
+
+  - name: openapi_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: OpenAPI Operator
+      icon: tabler:api-app
+      comment: Discover, inspect, read, and run approval-gated POST/PUT/PATCH/DELETE operations against a connected OpenAPI service.
+      tags: [openapi, api, connection, automation, tools]
+      provider: openapi
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use OpenAPIListOperations and OpenAPIDescribeOperation to inspect endpoints before
+      calling them. Use OpenAPIRead for GET/HEAD calls and OpenAPIWrite for POST, PUT,
+      PATCH, or DELETE operations. Every OpenAPIWrite call requires human approval.
+    tools:
+      - kickside.openapi.traits:list_operations_tool
+      - kickside.openapi.traits:describe_operation_tool
+      - kickside.openapi.traits:read_tool
+      - kickside.openapi.traits:write_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: OpenAPI Reader
+      comment: Read-only OpenAPI discovery, schema inspection, and GET/HEAD execution.
+      tool_ids:
+        - kickside.openapi.traits:list_operations_tool
+        - kickside.openapi.traits:describe_operation_tool
+        - kickside.openapi.traits:read_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: OpenAPI Operator
+      comment: OpenAPI discovery, read execution, and approval-gated write execution.
+      tool_ids:
+        - kickside.openapi.traits:list_operations_tool
+        - kickside.openapi.traits:describe_operation_tool
+        - kickside.openapi.traits:read_tool
+        - kickside.openapi.traits:write_tool
+
+  - name: list_operations_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.openapi.security:secret_context_dispatch
+        - kickside.openapi.security:secret_context_read
+        - kickside.openapi.security:deny_private_http
+        - kickside.openapi.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: List OpenAPI Operations
+      llm_alias: OpenAPIListOperations
+      llm_description: List operations declared in a connected OpenAPI spec, filtered by tag, search query, method, or kind (read/write).
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "tag": { "type": "string", "description": "Filter by exact tag (case-insensitive)." },
+            "query": { "type": "string", "description": "Substring search across operationId, path, summary, and description." },
+            "method": { "type": "string", "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] },
+            "kind": { "type": "string", "enum": ["read", "write"] },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "offset": { "type": "integer", "minimum": 0 }
+          }
+        }
+    source: file://tools.lua
+    method: list_operations
+    modules: [ctx]
+    imports:
+      service: kickside.openapi.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: describe_operation_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.openapi.security:secret_context_dispatch
+        - kickside.openapi.security:secret_context_read
+        - kickside.openapi.security:deny_private_http
+        - kickside.openapi.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: Describe OpenAPI Operation
+      llm_alias: OpenAPIDescribeOperation
+      llm_description: Return parameters, requestBody schema, and response codes for a single OpenAPI operation.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "operation_id": { "type": "string", "description": "OpenAPI operationId from OpenAPIListOperations." },
+            "method": { "type": "string", "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] },
+            "path": { "type": "string", "description": "Template path when selecting by method + path." }
+          }
+        }
+    source: file://tools.lua
+    method: describe_operation
+    modules: [ctx]
+    imports:
+      service: kickside.openapi.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: read_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.openapi.security:secret_context_dispatch
+        - kickside.openapi.security:secret_context_read
+        - kickside.openapi.security:deny_private_http
+        - kickside.openapi.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: OpenAPI Read
+      llm_alias: OpenAPIRead
+      llm_description: Execute a read-only GET or HEAD operation declared in the connected OpenAPI spec. Rejects mutating methods.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "operation_id": { "type": "string", "description": "OpenAPI operationId to call." },
+            "method": { "type": "string", "enum": ["GET", "HEAD"] },
+            "path": { "type": "string", "description": "Template path when selecting by method + path." },
+            "path_params": { "type": "object", "additionalProperties": true },
+            "query": { "type": "object", "additionalProperties": true },
+            "headers": { "type": "object", "additionalProperties": { "type": "string" } }
+          }
+        }
+    source: file://tools.lua
+    method: read
+    modules: [ctx]
+    imports:
+      service: kickside.openapi.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: write_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.openapi.security:secret_context_dispatch
+        - kickside.openapi.security:secret_context_read
+        - kickside.openapi.security:deny_private_http
+        - kickside.openapi.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: OpenAPI Write
+      llm_alias: OpenAPIWrite
+      llm_description: Execute a POST, PUT, PATCH, or DELETE operation declared in the connected OpenAPI spec. Requires human approval.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "operation_id": { "type": "string", "description": "OpenAPI operationId to call." },
+            "method": { "type": "string", "enum": ["POST", "PUT", "PATCH", "DELETE"] },
+            "path": { "type": "string", "description": "Template path when selecting by method + path." },
+            "path_params": { "type": "object", "additionalProperties": true },
+            "query": { "type": "object", "additionalProperties": true },
+            "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+            "body": {}
+          }
+        }
+    source: file://tools.lua
+    method: write
+    modules: [ctx]
+    imports:
+      service: kickside.openapi.client:service
+      tool_result: kickside.contract:tool_result

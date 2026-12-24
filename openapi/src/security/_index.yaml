@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.openapi.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: OpenAPI
+      surface: kickside.openapi
+      intent: module_access
+      includes:
+        - kickside.openapi.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.openapi.connection:connection
+        - kickside.openapi.connection:get_status
+        - kickside.openapi.connection:test_connection
+        - kickside.openapi.connection:discover_resources
+        - kickside.openapi.connection:delete
+        - kickside.openapi.traits:openapi_reader
+        - kickside.openapi.traits:openapi_operator
+        - kickside.openapi.traits:list_operations_tool
+        - kickside.openapi.traits:describe_operation_tool
+        - kickside.openapi.traits:read_tool
+        - kickside.openapi.traits:write_tool
+        - kickside.openapi.traits:preset.reader
+        - kickside.openapi.traits:preset.operator
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.openapi.connection:connection
+        - kickside.openapi.connection:get_status
+        - kickside.openapi.connection:test_connection
+        - kickside.openapi.connection:discover_resources
+        - kickside.openapi.connection:delete
+        - kickside.openapi.traits:list_operations_tool
+        - kickside.openapi.traits:describe_operation_tool
+        - kickside.openapi.traits:read_tool
+        - kickside.openapi.traits:write_tool
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.openapi.connection:connection
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
