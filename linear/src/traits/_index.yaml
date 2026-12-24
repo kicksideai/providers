@@ -773,6 +773,7 @@ entries:
       policies: [kickside.linear.security:secret_context_dispatch, kickside.linear.security:secret_context_read]
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       title: Linear Write
       llm_alias: LinearWrite
       llm_description: Write Linear using named API operations. params is validated separately for each action.
