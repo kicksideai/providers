@@ -744,6 +744,7 @@ entries:
       policies: [kickside.notion.security:secret_context_dispatch, kickside.notion.security:secret_context_read]
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       title: Notion Write
       llm_alias: NotionWrite
       llm_description: Write Notion using named API operations. params is validated separately for each action.
