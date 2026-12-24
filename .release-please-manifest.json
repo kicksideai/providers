@@ -35,5 +35,6 @@
   "mail-sendgrid": "0.1.4",
   "mail-resend": "0.1.4",
   "mail-ses": "0.1.1",
-  "wordpress": "1.1.0"
+  "wordpress": "1.1.0",
+  "salesforce": "0.1.0"
 }
