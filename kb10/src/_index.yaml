@@ -18,7 +18,7 @@ entries:
 
   - name: definition
     kind: ns.definition
-    readme: file://../README.md
+    readme: file://README.md
     meta:
       title: KickSide KB10
       comment: The document/graph knowledge-base engine. Owns the kb10_* schema and store, the contextual embedding + two-stage query funcs, the binding implementing kickside/knowledge's kb_store contract, the internal source materialization pipeline (injection workers + re-embed), plus the KickSide embeddable/queryable/deletable contract surface. Permission-agnostic; access is enforced upstream by the component service.
