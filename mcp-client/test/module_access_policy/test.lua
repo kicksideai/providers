@@ -11,6 +11,9 @@ local function define_tests()
             test.is_nil(declaration.data.policy.conditions)
             local expected = {
                 ["kickside.mcp_client.api:reconnect.endpoint"] = true,
+                ["kickside.mcp_client.api:catalog.endpoint"] = true,
+                ["kickside.mcp_client.api:catalog_item.endpoint"] = true,
+                ["kickside.mcp_client.api:catalog_connect.endpoint"] = true,
             }
             local listed = {}
             for _, id in ipairs(declaration.data.policy.resources) do
@@ -43,6 +46,9 @@ local function define_tests()
             local actor = security.new_actor("module-member", {})
             for _, id in ipairs({
                 "kickside.mcp_client.api:reconnect.endpoint",
+                "kickside.mcp_client.api:catalog.endpoint",
+                "kickside.mcp_client.api:catalog_item.endpoint",
+                "kickside.mcp_client.api:catalog_connect.endpoint",
             }) do
                 test.not_nil(registry.get(id), id)
                 test.eq(policy:evaluate(actor, "access", id), "allow", id)

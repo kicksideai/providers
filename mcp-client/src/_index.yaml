@@ -63,9 +63,12 @@ entries:
   - name: api_router
     kind: ns.requirement
     default: app:api
-    meta: { value_kind: http.router, comment: Authenticated router for MCP credential rotation., description: Authenticated router for MCP credential rotation. }
+    meta: { value_kind: http.router, comment: Authenticated router for MCP credential rotation and server catalog., description: Authenticated router for MCP credential rotation and server catalog. }
     targets:
       - { entry: kickside.mcp_client.api:reconnect.endpoint, path: .meta.router }
+      - { entry: kickside.mcp_client.api:catalog.endpoint, path: .meta.router }
+      - { entry: kickside.mcp_client.api:catalog_item.endpoint, path: .meta.router }
+      - { entry: kickside.mcp_client.api:catalog_connect.endpoint, path: .meta.router }
 
   - name: ui_server
     kind: ns.requirement

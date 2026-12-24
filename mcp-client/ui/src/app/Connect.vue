@@ -3,11 +3,31 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { api } from '@wippy-fe/proxy'
 import { useEvents, useProps } from '@wippy-fe/webcomponent-vue'
 
+import CatalogPicker from './CatalogPicker.vue'
+import {
+  resolveServerEndpoint,
+  serverMonogram,
+  type CatalogAuthType,
+  type CatalogServer,
+} from '../catalog'
 import { createOAuthFlow } from '../oauth'
-type AuthMode = 'oauth' | 'none' | 'bearer' | 'header'
 import type { ConnectProps, ConnectEvents } from '../types'
+
+type AuthMode = CatalogAuthType
+const ALL_AUTH_MODES: ReadonlyArray<readonly [AuthMode, string, string]> = [
+  ['oauth', 'Sign in with OAuth', 'Authorize your account'],
+  ['none', 'No authentication', 'Public or network-protected'],
+  ['bearer', 'Access token', 'Paste an existing bearer token'],
+  ['header', 'API key', 'Custom request header'],
+]
+
 const props = useProps<ConnectProps>()
 const emit = useEvents<ConnectEvents>()
+
+const existingId = computed(() => props.value.componentId || '')
+const selectedPreset = ref<CatalogServer | null>(null)
+const selectedRegion = ref('')
+const viewMode = ref<'catalog' | 'form'>(existingId.value ? 'form' : 'catalog')
 
 const name = ref('Remote MCP')
 const endpoint = ref('')
@@ -27,28 +47,103 @@ const advancedOpen = ref(false)
 const busy = ref(false)
 const error = ref('')
 const result = ref<{ toolCount: number } | null>(null)
-const existingId = computed(() => props.value.componentId || '')
-const submitLabel = computed(() => busy.value ? 'Connecting…' : authMode.value === 'oauth' ? (existingId.value ? 'Sign in again' : 'Sign in with OAuth') : existingId.value ? 'Verify and reconnect' : 'Verify and connect')
 
-function selectAuth(mode: AuthMode) { authMode.value = mode; error.value = ''; result.value = null }
+const availableAuthModes = computed(() => {
+  if (!selectedPreset.value) return ALL_AUTH_MODES
+  const allowed = new Set(selectedPreset.value.supported_auth)
+  return ALL_AUTH_MODES.filter(([mode]) => allowed.has(mode))
+})
+
+const endpointReadOnly = computed(() => Boolean(selectedPreset.value) && !existingId.value)
+
+const submitLabel = computed(() =>
+  busy.value
+    ? 'Connecting…'
+    : authMode.value === 'oauth'
+      ? (existingId.value ? 'Sign in again' : 'Sign in with OAuth')
+      : existingId.value
+        ? 'Verify and reconnect'
+        : 'Verify and connect',
+)
+
+function choosePreset(server: CatalogServer) {
+  selectedPreset.value = server
+  selectedRegion.value = server.regions?.[0]?.id || ''
+  name.value = server.name
+  authMode.value = server.auth_type
+  headerName.value = server.header_name || 'X-API-Key'
+  protocolVersion.value = server.protocol_version || '2025-11-25'
+  endpoint.value = resolveServerEndpoint(server, server.auth_type, selectedRegion.value)
+  error.value = ''
+  result.value = null
+  viewMode.value = 'form'
+}
+
+function chooseCustom() {
+  selectedPreset.value = null
+  selectedRegion.value = ''
+  name.value = 'Remote MCP'
+  endpoint.value = ''
+  authMode.value = 'oauth'
+  headerName.value = 'X-API-Key'
+  protocolVersion.value = '2025-11-25'
+  error.value = ''
+  result.value = null
+  viewMode.value = 'form'
+}
+
+function backToCatalog() {
+  selectedPreset.value = null
+  selectedRegion.value = ''
+  error.value = ''
+  result.value = null
+  viewMode.value = 'catalog'
+}
+
+function selectRegion(regionId: string) {
+  selectedRegion.value = regionId
+  if (selectedPreset.value) {
+    endpoint.value = resolveServerEndpoint(selectedPreset.value, authMode.value, regionId)
+  }
+  result.value = null
+}
+
+function selectAuth(mode: AuthMode) {
+  authMode.value = mode
+  if (selectedPreset.value) {
+    endpoint.value = resolveServerEndpoint(selectedPreset.value, mode, selectedRegion.value)
+  }
+  error.value = ''
+  result.value = null
+}
+
 function validationError(): string {
   if (!endpoint.value.trim()) return 'Enter the MCP server endpoint.'
-  try { const u = new URL(endpoint.value.trim()); if (!['http:', 'https:'].includes(u.protocol)) return 'The endpoint must use HTTP or HTTPS.' } catch { return 'Enter a valid MCP endpoint URL.' }
+  try {
+    const u = new URL(endpoint.value.trim())
+    if (!['http:', 'https:'].includes(u.protocol)) return 'The endpoint must use HTTP or HTTPS.'
+  } catch {
+    return 'Enter a valid MCP endpoint URL.'
+  }
   if (authMode.value === 'bearer' && !bearerToken.value.trim()) return 'Enter the access token.'
   if (authMode.value === 'header' && (!headerName.value.trim() || !headerValue.value.trim())) return 'Enter both the API-key header and value.'
   return ''
 }
+
 function privateContext() {
   return {
-    auth_type: authMode.value, endpoint_url: endpoint.value.trim(),
+    auth_type: authMode.value,
+    endpoint_url: endpoint.value.trim(),
     bearer_token: authMode.value === 'bearer' ? bearerToken.value.trim() : '',
     header_name: authMode.value === 'header' ? headerName.value.trim() : '',
     header_value: authMode.value === 'header' ? headerValue.value.trim() : '',
     protocol_version: protocolVersion.value.trim() || '2025-11-25',
   }
 }
+
 async function save() {
-  error.value = validationError(); result.value = null
+  error.value = validationError()
+  result.value = null
   if (error.value) return
   busy.value = true
   try {
@@ -58,18 +153,41 @@ async function save() {
         scopes: scopes.value.trim() ? scopes.value.trim().split(/\s+/) : [],
         ...(existingId.value ? { component_id: existingId.value } : {}),
         provider_options: {
-          endpoint_url: endpoint.value.trim(), protocol_version: protocolVersion.value.trim(),
-          client_id: clientId.value.trim(), client_secret: clientSecret.value,
+          endpoint_url: endpoint.value.trim(),
+          protocol_version: protocolVersion.value.trim(),
+          client_id: clientId.value.trim(),
+          client_secret: clientSecret.value,
           token_endpoint_auth_method: clientAuthMethod.value,
         },
       })
       emit('connection-saved', { success: true, ...(existingId.value ? { component_id: existingId.value } : {}) })
       return
     }
-    const body = { name: name.value.trim() || 'Remote MCP', private_context: privateContext() }
-    const response = existingId.value
-      ? await api.put(`/api/v1/mcp-client/connections/${encodeURIComponent(existingId.value)}`, body)
-      : await api.post('/api/v1/connections', { impl_id: 'kickside.mcp_client:remote_connection', ...body, validate: true })
+    const displayName = name.value.trim() || 'Remote MCP'
+    let response
+    if (existingId.value) {
+      response = await api.put(`/api/v1/mcp-client/connections/${encodeURIComponent(existingId.value)}`, {
+        name: displayName,
+        private_context: privateContext(),
+      })
+    } else if (selectedPreset.value) {
+      response = await api.post(`/api/v1/mcp-client/catalog/${encodeURIComponent(selectedPreset.value.id)}/connect`, {
+        name: displayName,
+        auth_type: authMode.value,
+        region: selectedRegion.value || undefined,
+        bearer_token: authMode.value === 'bearer' ? bearerToken.value.trim() : undefined,
+        header_name: authMode.value === 'header' ? headerName.value.trim() : undefined,
+        header_value: authMode.value === 'header' ? headerValue.value.trim() : undefined,
+        validate: true,
+      })
+    } else {
+      response = await api.post('/api/v1/connections', {
+        impl_id: 'kickside.mcp_client:remote_connection',
+        name: displayName,
+        private_context: privateContext(),
+        validate: true,
+      })
+    }
     const data = response.data
     if (!data?.success) throw new Error(data?.error || 'The server could not be verified.')
     result.value = { toolCount: Number(data.tool_count ?? 0) }
@@ -77,22 +195,84 @@ async function save() {
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
     emit('connection-saved', { success: false, error: error.value })
-  } finally { busy.value = false }
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 
 <template>
-  <form class="mcp connect" aria-label="Remote MCP connection" @submit.prevent="save">
+  <CatalogPicker
+    v-if="viewMode === 'catalog' && !existingId"
+    @select="choosePreset"
+    @custom="chooseCustom"
+  />
+  <form v-else class="mcp connect" aria-label="Remote MCP connection" @submit.prevent="save">
+    <div v-if="!existingId" class="preset-nav">
+      <button type="button" class="back-btn" :disabled="busy" @click="backToCatalog">← Server catalog</button>
+      <a
+        v-if="selectedPreset?.docs_url"
+        class="docs-link"
+        :href="selectedPreset.docs_url"
+        target="_blank"
+        rel="noopener noreferrer"
+      >Setup docs ↗</a>
+    </div>
+
+    <div v-if="selectedPreset && !existingId" class="preset-banner">
+      <span class="server-avatar" :data-cat="selectedPreset.category" aria-hidden="true">{{ serverMonogram(selectedPreset.name) }}</span>
+      <span class="preset-copy">
+        <strong>
+          {{ selectedPreset.name }}
+          <span v-if="selectedPreset.verified" class="verified-mark" title="Verified official endpoint">✓</span>
+        </strong>
+        <small>{{ selectedPreset.description }}</small>
+      </span>
+    </div>
+
     <section class="section" aria-labelledby="mcp-server-heading">
       <div id="mcp-server-heading" class="section-title">Server details</div>
       <label class="field"><span>Connection name</span><input v-model="name" autocomplete="off" placeholder="Engineering tools" /></label>
-      <label class="field"><span>Streamable HTTP endpoint <em>Required</em></span><input v-model="endpoint" type="url" inputmode="url" autocomplete="url" placeholder="https://mcp.example.com/mcp" @input="result=null" /><small>The exact MCP endpoint, not the provider homepage.</small></label>
+      <div v-if="selectedPreset?.regions?.length && !existingId" class="field">
+        <span>Region</span>
+        <div class="region-strip" role="radiogroup" aria-label="Server region">
+          <button
+            v-for="region in selectedPreset.regions"
+            :key="region.id"
+            type="button"
+            class="cat-pill"
+            :class="{ active: selectedRegion === region.id }"
+            role="radio"
+            :aria-checked="selectedRegion === region.id"
+            @click="selectRegion(region.id)"
+          >{{ region.label }}</button>
+        </div>
+      </div>
+      <label class="field">
+        <span>Streamable HTTP endpoint <em>{{ endpointReadOnly ? 'Curated' : 'Required' }}</em></span>
+        <input v-model="endpoint" :readonly="endpointReadOnly" type="url" inputmode="url" autocomplete="url" placeholder="https://mcp.example.com/mcp" @input="result=null" />
+        <small>{{ endpointReadOnly ? 'Pinned to the verified official endpoint.' : 'The exact MCP endpoint, not the provider homepage.' }}</small>
+      </label>
     </section>
 
     <section class="section" aria-labelledby="mcp-auth-heading">
       <div id="mcp-auth-heading" class="section-title">Authentication</div>
       <div class="auth-grid" role="radiogroup" aria-label="Authentication method">
-        <button v-for="mode in ([['oauth','Sign in with OAuth','Authorize your account'],['none','No authentication','Public or network-protected'],['bearer','Access token','Paste an existing bearer token'],['header','API key','Custom request header']] as const)" :key="mode[0]" type="button" :disabled="busy" class="auth-card" :class="{active:authMode===mode[0]}" role="radio" :aria-checked="authMode===mode[0]" @click="selectAuth(mode[0])"><span class="radio-dot"></span><strong>{{mode[1]}}</strong><small>{{mode[2]}}</small></button>
+        <button
+          v-for="mode in availableAuthModes"
+          :key="mode[0]"
+          type="button"
+          :disabled="busy"
+          class="auth-card"
+          :class="{active:authMode===mode[0]}"
+          role="radio"
+          :aria-checked="authMode===mode[0]"
+          @click="selectAuth(mode[0])"
+        >
+          <span class="radio-dot"></span>
+          <strong>{{mode[1]}}</strong>
+          <small>{{mode[2]}}</small>
+        </button>
       </div>
       <p v-if="authMode==='oauth'" class="footnote">Sign in on the server’s authorization page and choose the access to grant. KickSide renews the connection automatically when supported.</p>
       <label v-if="authMode==='bearer'" class="field secret-field"><span>Access token <em>Required</em></span><span class="secret-wrap"><input v-model="bearerToken" :type="showSecret?'text':'password'" autocomplete="new-password" placeholder="Paste a token issued for this MCP server" /><button type="button" class="reveal" :aria-label="showSecret?'Hide token':'Show token'" @click="showSecret=!showSecret">{{showSecret?'Hide':'Show'}}</button></span><small>Sent as <code>Authorization: Bearer</code> on every MCP request.</small></label>

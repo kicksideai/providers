@@ -19,3 +19,52 @@ entries:
     method: PUT
     path: /mcp-client/connections/{id}
     func: reconnect
+
+  - name: catalog
+    kind: function.lua
+    source: file://catalog.lua
+    method: handler
+    modules: [http]
+    imports:
+      catalog_servers: kickside.mcp_client.catalog:servers
+
+  - name: catalog.endpoint
+    kind: http.endpoint
+    meta: { router: app:api }
+    method: GET
+    path: /mcp-client/catalog
+    func: catalog
+
+  - name: catalog_item
+    kind: function.lua
+    source: file://catalog_item.lua
+    method: handler
+    modules: [http]
+    imports:
+      catalog_servers: kickside.mcp_client.catalog:servers
+
+  - name: catalog_item.endpoint
+    kind: http.endpoint
+    meta: { router: app:api }
+    method: GET
+    path: /mcp-client/catalog/{id}
+    func: catalog_item
+
+  - name: catalog_connect
+    kind: function.lua
+    security:
+      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read]
+    source: file://catalog_connect.lua
+    method: handler
+    modules: [http, json]
+    imports:
+      component: kickside.component:component
+      client: kickside.mcp_client:http_client
+      catalog_servers: kickside.mcp_client.catalog:servers
+
+  - name: catalog_connect.endpoint
+    kind: http.endpoint
+    meta: { router: app:api }
+    method: POST
+    path: /mcp-client/catalog/{id}/connect
+    func: catalog_connect
