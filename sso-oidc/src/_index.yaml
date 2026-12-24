@@ -9,6 +9,7 @@ namespace: kickside.sso.providers.oidc
 entries:
   - name: definition
     kind: ns.definition
+    readme: file://README.md
     meta:
       title: KickSide SSO — Generic OIDC
       comment: Generic OIDC login provider (issuer discovery from a configured issuer).

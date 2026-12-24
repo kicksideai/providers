@@ -3,7 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
+import { checkRepoModuleReadmes, validateModuleReadme } from './module-readmes.mjs'
 
 const url = path => new URL(`../${path}`, import.meta.url)
 const read = path => readFileSync(url(path), 'utf8')
@@ -61,4 +63,18 @@ test('HubSpot sources are typed, at most 600 lines a file, and carry no tests', 
     if (/\btype:\s*test\b/.test(read(path))) problems.push(`${path}: a published entry is a test`)
   }
   assert.deepEqual(problems, [])
+})
+
+test('module README guard rejects missing, traversing, empty, or dev-stub Hub READMEs', () => {
+  assert.ok(validateModuleReadme({ modulePath: 'demo', definitionFile: 'demo/src/_index.yaml', readmeDecl: undefined, readmeFile: 'demo/src/README.md', readmeContent: '# Demo\n' + 'x'.repeat(100) }).length > 0)
+  assert.ok(validateModuleReadme({ modulePath: 'demo', definitionFile: 'demo/src/_index.yaml', readmeDecl: 'file://../README.md', readmeFile: 'demo/src/README.md', readmeContent: '# Demo\n' + 'x'.repeat(100) }).length > 0)
+  assert.ok(validateModuleReadme({ modulePath: 'demo', definitionFile: 'demo/src/_index.yaml', readmeDecl: 'file://README.md', readmeFile: 'demo/src/README.md', readmeContent: null }).length > 0)
+  assert.ok(validateModuleReadme({ modulePath: 'demo', definitionFile: 'demo/src/_index.yaml', readmeDecl: 'file://README.md', readmeFile: 'demo/src/README.md', readmeContent: '# Demo source\n\nSee the package README for installation and usage across hosts.' }).length > 0)
+  assert.deepEqual(validateModuleReadme({ modulePath: 'demo', definitionFile: 'demo/src/_index.yaml', readmeDecl: 'file://README.md', readmeFile: 'demo/src/README.md', readmeContent: '# kickside/demo\n\nUser-facing overview of what this module provides and how to install it.' }), [])
+})
+
+test('every published module declares and ships a non-empty user-facing Hub README', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const findings = checkRepoModuleReadmes(root, { parseYaml: text => parse(text, { version: '1.1', maxAliasCount: -1 }) })
+  assert.deepEqual(findings, [])
 })
