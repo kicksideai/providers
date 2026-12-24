@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/kicksideai/providers/compare/dropbox-v0.1.4...dropbox-v0.1.5) (2026-12-24)
+
+
+### Features
+
+* **dropbox:** ask before write tools run ([#361](https://github.com/kicksideai/providers/issues/361)) ([4f6f3c0](https://github.com/kicksideai/providers/commit/4f6f3c0b162270b3f9618f8b482306dbeb43eef8))
+
 ## [0.1.4](https://github.com/kicksideai/providers/compare/dropbox-v0.1.3...dropbox-v0.1.4) (2026-12-22)
 
 

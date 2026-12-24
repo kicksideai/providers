@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.82](https://github.com/kicksideai/providers/compare/kb10-v0.2.81...kb10-v0.2.82) (2026-12-24)
+
+
+### Features
+
+* **kb10:** sync wiki headings and links when documents are ingested ([#440](https://github.com/kicksideai/providers/issues/440)) ([1ecf39f](https://github.com/kicksideai/providers/commit/1ecf39f2964cdc3a0f114d00b44803e98f4292be))
+
 ## [0.2.81](https://github.com/kicksideai/providers/compare/kb10-v0.2.80...kb10-v0.2.81) (2026-12-24)
 
 
