@@ -14,6 +14,7 @@ entries:
       implementation: kickside.wordpress.comments:service
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressReply
       llm_alias: WordPressReply
@@ -34,6 +35,7 @@ entries:
       implementation: kickside.wordpress.comments:service
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressModerateComment
       llm_alias: WordPressModerateComment

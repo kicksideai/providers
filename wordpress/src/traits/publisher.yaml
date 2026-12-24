@@ -14,6 +14,7 @@ entries:
       implementation: kickside.wordpress.content:delivery
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressPublish
       llm_alias: WordPressPublish
@@ -34,6 +35,7 @@ entries:
       implementation: kickside.wordpress.content:mutations
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       public: true
       title: WordPressContentLifecycle
       llm_alias: WordPressContentLifecycle
