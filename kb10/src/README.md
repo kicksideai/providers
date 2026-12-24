@@ -127,6 +127,11 @@ resource access determine which tools are available.
 | [`BrowseKB`](https://github.com/kicksideai/providers/blob/main/kb10/src/traits/_index.yaml) | `limit`, `offset` |
 | [`TraverseKBGraph`](https://github.com/kicksideai/providers/blob/main/kb10/src/traits/_index.yaml) | `limit` |
 | [`SurveyKB`](https://github.com/kicksideai/providers/blob/main/kb10/src/traits/_index.yaml) | `limit` |
+| [`ListWikiPages`](https://github.com/kicksideai/providers/blob/main/kb10/src/traits/_index.yaml) | `limit`, `offset` |
+| [`ReadWikiPage`](https://github.com/kicksideai/providers/blob/main/kb10/src/traits/_index.yaml) | `page_id`, `section` |
+| [`GetWikiLinks`](https://github.com/kicksideai/providers/blob/main/kb10/src/traits/_index.yaml) | `page_id`, `limit` |
+
+Activate the `kickside.kb10.traits:wiki_reader` (**Wiki Reader**) capability to browse wiki page hierarchies, read pages or `#slug` sections, and follow links via `ListWikiPages`, `ReadWikiPage`, and `GetWikiLinks`.
 
 ### Host requirements
 
