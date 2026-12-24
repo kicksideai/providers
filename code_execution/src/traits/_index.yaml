@@ -17,6 +17,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       title: Run Code
       input_schema: |
         {
