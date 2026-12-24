@@ -368,7 +368,7 @@ entries:
     kind: process.lua
     source: file://src_link/gateway/hub.lua
     method: main
-    modules: [channel, logger, env, registry]
+    modules: [channel, logger, env, registry, time]
     imports:
       await: wippy.migration:await
       process: app.suites:hub_soak_process
