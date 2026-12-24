@@ -1,66 +1,67 @@
 <!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 # kickside/memory
 
-The typed memory engine and agent memory capability.
+Typed long-term memory for agents. Each memory stores versioned facts,
+preferences, profile attributes and goals with provenance. Identity, rules,
+skills and lessons supply agent context. Hybrid search combines vectors and
+full-text retrieval; the memory page shows items, conflicts, activity and settings.
 
-This module owns:
+Create a Memory knowledge base, attach the **Memory** trait to an agent and
+select its memory. The trait configures recall on each step and requires
+`memory_id`:
 
-- `kickside.memory.migrations:01_memory_schema` defines the baseline storage.
-  `kickside.memory.migrations:05_memory_upgrade` drops the baseline Memory tables
-  and creates typed storage with stable topic identities, payload vectors,
-  source ownership, scoped pins and consolidation cycle identities. It accesses
-  only Memory-owned objects and copies no data or configuration.
-  The resulting tables are `kickside_memory_stores`, `kickside_memory_items`,
-  `kickside_memory_keys`, `kickside_memory_payloads`, `kickside_memory_provenance`,
-  `kickside_memory_embeddings`, `kickside_memory_cursors`, `kickside_memory_runs`
-  and `kickside_memory_run_sources`. SQLite uses `kickside_memory_fts`;
-  PostgreSQL indexes the items' generated search vector.
-- `kickside.memory:engine_memory` describes the Memory knowledge-base engine.
-  `kickside.memory:store_lifecycle` implements its store lifecycle;
-  `kickside.memory:memory_store` supplies embedding, query and deletion;
-  `kickside.memory:maintainable` schedules consolidation and re-embedding.
-- `kickside.memory:memory` is the agent trait. It requires `memory_id` and uses
-  `kickside.memory:memory_settings`. Its memory binding is
-  `kickside.memory.agent:memory_binding`; the tools are `search_tool`
-  and `forget_tool` in `kickside.memory.agent`.
+```yaml
+traits:
+  - kickside.memory:memory
+trait_contexts:
+  kickside.memory:memory:
+    memory_id: <memory-id>
+    learn_in_isolation: false
+```
 
-## Storage and capture
+Memory consumes the published `wippy.agent:run_context` contract. Session identity
+is `host.session_id`; dataflow identity is `host.dataflow_id:host.node_id`, independent
+of iteration. The existing `from_agent_id` context identifies delegated input.
+Tool results retain the public `function` role. Optional persisted author metadata
+identifies automation and parent submissions. Unmarked user messages in a session
+belong to its owner: the session history binding opens the persisted session
+for the current actor and rejects other owners. Only a human principal supplies
+owner evidence. An explicit unknown
+or non-human author never becomes owner evidence. Unknown sources remain context.
+Human-authored attributes and goals belong to that human.
+Parent tasks and workflow input never establish a human profile. Agent lessons,
+skills and work facts stay in agent scope. Runs acting for a person recall their
+profile alongside the agent's rules and relevant learning.
 
-The writer appends structural events and stores erasable payloads in one
-transaction. Item-added events reference the key row by `key_id`; topic text,
-item content and values stay outside the ledger. The projection folds accepted
-items and their vectors into the read model. Forgetting an item or value erases
-every occurrence of it, the versions it replaced and their retained source input;
-forgetting an attribute by key erases all its versions. Content-free run
-diagnostics remain.
+**Learn from isolated runs** defaults to off. Isolated runs still recall memory;
+enabling it captures reusable lessons, skills and stable knowledge. Task inputs,
+intermediate values, fetched page contents and one-off results do not qualify.
+Plans in isolation require work that explicitly spans runs. Human conversation
+capture remains active with either setting. **Memory rules** use the memory's
+existing `extraction_instructions` to specify what to keep and what to skip in
+both modes.
 
-A capture records its span and source ownership in a derive run. Its cursor
-advances through `capture.advanced` only after the derive commits. An active
-job owns that host's unconsumed span. A provider failure remains visible and
-leaves its history unconsumed for the next capture. Consolidation reflects across owner
-scopes; re-embedding conditionally replaces payload vectors under the accepted item lock and content hash.
+Requires the runner-neutral `wippy.agent:run_context` contract. The trait supplies SearchMemory and
+ForgetMemory. Background capture learns from conversation automatically.
+Corrections supersede values and retain history. SearchMemory returns canonical
+keys and typed values. ForgetMemory selects the caller's attribute by key and
+erases its versions, payloads, vectors, provenance and retained source input. A
+value narrows it to that value and the versions it replaced, so a value that
+replaced it stays current; a multi-valued key requires the value. Owner-scoped
+items belong to the signed-in user; agent identity and rules are managed on the
+memory page.
 
-An extraction item that reuses the topic key of a stored attribute under another
-kind is dropped and counted as a rejected candidate; the other items of the answer
-are admitted. Any other invalid structured model output fails the whole call with a
-retryable, content-free `model_output_invalid_<step>_<reason>` code. No partial
-candidates commit. The job attempt limit retries failed derive attempts; an exhausted run
-stays `failed`, retains the rejected output with its erasable source input, and
-advances capture past that range. No candidate from that call is admitted.
-Later ranges continue through the existing job attempt policy. Provider and
-network failures retain their unconsumed range for a later capture. Activity
-shows each failed range, its classified error and its rejected model output.
+The host binds `ui_server`, `api_router`, `target_db` and
+`kickside.memory.security:user_security_scope`. Models, capture settings,
+recall budgets and consolidation cadence belong to each memory's configuration.
 
-A source event above the derive input byte bound has its own run with a
-`source_too_large` rejection, byte size and bound recorded at enrollment.
-Its text stays out of retained input and subsequent capture context. Capture
-records the run as `rejected` and advances the cursor past the event in the
-same transaction, with no model call. Surrounding events retain their normal
-capture and erasure ownership.
+## Development
 
-## Boundary
+Run `make lockrefresh`, `make lint`, `make test`, `make test-pg` and
+`make build`. The test harness loads this module locally and resolves its
+other dependencies from the Hub. Workspace replacements select local module
+sources. Use dedicated PostgreSQL databases and set the harness's `pg_database`,
+`pg_migration_database` and connection variables. `make ui-kit` materializes
+the shared UI package before frontend installation.
 
-Knowledge owns knowledge-base components and engine discovery. Component ACLs
-control access to each memory. Owner memories are scoped to the calling actor;
-agent identity and rules are scoped to the agent. Consumers use the declared
-contracts and the `/memory` HTTP API.
+[KickSide Community License 1.0](https://github.com/kicksideai/providers/blob/main/memory/LICENSE).

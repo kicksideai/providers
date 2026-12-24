@@ -8,6 +8,7 @@ namespace: kickside.sso.providers.github
 entries:
   - name: definition
     kind: ns.definition
+    readme: file://README.md
     meta:
       title: KickSide SSO — GitHub
       comment: GitHub OAuth2 login provider (REST identity, no PKCE).

@@ -9,6 +9,7 @@ namespace: kickside.sso.providers.google
 entries:
   - name: definition
     kind: ns.definition
+    readme: file://README.md
     meta:
       title: KickSide SSO — Google
       comment: Google OIDC login provider (declared endpoints).

@@ -1,155 +1,176 @@
+<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 # kickside/kb10
 
-The document/graph knowledge-base engine for KickSide.
+Document and graph knowledge storage, embeddings, and durable ingestion bindings.
 
-This module owns:
+The Knowledge base onboarding profile installs KB10 as a separate module. On an existing host, open **System → Modules** and check the installed version of `kickside/kb10` when updating the engine.
 
-- The `kb10_*` schema (`kb10_stores`, `kb10_nodes`, `kb10_embeddings`, `kb10_edges`, FTS) created by its baseline and forward migrations.
-- Node, edge, and embedding storage in the internal
-  `kickside.kb10.persist:node_store` library.
-- Document materialization in `kickside.kb10.injection:materializer_store` and
-  the source, digest, and metadata projection workers.
-- The `kickside.kb10:kb_store_lifecycle` binding implementing
-  `kickside.knowledge:kb_store_lifecycle` for store create/get/update/delete.
-- Embedding, query, maintenance, and deletion bindings for Knowledge consumers.
+## Quick start
 
-Knowledge may request `get_store({component_id, stats = true})` or the stats-only
-`get_store({component_ids})` on the named lifecycle binding. Both reads require
-an authorized Knowledge caller. Each returned `stats` object includes committed
-accepted and failed roots, nodes, edges, installed embeddings, non-root concepts,
-chunks and summaries from one database snapshot. A batch omits stores the owner
-cannot find and carries no configuration.
+In **System → Modules**, select the package from the Wippy Hub and review its
+requirements. For CLI dependency setup, run from the host application directory:
 
-The read does one scoped SQL statement for up to 2,000 component IDs. Its cost
-tracks the node, edge and vector populations in the requested stores. Revisit
-transaction-owned store totals if large populated pages dominate catalog latency.
-Ordinary store/config lookups keep their existing query.
-
-## Boundary and engine descriptors
-
-Knowledge owns KB Components and the engine-neutral lifecycle. KB10 owns its
-SQL storage, graph operations, retrieval, and source materialization. Consumers
-open the lifecycle, query, embedding, or maintenance contract; they do not
-import the internal store or write its tables.
-
-The current descriptors are **document** and **wiki**. Wiki is the concept-graph
-KB type and offers Wiki and Graph views over the same data. Both descriptors
-use the same lifecycle/query bindings and declare their own source, digest,
-and public-metadata projections. Knowledge discovers these declarations without
-branching on the engine name. Source materialization uses the descriptor’s
-workers; it does not use a public materializer contract.
-
-## Installed source projection
-
-Core 0.3.51 or later runs the primary KB source worker through Jobs under the
-projection's stored actor and scope. It keeps the ordinary extractor, model
-options, source reducer, graph events, and digest and treatment finalizers.
-Graph placement is best effort after the checkpoint commits. A stop between
-commit and placement delivery can leave a document without a placement request.
-
-Keeper Update all runs migration 15 and wakes Core's existing declaration
-converger. Core preserves the projection, cursor, job, source fold and the
-operator's active or paused state. A busy active predecessor serves its
-backlog through the head recorded at upgrade. At a settled Jobs boundary,
-Core switches the existing slot and the new worker consumes later uploads. A pre-upgrade
-target write whose acknowledgment was lost has no saved outcome from which to
-recover its original counts.
-
-For a shared database resource, Core commits the checked node and vector
-writes, projection fold, cursor advancement and emitted events together. For
-separate databases, KB10 prepares its changes in a target transaction and
-commits that transaction from Core's fenced checkpoint. If the subsequent
-Core commit fails, the next attempt reuses the target's recorded outcome.
-Recovery verifies the store token, owner, cursor, reset and eligible event IDs
-and sequence numbers. Deleting the store retires its token and recovery data.
-Migration 15 initializes existing stores on their next primary-source run.
-
-The store retains one result. It contains the manifest, changed fold fields,
-changed source entries, new dead letters, graph events and placement requests.
-The worker groups inputs up to a 16 MiB prepared-change budget or a 1 MiB
-serialized contribution budget, checking between inputs. It also closes the
-group when the time remaining on Core’s deadline would be consumed by another
-input as slow as the longest in the group and a publication taking as long as
-the group’s preparation. After a failed claim it publishes the first eligible
-input by itself. An unexpectedly slow input can still exceed the estimate on
-the first attempt. One admitted input can exceed these budgets. Core limits
-incoming event rows through
-`limits.max_row_bytes` (4 MiB by default), and a source outcome can contain
-multiple copies of lineage or diagnostic text. The underlying projection fold
-still contains the source history and Core rewrites that fold at checkpoint.
-Existing graph state carries the counts available at cutover.
-
-The ordinary source process also checks its supervised deadline between complete
-inputs. During an upgrade it can acknowledge a prefix under the predecessor
-registration, using Core’s existing cursor and Jobs slot. After a supervised
-execution timeout it returns the first eligible input alone before resuming
-ordinary grouping.
-One input still has to complete within one claim.
-
-## Browse document populations
-
-`GET /api/v1/kb10/{id}/browse?scope=documents` lists accepted top-level
-document roots. `scope=failures` lists failed-only roots. A rejected update
-that preserves the accepted revision stays in Documents. Each page's `total`
-is the count of committed roots in its scope and includes rows outside the
-page. Requesting a scope requires KB READ access, as with ordinary browse.
-
-Omit `scope` to browse the existing `node_type` or `parent_id` filters. That
-route continues to count the full set matching the filter.
-
-## Original document source
-
-`GET /kb10/{id}/nodes/{node_id}/source` is relative to the host's authenticated
-API router. It requires an authenticated actor, KB READ access and a document
-node belonging to the KB's store. The node's `upload_id`, or
-`source_ref.upload_id`, selects its original upload.
-
-`uploads.delivery_url` receives the stored upload ID, audience `kb.source` and
-a 300-second expiry. The JSON response contains `success`, `url`, `filename`
-and `content_type`. S3-backed uploads return a signed URL to the object.
-Local uploads return a tokenized raw-file URL. For browser reads, configure
-CORS on the object host. Request the source route again to renew an expired URL.
-
-The KB10 dependency declaration sets the minimum supported Uploads version.
-Ingestion must validate the upload reference it attaches to a document. This
-allows a KB reader to open that document's original through the KB access
-check. [Dependency declaration](_index.yaml)
-
-## Test
-
+```sh
+wippy add kickside/kb10
+wippy install
 ```
+
+Apply host bindings and migrations through the application install plan.
+Bind the knowledge store contract and configure the model and embedding capabilities required by the installed knowledge workflows.
+
+## Requirements
+
+Use the Wippy runtime pinned by the [repository CI](https://github.com/kicksideai/providers/blob/main/.github/workflows/ci.yml)
+when reproducing its validation, and satisfy the module's declared dependency
+minimums.
+The standalone harness uses SQLite and declares a PostgreSQL test profile.
+Frontend development also uses Node.js 22, npm, and Make.
+
+## Development
+
+From this module directory:
+
+```sh
+make lockrefresh
+make lint
 make test
+make test WIPPY_TEST_ARGS="--profile postgres --set vars.pg_database=kickside_readme_test"
 ```
 
-Run `make lockrefresh` first. The standalone harness owns its tests and fixtures
-and loads local modules through workspace replacements. Its PostgreSQL profile
-uses a dedicated database. Tests that call real model providers require the
-corresponding credentials; offline suites use the declared fixtures.
+Create a dedicated PostgreSQL database before the profile run and drop it
+afterward. Set the `pg_host`, `pg_port`, `pg_username`, and `pg_password`
+variables in the harness configuration for your test server.
+Edit frontend source under `ui/` and run `make build` from this directory;
+commit regenerated tracked assets with the source.
 
-## Retrieval
+## Ingestion after an extractor outage
 
-QueryKB and the search API use the existing store retrieval entry point with the
-original query text and its embedding. SQLite FTS5 (unicode61) and PostgreSQL
-GIN/tsvector (simple, normalized word boundaries) preserve unstemmed terms.
-Digit-bearing query tokens anchor codes and identifiers in lexical candidates;
-remaining terms rank attributes and names. Tokens are quoted, so user text
-cannot inject full-text operators.
+KB10 0.2.38 fixes a case where a source page indexes a document, then stops
+when the next extraction is temporarily unavailable. If the remaining source
+later yields no documents, the worker still requests digest and treatment for
+the KBs that received content. When all extractions are empty and there is no
+prior work to finalize, the worker requests neither digest nor treatment.
 
-The store deduplicates lexical and vector candidates by node id and applies
-reciprocal rank fusion before the requested limit: rank constant 10, lexical
-weight 3 for queries with identifier tokens and 1 otherwise, vector weight 1.
-Candidate lists are bounded to 50–400 nodes. Results expose both component
-ranks and vector similarity; `similarity` on hybrid results is the normalized
-fusion score, rather than a cosine probability. When no lexical candidate
-matches, retrieval retains the existing vector ranking and scores. Internal
-vector-only calls retain their existing behavior.
+This recovery applies when the worker returned its completed part of the
+page.
 
-Optional summary analysis may add focused candidates, but cannot exclude
-original-query candidates from unselected documents. Document and wiki
-KB descriptors share the same query binding and ranking implementation.
+A Core registered checkpoint lets a public source projection commit a filtered input for multiple
+local destinations with its fold, graph changes, finalizers and cursor. Register
+the projection with `prefetch_events`, an input filter and multiple distinct
+`target_kb_ids`. Core, Jobs and KB10 must share the same configured database
+resource. Explicitly re-register an existing projection to enable this path at
+its current position. [Core checkpoint contract](https://github.com/kicksideai/kickside/pull/865)
 
-Migration 07 upgrades the existing indexes and backfills existing content
-without embeddings or re-ingestion. Repeating it does not duplicate lexical
-rows. The existing writer updates SQLite FTS rows alongside nodes inside the
-same transaction, including replacement, update, rollback, and cascading
-deletes. PostgreSQL's generated column maintains its GIN index on node writes.
+Placement requests use the live enrichment service after the checkpoint
+commits. Physically separate databases and durable placement delivery are
+tracked in [Providers #170](https://github.com/kicksideai/providers/issues/170).
+
+## Chunk enrichment budget
+
+During indexing, KB10 can ask a model to add context to chunks that lack a
+prefix. The default per-document budget is eight batches of 32 chunks, so up
+to 256 chunks can receive generated context. Chunks beyond the budget are
+still embedded and searchable. A chunk that already has a prefix keeps it
+without using the model budget.
+
+KB10 reads `chunk_enrichment_batch_size` (1–64) and
+`max_chunk_enrichment_batches` (0–100) from the knowledge base's engine
+configuration. A materialization worker can override these settings. With
+32 chunks per batch, 1,352 chunks without prefixes need 43 batches for full
+coverage. Increasing the budget permits more model calls during indexing.
+A model failure can still leave chunks without a generated prefix.
+
+## Original document delivery
+
+A reader with KB READ access can open the original file attached to a document.
+KB10 resolves its stored upload reference through Uploads. For S3-backed files,
+Uploads returns a signed object URL. For local files, it returns a tokenized
+Uploads URL. Request a fresh URL when the current one expires.
+
+## Retrieval optimization
+
+Raw question embeddings remain the default for new and existing knowledge bases.
+The create and edit settings expose retrieval options under **Ask**.
+
+- **Rerank candidates** controls the number of passages sent when **Rerank results** is enabled in Single-shot mode. It defaults to 40, including for existing bases, and accepts 1 to 100. KB10 reserves 64 tokens plus 8 per candidate for the ordered positions and reduces the candidate count to fit the model's declared output limit. A failed rerank keeps the retrieval order and reports the outcome under `retrieval.rerank`.
+- **Hypothetical answer retrieval** embeds a short generated passage alongside the question. KB10 sizes generation for the requested sentences and checks that the full passage fits the embedding model. An incomplete, oversized, or invalid passage uses the original question alone and reports the reason under `retrieval.hyde`.
+- **Autonomous retrieval tuning** learns summary and query instructions from retrieval outcomes. Its interval defaults to 25 and accepts 5 to 500. The generation budget follows the proposal schema. Each attempt reads up to 16 summary excerpts of 350 bytes and 12 weak-query excerpts of 500 bytes. Opted-in KBs retain their latest 500 searches in the query log. The tuning interval advances when an analysis model is available.
+
+A cut-off or invalid document-analysis answer keeps the original retrieval candidates and reports the reason under `retrieval.analysis`.
+
+A tuning attempt requires WRITE access and checks it again after generation. A durable lease admits one attempt at a time. Settings saved during generation remain intact; changing the model, opt-in setting or standing prompts cancels the proposal. All text bounds preserve complete UTF-8 characters. The query response carries optional `retrieval` metadata with the strategy, tuning admission and outcome. Read-only callers see `requires_write` plus the typed refusal classification. A claimed tuning attempt records generation and persistence failures. A cut-off or invalid proposal keeps the search results and appears in `retrieval.tuning`. Successful tuning records its timestamp, rationale and evidence counts in `config.tuning`; the settings pane shows the last applied tuning.
+
+Tuning updates guidance for future retrieval and ingestion. Existing documents, vectors and summaries remain in place; the existing maintenance actions regenerate them when requested.
+
+## Use
+
+Install with Knowledge and select an embedding model, then create a document or wiki knowledge base. For `summary_model` and `chunk_enrichment_model`, an omitted or empty value uses the engine default and `false` disables that model. On upgrade, KB10 converts previously stored empty summary and chunk enrichment settings to `false` to preserve generation behavior. Wiki offers Wiki and Graph views. Ingest through Knowledge’s content interfaces and inspect processing before query. KB10 owns materialization, retrieval, graph views, and maintenance. Knowledge owns base lifecycle and answer generation.
+
+Search uses the named `analysis_model` for query analysis. Empty, false, and omitted settings leave analysis off. Reranking applies in Single-shot mode. Agentic mode retains the stored reranking preference for use when switching back.
+
+When an explicit analysis class has no enabled models, search returns plain matches and `retrieval.analysis = { status: "unavailable", reason: "no_models_for_class", model: "<configured class>" }` with `retrieval.strategy = "plain"`. HyDE and autonomous tuning stay inactive when Search has no available model. Catalog lookup failures still surface as errors. Knowledge uses Fast for Ask when `analysis_model` is omitted or empty. With `analysis_model: false` or an unassigned Fast class, Ask returns ranked passages with an explanation.
+
+### Agent tools
+
+Tool names link to their input/output schemas. Capabilities and the caller’s
+resource access determine which tools are available.
+
+| Tool | Selection and paging inputs |
+| --- | --- |
+| [`BrowseTree`](https://github.com/kicksideai/providers/blob/main/kb10/src/graph/_index.yaml) | See the operation schema |
+| [`CreateConcept`](https://github.com/kicksideai/providers/blob/main/kb10/src/graph/_index.yaml) | See the operation schema |
+| [`AttachDocument`](https://github.com/kicksideai/providers/blob/main/kb10/src/graph/_index.yaml) | See the operation schema |
+| [`MoveDocument`](https://github.com/kicksideai/providers/blob/main/kb10/src/graph/_index.yaml) | See the operation schema |
+| [`MergeConcept`](https://github.com/kicksideai/providers/blob/main/kb10/src/graph/_index.yaml) | See the operation schema |
+| [`GetConceptDocuments`](https://github.com/kicksideai/providers/blob/main/kb10/src/graph/_index.yaml) | `limit`, `offset` |
+| [`GetKBNode`](https://github.com/kicksideai/providers/blob/main/kb10/src/traits/_index.yaml) | See the operation schema |
+| [`BrowseKB`](https://github.com/kicksideai/providers/blob/main/kb10/src/traits/_index.yaml) | `limit`, `offset` |
+| [`TraverseKBGraph`](https://github.com/kicksideai/providers/blob/main/kb10/src/traits/_index.yaml) | `limit` |
+| [`SurveyKB`](https://github.com/kicksideai/providers/blob/main/kb10/src/traits/_index.yaml) | `limit` |
+
+### Host requirements
+
+Bind these exact requirement IDs through the module’s dependency declaration
+or Hub plan. Existing explicit bindings take precedence over defaults.
+
+| Requirement | Declared default |
+| --- | --- |
+| [`kickside.kb10:api_router`](https://github.com/kicksideai/providers/blob/main/kb10/src/_index.yaml) | Host supplies the value |
+| [`kickside.kb10:ui_server`](https://github.com/kicksideai/providers/blob/main/kb10/src/_index.yaml) | Host supplies the value |
+| [`kickside.kb10:process_host`](https://github.com/kicksideai/providers/blob/main/kb10/src/_index.yaml) | Host supplies the value |
+| [`kickside.kb10:target_db`](https://github.com/kicksideai/providers/blob/main/kb10/src/_index.yaml) | Host supplies the value |
+| [`kickside.kb10.security:user_security_scope`](https://github.com/kicksideai/providers/blob/main/kb10/src/security/module_access/_index.yaml) | `kickside.security.groups:members` |
+
+## Links
+
+- [KickSide](https://kickside.ai)
+- [Module authoring](https://github.com/kicksideai/docs/blob/main/building-modules/index.md)
+- [Wippy documentation](https://wippy.ai)
+- [Wippy Hub](https://hub.wippy.ai/kickside/kb10)
+
+## License
+
+[KickSide Community License 1.0](https://github.com/kicksideai/providers/blob/main/kb10/LICENSE). Vendored dependencies retain their own licenses.
+
+## Shared UI chrome
+
+The UI consumes `kickside/ui-kit` as a build input, separate from its runtime
+module dependencies. `make ui-kit` resolves the current Hub package,
+materializes `kickside.ui_kit:package_fs` under `ui/.wippy`, and installs the npm
+workspace declared by `ui/package.json`. Build, dev, typecheck-ui and test-ui
+prepare this input automatically. The UI imports tokens before shell, controls,
+overlay and state styles; the local wrappers retain their component APIs.
+
+For development against an unpublished ui-kit change, pack the shared package
+and pass its absolute filename through the existing `UI_KIT_WAPP` input:
+
+```sh
+# In the kickside checkout's platform/ui-kit directory:
+wippy update
+wippy pack --embed kickside.ui_kit:package_fs "$UI_KIT_WAPP"
+# In this module directory:
+make ui-kit UI_KIT_WAPP="$UI_KIT_WAPP"
+make typecheck-ui build test-ui UI_KIT_WAPP="$UI_KIT_WAPP"
+```
+
+The declared build dependency continues to resolve the published package.
