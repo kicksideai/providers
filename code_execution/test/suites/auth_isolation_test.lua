@@ -58,9 +58,9 @@ local function define_tests()
             test.eq(out.result.list[1], ECHO)
         end)
 
-        test.it("blocks raw host modules inside the sandbox", function()
+        test.it("blocks raw host modules and restricts os to safe time helpers inside the sandbox", function()
             local user = actor("cx-sandbox")
-            for _, mod in ipairs({ "http", "http_client", "io", "os", "process", "sql", "fs" }) do
+            for _, mod in ipairs({ "http", "http_client", "io", "process", "sql", "fs", "exec", "system" }) do
                 local out, err = funcs.new()
                     :with_actor(user)
                     :with_scope(suite_scope())
@@ -70,6 +70,30 @@ local function define_tests()
                     })
                 test.is_nil(err, mod .. ": " .. tostring(err))
                 test.is_false(out.success, "sandbox must block " .. mod)
+            end
+
+            local os_out, os_err = funcs.new()
+                :with_actor(user)
+                :with_scope(suite_scope())
+                :with_context({ tool_ids = { ECHO } })
+                :call(RUN_CODE_TOOL, {
+                    code = [[
+                        local m = require("os")
+                        return {
+                            execute = m.execute ~= nil,
+                            getenv = m.getenv ~= nil,
+                            remove = m.remove ~= nil,
+                            rename = m.rename ~= nil,
+                            exit = m.exit ~= nil,
+                            tmpname = m.tmpname ~= nil,
+                            setlocale = m.setlocale ~= nil,
+                        }
+                    ]],
+                })
+            test.is_nil(os_err, tostring(os_err))
+            test.is_true(os_out.success, tostring(os_out.error))
+            for k, present in pairs(os_out.result) do
+                test.is_false(present, "sandbox os must not expose " .. k)
             end
         end)
 

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
+
 # Salesforce
 
 Connect Salesforce to KickSide so agents can inspect accounts, contacts, leads, opportunities, and custom objects under each connected user's own Salesforce permissions.
