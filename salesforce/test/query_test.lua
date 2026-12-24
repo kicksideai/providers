@@ -52,11 +52,19 @@ local function define_tests()
                 { field = NAME, operator = "like", value = "x" },
                 { field = NAME, operator = "greater_than" },
             }) do
-                test.is_nil(build({ all = { where } }))
+                local query, err = build({ all = { where } })
+                test.is_nil(query)
+                test.not_nil(err)
             end
-            test.is_nil(soql.build({ object = "Account WHERE", fields = { "Id" } }))
-            test.is_nil(soql.build({ object = "Account", fields = { "Id FROM User" } }))
-            test.is_nil(soql.build({ object = "Account", fields = { "Id" }, order = { { field = NOTES } } }))
+            local bad_object, bad_object_err = soql.build({ object = "Account WHERE", fields = { "Id" } })
+            test.is_nil(bad_object)
+            test.not_nil(bad_object_err)
+            local bad_field, bad_field_err = soql.build({ object = "Account", fields = { "Id FROM User" } })
+            test.is_nil(bad_field)
+            test.not_nil(bad_field_err)
+            local bad_order, bad_order_err = soql.build({ object = "Account", fields = { "Id" }, order = { { field = NOTES } } })
+            test.is_nil(bad_order)
+            test.not_nil(bad_order_err)
         end)
     end)
 

@@ -96,10 +96,10 @@ end
 local function define_tests()
     test.describe("Salesforce connection", function()
         local rep: any
-        local rep_id: string
+        local rep_id: string = ""
 
         test.before_all(function()
-            control("/_fake/reset")
+            control("/_fake/reset", {})
             control("/_fake/sf/app", { callback = CALLBACK })
             for key, value in pairs({ org_address = ORG, client_id = "3MVG9fake.consumer.key",
                 client_secret = "fake-consumer-secret" }) do
@@ -205,7 +205,7 @@ local function define_tests()
 
         test.it("stays connected over expired sessions, also with two reads at once", function()
             for _ = 1, 2 do
-                control("/_fake/sf/expire")
+                control("/_fake/sf/expire", {})
                 local done = channel.new(2)
                 for _ = 1, 2 do
                     coroutine.spawn(function() done:send(accounts(rep, rep_id)) end)
@@ -235,7 +235,7 @@ local function define_tests()
         end)
 
         test.it("asks to connect again when Salesforce ends the connection", function()
-            control("/_fake/sf/disconnect")
+            control("/_fake/sf/disconnect", {})
             local result = accounts(rep, rep_id)
             test.is_false(result.success)
             test.eq(result.code, "needs_reauth")
@@ -252,7 +252,10 @@ local function define_tests()
             test.eq(trait.meta.provider, "salesforce")
             test.eq(trait.meta.web_component, "kickside-connection-trait-picker")
             test.eq(#trait.data.tools, 4)
-            for _, id in ipairs(trait.data.tools) do test.not_nil(registry.get(id)) end
+            for _, id in ipairs(trait.data.tools) do
+                local entry = registry.get(id)
+                test.not_nil(entry, tostring(id))
+            end
         end)
     end)
 end
