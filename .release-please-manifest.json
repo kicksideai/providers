@@ -20,7 +20,7 @@
   "sso-google": "0.1.18",
   "sso-microsoft": "0.1.19",
   "sso-oidc": "0.1.19",
-  "telegram": "0.2.14",
+  "telegram": "0.2.15",
   "webscout": "0.1.40",
   "webscout-brave": "0.1.11",
   "webscout-tavily": "0.1.10",
