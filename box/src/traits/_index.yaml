@@ -1131,6 +1131,7 @@ entries:
       policies: [kickside.box.security:secret_context_dispatch, kickside.box.security:secret_context_read]
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       title: Box Write
       llm_alias: BoxWrite
       llm_description: Write Box using named API operations. params is validated separately for each action. Responses
