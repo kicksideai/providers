@@ -128,7 +128,8 @@ local function define_tests()
         end)
 
         test.it("create_from_preset pins curated endpoint_url, refuses oauth, and rolls back on probe failure", function()
-            local registered, deleted = nil, {}
+            local registered: any = nil
+            local deleted: { string } = {}
             local fake_service = {
                 register = function(_, payload)
                     registered = payload
@@ -139,7 +140,7 @@ local function define_tests()
                     return { success = true }, nil
                 end,
             }
-            local probe_error = nil
+            local probe_error: any = nil
             local fake_component = {
                 ACCESS = { WRITE = "write" },
                 get_service = function() return fake_service, nil end,
@@ -169,6 +170,7 @@ local function define_tests()
             test.eq(ok_res.component_id, "comp-catalog-1")
             test.eq(ok_res.tool_count, 7)
             test.eq(ok_res.endpoint_url, "https://mcp.deepwiki.com/mcp")
+            test.not_nil(registered)
             test.eq(registered.private_context.endpoint_url, "https://mcp.deepwiki.com/mcp")
             test.eq(registered.meta.catalog_id, "deepwiki")
             test.eq(#deleted, 0)
