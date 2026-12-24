@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* Field, row and overlay metrics follow the platform connection picker that
    renders beside this field, on the theme's --p-* tokens only. */
+@import "@kickside/ui-kit/kx-tokens.css";
+
 :host { display: block; }
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -214,7 +216,7 @@
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--p-danger-500) 32%, transparent);
   background: color-mix(in srgb, var(--p-danger-500) 7%, transparent);
-  color: color-mix(in srgb, var(--p-danger-500) 50%, var(--p-text-color));
+  color: var(--kx-ink-danger);
   font-size: 12px;
 }
 .dp-alert-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }

@@ -1,5 +1,5 @@
 import { l as t } from "./wc-runtime-DBE0CU59.js";
-import { m as n } from "./element-CzSM43lK.js";
+import { m as n } from "./element-BGfTgYn_.js";
 import { define as r } from "@wippy-fe/proxy";
 const e = n(
   {

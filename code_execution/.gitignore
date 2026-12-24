@@ -1,3 +1,6 @@
 /.wippy/
 /wippy.lock
 /ui/.local/
+/build-inputs/.wippy/
+/ui/.wippy/
+wippy.lock.runtime.lock

@@ -3,3 +3,4 @@
 .env
 .local/
 node_modules/
+wippy.lock.runtime.lock

@@ -1,3 +1,5 @@
+@import "@kickside/ui-kit/kx-tokens.css";
+
 :host,
 .hs {
   --hs-bg: var(--p-content-background);
@@ -54,7 +56,7 @@
 .hs-error {
   margin: 0;
   font-size: 13px;
-  color: var(--hs-danger);
+  color: var(--kx-ink-danger);
 }
 
 .hs-list-footer {

@@ -1,5 +1,5 @@
 import { l as o, P as i } from "./wc-runtime-DBE0CU59.js";
-import { m as n } from "./element-CzSM43lK.js";
+import { m as n } from "./element-BGfTgYn_.js";
 import { define as m } from "@wippy-fe/proxy";
 const e = n(
   o(() => import("./MemoryCreate-Cw1DrRo8.js").then((t) => ({ rootComponent: t.default, plugins: [i] })), { surface: "compact", loading: "Loading the memory settings…", failed: "Could not load the memory settings. Reload the page to try again.", delay: 200, timeout: 3e4 }),

@@ -1,5 +1,5 @@
 import { W as o, l as n } from "./wc-runtime-CuuaQDIp.js";
-import { s as i } from "./styles-CV5852_Q.js";
+import { s as i } from "./styles-Vh50Iq9L.js";
 import { define as s } from "@wippy-fe/proxy";
 const r = { props: { type: "object", properties: { "provider-id": { type: "string", description: "Provider key (atlassian)", default: "" }, "component-id": { type: "string", description: "Existing connection id when reauthorizing", default: "" } } } }, a = {
   wippy: r
