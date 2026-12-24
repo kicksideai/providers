@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.31](https://github.com/kicksideai/providers/compare/memory-v0.1.30...memory-v0.1.31) (2026-12-24)
+
+
+### Bug Fixes
+
+* **modules:** ship user-facing Hub READMEs and add contract guard ([#435](https://github.com/kicksideai/providers/issues/435)) ([60246b1](https://github.com/kicksideai/providers/commit/60246b1ffd74bf9c6157bf0cf197a7cb9e84e985))
+
 ## [0.1.30](https://github.com/kicksideai/providers/compare/memory-v0.1.29...memory-v0.1.30) (2026-12-22)
 
 

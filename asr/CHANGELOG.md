@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/kicksideai/providers/compare/asr-v0.1.6...asr-v0.1.7) (2026-12-24)
+
+
+### Bug Fixes
+
+* **asr:** say when no transcriber is available ([#391](https://github.com/kicksideai/providers/issues/391)) ([d629837](https://github.com/kicksideai/providers/commit/d629837f55f217dd613376cc277535c204e8d128))
+
 ## [0.1.6](https://github.com/kicksideai/providers/compare/asr-v0.1.5...asr-v0.1.6) (2026-12-22)
 
 

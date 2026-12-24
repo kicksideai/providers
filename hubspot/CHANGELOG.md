@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.61](https://github.com/kicksideai/providers/compare/hubspot-v0.1.60...hubspot-v0.1.61) (2026-12-24)
+
+
+### Bug Fixes
+
+* **hubspot:** object list opens at the first click while loading ([#382](https://github.com/kicksideai/providers/issues/382)) ([d652099](https://github.com/kicksideai/providers/commit/d652099075a4b1485fbc789f337473555cbd4c9c))
+
 ## [0.1.60](https://github.com/kicksideai/providers/compare/hubspot-v0.1.59...hubspot-v0.1.60) (2026-12-23)
 
 

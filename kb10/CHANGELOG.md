@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.80](https://github.com/kicksideai/providers/compare/kb10-v0.2.79...kb10-v0.2.80) (2026-12-24)
+
+
+### Features
+
+* **kb10:** add read-only wiki browsing MCP tools and fix sync_document insert order ([#436](https://github.com/kicksideai/providers/issues/436)) ([a1cf9a7](https://github.com/kicksideai/providers/commit/a1cf9a7038d5185d9aadd6cfed3ce435c13b4ea8))
+
+
+### Bug Fixes
+
+* **modules:** ship user-facing Hub READMEs and add contract guard ([#435](https://github.com/kicksideai/providers/issues/435)) ([60246b1](https://github.com/kicksideai/providers/commit/60246b1ffd74bf9c6157bf0cf197a7cb9e84e985))
+* **providers:** add bounded standby backoff on repeated MONITOR_DOWN ([#437](https://github.com/kicksideai/providers/issues/437)) ([8ccaecb](https://github.com/kicksideai/providers/commit/8ccaecbb0b55c4d7950003f87a7b724014f111b4))
+* **providers:** standby monitor loops for CONSISTENT singletons and EVENTUAL dataflow policy ([#432](https://github.com/kicksideai/providers/issues/432)) ([23d0658](https://github.com/kicksideai/providers/commit/23d0658a18941cd2266ca63422668d9b7d8a7829))
+
 ## [0.2.79](https://github.com/kicksideai/providers/compare/kb10-v0.2.78...kb10-v0.2.79) (2026-12-23)
 
 
