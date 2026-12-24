@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local contract = require("contract")
 
 -- Files of one Discord message, read from platform uploads under the calling
