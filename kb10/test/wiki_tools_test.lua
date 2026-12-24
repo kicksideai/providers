@@ -212,6 +212,37 @@ local function define_tests()
             test.not_nil(x_links_err)
             test.eq(x_links_err:kind(), errors.NOT_FOUND)
         end)
+
+        test.it("sync_ingested_document resolves out-of-order wiki title links and backlinks", function()
+            access_stub.allow_all()
+            local kb_id, sid = create_wiki("Docs Wiki")
+
+            -- Source page arrives BEFORE its target page exists (like batch EmbedToKB).
+            local src_content = "# Overview\n\nSee [[Contracts and Ports|Contracts]] for details."
+            local src_id = create_doc(sid, "Overview", src_content)
+            local first_res, first_err = wiki_structure.sync_ingested_document(sid, src_id)
+            test.is_nil(first_err)
+            test.eq(first_res.link_count, 0)
+
+            -- Target page arrives second; syncing it must back-fill src -> tgt link.
+            local tgt_content = "# Contracts and Ports\n\n## Automation ports\nPort rules."
+            local tgt_id = create_doc(sid, "Contracts and Ports", tgt_content)
+            local second_res, second_err = wiki_structure.sync_ingested_document(sid, tgt_id)
+            test.is_nil(second_err)
+            test.eq(second_res.backlinks_resynced, 1)
+
+            local t_links, tl_err = wiki_tools.get_links({ kb_id = kb_id, page_id = tgt_id }, {})
+            test.is_nil(tl_err)
+            local tlt = t_links :: string
+            test.is_true(tlt:find("## Incoming backlinks (1)", 1, true) ~= nil, tlt)
+            test.is_true(tlt:find(src_id, 1, true) ~= nil, tlt)
+
+            local s_links, sl_err = wiki_tools.get_links({ kb_id = kb_id, page_id = src_id }, {})
+            test.is_nil(sl_err)
+            local slt = s_links :: string
+            test.is_true(slt:find("## Outgoing links (1)", 1, true) ~= nil, slt)
+            test.is_true(slt:find(tgt_id, 1, true) ~= nil, slt)
+        end)
     end)
 end
 

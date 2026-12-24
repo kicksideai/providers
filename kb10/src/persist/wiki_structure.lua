@@ -534,6 +534,69 @@ function M.sync_document(store_id: string, node_id: string, content: string?): (
     }, nil
 end
 
+-- Sync an ingested wiki document from its persisted row, then re-sync any
+-- earlier documents in the same store whose inline [[...]] text references
+-- this page's title or id so out-of-order batches resolve backlinks cleanly.
+function M.sync_ingested_document(store_id: string, node_id: string): (any?, error?)
+    if type(store_id) ~= "string" or store_id == "" or type(node_id) ~= "string" or not uuid.validate(node_id) then
+        return nil, invalid("valid store_id and node_id are required")
+    end
+    local db, db_err = ops.get_db()
+    if db_err or not db then return nil, db_err end
+    local rows, q_err = db:query([[
+        SELECT content, metadata
+        FROM kb10_nodes
+        WHERE store_id = $1 AND id = $2 AND node_type = 'document' AND parent_id IS NULL
+    ]], { store_id, node_id })
+    if q_err then
+        db:release()
+        return nil, errors.wrap(q_err, "failed to load wiki document for sync")
+    end
+    if not rows or #rows == 0 then
+        db:release()
+        return nil, not_found("wiki document not found")
+    end
+    local doc_row = rows[1]
+    local content = type(doc_row.content) == "string" and doc_row.content or ""
+    local meta = decode_json_obj(doc_row.metadata)
+    local title_lower = doc_title_from_meta(meta, ""):lower()
+    local id_lower = node_id:lower()
+
+    local candidates, c_err = db:query([[
+        SELECT id, content
+        FROM kb10_nodes
+        WHERE store_id = $1 AND node_type = 'document' AND parent_id IS NULL
+          AND id <> $2 AND content LIKE '%[[%'
+    ]], { store_id, node_id })
+    db:release()
+    if c_err then
+        return nil, errors.wrap(c_err, "failed to scan linking wiki documents")
+    end
+
+    local primary, p_err = M.sync_document(store_id, node_id, content)
+    if p_err or not primary then return nil, p_err end
+
+    local backlinks_resynced = 0
+    for _, cand in ipairs(candidates or {}) do
+        local c_content = type(cand.content) == "string" and cand.content or ""
+        local c_lower = c_content:lower()
+        local matches_title = title_lower ~= "" and c_lower:find(title_lower, 1, true) ~= nil
+        local matches_id = c_lower:find(id_lower, 1, true) ~= nil
+        if matches_title or matches_id then
+            local _, r_err = M.sync_document(store_id, tostring(cand.id), c_content)
+            if r_err then return nil, r_err end
+            backlinks_resynced = backlinks_resynced + 1
+        end
+    end
+
+    return {
+        node_id = node_id,
+        heading_count = primary.heading_count,
+        link_count = primary.link_count,
+        backlinks_resynced = backlinks_resynced,
+    }, nil
+end
+
 -- Build the full Wiki tree payload (pages, Home, topics, and top connected sections)
 -- with seamless projection for legacy concept-grouped Wikis.
 function M.get_wiki_tree(store_id: string, live_editors: { [string]: integer }?, sug_counts: { [string]: integer }?): (any?, error?)

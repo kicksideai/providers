@@ -63,6 +63,7 @@ entries:
       kb_types: kickside.kb10:types
       engines: kickside.knowledge:engines
       node_store: kickside.kb10.persist:node_store
+      wiki_structure: kickside.kb10.persist:wiki_structure
       execution_identity: kickside.execution:execution_identity
       enrichment_consts: kickside.kb10.graph:enrichment_consts
 

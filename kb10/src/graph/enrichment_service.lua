@@ -10,6 +10,7 @@ local text_limits = require("text_limits")
 local kb_types = require("kb_types")
 local engines = require("engines")
 local node_store = require("node_store")
+local wiki_structure = require("wiki_structure")
 local execution_identity = require("execution_identity")
 local enrichment_consts = require("enrichment_consts")
 
@@ -198,6 +199,7 @@ local function run_enrichment(store_id: string, component_id: string, document_n
     local run_agent = deps.run_agent_enrichment or run_agent_enrichment
     local run_default = deps.run_concept_placement or run_concept_placement
     local mark_state = deps.set_enrichment_state or set_enrichment_state
+    local sync_wiki = deps.sync_wiki_document or wiki_structure.sync_ingested_document
 
     local store, store_data, engine, store_err = load_store(component_id)
     if store_err then
@@ -209,6 +211,19 @@ local function run_enrichment(store_id: string, component_id: string, document_n
     -- any future graph-shaped engine enrich without editing this guard.
     if not (engine and engine.is_graph) then
         return true, nil
+    end
+
+    -- Extract headings and [[Page#Section]] wiki links for ingested wiki docs
+    -- (e.g. via EmbedToKB / uploads) before running concept placement.
+    if store_data.kb_type == "wiki" then
+        local _, sync_err = sync_wiki(store_id, document_node_id)
+        if sync_err then
+            log:warn("wiki link sync failed during enrichment", {
+                store_id = store_id,
+                document_node_id = document_node_id,
+                error = tostring(sync_err),
+            })
+        end
     end
 
     local enrichment_agent_id = store_data.enrichment_agent_id
