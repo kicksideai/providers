@@ -409,10 +409,10 @@ function M.sync_document(store_id: string, node_id: string, content: string?): (
         )
         if u_err then return abort(errors.wrap(u_err, "failed to update wiki page headings")) end
     else
-        local h_expr = dialect == sql.type.POSTGRES and "$3::jsonb" or "$3"
+        local h_expr = dialect == sql.type.POSTGRES and "$5::jsonb" or "$5"
         local _, i_err = tx:execute(
-            "INSERT INTO kb10_wiki_pages (store_id, node_id, parent_page_id, position, icon, is_home, pinned, headings_json, updated_at) VALUES ($1, $2, NULL, 0, '', $4, $5, " .. h_expr .. ", $6)",
-            { store_id, node_id, headings_json, bool_param(dialect, false), bool_param(dialect, false), ts }
+            "INSERT INTO kb10_wiki_pages (store_id, node_id, parent_page_id, position, icon, is_home, pinned, headings_json, updated_at) VALUES ($1, $2, NULL, 0, '', $3, $4, " .. h_expr .. ", $6)",
+            { store_id, node_id, bool_param(dialect, false), bool_param(dialect, false), headings_json, ts }
         )
         if i_err then return abort(errors.wrap(i_err, "failed to insert wiki page headings")) end
     end
