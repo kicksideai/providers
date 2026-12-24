@@ -23,7 +23,7 @@ entries:
       reply:
         max_length: 2000
         content_types: [text/plain, text/markdown]
-        attachments: false
+        attachments: true
         embeds: false
       projections:
         - kind: discord.gateway.lifecycle
@@ -44,6 +44,12 @@ entries:
             required: true
             placeholder: Discord bot token
             help: Create a bot in the Discord Developer Portal and use its bot token. The agent, model and actor are chosen per channel when you add a responder automation, not here.
+          - key: channel_ids
+            label: Allowed channels
+            type: text
+            required: false
+            placeholder: All channels
+            help: Channel ids separated by commas. When set, the bot reads and writes only in these channels and leaves direct messages unanswered.
     contracts:
       - contract: kickside.contract:component
         methods:
@@ -161,6 +167,7 @@ entries:
     meta: { name: connection_lib, comment: "discord connection - shared implementation (for tests)" }
     source: file://connection.lua
     imports:
+      files: kickside.discord.client:files
       preconditions: kickside.discord.client:preconditions
       transport: kickside.discord.client:transport
       types: kickside.discord.client:types

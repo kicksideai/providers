@@ -84,13 +84,17 @@ local function normalize_core(args: any): (any?, boolean, string?)
 
     local channel_id = trim(data.channel_id)
     if channel_id == "" then return nil, false, "Discord message channel_id is required" end
+    -- A connection that names channels also leaves direct messages unanswered.
+    if not types.channel_allowed(conn.channel_ids, channel_id) then
+        return { ignored = true, reason = "channel_not_allowed" }, false, nil
+    end
     local author_id = trim(author.id)
     if author_id == "" then return nil, false, "Discord message author.id is required" end
     local cid = component_id(args, conn)
     if cid == "" then return nil, false, "component_id is required" end
 
     local is_dm = trim(data.guild_id) == ""
-    return {
+    local envelope: { [string]: any } = {
         provider = types.PROVIDER,
         reply_component_id = cid,
         reply_resource_id = channel_id,
@@ -101,7 +105,9 @@ local function normalize_core(args: any): (any?, boolean, string?)
         external_message_id = trim(data.id),
         text = type(data.content) == "string" and data.content or "",
         attachments = normalized_attachments(data.attachments),
-    }, is_dm, nil
+    }
+    if type(args.addressed) == "boolean" then envelope.addressed = args.addressed end
+    return envelope, is_dm, nil
 end
 
 -- normalize(args) -> the DM envelope. A guild channel message is rejected here so

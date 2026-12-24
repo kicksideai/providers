@@ -3,6 +3,7 @@ local transport = require("transport")
 local api = require("api")
 local types = require("types")
 local tool_result = require("tool_result")
+local files = require("files")
 
 -- DiscordWrite -- write access for agents: send_message, add_reaction,
 -- trigger_typing. The connection arrives in the trait context (ctx.connection_id),
@@ -10,6 +11,7 @@ local tool_result = require("tool_result")
 local M = {}
 M._transport = transport :: any
 M._api = api :: any
+M._files = files :: any
 
 local VALID = { send_message = true, add_reaction = true, trigger_typing = true }
 
@@ -35,8 +37,11 @@ function M.handler(args: any): (any?, error?)
     if channel_id == "" then return tool_result.domain_error("channel_id is required") end
 
     local content = trim(args.content or args.text)
+    local upload_ids = action == "send_message" and args.upload_ids or nil
     if action == "send_message" then
-        if content == "" then return tool_result.domain_error("content is required for send_message") end
+        if content == "" and (type(upload_ids) ~= "table" or #upload_ids == 0) then
+            return tool_result.domain_error("content is required for send_message without upload_ids")
+        end
         if #content > types.MESSAGE_MAX_LENGTH then
             return tool_result.domain_error("message exceeds " .. tostring(types.MESSAGE_MAX_LENGTH) .. " characters")
         end
@@ -49,7 +54,14 @@ function M.handler(args: any): (any?, error?)
     if conn_err then return nil, conn_err end
 
     if action == "send_message" then
-        local r, err = M._api.send_channel_message(conn, channel_id, { content = content })
+        local payload: { [string]: any } = { content = content }
+        if upload_ids ~= nil and not (type(upload_ids) == "table" and #upload_ids == 0) then
+            local loaded, refusal, load_err = M._files.load(upload_ids)
+            if refusal then return tool_result.domain_error(refusal) end
+            if load_err then return nil, load_err end
+            payload.files = loaded
+        end
+        local r, err = M._api.send_channel_message(conn, channel_id, payload)
         if err then return nil, err end
         if not r.success then return discord_error(r) end
         return { success = true, action = action, result = "created", channel_id = channel_id,

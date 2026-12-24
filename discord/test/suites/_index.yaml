@@ -117,6 +117,7 @@ entries:
       base: kickside.connection:base_connection
       transport: app.suites:reply_transport_under_test
       types: kickside.discord.client:types
+      files: kickside.discord.client:files
   - name: transport_probe
     kind: contract.definition
     methods:
@@ -269,6 +270,26 @@ entries:
       discord_get: kickside.discord.traits:discord_get_lib
       discord_write: kickside.discord.traits:discord_write_lib
 
+  - name: channel_scope_test
+    kind: function.lua
+    meta: { type: test, suite: discord }
+    source: file://channel_scope_test.lua
+    method: run
+    modules: [json]
+    imports:
+      test: wippy.test:test
+      api: kickside.discord.client:api
+      types: kickside.discord.client:types
+
+  - name: files_test
+    kind: function.lua
+    meta: { type: test, suite: discord }
+    source: file://files_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      files: kickside.discord.client:files
+
   - name: inbound_fixture
     kind: library.lua
     source: file://inbound_fixture.lua
@@ -309,6 +330,7 @@ entries:
       base: app.suites:health_base_fixture
       transport: app.suites:health_transport_fixture
       types: kickside.discord.client:types
+      files: kickside.discord.client:files
   - name: connection_health_test
     kind: function.lua
     meta: { type: test, suite: discord }

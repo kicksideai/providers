@@ -16,13 +16,14 @@ local log = logger:named("discord.gateway.channel_dispatch")
 
 local INBOUND = "kickside.discord.inbound:receive_channel_message"
 
--- run(component_id, message) -> result. Runs the channel receiver as the gateway
+-- run(component_id, message, addressed) -> result. Runs the channel receiver as the gateway
 -- process, passing the connection component_id as the reply route.
-function M.run(component_id: string, message: any): any
+function M.run(component_id: string, message: any, addressed: boolean?): any
     local res, ferr = M._funcs.new()
         :call(INBOUND, {
             component_id = component_id,
             event = message,
+            addressed = addressed,
         })
     if ferr then return { ok = false, reason = "channel_dispatch_failed", error = ferr } end
     if type(res) ~= "table" then return { ok = false, reason = "channel_dispatch_failed", error = "channel receiver returns no result" } end
@@ -38,7 +39,7 @@ end
 -- to the gateway.
 local function main(args: any)
     args = type(args) == "table" and args or {}
-    local result = M.run(tostring(args.component_id or ""), args.event)
+    local result = M.run(tostring(args.component_id or ""), args.event, args.addressed)
     if type(result) == "table" and (result :: any).error then
         log:warn("discord channel dispatch failed", {
             error = tostring((result :: any).error),

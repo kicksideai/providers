@@ -121,20 +121,36 @@ function M.on_heartbeat_tick(s: any): any
     return { kind = "heartbeat" }
 end
 
+local function mentions_bot(s: any, d: any): boolean
+    local mentions = d.mentions
+    if type(mentions) ~= "table" or type(s.user_id) ~= "string" then return false end
+    for _, user in ipairs(mentions :: { any }) do
+        if type(user) == "table" and user.id == s.user_id then return true end
+    end
+    return false
+end
+
+local function is_direct(d: any): boolean
+    return type(d.guild_id) ~= "string" or d.guild_id == ""
+end
+
+-- addresses_bot(state, d) -> boolean. A direct message, a mention of the bot or a
+-- reply to one of its messages.
+function M.addresses_bot(s: any, d: any): boolean
+    if type(d) ~= "table" then return false end
+    if is_direct(d) or mentions_bot(s, d) then return true end
+    local replied = d.referenced_message
+    return type(s.user_id) == "string" and type(replied) == "table" and type(replied.author) == "table"
+        and replied.author.id == s.user_id
+end
+
 -- admits_message(state, d) -> boolean. Without the MESSAGE_CONTENT intent Discord
 -- delivers content only for mentions of the bot and direct messages; every other
 -- guild message arrives empty and carries nothing to process.
 function M.admits_message(s: any, d: any): boolean
     if s.message_content ~= false then return true end
     if type(d) ~= "table" then return false end
-    local guild_id = (d :: any).guild_id
-    if type(guild_id) ~= "string" or guild_id == "" then return true end
-    local mentions = (d :: any).mentions
-    if type(mentions) ~= "table" or type(s.user_id) ~= "string" then return false end
-    for _, user in ipairs(mentions :: { any }) do
-        if type(user) == "table" and user.id == s.user_id then return true end
-    end
-    return false
+    return is_direct(d) or mentions_bot(s, d)
 end
 
 -- Payload builders for the actions the transport sends.

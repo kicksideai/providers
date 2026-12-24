@@ -189,6 +189,31 @@ local function define_tests()
             end)
         end)
 
+        test.describe("messages addressed to the bot", function()
+            local function ready(): any
+                local s = protocol.new()
+                protocol.on_frame(s, { op = consts.OP.DISPATCH, t = "READY", s = 1,
+                    d = { session_id = "session-1", user = { id = "bot-1" } } })
+                return s
+            end
+
+            test.it("counts a mention, a reply to the bot and a direct message", function()
+                local s = ready()
+                test.is_true(protocol.addresses_bot(s, { guild_id = "g", mentions = { { id = "bot-1" } } }))
+                test.is_true(protocol.addresses_bot(s, { guild_id = "g",
+                    referenced_message = { author = { id = "bot-1" } } }))
+                test.is_true(protocol.addresses_bot(s, { channel_id = "dm" }))
+            end)
+
+            test.it("counts nothing else", function()
+                local s = ready()
+                test.is_false(protocol.addresses_bot(s, { guild_id = "g", content = "bot-1" }))
+                test.is_false(protocol.addresses_bot(s, { guild_id = "g", mentions = { { id = "other" } },
+                    referenced_message = { author = { id = "other" } } }))
+                test.is_false(protocol.addresses_bot(protocol.new(), { guild_id = "g", mentions = {} }))
+            end)
+        end)
+
         test.describe("payloads", function()
             test.it("identify carries the token, default intents and op 2", function()
                 local p = protocol.identify_payload("tok")

@@ -24,6 +24,14 @@ entries:
       capacity_http: kickside.connection:capacity_http
       types: kickside.discord.client:types
 
+  - name: files
+    kind: library.lua
+    meta:
+      name: files
+      comment: Reads the platform uploads a Discord message carries.
+    source: file://files.lua
+    modules: [contract]
+
   - name: preconditions
     kind: library.lua
     source: file://preconditions.lua
