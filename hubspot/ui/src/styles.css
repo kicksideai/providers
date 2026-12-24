@@ -57,6 +57,14 @@
   color: var(--hs-danger);
 }
 
+.hs-list-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 6px;
+}
+
 .hs-summary {
   display: flex;
   gap: 8px;
