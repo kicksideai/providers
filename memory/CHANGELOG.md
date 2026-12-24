@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.32](https://github.com/kicksideai/providers/compare/memory-v0.1.31...memory-v0.1.32) (2026-12-24)
+
+
+### Features
+
+* **memory:** ask before forget tools run ([#368](https://github.com/kicksideai/providers/issues/368)) ([b3f6f2c](https://github.com/kicksideai/providers/commit/b3f6f2cda6f832fec814e1815486cd506d9db607))
+
 ## [0.1.31](https://github.com/kicksideai/providers/compare/memory-v0.1.30...memory-v0.1.31) (2026-12-24)
 
 

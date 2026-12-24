@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.62](https://github.com/kicksideai/providers/compare/hubspot-v0.1.61...hubspot-v0.1.62) (2026-12-24)
+
+
+### Features
+
+* **hubspot:** ask before write tools run ([#365](https://github.com/kicksideai/providers/issues/365)) ([ea0d55d](https://github.com/kicksideai/providers/commit/ea0d55ddf7b03361b10ecf541b4a582265b5a2b5))
+
 ## [0.1.61](https://github.com/kicksideai/providers/compare/hubspot-v0.1.60...hubspot-v0.1.61) (2026-12-24)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.15](https://github.com/kicksideai/providers/compare/gitlab-v0.1.14...gitlab-v0.1.15) (2026-12-24)
+
+
+### Features
+
+* **gitlab:** ask before write tools run ([#363](https://github.com/kicksideai/providers/issues/363)) ([d0dacc2](https://github.com/kicksideai/providers/commit/d0dacc283abe528a3552a4f9da9abe69136c1a42))
+
 ## [0.1.14](https://github.com/kicksideai/providers/compare/gitlab-v0.1.13...gitlab-v0.1.14) (2026-12-22)
 
 

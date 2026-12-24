@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.47](https://github.com/kicksideai/providers/compare/google-v0.1.46...google-v0.1.47) (2026-12-24)
+
+
+### Features
+
+* **google:** ask before write tools run ([#364](https://github.com/kicksideai/providers/issues/364)) ([31733c2](https://github.com/kicksideai/providers/commit/31733c2815b3d5efffa07fc0c500556e06a00198))
+
+
+### Bug Fixes
+
+* **ui:** severity text reads in both themes ([#377](https://github.com/kicksideai/providers/issues/377)) ([3abe7aa](https://github.com/kicksideai/providers/commit/3abe7aa72e366ebe12fb3086278622eb5b28b788))
+
 ## [0.1.46](https://github.com/kicksideai/providers/compare/google-v0.1.45...google-v0.1.46) (2026-12-23)
 
 
