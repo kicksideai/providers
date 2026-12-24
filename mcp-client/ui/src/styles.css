@@ -46,7 +46,7 @@
 .server-avatar[data-cat="web"]{border-color:color-mix(in srgb,#db2777 30%,var(--mc-border));background:color-mix(in srgb,#db2777 11%,var(--mc-bg));color:color-mix(in srgb,#db2777 68%,var(--mc-text))}
 .server-title-wrap{display:flex;min-width:0;flex:1;flex-direction:column;gap:3px}
 .server-title-wrap strong{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:650;line-height:1.25}
-.verified-mark{display:inline-grid;width:14px;height:14px;flex:none;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--mc-success) 16%,var(--mc-bg));color:var(--mc-success);font-size:9px;font-weight:800}
+.verified-mark{display:inline-grid;width:14px;height:14px;flex:none;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--mc-success) 16%,var(--mc-bg));color:var(--kx-ink-success);font-size:9px;font-weight:800}
 .server-badges{display:flex;flex-wrap:wrap;gap:4px}
 .meta-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;background:var(--mc-surface-2);color:var(--mc-muted);font-size:9.5px;font-weight:600;line-height:1.4}
 .meta-pill.subtle{background:var(--mc-surface)}
