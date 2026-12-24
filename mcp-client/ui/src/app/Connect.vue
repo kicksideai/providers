@@ -204,7 +204,7 @@ async function save() {
 <template>
   <CatalogPicker
     v-if="viewMode === 'catalog' && !existingId"
-    @select="choosePreset"
+    @choose="choosePreset"
     @custom="chooseCustom"
   />
   <form v-else class="mcp connect" aria-label="Remote MCP connection" @submit.prevent="save">

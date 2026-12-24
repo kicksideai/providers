@@ -103,7 +103,7 @@ describe('catalog helpers', () => {
 })
 
 describe('CatalogPicker', () => {
-  it('renders servers, filters by category and search, emits select and custom', async () => {
+  it('renders servers, filters by category and search, emits choose and custom', async () => {
     const wrapper = mount(CatalogPicker, { props: { servers: SERVERS, categories: CATEGORIES } })
     expect(wrapper.findAll('.server-card').length).toBe(3)
 
@@ -113,7 +113,7 @@ describe('CatalogPicker', () => {
     expect(wrapper.text()).toContain('Datadog')
 
     await wrapper.find('.server-card').trigger('click')
-    expect(wrapper.emitted('select')?.[0]?.[0]).toEqual(SERVERS[2])
+    expect(wrapper.emitted('choose')?.[0]?.[0]).toEqual(SERVERS[2])
 
     const allTab = wrapper.findAll('[role="tab"]').find((b) => b.text() === 'All')
     await allTab!.trigger('click')

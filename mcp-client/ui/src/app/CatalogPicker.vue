@@ -16,9 +16,13 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'select', server: CatalogServer): void
-  (e: 'custom'): void
+  choose: [server: CatalogServer]
+  custom: []
 }>()
+
+function pick(server: CatalogServer) {
+  emit('choose', server)
+}
 
 const loadedServers = ref<CatalogServer[]>(props.servers ?? [])
 const loadedCategories = ref<CatalogCategory[]>(props.categories ?? [])
@@ -121,15 +125,14 @@ onMounted(() => { void load() })
       <button type="button" class="custom-link" @click="emit('custom')">Add custom MCP server</button>
     </div>
 
-    <div v-else class="server-grid" role="list">
+    <div v-else class="server-grid">
       <button
         v-for="server in filtered"
         :key="server.id"
         type="button"
-        role="listitem"
         class="server-card"
         :data-cat="server.category"
-        @click="emit('select', server)"
+        @click="pick(server)"
       >
         <div class="server-card-head">
           <span class="server-avatar" :data-cat="server.category" aria-hidden="true">{{ serverMonogram(server.name) }}</span>
