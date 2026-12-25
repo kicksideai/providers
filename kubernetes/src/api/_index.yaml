@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.kubernetes.api
+entries:
+  - name: test_connection
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      comment: Authenticated pre-save Kubernetes reachability check for kickside-kubernetes-connect.
+    source: file://handlers.lua
+    method: test_connection
+    modules:
+      - http
+      - security
+    imports:
+      service: kickside.kubernetes.client:service
+
+  - name: test_connection.endpoint
+    kind: http.endpoint
+    meta:
+      comment: POST /kubernetes/test-connection — validate cluster credentials before saving.
+    method: POST
+    path: /kubernetes/test-connection
+    func: kickside.kubernetes.api:test_connection

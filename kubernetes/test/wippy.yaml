@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: kubernetes-test
+type: application
+description: Standalone Kubernetes client, Secret hard-deny, namespace scope, approval metadata, and multi-user isolation harness.

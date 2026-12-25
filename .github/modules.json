@@ -935,6 +935,39 @@
       ],
       "pg_database": "kickside_test_runpod",
       "extra_tests": []
+    },
+    "kubernetes": {
+      "path": "kubernetes",
+      "organization": "kickside",
+      "module": "kubernetes",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [
+        "kickside.kubernetes:ui_fs"
+      ],
+      "targets": [
+        "build",
+        "typecheck",
+        "test-ui",
+        "lint",
+        "test",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_kubernetes",
+      "extra_tests": [
+        [
+          "make",
+          "typecheck"
+        ],
+        [
+          "make",
+          "test-ui"
+        ]
+      ]
     }
   }
 }
