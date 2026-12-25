@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.12](https://github.com/kicksideai/providers/compare/webscout-tavily-v0.1.11...webscout-tavily-v0.1.12) (2026-12-25)
+
+
+### Features
+
+* **webscout-tavily,webscout-brave:** allow overriding API base URL via endpoint_api requirement ([#472](https://github.com/kicksideai/providers/issues/472)) ([4280e87](https://github.com/kicksideai/providers/commit/4280e876cd72d6b8926d0c700b4fc4faf35d7472))
+
 ## [0.1.11](https://github.com/kicksideai/providers/compare/webscout-tavily-v0.1.10...webscout-tavily-v0.1.11) (2026-12-25)
 
 
