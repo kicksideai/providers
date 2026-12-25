@@ -767,7 +767,7 @@ LICENSE: [License text](#license-text-769d154fbde32a915af110b1123650bc79f4cbe675
 
 License: LicenseRef-KickSide-Community-1.0
 
-Lockfiles: `atlassian/ui/package-lock.json`, `code_execution/ui/package-lock.json`, `github/ui/package-lock.json`, `google/ui/package-lock.json`, `hubspot/ui/package-lock.json`, `kb10/ui/package-lock.json`, `memory/ui/package-lock.json`, `phantombuster/ui/package-lock.json`
+Lockfiles: `atlassian/ui/package-lock.json`, `code_execution/ui/package-lock.json`, `github/ui/package-lock.json`, `google/ui/package-lock.json`, `hubspot/ui/package-lock.json`, `kb10/ui/package-lock.json`, `mcp-client/ui/package-lock.json`, `memory/ui/package-lock.json`, `phantombuster/ui/package-lock.json`
 
 ### npm: @nodelib/fs.scandir@2.1.5
 

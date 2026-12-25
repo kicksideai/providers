@@ -77,7 +77,7 @@ function M.status(): (mail.TransportStatus?, error?)
     local _, err = configuration()
     local state, status_err = settings.status_error(err)
     if status_err then return nil, status_err end
-    return {title = TITLE, icon = "simple-icons:amazonsimpleemailservice", description = "Deliver mail through Amazon SES.",
+    return {title = TITLE, icon = "tabler:brand-aws", description = "Deliver mail through Amazon SES.",
         settings_ns = SETTINGS_NS, max_recipients = 50, max_message_bytes = 40000000, idempotent = false,
         ready = state.ready, code = state.code, reason = state.reason}, nil
 end

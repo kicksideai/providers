@@ -20,7 +20,7 @@ function M.status(): (mail.TransportStatus?, error?)
     end
     local state, status_err = settings.status_error(err)
     if status_err then return nil, status_err end
-    return {title = TITLE, icon = "simple-icons:sendgrid", description = "Deliver mail through SendGrid.",
+    return {title = TITLE, icon = "tabler:mail-fast", description = "Deliver mail through SendGrid.",
         settings_ns = SETTINGS_NS, max_recipients = 1000, max_message_bytes = 29999999, idempotent = false,
         ready = state.ready, code = state.code, reason = state.reason}, nil
 end

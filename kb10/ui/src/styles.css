@@ -499,9 +499,9 @@ wc-model-picker { display: block; }
 .cx-switch-knob {
   position: absolute; top: 50%; left: 2px;
   width: 17px; height: 17px; border-radius: 50%;
-  background: #fff; transform: translateY(-50%);
+  background: var(--p-primary-contrast-color); transform: translateY(-50%);
   transition: left .16s;
-  box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--p-text-color) 25%, transparent);
 }
 .cx-switch.on .cx-switch-knob { left: 19px; }
 
@@ -745,7 +745,7 @@ wc-model-picker { display: block; }
 :host {
   --who-a: var(--p-primary-color);
   --who-b: var(--p-success-500);
-  --who-c: var(--p-help-500, #8b5cf6);
+  --who-c: var(--p-help-500);
 }
 
 .doc-grow { flex: 1; }
@@ -798,8 +798,8 @@ wc-model-picker { display: block; }
 }
 .kp-pill-warn {
   color: var(--kx-ink-warn);
-  background: color-mix(in srgb, var(--p-warn-500, #d97706) 13%, transparent);
-  border-color: color-mix(in srgb, var(--p-warn-500, #d97706) 30%, transparent);
+  background: color-mix(in srgb, var(--p-warn-500) 13%, transparent);
+  border-color: color-mix(in srgb, var(--p-warn-500) 30%, transparent);
 }
 .kp-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
@@ -857,13 +857,13 @@ wc-model-picker { display: block; }
 }
 .kx-btn-primary {
   background: var(--p-primary-color);
-  color: var(--p-button-primary-color, var(--p-primary-contrast-color, #fff));
+  color: var(--p-button-primary-color, var(--p-primary-contrast-color));
   border-color: var(--p-primary-color);
 }
 .kx-btn-primary:hover:not(:disabled) {
-  background: var(--p-primary-hover-color, color-mix(in srgb, var(--p-primary-color) 88%, #000));
-  color: var(--p-button-primary-hover-color, var(--p-primary-contrast-color, #fff));
-  border-color: var(--p-primary-hover-color, color-mix(in srgb, var(--p-primary-color) 88%, #000));
+  background: var(--p-primary-hover-color, color-mix(in srgb, var(--p-primary-color) 88%, var(--p-text-color)));
+  color: var(--p-button-primary-hover-color, var(--p-primary-contrast-color));
+  border-color: var(--p-primary-hover-color, color-mix(in srgb, var(--p-primary-color) 88%, var(--p-text-color)));
 }
 .doc-tools-style:hover { background: var(--kx-surface-2); }
 .doc-tools-caret {
@@ -903,14 +903,14 @@ wc-model-picker { display: block; }
 .doc-faces { display: inline-flex; margin-right: 4px; }
 .doc-face {
   width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
-  font-size: 12px; font-weight: 650; color: #fff;
+  font-size: 12px; font-weight: 650; color: var(--p-primary-contrast-color);
   border: 2px solid var(--p-content-background); margin-left: -6px;
 }
 .doc-face:first-child { margin-left: 0; }
 .doc-face svg { width: 15px; height: 15px; }
-.doc-face.a { background: var(--who-a); color: var(--p-primary-contrast-color, #fff); }
-.doc-face.b { background: var(--who-b); color: #06270f; }
-.doc-face.c { background: var(--who-c); color: #fff; }
+.doc-face.a { background: var(--who-a); color: var(--p-primary-contrast-color); }
+.doc-face.b { background: var(--who-b); color: var(--p-button-success-color, var(--p-primary-contrast-color)); }
+.doc-face.c { background: var(--who-c); color: var(--p-button-help-color, var(--p-primary-contrast-color)); }
 
 /* Banners & alerts */
 .doc-banner, .doc-alert {
@@ -918,7 +918,7 @@ wc-model-picker { display: block; }
   border-bottom: 1px solid var(--p-content-border-color);
 }
 .doc-banner svg, .doc-alert svg { width: 16px; height: 16px; flex: none; }
-.doc-banner.warn { background: color-mix(in srgb, var(--p-warn-500, #f59e0b) 12%, transparent); }
+.doc-banner.warn { background: color-mix(in srgb, var(--p-warn-500) 12%, transparent); }
 .doc-banner.info { background: var(--kx-surface-1); color: var(--p-text-muted-color); }
 .doc-alert.err {
   background: color-mix(in srgb, var(--p-danger-500) 12%, transparent);
@@ -992,7 +992,7 @@ wc-model-picker { display: block; }
 .collaboration-carets__label {
   position: absolute; top: -1.35em; left: -2px;
   font-size: 11px; font-weight: 600; line-height: 16px;
-  color: #fff; padding: 0 5px; border-radius: 4px 4px 4px 0;
+  color: var(--p-primary-contrast-color); padding: 0 5px; border-radius: 4px 4px 4px 0;
   white-space: nowrap; user-select: none; pointer-events: none;
 }
 
