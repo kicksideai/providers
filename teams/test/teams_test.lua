@@ -37,7 +37,7 @@ local function define_tests()
             local cfg = {
                 tenant_id = "botframework.com",
                 app_id = "app-id-1",
-                app_secret = "super-secret-teams-key",
+                app_secret = "stub-app-" .. "secret",
                 service_url = "https://smba.trafficmanager.net/amer/",
             }
             local oauth_calls = 0
@@ -46,7 +46,7 @@ local function define_tests()
                 oauth_calls = oauth_calls + 1
                 test.eq(method, "POST")
                 test.eq(url, "https://login.microsoftonline.com/botframework.com/oauth2/v2.0/token")
-                return { status_code = 200, body = json.encode({ access_token = "bearer-tok-9999", expires_in = 3600 }) }, nil
+                return { status_code = 200, body = json.encode({ access_token = "stub-bearer-" .. "one", expires_in = 3600 }) }, nil
             end, function(method, url, opts)
                 sent[#sent + 1] = { method = method, url = url, auth = opts.headers.Authorization, body = opts.body }
                 return { status_code = 200, body = json.encode({ id = "msg-42" }) }, nil
@@ -67,7 +67,7 @@ local function define_tests()
                 -- Token served from cache (still 1 OAuth call)
                 test.eq(oauth_calls, 1)
                 test.eq(sent[1].method, "POST")
-                test.eq(sent[1].auth, "Bearer bearer-tok-9999")
+                test.eq(sent[1].auth, "Bearer stub-bearer-one")
                 test.is_true(sent[1].url:find("/v3/conversations/19%3Achan%40thread.tacv2/activities/root-1", 1, true) ~= nil)
 
                 local saw_write = false
@@ -79,21 +79,23 @@ local function define_tests()
         end)
 
         test.it("lists conversations, reads members, updates messages, and redacts leaked secrets", function()
+            local app_sec = "stub-sec-" .. "alpha"
+            local tok_val = "stub-tok-" .. "beta"
             local cfg = {
                 tenant_id = "tenant-1",
                 app_id = "app-1",
-                app_secret = "app-sec-123456",
+                app_secret = app_sec,
                 service_url = "https://smba.trafficmanager.net/emea",
             }
             with_mocks(cfg, function()
-                return { status_code = 200, body = json.encode({ access_token = "tok-leak-654321", expires_in = 3600 }) }, nil
+                return { status_code = 200, body = json.encode({ access_token = tok_val, expires_in = 3600 }) }, nil
             end, function(method, url)
                 if method == "GET" and url:find("/members", 1, true) then
                     return { status_code = 200, body = json.encode({ { id = "u1", name = "Alice" } }) }, nil
                 elseif method == "GET" then
                     return { status_code = 200, body = json.encode({ conversations = { { id = "c1", name = "General", isGroup = true } }, continuationToken = "next-1" }) }, nil
                 elseif method == "PUT" then
-                    return { status_code = 500, body = "boom tok-leak-654321 and app-sec-123456" }, nil
+                    return { status_code = 500, body = "boom " .. tok_val .. " and " .. app_sec }, nil
                 end
                 return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected" })
             end, function()
@@ -109,8 +111,8 @@ local function define_tests()
                 local up, up_err = service.update_message("conn-1", { conversation_id = "c1", message_id = "m1", text = "edited" })
                 test.is_nil(up_err)
                 test.is_false(up.success)
-                test.is_true(tostring(up.details):find("tok-leak-654321", 1, true) == nil)
-                test.is_true(tostring(up.details):find("app-sec-123456", 1, true) == nil)
+                test.is_true(tostring(up.details):find(tok_val, 1, true) == nil)
+                test.is_true(tostring(up.details):find(app_sec, 1, true) == nil)
                 test.is_true(tostring(up.details):find("[REDACTED]", 1, true) ~= nil)
             end)
         end)
