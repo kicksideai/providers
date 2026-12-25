@@ -113,6 +113,74 @@ local function define_tests()
             end
             test.is_true(boot, "gateway store dependency does not wait for schema readiness")
         end)
+        test.it("retries transient raft registration errors with backoff until registration succeeds", function()
+            local inbox, events = {}, {}
+            inbox.case_receive = function() return inbox end
+            events.case_receive = function() return events end
+            local attempts, delays, pending_timer = 0, {}, nil
+            hub.new({
+                migrations_ready = function() return true, nil end,
+                process = {
+                    registry = {CONSISTENT = "consistent", register = function()
+                        attempts = attempts + 1
+                        if attempts == 1 then
+                            return false, errors.new({kind = errors.UNAVAILABLE, retryable = true, message = "no raft leader"})
+                        elseif attempts == 2 then
+                            return false, errors.new({kind = errors.TIMEOUT, message = "raft commit timed out"})
+                        end
+                        return true, nil
+                    end},
+                    event = {CANCEL = "cancel", OUTDATED = "outdated"},
+                    set_options = function() return true end,
+                    events = function() return events end,
+                    inbox = function() return inbox end,
+                },
+                time = {after = function(delay)
+                    delays[#delays + 1] = delay
+                    pending_timer = {case_receive = function(self) return self end}
+                    return pending_timer
+                end},
+                component = {list_runtime_context = function() return {}, nil end},
+                channel = {select = function(cases)
+                    if #cases == 2 and pending_timer then
+                        local t = pending_timer
+                        pending_timer = nil
+                        return {ok = true, channel = t, value = true}
+                    end
+                    return {ok = true, channel = events, value = {kind = "cancel"}}
+                end},
+                env = {get = function(key) if key == "KICKSIDE_SLACK_PROC_HOST" then return "app:processes" end end},
+            }).main({})
+            test.eq(attempts, 3)
+            test.eq(#delays, 2)
+            test.eq(delays[1], "250ms")
+            test.eq(delays[2], "500ms")
+        end)
+        test.it("fails fast on non-transient registration errors", function()
+            local inbox, events = {}, {}
+            inbox.case_receive = function() return inbox end
+            events.case_receive = function() return events end
+            local attempts = 0
+            local ok, err = pcall(hub.new({
+                migrations_ready = function() return true, nil end,
+                process = {
+                    registry = {CONSISTENT = "consistent", register = function()
+                        attempts = attempts + 1
+                        return false, errors.new({kind = errors.PERMISSION_DENIED, message = "policy denied"})
+                    end},
+                    event = {CANCEL = "cancel", OUTDATED = "outdated"},
+                    set_options = function() return true end,
+                    events = function() return events end,
+                    inbox = function() return inbox end,
+                },
+                component = {list_runtime_context = function() return {}, nil end},
+                channel = {select = function() return {ok = true, channel = events, value = {kind = "cancel"}} end},
+                env = {get = function(key) if key == "KICKSIDE_SLACK_PROC_HOST" then return "app:processes" end end},
+            }).main, {})
+            test.eq(ok, false)
+            test.eq(attempts, 1)
+            test.contains(tostring(err), "policy denied")
+        end)
     end)
 end
 return {run = test.run_cases(define_tests)}

@@ -23,6 +23,7 @@ local await = require("await")
 local function construct(dependencies: any): any
     local process = dependencies.process or process
     local channel = dependencies.channel or channel
+    local time = dependencies.time or time
     local component = dependencies.component or component
     local migrations_ready = dependencies.migrations_ready
     local env = dependencies.env or env
@@ -76,27 +77,56 @@ local function construct(dependencies: any): any
         local monitor_miss: any = nil
         local last_owner_pid: string? = nil
         local same_owner_retries = 0
+        local transient_retries = 0
+        local function is_transient_registry_error(err: any): boolean
+            if err == nil then return false end
+            if errors.is(err, errors.UNAVAILABLE) or errors.is(err, errors.TIMEOUT) then
+                return true
+            end
+            local ok, retryable = pcall(function() return (err :: any):retryable() end)
+            return ok and retryable == true
+        end
+        local function wait_backoff(attempt: integer): boolean
+            local delay_ms = math.min(2000, 250 * (2 ^ math.min(attempt - 1, 3)))
+            local timer = time.after(tostring(delay_ms) .. "ms")
+            while true do
+                local res = channel.select({ events_ch:case_receive(), timer:case_receive() })
+                if not res or res.ok == false then return true end
+                if res.channel == timer then return false end
+                local ev = res.value
+                if type(ev) == "table" and (ev.kind == process.event.CANCEL or ev.kind == process.event.OUTDATED) then
+                    return true
+                end
+            end
+        end
         while true do
             local registered, reg_err = process.registry.register(consts.HUB_NAME, nil, process.registry.CONSISTENT)
             if registered and not reg_err then break end
-            local already = reg_err ~= nil and (pcall(function() return errors.is(reg_err, errors.ALREADY_EXISTS) end) and errors.is(reg_err, errors.ALREADY_EXISTS) or string.lower(tostring(reg_err)):find("already", 1, true) ~= nil)
-            if not already then error(reg_err) end
+            local already = reg_err ~= nil and (pcall(function() return errors.is(reg_err, errors.ALREADY_EXISTS) end) and errors.is(reg_err, errors.ALREADY_EXISTS))
+            if not already then
+                if is_transient_registry_error(reg_err) then
+                    transient_retries = transient_retries + 1
+                    if wait_backoff(transient_retries) then return end
+                    goto continue_claim
+                end
+                error(reg_err)
+            end
             local owner, lookup_err = process.registry.lookup(consts.HUB_NAME, process.registry.CONSISTENT)
-            if lookup_err and not (pcall(function() return errors.is(lookup_err, errors.NOT_FOUND) end) and errors.is(lookup_err, errors.NOT_FOUND)) then error(lookup_err) end
+            if lookup_err and not (pcall(function() return errors.is(lookup_err, errors.NOT_FOUND) end) and errors.is(lookup_err, errors.NOT_FOUND)) then
+                if is_transient_registry_error(lookup_err) then
+                    transient_retries = transient_retries + 1
+                    if wait_backoff(transient_retries) then return end
+                    goto continue_claim
+                end
+                error(lookup_err)
+            end
+            transient_retries = 0
             if owner then
                 local owner_pid = tostring(owner)
                 if owner_pid == self_pid then break end
                 if owner_pid == last_owner_pid then
                     same_owner_retries = same_owner_retries + 1
-                    local delay_ms = math.min(2000, 250 * (2 ^ math.min(same_owner_retries - 1, 3)))
-                    local timer = time.after(tostring(delay_ms) .. "ms")
-                    while true do
-                        local res = channel.select({ events_ch:case_receive(), timer:case_receive() })
-                        if not res.ok then return end
-                        if res.channel == timer then break end
-                        local ev = res.value
-                        if type(ev) == "table" and ev.kind == process.event.CANCEL then return end
-                    end
+                    if wait_backoff(same_owner_retries) then return end
                 else
                     last_owner_pid = owner_pid
                     same_owner_retries = 0
@@ -108,10 +138,10 @@ local function construct(dependencies: any): any
                 else
                     while true do
                         local res = channel.select({ events_ch:case_receive() })
-                        if not res.ok then return end
+                        if not res or res.ok == false then return end
                         local ev = res.value
                         if type(ev) == "table" then
-                            if ev.kind == process.event.CANCEL then return end
+                            if ev.kind == process.event.CANCEL or ev.kind == process.event.OUTDATED then return end
                             if tostring(ev.from) == owner_pid and (ev.kind == process.event.EXIT or ev.kind == process.event.LINK_DOWN or ev.kind == process.event.MONITOR_DOWN) then break end
                         end
                     end
@@ -120,6 +150,7 @@ local function construct(dependencies: any): any
             elseif monitor_miss then
                 error(monitor_miss)
             end
+            ::continue_claim::
         end
 
         local ready, ready_err = (migrations_ready or migrations_applied)()
