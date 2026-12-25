@@ -150,7 +150,7 @@ local function make_backend()
                 local start_idx = tonumber(q.startIdx) or (#messages + 1)
                 local top = tonumber(q["$top"]) or 50
                 if not q.deltaGen then
-                    local delta_url = "https://graph.microsoft.com/v1.0" .. path .. "?deltaGen=" .. tostring(gen) .. "&startIdx=" .. tostring(#messages + 1)
+                    local delta_url = "https://graph.microsoft.com/v1.0" .. path .. "?deltaGen=" .. tostring(gen) .. "&startIdx=" .. tostring(#messages + 1) .. "&$top=" .. tostring(top)
                     valid_delta_tokens[delta_url] = #messages
                     local vals = {}
                     for i = 1, #messages do vals[#vals + 1] = messages[i] end
@@ -163,7 +163,7 @@ local function make_backend()
                     last_i = i
                 end
                 local has_more = last_i < #messages
-                local next_url = "https://graph.microsoft.com/v1.0" .. path .. "?deltaGen=" .. tostring(gen) .. "&startIdx=" .. tostring(last_i + 1)
+                local next_url = "https://graph.microsoft.com/v1.0" .. path .. "?deltaGen=" .. tostring(gen) .. "&startIdx=" .. tostring(last_i + 1) .. "&$top=" .. tostring(top)
                 local resp: { [string]: unknown } = { value = vals }
                 if has_more then
                     resp["@odata.nextLink"] = next_url
@@ -193,7 +193,11 @@ local function make_backend()
                 end
                 return { status_code = 200, body = json.encode(resp) }
             end
-            local att_mid, att_id = path and path:match("^/me/messages/([^/]+)/attachments/([^/]+)$")
+            local att_mid: string? = nil
+            local att_id: string? = nil
+            if path then
+                att_mid, att_id = path:match("^/me/messages/([^/]+)/attachments/([^/]+)$")
+            end
             if att_mid and att_id then
                 local m = find_msg(att_mid)
                 if m then
@@ -340,7 +344,7 @@ local function define_tests()
 
         test.it("handles baseline, since, idempotent delta paging, 410 gap recovery, and stranger denial", function()
             local b = make_backend()
-            local base = assert(b.driver:changes({ folder_id = "fld-inbox", limit = 50 }))
+            local base = assert(b.driver:changes({ folder_id = "fld-inbox", limit = 1 }))
             test.eq(#base.changes, 0)
 
             local since = assert(b.driver:changes({ folder_id = "fld-inbox", since = "2026-03-07T00:00:00Z", limit = 50 }))

@@ -41,7 +41,7 @@ function M.validate_tenant(tenant: unknown): (string?, error?)
     if t:match("^[0-9a-fA-F%-]+$") and #t == 36 then
         return t:lower(), nil
     end
-    if t:match("^[A-Za-z0-9][A-Za-z0-9%-%.]*%.[A-Za-z]{2,}$") and not t:find("%.%.", 1, false) then
+    if t:match("^[A-Za-z0-9][A-Za-z0-9%-%.]*%.[A-Za-z][A-Za-z]+$") and not t:find("..", 1, true) then
         return t:lower(), nil
     end
     return nil, errors.new({ kind = errors.INVALID, message = "invalid Microsoft Entra tenant identifier" })
