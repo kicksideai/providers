@@ -70,7 +70,16 @@ local function define_tests()
             local conn = assert(registry.get(NS .. ".connection:connection"))
             test.eq(conn.meta.secret_fields[1].path[1], "access_token")
 
-            -- Ensure ZERO wildcards in module security policies.
+            -- Secret settings require admin read_access, and OAuth endpoints use {tenant} setting.
+            local secret_def = assert(registry.get(NS .. ".oauth:setting_client_secret"))
+            test.eq((secret_def.data or (secret_def :: any)).read_access, "admin")
+            local oauth_prov = assert(registry.get(NS .. ".oauth:provider"))
+            local oauth_ctx = ((oauth_prov.data or (oauth_prov :: any)).connector_contract or {}).context_values or {}
+            test.eq(oauth_ctx.oauth_tenant_setting, "kickside.microsoft.oauth:tenant")
+            test.eq(oauth_ctx.oauth_authorization_endpoint, "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize")
+            test.eq(oauth_ctx.oauth_token_endpoint, "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token")
+
+            -- Ensure ZERO wildcards in module allow security policies, and deny HTTP policies exist.
             for _, pol_id in ipairs({
                 NS .. ".security:module_access",
                 NS .. ".security:module_runtime",
@@ -89,6 +98,14 @@ local function define_tests()
                         test.is_nil(star, "wildcard forbidden in " .. pol_id .. ": " .. tostring(r))
                     end
                 end
+            end
+            for _, deny_id in ipairs({
+                NS .. ".security:deny_private_http",
+                NS .. ".security:deny_plain_http",
+            }) do
+                local pol = assert(registry.get(deny_id))
+                local pdata = pol.data and pol.data.policy or (pol :: any).policy
+                test.eq(pdata and pdata.effect, "deny")
             end
         end)
 

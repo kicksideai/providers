@@ -10,6 +10,8 @@ entries:
       intent: module_access
       includes:
         - kickside.microsoft.security:module_runtime
+        - kickside.microsoft.security:deny_private_http
+        - kickside.microsoft.security:deny_plain_http
     groups: []
     policy:
       resources:
@@ -62,3 +64,26 @@ entries:
         - registry.get
         - funcs.call
       effect: allow
+  - name: deny_private_http
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources: '*'
+      actions:
+        - http_client.private_ip
+        - http_client.insecure_tls
+        - http_client.unix_socket
+      effect: deny
+  - name: deny_plain_http
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - 'http://*'
+      actions:
+        - http_client.request
+      effect: deny

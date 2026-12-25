@@ -30,6 +30,7 @@ entries:
     namespace: kickside.microsoft.oauth
     key: client_secret
     value_type: secret
+    read_access: admin
     default: ''
     description: Microsoft Entra ID client secret.
     scope: global
@@ -70,8 +71,9 @@ entries:
     connector_contract:
       implementation_id: kickside.oauth:base_connector
       context_values:
-        oauth_authorization_endpoint: https://login.microsoftonline.com/common/oauth2/v2.0/authorize
-        oauth_token_endpoint: https://login.microsoftonline.com/common/oauth2/v2.0/token
+        oauth_authorization_endpoint: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize
+        oauth_token_endpoint: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token
+        oauth_tenant_setting: kickside.microsoft.oauth:tenant
         oauth_client_id_env: kickside.microsoft.oauth:client_id
         oauth_client_secret_env: kickside.microsoft.oauth:client_secret
         oauth_client_id_setting: kickside.microsoft.oauth:client_id

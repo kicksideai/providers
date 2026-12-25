@@ -59,9 +59,37 @@ function M.base_url(): string
     return DEFAULT_BASE_URL
 end
 
+function M.is_private_or_loopback_host(host: string): boolean
+    local h = host:lower()
+    -- Strip optional port from host:port (preserving bracketed IPv6).
+    if h:sub(1, 1) == "[" then
+        local ipv6 = h:match("^%[([^%]]+)%]")
+        if not ipv6 then return true end
+        if ipv6 == "::1" or ipv6 == "::" then return true end
+        if ipv6:match("^fc") or ipv6:match("^fd") or ipv6:match("^fe[89ab]") or ipv6:match("^::ffff:") then
+            return true
+        end
+        return false
+    end
+    h = h:gsub(":%d+$", "")
+    if h == "localhost" or h:match("%.localhost$") or h:match("%.local$") or h:match("%.internal$") then
+        return true
+    end
+    local a_s, b_s, c_s, d_s = h:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+    if a_s and b_s and c_s and d_s then
+        local a, b = tonumber(a_s) or 0, tonumber(b_s) or 0
+        if a == 0 or a == 10 or a == 127 then return true end
+        if a == 169 and b == 254 then return true end
+        if a == 172 and b >= 16 and b <= 31 then return true end
+        if a == 192 and b == 168 then return true end
+        if a == 100 and b >= 64 and b <= 127 then return true end
+    end
+    return false
+end
+
 -- Check whether a URL is permitted under the configured Graph base URL.
--- By default only HTTPS URLs on graph.microsoft.com are accepted; a host may
--- override endpoint_api (for example a sovereign cloud or loopback test stub).
+-- Always requires HTTPS and rejects private, loopback, and link-local hosts,
+-- including on host-overridden endpoints.api values.
 function M.validate_url(url: string, base_url: string?): (string?, error?)
     local base = strip_trailing_slash(base_url or M.base_url())
     local base_origin, base_err = M.origin_of(base)
@@ -72,9 +100,13 @@ function M.validate_url(url: string, base_url: string?): (string?, error?)
     if not target_origin then
         return nil, errors.new({ kind = errors.INVALID, message = tostring(target_err) })
     end
-    local default_origin = "https://graph.microsoft.com"
-    if base_origin == default_origin and not target_origin:match("^https://") then
+    if not base_origin:match("^https://") or not target_origin:match("^https://") then
         return nil, errors.new({ kind = errors.INVALID, message = "Microsoft Graph requests require HTTPS" })
+    end
+    local base_host = base_origin:sub(#"https://" + 1)
+    local target_host = target_origin:sub(#"https://" + 1)
+    if M.is_private_or_loopback_host(base_host) or M.is_private_or_loopback_host(target_host) then
+        return nil, errors.new({ kind = errors.INVALID, message = "Microsoft Graph refuses private or loopback hosts" })
     end
     if target_origin ~= base_origin then
         return nil, errors.new({ kind = errors.INVALID, message = "refusing request outside configured Microsoft Graph origin" })

@@ -6,6 +6,7 @@ local graph = require("graph")
 local http = require("http")
 
 local PROVIDER = "microsoft"
+local OAUTH_CONTRACT = "kickside.oauth:oauth_connection_contract"
 local M = {}
 
 local READ_ACTIONS: { [string]: (string, { [string]: unknown }, { [string]: unknown }?) -> (unknown, error?) } = {
@@ -44,9 +45,54 @@ function M.extract_token(runtime_ctx: unknown): (string?, error?)
     local c = runtime_ctx :: { access_token: string?, token: string?, api_key: string? }
     local token = c.access_token or c.token or c.api_key
     if type(token) ~= "string" or token == "" then
-        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Microsoft connection is missing an access token", details = { code = "needs_reauth" } })
+        return nil, nil
     end
     return token, nil
+end
+
+local function oauth_access_token(component_api: any, target: string, mask: any): (string?, error?)
+    if type(component_api.open) ~= "function" then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Microsoft connection is missing an access token", details = { code = "needs_reauth" } })
+    end
+    local conn, open_err = component_api.open(target, mask, OAUTH_CONTRACT)
+    if open_err or not conn then
+        return nil, errors.new({
+            kind = errors.PERMISSION_DENIED,
+            message = "Microsoft OAuth connection unavailable",
+            details = { code = "needs_reauth" },
+        })
+    end
+    local raw, tok_err = conn:get_access_token({})
+    if tok_err or type(raw) ~= "table" then
+        return nil, errors.new({
+            kind = errors.PERMISSION_DENIED,
+            message = "Microsoft OAuth token retrieval failed",
+            details = { code = "needs_reauth" },
+        })
+    end
+    local result = raw :: { success: boolean?, is_expired: boolean?, access_token: string?, error: string? }
+    if result.success == false then
+        return nil, errors.new({
+            kind = errors.PERMISSION_DENIED,
+            message = "Microsoft OAuth token retrieval failed; reconnect the account",
+            details = { code = "needs_reauth" },
+        })
+    end
+    if result.is_expired == true then
+        return nil, errors.new({
+            kind = errors.PERMISSION_DENIED,
+            message = "Microsoft OAuth token is expired; reconnect the account",
+            details = { code = "needs_reauth" },
+        })
+    end
+    if type(result.access_token) ~= "string" or result.access_token == "" then
+        return nil, errors.new({
+            kind = errors.PERMISSION_DENIED,
+            message = "Microsoft connection is missing an access token",
+            details = { code = "needs_reauth" },
+        })
+    end
+    return result.access_token, nil
 end
 
 function M.resolve_connection(component_api: any, selected_id: string?, need_write: boolean): (string?, string?, error?)
@@ -55,6 +101,12 @@ function M.resolve_connection(component_api: any, selected_id: string?, need_wri
         local matches = component_api.query({ meta = { provider = PROVIDER, class = "connection" } })
         if type(matches) ~= "table" or #matches == 0 then
             return nil, nil, errors.new({ kind = errors.NOT_FOUND, message = "no Microsoft 365 connection available" })
+        end
+        if #matches > 1 then
+            return nil, nil, errors.new({
+                kind = errors.INVALID,
+                message = "multiple Microsoft 365 connections available; specify connection_id",
+            })
         end
         target = tostring(matches[1].component_id)
     end
@@ -68,8 +120,12 @@ function M.resolve_connection(component_api: any, selected_id: string?, need_wri
         })
     end
     local token, terr = M.extract_token(runtime_ctx)
-    if not token then return nil, nil, terr end
-    return target, token, nil
+    if terr then return nil, nil, terr end
+    if token then return target, token, nil end
+    -- OAuth Microsoft 365 connections issue/refresh tokens via oauth_connection_contract.
+    local oauth_tok, oerr = oauth_access_token(component_api, target :: string, mask)
+    if not oauth_tok then return nil, nil, oerr end
+    return target, oauth_tok, nil
 end
 
 type Deps = {

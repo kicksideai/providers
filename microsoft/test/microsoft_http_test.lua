@@ -45,6 +45,23 @@ local function define_tests()
             local gov_ok, gov_err = http.validate_url("https://graph.microsoft.us/v1.0/me", "https://graph.microsoft.us/v1.0")
             test.is_nil(gov_err)
             test.not_nil(gov_ok)
+
+            -- Overridden endpoints.api still rejects plain HTTP and private/loopback hosts.
+            for _, bad_base in ipairs({
+                "http://graph.example.com/v1.0",
+                "https://127.0.0.1/v1.0",
+                "https://localhost:8443/v1.0",
+                "https://10.0.0.5/v1.0",
+                "https://172.16.0.1/v1.0",
+                "https://192.168.1.10/v1.0",
+                "https://169.254.169.254/v1.0",
+                "https://[::1]/v1.0",
+            }) do
+                local bad_target = bad_base .. "/me"
+                local res, berr = http.validate_url(bad_target, bad_base)
+                test.is_nil(res, "should reject overridden base " .. bad_base)
+                test.not_nil(berr, "expected error for overridden base " .. bad_base)
+            end
         end)
 
         test.it("validates Entra tenant identifiers strictly", function()
@@ -157,6 +174,68 @@ local function define_tests()
             test.is_false(res.success)
             local leaked = tostring(res.error):find(secret, 1, true)
             test.is_nil(leaked)
+        end)
+
+        test.it("resolves OAuth tokens via oauth_connection_contract and rejects ambiguous multi-connection selection", function()
+            local opened_contract: string? = nil
+            local oauth_token_resp: any = { success = true, access_token = "oauth-tok-42", is_expired = false }
+            local oauth_comp = {
+                ACCESS = { READ = 1, WRITE = 2 },
+                query = function()
+                    return {
+                        { component_id = "ms-oauth-1", meta = { provider = "microsoft", class = "connection" } },
+                    }
+                end,
+                get_runtime_context = function()
+                    return { component_id = "ms-oauth-1" }, nil
+                end,
+                open = function(_id, _mask, contract_id)
+                    opened_contract = contract_id
+                    return {
+                        get_access_token = function()
+                            return oauth_token_resp, nil
+                        end,
+                    }, nil
+                end,
+            }
+            local seen_auth: string? = nil
+            local svc = service.new({
+                component = oauth_comp,
+                http = {
+                    request = function(_method, _url, opts)
+                        seen_auth = opts.headers.Authorization
+                        return { status_code = 200, body = json.encode({ id = "u1", mail = "ada@contoso.com" }) }
+                    end,
+                },
+            })
+            local res, err = svc.run("get_profile", {}, nil, false, nil)
+            test.is_nil(err)
+            test.is_true(res.success)
+            test.eq(opened_contract, "kickside.oauth:oauth_connection_contract")
+            test.eq(seen_auth, "Bearer oauth-tok-42")
+
+            -- Expired OAuth token fails cleanly with needs_reauth.
+            oauth_token_resp = { success = true, access_token = "old-tok", is_expired = true }
+            local exp_res, exp_err = svc.run("get_profile", {}, "ms-oauth-1", false, nil)
+            test.is_nil(exp_res)
+            test.not_nil(exp_err)
+            test.eq(exp_err:details().code, "needs_reauth")
+
+            -- Multiple connections without explicit connection_id fail with ambiguity error.
+            local multi_comp = {
+                ACCESS = { READ = 1, WRITE = 2 },
+                query = function()
+                    return {
+                        { component_id = "ms-1", meta = { provider = "microsoft", class = "connection" } },
+                        { component_id = "ms-2", meta = { provider = "microsoft", class = "connection" } },
+                    }
+                end,
+                get_runtime_context = function() return nil, "should not be called" end,
+            }
+            local multi_svc = service.new({ component = multi_comp })
+            local m_res, m_err = multi_svc.run("get_profile", {}, nil, false, nil)
+            test.is_nil(m_res)
+            test.not_nil(m_err)
         end)
     end)
 end

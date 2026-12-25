@@ -34,8 +34,8 @@ entries:
       type: kickside.connection:endpoints
     endpoints:
       api: https://graph.microsoft.com/v1.0
-      authorization: https://login.microsoftonline.com/common/oauth2/v2.0/authorize
-      token: https://login.microsoftonline.com/common/oauth2/v2.0/token
+      authorization: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize
+      token: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token
   - name: endpoint_api
     kind: ns.requirement
     meta:
@@ -55,7 +55,7 @@ entries:
         path: .endpoints.authorization
       - entry: kickside.microsoft.oauth:provider
         path: .connector_contract.context_values.oauth_authorization_endpoint
-    default: https://login.microsoftonline.com/common/oauth2/v2.0/authorize
+    default: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize
   - name: endpoint_token
     kind: ns.requirement
     meta:
@@ -66,7 +66,7 @@ entries:
         path: .endpoints.token
       - entry: kickside.microsoft.oauth:provider
         path: .connector_contract.context_values.oauth_token_endpoint
-    default: https://login.microsoftonline.com/common/oauth2/v2.0/token
+    default: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token
   - name: env_storage
     kind: ns.requirement
     meta:
