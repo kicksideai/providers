@@ -22,8 +22,8 @@
   "sso-oidc": "0.1.20",
   "telegram": "0.2.16",
   "webscout": "0.1.41",
-  "webscout-brave": "0.1.12",
-  "webscout-tavily": "0.1.11",
+  "webscout-brave": "0.1.13",
+  "webscout-tavily": "0.1.12",
   "notion": "0.1.6",
   "linear": "0.1.6",
   "airtable": "0.1.6",
@@ -41,6 +41,6 @@
   "kubernetes": "0.1.0",
   "openapi": "0.1.0",
   "stripe-connection": "0.1.0",
-  "teams": "0.1.0",
-  "runpod": "0.1.0"
+  "teams": "0.1.1",
+  "runpod": "0.1.1"
 }
