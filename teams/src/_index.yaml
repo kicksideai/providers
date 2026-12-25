@@ -26,7 +26,7 @@ entries:
 
   - name: public_router
     kind: ns.requirement
-    default: app:api_public
+    default: app:api.public
     meta:
       value_kind: http.router
       comment: Public router for the Microsoft Teams Bot Framework Activity webhook.
