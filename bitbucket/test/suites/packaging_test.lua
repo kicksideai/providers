@@ -134,7 +134,7 @@ local function define_tests()
         test.it("declares compatible versions for foreign packages", function()
             for _, expected in ipairs({
                 { "component", "kickside/component", ">=0.3.23" },
-                { "connection", "kickside/connection", ">=0.1.8" },
+                { "connection", "kickside/connection", ">=0.3.0" },
                 { "contract", "kickside/contract", ">=0.3.16" },
             }) do
                 local dep = get("kickside.bitbucket:dep.kickside." .. expected[1])
@@ -142,6 +142,17 @@ local function define_tests()
                 test.eq(data(dep).component, expected[2])
                 test.eq(tostring(data(dep).version or ""), expected[3], expected[2] .. " compatibility bound")
             end
+        end)
+
+        test.it("declares the official API endpoint through a namespace requirement", function()
+            local req = get("kickside.bitbucket:endpoint_api")
+            test.eq(req.kind, "ns.requirement")
+            test.eq(data(req).default, "https://api.bitbucket.org/2.0")
+            test.is_true(#(data(req).targets or {}) > 0)
+            local ep = get("kickside.bitbucket:endpoints")
+            test.eq(ep.kind, "registry.entry")
+            test.eq(ep.meta.type, "kickside.connection:endpoints")
+            test.eq(data(ep).endpoints.api, "https://api.bitbucket.org/2.0")
         end)
     end)
 end

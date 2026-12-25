@@ -37,7 +37,7 @@ end
 -- build_url appends the query sorted by key; a list value repeats its key once
 -- per element in list order (Bitbucket filters such as `state` repeat).
 local function build_url(path: string, query: { [string]: any }?): string
-    local url = types.API_BASE .. path
+    local url = types.api_base() .. path
     if not query then return url end
     local keys: { string } = {}
     for key, value in pairs(query :: { [string]: any }) do

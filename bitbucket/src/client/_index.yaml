@@ -6,6 +6,8 @@ entries:
     kind: library.lua
     meta: { name: types, comment: Shared constants and type surfaces for Bitbucket Cloud. }
     source: file://types.lua
+    imports:
+      endpoints: kickside.connection:endpoints
 
   - name: api
     kind: library.lua

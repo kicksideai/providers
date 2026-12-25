@@ -24,7 +24,7 @@ entries:
   - name: dep.kickside.connection
     kind: ns.dependency
     component: kickside/connection
-    version: '>=0.1.8'
+    version: '>=0.3.0'
     meta:
       comment: Implements the shared connection contract and base connection helpers.
 
@@ -34,3 +34,21 @@ entries:
     version: '>=0.3.16'
     meta:
       comment: Implements the component and deletable contracts used by Bitbucket connections.
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.bitbucket.org/2.0
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance api endpoint.
+      description: Instance api endpoint.
+    default: https://api.bitbucket.org/2.0
+    targets:
+    - entry: kickside.bitbucket:endpoints
+      path: .endpoints.api

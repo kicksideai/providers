@@ -59,6 +59,12 @@ does not automatically grant tools to an agent. The module has no Data Sync port
 Repository operations are owned by `kickside.bitbucket.repository:service`;
 agent tool declarations remain under `kickside.bitbucket.traits`.
 
+### Instance endpoints
+
+| Requirement | Default |
+| --- | --- |
+| [`kickside.bitbucket:endpoint_api`](src/_index.yaml) | `https://api.bitbucket.org/2.0` |
+
 ## Reference
 
 - [Module reference](src/README.md)
