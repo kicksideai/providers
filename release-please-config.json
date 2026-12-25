@@ -17,6 +17,16 @@
         "salesforce/wippy.lock"
       ]
     },
+    "openapi": {
+      "component": "openapi",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "openapi/test",
+        "openapi/.wippy",
+        "openapi/wippy.lock"
+      ]
+    },
     "mail-mailgun": {
       "component": "mail-mailgun",
       "changelog-path": "CHANGELOG.md",

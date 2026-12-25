@@ -384,6 +384,25 @@
       "pg_database": "kickside_test_salesforce",
       "extra_tests": []
     },
+    "openapi": {
+      "path": "openapi",
+      "organization": "kickside",
+      "module": "openapi",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lint",
+        "test",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_openapi",
+      "extra_tests": []
+    },
     "kb10": {
       "path": "kb10",
       "organization": "kickside",

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: openapi-test
+type: application
+description: Standalone OpenAPI connector contract, SSRF, and auth isolation harness.
