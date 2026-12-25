@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.20](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.19...mcp-client-v0.2.20) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** remove hardcoded app targets/defaults, redact 5xx responses, and preserve Telegram polling errors ([#484](https://github.com/kicksideai/providers/issues/484)) ([ed196ab](https://github.com/kicksideai/providers/commit/ed196ab628b81b5338715e7a145547da08e03eda))
+
 ## [0.2.19](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.18...mcp-client-v0.2.19) (2026-12-25)
 
 

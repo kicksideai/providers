@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.33](https://github.com/kicksideai/providers/compare/memory-v0.1.32...memory-v0.1.33) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** remove hardcoded app targets/defaults, redact 5xx responses, and preserve Telegram polling errors ([#484](https://github.com/kicksideai/providers/issues/484)) ([ed196ab](https://github.com/kicksideai/providers/commit/ed196ab628b81b5338715e7a145547da08e03eda))
+
 ## [0.1.32](https://github.com/kicksideai/providers/compare/memory-v0.1.31...memory-v0.1.32) (2026-12-24)
 
 

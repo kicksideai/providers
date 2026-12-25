@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.28](https://github.com/kicksideai/providers/compare/simplefin-v0.1.27...simplefin-v0.1.28) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** remove hardcoded app targets/defaults, redact 5xx responses, and preserve Telegram polling errors ([#484](https://github.com/kicksideai/providers/issues/484)) ([ed196ab](https://github.com/kicksideai/providers/commit/ed196ab628b81b5338715e7a145547da08e03eda))
+
 ## [0.1.27](https://github.com/kicksideai/providers/compare/simplefin-v0.1.26...simplefin-v0.1.27) (2026-12-25)
 
 
