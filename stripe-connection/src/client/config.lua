@@ -3,6 +3,8 @@
 -- Strictly allows only https://api.stripe.com (default port 443, no userinfo,
 -- no query, no fragment) to eliminate SSRF vectors.
 
+local registry = require("registry")
+
 local M = {}
 
 M.CONNECTION_CLASS = "connection"
@@ -11,29 +13,69 @@ M.DEFAULT_API_BASE = "https://api.stripe.com"
 M.STRIPE_VERSION = "2025-06-30.basil"
 
 local ALLOWED_HOST = "api.stripe.com"
+local ENDPOINTS_ENTRY = "kickside.stripe_connection:endpoints"
 
--- validate_api_base permits strictly https://api.stripe.com (optional trailing slash).
+-- Optional test seam for unit tests without registry mutation.
+M._endpoint_api_override = nil :: string?
+
+local function strip_trailing_slash(url: string): string
+    return (url:gsub("/+$", ""))
+end
+
+function M.configured_api_base(): string
+    if type(M._endpoint_api_override) == "string" then
+        local value = M._endpoint_api_override:match("^%s*(.-)%s*$")
+        if value and value ~= "" then
+            return strip_trailing_slash(value)
+        end
+    end
+    local ok, entry = pcall(registry.get, ENDPOINTS_ENTRY)
+    if ok and type(entry) == "table" then
+        local raw = entry :: { data: { endpoints: { api: string? }? }?, endpoints: { api: string? }? }
+        local endpoints = (type(raw.data) == "table" and raw.data.endpoints) or raw.endpoints
+        if type(endpoints) == "table" and type(endpoints.api) == "string" then
+            local value = endpoints.api:match("^%s*(.-)%s*$")
+            if value and value ~= "" then
+                return strip_trailing_slash(value)
+            end
+        end
+    end
+    return M.DEFAULT_API_BASE
+end
+
+-- validate_api_base permits strictly https://api.stripe.com (optional trailing slash),
+-- or the exact host-configured kickside.stripe_connection:endpoint_api override when set.
 function M.validate_api_base(raw: unknown): (string?, string?)
+    local configured = M.configured_api_base()
     if raw == nil or raw == "" then
-        return M.DEFAULT_API_BASE, nil
+        return configured, nil
     end
     if type(raw) ~= "string" then
         return nil, "Stripe API base URL must be a string"
     end
     local value = raw:match("^%s*(.-)%s*$")
     if not value or value == "" then
-        return M.DEFAULT_API_BASE, nil
+        return configured, nil
     end
     -- Reject any control chars, whitespace, query strings, fragments, or userinfo.
     if value:find("[%c%s%?#]") then
         return nil, "Stripe API base URL must not contain whitespace, query parameters, or fragments"
     end
     local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$")
-    if not scheme or scheme:lower() ~= "https" then
+    if not scheme or not rest then
         return nil, "Stripe API base URL must use https://"
     end
     if rest:find("@", 1, true) then
         return nil, "Stripe API base URL must not contain credentials"
+    end
+    if configured ~= M.DEFAULT_API_BASE and strip_trailing_slash(value) == configured then
+        if scheme:lower() ~= "http" and scheme:lower() ~= "https" then
+            return nil, "Stripe API base URL must use http:// or https://"
+        end
+        return configured, nil
+    end
+    if scheme:lower() ~= "https" then
+        return nil, "Stripe API base URL must use https://"
     end
     local authority, path = rest:match("^([^/]+)(/.*)$")
     if not authority then

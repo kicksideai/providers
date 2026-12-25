@@ -46,7 +46,7 @@ local function define_tests()
             test.is_nil(gov_err)
             test.not_nil(gov_ok)
 
-            -- Overridden endpoints.api still rejects plain HTTP and private/loopback hosts.
+            -- Overridden endpoints.api still rejects plain HTTP and private/loopback hosts when not host-configured.
             for _, bad_base in ipairs({
                 "http://graph.example.com/v1.0",
                 "https://127.0.0.1/v1.0",
@@ -62,6 +62,20 @@ local function define_tests()
                 test.is_nil(res, "should reject overridden base " .. bad_base)
                 test.not_nil(berr, "expected error for overridden base " .. bad_base)
             end
+
+            -- Host-configured kickside.microsoft:endpoint_api allows requests pinned to that origin
+            -- while still rejecting foreign origins and path traversal.
+            http._endpoint_api_override = "http://127.0.0.1:18440/provider-origins/microsoft/v1.0"
+            local host_ok, host_err = http.build_url("/me", nil, nil)
+            test.is_nil(host_err)
+            test.eq(host_ok, "http://127.0.0.1:18440/provider-origins/microsoft/v1.0/me")
+            local foreign_ok, foreign_err = http.validate_url("http://10.0.0.1/provider-origins/microsoft/v1.0/me")
+            test.is_nil(foreign_ok)
+            test.not_nil(foreign_err)
+            local trav_ok, trav_err = http.validate_url("http://127.0.0.1:18440/provider-origins/microsoft/v1.0/../../admin")
+            test.is_nil(trav_ok)
+            test.not_nil(trav_err)
+            http._endpoint_api_override = nil
         end)
 
         test.it("validates Entra tenant identifiers strictly", function()

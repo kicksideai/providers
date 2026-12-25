@@ -5,6 +5,8 @@ entries:
   - name: url_guard
     kind: library.lua
     source: file://url_guard.lua
+    modules:
+      - registry
 
   - name: spec
     kind: library.lua
