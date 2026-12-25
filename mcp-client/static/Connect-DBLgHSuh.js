@@ -1,4 +1,4 @@
-import { defineComponent as J, ref as p, computed as x, onMounted as re, openBlock as s, createElementBlock as r, createElementVNode as e, withDirectives as S, vModelText as U, createCommentVNode as k, Fragment as z, renderList as H, normalizeClass as O, toDisplayString as f, unref as D, createTextVNode as M, onBeforeUnmount as ie, createBlock as ue, withModifiers as de, vModelDynamic as G, vModelSelect as ce } from "vue";
+import { defineComponent as J, ref as p, computed as x, onMounted as re, openBlock as s, createElementBlock as i, createElementVNode as e, withDirectives as S, vModelText as U, createCommentVNode as k, Fragment as z, renderList as H, normalizeClass as O, toDisplayString as f, unref as D, createTextVNode as M, onBeforeUnmount as ie, createBlock as ue, withModifiers as de, vModelDynamic as G, vModelSelect as ce } from "vue";
 import { api as B } from "@wippy-fe/proxy";
 import { u as ve, a as pe } from "./wc-runtime-BSKB6yGs.js";
 const me = {
@@ -73,7 +73,7 @@ const ye = {
 }, Ue = { class: "server-badges" }, Ve = { class: "meta-pill" }, xe = {
   key: 0,
   class: "meta-pill subtle"
-}, ze = { class: "server-desc" }, Ie = { class: "catalog-foot" }, qe = { class: "footnote" }, He = /* @__PURE__ */ J({
+}, ze = ["title"], Ie = { class: "catalog-foot" }, qe = { class: "footnote" }, He = /* @__PURE__ */ J({
   __name: "CatalogPicker",
   props: {
     servers: {},
@@ -112,7 +112,7 @@ const ye = {
     }
     return re(() => {
       w();
-    }), (b, l) => (s(), r("div", ye, [
+    }), (b, l) => (s(), i("div", ye, [
       e("div", be, [
         l[6] || (l[6] = e("div", null, [
           e("div", { class: "section-title" }, "Choose a remote MCP server"),
@@ -121,13 +121,13 @@ const ye = {
         e("button", {
           type: "button",
           class: "custom-link",
-          onClick: l[0] || (l[0] = (i) => m("custom"))
+          onClick: l[0] || (l[0] = (r) => m("custom"))
         }, "Custom server")
       ]),
       e("div", ke, [
         l[7] || (l[7] = e("span", { "aria-hidden": "true" }, "⌕", -1)),
         S(e("input", {
-          "onUpdate:modelValue": l[1] || (l[1] = (i) => v.value = i),
+          "onUpdate:modelValue": l[1] || (l[1] = (r) => v.value = r),
           type: "search",
           autocomplete: "off",
           placeholder: "Search servers, categories, or tags…",
@@ -135,30 +135,30 @@ const ye = {
         }, null, 512), [
           [U, v.value]
         ]),
-        v.value ? (s(), r("button", {
+        v.value ? (s(), i("button", {
           key: 0,
           type: "button",
           class: "clear-search",
           "aria-label": "Clear search",
-          onClick: l[2] || (l[2] = (i) => v.value = "")
+          onClick: l[2] || (l[2] = (r) => v.value = "")
         }, "×")) : k("", !0)
       ]),
       e("div", Ce, [
-        (s(!0), r(z, null, H(L.value, (i) => (s(), r("button", {
-          key: i.id,
+        (s(!0), i(z, null, H(L.value, (r) => (s(), i("button", {
+          key: r.id,
           type: "button",
           role: "tab",
-          class: O(["cat-pill", { active: u.value === i.id }]),
-          "aria-selected": u.value === i.id,
-          onClick: (A) => u.value = i.id
-        }, f(i.label), 11, _e))), 128))
+          class: O(["cat-pill", { active: u.value === r.id }]),
+          "aria-selected": u.value === r.id,
+          onClick: (A) => u.value = r.id
+        }, f(r.label), 11, _e))), 128))
       ]),
-      _.value ? (s(), r("div", we, [
-        (s(), r(z, null, H(6, (i) => e("div", {
-          key: i,
+      _.value ? (s(), i("div", we, [
+        (s(), i(z, null, H(6, (r) => e("div", {
+          key: r,
           class: "server-card skeleton-card"
         })), 64))
-      ])) : C.value ? (s(), r("div", Pe, [
+      ])) : C.value ? (s(), i("div", Pe, [
         l[9] || (l[9] = e("span", null, "!", -1)),
         e("div", null, [
           l[8] || (l[8] = e("strong", null, "Catalog unavailable", -1)),
@@ -172,44 +172,47 @@ const ye = {
             e("button", {
               type: "button",
               class: "inline-btn",
-              onClick: l[3] || (l[3] = (i) => m("custom"))
+              onClick: l[3] || (l[3] = (r) => m("custom"))
             }, "Connect custom server")
           ])
         ])
-      ])) : E.value.length === 0 ? (s(), r("div", $e, [
+      ])) : E.value.length === 0 ? (s(), i("div", $e, [
         l[10] || (l[10] = e("strong", null, "No matching servers", -1)),
         l[11] || (l[11] = e("small", null, "Try another search or category, or connect any Streamable HTTP endpoint manually.", -1)),
         e("button", {
           type: "button",
           class: "custom-link",
-          onClick: l[4] || (l[4] = (i) => m("custom"))
+          onClick: l[4] || (l[4] = (r) => m("custom"))
         }, "Add custom MCP server")
-      ])) : (s(), r("div", Se, [
-        (s(!0), r(z, null, H(E.value, (i) => (s(), r("button", {
-          key: i.id,
+      ])) : (s(), i("div", Se, [
+        (s(!0), i(z, null, H(E.value, (r) => (s(), i("button", {
+          key: r.id,
           type: "button",
           class: "server-card",
-          "data-cat": i.category,
-          onClick: (A) => c(i)
+          "data-cat": r.category,
+          onClick: (A) => c(r)
         }, [
           e("div", Ee, [
             e("span", {
               class: "server-avatar",
-              "data-cat": i.category,
+              "data-cat": r.category,
               "aria-hidden": "true"
-            }, f(D(Q)(i.name)), 9, Te),
+            }, f(D(Q)(r.name)), 9, Te),
             e("span", Le, [
               e("strong", null, [
-                M(f(i.name) + " ", 1),
-                i.verified ? (s(), r("span", Re, "✓")) : k("", !0)
+                M(f(r.name) + " ", 1),
+                r.verified ? (s(), i("span", Re, "✓")) : k("", !0)
               ]),
               e("span", Ue, [
-                e("span", Ve, f(D(fe)(i.auth_type)), 1),
-                i.regions?.length ? (s(), r("span", xe, f(i.regions.map((A) => A.id.toUpperCase()).join(" / ")), 1)) : k("", !0)
+                e("span", Ve, f(D(fe)(r.auth_type)), 1),
+                r.regions?.length ? (s(), i("span", xe, f(r.regions.map((A) => A.id.toUpperCase()).join(" / ")), 1)) : k("", !0)
               ])
             ])
           ]),
-          e("small", ze, f(i.description), 1)
+          e("small", {
+            class: "server-desc",
+            title: r.description
+          }, f(r.description), 9, ze)
         ], 8, Me))), 128))
       ])),
       e("div", Ie, [
@@ -217,7 +220,7 @@ const ye = {
         e("button", {
           type: "button",
           class: "secondary-btn",
-          onClick: l[5] || (l[5] = (i) => m("custom"))
+          onClick: l[5] || (l[5] = (r) => m("custom"))
         }, "Connect a custom MCP server →")
       ])
     ]));
@@ -321,7 +324,7 @@ const Oe = {
       ["header", "API key", "Custom request header"]
     ], y = ve(), m = pe(), c = x(() => y.value.componentId || ""), o = p(null), h = p(""), _ = p(c.value ? "form" : "catalog"), C = p("Remote MCP"), v = p(""), u = p("oauth"), L = p(""), E = p(""), w = p("none"), b = p(""), l = Be();
     ie(() => l.cancel());
-    const i = p(""), A = p("X-API-Key"), I = p(""), R = p("2025-11-25"), P = p(!1), q = p(!1), X = `mcp-adv-${Math.random().toString(36).slice(2, 9)}`, V = p(!1), T = p(""), $ = p(null), F = x(() => {
+    const r = p(""), A = p("X-API-Key"), I = p(""), R = p("2025-11-25"), P = p(!1), q = p(!1), X = `mcp-adv-${Math.random().toString(36).slice(2, 9)}`, V = p(!1), T = p(""), $ = p(null), F = x(() => {
       let n = 0;
       u.value === "oauth" && (L.value.trim() && (n += 1), E.value && (n += 1), w.value !== "none" && (n += 1), b.value.trim() && (n += 1));
       const t = o.value?.protocol_version || "2025-11-25";
@@ -356,13 +359,13 @@ const Oe = {
       } catch {
         return "Enter a valid MCP endpoint URL.";
       }
-      return u.value === "bearer" && !i.value.trim() ? "Enter the access token." : u.value === "header" && (!A.value.trim() || !I.value.trim()) ? "Enter both the API-key header and value." : "";
+      return u.value === "bearer" && !r.value.trim() ? "Enter the access token." : u.value === "header" && (!A.value.trim() || !I.value.trim()) ? "Enter both the API-key header and value." : "";
     }
     function j() {
       return {
         auth_type: u.value,
         endpoint_url: v.value.trim(),
-        bearer_token: u.value === "bearer" ? i.value.trim() : "",
+        bearer_token: u.value === "bearer" ? r.value.trim() : "",
         header_name: u.value === "header" ? A.value.trim() : "",
         header_value: u.value === "header" ? I.value.trim() : "",
         protocol_version: R.value.trim() || "2025-11-25"
@@ -396,7 +399,7 @@ const Oe = {
             name: n,
             auth_type: u.value,
             region: h.value || void 0,
-            bearer_token: u.value === "bearer" ? i.value.trim() : void 0,
+            bearer_token: u.value === "bearer" ? r.value.trim() : void 0,
             header_name: u.value === "header" ? A.value.trim() : void 0,
             header_value: u.value === "header" ? I.value.trim() : void 0,
             validate: !0
@@ -420,20 +423,20 @@ const Oe = {
       key: 0,
       onChoose: Z,
       onCustom: ee
-    })) : (s(), r("form", {
+    })) : (s(), i("form", {
       key: 1,
       class: "mcp connect",
       "aria-label": "Remote MCP connection",
       onSubmit: de(ne, ["prevent"])
     }, [
-      c.value ? k("", !0) : (s(), r("div", Oe, [
+      c.value ? k("", !0) : (s(), i("div", Oe, [
         e("button", {
           type: "button",
           class: "back-btn",
           disabled: V.value,
           onClick: te
         }, "← Server catalog", 8, Ne),
-        o.value?.docs_url ? (s(), r("a", {
+        o.value?.docs_url ? (s(), i("a", {
           key: 0,
           class: "docs-link",
           href: o.value.docs_url,
@@ -441,7 +444,7 @@ const Oe = {
           rel: "noopener noreferrer"
         }, "Setup docs ↗", 8, Ke)) : k("", !0)
       ])),
-      o.value && !c.value ? (s(), r("div", De, [
+      o.value && !c.value ? (s(), i("div", De, [
         e("span", {
           class: "server-avatar",
           "data-cat": o.value.category,
@@ -450,7 +453,7 @@ const Oe = {
         e("span", Fe, [
           e("strong", null, [
             M(f(o.value.name) + " ", 1),
-            o.value.verified ? (s(), r("span", je, "✓")) : k("", !0)
+            o.value.verified ? (s(), i("span", je, "✓")) : k("", !0)
           ]),
           e("small", null, f(o.value.description), 1)
         ])
@@ -470,10 +473,10 @@ const Oe = {
             [U, C.value]
           ])
         ]),
-        o.value?.regions?.length && !c.value ? (s(), r("div", Qe, [
+        o.value?.regions?.length && !c.value ? (s(), i("div", Qe, [
           t[15] || (t[15] = e("span", null, "Region", -1)),
           e("div", We, [
-            (s(!0), r(z, null, H(o.value.regions, (a) => (s(), r("button", {
+            (s(!0), i(z, null, H(o.value.regions, (a) => (s(), i("button", {
               key: a.id,
               type: "button",
               class: O(["cat-pill", { active: h.value === a.id }]),
@@ -508,7 +511,7 @@ const Oe = {
           class: "section-title"
         }, "Authentication", -1)),
         e("div", at, [
-          (s(!0), r(z, null, H(W.value, (a) => (s(), r("button", {
+          (s(!0), i(z, null, H(W.value, (a) => (s(), i("button", {
             key: a[0],
             type: "button",
             disabled: V.value,
@@ -522,20 +525,20 @@ const Oe = {
             e("small", null, f(a[2]), 1)
           ], 10, ot))), 128))
         ]),
-        u.value === "oauth" ? (s(), r("p", lt, "Sign in on the server’s authorization page and choose the access to grant. KickSide renews the connection automatically when supported.")) : k("", !0),
-        u.value === "bearer" ? (s(), r("label", nt, [
+        u.value === "oauth" ? (s(), i("p", lt, "Sign in on the server’s authorization page and choose the access to grant. KickSide renews the connection automatically when supported.")) : k("", !0),
+        u.value === "bearer" ? (s(), i("label", nt, [
           t[19] || (t[19] = e("span", null, [
             M("Access token "),
             e("em", null, "Required")
           ], -1)),
           e("span", st, [
             S(e("input", {
-              "onUpdate:modelValue": t[3] || (t[3] = (a) => i.value = a),
+              "onUpdate:modelValue": t[3] || (t[3] = (a) => r.value = a),
               type: P.value ? "text" : "password",
               autocomplete: "new-password",
               placeholder: "Paste a token issued for this MCP server"
             }, null, 8, rt), [
-              [G, i.value]
+              [G, r.value]
             ]),
             e("button", {
               type: "button",
@@ -551,7 +554,7 @@ const Oe = {
             M(" on every MCP request.")
           ], -1))
         ])) : k("", !0),
-        u.value === "header" ? (s(), r("div", ut, [
+        u.value === "header" ? (s(), i("div", ut, [
           e("label", dt, [
             t[21] || (t[21] = e("span", null, [
               M("Header name "),
@@ -603,9 +606,9 @@ const Oe = {
         }, [
           e("span", gt, [
             t[25] || (t[25] = M(" Advanced protocol settings ", -1)),
-            F.value ? (s(), r("span", yt, f(F.value) + " customized", 1)) : k("", !0)
+            F.value ? (s(), i("span", yt, f(F.value) + " customized", 1)) : k("", !0)
           ]),
-          (s(), r("svg", {
+          (s(), i("svg", {
             class: O(["adv-chevron", { open: q.value }]),
             viewBox: "0 0 16 16",
             fill: "none",
@@ -618,12 +621,12 @@ const Oe = {
             e("path", { d: "M4 6l4 4 4-4" }, null, -1)
           ])], 2))
         ], 8, ht),
-        q.value ? (s(), r("section", {
+        q.value ? (s(), i("section", {
           key: 0,
           id: X,
           class: "advanced"
         }, [
-          u.value === "oauth" ? (s(), r(z, { key: 0 }, [
+          u.value === "oauth" ? (s(), i(z, { key: 0 }, [
             e("label", bt, [
               t[27] || (t[27] = e("span", null, "OAuth client id", -1)),
               S(e("input", {
@@ -679,14 +682,14 @@ const Oe = {
           ])
         ])) : k("", !0)
       ]),
-      T.value ? (s(), r("div", Pt, [
+      T.value ? (s(), i("div", Pt, [
         t[37] || (t[37] = e("span", null, "!", -1)),
         e("div", null, [
           t[36] || (t[36] = e("strong", null, "Connection failed", -1)),
           e("small", null, f(T.value), 1)
         ])
       ])) : k("", !0),
-      $.value ? (s(), r("div", At, [
+      $.value ? (s(), i("div", At, [
         t[39] || (t[39] = e("span", null, "✓", -1)),
         e("div", null, [
           t[38] || (t[38] = e("strong", null, "Connection verified", -1)),
@@ -699,7 +702,7 @@ const Oe = {
         type: "submit",
         disabled: V.value
       }, [
-        V.value ? (s(), r("span", St)) : k("", !0),
+        V.value ? (s(), i("span", St)) : k("", !0),
         M(f(Y.value), 1)
       ], 8, $t)
     ], 32));

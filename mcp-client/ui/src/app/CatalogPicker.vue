@@ -147,7 +147,7 @@ onMounted(() => { void load() })
             </span>
           </span>
         </div>
-        <small class="server-desc">{{ server.description }}</small>
+        <small class="server-desc" :title="server.description">{{ server.description }}</small>
       </button>
     </div>
 
