@@ -124,7 +124,7 @@ entries:
       provider: google
 
   - name: dep.kickside.sso
-    version: '*'
+    version: '>=0.1.53'
     kind: ns.dependency
     meta:
       comment: Supplies the provider gate and shared SSO provider contract.
