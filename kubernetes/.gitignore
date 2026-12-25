@@ -1,0 +1,8 @@
+.wippy/
+.local/
+ui/node_modules/
+ui/.wippy/
+build-inputs/.wippy/
+test/.wippy/
+test/.local/
+*.log

@@ -1,0 +1,455 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.kubernetes.traits
+entries:
+  - name: k8s_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Kubernetes Reader
+      icon: tabler:brand-kubernetes
+      comment: Inspect Kubernetes namespaces, pods, logs, deployments, services, events, and non-secret resources.
+      tags: [kubernetes, k8s, cluster, infrastructure, devops, read-only]
+      provider: kubernetes
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use the Kubernetes read tools (K8sListNamespaces, K8sListPods, K8sGetPodLogs,
+      K8sListDeployments, K8sListServices, K8sListEvents, K8sDescribeResource) to inspect
+      the connected cluster. Access to Kubernetes Secret resources is permanently denied.
+      Use the Kubernetes Operator capability for confirmation-gated scaling, restarts, or pod deletion.
+    tools:
+      - kickside.kubernetes.traits:list_namespaces_tool
+      - kickside.kubernetes.traits:list_pods_tool
+      - kickside.kubernetes.traits:get_pod_logs_tool
+      - kickside.kubernetes.traits:list_deployments_tool
+      - kickside.kubernetes.traits:list_services_tool
+      - kickside.kubernetes.traits:list_events_tool
+      - kickside.kubernetes.traits:describe_resource_tool
+
+  - name: k8s_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Kubernetes Operator
+      icon: tabler:brand-kubernetes
+      comment: Full Kubernetes inspection plus confirmation-gated deployment scaling, rolling restarts, and single-pod deletion.
+      tags: [kubernetes, k8s, cluster, infrastructure, devops, operations]
+      provider: kubernetes
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use Kubernetes inspection tools to diagnose cluster state before proposing any change.
+      Access to Kubernetes Secret resources is permanently denied. K8sScaleDeployment,
+      K8sRestartDeployment, and K8sDeletePod modify cluster workloads and always require
+      human approval before execution.
+    tools:
+      - kickside.kubernetes.traits:list_namespaces_tool
+      - kickside.kubernetes.traits:list_pods_tool
+      - kickside.kubernetes.traits:get_pod_logs_tool
+      - kickside.kubernetes.traits:list_deployments_tool
+      - kickside.kubernetes.traits:list_services_tool
+      - kickside.kubernetes.traits:list_events_tool
+      - kickside.kubernetes.traits:describe_resource_tool
+      - kickside.kubernetes.traits:scale_deployment_tool
+      - kickside.kubernetes.traits:restart_deployment_tool
+      - kickside.kubernetes.traits:delete_pod_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Kubernetes Reader
+      comment: Read-only inspection of Kubernetes namespaces, workloads, logs, services, and events (Secret resources denied).
+      tool_ids:
+        - kickside.kubernetes.traits:list_namespaces_tool
+        - kickside.kubernetes.traits:list_pods_tool
+        - kickside.kubernetes.traits:get_pod_logs_tool
+        - kickside.kubernetes.traits:list_deployments_tool
+        - kickside.kubernetes.traits:list_services_tool
+        - kickside.kubernetes.traits:list_events_tool
+        - kickside.kubernetes.traits:describe_resource_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Kubernetes Operator
+      comment: Read access plus approval-gated deployment scaling, rolling restarts, and single-pod deletion.
+      tool_ids:
+        - kickside.kubernetes.traits:list_namespaces_tool
+        - kickside.kubernetes.traits:list_pods_tool
+        - kickside.kubernetes.traits:get_pod_logs_tool
+        - kickside.kubernetes.traits:list_deployments_tool
+        - kickside.kubernetes.traits:list_services_tool
+        - kickside.kubernetes.traits:list_events_tool
+        - kickside.kubernetes.traits:describe_resource_tool
+        - kickside.kubernetes.traits:scale_deployment_tool
+        - kickside.kubernetes.traits:restart_deployment_tool
+        - kickside.kubernetes.traits:delete_pod_tool
+
+  - name: list_namespaces_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      type: tool
+      public: true
+      title: List Kubernetes Namespaces
+      llm_alias: K8sListNamespaces
+      llm_description: List reachable Kubernetes namespaces for the connected cluster (respects allowed_namespaces when configured).
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: list_namespaces
+    modules: [ctx]
+    imports:
+      service: kickside.kubernetes.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_pods_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      type: tool
+      public: true
+      title: List Kubernetes Pods
+      llm_alias: K8sListPods
+      llm_description: List pods in a Kubernetes namespace with phase, readiness (ready/total), restart count, node name, IP, and age.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "namespace": { "type": "string", "description": "Target namespace (defaults to the connection default namespace)." },
+            "label_selector": { "type": "string", "description": "Optional Kubernetes label selector, e.g. app=web,env=prod." }
+          }
+        }
+    source: file://tools.lua
+    method: list_pods
+    modules: [ctx]
+    imports:
+      service: kickside.kubernetes.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: get_pod_logs_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      type: tool
+      public: true
+      title: Get Kubernetes Pod Logs
+      llm_alias: K8sGetPodLogs
+      llm_description: Fetch recent logs from a Kubernetes pod container (bounded to 64 KiB and up to 2000 tail lines).
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "namespace": { "type": "string", "description": "Target namespace (defaults to the connection default namespace)." },
+            "name": { "type": "string", "description": "Pod name (RFC-1123)." },
+            "container": { "type": "string", "description": "Optional container name for multi-container pods." },
+            "tail_lines": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "Number of trailing log lines (default 200, max 2000)." },
+            "since_seconds": { "type": "integer", "minimum": 1, "maximum": 604800, "description": "Only return logs newer than this many seconds." },
+            "previous": { "type": "boolean", "description": "Return logs from the previous terminated container instance." }
+          }
+        }
+    source: file://tools.lua
+    method: get_pod_logs
+    modules: [ctx]
+    imports:
+      service: kickside.kubernetes.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_deployments_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      type: tool
+      public: true
+      title: List Kubernetes Deployments
+      llm_alias: K8sListDeployments
+      llm_description: List deployments in a Kubernetes namespace with desired/ready/available replicas, container images, and creation timestamp.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "namespace": { "type": "string", "description": "Target namespace (defaults to the connection default namespace)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_deployments
+    modules: [ctx]
+    imports:
+      service: kickside.kubernetes.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_services_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      type: tool
+      public: true
+      title: List Kubernetes Services
+      llm_alias: K8sListServices
+      llm_description: List services in a Kubernetes namespace with type, cluster IP, exposed ports, and external IPs.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "namespace": { "type": "string", "description": "Target namespace (defaults to the connection default namespace)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_services
+    modules: [ctx]
+    imports:
+      service: kickside.kubernetes.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_events_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      type: tool
+      public: true
+      title: List Kubernetes Events
+      llm_alias: K8sListEvents
+      llm_description: List recent Normal and Warning events in a Kubernetes namespace to diagnose scheduling, image pull, or probe issues.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "namespace": { "type": "string", "description": "Target namespace (defaults to the connection default namespace)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Maximum events to return (default 50, max 200)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_events
+    modules: [ctx]
+    imports:
+      service: kickside.kubernetes.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: describe_resource_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      type: tool
+      public: true
+      title: Describe Kubernetes Resource
+      llm_alias: K8sDescribeResource
+      llm_description: Inspect metadata, spec, and status of a pod, deployment, service, statefulset, daemonset, job, cronjob, ingress, configmap, or node. Kubernetes Secret resources are permanently denied.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "kind": { "type": "string", "description": "Resource kind: pod, deployment, service, statefulset, daemonset, job, cronjob, ingress, configmap, or node. Secrets are blocked." },
+            "name": { "type": "string", "description": "Resource name (RFC-1123)." },
+            "namespace": { "type": "string", "description": "Namespace for namespaced resources (defaults to connection default namespace)." }
+          }
+        }
+    source: file://tools.lua
+    method: describe_resource
+    modules: [ctx]
+    imports:
+      service: kickside.kubernetes.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: scale_deployment_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Scale Kubernetes Deployment
+      llm_alias: K8sScaleDeployment
+      llm_description: Scale a Kubernetes deployment to an exact replica count (0 to 100). Always requires human approval.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "replicas"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "namespace": { "type": "string", "description": "Target namespace (defaults to the connection default namespace)." },
+            "name": { "type": "string", "description": "Deployment name (RFC-1123)." },
+            "replicas": { "type": "integer", "minimum": 0, "maximum": 100, "description": "Target replica count (0..100)." }
+          }
+        }
+    source: file://tools.lua
+    method: scale_deployment
+    modules: [ctx]
+    imports:
+      service: kickside.kubernetes.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: restart_deployment_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Restart Kubernetes Deployment
+      llm_alias: K8sRestartDeployment
+      llm_description: Trigger a rolling restart on a Kubernetes deployment by patching kubectl.kubernetes.io/restartedAt. Always requires human approval.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "namespace": { "type": "string", "description": "Target namespace (defaults to the connection default namespace)." },
+            "name": { "type": "string", "description": "Deployment name (RFC-1123)." }
+          }
+        }
+    source: file://tools.lua
+    method: restart_deployment
+    modules: [ctx]
+    imports:
+      service: kickside.kubernetes.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: delete_pod_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Delete Kubernetes Pod
+      llm_alias: K8sDeletePod
+      llm_description: Delete a single Kubernetes pod with an optional grace period (0 to 300 seconds). Never bulk deletes. Always requires human approval.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "namespace": { "type": "string", "description": "Target namespace (defaults to the connection default namespace)." },
+            "name": { "type": "string", "description": "Exact pod name to delete (RFC-1123)." },
+            "grace_period_seconds": { "type": "integer", "minimum": 0, "maximum": 300, "description": "Termination grace period in seconds (default 30, max 300)." }
+          }
+        }
+    source: file://tools.lua
+    method: delete_pod
+    modules: [ctx]
+    imports:
+      service: kickside.kubernetes.client:service
+      tool_result: kickside.contract:tool_result

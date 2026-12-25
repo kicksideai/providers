@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.kubernetes.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Kubernetes
+      surface: kickside.kubernetes
+      intent: module_access
+      includes:
+        - kickside.kubernetes.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.kubernetes.connection:connection
+        - kickside.kubernetes.connection:get_status
+        - kickside.kubernetes.connection:test_connection
+        - kickside.kubernetes.connection:discover_resources
+        - kickside.kubernetes.connection:delete
+        - kickside.kubernetes.api:test_connection
+        - kickside.kubernetes.api:test_connection.endpoint
+        - kickside.kubernetes.traits:k8s_reader
+        - kickside.kubernetes.traits:k8s_operator
+        - kickside.kubernetes.traits:list_namespaces_tool
+        - kickside.kubernetes.traits:list_pods_tool
+        - kickside.kubernetes.traits:get_pod_logs_tool
+        - kickside.kubernetes.traits:list_deployments_tool
+        - kickside.kubernetes.traits:list_services_tool
+        - kickside.kubernetes.traits:list_events_tool
+        - kickside.kubernetes.traits:describe_resource_tool
+        - kickside.kubernetes.traits:scale_deployment_tool
+        - kickside.kubernetes.traits:restart_deployment_tool
+        - kickside.kubernetes.traits:delete_pod_tool
+        - kickside.kubernetes.traits:preset.reader
+        - kickside.kubernetes.traits:preset.operator
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.kubernetes.connection:connection
+        - kickside.kubernetes.connection:get_status
+        - kickside.kubernetes.connection:test_connection
+        - kickside.kubernetes.connection:discover_resources
+        - kickside.kubernetes.connection:delete
+        - kickside.kubernetes.api:test_connection
+        - kickside.kubernetes.traits:list_namespaces_tool
+        - kickside.kubernetes.traits:list_pods_tool
+        - kickside.kubernetes.traits:get_pod_logs_tool
+        - kickside.kubernetes.traits:list_deployments_tool
+        - kickside.kubernetes.traits:list_services_tool
+        - kickside.kubernetes.traits:list_events_tool
+        - kickside.kubernetes.traits:describe_resource_tool
+        - kickside.kubernetes.traits:scale_deployment_tool
+        - kickside.kubernetes.traits:restart_deployment_tool
+        - kickside.kubernetes.traits:delete_pod_tool
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.kubernetes.connection:connection
+      effect: allow
+
+  # Plain HTTP is always denied on every Kubernetes client call.
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  # Private cluster API endpoints (e.g. 10.0.0.1:6443, 192.168.1.10:6443) are
+  # permitted exclusively on service functions that read the stored connection.
+  # Cloud metadata (169.254.169.254) and traversal remain blocked in validate.lua.
+  - name: allow_cluster_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: allow

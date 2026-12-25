@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.kubernetes.client
+entries:
+  - name: validate
+    kind: library.lua
+    source: file://validate.lua
+
+  - name: kube
+    kind: library.lua
+    source: file://kube.lua
+    modules:
+      - http_client
+      - json
+      - time
+    imports:
+      validate: kickside.kubernetes.client:validate
+
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    modules:
+      - security
+    imports:
+      component: kickside.component:component
+      validate: kickside.kubernetes.client:validate
+      kube: kickside.kubernetes.client:kube

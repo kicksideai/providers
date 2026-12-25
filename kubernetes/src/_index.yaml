@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.kubernetes
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Kubernetes
+      comment: General-purpose Kubernetes cluster connection provider with guided kubeconfig/manual setup UI, Secret hard-deny, 7 read tools, and 3 approval-gated write tools.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: api_router
+    kind: ns.requirement
+    default: app:api
+    meta:
+      value_kind: http.router
+      comment: Authenticated router for pre-save Kubernetes connection testing.
+      description: Authenticated router for pre-save Kubernetes connection testing.
+    targets:
+      - entry: kickside.kubernetes.api:test_connection.endpoint
+        path: .meta.router
+
+  - name: ui_server
+    kind: ns.requirement
+    default: app:gateway
+    meta:
+      value_kind: http.service
+      comment: HTTP server for the Kubernetes setup web component.
+      description: HTTP server for the Kubernetes setup web component.
+    targets:
+      - entry: kickside.kubernetes:ui_static
+        path: .meta.server
+
+  - name: ui_fs
+    kind: fs.directory
+    meta:
+      comment: Built Kubernetes connection setup web component bundle (from ui/).
+    directory: ./static
+
+  - name: ui_static
+    kind: http.static
+    meta:
+      server: app:gateway
+    path: /kickside-kubernetes
+    fs: kickside.kubernetes:ui_fs
+    options:
+      cache: "no-cache"
+
+  - name: connect_view
+    kind: registry.entry
+    meta:
+      type: view.component
+      name: connect_view
+      title: Kubernetes Connect
+      tag_name: kickside-kubernetes-connect
+      base_path: kickside-kubernetes
+      entry_point: connect.js
+      announced: true
+      auto_register: false

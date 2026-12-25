@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: kubernetes
+type: plugin
+visibility: public
+description: "Connect Kubernetes clusters via kubeconfig or API token with read/inspect tools, Secret hard-deny, approval-gated mutations, and a guided setup UI."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - kubernetes
+  - k8s
+  - infrastructure
+  - devops
+embed:
+  - kickside.kubernetes:ui_fs
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "**/*.map"
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "build-inputs/**"
+  - "ui/node_modules/**"
+  - "ui/.wippy/**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"
+directories:
+  modules: .wippy
+  src: ./src
