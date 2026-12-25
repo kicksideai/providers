@@ -156,7 +156,7 @@
 }
 
 .field small.inline-err {
-  color: var(--k8s-danger);
+  color: var(--kx-ink-danger);
 }
 
 .file-btn {
@@ -167,7 +167,7 @@
   border-radius: 6px;
   border: 1px solid var(--k8s-border);
   background: var(--k8s-surface);
-  color: var(--k8s-primary);
+  color: var(--kx-ink-primary);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -336,7 +336,7 @@ code {
 }
 
 .adv-left small.accent {
-  color: var(--k8s-primary);
+  color: var(--kx-ink-primary);
   font-weight: 600;
 }
 
@@ -410,7 +410,7 @@ code {
 }
 
 .security-note > span:first-child {
-  color: var(--k8s-primary);
+  color: var(--kx-ink-primary);
   font-size: 9px;
   margin-top: 2px;
 }
