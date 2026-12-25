@@ -43,6 +43,12 @@ variables in the harness configuration for your test server.
 
 Set the Brave API key in **System → Settings → Brave Search**, then select `brave` as WebScout’s `search_provider`. Installation makes Brave selectable without changing the existing provider selection. The module also contributes typed web/news Research Sources.
 
+### Instance endpoints
+
+| Requirement | Default |
+| --- | --- |
+| [`kickside.webscout.providers.brave:endpoint_api`](src/_index.yaml) | `https://api.search.brave.com` |
+
 ## Reference
 
 - [Module reference](src/README.md)

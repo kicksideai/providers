@@ -56,6 +56,12 @@ variables in the harness configuration for your test server.
 
 Set the Tavily API key in Settings, then select `tavily` as WebScout’s `search_provider`. The provider contributes trait search; WebScout owns discovery and the provider-neutral result shape.
 
+### Instance endpoints
+
+| Requirement | Default |
+| --- | --- |
+| [`kickside.webscout.providers.tavily:endpoint_api`](src/_index.yaml) | `https://api.tavily.com` |
+
 ## Reference
 
 - [Module reference](src/README.md)

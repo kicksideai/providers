@@ -206,6 +206,28 @@ local function define_tests()
             test.contains(tostring(transport_err), "?key=[redacted]")
         end)
 
+        test.it("declares endpoint_api and honors an overridden api_base", function()
+            local registry = require("registry")
+            local req, req_err = registry.get("kickside.webscout.providers.brave:endpoint_api")
+            test.is_nil(req_err)
+            test.not_nil(req)
+            test.eq(req.data.default, "https://api.search.brave.com")
+            test.eq(search.api_base(), "https://api.search.brave.com")
+            local seen: any = {}
+            local orig = search.api_base
+            search.api_base = function(): string return "http://127.0.0.1:18090/provider-origins/brave/" end
+            local ok, call_err = pcall(function()
+                local _, err = search.search(ARGS, {
+                    config = config_of("token", {}),
+                    client = responder(BODY, seen),
+                })
+                test.is_nil(err)
+                test.contains(seen.url, "http://127.0.0.1:18090/provider-origins/brave/res/v1/web/search?")
+            end)
+            search.api_base = orig
+            if not ok then error(call_err) end
+        end)
+
     end)
 end
 

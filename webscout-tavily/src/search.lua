@@ -3,13 +3,15 @@ local http_client = require("http_client")
 local json = require("json")
 local client = require("client")
 local config = require("config")
+local endpoints = require("endpoints")
 
 -- Tavily web search behind the WebScout search provider protocol. The dispatcher
 -- hands over the tool's arguments as they are; normalizing Tavily's answer into
 -- the shared result shape is this function's job.
 
 local SETTINGS_NS = "kickside.webscout.providers.tavily"
-local ENDPOINT = "https://api.tavily.com/search"
+local ENDPOINTS_ENTRY = "kickside.webscout.providers.tavily:endpoints"
+local SEARCH_PATH = "/search"
 
 type JsonMap = { [string]: unknown }
 
@@ -29,6 +31,11 @@ type SearchArgs = {
 type Deps = { config: any, client: any }
 
 local M = {}
+
+function M.api_base(): string
+    local base = endpoints.get(ENDPOINTS_ENTRY, "api")
+    return (base:gsub("/+$", ""))
+end
 
 -- error_detail reads Tavily's error body: {"detail":{"error":…}}, or for 422 a
 -- list of validation failures [{msg, …}].
@@ -110,7 +117,7 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, error?)
         options.timeout = args.timeout :: number
     end
     local redact = redaction.new(api_key)
-    local response, err = transport.post(ENDPOINT, options)
+    local response, err = transport.post(M.api_base() .. SEARCH_PATH, options)
     if err then
         return nil, redact.wrap(err, "Search request failed")
     end

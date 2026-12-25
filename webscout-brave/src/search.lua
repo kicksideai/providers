@@ -3,6 +3,7 @@ local http_client = require("http_client")
 local json = require("json")
 local client = require("client")
 local config = require("config")
+local endpoints = require("endpoints")
 
 -- Brave web search behind the WebScout search provider protocol. The dispatcher
 -- hands over the tool's arguments as they are; normalizing Brave's answer into
@@ -10,7 +11,8 @@ local config = require("config")
 -- never branches on who answered.
 
 local SETTINGS_NS = "kickside.webscout.providers.brave"
-local ENDPOINT = "https://api.search.brave.com/res/v1/web/search"
+local ENDPOINTS_ENTRY = "kickside.webscout.providers.brave:endpoints"
+local SEARCH_PATH = "/res/v1/web/search"
 -- Brave's highest page offset.
 local MAX_PAGE = 9
 
@@ -32,6 +34,11 @@ type SearchArgs = {
 type Deps = { config: any, client: any }
 
 local M = {}
+
+function M.api_base(): string
+    local base = endpoints.get(ENDPOINTS_ENTRY, "api")
+    return (base:gsub("/+$", ""))
+end
 
 -- display_domain falls back to the host in the URL, because Brave only carries
 -- a profile name for results it recognizes.
@@ -62,7 +69,7 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, error?)
     if page > MAX_PAGE then
         return { query = args.query, total_results = 0, results = {}, count = 0, has_more = false }
     end
-    local url = ENDPOINT ..
+    local url = M.api_base() .. SEARCH_PATH ..
         "?q=" .. http_client.encode_uri(args.query) ..
         "&count=" .. tostring(count) ..
         "&offset=" .. tostring(page)
