@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.stripe_connection.client
+
+entries:
+  - name: types
+    kind: library.lua
+    meta:
+      comment: Shared type definitions for kickside/stripe-connection.
+    source: file://types.lua
+
+  - name: output
+    kind: library.lua
+    meta:
+      comment: Output sanitization and Stripe API secret scrubbing.
+    source: file://output.lua
+
+  - name: config
+    kind: library.lua
+    meta:
+      comment: Strict https://api.stripe.com SSRF allowlist and API key validation.
+    source: file://config.lua
+
+  - name: api
+    kind: library.lua
+    meta:
+      comment: Stripe REST HTTP client with bracket encoding, idempotency, and typed error mapping.
+    source: file://api.lua
+    modules: [http_client, json]
+    imports:
+      config: kickside.stripe_connection.client:config
+      output: kickside.stripe_connection.client:output
+      types: kickside.stripe_connection.client:types
+
+  - name: transport
+    kind: library.lua
+    meta:
+      comment: Component-scoped Stripe credential resolution and typed endpoint wrappers.
+    source: file://transport.lua
+    modules: [ctx]
+    imports:
+      component: kickside.component:component
+      api: kickside.stripe_connection.client:api
+      config: kickside.stripe_connection.client:config
+      output: kickside.stripe_connection.client:output
+      types: kickside.stripe_connection.client:types
+
+  - name: revenue
+    kind: library.lua
+    meta:
+      comment: Pure per-currency MRR, ARR, gross, refunded, and net revenue aggregator.
+    source: file://revenue.lua

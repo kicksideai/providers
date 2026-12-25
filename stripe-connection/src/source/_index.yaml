@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.stripe_connection.source
+
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared pull implementation for Stripe Connection data sources.
+    source: file://pull_core.lua
+    modules: [ctx]
+    imports:
+      transport: kickside.stripe_connection.client:transport
+      revenue: kickside.stripe_connection.client:revenue
+
+  - &source_fn_defaults
+    name: pull_customers
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.stripe_connection.security:secret_context_dispatch
+        - kickside.stripe_connection.security:secret_context_read
+        - kickside.stripe_connection.security:deny_private_http
+        - kickside.stripe_connection.security:deny_plain_http
+    source: file://pull.lua
+    method: customers
+    imports:
+      pull_core: kickside.stripe_connection.source:pull_core
+
+  - { name: pull_subscriptions, kind: function.lua, security: *source_security, source: file://pull.lua, method: subscriptions, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_invoices, kind: function.lua, security: *source_security, source: file://pull.lua, method: invoices, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_charges, kind: function.lua, security: *source_security, source: file://pull.lua, method: charges, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_balance_transactions, kind: function.lua, security: *source_security, source: file://pull.lua, method: balance_transactions, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_products, kind: function.lua, security: *source_security, source: file://pull.lua, method: products, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_prices, kind: function.lua, security: *source_security, source: file://pull.lua, method: prices, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_revenue_summary, kind: function.lua, security: *source_security, source: file://pull.lua, method: revenue_summary, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+
+  - { name: pull_customers_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: customers_keys, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_subscriptions_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: subscriptions_keys, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_invoices_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: invoices_keys, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_charges_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: charges_keys, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_balance_transactions_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: balance_transactions_keys, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_products_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: products_keys, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_prices_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: prices_keys, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+  - { name: pull_revenue_summary_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: revenue_summary_keys, imports: { pull_core: kickside.stripe_connection.source:pull_core } }
+
+  - name: customers_source
+    kind: contract.binding
+    meta: { title: Stripe Customers, icon: tabler:users, comment: Pull Stripe customers., provider: stripe-connection, group: Finance, class: [kickside.finance] }
+    contracts:
+      - { contract: kickside.data:pullable, context_required: [component_id], methods: { pull: kickside.stripe_connection.source:pull_customers } }
+
+  - name: subscriptions_source
+    kind: contract.binding
+    meta: { title: Stripe Subscriptions, icon: tabler:repeat, comment: Pull Stripe subscriptions., provider: stripe-connection, group: Finance, class: [kickside.finance] }
+    contracts:
+      - { contract: kickside.data:pullable, context_required: [component_id], methods: { pull: kickside.stripe_connection.source:pull_subscriptions } }
+
+  - name: invoices_source
+    kind: contract.binding
+    meta: { title: Stripe Invoices, icon: tabler:file-invoice, comment: Pull Stripe invoices., provider: stripe-connection, group: Finance, class: [kickside.finance] }
+    contracts:
+      - { contract: kickside.data:pullable, context_required: [component_id], methods: { pull: kickside.stripe_connection.source:pull_invoices } }
+
+  - name: charges_source
+    kind: contract.binding
+    meta: { title: Stripe Charges, icon: tabler:credit-card, comment: Pull Stripe charges., provider: stripe-connection, group: Finance, class: [kickside.finance] }
+    contracts:
+      - { contract: kickside.data:pullable, context_required: [component_id], methods: { pull: kickside.stripe_connection.source:pull_charges } }
+
+  - name: balance_transactions_source
+    kind: contract.binding
+    meta: { title: Stripe Balance Transactions, icon: tabler:arrows-left-right, comment: Pull Stripe balance transactions., provider: stripe-connection, group: Finance, class: [kickside.finance] }
+    contracts:
+      - { contract: kickside.data:pullable, context_required: [component_id], methods: { pull: kickside.stripe_connection.source:pull_balance_transactions } }
+
+  - name: products_source
+    kind: contract.binding
+    meta: { title: Stripe Products, icon: tabler:box, comment: Pull Stripe products., provider: stripe-connection, group: Finance, class: [kickside.finance] }
+    contracts:
+      - { contract: kickside.data:pullable, context_required: [component_id], methods: { pull: kickside.stripe_connection.source:pull_products } }
+
+  - name: prices_source
+    kind: contract.binding
+    meta: { title: Stripe Prices, icon: tabler:tag, comment: Pull Stripe prices., provider: stripe-connection, group: Finance, class: [kickside.finance] }
+    contracts:
+      - { contract: kickside.data:pullable, context_required: [component_id], methods: { pull: kickside.stripe_connection.source:pull_prices } }
+
+  - name: revenue_summary_source
+    kind: contract.binding
+    meta: { title: Stripe Revenue Summary, icon: tabler:chart-bar, comment: Snapshot per-currency MRR, ARR, paid, refunded, and net totals., provider: stripe-connection, group: Finance, class: [kickside.finance] }
+    contracts:
+      - { contract: kickside.data:pullable, context_required: [component_id], methods: { pull: kickside.stripe_connection.source:pull_revenue_summary } }
+
+  - name: customers
+    kind: registry.entry
+    meta: { type: kickside.automation.port, title: Stripe Customers, comment: Pull customers from a connected Stripe account., icon: tabler:users }
+    binding: kickside.stripe_connection.source:customers_source
+    reconcile: { pull_keys: kickside.stripe_connection.source:pull_customers_keys }
+    config_schema: &port_config
+      connection_id: { picker: kickside-connection-trait-picker, required: true, provider: stripe-connection }
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"stripe-connection"},"id":{"type":"string"},"email":{"type":["string","null"]},"name":{"type":["string","null"]},"currency":{"type":["string","null"]}},"required":["provider","id"]}'
+
+  - name: subscriptions
+    kind: registry.entry
+    meta: { type: kickside.automation.port, title: Stripe Subscriptions, comment: Pull subscriptions from a connected Stripe account., icon: tabler:repeat }
+    binding: kickside.stripe_connection.source:subscriptions_source
+    reconcile: { pull_keys: kickside.stripe_connection.source:pull_subscriptions_keys }
+    config_schema: *port_config
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"stripe-connection"},"id":{"type":"string"},"customer":{"type":["string","null"]},"status":{"type":"string"},"currency":{"type":["string","null"]}},"required":["provider","id","status"]}'
+
+  - name: invoices
+    kind: registry.entry
+    meta: { type: kickside.automation.port, title: Stripe Invoices, comment: Pull invoices from a connected Stripe account., icon: tabler:file-invoice }
+    binding: kickside.stripe_connection.source:invoices_source
+    reconcile: { pull_keys: kickside.stripe_connection.source:pull_invoices_keys }
+    config_schema: *port_config
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"stripe-connection"},"id":{"type":"string"},"customer":{"type":["string","null"]},"status":{"type":["string","null"]},"currency":{"type":["string","null"]},"amount_paid":{"type":"integer"},"amount_due":{"type":"integer"}},"required":["provider","id"]}'
+
+  - name: charges
+    kind: registry.entry
+    meta: { type: kickside.automation.port, title: Stripe Charges, comment: Pull charges from a connected Stripe account., icon: tabler:credit-card }
+    binding: kickside.stripe_connection.source:charges_source
+    reconcile: { pull_keys: kickside.stripe_connection.source:pull_charges_keys }
+    config_schema: *port_config
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"stripe-connection"},"id":{"type":"string"},"amount":{"type":"integer"},"amount_refunded":{"type":"integer"},"currency":{"type":"string"},"status":{"type":"string"}},"required":["provider","id","currency"]}'
+
+  - name: balance_transactions
+    kind: registry.entry
+    meta: { type: kickside.automation.port, title: Stripe Balance Transactions, comment: Pull balance transactions from a connected Stripe account., icon: tabler:arrows-left-right }
+    binding: kickside.stripe_connection.source:balance_transactions_source
+    reconcile: { pull_keys: kickside.stripe_connection.source:pull_balance_transactions_keys }
+    config_schema: *port_config
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"stripe-connection"},"id":{"type":"string"},"amount":{"type":"integer"},"fee":{"type":"integer"},"net":{"type":"integer"},"currency":{"type":"string"},"type":{"type":"string"}},"required":["provider","id","currency"]}'
+
+  - name: products
+    kind: registry.entry
+    meta: { type: kickside.automation.port, title: Stripe Products, comment: Pull products from a connected Stripe account., icon: tabler:box }
+    binding: kickside.stripe_connection.source:products_source
+    reconcile: { pull_keys: kickside.stripe_connection.source:pull_products_keys }
+    config_schema: *port_config
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"stripe-connection"},"id":{"type":"string"},"name":{"type":"string"},"active":{"type":"boolean"}},"required":["provider","id"]}'
+
+  - name: prices
+    kind: registry.entry
+    meta: { type: kickside.automation.port, title: Stripe Prices, comment: Pull prices from a connected Stripe account., icon: tabler:tag }
+    binding: kickside.stripe_connection.source:prices_source
+    reconcile: { pull_keys: kickside.stripe_connection.source:pull_prices_keys }
+    config_schema: *port_config
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"stripe-connection"},"id":{"type":"string"},"product":{"type":"string"},"currency":{"type":"string"},"unit_amount":{"type":["integer","null"]},"active":{"type":"boolean"}},"required":["provider","id","currency"]}'
+
+  - name: revenue_summary
+    kind: registry.entry
+    meta: { type: kickside.automation.port, title: Stripe Revenue Summary, comment: Per-currency MRR, ARR, gross, refunded, and net totals., icon: tabler:chart-bar }
+    binding: kickside.stripe_connection.source:revenue_summary_source
+    reconcile: { pull_keys: kickside.stripe_connection.source:pull_revenue_summary_keys }
+    config_schema: *port_config
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"stripe-connection"},"id":{"type":"string"},"currency":{"type":"string"},"active_subscriptions":{"type":"integer"},"trialing_subscriptions":{"type":"integer"},"mrr_minor":{"type":"integer"},"arr_minor":{"type":"integer"},"gross_charges_minor":{"type":"integer"},"refunded_minor":{"type":"integer"},"net_charges_minor":{"type":"integer"},"charge_count":{"type":"integer"}},"required":["provider","id","currency","mrr_minor","arr_minor","gross_charges_minor","refunded_minor","net_charges_minor"]}'

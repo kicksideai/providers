@@ -1,0 +1,309 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.stripe_connection.traits
+
+entries:
+  # ─── Read-only trait & MCP preset ────────────────────────────────────
+  - name: reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Stripe Reader
+      public: true
+      comment: Read customers, subscriptions, invoices, charges, balance transactions, and per-currency revenue summaries from a connected Stripe account.
+      icon: tabler:brand-stripe
+      tags: [stripe, payments, billing, finance, revenue, read-only]
+      web_component: kickside-connection-trait-picker
+      provider: stripe-connection
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Stripe connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      You can inspect connected Stripe accounts with read-only tools:
+        - ListStripeCustomers / GetStripeCustomer
+        - ListStripeSubscriptions
+        - ListStripeInvoices
+        - ListStripeCharges
+        - ListStripeBalanceTransactions
+        - GetStripeRevenueSummary (per-currency MRR, ARR, gross, refunded, and net totals — never sum different currencies together)
+      Use exact Stripe IDs (cus_*, sub_*, in_*, ch_*). Amounts are integer minor currency units (e.g. cents for USD, whole yen for JPY).
+    tools:
+      - kickside.stripe_connection.traits:list_customers
+      - kickside.stripe_connection.traits:get_customer
+      - kickside.stripe_connection.traits:list_subscriptions
+      - kickside.stripe_connection.traits:list_invoices
+      - kickside.stripe_connection.traits:list_charges
+      - kickside.stripe_connection.traits:list_balance_transactions
+      - kickside.stripe_connection.traits:get_revenue_summary
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Stripe Reader
+      comment: Read-only access to Stripe customers, subscriptions, invoices, charges, balance transactions, and per-currency revenue summaries.
+      tool_ids:
+        - kickside.stripe_connection.traits:list_customers
+        - kickside.stripe_connection.traits:get_customer
+        - kickside.stripe_connection.traits:list_subscriptions
+        - kickside.stripe_connection.traits:list_invoices
+        - kickside.stripe_connection.traits:list_charges
+        - kickside.stripe_connection.traits:list_balance_transactions
+        - kickside.stripe_connection.traits:get_revenue_summary
+
+  # ─── Approval-gated operator trait & MCP preset ──────────────────────
+  - name: operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Stripe Operator
+      public: true
+      comment: Approval-gated refund creation and subscription cancellation on a connected Stripe account.
+      icon: tabler:brand-stripe
+      tags: [stripe, payments, billing, finance, write]
+      web_component: kickside-connection-trait-picker
+      provider: stripe-connection
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Stripe connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      You can request high-risk Stripe billing changes through approval-gated tools:
+        - CreateStripeRefund (requires charge or payment_intent, confirm: true, and a unique idempotency_key)
+        - CancelStripeSubscription (requires subscription_id, confirm: true, and a unique idempotency_key)
+      Every mutation requires human approval in Inbox before execution. Always confirm amounts and IDs with the user first.
+    tools:
+      - kickside.stripe_connection.traits:create_refund
+      - kickside.stripe_connection.traits:cancel_subscription
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Stripe Operator
+      comment: Approval-gated read and write access for refunds and subscription cancellations on a connected Stripe account.
+      tool_ids:
+        - kickside.stripe_connection.traits:list_customers
+        - kickside.stripe_connection.traits:get_customer
+        - kickside.stripe_connection.traits:list_subscriptions
+        - kickside.stripe_connection.traits:list_invoices
+        - kickside.stripe_connection.traits:list_charges
+        - kickside.stripe_connection.traits:list_balance_transactions
+        - kickside.stripe_connection.traits:get_revenue_summary
+        - kickside.stripe_connection.traits:create_refund
+        - kickside.stripe_connection.traits:cancel_subscription
+
+  # ─── Reader tool entries (state.read, meta.public: true) ─────────────
+  - name: list_customers
+    kind: function.lua
+    security: &reader_security
+      policies:
+        - kickside.stripe_connection.security:secret_context_dispatch
+        - kickside.stripe_connection.security:secret_context_read
+        - kickside.stripe_connection.security:deny_private_http
+        - kickside.stripe_connection.security:deny_plain_http
+    source: file://read_tool.lua
+    method: list_customers
+    modules: [ctx]
+    imports: &read_imports
+      tool_result: kickside.contract:tool_result
+      transport: kickside.stripe_connection.client:transport
+      revenue: kickside.stripe_connection.client:revenue
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: List Stripe Customers
+      tags: [stripe, customers, read-only]
+      llm_alias: ListStripeCustomers
+      llm_description: List customers from a connected Stripe account with optional email filter and cursor pagination.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100},"starting_after":{"type":"string"},"email":{"type":"string"}},"additionalProperties":false}
+      output_schema: |
+        {"type":"object","properties":{"data":{"type":"array"},"has_more":{"type":"boolean"},"success":{"type":"boolean"},"error":{"type":"string"}}}
+
+  - name: get_customer
+    kind: function.lua
+    security: *reader_security
+    source: file://read_tool.lua
+    method: get_customer
+    modules: [ctx]
+    imports: *read_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: Get Stripe Customer
+      tags: [stripe, customers, read-only]
+      llm_alias: GetStripeCustomer
+      llm_description: Fetch a single Stripe customer by ID (cus_...).
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"customer_id":{"type":"string"}},"required":["customer_id"],"additionalProperties":false}
+      output_schema: |
+        {"type":"object","properties":{"id":{"type":"string"},"email":{"type":["string","null"]},"name":{"type":["string","null"]},"success":{"type":"boolean"},"error":{"type":"string"}}}
+
+  - name: list_subscriptions
+    kind: function.lua
+    security: *reader_security
+    source: file://read_tool.lua
+    method: list_subscriptions
+    modules: [ctx]
+    imports: *read_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: List Stripe Subscriptions
+      tags: [stripe, subscriptions, billing, read-only]
+      llm_alias: ListStripeSubscriptions
+      llm_description: List subscriptions from a connected Stripe account with optional status/customer filters and pagination.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100},"starting_after":{"type":"string"},"status":{"type":"string"},"customer":{"type":"string"}},"additionalProperties":false}
+      output_schema: |
+        {"type":"object","properties":{"data":{"type":"array"},"has_more":{"type":"boolean"},"success":{"type":"boolean"},"error":{"type":"string"}}}
+
+  - name: list_invoices
+    kind: function.lua
+    security: *reader_security
+    source: file://read_tool.lua
+    method: list_invoices
+    modules: [ctx]
+    imports: *read_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: List Stripe Invoices
+      tags: [stripe, invoices, billing, read-only]
+      llm_alias: ListStripeInvoices
+      llm_description: List invoices from a connected Stripe account with optional status/customer filters and pagination.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100},"starting_after":{"type":"string"},"status":{"type":"string"},"customer":{"type":"string"}},"additionalProperties":false}
+      output_schema: |
+        {"type":"object","properties":{"data":{"type":"array"},"has_more":{"type":"boolean"},"success":{"type":"boolean"},"error":{"type":"string"}}}
+
+  - name: list_charges
+    kind: function.lua
+    security: *reader_security
+    source: file://read_tool.lua
+    method: list_charges
+    modules: [ctx]
+    imports: *read_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: List Stripe Charges
+      tags: [stripe, charges, payments, read-only]
+      llm_alias: ListStripeCharges
+      llm_description: List charges from a connected Stripe account with optional customer filter and pagination.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100},"starting_after":{"type":"string"},"customer":{"type":"string"}},"additionalProperties":false}
+      output_schema: |
+        {"type":"object","properties":{"data":{"type":"array"},"has_more":{"type":"boolean"},"success":{"type":"boolean"},"error":{"type":"string"}}}
+
+  - name: list_balance_transactions
+    kind: function.lua
+    security: *reader_security
+    source: file://read_tool.lua
+    method: list_balance_transactions
+    modules: [ctx]
+    imports: *read_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: List Stripe Balance Transactions
+      tags: [stripe, finance, ledger, read-only]
+      llm_alias: ListStripeBalanceTransactions
+      llm_description: List balance transactions (amounts, fees, net, currency, type) from a connected Stripe account.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100},"starting_after":{"type":"string"},"type":{"type":"string"}},"additionalProperties":false}
+      output_schema: |
+        {"type":"object","properties":{"data":{"type":"array"},"has_more":{"type":"boolean"},"success":{"type":"boolean"},"error":{"type":"string"}}}
+
+  - name: get_revenue_summary
+    kind: function.lua
+    security: *reader_security
+    source: file://read_tool.lua
+    method: get_revenue_summary
+    modules: [ctx]
+    imports: *read_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: Get Stripe Revenue Summary
+      tags: [stripe, finance, revenue, mrr, read-only]
+      llm_alias: GetStripeRevenueSummary
+      llm_description: Compute per-currency MRR, ARR, active/trialing subscription counts, gross charges, refunded amounts, and net revenue. Currencies are never summed together.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"created":{"type":"object","properties":{"gte":{"type":"integer"},"lte":{"type":"integer"}},"additionalProperties":false}},"additionalProperties":false}
+      output_schema: |
+        {"type":"object","properties":{"mode":{"type":"string"},"currencies":{"type":"array"},"subscriptions_truncated":{"type":"boolean"},"charges_truncated":{"type":"boolean"},"success":{"type":"boolean"},"error":{"type":"string"}}}
+
+  # ─── Operator tool entries (state.read+write, Inbox approval) ────────
+  - name: create_refund
+    kind: function.lua
+    security: &operator_security
+      policies:
+        - kickside.stripe_connection.security:secret_context_dispatch
+        - kickside.stripe_connection.security:secret_context_read
+        - kickside.stripe_connection.security:deny_private_http
+        - kickside.stripe_connection.security:deny_plain_http
+    source: file://operator_tool.lua
+    method: create_refund
+    modules: [ctx]
+    imports: &operator_imports
+      tool_result: kickside.contract:tool_result
+      transport: kickside.stripe_connection.client:transport
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      mcp:
+        required_scopes: [state.read, state.write]
+      title: Create Stripe Refund
+      tags: [stripe, refunds, payments, write]
+      llm_alias: CreateStripeRefund
+      llm_description: Issue a full or partial refund for a charge (ch_...) or payment intent (pi_...). Requires human approval, explicit confirm=true, and a unique idempotency_key.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"charge":{"type":"string"},"payment_intent":{"type":"string"},"amount":{"type":"integer","minimum":1},"reason":{"type":"string","enum":["duplicate","fraudulent","requested_by_customer"]},"confirm":{"type":"boolean"},"idempotency_key":{"type":"string","minLength":8,"maxLength":255}},"required":["confirm","idempotency_key"],"additionalProperties":false}
+      output_schema: |
+        {"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string"},"amount":{"type":"integer"},"currency":{"type":"string"},"success":{"type":"boolean"},"error":{"type":"string"}}}
+
+  - name: cancel_subscription
+    kind: function.lua
+    security: *operator_security
+    source: file://operator_tool.lua
+    method: cancel_subscription
+    modules: [ctx]
+    imports: *operator_imports
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      mcp:
+        required_scopes: [state.read, state.write]
+      title: Cancel Stripe Subscription
+      tags: [stripe, subscriptions, billing, write]
+      llm_alias: CancelStripeSubscription
+      llm_description: Cancel a Stripe subscription (sub_...) immediately or at period end. Requires human approval, explicit confirm=true, and a unique idempotency_key.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"subscription_id":{"type":"string"},"cancel_at_period_end":{"type":"boolean"},"confirm":{"type":"boolean"},"idempotency_key":{"type":"string","minLength":8,"maxLength":255}},"required":["subscription_id","confirm","idempotency_key"],"additionalProperties":false}
+      output_schema: |
+        {"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string"},"cancel_at_period_end":{"type":"boolean"},"success":{"type":"boolean"},"error":{"type":"string"}}}

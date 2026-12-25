@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: stripe-connection-test
+description: Standalone runnable harness that boots kickside/stripe-connection and runs deterministic SQLite and PostgreSQL suites.
