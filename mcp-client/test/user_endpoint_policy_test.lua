@@ -13,6 +13,9 @@ local function define_tests()
             local actor = security.new_actor("module-member", {})
             for _, id in ipairs({
                 "kickside.mcp_client.api:reconnect.endpoint",
+                "kickside.mcp_client.api:catalog.endpoint",
+                "kickside.mcp_client.api:catalog_item.endpoint",
+                "kickside.mcp_client.api:catalog_connect.endpoint",
             }) do
                 local entry, entry_err = registry.get(id)
                 test.is_nil(entry_err, id)

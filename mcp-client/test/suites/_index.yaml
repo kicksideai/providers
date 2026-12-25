@@ -46,3 +46,15 @@ entries:
       test: wippy.test:test
       client: kickside.mcp_client:http_client
       protocol: kickside.mcp_client:protocol
+
+  - name: catalog_servers_test
+    kind: function.lua
+    source: file://catalog_servers_test.lua
+    method: run
+    meta: {type: test, suite: mcp_client}
+    modules: [json]
+    imports:
+      test: wippy.test:test
+      catalog_servers: kickside.mcp_client.catalog:servers
+      client: kickside.mcp_client:http_client
+      catalog_connect: kickside.mcp_client.api:catalog_connect

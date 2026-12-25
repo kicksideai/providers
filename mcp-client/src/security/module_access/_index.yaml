@@ -13,6 +13,9 @@ entries:
   policy:
     resources:
     - kickside.mcp_client.api:reconnect.endpoint
+    - kickside.mcp_client.api:catalog.endpoint
+    - kickside.mcp_client.api:catalog_item.endpoint
+    - kickside.mcp_client.api:catalog_connect.endpoint
     actions: access
     effect: allow
 - name: module_runtime
