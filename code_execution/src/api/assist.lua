@@ -9,11 +9,19 @@
 -- WC treats it as optional. The config web component's assist panel calls this.
 
 local http = require("http")
+local http_errors = require("http_errors")
 local json = require("json")
+local logger = require("logger")
 local security = require("security")
 local funcs = require("funcs")
 
 local GENERATE = "kickside.code_execution:generate_code"
+
+local function public_server_message(status: number): string
+    if status == http.STATUS.SERVICE_UNAVAILABLE then return "Service unavailable." end
+    if status == http.STATUS.GATEWAY_TIMEOUT then return "Request timed out." end
+    return "Internal server error."
+end
 
 local function handler()
     local req = http.request()
@@ -49,7 +57,14 @@ local function handler()
         model = type(body.model) == "string" and body.model or nil,
     })
     if err then
-        res:set_status(http.STATUS.BAD_REQUEST)
+        local status = http_errors.classify(err)
+        if status >= 500 then
+            logger:error("code_execution assist request failed", { status = status, error = tostring(err) })
+            res:set_status(status)
+            res:write_json({ success = false, error = public_server_message(status) })
+            return
+        end
+        res:set_status(status)
         res:write_json({ success = false, error = tostring(err) })
         return
     end

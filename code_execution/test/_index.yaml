@@ -354,9 +354,10 @@ entries:
   - name: assist_under_test
     kind: library.lua
     source: file://assist_under_test.lua
-    modules: [json]
+    modules: [json, logger]
     imports:
       http: app:assist_api_http
+      http_errors: kickside.contract:http_errors
       security: app:assist_api_security
       funcs: app:assist_api_funcs
 

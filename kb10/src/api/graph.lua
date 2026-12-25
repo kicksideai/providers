@@ -1,4 +1,5 @@
 local http = require("http")
+local logger = require("logger"):named("kb10.graph")
 local security = require("security")
 local component = require("component")
 local http_errors = require("http_errors")
@@ -35,6 +36,12 @@ local function handler()
     local _, access_err = component.validate_access(kb_id, component.ACCESS.READ)
     if access_err then
         local status, classification = http_errors.classify(access_err)
+        if status >= 500 then
+            logger:error("kb10 graph access check failed", { kb_id = kb_id, status = status, error = tostring(access_err) })
+            res:set_status(status)
+            res:write_json({ success = false, error = "Internal server error." })
+            return
+        end
         local msg = classification.kind ~= nil and access_err:message() or tostring(access_err or "access denied")
         res:set_status(status)
         res:write_json({ success = false, error = msg })
@@ -43,8 +50,9 @@ local function handler()
 
     local service, svc_err = component.get_service()
     if svc_err or not service then
+        logger:error("kb10 graph component service unavailable", { kb_id = kb_id, error = tostring(svc_err) })
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = "component service unavailable: " .. tostring(svc_err) })
+        res:write_json({ success = false, error = "component service unavailable" })
         return
     end
 
@@ -78,8 +86,9 @@ local function handler()
 
     local store_row, store_err = kb_store:get_store({ component_id = kb_id })
     if store_err or not store_row then
+        logger:error("kb10 graph store lookup failed", { kb_id = kb_id, error = tostring(store_err) })
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = "failed to get store: " .. tostring(store_err) })
+        res:write_json({ success = false, error = "failed to get store" })
         return
     end
 
@@ -94,7 +103,13 @@ local function handler()
     local taxonomy, taxonomy_err = kb_store:concept_taxonomy({ store_id = store_row.id :: string, include_content = not (node_id and node_id ~= "") })
     if taxonomy_err then
         local conflict = type(taxonomy_err) == "userdata" and (taxonomy_err :: any):kind() == errors.CONFLICT
-        res:set_status(conflict and http.STATUS.CONFLICT or http.STATUS.INTERNAL_ERROR)
+        if not conflict then
+            logger:error("kb10 graph concept taxonomy failed", { kb_id = kb_id, error = tostring(taxonomy_err) })
+            res:set_status(http.STATUS.INTERNAL_ERROR)
+            res:write_json({ success = false, error = "load concept taxonomy failed" })
+            return
+        end
+        res:set_status(http.STATUS.CONFLICT)
         res:write_json({ success = false, error = "load concept taxonomy failed: " .. tostring(taxonomy_err) })
         return
     end
@@ -103,8 +118,9 @@ local function handler()
     if node_id and node_id ~= "" then
         local graph, graph_err = kb_store:graph_traverse({ store_id = store_row.id :: string, start_node_id = node_id, opts = { depth = depth, limit = 100 } })
         if graph_err then
+            logger:error("kb10 graph traversal failed", { kb_id = kb_id, node_id = node_id, error = tostring(graph_err) })
             res:set_status(http.STATUS.INTERNAL_ERROR)
-            res:write_json({ success = false, error = "traversal failed: " .. tostring(graph_err) })
+            res:write_json({ success = false, error = "traversal failed" })
             return
         end
 
@@ -183,8 +199,9 @@ local function handler()
         -- error, never rendered as a partial/empty graph.
         local in_edges, in_edges_err = kb_store:get_all_edges_batch({ store_id = store_row.id :: string, node_ids = concept_ids, opts = { direction = "in" } })
         if in_edges_err then
+            logger:error("kb10 graph load in-edges failed", { kb_id = kb_id, error = tostring(in_edges_err) })
             res:set_status(http.STATUS.INTERNAL_ERROR)
-            res:write_json({ success = false, error = "load in-edges failed: " .. tostring(in_edges_err) })
+            res:write_json({ success = false, error = "load in-edges failed" })
             return
         end
         for _, e in ipairs(in_edges or {}) do
@@ -211,8 +228,9 @@ local function handler()
 
         local out_edges, out_edges_err = kb_store:get_all_edges_batch({ store_id = store_row.id :: string, node_ids = concept_ids, opts = { direction = "out" } })
         if out_edges_err then
+            logger:error("kb10 graph load out-edges failed", { kb_id = kb_id, error = tostring(out_edges_err) })
             res:set_status(http.STATUS.INTERNAL_ERROR)
-            res:write_json({ success = false, error = "load out-edges failed: " .. tostring(out_edges_err) })
+            res:write_json({ success = false, error = "load out-edges failed" })
             return
         end
         for _, e in ipairs(out_edges or {}) do
@@ -236,8 +254,9 @@ local function handler()
         for doc_id in pairs(doc_ids) do doc_id_list[#doc_id_list + 1] = doc_id end
         local doc_nodes, doc_nodes_err = kb_store:get_nodes({ store_id = store_row.id :: string, node_ids = doc_id_list })
         if doc_nodes_err then
+            logger:error("kb10 graph load document nodes failed", { kb_id = kb_id, error = tostring(doc_nodes_err) })
             res:set_status(http.STATUS.INTERNAL_ERROR)
-            res:write_json({ success = false, error = "load document nodes failed: " .. tostring(doc_nodes_err) })
+            res:write_json({ success = false, error = "load document nodes failed" })
             return
         end
         local doc_by_id: { [string]: any } = {}

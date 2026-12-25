@@ -5,6 +5,7 @@
 
 local http = require("http")
 local json = require("json")
+local logger = require("logger")
 local component = require("component")
 local transport = require("transport")
 
@@ -34,19 +35,25 @@ local function rotate(component_id: string, credential: any, name: any): (number
     end
     local old_context, old_err = component.get_private_runtime_context(component_id)
     if old_err then
-        return nil, tostring(old_err), http.STATUS.INTERNAL_ERROR
+        logger:error("simplefin rotate context read failed", { component_id = component_id, error = tostring(old_err) })
+        return nil, "Internal server error.", http.STATUS.INTERNAL_ERROR
     end
     local stored, store_err = transport.persist_context(component_id, transport.claimed_context(access_url :: string))
     if not stored then
-        return nil, tostring(store_err), http.STATUS.INTERNAL_ERROR
+        logger:error("simplefin rotate context store failed", { component_id = component_id, error = tostring(store_err) })
+        return nil, "Internal server error.", http.STATUS.INTERNAL_ERROR
     end
     local count, probe_err = probe(component_id)
     if probe_err then
         local restored, restore_err = transport.persist_context(component_id, old_context or {})
         if not restored then
+            logger:error("simplefin rotate rollback failed", {
+                component_id = component_id,
+                restore_error = tostring(restore_err),
+                probe_error = tostring(probe_err),
+            })
             return nil,
-                "The new credential failed and the previous one could not be restored: "
-                    .. tostring(restore_err) .. ". New credential error: " .. tostring(probe_err),
+                "The new credential failed and the previous one could not be restored.",
                 http.STATUS.INTERNAL_ERROR
         end
         return nil,
@@ -56,7 +63,8 @@ local function rotate(component_id: string, credential: any, name: any): (number
     if type(name) == "string" and name ~= "" then
         local meta_ok, meta_err = component.set_meta(component_id, { title = name })
         if not meta_ok then
-            return nil, "Credential rotated but the connection name could not be updated: " .. tostring(meta_err), http.STATUS.INTERNAL_ERROR
+            logger:error("simplefin rotate metadata update failed", { component_id = component_id, error = tostring(meta_err) })
+            return nil, "Credential rotated but the connection name could not be updated.", http.STATUS.INTERNAL_ERROR
         end
     end
     return count, nil, nil
@@ -64,7 +72,7 @@ end
 
 local function handler()
     local req, res = http.request(), http.response()
-    if not req or not res then return nil, "no HTTP context" end
+    if not req or not res then return nil, errors.new({ kind = errors.INTERNAL, message = "no HTTP context" }) end
     res:set_content_type(http.CONTENT.JSON)
     local component_id = req:param("id")
     if type(component_id) ~= "string" or component_id == "" then

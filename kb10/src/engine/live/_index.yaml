@@ -203,7 +203,7 @@ entries:
       comment: Places lazily spawned doc_room actors on the host's configured process host.
     groups: []
     policy:
-      resources: app:processes
+      resources: ""
       actions:
         - process.host
       effect: allow

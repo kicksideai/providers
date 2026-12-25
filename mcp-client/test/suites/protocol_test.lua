@@ -312,8 +312,7 @@ local function run()
             test.is_nil(tools)
             test.eq(status, 500)
             test.is_true(string.find(err, "could not be restored", 1, true) ~= nil)
-            test.is_true(string.find(err, "storage unavailable", 1, true) ~= nil)
-            test.is_true(string.find(err, "unauthorized", 1, true) ~= nil)
+            test.is_true(string.find(err, "storage unavailable", 1, true) == nil)
             test.eq(writes, 2)
         end)
 
@@ -337,7 +336,7 @@ local function run()
             test.is_nil(tools)
             test.eq(status, 500)
             test.is_true(string.find(err, "previous connection was restored", 1, true) ~= nil)
-            test.is_true(string.find(err, "metadata store unavailable", 1, true) ~= nil)
+            test.is_true(string.find(err, "metadata store unavailable", 1, true) == nil)
             test.eq(#contexts, 2)
             local first = contexts[1] or {}
             local second = contexts[2] or {}

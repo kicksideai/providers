@@ -54,6 +54,7 @@ entries:
   - name: api_router
     kind: ns.requirement
     meta:
+      value_kind: http.router
       comment: Authenticated HTTP router for the code-execution API.
       description: Authenticated HTTP router for the code-execution API.
     targets:
@@ -67,6 +68,7 @@ entries:
   - name: ui_server
     kind: ns.requirement
     meta:
+      value_kind: http.service
       comment: HTTP server for the Code Execution Block editors.
       description: HTTP server for the Code Execution Block editors.
     targets:
@@ -284,7 +286,9 @@ entries:
     meta:
       comment: POST endpoint — generate dry-run-validated sandbox Lua for an intent over a whitelist.
     source: file://api/assist.lua
-    modules: [http, json, security, funcs]
+    modules: [http, json, logger, security, funcs]
+    imports:
+      http_errors: kickside.contract:http_errors
     method: handler
 
   - name: assist.endpoint

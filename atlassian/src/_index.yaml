@@ -20,7 +20,6 @@ entries:
   # ─── Dependency interface (ns.requirement) ───────────────────────────
   - name: ui_server
     kind: ns.requirement
-    default: app:gateway
     meta:
       value_kind: http.service
       comment: HTTP server the Atlassian connection UI static mount attaches to.
@@ -32,6 +31,7 @@ entries:
   - name: env_storage
     kind: ns.requirement
     meta:
+      value_kind: env.storage
       comment: Environment storage that resolves the Atlassian OAuth client credentials.
       description: Environment storage that resolves the Atlassian OAuth client credentials.
     targets:
