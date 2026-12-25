@@ -49,7 +49,7 @@ entries:
     kind: contract.binding
     meta:
       title: Jira Issues
-      icon: simple-icons:atlassian
+      icon: tabler:brand-jira
       comment: Pull Jira issues on a schedule with upsert ops and source versions.
       provider: atlassian
       group: Jira
@@ -66,7 +66,7 @@ entries:
       type: kickside.automation.port
       title: Jira Issues
       comment: Watch selected Jira issues for new activity and updates.
-      icon: simple-icons:jira
+      icon: tabler:brand-jira
     binding: kickside.atlassian.jira.source:issues_source
     reconcile:
       pull_keys: kickside.atlassian.jira.source:pull_issue_keys

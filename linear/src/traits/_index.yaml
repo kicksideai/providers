@@ -8,7 +8,7 @@ entries:
       title: Linear Reader
       public: true
       comment: Read Linear resources through a selected connection.
-      icon: simple-icons:linear
+      icon: tabler:list-check
       tags:
         - linear
         - read
@@ -747,7 +747,7 @@ entries:
       title: Linear Writer
       public: true
       comment: Modify Linear resources through a selected connection.
-      icon: simple-icons:linear
+      icon: tabler:list-check
       tags:
         - linear
         - write

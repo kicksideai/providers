@@ -9,7 +9,7 @@ entries:
         - {path: [api_key], type: string}
       title: HubSpot
       comment: Connect HubSpot with a private-app access token to read and write CRM records.
-      icon: simple-icons:hubspot
+      icon: tabler:affiliate
       provider: hubspot
       group: CRM
       tags: [hubspot, crm, contacts, deals]

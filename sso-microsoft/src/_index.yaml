@@ -18,7 +18,7 @@ entries:
     meta: { type: sso.provider, comment: Microsoft/Entra OIDC connector descriptor (multi-tenant issuer discovery). }
     id: microsoft
     label: Microsoft
-    icon: logos:microsoft-icon
+    icon: tabler:brand-windows
     engine: oidc
     settings_ns: kickside.sso.providers.microsoft
     seed_env:
@@ -129,7 +129,7 @@ entries:
       comment: Microsoft single sign-on configuration.
     key: sso.microsoft
     title: Microsoft
-    icon: logos:microsoft-icon
+    icon: tabler:brand-windows
     group: Single sign-on
     order: 20
     component_tag: kickside-sso-admin

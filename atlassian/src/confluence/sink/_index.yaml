@@ -33,7 +33,7 @@ entries:
     kind: contract.binding
     meta:
       title: Confluence Pages and Posts
-      icon: simple-icons:atlassian
+      icon: tabler:brand-jira
       comment: Create, update, delete, or comment on Confluence pages or blog posts.
       provider: atlassian
       group: Confluence
@@ -50,7 +50,7 @@ entries:
       type: kickside.automation.port
       title: Confluence Pages and Posts
       comment: Create or update pages and blog posts in the selected Confluence space.
-      icon: simple-icons:confluence
+      icon: tabler:book
     binding: kickside.atlassian.confluence.sink:content_sink_binding
     operations:
       upsert: {}

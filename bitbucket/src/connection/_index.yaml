@@ -44,6 +44,7 @@ entries:
           - key: api_token
             label: API token
             type: password
+            placeholder: ATATT3xFfGF0...
             required_if:
               key: auth_type
               equals: api_token
@@ -54,6 +55,7 @@ entries:
           - key: access_token
             label: Access token
             type: password
+            placeholder: ATCTT3xFfGF0...
             required_if:
               key: auth_type
               equals: access_token

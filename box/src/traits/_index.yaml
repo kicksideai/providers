@@ -8,7 +8,7 @@ entries:
       title: Box Reader
       public: true
       comment: Read Box resources through a selected connection.
-      icon: simple-icons:box
+      icon: tabler:box
       tags:
         - box
         - read
@@ -1103,7 +1103,7 @@ entries:
       title: Box Writer
       public: true
       comment: Modify Box resources through a selected connection.
-      icon: simple-icons:box
+      icon: tabler:box
       tags:
         - box
         - write

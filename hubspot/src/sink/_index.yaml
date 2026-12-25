@@ -33,7 +33,7 @@ entries:
     kind: contract.binding
     meta:
       title: HubSpot CRM Records
-      icon: simple-icons:hubspot
+      icon: tabler:affiliate
       comment: Upsert or archive HubSpot contacts, companies, deals, and task activity objects by dest_ref or configured external key.
       provider: hubspot
       group: CRM
@@ -50,7 +50,7 @@ entries:
       type: kickside.automation.port
       title: HubSpot CRM Records
       comment: Upsert or archive HubSpot contacts, companies, deals, and HubSpot task activity objects.
-      icon: simple-icons:hubspot
+      icon: tabler:affiliate
     binding: kickside.hubspot.sink:crm_sink
     operations:
       upsert: {}

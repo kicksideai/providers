@@ -8,7 +8,7 @@ entries:
       type: mcp.preset
       title: Microsoft 365 Reader
       comment: Read Outlook Mail, Calendar, and OneDrive through Microsoft 365 Reader.
-      icon: logos:microsoft-icon
+      icon: tabler:brand-windows
     access_mode: traits
     scopes:
       - state.read
@@ -23,7 +23,7 @@ entries:
       type: mcp.preset
       title: Microsoft 365 Operator
       comment: Read and perform approval-gated Outlook Mail and Calendar mutations.
-      icon: logos:microsoft-icon
+      icon: tabler:brand-windows
     access_mode: traits
     scopes:
       - state.read

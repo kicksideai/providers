@@ -10,7 +10,7 @@ entries:
       title: Salesforce Reader
       public: true
       comment: Reads Salesforce accounts, contacts, leads, opportunities and other objects the connected person may see.
-      icon: simple-icons:salesforce
+      icon: tabler:cloud
       tags: [salesforce, crm, read-only]
       web_component: kickside-connection-trait-picker
       provider: salesforce

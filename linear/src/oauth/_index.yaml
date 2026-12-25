@@ -49,7 +49,7 @@ entries:
         - connection
         - oauth_connection
       component:
-        icon: simple-icons:linear
+        icon: tabler:list-check
       oauth_provider: linear
     description: Connect Linear with OAuth.
     component_contract_id: kickside.oauth:oauth_connection
@@ -92,7 +92,7 @@ entries:
       type: kickside.settings:block
     key: linear
     title: Linear
-    icon: simple-icons:linear
+    icon: tabler:list-check
     group: Integrations
     order: 40
     namespace: kickside.linear.oauth

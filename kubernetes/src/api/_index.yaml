@@ -25,3 +25,30 @@ entries:
     method: POST
     path: /kubernetes/test-connection
     func: kickside.kubernetes.api:test_connection
+
+  - name: update_connection
+    kind: function.lua
+    security:
+      policies:
+        - kickside.kubernetes.security:secret_context_dispatch
+        - kickside.kubernetes.security:secret_context_read
+        - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:allow_cluster_private_http
+    meta:
+      comment: Authenticated in-place credential/config update for an existing Kubernetes connection.
+    source: file://handlers.lua
+    method: update_connection
+    modules:
+      - http
+      - security
+    imports:
+      service: kickside.kubernetes.client:service
+      component: kickside.component:component
+
+  - name: update_connection.endpoint
+    kind: http.endpoint
+    meta:
+      comment: PUT /kubernetes/connections/:id — verify and update an existing Kubernetes connection in place.
+    method: PUT
+    path: /kubernetes/connections/{id}
+    func: kickside.kubernetes.api:update_connection

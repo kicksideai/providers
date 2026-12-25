@@ -26,7 +26,7 @@ entries:
         fields:
           - key: api_url
             label: API Server URL
-            type: text
+            type: url
             required: true
             placeholder: https://10.0.0.1:6443
             help: HTTPS URL of your Kubernetes API server.
@@ -34,45 +34,56 @@ entries:
             label: Service Account Token
             type: password
             required: true
+            placeholder: eyJhbGciOiJSUzI1NiIs...
             help: Stored encrypted in private component context; never returned to callers.
           - key: namespace
             label: Default Namespace
             type: text
             required: false
             default: default
+            placeholder: default
             help: Namespace used when a tool call omits namespace.
           - key: ca
             label: Cluster CA Certificate (PEM)
             type: textarea
+            rows: 4
             required: false
             advanced: true
+            section: Cluster TLS & Scope
+            placeholder: "-----BEGIN CERTIFICATE-----"
             help: Optional PEM certificate bundle for clusters signed by a private CA.
           - key: allowed_namespaces
             label: Allowed Namespaces
             type: text
             required: false
             advanced: true
+            section: Cluster TLS & Scope
             placeholder: default, production
             help: Optional comma-separated list restricting all reads and writes.
+          - key: insecure_skip_verify
+            label: Skip TLS Verification
+            type: checkbox
+            required: false
+            default: false
+            advanced: true
+            section: Cluster TLS & Scope
+            help: Only enable for self-signed local development clusters.
           - key: timeout_seconds
             label: Request Timeout (seconds)
             type: number
             required: false
             default: 30
             advanced: true
+            section: Request Limits
+            help: Timeout for Kubernetes API requests (5–120 seconds).
           - key: default_tail_lines
             label: Default Log Tail Lines
             type: number
             required: false
             default: 200
             advanced: true
-          - key: insecure_skip_verify
-            label: Skip TLS Verification
-            type: boolean
-            required: false
-            default: false
-            advanced: true
-            help: Only enable for self-signed local development clusters.
+            section: Request Limits
+            help: Default trailing log lines fetched by K8sGetPodLogs (1–2000).
     contracts:
       - contract: kickside.contract:component
         context_required:

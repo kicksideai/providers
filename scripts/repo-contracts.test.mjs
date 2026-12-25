@@ -78,3 +78,38 @@ test('every published module declares and ships a non-empty user-facing Hub READ
   const findings = checkRepoModuleReadmes(root, { parseYaml: text => parse(text, { version: '1.1', maxAliasCount: -1 }) })
   assert.deepEqual(findings, [])
 })
+
+test('published provider icons use offline-bundled tabler glyphs only', () => {
+  const problems = []
+  for (const module of modules) {
+    if (!existsSync(url(`${module}/src`))) continue
+    for (const path of files(`${module}/src`, '.yaml')) {
+      const content = read(path)
+      for (const m of content.matchAll(/^\s*icon:\s*['"]?([a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+)['"]?/gm)) {
+        if (!m[1].startsWith('tabler:')) problems.push(`${path}: non-tabler icon ${m[1]}`)
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})
+
+test('connection credential_schema fields use only types rendered by CredentialFieldRow', () => {
+  const allowed = new Set(['text', 'url', 'email', 'password', 'number', 'select', 'checkbox', 'textarea'])
+  const problems = []
+  for (const module of modules) {
+    if (!existsSync(url(`${module}/src`))) continue
+    for (const path of files(`${module}/src`, '.yaml')) {
+      const doc = load(path)
+      for (const entry of doc?.entries ?? []) {
+        const fields = entry?.meta?.credential_schema?.fields
+        if (!Array.isArray(fields)) continue
+        for (const field of fields) {
+          if (field?.type && !allowed.has(field.type)) {
+            problems.push(`${path}: field ${field.key} has unsupported type ${field.type}`)
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})

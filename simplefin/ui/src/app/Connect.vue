@@ -107,20 +107,16 @@ function accountBalance(a: DiscoveredAccount): string {
 
 <template>
   <form class="sf" aria-label="SimpleFIN connection" @submit.prevent="save">
-    <div class="sf-intro">
-      <div class="sf-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6"></path><path d="M5 10v8"></path><path d="M10 10v8"></path><path d="M14 10v8"></path><path d="M19 10v8"></path><path d="M3 20h18"></path></svg>
-      </div>
-      <div class="sf-intro-text">
-        <strong>{{ isRotation ? 'Replace the SimpleFIN credential' : 'Connect your bank feed through SimpleFIN' }}</strong>
-        <small>SimpleFIN Bridge links your banks once and hands out a one-time setup token. The token is claimed on the server and never stored; only the access it unlocks is kept, privately, on this connection.</small>
-      </div>
-    </div>
+    <p v-if="!savedId" class="sf-lead">
+      {{ isRotation
+        ? 'Paste a fresh one-time setup token from SimpleFIN Bridge to replace this connection’s stored credential.'
+        : 'SimpleFIN Bridge links your banks once and issues a one-time setup token. KickSide claims it server-side and stores only the resulting private access URL.' }}
+    </p>
 
     <ol v-if="!savedId" class="sf-steps">
       <li>Sign in at <a :href="BRIDGE_URL" target="_blank" rel="noopener">bridge.simplefin.org</a> and link your institutions.</li>
-      <li>Under My Account, Apps, create a new app and copy the setup token it shows once.</li>
-      <li>Paste it below. Claiming takes a moment; then your accounts appear here.</li>
+      <li>Open <strong>My Account → Apps → New App</strong> and copy the one-time setup token.</li>
+      <li>Paste it below to verify and list your shared accounts.</li>
     </ol>
 
     <label v-if="!isRotation && !savedId" class="sf-field">
@@ -157,7 +153,7 @@ function accountBalance(a: DiscoveredAccount): string {
 
     <div v-if="accounts" class="sf-feedback success" role="status">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
-      <div style="flex: 1; min-width: 0;">
+      <div class="sf-feedback-body">
         <strong>{{ isRotation ? 'Credential replaced' : 'Connected' }}</strong>
         <small>{{ accounts.length === 0 ? 'The bridge shares no accounts yet. Link an institution at bridge.simplefin.org and adjust which accounts it shares.' : `${accounts.length} account${accounts.length === 1 ? '' : 's'} shared by the bridge. Sources and the SimpleFIN Reader trait can use this connection now.` }}</small>
         <ul v-if="accounts.length" class="sf-accounts">

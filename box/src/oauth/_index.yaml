@@ -49,7 +49,7 @@ entries:
         - connection
         - oauth_connection
       component:
-        icon: simple-icons:box
+        icon: tabler:box
       oauth_provider: box
     description: Connect Box with OAuth.
     component_contract_id: kickside.oauth:oauth_connection
@@ -75,7 +75,7 @@ entries:
       type: kickside.settings:block
     key: box
     title: Box
-    icon: simple-icons:box
+    icon: tabler:box
     group: Integrations
     order: 40
     namespace: kickside.box.oauth

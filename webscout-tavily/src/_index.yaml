@@ -56,14 +56,14 @@ entries:
       comment: Tavily settings section for the admin Settings page.
     key: tavily_search
     title: Tavily
-    icon: thesvg:tavily
+    icon: tabler:radar-2
     group: Integrations
     order: 25
     namespace: kickside.webscout.providers.tavily
     config:
       namespace: kickside.webscout.providers.tavily
       title: Tavily
-      icon: thesvg:tavily
+      icon: tabler:radar-2
       help: Tavily API key. WebScout uses it once Tavily is the selected search provider.
 
   # ─── Search provider protocol ───
@@ -74,7 +74,7 @@ entries:
       comment: Tavily search provider descriptor.
     id: tavily
     label: Tavily
-    icon: thesvg:tavily
+    icon: tabler:radar-2
     description: Tavily web search built for LLM agents.
     search_func: kickside.webscout.providers.tavily:search
     available_func: kickside.webscout.providers.tavily:available

@@ -49,7 +49,7 @@ entries:
         - connection
         - oauth_connection
       component:
-        icon: simple-icons:notion
+        icon: tabler:brand-notion
       oauth_provider: notion
     description: Connect Notion with OAuth.
     component_contract_id: kickside.oauth:oauth_connection
@@ -76,7 +76,7 @@ entries:
       type: kickside.settings:block
     key: notion
     title: Notion
-    icon: simple-icons:notion
+    icon: tabler:brand-notion
     group: Integrations
     order: 40
     namespace: kickside.notion.oauth

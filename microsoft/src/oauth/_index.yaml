@@ -65,7 +65,7 @@ entries:
         - connection
         - oauth_connection
       component:
-        icon: logos:microsoft-icon
+        icon: tabler:brand-windows
       oauth_provider: microsoft
     description: Connect Microsoft 365 (Outlook Mail, Calendar, and OneDrive) with OAuth.
     component_contract_id: kickside.oauth:oauth_connection
@@ -118,7 +118,7 @@ entries:
       type: kickside.settings:block
     key: microsoft
     title: Microsoft 365
-    icon: logos:microsoft-icon
+    icon: tabler:brand-windows
     group: Integrations
     order: 45
     namespace: kickside.microsoft.oauth

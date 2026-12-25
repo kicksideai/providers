@@ -26,40 +26,49 @@ entries:
         version: '1.0'
         submit_label: Connect
         fields:
-          - key: tenant_id
-            label: Entra tenant ID
-            type: text
-            required: false
-            placeholder: botframework.com
-            help: Microsoft Entra tenant UUID, domain, or botframework.com for multi-tenant bots.
           - key: app_id
             label: App (client) ID
             type: text
             required: true
+            placeholder: 00000000-0000-0000-0000-000000000000
             help: Azure Bot / Microsoft Entra application ID.
           - key: app_secret
             label: App client secret
             type: password
             required: true
+            placeholder: Paste Azure Bot client secret
             help: Stored encrypted in private component context; never returned to callers.
+          - key: tenant_id
+            label: Entra tenant ID
+            type: text
+            required: false
+            default: botframework.com
+            placeholder: botframework.com
+            help: Microsoft Entra tenant UUID, domain, or botframework.com for multi-tenant bots.
           - key: service_url
             label: Default Bot Framework service URL
-            type: text
+            type: url
             required: false
             advanced: true
+            section: Endpoint & Webhook Security
             default: https://smba.trafficmanager.net/amer
+            placeholder: https://smba.trafficmanager.net/amer
             help: Regional Microsoft Bot Framework HTTPS endpoint (*.botframework.com or *.trafficmanager.net).
           - key: allowed_tenants
-            label: Allowed tenant IDs (optional)
+            label: Allowed tenant IDs
             type: text
             required: false
             advanced: true
+            section: Endpoint & Webhook Security
+            placeholder: 00000000-0000-0000-0000-000000000000
             help: Comma-separated Entra tenant UUIDs permitted to deliver inbound webhook activities.
           - key: webhook_secret
-            label: Webhook shared secret (optional)
+            label: Webhook shared secret
             type: password
             required: false
             advanced: true
+            section: Endpoint & Webhook Security
+            placeholder: Optional shared webhook secret
             help: Optional shared secret verified in constant time via X-Teams-Webhook-Secret header.
     contracts:
       - contract: kickside.contract:component

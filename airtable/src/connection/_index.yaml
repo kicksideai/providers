@@ -8,7 +8,7 @@ entries:
         - {path: [api_key], type: string}
       title: Airtable (access token)
       comment: Connect Airtable using an integration or personal access token. OAuth is also available.
-      icon: simple-icons:airtable
+      icon: tabler:brand-airtable
       provider: airtable
       group: Productivity
       class:
@@ -21,6 +21,7 @@ entries:
             label: Access token
             type: password
             required: true
+            placeholder: pat...
             help: Use a scoped Airtable integration token. Select OAuth to authorize an account instead.
     contracts:
       - contract: kickside.contract:component

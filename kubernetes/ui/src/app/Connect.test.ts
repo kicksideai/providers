@@ -4,14 +4,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 const postMock = vi.fn()
+const putMock = vi.fn()
 const emitMock = vi.fn()
+const propsRef = ref({ componentId: '', initialName: '' })
 
 vi.mock('@wippy-fe/proxy', () => ({
-  api: { post: (...args: unknown[]) => postMock(...args) },
+  api: {
+    post: (...args: unknown[]) => postMock(...args),
+    put: (...args: unknown[]) => putMock(...args),
+  },
 }))
 
 vi.mock('@wippy-fe/webcomponent-vue', () => ({
-  useProps: () => ref({ componentId: '', initialName: '' }),
+  useProps: () => propsRef,
   useEvents: () => emitMock,
 }))
 
@@ -40,10 +45,12 @@ users:
 describe('Connect.vue', () => {
   beforeEach(() => {
     postMock.mockReset()
+    putMock.mockReset()
     emitMock.mockReset()
+    propsRef.value = { componentId: '', initialName: '' }
   })
 
-  it('defaults to Paste Kubeconfig with Advanced collapsed and parses valid kubeconfig', async () => {
+  it('defaults to Kubeconfig with Advanced collapsed, parses valid kubeconfig, and allows overriding API URL inline', async () => {
     const wrapper = mount(Connect)
     expect(wrapper.find('.advanced-body').exists()).toBe(false)
 
@@ -51,6 +58,11 @@ describe('Connect.vue', () => {
     expect(wrapper.find('.summary-pill').text()).toContain('prod-k3s')
     expect(wrapper.find('.summary-pill').text()).toContain('https://10.0.0.5:6443')
     expect(wrapper.find('.summary-pill').text()).toContain('apps')
+
+    const urlInput = wrapper.find('input[type="url"]')
+    expect((urlInput.element as HTMLInputElement).value).toBe('https://10.0.0.5:6443')
+    await urlInput.setValue('https://10.0.0.99:6443')
+    expect(wrapper.find('.summary-pill').text()).toContain('https://10.0.0.99:6443')
   })
 
   it('toggles Advanced settings and shows amber caution when Skip TLS is enabled', async () => {
@@ -91,7 +103,7 @@ describe('Connect.vue', () => {
     expect(wrapper.find('.banner.success').text()).toContain('5 accessible namespaces')
   })
 
-  it('saves via /api/v1/connections and emits connection-saved', async () => {
+  it('saves via POST /api/v1/connections when creating and emits connection-saved', async () => {
     postMock.mockResolvedValueOnce({
       data: { success: true, component_id: 'conn-k8s-1' },
     })
@@ -105,5 +117,23 @@ describe('Connect.vue', () => {
       impl_id: 'kickside.kubernetes.connection:connection',
       validate: true,
     }))
+  })
+
+  it('updates in place via PUT /api/v1/kubernetes/connections/:id when componentId is set', async () => {
+    propsRef.value = { componentId: 'conn-k8s-existing', initialName: 'Prod Cluster' }
+    putMock.mockResolvedValueOnce({
+      data: { success: true, component_id: 'conn-k8s-existing' },
+    })
+    const wrapper = mount(Connect)
+    expect(wrapper.find('button.primary').text()).toContain('Update & Reconnect')
+    await wrapper.find('textarea').setValue(VALID_KUBECONFIG)
+    await wrapper.find('form').trigger('submit')
+    await vi.waitFor(() => {
+      expect(emitMock).toHaveBeenCalledWith('connection-saved', { success: true, component_id: 'conn-k8s-existing' })
+    })
+    expect(putMock).toHaveBeenCalledWith('/api/v1/kubernetes/connections/conn-k8s-existing', expect.objectContaining({
+      name: 'Prod Cluster',
+    }))
+    expect(postMock).not.toHaveBeenCalled()
   })
 })

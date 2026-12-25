@@ -9,7 +9,7 @@ entries:
         - {path: [access_token], type: string}
       title: Microsoft 365 (access token)
       comment: Connect Outlook Mail, Calendar, and OneDrive using a Microsoft Graph access token. OAuth is also available.
-      icon: logos:microsoft-icon
+      icon: tabler:brand-windows
       provider: microsoft
       group: Productivity
       class:
@@ -22,6 +22,7 @@ entries:
             label: Access token
             type: password
             required: true
+            placeholder: eyJ0eXAiOiJKV1Qi...
             help: Use a scoped Microsoft Graph access token. Select OAuth to authorize an account instead.
     contracts:
       - contract: kickside.contract:component

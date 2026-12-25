@@ -20,7 +20,7 @@ entries:
         fields:
           - key: base_url
             label: Base URL
-            type: text
+            type: url
             required: true
             placeholder: https://api.example.com/v1
             help: Canonical public HTTPS origin (port 443 only). Optional base path prefix.
@@ -40,31 +40,39 @@ entries:
             type: text
             required: false
             placeholder: X-API-Key
-            help: Required for api_key_header and api_key_query modes.
+            help: Required for API key (header) and API key (query parameter) modes.
           - key: auth_username
             label: Username
             type: text
-            required: false
+            required_if:
+              key: auth_mode
+              equals: basic
             visible_if:
               key: auth_mode
               equals: basic
+            placeholder: api-user
             help: Required for Basic authentication.
           - key: auth_secret
             label: Token / API key / password
             type: password
             required: false
+            placeholder: Paste token, API key, or password
             help: Stored encrypted in private component context; never returned to callers.
           - key: spec_url
             label: OpenAPI spec URL (HTTPS JSON)
-            type: text
+            type: url
             required: false
+            section: OpenAPI Specification
             placeholder: https://api.example.com/openapi.json
             help: Public HTTPS URL returning an OpenAPI 3.x or Swagger 2.0 JSON document.
           - key: spec_json
             label: OpenAPI spec JSON (inline)
             type: textarea
+            rows: 5
             required: false
             advanced: true
+            section: OpenAPI Specification
+            placeholder: '{"openapi": "3.1.0", "info": { ... }}'
             help: Inline OpenAPI 3.x or Swagger 2.0 JSON (takes precedence over spec_url).
     contracts:
       - contract: kickside.contract:component
