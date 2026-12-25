@@ -82,6 +82,8 @@ entries:
       tool_result: kickside.contract:tool_result
       client: kickside.webscout.client:client
     method: handle
+    security:
+      policies: [kickside.webscout.security:deny_private_egress]
 
   # kickside.webscout.traits:read
   - name: read
@@ -146,6 +148,8 @@ entries:
       tool_result: kickside.contract:tool_result
       client: kickside.webscout.client:client
     method: handle
+    security:
+      policies: [kickside.webscout.security:deny_private_egress]
 
   # kickside.webscout.traits:search
   - name: search

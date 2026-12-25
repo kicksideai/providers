@@ -1,4 +1,12 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: "1.0"
 namespace: kickside.simplefin.security
 
-entries: []
+entries:
+  - name: deny_private_egress
+    kind: security.policy
+    meta: { private: true, service_only: true, comment: "Keep outbound SimpleFIN requests off private and loopback addresses." }
+    policy:
+      resources: '*'
+      actions: http_client.private_ip
+      effect: deny

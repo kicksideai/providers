@@ -1,4 +1,7 @@
 version: '1.0'
+override:
+  kickside.webscout.security:deny_private_egress:policy.resources:
+  - none.invalid
 vars:
   pg_host: localhost
   pg_port: 5433
