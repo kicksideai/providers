@@ -13,6 +13,155 @@ import { parse as parseYaml } from 'yaml'
 
 const MODULES_CONFIG = '.github/modules.json'
 const MATRIX_CONFIG = '.github/module-matrix.json'
+const MAKEFILE_PATH = 'Makefile'
+const RELEASE_METADATA_FILES = new Set([
+  'release-please-config.json',
+  '.release-please-manifest.json',
+])
+
+function stableStringify(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  const keys = Object.keys(value).sort()
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(',')}}`
+}
+
+function parseJsonSafe(text) {
+  if (typeof text !== 'string') return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Returns the set of module keys added or modified in `.github/modules.json`,
+ * or null if non-module fields changed, a module was removed, or JSON cannot be compared.
+ */
+export function diffModulesJson(baseText, headText, knownModules) {
+  const baseObj = parseJsonSafe(baseText)
+  const headObj = parseJsonSafe(headText)
+  if (!baseObj || !headObj || typeof baseObj !== 'object' || typeof headObj !== 'object') return null
+  if (Array.isArray(baseObj) || Array.isArray(headObj)) return null
+
+  const baseTopKeys = Object.keys(baseObj).filter((k) => k !== 'modules').sort()
+  const headTopKeys = Object.keys(headObj).filter((k) => k !== 'modules').sort()
+  if (stableStringify(baseTopKeys) !== stableStringify(headTopKeys)) return null
+  for (const k of baseTopKeys) {
+    if (stableStringify(baseObj[k]) !== stableStringify(headObj[k])) return null
+  }
+
+  const baseMods = baseObj.modules
+  const headMods = headObj.modules
+  if (!baseMods || !headMods || typeof baseMods !== 'object' || typeof headMods !== 'object') return null
+  if (Array.isArray(baseMods) || Array.isArray(headMods)) return null
+
+  const changed = new Set()
+  const allKeys = new Set([...Object.keys(baseMods), ...Object.keys(headMods)])
+  for (const key of allKeys) {
+    const inBase = Object.hasOwn(baseMods, key)
+    const inHead = Object.hasOwn(headMods, key)
+    if (inBase && !inHead) return null
+    if (!inBase || stableStringify(baseMods[key]) !== stableStringify(headMods[key])) {
+      if (knownModules && !knownModules.has(key)) return null
+      changed.add(key)
+    }
+  }
+  return changed
+}
+
+/**
+ * Returns the set of module keys whose rows were added or modified in `.github/module-matrix.json`,
+ * or null if non-include fields changed, a row lacks a module name, a module was removed, or JSON cannot be compared.
+ */
+export function diffModuleMatrixJson(baseText, headText, knownModules) {
+  const baseObj = parseJsonSafe(baseText)
+  const headObj = parseJsonSafe(headText)
+  if (!baseObj || !headObj || typeof baseObj !== 'object' || typeof headObj !== 'object') return null
+  if (Array.isArray(baseObj) || Array.isArray(headObj)) return null
+
+  const baseTopKeys = Object.keys(baseObj).filter((k) => k !== 'include').sort()
+  const headTopKeys = Object.keys(headObj).filter((k) => k !== 'include').sort()
+  if (stableStringify(baseTopKeys) !== stableStringify(headTopKeys)) return null
+  for (const k of baseTopKeys) {
+    if (stableStringify(baseObj[k]) !== stableStringify(headObj[k])) return null
+  }
+
+  if (!Array.isArray(baseObj.include) || !Array.isArray(headObj.include)) return null
+
+  const groupRows = (rows) => {
+    const map = new Map()
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || typeof row.module !== 'string' || !row.module) return null
+      if (!map.has(row.module)) map.set(row.module, [])
+      map.get(row.module).push(row)
+    }
+    return map
+  }
+
+  const baseByMod = groupRows(baseObj.include)
+  const headByMod = groupRows(headObj.include)
+  if (!baseByMod || !headByMod) return null
+
+  const changed = new Set()
+  const allKeys = new Set([...baseByMod.keys(), ...headByMod.keys()])
+  for (const key of allKeys) {
+    const inBase = baseByMod.has(key)
+    const inHead = baseByMod.has(key) && headByMod.has(key) ? true : headByMod.has(key)
+    if (inBase && !inHead) return null
+    const baseCanonical = stableStringify((baseByMod.get(key) ?? []).map(stableStringify).sort())
+    const headCanonical = stableStringify((headByMod.get(key) ?? []).map(stableStringify).sort())
+    if (!inBase || baseCanonical !== headCanonical) {
+      if (knownModules && !knownModules.has(key)) return null
+      changed.add(key)
+    }
+  }
+  return changed
+}
+
+/**
+ * If Makefile changed ONLY by adding module names to the `MODULES := ...` line,
+ * returns the set of added module names. Otherwise returns null (full matrix).
+ */
+export function diffMakefileModules(baseText, headText, knownModules) {
+  if (typeof baseText !== 'string' || typeof headText !== 'string') return null
+  const splitLines = (text) => text.replaceAll('\r\n', '\n').split('\n')
+  const baseLines = splitLines(baseText)
+  const headLines = splitLines(headText)
+  if (baseLines.length !== headLines.length) return null
+
+  const modulesLineRe = /^MODULES\s*:?=\s*(.*)$/
+  let baseTokens = null
+  let headTokens = null
+
+  for (let i = 0; i < baseLines.length; i += 1) {
+    const b = baseLines[i]
+    const h = headLines[i]
+    const bm = b.match(modulesLineRe)
+    const hm = h.match(modulesLineRe)
+    if (bm && hm) {
+      if (baseTokens !== null) return null
+      baseTokens = new Set(bm[1].trim().split(/\s+/).filter(Boolean))
+      headTokens = new Set(hm[1].trim().split(/\s+/).filter(Boolean))
+    } else if (b !== h) {
+      return null
+    }
+  }
+
+  if (!baseTokens || !headTokens) return null
+  for (const mod of baseTokens) {
+    if (!headTokens.has(mod)) return null
+  }
+  const added = new Set()
+  for (const mod of headTokens) {
+    if (!baseTokens.has(mod)) {
+      if (knownModules && !knownModules.has(mod)) return null
+      added.add(mod)
+    }
+  }
+  return added
+}
 
 function normalizePath(value) {
   return String(value ?? '').replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/+$/, '')
@@ -268,6 +417,8 @@ export function selectModules({
   loadedModules,
   graph,
   fullMatrix,
+  readBaseFile = null,
+  readHeadFile = null,
 }) {
   const allModules = [...loadedModules.modules.keys()].sort()
   const labelList = parseLabels(labels)
@@ -299,9 +450,47 @@ export function selectModules({
   const testOnlyChanged = new Set()
   const repoWideTriggers = []
 
+  const readPair = (file) => {
+    if (typeof readBaseFile !== 'function' || typeof readHeadFile !== 'function') return [null, null]
+    return [readBaseFile(file), readHeadFile(file)]
+  }
+
   for (const rawFile of changedFiles) {
     const file = normalizePath(rawFile)
     if (!file) continue
+    if (RELEASE_METADATA_FILES.has(file)) {
+      continue
+    }
+    if (file === MODULES_CONFIG) {
+      const [baseText, headText] = readPair(file)
+      const diffMods = diffModulesJson(baseText, headText, loadedModules.modules)
+      if (!diffMods) {
+        repoWideTriggers.push(file)
+      } else {
+        for (const mod of diffMods) sourceChanged.add(mod)
+      }
+      continue
+    }
+    if (file === MATRIX_CONFIG) {
+      const [baseText, headText] = readPair(file)
+      const diffMods = diffModuleMatrixJson(baseText, headText, loadedModules.modules)
+      if (!diffMods) {
+        repoWideTriggers.push(file)
+      } else {
+        for (const mod of diffMods) sourceChanged.add(mod)
+      }
+      continue
+    }
+    if (file === MAKEFILE_PATH) {
+      const [baseText, headText] = readPair(file)
+      const addedMods = diffMakefileModules(baseText, headText, loadedModules.modules)
+      if (!addedMods) {
+        repoWideTriggers.push(file)
+      } else {
+        for (const mod of addedMods) sourceChanged.add(mod)
+      }
+      continue
+    }
     if (isDocOnlyPath(file, loadedModules.modules, loadedModules.pathsByLengthDesc)) {
       continue
     }
@@ -360,6 +549,19 @@ export function getChangedFilesFromGit(repoRoot, baseSha) {
   }
 }
 
+export function getFileAtRefFromGit(repoRoot, ref, filePath) {
+  if (!ref || !filePath) return null
+  try {
+    return execFileSync('git', ['show', `${ref}:${filePath}`], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch {
+    return null
+  }
+}
+
 function writeGitHubOutput(outputFile, values) {
   if (!outputFile) return
   const lines = []
@@ -395,6 +597,19 @@ function main() {
   const baseSha = process.env.PR_BASE_SHA ?? ''
   const changedFiles = eventName === 'pull_request' ? getChangedFilesFromGit(repoRoot, baseSha) : null
 
+  const readBaseFile = eventName === 'pull_request' && baseSha
+    ? (filePath) => getFileAtRefFromGit(repoRoot, baseSha, filePath)
+    : null
+  const readHeadFile = (filePath) => {
+    const abs = pathResolve(repoRoot, filePath)
+    if (!existsSync(abs)) return null
+    try {
+      return readFileSync(abs, 'utf8')
+    } catch {
+      return null
+    }
+  }
+
   const result = selectModules({
     eventName,
     headRef: process.env.GITHUB_HEAD_REF ?? '',
@@ -404,6 +619,8 @@ function main() {
     loadedModules,
     graph,
     fullMatrix,
+    readBaseFile,
+    readHeadFile,
   })
 
   writeGitHubOutput(process.env.GITHUB_OUTPUT, {
