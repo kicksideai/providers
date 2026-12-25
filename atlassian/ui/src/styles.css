@@ -1,20 +1,23 @@
-/* Atlassian connect — shadow-DOM stylesheet (inlined). Uses the --p-* theme
-   vocabulary so it renders in light and dark. */
+/* SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 */
+/* Atlassian connect — shadow-DOM stylesheet (inlined). Uses the --p-* and --kx-*
+   theme vocabulary so it renders consistently in light and dark. */
 
 @import "@kickside/ui-kit/kx-tokens.css";
 
 :host,
 .atl {
+  color-scheme: light dark;
   --atl-bg: var(--p-content-background);
-  --atl-surface: color-mix(in srgb, var(--p-text-color) 5%, var(--p-content-background));
+  --atl-surface: var(--kx-surface-1);
+  --atl-surface-2: var(--kx-surface-2);
   --atl-border: var(--p-content-border-color);
   --atl-text: var(--p-text-color);
   --atl-muted: var(--p-text-muted-color);
   --atl-primary: var(--p-primary-color);
-  --atl-primary-text: var(--p-primary-contrast-color);
+  --atl-primary-text: var(--p-button-primary-color, var(--p-primary-contrast-color));
   --atl-danger: var(--p-danger-500);
 
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--kx-font-body, system-ui, -apple-system, sans-serif);
   color: var(--atl-text);
 }
 
@@ -26,28 +29,43 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .atl-tabs {
-  display: flex;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--atl-border);
+  border-radius: 9px;
+  background: var(--atl-surface);
 }
 
 .atl-tab {
-  flex: 1;
-  padding: 8px 10px;
-  border: 1px solid var(--atl-border);
-  border-radius: 8px;
-  background: var(--atl-bg);
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
   color: var(--atl-muted);
-  font-size: 13px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.atl-tab:hover:not(.on):not(:disabled) {
+  color: var(--atl-text);
 }
 
 .atl-tab.on {
-  background: var(--atl-surface);
+  background: var(--atl-surface-2);
+  border-color: color-mix(in srgb, var(--atl-primary) 42%, var(--atl-border));
   color: var(--atl-text);
-  border-color: var(--atl-primary);
+  box-shadow: var(--kx-shadow-sm);
 }
 
 .atl-pane,
@@ -59,31 +77,54 @@
 
 .atl-field em {
   font-style: normal;
-  color: var(--atl-faint, var(--atl-muted));
-  font-size: 12px;
+  color: var(--atl-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
 .atl-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   font-size: 13px;
 }
 
-.atl-field > span {
-  color: var(--atl-muted);
+.atl-field > span:first-child {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--atl-text);
 }
 
 .atl-field input,
 .atl-field select {
   width: 100%;
-  padding: 8px 10px;
+  height: 36px;
+  padding: 0 10px;
   border: 1px solid var(--atl-border);
   border-radius: 8px;
   background: var(--atl-bg);
   color: var(--atl-text);
-  font-size: 14px;
+  font: inherit;
+  font-size: 13px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.atl-field select {
+  appearance: none;
+  padding-right: 32px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%238b949e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+.atl-field input::placeholder {
+  color: color-mix(in srgb, var(--atl-muted) 72%, transparent);
+}
+
+.atl-field input:hover:not(:disabled),
+.atl-field select:hover:not(:disabled) {
+  border-color: var(--kx-border-strong);
 }
 
 .atl-field input:focus-visible,
@@ -94,7 +135,7 @@
 .atl-warn button:focus-visible {
   outline: none;
   border-color: var(--p-focus-ring-color, var(--atl-primary));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--atl-primary) 20%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--atl-primary) 18%, transparent);
 }
 
 .atl-pw-wrap {
@@ -115,7 +156,7 @@
   padding: 0 8px;
   border: 1px solid transparent;
   border-radius: 6px;
-  background: var(--atl-surface);
+  background: var(--atl-surface-2);
   color: var(--atl-muted);
   font: inherit;
   font-size: 11px;
@@ -137,19 +178,28 @@
 
 .atl-hint {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
+  line-height: 1.45;
   color: var(--atl-muted);
 }
 
 .atl-primary {
-  padding: 9px 14px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 14px;
   border: none;
   border-radius: 8px;
   background: var(--atl-primary);
   color: var(--atl-primary-text);
-  font-size: 14px;
-  font-weight: 500;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.atl-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
 .atl-primary:disabled {
@@ -159,11 +209,11 @@
 
 .atl-error {
   margin: 0;
-  padding: 9px 11px;
+  padding: 9px 12px;
   border: 1px solid color-mix(in srgb, var(--atl-danger) 35%, var(--atl-border));
   border-radius: 8px;
-  background: color-mix(in srgb, var(--atl-danger) 8%, transparent);
-  font-size: 13px;
+  background: var(--kx-wash-danger);
+  font-size: 12.5px;
   color: var(--kx-ink-danger);
 }
 
@@ -172,20 +222,22 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--p-warn-500) 35%, var(--atl-border));
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--p-warn-500) 40%, var(--atl-border));
   border-radius: 8px;
-  background: color-mix(in srgb, var(--p-warn-500) 10%, transparent);
+  background: var(--kx-wash-warn);
   color: var(--kx-ink-warn);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .atl-warn button {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: inherit;
+  border: 1px solid var(--atl-border);
+  border-radius: 6px;
+  padding: 5px 9px;
+  background: var(--atl-bg);
+  color: var(--atl-text);
   font: inherit;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }

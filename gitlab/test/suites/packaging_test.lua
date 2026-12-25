@@ -54,7 +54,7 @@ local function define_tests()
 
             local base_url = field(schema, "base_url")
             test.not_nil(base_url, "base_url field is missing")
-            test.eq(base_url.type, "text")
+            test.eq(base_url.type, "url")
             test.is_true(base_url.required ~= true, "base_url must be optional")
             test.eq(base_url.placeholder, "https://gitlab.com")
             test.contains(base_url.help, "https://gitlab.com")

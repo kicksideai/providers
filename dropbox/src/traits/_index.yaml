@@ -8,7 +8,7 @@ entries:
       title: Dropbox Reader
       public: true
       comment: Read Dropbox resources through a selected connection.
-      icon: simple-icons:dropbox
+      icon: tabler:brand-dropbox
       tags:
         - dropbox
         - read
@@ -647,7 +647,7 @@ entries:
       title: Dropbox Writer
       public: true
       comment: Modify Dropbox resources through a selected connection.
-      icon: simple-icons:dropbox
+      icon: tabler:brand-dropbox
       tags:
         - dropbox
         - write

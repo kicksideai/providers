@@ -49,7 +49,7 @@ entries:
         - connection
         - oauth_connection
       component:
-        icon: simple-icons:airtable
+        icon: tabler:brand-airtable
       oauth_provider: airtable
     description: Connect Airtable with OAuth.
     component_contract_id: kickside.oauth:oauth_connection
@@ -103,7 +103,7 @@ entries:
       type: kickside.settings:block
     key: airtable
     title: Airtable
-    icon: simple-icons:airtable
+    icon: tabler:brand-airtable
     group: Integrations
     order: 40
     namespace: kickside.airtable.oauth

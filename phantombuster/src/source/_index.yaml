@@ -72,7 +72,7 @@ entries:
 
   - name: candidates
     kind: registry.entry
-    meta: { type: kickside.automation.port, title: PhantomBuster Candidates, icon: simple-icons:phantombuster }
+    meta: { type: kickside.automation.port, title: PhantomBuster Candidates, icon: tabler:ghost }
     binding: kickside.phantombuster.source:candidate_source
     reconcile:
       pull_keys: kickside.phantombuster.source:pull_candidate_keys
@@ -245,7 +245,7 @@ entries:
 
   - name: activities
     kind: registry.entry
-    meta: { type: kickside.automation.port, title: PhantomBuster LinkedIn activity, icon: simple-icons:phantombuster }
+    meta: { type: kickside.automation.port, title: PhantomBuster LinkedIn activity, icon: tabler:ghost }
     binding: kickside.phantombuster.source:activity_source
     reconcile:
       pull_keys: kickside.phantombuster.source:pull_activity_keys

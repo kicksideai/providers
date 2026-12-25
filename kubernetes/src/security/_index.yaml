@@ -20,6 +20,8 @@ entries:
         - kickside.kubernetes.connection:delete
         - kickside.kubernetes.api:test_connection
         - kickside.kubernetes.api:test_connection.endpoint
+        - kickside.kubernetes.api:update_connection
+        - kickside.kubernetes.api:update_connection.endpoint
         - kickside.kubernetes.traits:k8s_reader
         - kickside.kubernetes.traits:k8s_operator
         - kickside.kubernetes.traits:list_namespaces_tool
@@ -59,6 +61,7 @@ entries:
         - kickside.kubernetes.connection:discover_resources
         - kickside.kubernetes.connection:delete
         - kickside.kubernetes.api:test_connection
+        - kickside.kubernetes.api:update_connection
         - kickside.kubernetes.traits:list_namespaces_tool
         - kickside.kubernetes.traits:list_pods_tool
         - kickside.kubernetes.traits:get_pod_logs_tool

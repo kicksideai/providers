@@ -8,7 +8,7 @@ entries:
       title: Notion Reader
       public: true
       comment: Read Notion resources through a selected connection.
-      icon: simple-icons:notion
+      icon: tabler:brand-notion
       tags:
         - notion
         - read
@@ -719,7 +719,7 @@ entries:
       title: Notion Writer
       public: true
       comment: Modify Notion resources through a selected connection.
-      icon: simple-icons:notion
+      icon: tabler:brand-notion
       tags:
         - notion
         - write

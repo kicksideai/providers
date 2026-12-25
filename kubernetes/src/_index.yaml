@@ -29,10 +29,12 @@ entries:
     default: app:api
     meta:
       value_kind: http.router
-      comment: Authenticated router for pre-save Kubernetes connection testing.
-      description: Authenticated router for pre-save Kubernetes connection testing.
+      comment: Authenticated router for pre-save Kubernetes connection testing and reconnect updates.
+      description: Authenticated router for pre-save Kubernetes connection testing and reconnect updates.
     targets:
       - entry: kickside.kubernetes.api:test_connection.endpoint
+        path: .meta.router
+      - entry: kickside.kubernetes.api:update_connection.endpoint
         path: .meta.router
 
   - name: ui_server

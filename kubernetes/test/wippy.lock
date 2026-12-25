@@ -20,8 +20,6 @@ modules:
       version: 0.0.0
     - name: kickside/settings
       version: 0.0.0
-    - name: kickside/teams
-      version: 0.0.0
     - name: kickside/users
       version: 0.0.0
     - name: wippy/bootloader

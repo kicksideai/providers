@@ -85,7 +85,7 @@ entries:
         - connection
         - oauth_connection
       component:
-        icon: simple-icons:salesforce
+        icon: tabler:cloud
       oauth_provider: salesforce
     description: Connect Salesforce.
     component_contract_id: kickside.oauth:oauth_connection
@@ -133,7 +133,7 @@ entries:
       type: kickside.settings:block
     key: salesforce
     title: Salesforce
-    icon: simple-icons:salesforce
+    icon: tabler:cloud
     group: Integrations
     order: 40
     namespace: kickside.salesforce.oauth
@@ -141,7 +141,7 @@ entries:
     config:
       namespace: kickside.salesforce.oauth
       title: Salesforce
-      icon: simple-icons:salesforce
+      icon: tabler:cloud
       help: 'A Salesforce administrator does these steps once, and the app stays in your own org. Salesforce gives API access in Enterprise, Performance, Unlimited and Developer Edition, and in Professional Edition with the paid API add-on. Every person who connects needs the permission API Enabled. After the setup each person opens Connections, chooses Salesforce, Connect, then Allow. One connection per Salesforce user is enough: Salesforce keeps five approvals per person and ends the oldest after that.'
       steps:
         - In Setup, open External Client App Manager and choose New. You need the permission "Create, edit, and delete External Client Apps".

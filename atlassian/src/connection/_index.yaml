@@ -17,8 +17,9 @@ entries:
         - {path: [personal_access_token], type: string}
       title: Atlassian
       comment: Connect to Atlassian with a Cloud API token or Server/Data Center PAT.
-      icon: simple-icons:atlassian
+      icon: tabler:brand-jira
       provider: atlassian
+      group: Productivity
       class:
         - connection
       credential_schema:
@@ -30,6 +31,7 @@ entries:
             type: url
             required: true
             placeholder: https://your-org.atlassian.net
+            help: Base URL of your Atlassian Cloud site or Jira/Confluence Server instance.
           - key: deployment
             label: Deployment
             type: select
@@ -43,6 +45,7 @@ entries:
           - key: email
             label: Account email
             type: email
+            placeholder: you@example.com
             required_if:
               key: deployment
               equals: cloud
@@ -52,6 +55,8 @@ entries:
           - key: api_token
             label: API token
             type: password
+            placeholder: ATATT3xFfGF0...
+            help: Create an API token in your Atlassian Account Security settings.
             required_if:
               key: deployment
               equals: cloud
@@ -61,6 +66,8 @@ entries:
           - key: personal_access_token
             label: Personal access token
             type: password
+            placeholder: Server or Data Center PAT
+            help: Create a Personal Access Token under your Server/Data Center profile settings.
             required_if:
               key: deployment
               equals: server

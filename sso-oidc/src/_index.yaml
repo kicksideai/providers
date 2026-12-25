@@ -19,7 +19,7 @@ entries:
     meta: { type: sso.provider, comment: Generic OIDC connector descriptor (issuer discovery from a configured issuer). }
     id: oidc
     label: Generic OIDC
-    icon: simple-icons:openid
+    icon: tabler:shield-lock
     engine: oidc
     settings_ns: kickside.sso.providers.oidc
     seed_env:
@@ -139,7 +139,7 @@ entries:
       comment: Generic OIDC single sign-on configuration.
     key: sso.oidc
     title: Generic OIDC
-    icon: simple-icons:openid
+    icon: tabler:shield-lock
     group: Single sign-on
     order: 40
     component_tag: kickside-sso-admin

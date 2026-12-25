@@ -49,7 +49,7 @@ entries:
         - connection
         - oauth_connection
       component:
-        icon: simple-icons:dropbox
+        icon: tabler:brand-dropbox
       oauth_provider: dropbox
     description: Connect Dropbox with OAuth.
     component_contract_id: kickside.oauth:oauth_connection
@@ -100,7 +100,7 @@ entries:
       type: kickside.settings:block
     key: dropbox
     title: Dropbox
-    icon: simple-icons:dropbox
+    icon: tabler:brand-dropbox
     group: Integrations
     order: 40
     namespace: kickside.dropbox.oauth

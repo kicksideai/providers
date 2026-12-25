@@ -120,7 +120,7 @@ entries:
     kind: contract.binding
     meta:
       title: HubSpot CRM Records
-      icon: simple-icons:hubspot
+      icon: tabler:affiliate
       comment: Pull HubSpot CRM records plus read-only meetings, notes, emails, and calls on a schedule with upsert/delete ops and source versions.
       provider: hubspot
       group: CRM
@@ -137,7 +137,7 @@ entries:
       type: kickside.automation.port
       title: HubSpot CRM Records
       comment: Watch HubSpot CRM records plus read-only meetings, notes, emails, and calls for changes.
-      icon: simple-icons:hubspot
+      icon: tabler:affiliate
     binding: kickside.hubspot.source:crm_source
     reconcile:
       pull_keys: kickside.hubspot.source:pull_crm_keys
@@ -352,7 +352,7 @@ entries:
     kind: contract.binding
     meta:
       title: HubSpot Associations
-      icon: simple-icons:hubspot
+      icon: tabler:affiliate
       comment: Pull typed directed associations between any two HubSpot object types.
       provider: hubspot
       group: CRM
@@ -368,7 +368,7 @@ entries:
       type: kickside.automation.port
       title: HubSpot Associations
       comment: Watch typed directed relationships between two HubSpot object types.
-      icon: simple-icons:hubspot
+      icon: tabler:affiliate
     binding: kickside.hubspot.source:association_source
     reconcile:
       pull_keys: kickside.hubspot.source:pull_association_keys

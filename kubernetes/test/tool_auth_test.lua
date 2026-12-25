@@ -67,6 +67,16 @@ local function define_tests()
             test.eq(conn.meta.provider, "kubernetes")
             test.eq(conn.meta.component.create.view, "kickside.kubernetes:connect_view")
             test.eq(conn.meta.secret_fields[1].path[1], "token")
+
+            local field_types = {}
+            for _, f in ipairs(conn.meta.credential_schema.fields) do
+                field_types[f.key] = f.type
+            end
+            test.eq(field_types.api_url, "url")
+            test.eq(field_types.insecure_skip_verify, "checkbox")
+            test.eq(field_types.ca, "textarea")
+            local upd_ep = registry.get("kickside.kubernetes.api:update_connection.endpoint")
+            test.not_nil(upd_ep)
         end)
 
         test.it("uses exact entry IDs (no namespace wildcards) in module_access and module_runtime policies", function()

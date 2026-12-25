@@ -178,13 +178,13 @@ entries:
         - {path: [header_value], type: string}
       title: Remote MCP
       comment: Connect a Streamable HTTP MCP server and expose its tools to agents.
-      icon: simple-icons:modelcontextprotocol
+      icon: tabler:server-bolt
       provider: mcp_remote
       group: Developer
       tags: [mcp, tools, agents, remote]
       class: [connection, mcp]
       component:
-        icon: simple-icons:modelcontextprotocol
+        icon: tabler:server-bolt
         create: { view: kickside.mcp_client:connect_view }
       credential_schema:
         version: "1.0"
@@ -318,7 +318,7 @@ entries:
       type: agent.trait
       title: Remote MCP Tools
       public: true
-      icon: simple-icons:modelcontextprotocol
+      icon: tabler:server-bolt
       comment: Discovers and exposes tools from a selected remote MCP connection.
       tags: [mcp, tools, dynamic]
       web_component: kickside-mcp-trait-picker

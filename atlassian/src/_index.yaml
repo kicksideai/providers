@@ -45,14 +45,14 @@ entries:
     kind: env.variable
     meta:
       comment: Atlassian OAuth client ID.
-      icon: simple-icons:atlassian
+      icon: tabler:brand-jira
     variable: ATLASSIAN_OAUTH_CLIENT_ID
 
   - name: client_secret
     kind: env.variable
     meta:
       comment: Atlassian OAuth client secret.
-      icon: simple-icons:atlassian
+      icon: tabler:brand-jira
     variable: ATLASSIAN_OAUTH_CLIENT_SECRET
 
   # ─── Credentials (settings-backed, encrypted, admin-editable) ────────
@@ -105,7 +105,7 @@ entries:
         - atlassian_services
         - productivity
       component:
-        icon: simple-icons:atlassian
+        icon: tabler:brand-jira
         create: { view: kickside.atlassian.ui:connect_view }
       oauth_provider: atlassian
     description: Connect to Atlassian to access Jira projects/issues and Confluence spaces/pages.

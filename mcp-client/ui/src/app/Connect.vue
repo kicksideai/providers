@@ -294,16 +294,26 @@ async function save() {
       <p class="security-note"><span aria-hidden="true">◆</span> Credentials stay on the server and never enter agent prompts.</p>
     </section>
 
-    <button type="button" class="advanced-toggle" :aria-expanded="advancedOpen" :aria-controls="advPanelId" @click="advancedOpen=!advancedOpen"><span class="advanced-toggle-label">Advanced protocol settings<span v-if="advancedCustomizedCount" class="adv-badge">{{advancedCustomizedCount}} customized</span></span><span>{{advancedOpen?'−':'+'}}</span></button>
-    <section v-if="advancedOpen" :id="advPanelId" class="advanced">
-      <template v-if="authMode==='oauth'">
-        <label class="field"><span>OAuth client id</span><input v-model="clientId" autocomplete="off" /><small>Leave blank for automatic client registration. Some services require a registered client.</small></label>
-        <label class="field"><span>OAuth client secret</span><input v-model="clientSecret" type="password" autocomplete="new-password" /></label>
-        <label class="field"><span>Client authentication</span><select v-model="clientAuthMethod"><option value="none">Public client (PKCE)</option><option value="client_secret_post">Client secret in request body</option><option value="client_secret_basic">Client secret with HTTP Basic</option></select></label>
-        <label class="field"><span>Requested scopes</span><input v-model="scopes" autocomplete="off" /><small>Space-separated permissions. Leave blank to use the server’s requested permissions.</small></label>
-      </template>
-      <label class="field"><span>MCP protocol version</span><input v-model="protocolVersion" autocomplete="off" /><small>The server may negotiate another supported version during initialization.</small></label>
-    </section>
+    <div class="advanced-box">
+      <button type="button" class="advanced-toggle" :aria-expanded="advancedOpen" :aria-controls="advPanelId" @click="advancedOpen=!advancedOpen">
+        <span class="advanced-toggle-label">
+          Advanced protocol settings
+          <span v-if="advancedCustomizedCount" class="adv-badge">{{advancedCustomizedCount}} customized</span>
+        </span>
+        <svg class="adv-chevron" :class="{ open: advancedOpen }" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 6l4 4 4-4" />
+        </svg>
+      </button>
+      <section v-if="advancedOpen" :id="advPanelId" class="advanced">
+        <template v-if="authMode==='oauth'">
+          <label class="field"><span>OAuth client id</span><input v-model="clientId" autocomplete="off" /><small>Leave blank for automatic client registration. Some services require a registered client.</small></label>
+          <label class="field"><span>OAuth client secret</span><input v-model="clientSecret" type="password" autocomplete="new-password" /></label>
+          <label class="field"><span>Client authentication</span><select v-model="clientAuthMethod"><option value="none">Public client (PKCE)</option><option value="client_secret_post">Client secret in request body</option><option value="client_secret_basic">Client secret with HTTP Basic</option></select></label>
+          <label class="field"><span>Requested scopes</span><input v-model="scopes" autocomplete="off" /><small>Space-separated permissions. Leave blank to use the server’s requested permissions.</small></label>
+        </template>
+        <label class="field"><span>MCP protocol version</span><input v-model="protocolVersion" autocomplete="off" /><small>The server may negotiate another supported version during initialization.</small></label>
+      </section>
+    </div>
 
     <div v-if="error" class="feedback error" role="alert"><span>!</span><div><strong>Connection failed</strong><small>{{error}}</small></div></div>
     <div v-if="result" class="feedback success" role="status"><span>✓</span><div><strong>Connection verified</strong><small>{{result.toolCount ? `${result.toolCount} tools discovered and ready.` : 'The MCP handshake completed successfully.'}}</small></div></div>

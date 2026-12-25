@@ -16,7 +16,7 @@ entries:
       title: HubSpot Reader
       public: true
       comment: Reads HubSpot CRM contacts, companies, deals, tasks, meetings, notes, emails, and calls.
-      icon: simple-icons:hubspot
+      icon: tabler:affiliate
       tags: [hubspot, crm, contacts, deals, read-only]
       web_component: kickside-connection-trait-picker
       provider: hubspot
@@ -152,7 +152,7 @@ entries:
       title: HubSpot Writer
       public: true
       comment: Creates and updates HubSpot CRM records and task-backed activity logs.
-      icon: simple-icons:hubspot
+      icon: tabler:affiliate
       tags: [hubspot, crm, contacts, deals, write]
       web_component: kickside-connection-trait-picker
       provider: hubspot

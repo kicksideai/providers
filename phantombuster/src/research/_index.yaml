@@ -344,7 +344,7 @@ entries:
           - { id: failed, label: Failed, direction: out }
         presentation:
           category: Research Sources
-          icon: simple-icons:phantombuster
+          icon: tabler:ghost
           blurb: Read bounded candidate or LinkedIn activity evidence from a configured completed actor.
         execution:
           kind: function
@@ -356,7 +356,7 @@ entries:
       type: kickside.research.source
       title: PhantomBuster actor snapshots
       description: Bounded candidate and LinkedIn activity evidence from explicitly configured completed actors.
-      icon: simple-icons:phantombuster
+      icon: tabler:ghost
     data:
       block_ref: kickside.phantombuster.research:block.source
       required_connection_contract: kickside.connection:connection

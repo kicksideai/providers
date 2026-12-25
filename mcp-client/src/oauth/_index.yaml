@@ -60,7 +60,7 @@ entries:
       group: Developer
       class: [connection, oauth_connection, mcp]
       component:
-        icon: simple-icons:modelcontextprotocol
+        icon: tabler:server-bolt
         create: {view: kickside.mcp_client:connect_view}
     component_contract_id: kickside.mcp_client.oauth:connection
     connector_contract:
@@ -72,7 +72,7 @@ entries:
     kind: contract.binding
     meta:
       title: Remote MCP OAuth
-      icon: simple-icons:modelcontextprotocol
+      icon: tabler:server-bolt
       provider: mcp_remote
       class: [connection, oauth_connection, mcp]
     contracts:

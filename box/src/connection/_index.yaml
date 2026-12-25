@@ -8,7 +8,7 @@ entries:
         - {path: [api_key], type: string}
       title: Box (access token)
       comment: Connect Box using an integration or personal access token. OAuth is also available.
-      icon: simple-icons:box
+      icon: tabler:box
       provider: box
       group: Productivity
       class:
@@ -21,6 +21,7 @@ entries:
             label: Access token
             type: password
             required: true
+            placeholder: Paste Box access token
             help: Use a scoped Box integration token. Select OAuth to authorize an account instead.
     contracts:
       - contract: kickside.contract:component

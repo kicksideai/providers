@@ -7,6 +7,19 @@ local service = require("service")
 
 local M = {}
 
+local function write_error(res: any, err: error?, fallback: string)
+    local status = http.STATUS.BAD_REQUEST
+    if err and errors.is(err, errors.PERMISSION_DENIED) then
+        status = http.STATUS.FORBIDDEN
+    elseif err and errors.is(err, errors.NOT_FOUND) then
+        status = http.STATUS.NOT_FOUND
+    elseif err and errors.is(err, errors.UNAVAILABLE) then
+        status = http.STATUS.BAD_GATEWAY
+    end
+    res:set_status(status)
+    res:write_json({ success = false, error = err and tostring(err) or fallback })
+end
+
 function M.test_connection()
     local req = http.request()
     local res = http.response()
@@ -28,14 +41,7 @@ function M.test_connection()
 
     local result, err = service.test_raw_config(body)
     if err or not result then
-        local status = http.STATUS.BAD_REQUEST
-        if err and errors.is(err, errors.PERMISSION_DENIED) then
-            status = http.STATUS.FORBIDDEN
-        elseif err and errors.is(err, errors.UNAVAILABLE) then
-            status = http.STATUS.BAD_GATEWAY
-        end
-        res:set_status(status)
-        res:write_json({ success = false, error = err and tostring(err) or "Could not reach Kubernetes cluster" })
+        write_error(res, err, "Could not reach Kubernetes cluster")
         return
     end
 

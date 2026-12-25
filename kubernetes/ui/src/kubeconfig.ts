@@ -288,16 +288,16 @@ export function parseKubeconfig(raw: string): ParsedKubeconfig {
     if (!token) {
       if (user?.exec) {
         unsupportedAuth = 'exec'
-        warning = 'This context uses an external exec auth plugin (e.g. aws/gcloud/kubelogin), which cannot run inside KickSide. Create a ServiceAccount bearer token and paste it in the Manual tab.'
+        warning = 'This context uses an external exec auth plugin (e.g. aws/gcloud/kubelogin), which cannot run inside KickSide. Paste a ServiceAccount bearer token below to finish connecting.'
       } else if (user?.['client-certificate-data'] || user?.['client-certificate']) {
         unsupportedAuth = 'client-cert'
-        warning = 'Client-certificate authentication is not supported yet. Cluster URL and CA were extracted — paste a ServiceAccount bearer token in the Manual tab to finish connecting.'
+        warning = 'Client-certificate authentication is not supported yet. Cluster URL and CA were extracted — paste a ServiceAccount bearer token below to finish connecting.'
       } else if (user?.['auth-provider']) {
         unsupportedAuth = 'auth-provider'
-        warning = 'Legacy auth-provider credentials are not supported. Create a ServiceAccount bearer token and paste it in the Manual tab.'
+        warning = 'Legacy auth-provider credentials are not supported. Paste a ServiceAccount bearer token below to finish connecting.'
       } else {
         unsupportedAuth = 'missing-token'
-        warning = 'No bearer token was found for this user. Enter a ServiceAccount token below or switch to Manual setup.'
+        warning = 'No bearer token was found for this user. Paste a ServiceAccount bearer token below to finish connecting.'
       }
     }
 

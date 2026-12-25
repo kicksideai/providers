@@ -8,7 +8,7 @@ entries:
         - {path: [api_key], type: string}
       title: Linear (access token)
       comment: Connect Linear using an integration or personal access token. OAuth is also available.
-      icon: simple-icons:linear
+      icon: tabler:list-check
       provider: linear
       group: Productivity
       class:
@@ -21,6 +21,7 @@ entries:
             label: Access token
             type: password
             required: true
+            placeholder: lin_api_...
             help: Use a scoped Linear integration token. Select OAuth to authorize an account instead.
     contracts:
       - contract: kickside.contract:component

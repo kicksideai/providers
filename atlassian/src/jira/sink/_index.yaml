@@ -33,7 +33,7 @@ entries:
     kind: contract.binding
     meta:
       title: Jira Issues
-      icon: simple-icons:atlassian
+      icon: tabler:brand-jira
       comment: Create, update, delete, comment on, worklog, transition, or assign Jira issues.
       provider: atlassian
       group: Jira
@@ -50,7 +50,7 @@ entries:
       type: kickside.automation.port
       title: Jira Issues
       comment: Create, update, comment on, or transition Jira issues.
-      icon: simple-icons:jira
+      icon: tabler:brand-jira
     binding: kickside.atlassian.jira.sink:issues_sink
     operations:
       upsert: {}

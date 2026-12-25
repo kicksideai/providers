@@ -51,7 +51,7 @@ entries:
     kind: contract.binding
     meta:
       title: Confluence Pages and Posts
-      icon: simple-icons:atlassian
+      icon: tabler:brand-jira
       comment: Pull Confluence pages or blog posts on a schedule with upsert/delete ops and source versions.
       provider: atlassian
       group: Confluence
@@ -68,7 +68,7 @@ entries:
       type: kickside.automation.port
       title: Confluence Pages and Posts
       comment: Watch selected Confluence pages or blog posts for new and updated content.
-      icon: simple-icons:confluence
+      icon: tabler:book
     binding: kickside.atlassian.confluence.source:content_source
     reconcile:
       pull_keys: kickside.atlassian.confluence.source:pull_content_keys

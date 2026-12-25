@@ -1,18 +1,21 @@
+/* SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 */
 @import "@kickside/ui-kit/kx-tokens.css";
 
 :host,
 .gh {
+  color-scheme: light dark;
   --gh-bg: var(--p-content-background);
-  --gh-surface: color-mix(in srgb, var(--p-text-color) 5%, var(--p-content-background));
+  --gh-surface: var(--kx-surface-1);
+  --gh-surface-2: var(--kx-surface-2);
   --gh-border: var(--p-content-border-color);
   --gh-text: var(--p-text-color);
   --gh-muted: var(--p-text-muted-color);
   --gh-primary: var(--p-primary-color);
-  --gh-primary-text: var(--p-primary-contrast-color);
+  --gh-primary-text: var(--p-button-primary-color, var(--p-primary-contrast-color));
   --gh-danger: var(--p-danger-500);
   --gh-warn: var(--p-warn-500);
 
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--kx-font-body, system-ui, -apple-system, sans-serif);
   color: var(--gh-text);
 }
 
@@ -24,28 +27,43 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .gh-tabs {
-  display: flex;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--gh-border);
+  border-radius: 9px;
+  background: var(--gh-surface);
 }
 
 .gh-tab {
-  flex: 1;
-  padding: 8px 10px;
-  border: 1px solid var(--gh-border);
-  border-radius: 8px;
-  background: var(--gh-bg);
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
   color: var(--gh-muted);
-  font-size: 13px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gh-tab:hover:not(.on):not(:disabled) {
+  color: var(--gh-text);
 }
 
 .gh-tab.on {
-  background: var(--gh-surface);
+  background: var(--gh-surface-2);
+  border-color: color-mix(in srgb, var(--gh-primary) 42%, var(--gh-border));
   color: var(--gh-text);
-  border-color: var(--gh-primary);
+  box-shadow: var(--kx-shadow-sm);
 }
 
 .gh-pane,
@@ -58,23 +76,35 @@
 .gh-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   font-size: 13px;
 }
 
-.gh-field > span {
-  color: var(--gh-muted);
+.gh-field > span:first-child {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gh-text);
 }
 
 .gh-field input {
   width: 100%;
-  padding: 8px 10px;
+  height: 36px;
+  padding: 0 10px;
   border: 1px solid var(--gh-border);
   border-radius: 8px;
   background: var(--gh-bg);
   color: var(--gh-text);
-  font-size: 14px;
+  font: inherit;
+  font-size: 13px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gh-field input::placeholder {
+  color: color-mix(in srgb, var(--gh-muted) 72%, transparent);
+}
+
+.gh-field input:hover:not(:disabled) {
+  border-color: var(--kx-border-strong);
 }
 
 .gh-field input:focus-visible,
@@ -84,7 +114,7 @@
 .gh-warn button:focus-visible {
   outline: none;
   border-color: var(--p-focus-ring-color, var(--gh-primary));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gh-primary) 20%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gh-primary) 18%, transparent);
 }
 
 .gh-pw-wrap {
@@ -105,7 +135,7 @@
   padding: 0 8px;
   border: 1px solid transparent;
   border-radius: 6px;
-  background: var(--gh-surface);
+  background: var(--gh-surface-2);
   color: var(--gh-muted);
   font: inherit;
   font-size: 11px;
@@ -125,7 +155,8 @@
 .gh-hint,
 .gh-error {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
 .gh-hint {
@@ -133,10 +164,10 @@
 }
 
 .gh-error {
-  padding: 9px 11px;
+  padding: 9px 12px;
   border: 1px solid color-mix(in srgb, var(--gh-danger) 35%, var(--gh-border));
   border-radius: 8px;
-  background: color-mix(in srgb, var(--gh-danger) 8%, transparent);
+  background: var(--kx-wash-danger);
   color: var(--kx-ink-danger);
 }
 
@@ -145,21 +176,28 @@
   grid-template-columns: 18px 1fr;
   gap: 8px;
   align-items: start;
-  padding: 10px;
+  padding: 10px 12px;
   border: 1px solid var(--gh-border);
   border-radius: 8px;
   background: var(--gh-bg);
   cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.gh-choice:hover {
+  border-color: var(--kx-border-strong);
+  background: var(--gh-surface);
 }
 
 .gh-choice:has(input:checked) {
-  border-color: var(--gh-primary);
-  background: var(--gh-surface);
+  border-color: color-mix(in srgb, var(--gh-primary) 65%, var(--gh-border));
+  background: var(--kx-wash-primary);
 }
 
 .gh-choice input,
 .gh-check input {
   margin-top: 2px;
+  accent-color: var(--gh-primary);
 }
 
 .gh-choice span {
@@ -169,13 +207,14 @@
 }
 
 .gh-choice strong {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--gh-text);
 }
 
 .gh-choice em {
   color: var(--gh-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-style: normal;
 }
 
@@ -185,18 +224,27 @@
   gap: 8px;
   align-items: start;
   color: var(--gh-muted);
-  font-size: 13px;
+  font-size: 12.5px;
+  cursor: pointer;
 }
 
 .gh-primary {
-  padding: 9px 14px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 14px;
   border: none;
   border-radius: 8px;
   background: var(--gh-primary);
   color: var(--gh-primary-text);
-  font-size: 14px;
+  font: inherit;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.gh-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
 .gh-primary:disabled,
@@ -211,11 +259,12 @@
   gap: 8px;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border: 1px solid color-mix(in srgb, var(--gh-warn) 45%, var(--gh-border));
   border-radius: 8px;
-  color: var(--gh-text);
-  font-size: 13px;
+  background: var(--kx-wash-warn);
+  color: var(--kx-ink-warn);
+  font-size: 12.5px;
 }
 
 .gh-warn button {
@@ -223,10 +272,12 @@
   border-radius: 6px;
   background: var(--gh-bg);
   color: var(--gh-text);
+  font: inherit;
   font-size: 12px;
-  padding: 5px 8px;
+  font-weight: 600;
+  padding: 5px 9px;
+  cursor: pointer;
 }
-
 
 /* Reserved only while the implementation loads, so a loaded tag keeps its own size (estimate from the form CSS). */
 :host > div:empty, :host > div:has(> [data-lazy-state]) { min-height: 373px; }

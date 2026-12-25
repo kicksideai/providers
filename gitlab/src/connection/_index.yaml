@@ -21,7 +21,7 @@ entries:
         fields:
           - key: base_url
             label: GitLab URL
-            type: text
+            type: url
             required: false
             advanced: true
             default: https://gitlab.com

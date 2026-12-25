@@ -9,7 +9,7 @@ entries:
       title: Microsoft 365 Reader
       public: true
       comment: Read Outlook Mail, Calendar, and OneDrive through a selected Microsoft 365 connection.
-      icon: logos:microsoft-icon
+      icon: tabler:brand-windows
       tags:
         - microsoft
         - outlook
@@ -90,7 +90,7 @@ entries:
       title: Microsoft 365 Operator
       public: true
       comment: Send Outlook emails, create drafts, organize mail, and manage Calendar events with approval.
-      icon: logos:microsoft-icon
+      icon: tabler:brand-windows
       tags:
         - microsoft
         - outlook

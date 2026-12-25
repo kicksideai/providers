@@ -4,7 +4,6 @@ import { computed, ref, watch } from 'vue'
 import { api } from '@wippy-fe/proxy'
 import { useEvents, useProps } from '@wippy-fe/webcomponent-vue'
 
-import K8sIcon from './K8sIcon.vue'
 import { parseKubeconfig, type KubeconfigContextSummary } from '../kubeconfig'
 import type { ConnectEvents, ConnectProps, TestConnectionResponse } from '../types'
 
@@ -13,8 +12,12 @@ type SetupMode = 'kubeconfig' | 'manual'
 const props = useProps<ConnectProps>()
 const emit = useEvents<ConnectEvents>()
 
+const existingId = computed(() => String(props.value.componentId || '').trim())
+const isReconnect = computed(() => existingId.value !== '')
+
 const mode = ref<SetupMode>('kubeconfig')
 const kubeconfigText = ref('')
+const dragActive = ref(false)
 const selectedContextName = ref('')
 const name = ref(props.value.initialName || '')
 const apiUrl = ref('')
@@ -24,6 +27,7 @@ const showToken = ref(false)
 
 // Advanced settings (collapsed by default)
 const advancedOpen = ref(false)
+const advPanelId = `k8s-adv-${Math.random().toString(36).slice(2, 9)}`
 const ca = ref('')
 const allowedNamespaces = ref('')
 const timeoutSeconds = ref(30)
@@ -41,7 +45,9 @@ const parsedKubeconfig = computed(() => {
   return parseKubeconfig(kubeconfigText.value)
 })
 
-const availableContexts = computed<KubeconfigContextSummary[]>(() => parsedKubeconfig.value?.ok ? parsedKubeconfig.value.contexts : [])
+const availableContexts = computed<KubeconfigContextSummary[]>(() =>
+  parsedKubeconfig.value?.ok ? parsedKubeconfig.value.contexts : [],
+)
 
 const activeContext = computed<KubeconfigContextSummary | null>(() => {
   if (!availableContexts.value.length) return null
@@ -75,31 +81,28 @@ watch(selectedContextName, next => {
 
 const hasWarningAdvanced = computed(() => insecureSkipVerify.value)
 
-const hasInfoAdvanced = computed(() =>
-  !insecureSkipVerify.value && (
-    Boolean(ca.value.trim()) ||
-    Boolean(allowedNamespaces.value.trim()) ||
-    Number(timeoutSeconds.value) !== 30 ||
-    Number(defaultTailLines.value) !== 200
-  ),
-)
+const advancedCustomizedCount = computed(() => {
+  let count = 0
+  if (ca.value.trim()) count += 1
+  if (allowedNamespaces.value.trim()) count += 1
+  if (insecureSkipVerify.value) count += 1
+  if (Number(timeoutSeconds.value) !== 30) count += 1
+  if (Number(defaultTailLines.value) !== 200) count += 1
+  return count
+})
 
 const advancedSummary = computed(() => {
-  const parts: string[] = []
+  const parts: string[] = [`${timeoutSeconds.value}s timeout`, `${defaultTailLines.value} log lines`]
   if (ca.value.trim()) parts.push('Custom CA')
   if (allowedNamespaces.value.trim()) parts.push('Scoped namespaces')
-  if (insecureSkipVerify.value) parts.push('TLS unverified')
-  if (parts.length === 0) {
-    return `${timeoutSeconds.value}s timeout · ${defaultTailLines.value} log lines · TLS verified`
-  }
+  if (!insecureSkipVerify.value) parts.push('TLS verified')
   return parts.join(' · ')
 })
 
 const showFileUploadError = ref('')
-function onFilePicked(event: Event) {
+
+function loadKubeconfigFile(file: File | undefined) {
   showFileUploadError.value = ''
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
   if (!file) return
   if (file.size > 512 * 1024) {
     showFileUploadError.value = 'Kubeconfig file is too large (max 512 KB).'
@@ -113,7 +116,31 @@ function onFilePicked(event: Event) {
     showFileUploadError.value = 'Could not read the selected file.'
   }
   reader.readAsText(file)
+}
+
+function onFilePicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  loadKubeconfigFile(input.files?.[0])
   input.value = ''
+}
+
+function onDropFile(event: DragEvent) {
+  dragActive.value = false
+  loadKubeconfigFile(event.dataTransfer?.files?.[0])
+}
+
+function clearKubeconfig() {
+  kubeconfigText.value = ''
+  selectedContextName.value = ''
+  showFileUploadError.value = ''
+  testResult.value = null
+  error.value = ''
+}
+
+function apiError(e: unknown, fallback: string): string {
+  const resp = (e as { response?: { data?: { error?: string } } })?.response
+  if (resp?.data?.error) return resp.data.error
+  return e instanceof Error && e.message ? e.message : fallback
 }
 
 function buildPayload() {
@@ -123,8 +150,8 @@ function buildPayload() {
     namespace: namespace.value.trim() || 'default',
     ca: ca.value.trim() || undefined,
     allowed_namespaces: allowedNamespaces.value.trim() || undefined,
-    timeout_seconds: Number(timeoutSeconds.value) || 30,
-    default_tail_lines: Number(defaultTailLines.value) || 200,
+    timeout_seconds: String(Number(timeoutSeconds.value) || 30),
+    default_tail_lines: String(Number(defaultTailLines.value) || 200),
     insecure_skip_verify: insecureSkipVerify.value,
   }
 }
@@ -176,7 +203,7 @@ async function testConnection() {
     }
     testResult.value = data
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    error.value = apiError(e, 'Could not reach the Kubernetes cluster.')
   } finally {
     testing.value = false
   }
@@ -193,20 +220,25 @@ async function save() {
   saving.value = true
   try {
     const displayName = name.value.trim() || activeContext.value?.name || 'Kubernetes Cluster'
-    const resp = await api.post('/api/v1/connections', {
-      impl_id: 'kickside.kubernetes.connection:connection',
-      name: displayName,
-      private_context: buildPayload(),
-      validate: true,
-    })
+    const resp = isReconnect.value
+      ? await api.put(`/api/v1/kubernetes/connections/${encodeURIComponent(existingId.value)}`, {
+          name: displayName,
+          private_context: buildPayload(),
+        })
+      : await api.post('/api/v1/connections', {
+          impl_id: 'kickside.kubernetes.connection:connection',
+          name: displayName,
+          private_context: buildPayload(),
+          validate: true,
+        })
     const data = resp.data as { success?: boolean; component_id?: string; error?: string } | undefined
     if (!data?.success) {
       throw new Error(data?.error || 'Could not save and verify this Kubernetes connection.')
     }
-    savedMessage.value = `Connected "${displayName}".`
-    emit('connection-saved', { success: true, component_id: data.component_id })
+    savedMessage.value = isReconnect.value ? `Updated "${displayName}".` : `Connected "${displayName}".`
+    emit('connection-saved', { success: true, component_id: data.component_id || existingId.value })
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    error.value = apiError(e, 'Could not save and verify this Kubernetes connection.')
     emit('connection-saved', { success: false, error: error.value })
   } finally {
     saving.value = false
@@ -216,16 +248,6 @@ async function save() {
 
 <template>
   <form class="k8s" aria-label="Kubernetes cluster connection" @submit.prevent="save">
-    <header class="k8s-head">
-      <span class="k8s-badge" aria-hidden="true">
-        <K8sIcon />
-      </span>
-      <div class="k8s-head-copy">
-        <strong>Kubernetes Cluster</strong>
-        <small>Connect with a kubeconfig or ServiceAccount token for read-only inspection and approval-gated operations.</small>
-      </div>
-    </header>
-
     <div class="mode-tabs" role="tablist" aria-label="Setup mode">
       <button
         type="button"
@@ -235,7 +257,7 @@ async function save() {
         :aria-selected="mode === 'kubeconfig'"
         @click="mode = 'kubeconfig'; error = ''"
       >
-        Paste Kubeconfig
+        Kubeconfig
       </button>
       <button
         type="button"
@@ -245,7 +267,7 @@ async function save() {
         :aria-selected="mode === 'manual'"
         @click="mode = 'manual'; error = ''"
       >
-        Manual (API URL + Token)
+        Manual setup
       </button>
     </div>
 
@@ -253,20 +275,31 @@ async function save() {
       <div class="field">
         <span class="field-label">
           <span>Kubeconfig YAML or JSON</span>
-          <label class="file-btn">
-            Load file
-            <input type="file" accept=".yaml,.yml,.json,.conf,.kubeconfig,text/plain" @change="onFilePicked" />
-          </label>
+          <span class="label-actions">
+            <button v-if="kubeconfigText" type="button" class="text-btn" @click="clearKubeconfig">Clear</button>
+            <label class="file-btn">
+              Load file
+              <input type="file" accept=".yaml,.yml,.json,.conf,.kubeconfig,text/plain" @change="onFilePicked" />
+            </label>
+          </span>
         </span>
-        <textarea
-          v-model="kubeconfigText"
-          class="mono-area"
-          rows="6"
-          spellcheck="false"
-          autocomplete="off"
-          placeholder="apiVersion: v1&#10;kind: Config&#10;clusters:&#10;  - name: prod&#10;    cluster:&#10;      server: https://10.0.0.1:6443"
-        />
-        <small>Parsed locally in your browser. Only the selected cluster URL, CA, namespace, and bearer token are saved.</small>
+        <div
+          class="drop-wrap"
+          :class="{ dragging: dragActive }"
+          @dragover.prevent="dragActive = true"
+          @dragleave.prevent="dragActive = false"
+          @drop.prevent="onDropFile"
+        >
+          <textarea
+            v-model="kubeconfigText"
+            class="mono-area"
+            rows="5"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Paste or drop a kubeconfig file…&#10;apiVersion: v1&#10;kind: Config&#10;clusters:&#10;  - name: prod"
+          />
+        </div>
+        <small>Parsed locally in your browser. Only the selected API server URL, CA, namespace, and bearer token are saved.</small>
         <small v-if="showFileUploadError" class="inline-err">{{ showFileUploadError }}</small>
       </div>
 
@@ -281,7 +314,7 @@ async function save() {
       <template v-else-if="activeContext">
         <label v-if="availableContexts.length > 1" class="field">
           <span class="field-label"><span>Context</span><em>{{ availableContexts.length }} found</em></span>
-          <select v-model="selectedContextName">
+          <select v-model="selectedContextName" class="select-input">
             <option v-for="ctx in availableContexts" :key="ctx.name" :value="ctx.name">
               {{ ctx.name }} — {{ ctx.apiUrl }}
             </option>
@@ -291,10 +324,10 @@ async function save() {
         <div class="summary-pill" role="status">
           <span class="pill-dot" :class="{ warn: Boolean(activeContext.warning) }" />
           <span>
-            Extracted cluster <strong>{{ activeContext.clusterName || activeContext.name }}</strong>
-            · <code>{{ activeContext.apiUrl }}</code>
-            · namespace <code>{{ activeContext.namespace }}</code>
-            <template v-if="activeContext.ca"> · CA included</template>
+            Extracted <strong>{{ activeContext.clusterName || activeContext.name }}</strong>
+            · <code>{{ apiUrl || activeContext.apiUrl }}</code>
+            · namespace <code>{{ namespace || activeContext.namespace }}</code>
+            <template v-if="ca.trim()"> · CA included</template>
           </span>
         </div>
 
@@ -317,6 +350,19 @@ async function save() {
           </label>
         </div>
 
+        <label class="field">
+          <span class="field-label"><span>API Server URL</span><em>Editable</em></span>
+          <input
+            v-model="apiUrl"
+            type="url"
+            inputmode="url"
+            autocomplete="url"
+            placeholder="https://10.0.0.1:6443"
+            @input="testResult = null"
+          />
+          <small>Override if your kubeconfig points to localhost (e.g. <code>127.0.0.1:6443</code>).</small>
+        </label>
+
         <label v-if="activeContext.warning || !token" class="field">
           <span class="field-label"><span>Service Account Token</span><em>Required</em></span>
           <span class="secret-wrap">
@@ -327,7 +373,13 @@ async function save() {
               placeholder="Paste a ServiceAccount bearer token"
               @input="testResult = null"
             />
-            <button type="button" class="reveal" @click="showToken = !showToken">
+            <button
+              type="button"
+              class="reveal"
+              :aria-label="showToken ? 'Hide token' : 'Show token'"
+              :aria-pressed="showToken"
+              @click="showToken = !showToken"
+            >
               {{ showToken ? 'Hide' : 'Show' }}
             </button>
           </span>
@@ -374,6 +426,7 @@ async function save() {
             type="button"
             class="reveal"
             :aria-label="showToken ? 'Hide token' : 'Show token'"
+            :aria-pressed="showToken"
             @click="showToken = !showToken"
           >
             {{ showToken ? 'Hide' : 'Show' }}
@@ -388,16 +441,34 @@ async function save() {
         type="button"
         class="advanced-toggle"
         :aria-expanded="advancedOpen"
+        :aria-controls="advPanelId"
         @click="advancedOpen = !advancedOpen"
       >
         <span class="adv-left">
-          <strong>Advanced settings</strong>
-          <small :class="{ warn: hasWarningAdvanced, accent: hasInfoAdvanced }">{{ advancedSummary }}</small>
+          <span class="adv-title-row">
+            <strong>Advanced settings</strong>
+            <span v-if="advancedCustomizedCount" class="adv-badge" :class="{ warn: hasWarningAdvanced }">
+              {{ hasWarningAdvanced ? 'TLS unverified' : `${advancedCustomizedCount} set` }}
+            </span>
+          </span>
+          <small>{{ advancedSummary }}</small>
         </span>
-        <span class="adv-chevron" :class="{ open: advancedOpen }" aria-hidden="true">▾</span>
+        <svg
+          class="adv-chevron"
+          :class="{ open: advancedOpen }"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 6l4 4 4-4" />
+        </svg>
       </button>
 
-      <div v-if="advancedOpen" class="advanced-body">
+      <div v-if="advancedOpen" :id="advPanelId" class="advanced-body">
         <label class="field">
           <span class="field-label"><span>Cluster CA Certificate (PEM)</span><em>Optional</em></span>
           <textarea
@@ -491,7 +562,7 @@ async function save() {
       </button>
       <button type="submit" class="primary" :disabled="saving || testing">
         <span v-if="saving" class="spinner" />
-        {{ saving ? 'Connecting…' : 'Save & Connect' }}
+        {{ saving ? (isReconnect ? 'Updating…' : 'Connecting…') : (isReconnect ? 'Update & Reconnect' : 'Save & Connect') }}
       </button>
     </footer>
   </form>

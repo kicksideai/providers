@@ -22,7 +22,7 @@ entries:
         fields:
           - key: site_url
             label: Site URL
-            type: text
+            type: url
             required: true
             placeholder: https://example.com
             help: The site's address. It must use https; a pasted /wp-json path is removed.

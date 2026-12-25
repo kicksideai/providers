@@ -91,14 +91,14 @@ entries:
       comment: Brave Search settings section for the admin Settings page.
     key: brave_search
     title: Brave Search
-    icon: simple-icons:brave
+    icon: tabler:shield-search
     group: Integrations
     order: 20
     namespace: kickside.webscout.providers.brave
     config:
       namespace: kickside.webscout.providers.brave
       title: Brave Search
-      icon: simple-icons:brave
+      icon: tabler:shield-search
       help: Brave Search API subscription token. WebScout uses it once Brave is the selected search provider.
 
   # ─── Search provider protocol ───
@@ -109,7 +109,7 @@ entries:
       comment: Brave search provider descriptor.
     id: brave
     label: Brave
-    icon: simple-icons:brave
+    icon: tabler:shield-search
     description: Brave Search over an independent web index.
     search_func: kickside.webscout.providers.brave:search
     # The Research Source asks the same question of the same key, so one gate
@@ -309,7 +309,7 @@ entries:
           - { id: failed, label: Failed, direction: out }
         presentation:
           category: Research Sources
-          icon: simple-icons:brave
+          icon: tabler:shield-search
           blurb: Search independent web and news indexes, then capture authoritative pages.
         execution:
           kind: function
@@ -321,7 +321,7 @@ entries:
       type: kickside.research.source
       title: Brave web and news
       description: Independent web and news discovery; results are leads for subsequent authoritative page capture.
-      icon: simple-icons:brave
+      icon: tabler:shield-search
     data:
       block_ref: kickside.webscout.providers.brave:block.source
       availability_ref: kickside.webscout.providers.brave:available
