@@ -45,6 +45,7 @@ entries:
     namespace: kickside.webscout.providers.brave
     key: api_key
     value_type: secret
+    read_access: admin
     default: ""
     description: Brave Search API subscription token for web and news discovery.
     scope: global
@@ -93,8 +94,30 @@ entries:
     max_results: 20
     order: 20
 
+  - name: settings_admin_read
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows Brave search functions to read protected provider credentials.
+    policy:
+      resources: [kickside.settings.api:list_settings.endpoint]
+      actions: [access]
+      effect: allow
+
+  - name: settings_read_contract
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows Brave search functions to open the Settings contract for reads.
+    policy:
+      resources: [kickside.settings:settings, kickside.settings:settings_binding, get]
+      actions: [contract.get, contract.open, contract.call]
+      effect: allow
+
   - name: search
     kind: function.lua
+    security:
+      policies: [kickside.webscout.providers.brave:settings_admin_read, kickside.webscout.providers.brave:settings_read_contract]
     meta:
       comment: Run one Brave web search query and normalize the results.
     source: file://search.lua
@@ -114,6 +137,8 @@ entries:
   # re-pointing it would invalidate receipts already issued under it.
   - name: available
     kind: function.lua
+    security:
+      policies: [kickside.webscout.providers.brave:settings_admin_read, kickside.webscout.providers.brave:settings_read_contract]
     meta: { comment: Report whether Brave-backed discovery is configured. }
     source: file://available.lua
     method: available
@@ -134,6 +159,8 @@ entries:
 
   - name: run
     kind: function.lua
+    security:
+      policies: [kickside.webscout.providers.brave:settings_admin_read, kickside.webscout.providers.brave:settings_read_contract]
     meta: { comment: Execute one Brave Research Source operation under the ambient actor. }
     source: file://source.lua
     method: run

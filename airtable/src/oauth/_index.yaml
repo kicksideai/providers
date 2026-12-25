@@ -13,6 +13,7 @@ entries:
     namespace: kickside.airtable.oauth
     key: client_id
     value_type: secret
+    read_access: admin
     default: ''
     description: Airtable OAuth client id.
     scope: global
@@ -29,6 +30,7 @@ entries:
     namespace: kickside.airtable.oauth
     key: client_secret
     value_type: secret
+    read_access: admin
     default: ''
     description: Airtable OAuth client secret.
     scope: global

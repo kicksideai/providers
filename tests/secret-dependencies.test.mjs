@@ -41,3 +41,51 @@ test('declared credentials require compatible runtime dependencies', () => {
   }
   assert.deepEqual(problems, [])
 })
+
+test('all secret settings declare read_access: admin', () => {
+  const problems = []
+  for (const module of readdirSync(ROOT).sort()) {
+    const source = join(ROOT, module, 'src')
+    if (module.startsWith('.') || !existsSync(source)) continue
+    for (const path of readdirSync(source, { recursive: true })) {
+      if (!path.endsWith('.yaml')) continue
+      const parsed = parse(readFileSync(join(source, path), 'utf8'), { version: '1.1' })
+      for (const entry of parsed?.entries ?? []) {
+        if (entry?.meta?.type === 'kickside.settings:definition' && entry?.value_type === 'secret') {
+          if (entry.read_access !== 'admin') {
+            problems.push(`${module}/src/${path}: ${entry.name} (${entry.namespace}:${entry.key}) missing read_access: admin`)
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})
+
+test('custom-view connection bindings declare secret_fields for password/secret credential fields', () => {
+  const problems = []
+  for (const module of readdirSync(ROOT).sort()) {
+    const source = join(ROOT, module, 'src')
+    if (module.startsWith('.') || !existsSync(source)) continue
+    for (const path of readdirSync(source, { recursive: true })) {
+      if (!path.endsWith('.yaml')) continue
+      const parsed = parse(readFileSync(join(source, path), 'utf8'), { version: '1.1' })
+      for (const entry of parsed?.entries ?? []) {
+        if (entry?.kind !== 'contract.binding') continue
+        const meta = entry.meta ?? {}
+        const classes = typeof meta.class === 'string' ? [meta.class] : (Array.isArray(meta.class) ? meta.class : [])
+        if (!classes.includes('connection')) continue
+        const fields = Array.isArray(meta.credential_schema?.fields) ? meta.credential_schema.fields : []
+        const secretPaths = new Set((Array.isArray(meta.secret_fields) ? meta.secret_fields : [])
+          .filter(f => f?.type === 'string' && Array.isArray(f.path) && f.path.length === 1)
+          .map(f => f.path[0]))
+        for (const field of fields) {
+          if ((field?.type === 'password' || field?.secret === true) && typeof field.key === 'string' && !secretPaths.has(field.key)) {
+            problems.push(`${module}/src/${path}: ${entry.name} field ${field.key} missing from secret_fields`)
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})

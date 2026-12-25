@@ -169,6 +169,7 @@ entries:
     namespace: kickside.google
     key: client_id
     value_type: secret
+    read_access: admin
     default: ""
     description: Google OAuth client ID. Overrides GOOGLE_CLIENT_ID when set.
     scope: global
@@ -182,6 +183,7 @@ entries:
     namespace: kickside.google
     key: client_secret
     value_type: secret
+    read_access: admin
     default: ""
     description: Google OAuth client secret. Overrides GOOGLE_CLIENT_SECRET when set.
     scope: global

@@ -49,6 +49,9 @@ local function request_once(component_id: string, operation: string, args: any, 
 end
 
 function M.request(component_id: string, operation: string, args: any): (any?, error?)
+    -- Validate caller READ access before resolving private connection state.
+    local _, access_err = component.validate_access(component_id, component.ACCESS.READ)
+    if access_err then return nil, access_err end
     -- Resolve/renew OAuth in the admitted caller's identity. Resident workers
     -- are service processes and must never impersonate users to mutate tokens.
     local private, context_err = component.get_private_runtime_context(component_id)

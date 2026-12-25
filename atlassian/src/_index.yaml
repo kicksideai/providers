@@ -66,6 +66,7 @@ entries:
     namespace: kickside.atlassian
     key: client_id
     value_type: secret
+    read_access: admin
     default: ""
     description: Atlassian OAuth client ID. Overrides ATLASSIAN_OAUTH_CLIENT_ID when set.
     scope: global
@@ -79,6 +80,7 @@ entries:
     namespace: kickside.atlassian
     key: client_secret
     value_type: secret
+    read_access: admin
     default: ""
     description: Atlassian OAuth client secret. Overrides ATLASSIAN_OAUTH_CLIENT_SECRET when set.
     scope: global

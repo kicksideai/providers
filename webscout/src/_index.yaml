@@ -40,6 +40,7 @@ entries:
     namespace: kickside.webscout
     key: google_search_api_key
     value_type: secret
+    read_access: admin
     default: ""
     description: Google Custom Search API key (required for the Google Search tool).
     scope: global
@@ -53,6 +54,7 @@ entries:
     namespace: kickside.webscout
     key: google_search_engine_id
     value_type: secret
+    read_access: admin
     default: ""
     description: Google Custom Search Engine ID / cx (required for the Google Search tool).
     scope: global
@@ -108,6 +110,26 @@ entries:
     modules:
       - registry
     method: validate_setting
+
+  - name: settings_admin_read
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows WebScout search functions to read protected provider credentials.
+    policy:
+      resources: [kickside.settings.api:list_settings.endpoint]
+      actions: [access]
+      effect: allow
+
+  - name: settings_read_contract
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows WebScout search functions to open the Settings contract for reads.
+    policy:
+      resources: [kickside.settings:settings, kickside.settings:settings_binding, get]
+      actions: [contract.get, contract.open, contract.call]
+      effect: allow
 
   # ─── Dependency interface (ns.requirement) ───────────────────────────
   - name: api_router

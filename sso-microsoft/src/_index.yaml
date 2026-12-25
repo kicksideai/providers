@@ -80,6 +80,7 @@ entries:
     namespace: kickside.sso.providers.microsoft
     key: client_secret
     value_type: secret
+    read_access: admin
     default: ""
     title: Client secret
     description: The value from Certificates & secrets.

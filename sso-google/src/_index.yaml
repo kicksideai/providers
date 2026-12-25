@@ -84,6 +84,7 @@ entries:
     namespace: kickside.sso.providers.google
     key: client_secret
     value_type: secret
+    read_access: admin
     default: ""
     title: Client secret
     description: From the same OAuth client.

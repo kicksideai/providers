@@ -91,6 +91,7 @@ entries:
     namespace: kickside.github
     key: client_id
     value_type: secret
+    read_access: admin
     default: ""
     description: GitHub OAuth client ID. Overrides GITHUB_CLIENT_ID when set.
     scope: global
@@ -104,6 +105,7 @@ entries:
     namespace: kickside.github
     key: client_secret
     value_type: secret
+    read_access: admin
     default: ""
     description: GitHub OAuth client secret. Overrides GITHUB_CLIENT_SECRET when set.
     scope: global
