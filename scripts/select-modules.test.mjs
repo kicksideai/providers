@@ -124,7 +124,8 @@ test('repo-wide or shared files fall back to full matrix', () => {
     'scripts/select-modules.mjs',
     'package.json',
     'Makefile',
-    'release-please-config.json',
+    '.github/modules.json',
+    '.github/module-matrix.json',
     'tests/secret-dependencies.test.mjs',
   ]) {
     const res = selectModules({
@@ -139,6 +140,153 @@ test('repo-wide or shared files fall back to full matrix', () => {
     assert.deepEqual(res.modules, allModules)
     assert.equal(res.matrix.include.length, fullMatrix.include.length)
   }
+})
+
+test('release metadata files alone do not trigger full matrix', () => {
+  const res = selectModules({
+    eventName: 'pull_request',
+    headRef: 'chore/release-meta',
+    changedFiles: ['release-please-config.json', '.release-please-manifest.json'],
+    loadedModules,
+    graph,
+    fullMatrix,
+  })
+  assert.equal(res.full, false)
+  assert.deepEqual(res.modules, [])
+  assert.equal(res.has_modules, false)
+})
+
+test('adding one new provider across modules.json, module-matrix.json, release configs, and Makefile selects only that module', () => {
+  const baseModulesJson = JSON.stringify({
+    version: 1,
+    modules: {
+      kb10: { path: 'kb10' },
+      memory: { path: 'memory' },
+    },
+  })
+  const headModulesJson = JSON.stringify({
+    version: 1,
+    modules: {
+      kb10: { path: 'kb10' },
+      memory: { path: 'memory' },
+      acme: { path: 'acme' },
+    },
+  })
+  const baseMatrixJson = JSON.stringify({
+    include: [
+      { module: 'kb10', engine: 'sqlite', commands: 'test' },
+      { module: 'kb10', engine: 'postgres', commands: 'test' },
+      { module: 'memory', engine: 'sqlite', commands: 'test' },
+      { module: 'memory', engine: 'postgres', commands: 'test' },
+    ],
+  })
+  const headMatrixJson = JSON.stringify({
+    include: [
+      { module: 'kb10', engine: 'sqlite', commands: 'test' },
+      { module: 'kb10', engine: 'postgres', commands: 'test' },
+      { module: 'memory', engine: 'sqlite', commands: 'test' },
+      { module: 'memory', engine: 'postgres', commands: 'test' },
+      { module: 'acme', engine: 'sqlite', commands: 'test' },
+      { module: 'acme', engine: 'postgres', commands: 'test' },
+    ],
+  })
+  const baseMakefile = 'MODULES := kb10 memory\n\nlint:\n\t@echo ok\n'
+  const headMakefile = 'MODULES := acme kb10 memory\n\nlint:\n\t@echo ok\n'
+
+  const synthModules = {
+    modules: new Map([
+      ['kb10', { key: 'kb10', path: 'kb10', identity: 'kickside/kb10' }],
+      ['memory', { key: 'memory', path: 'memory', identity: 'kickside/memory' }],
+      ['acme', { key: 'acme', path: 'acme', identity: 'kickside/acme' }],
+    ]),
+    identityToKey: new Map([
+      ['kickside/kb10', 'kb10'],
+      ['kickside/memory', 'memory'],
+      ['kickside/acme', 'acme'],
+    ]),
+    pathsByLengthDesc: [
+      { key: 'memory', path: 'memory' },
+      { key: 'acme', path: 'acme' },
+      { key: 'kb10', path: 'kb10' },
+    ],
+  }
+  const synthGraph = {
+    srcConsumers: new Map([['kb10', new Set()], ['memory', new Set()], ['acme', new Set()]]),
+    harnessConsumers: new Map([['kb10', new Set()], ['memory', new Set()], ['acme', new Set()]]),
+  }
+  const synthMatrix = JSON.parse(headMatrixJson)
+  const baseFiles = {
+    '.github/modules.json': baseModulesJson,
+    '.github/module-matrix.json': baseMatrixJson,
+    Makefile: baseMakefile,
+  }
+  const headFiles = {
+    '.github/modules.json': headModulesJson,
+    '.github/module-matrix.json': headMatrixJson,
+    Makefile: headMakefile,
+  }
+
+  const res = selectModules({
+    eventName: 'pull_request',
+    headRef: 'feat/acme',
+    changedFiles: [
+      'acme/src/api.lua',
+      'acme/wippy.yaml',
+      '.github/modules.json',
+      '.github/module-matrix.json',
+      'release-please-config.json',
+      '.release-please-manifest.json',
+      'Makefile',
+    ],
+    loadedModules: synthModules,
+    graph: synthGraph,
+    fullMatrix: synthMatrix,
+    readBaseFile: (f) => baseFiles[f] ?? null,
+    readHeadFile: (f) => headFiles[f] ?? null,
+  })
+  assert.equal(res.full, false)
+  assert.deepEqual(res.modules, ['acme'])
+  assert.equal(res.matrix.include.length, 2)
+  assert.ok(res.matrix.include.every((row) => row.module === 'acme'))
+
+  // Changing a shared recipe in Makefile must still fall back to full.
+  const recipeChange = selectModules({
+    eventName: 'pull_request',
+    headRef: 'chore/makefile-recipe',
+    changedFiles: ['acme/src/api.lua', 'Makefile'],
+    loadedModules: synthModules,
+    graph: synthGraph,
+    fullMatrix: synthMatrix,
+    readBaseFile: (f) => f === 'Makefile' ? baseMakefile : baseFiles[f] ?? null,
+    readHeadFile: (f) => f === 'Makefile' ? 'MODULES := acme kb10 memory\n\nlint:\n\t@echo changed\n' : headFiles[f] ?? null,
+  })
+  assert.equal(recipeChange.full, true)
+
+  // Removing a module from modules.json must fall back to full.
+  const removal = selectModules({
+    eventName: 'pull_request',
+    headRef: 'chore/remove-memory',
+    changedFiles: ['.github/modules.json'],
+    loadedModules: synthModules,
+    graph: synthGraph,
+    fullMatrix: synthMatrix,
+    readBaseFile: () => headModulesJson,
+    readHeadFile: () => baseModulesJson,
+  })
+  assert.equal(removal.full, true)
+
+  // Modifying a top-level field in modules.json must fall back to full.
+  const topLevel = selectModules({
+    eventName: 'pull_request',
+    headRef: 'chore/modules-version',
+    changedFiles: ['.github/modules.json'],
+    loadedModules: synthModules,
+    graph: synthGraph,
+    fullMatrix: synthMatrix,
+    readBaseFile: () => baseModulesJson,
+    readHeadFile: () => JSON.stringify({ version: 2, modules: { kb10: { path: 'kb10' }, memory: { path: 'memory' } } }),
+  })
+  assert.equal(topLevel.full, true)
 })
 
 test('push, workflow_dispatch, workflow_call, release-please, and release-labeled PRs always run full matrix', () => {
