@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.42](https://github.com/kicksideai/providers/compare/webscout-v0.1.41...webscout-v0.1.42) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** remove hardcoded app targets/defaults, redact 5xx responses, and preserve Telegram polling errors ([#484](https://github.com/kicksideai/providers/issues/484)) ([ed196ab](https://github.com/kicksideai/providers/commit/ed196ab628b81b5338715e7a145547da08e03eda))
+* **webscout:** redact Google engine ID on search errors and align prospect_context input schema ([#483](https://github.com/kicksideai/providers/issues/483)) ([a15cb67](https://github.com/kicksideai/providers/commit/a15cb67fa4977326fbc0c87671633cccd0fcd8f0))
+
 ## [0.1.41](https://github.com/kicksideai/providers/compare/webscout-v0.1.40...webscout-v0.1.41) (2026-12-25)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/kicksideai/providers/compare/teams-v0.1.2...teams-v0.1.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **teams:** default public_router to app:api.public ([#481](https://github.com/kicksideai/providers/issues/481)) ([a548557](https://github.com/kicksideai/providers/commit/a548557b9720445a7928db34aab0139271fdfc8f))
+
 ## [0.1.2](https://github.com/kicksideai/providers/compare/teams-v0.1.1...teams-v0.1.2) (2026-12-25)
 
 
