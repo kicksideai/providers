@@ -137,7 +137,7 @@ function accountBalance(a: DiscoveredAccount): string {
           :type="showToken ? 'text' : 'password'"
           autocomplete="off"
           spellcheck="false"
-          placeholder="aHR0cHM6Ly9icmlkZ2Uuc2ltcGxlZmluLm9yZy9zaW1wbGVmaW4vY2xhaW0v…"
+          placeholder="Paste SimpleFIN setup token"
           @input="error = ''"
         />
         <button type="button" class="sf-reveal" :aria-label="showToken ? 'Hide token' : 'Show token'" @click="showToken = !showToken">{{ showToken ? 'Hide' : 'Show' }}</button>

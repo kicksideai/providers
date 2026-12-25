@@ -48,6 +48,7 @@ entries:
             label: Allowed channels
             type: text
             required: false
+            advanced: true
             placeholder: All channels
             help: Channel ids separated by commas. When set, the bot reads and writes only in these channels and leaves direct messages unanswered.
     contracts:

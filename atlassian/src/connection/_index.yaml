@@ -34,6 +34,7 @@ entries:
             label: Deployment
             type: select
             required: true
+            default: cloud
             options:
               - label: Cloud
                 value: cloud
@@ -45,16 +46,25 @@ entries:
             required_if:
               key: deployment
               equals: cloud
+            visible_if:
+              key: deployment
+              equals: cloud
           - key: api_token
             label: API token
             type: password
             required_if:
               key: deployment
               equals: cloud
+            visible_if:
+              key: deployment
+              equals: cloud
           - key: personal_access_token
             label: Personal access token
             type: password
             required_if:
+              key: deployment
+              equals: server
+            visible_if:
               key: deployment
               equals: server
     contracts:

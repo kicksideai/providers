@@ -18,6 +18,10 @@
   color: var(--atl-text);
 }
 
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 .atl {
   display: flex;
   flex-direction: column;
@@ -72,12 +76,63 @@
 
 .atl-field input,
 .atl-field select {
+  width: 100%;
   padding: 8px 10px;
   border: 1px solid var(--atl-border);
   border-radius: 8px;
   background: var(--atl-bg);
   color: var(--atl-text);
   font-size: 14px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.atl-field input:focus-visible,
+.atl-field select:focus-visible,
+.atl-tab:focus-visible,
+.atl-primary:focus-visible,
+.atl-reveal:focus-visible,
+.atl-warn button:focus-visible {
+  outline: none;
+  border-color: var(--p-focus-ring-color, var(--atl-primary));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--atl-primary) 20%, transparent);
+}
+
+.atl-pw-wrap {
+  position: relative;
+  display: block;
+}
+
+.atl-pw-wrap input {
+  padding-right: 58px;
+}
+
+.atl-reveal {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--atl-surface);
+  color: var(--atl-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.atl-reveal:hover:not(:disabled) {
+  color: var(--atl-text);
+}
+
+.atl-reveal:disabled,
+.atl-tab:disabled,
+.atl-field input:disabled,
+.atl-field select:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .atl-hint {
@@ -104,6 +159,10 @@
 
 .atl-error {
   margin: 0;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--atl-danger) 35%, var(--atl-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--atl-danger) 8%, transparent);
   font-size: 13px;
   color: var(--kx-ink-danger);
 }
