@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.18](https://github.com/kicksideai/providers/compare/bitbucket-v0.1.17...bitbucket-v0.1.18) (2026-12-25)
+
+
+### Features
+
+* **bitbucket:** allow overriding API base URL via endpoint_api requirement ([#470](https://github.com/kicksideai/providers/issues/470)) ([5bc82df](https://github.com/kicksideai/providers/commit/5bc82df6eb2f23066b2e11f87150881d2b20ad7c))
+
 ## [0.1.17](https://github.com/kicksideai/providers/compare/bitbucket-v0.1.16...bitbucket-v0.1.17) (2026-12-25)
 
 
