@@ -45,7 +45,68 @@ local EVAL_LIMITS = {
 }
 
 local EXECUTION_TIMEOUT = "5s"
+local SANDBOX_MEMORY_PREFIX = "__CX_MEMORY_LIMIT__:"
+local SANDBOX_MEMORY_MESSAGE = "Code execution exceeded the sandbox memory limit."
+local SANDBOX_MAX_SINGLE_BYTES = 2 * 1024 * 1024
+local SANDBOX_MAX_TOTAL_BYTES = 16 * 1024 * 1024
+local SANDBOX_MAX_TABLE_INSERTS = 200000
+local SANDBOX_MAX_CONCAT_ITEMS = 200000
 local M = {}
+
+-- Single-line prologue (no newlines so user-code line numbers stay exact) that shadows
+-- unbounded allocation helpers inside the sandbox before user source runs.
+local function build_guarded_source(source: string): string
+    local prologue = "local string,table,json,require=(function() "
+        .. "local _err,_type,_tonum,_tostr,_sel,_pairs,_getmt,_floor,_pcall,_req="
+        .. "error,type,tonumber,tostring,select,pairs,getmetatable,math.floor,pcall,require;"
+        .. "local _max1,_maxt,_maxi,_maxc="
+        .. tostring(SANDBOX_MAX_SINGLE_BYTES) .. ","
+        .. tostring(SANDBOX_MAX_TOTAL_BYTES) .. ","
+        .. tostring(SANDBOX_MAX_TABLE_INSERTS) .. ","
+        .. tostring(SANDBOX_MAX_CONCAT_ITEMS) .. ";"
+        .. "local _used,_ins=0,0;"
+        .. "local function _oom() _err(" .. string.format("%q", SANDBOX_MEMORY_PREFIX .. SANDBOX_MEMORY_MESSAGE) .. ",0) end;"
+        .. "local function _charge(n) if n~=n or n>_max1 then _oom() end;_used=_used+n;if _used>_maxt then _oom() end end;"
+        .. "local _gs,_os=string,string;if _type(_os)=='table' then "
+        .. "_gs={};for k,v in _pairs(_os) do _gs[k]=v end;"
+        .. "local _srep,_sfmt,_sgsub,_schar=_os.rep,_os.format,_os.gsub,_os.char;"
+        .. "_gs.rep=function(s,n,...) "
+        .. "local st,cnt=_type(s),_tonum(n);"
+        .. "if (st=='string' or st=='number') and cnt and cnt>0 then "
+        .. "local sl=#_tostr(s);local c=_floor(cnt);"
+        .. "if c>0 and sl>0 then local tot=c*sl;if tot~=tot or tot>_max1 then _oom() end;_charge(tot) end "
+        .. "end;return _srep(s,n,...) end;"
+        .. "_gs.format=function(...) local out=_sfmt(...);if _type(out)=='string' then _charge(#out) end;return out end;"
+        .. "_gs.gsub=function(...) local out,c=_sgsub(...);if _type(out)=='string' then _charge(#out) end;return out,c end;"
+        .. "_gs.char=function(...) _charge(_sel('#',...));return _schar(...) end;"
+        .. "_pcall(function() _G.string=_gs end);"
+        .. "_pcall(function() local mt=_getmt('');if _type(mt)=='table' then mt.__index=_gs end end) "
+        .. "end;"
+        .. "local _gt,_ot=table,table;if _type(_ot)=='table' then "
+        .. "_gt={};for k,v in _pairs(_ot) do _gt[k]=v end;"
+        .. "local _tcat,_tins=_ot.concat,_ot.insert;"
+        .. "_gt.concat=function(t,sep,i,j) "
+        .. "if _type(t)=='table' then "
+        .. "local a=_tonum(i) or 1;local b=_tonum(j) or #t;"
+        .. "if b>=a then "
+        .. "if (b-a+1)>_maxc then _oom() end;"
+        .. "local sl=sep~=nil and #_tostr(sep) or 0;local tot=0;"
+        .. "for idx=a,b do local v=t[idx];if _type(v)=='string' or _type(v)=='number' then tot=tot+#_tostr(v)+(idx>a and sl or 0);if tot>_max1 then _oom() end end end;"
+        .. "_charge(tot) end end;return _tcat(t,sep,i,j) end;"
+        .. "_gt.insert=function(...) _ins=_ins+1;if _ins>_maxi then _oom() end;return _tins(...) end;"
+        .. "_pcall(function() _G.table=_gt end) "
+        .. "end;"
+        .. "local _gj,_oj=json,json;local _greq=_req;if _type(_oj)=='table' then "
+        .. "_gj={};for k,v in _pairs(_oj) do _gj[k]=v end;"
+        .. "local _je,_jd=_oj.encode,_oj.decode;"
+        .. "_gj.encode=function(...) local out,e=_je(...);if _type(out)=='string' then _charge(#out) end;return out,e end;"
+        .. "_gj.decode=function(s,...) if _type(s)=='string' then _charge(#s) end;return _jd(s,...) end;"
+        .. "_pcall(function() _G.json=_gj end);"
+        .. "if _type(_req)=='function' then _greq=function(name) if name=='json' then return _gj end;return _req(name) end;_pcall(function() _G.require=_greq end) end "
+        .. "end;"
+        .. "return _gs,_gt,_gj,_greq end)();"
+    return prologue .. source
+end
 
 local function is_str(v: any): boolean
     return type(v) == "string" and (v :: string) ~= ""
@@ -86,7 +147,7 @@ local function eval_with(input: any, sdk_id: string): any
     if ferr then return ferr end
 
     local result, err = eval_runner.run({
-        source = input.source,
+        source = build_guarded_source(input.source),
         method = is_str(input.method) and input.method or nil,
         modules = SANDBOX_MODULES,
         imports = {
@@ -111,7 +172,11 @@ local function eval_with(input: any, sdk_id: string): any
     })
 
     if err then
-        return fail(eval_error_kind(err), tostring(err))
+        local msg = tostring(err)
+        if msg:find(SANDBOX_MEMORY_PREFIX, 1, true) then
+            return fail("resource_exhausted", SANDBOX_MEMORY_MESSAGE)
+        end
+        return fail(eval_error_kind(err), msg)
     end
     return { ok = true, result = result }
 end
