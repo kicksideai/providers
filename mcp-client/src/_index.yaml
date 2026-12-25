@@ -151,6 +151,7 @@ entries:
         max_attempts: 0
       security:
         groups: [wippy.security:process]
+        policies: [kickside.mcp_client.security:deny_private_egress]
 
   - name: worker
     kind: process.lua
