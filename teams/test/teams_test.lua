@@ -68,7 +68,7 @@ local function define_tests()
                 test.eq(oauth_calls, 1)
                 test.eq(sent[1].method, "POST")
                 test.eq(sent[1].auth, "Bearer bearer-tok-9999")
-                test.is_true(sent[1].url:find("/v3/conversations/19%3Achan%40thread%.tacv2/activities/root%-1") ~= nil)
+                test.is_true(sent[1].url:find("/v3/conversations/19%3Achan%40thread.tacv2/activities/root-1", 1, true) ~= nil)
 
                 local saw_write = false
                 for _, m in ipairs(seen_access) do
