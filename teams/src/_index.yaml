@@ -34,3 +34,32 @@ entries:
     targets:
       - entry: kickside.teams.webhook:webhook.endpoint
         path: .meta.router
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://smba.trafficmanager.net/amer
+      token: https://login.microsoftonline.com
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance Bot Framework service base URL.
+      description: Instance Bot Framework service base URL.
+    default: https://smba.trafficmanager.net/amer
+    targets:
+      - entry: kickside.teams:endpoints
+        path: .endpoints.api
+
+  - name: endpoint_token
+    kind: ns.requirement
+    meta:
+      comment: Instance Entra ID OAuth token origin.
+      description: Instance Entra ID OAuth token origin.
+    default: https://login.microsoftonline.com
+    targets:
+      - entry: kickside.teams:endpoints
+        path: .endpoints.token

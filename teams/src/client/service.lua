@@ -29,7 +29,7 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
         return nil, errors.new({ kind = errors.NOT_FOUND, message = "Teams connection not found or inaccessible" })
     end
     local cfg = rctx :: { [string]: any }
-    local raw_svc = (type(cfg.service_url) == "string" and cfg.service_url ~= "") and cfg.service_url or DEFAULT_SERVICE_URL
+    local raw_svc = (type(cfg.service_url) == "string" and cfg.service_url ~= "") and cfg.service_url or url_guard.default_service_url()
     local service_url, u_err = url_guard.validate_service_url(raw_svc)
     if not service_url then return nil, u_err end
 

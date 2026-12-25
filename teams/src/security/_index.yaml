@@ -13,6 +13,7 @@ entries:
     groups: []
     policy:
       resources:
+        - kickside.teams:endpoints
         - kickside.teams.connection:connection
         - kickside.teams.connection:get_status
         - kickside.teams.connection:test_connection
@@ -47,6 +48,7 @@ entries:
     groups: []
     policy:
       resources:
+        - kickside.teams:endpoints
         - kickside.teams.connection:connection
         - kickside.teams.connection:get_status
         - kickside.teams.connection:test_connection

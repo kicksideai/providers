@@ -40,4 +40,11 @@ make -C teams lint test
 make -C teams test-pg
 ```
 
+### Instance endpoints
+
+| Requirement | Default |
+| --- | --- |
+| [`kickside.teams:endpoint_api`](src/_index.yaml) | `https://smba.trafficmanager.net/amer` |
+| [`kickside.teams:endpoint_token`](src/_index.yaml) | `https://login.microsoftonline.com` |
+
 See [src/README.md](src/README.md) for registry entries, contracts, and security policies.

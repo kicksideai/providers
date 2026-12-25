@@ -14,6 +14,7 @@ entries:
     policy:
       resources:
         - kickside.runpod:client
+        - kickside.runpod:endpoints
         - kickside.runpod.connection:connection
         - kickside.runpod.connection:get_status
         - kickside.runpod.connection:test_connection
@@ -63,6 +64,7 @@ entries:
     policy:
       resources:
         - kickside.runpod:client
+        - kickside.runpod:endpoints
         - kickside.runpod.connection:connection
         - kickside.runpod.connection:get_status
         - kickside.runpod.connection:test_connection

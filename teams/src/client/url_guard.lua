@@ -3,7 +3,14 @@
 -- Rejects plain HTTP, non-443 ports, IP literals, private/local/internal hosts,
 -- arbitrary non-Microsoft domains, userinfo, fragments, and path traversal.
 
+local endpoints = require("endpoints")
+
 local M = {}
+M._endpoints = endpoints
+
+local ENDPOINTS_ENTRY = "kickside.teams:endpoints"
+local DEFAULT_SERVICE_URL = "https://smba.trafficmanager.net/amer"
+local DEFAULT_TOKEN_ORIGIN = "https://login.microsoftonline.com"
 
 local SERVICE_SUFFIXES: { string } = {
     ".botframework.com",
@@ -55,8 +62,34 @@ local function is_allowed_service_host(host: string): boolean
     return false
 end
 
+function M.default_service_url(): string
+    local ep = M._endpoints
+    if type(ep) == "table" and type(ep.get) == "function" then
+        local ok, raw = pcall(ep.get, ENDPOINTS_ENTRY, "api")
+        if ok and type(raw) == "string" then
+            local cleaned = trim(raw):gsub("/+$", "")
+            if cleaned ~= "" then return cleaned end
+        end
+    end
+    return DEFAULT_SERVICE_URL
+end
+
+function M.token_origin(): string
+    local ep = M._endpoints
+    if type(ep) == "table" and type(ep.get) == "function" then
+        local ok, raw = pcall(ep.get, ENDPOINTS_ENTRY, "token")
+        if ok and type(raw) == "string" then
+            local cleaned = trim(raw):gsub("/+$", "")
+            if cleaned ~= "" then return cleaned end
+        end
+    end
+    return DEFAULT_TOKEN_ORIGIN
+end
+
 -- Validates a Bot Framework serviceUrl and returns normalized base URL with no
--- trailing slash (e.g. "https://smba.trafficmanager.net/amer").
+-- trailing slash (e.g. "https://smba.trafficmanager.net/amer"). When
+-- kickside.teams:endpoint_api is explicitly overridden by the host, allows that
+-- configured origin prefix while still rejecting userinfo, fragments, and traversal.
 function M.validate_service_url(raw: any): (string?, error?)
     if type(raw) ~= "string" then
         return nil, invalid("Teams service_url must be a string")
@@ -67,6 +100,21 @@ function M.validate_service_url(raw: any): (string?, error?)
     end
     if value:find("[%c%s?#\\]") then
         return nil, invalid("Teams service_url contains disallowed characters")
+    end
+    local configured = M.default_service_url()
+    if configured ~= DEFAULT_SERVICE_URL then
+        local normalized = value:gsub("/+$", "")
+        local prefix = configured .. "/"
+        if normalized == configured or normalized:sub(1, #prefix) == prefix then
+            if normalized:find("@", 1, true) then
+                return nil, invalid("Teams service_url must not embed credentials")
+            end
+            local rest = normalized:sub(#configured + 1)
+            if has_traversal(rest) then
+                return nil, invalid("Teams service_url path traversal is not permitted")
+            end
+            return normalized, nil
+        end
     end
     local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
     if not scheme or scheme:lower() ~= "https" or not rest then
@@ -111,7 +159,7 @@ function M.token_url(tenant_id: any): (string?, error?)
         or t:find("/", 1, true) or t:find("\\", 1, true) then
         return nil, invalid("Invalid Entra tenant_id for Teams OAuth")
     end
-    return "https://login.microsoftonline.com/" .. t .. "/oauth2/v2.0/token", nil
+    return M.token_origin() .. "/" .. t .. "/oauth2/v2.0/token", nil
 end
 
 function M.encode_component(s: string): string

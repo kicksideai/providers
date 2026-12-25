@@ -24,6 +24,24 @@ entries:
     component: kickside/contract
     version: '>=0.3.16'
 
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.runpod.io
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance RunPod API origin (REST v2 and GraphQL).
+      description: Instance RunPod API origin (REST v2 and GraphQL).
+    default: https://api.runpod.io
+    targets:
+      - entry: kickside.runpod:endpoints
+        path: .endpoints.api
+
   - name: client
     kind: contract.definition
     meta:

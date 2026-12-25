@@ -239,7 +239,7 @@ function M.list_gpu_types(conn: any, count: number?, include_availability: boole
         return res, nil
     end
 
-    local gql, g_err = send_request(conn, "POST", url_guard.GRAPHQL_URL, { query = GPU_TYPES_QUERY }, deadline)
+    local gql, g_err = send_request(conn, "POST", url_guard.graphql_url(), { query = GPU_TYPES_QUERY }, deadline)
     if not gql then return nil, g_err end
     if not gql.success then return gql, nil end
     local data = type(gql.data) == "table" and (gql.data :: { [string]: any }) or {}

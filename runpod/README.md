@@ -50,6 +50,12 @@ For mutating operations (`create_pod`, `start_pod`, `stop_pod`, `terminate_pod`)
 - **Zero key leakage:** The connection API key, any `rpa_*` token pattern, and any `Bearer ...` token are redacted from all error messages and never returned to callers or logs.
 - **Exact-ID least privilege:** `module_access` and `module_runtime` enumerate every entry ID explicitly with zero `*` wildcards.
 
+### Instance endpoints
+
+| Requirement | Default |
+| --- | --- |
+| [`kickside.runpod:endpoint_api`](src/_index.yaml) | `https://api.runpod.io` |
+
 ## Development
 
 ```sh
