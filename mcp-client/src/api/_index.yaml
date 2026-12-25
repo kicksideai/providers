@@ -5,7 +5,7 @@ entries:
   - name: reconnect
     kind: function.lua
     security:
-      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read]
+      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read, kickside.mcp_client.security:deny_private_egress]
     source: file://reconnect.lua
     method: handler
     modules: [http, json]
@@ -53,7 +53,7 @@ entries:
   - name: catalog_connect
     kind: function.lua
     security:
-      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read]
+      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read, kickside.mcp_client.security:deny_private_egress]
     source: file://catalog_connect.lua
     method: handler
     modules: [http, json]

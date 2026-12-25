@@ -66,7 +66,7 @@ entries:
   - name: test_connection
     kind: function.lua
     security:
-      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read]
+      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress]
     meta: { comment: "simplefin connection - test_connection; claims a pending setup token" }
     source: file://test_connection.lua
     method: test_connection
@@ -76,7 +76,7 @@ entries:
   - name: discover_resources
     kind: function.lua
     security:
-      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read]
+      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress]
     meta: { comment: "simplefin connection - discover_resources" }
     source: file://discover_resources.lua
     method: discover_resources

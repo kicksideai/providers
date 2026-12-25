@@ -11,6 +11,9 @@ local protocol = require("protocol")
 
 local M = {}
 
+local TIMEOUT = 30
+local MAX_RESPONSE_BODY = 10 * 1024 * 1024
+
 local function failure(message: string, code: string, status_code: integer): types.Result
     return { success = false, error = message, code = code, status_code = status_code } :: types.Result
 end
@@ -23,6 +26,8 @@ function M.claim(claim_url: string): (types.Result?, error?)
     local response, err = http_client.request("POST", claim_url, {
         headers = { ["Content-Length"] = "0", ["Accept"] = "text/plain" },
         body = "",
+        timeout = TIMEOUT,
+        max_response_body = MAX_RESPONSE_BODY,
     })
     if err then return nil, redact.wrap(err, "SimpleFIN claim request failed") end
     local status = (response and response.status_code or 0) :: integer
@@ -46,6 +51,8 @@ local get = capacity_http.wrap(function(conn: types.Conn, path: string): (types.
     local redact = redaction.authorization(conn.authorization, conn.access_url)
     local response, err = http_client.request("GET", conn.base_url .. path, {
         headers = { ["Authorization"] = conn.authorization, ["Accept"] = "application/json" },
+        timeout = TIMEOUT,
+        max_response_body = MAX_RESPONSE_BODY,
     })
     if err then return nil, redact.wrap(err, "SimpleFIN request failed") end
     local status = (response and response.status_code or 0) :: integer

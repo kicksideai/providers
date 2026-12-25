@@ -38,7 +38,7 @@ entries:
   - name: read_tool
     kind: function.lua
     security:
-      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read]
+      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress]
     meta:
       type: tool
       mcp:

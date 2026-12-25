@@ -25,6 +25,8 @@ entries:
 
   - name: init
     kind: function.lua
+    security:
+      policies: [kickside.mcp_client.security:deny_private_egress]
     source: file://init.lua
     method: handle
     imports:
@@ -32,6 +34,8 @@ entries:
 
   - name: callback
     kind: function.lua
+    security:
+      policies: [kickside.mcp_client.security:deny_private_egress]
     source: file://callback.lua
     method: handle
     imports:
@@ -39,6 +43,8 @@ entries:
 
   - name: refresh
     kind: function.lua
+    security:
+      policies: [kickside.mcp_client.security:deny_private_egress]
     source: file://refresh.lua
     method: handle
     imports:

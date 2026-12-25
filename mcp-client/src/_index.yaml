@@ -259,7 +259,7 @@ entries:
   - name: test_connection
     kind: function.lua
     security:
-      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read]
+      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read, kickside.mcp_client.security:deny_private_egress]
     source: file://test_connection.lua
     method: test_connection
     imports:
@@ -270,7 +270,7 @@ entries:
   - name: discover_resources
     kind: function.lua
     security:
-      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read]
+      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read, kickside.mcp_client.security:deny_private_egress]
     source: file://discover_resources.lua
     method: discover_resources
     imports:
@@ -281,7 +281,7 @@ entries:
   - name: list_tools
     kind: function.lua
     security:
-      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read]
+      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read, kickside.mcp_client.security:deny_private_egress]
     source: file://list_tools.lua
     method: list_tools
     imports:
@@ -292,7 +292,7 @@ entries:
   - name: call_tool
     kind: function.lua
     security:
-      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read]
+      policies: [kickside.mcp_client.security:secret_context_dispatch, kickside.mcp_client.security:secret_context_read, kickside.mcp_client.security:deny_private_egress]
     source: file://call_tool.lua
     method: call_tool
     imports:
