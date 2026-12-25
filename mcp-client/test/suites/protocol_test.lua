@@ -545,6 +545,25 @@ local function run()
             test.eq(result.content[2].type, "text")
         end)
 
+        test.it("attaches deny_private_egress policy to the MCP worker process that performs outbound HTTP requests", function()
+            local worker_entry, worker_err = registry.get("kickside.mcp_client:worker")
+            test.is_nil(worker_err)
+            test.not_nil(worker_entry)
+            local policies = (worker_entry.data and worker_entry.data.security and worker_entry.data.security.policies) or {}
+            local has_deny = false
+            for _, p in ipairs(policies) do
+                if p == "kickside.mcp_client.security:deny_private_egress" then has_deny = true end
+            end
+            test.is_true(has_deny, "kickside.mcp_client:worker must attach kickside.mcp_client.security:deny_private_egress")
+
+            local deny_entry, deny_err = registry.get("kickside.mcp_client.security:deny_private_egress")
+            test.is_nil(deny_err)
+            test.not_nil(deny_entry)
+            local policy = (deny_entry.data and deny_entry.data.policy) or {}
+            test.eq(policy.effect, "deny")
+            test.eq(policy.actions, "http_client.private_ip")
+        end)
+
         test.it("invoke_tool fails with only the typed error when the transport also returns data", function()
             local failure = errors.new({ kind = errors.UNAVAILABLE, message = "MCP reply is incomplete" })
             local instance = { call_tool = function(): (any?, error?) return { content = {} }, failure end }

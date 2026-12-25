@@ -89,3 +89,26 @@ test('custom-view connection bindings declare secret_fields for password/secret 
   }
   assert.deepEqual(problems, [])
 })
+
+test('every mcp-client runnable entry importing http_client or oauth service attaches deny_private_egress', () => {
+  const source = join(ROOT, 'mcp-client', 'src')
+  const problems = []
+  const HTTP_IMPORTS = new Set(['kickside.mcp_client:http_client', 'kickside.mcp_client.oauth:service'])
+  const DENY_POLICY = 'kickside.mcp_client.security:deny_private_egress'
+  for (const path of readdirSync(source, { recursive: true })) {
+    if (!path.endsWith('.yaml')) continue
+    const parsed = parse(readFileSync(join(source, path), 'utf8'), { version: '1.1' })
+    for (const entry of parsed?.entries ?? []) {
+      if (entry?.kind !== 'function.lua' && entry?.kind !== 'process.lua') continue
+      const mods = Array.isArray(entry.modules) ? entry.modules : []
+      const imports = entry.imports && typeof entry.imports === 'object' ? Object.values(entry.imports) : []
+      const usesHttp = mods.includes('http_client') || imports.some(v => HTTP_IMPORTS.has(v))
+      if (!usesHttp) continue
+      const policies = Array.isArray(entry.security?.policies) ? entry.security.policies : []
+      if (!policies.includes(DENY_POLICY)) {
+        problems.push(`mcp-client/src/${path}: ${entry.name} (${entry.kind}) imports HTTP egress without ${DENY_POLICY}`)
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})

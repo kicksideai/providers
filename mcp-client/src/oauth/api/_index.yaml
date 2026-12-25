@@ -14,6 +14,7 @@ entries:
         id: kickside.mcp_client.oauth.api:client_metadata
       policies:
         - kickside.mcp_client.security:public_url_read
+        - kickside.mcp_client.security:deny_private_egress
 
   - name: client_metadata.endpoint
     kind: http.endpoint
