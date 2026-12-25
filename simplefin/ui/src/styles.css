@@ -11,11 +11,8 @@
   --sf-surface-2: color-mix(in srgb, var(--p-content-background) 92%, var(--p-text-color) 8%);
   --sf-border-strong: color-mix(in srgb, var(--p-content-border-color) 60%, var(--p-text-color) 40%);
   --sf-primary-text: var(--p-button-primary-color, var(--p-primary-contrast-color));
-  --sf-link: var(--kx-ink-primary, var(--p-primary-color));
-  --sf-success: var(--p-success-500, var(--p-success-color));
-  --sf-success-ink: var(--kx-ink-success, var(--p-success-600, var(--p-success-500)));
-  --sf-danger: var(--p-danger-500, var(--p-danger-color));
-  --sf-danger-ink: var(--kx-ink-danger, var(--p-danger-600, var(--p-danger-500)));
+  --sf-success: var(--p-success-600, var(--p-success-500));
+  --sf-danger: var(--p-danger-600, var(--p-danger-500));
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -51,7 +48,7 @@
   gap: 4px;
 }
 .sf-steps strong { color: var(--p-text-color); font-weight: 600; }
-.sf-steps a { color: var(--sf-link); font-weight: 600; text-decoration: none; }
+.sf-steps a { color: var(--p-primary-color); font-weight: 600; text-decoration: none; }
 .sf-steps a:hover { text-decoration: underline; }
 
 .sf-field { display: flex; flex-direction: column; gap: 5px; }
@@ -104,7 +101,7 @@
   color: var(--p-text-muted-color);
   font-size: 11.5px; line-height: 1.45;
 }
-.sf-note svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--sf-link); }
+.sf-note svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--p-primary-color); }
 
 .sf-feedback {
   display: flex; gap: 10px; align-items: flex-start;
@@ -113,20 +110,18 @@
   border-radius: 9px;
 }
 .sf-feedback-body { flex: 1; min-width: 0; }
-.sf-feedback strong { display: block; font-size: 12.5px; font-weight: 650; }
+.sf-feedback strong { display: block; font-size: 12.5px; font-weight: 650; color: var(--p-text-color); }
 .sf-feedback small { font-size: 11.5px; line-height: 1.4; color: var(--p-text-color); }
 .sf-feedback.error {
   border-color: color-mix(in srgb, var(--sf-danger) 38%, var(--p-content-border-color));
   background: color-mix(in srgb, var(--sf-danger) 10%, var(--p-content-background));
 }
-.sf-feedback.error strong,
-.sf-feedback.error svg { color: var(--sf-danger-ink); }
+.sf-feedback.error svg { color: var(--sf-danger); }
 .sf-feedback.success {
   border-color: color-mix(in srgb, var(--sf-success) 38%, var(--p-content-border-color));
   background: color-mix(in srgb, var(--sf-success) 10%, var(--p-content-background));
 }
-.sf-feedback.success strong,
-.sf-feedback.success svg { color: var(--sf-success-ink); }
+.sf-feedback.success svg { color: var(--sf-success); }
 .sf-feedback svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
 
 .sf-accounts {
