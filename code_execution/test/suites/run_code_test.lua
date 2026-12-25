@@ -328,6 +328,39 @@ local function define_tests()
             test.not_nil(out.error.message)
         end)
 
+        test.it("stops runaway string allocations promptly with a plain error and keeps serving", function()
+            local started = time.now():unix_nano()
+            local out, err = run_code_as({
+                code = [[local rows = {} for i = 1, 1e9 do rows[i] = string.rep("x", 1048576) .. i end return #rows]],
+            })
+            test.is_true((time.now():unix_nano() - started) < 2000000000, "runaway allocation stops in under 2s")
+            test.is_nil(err, tostring(err))
+            test.is_false(out.ok)
+            test.eq(out.error.kind, "resource_exhausted")
+            test.contains(out.error.message, "memory limit")
+            for _, leak in ipairs({ "goroutine", "panic:", "runtime error", "stack traceback", ".go:" }) do
+                local pos = tostring(out.error.message):find(leak, 1, true)
+                test.is_nil(pos)
+            end
+
+            local single, serr = run_code_as({ code = [[return string.rep("x", 10485760)]] })
+            test.is_nil(serr, tostring(serr))
+            test.is_false(single.ok)
+            test.eq(single.error.kind, "resource_exhausted")
+
+            local concat_out, cerr = run_code_as({
+                code = [[local s = string.rep("a", 65536); local t = {}; for i = 1, 100 do t[i] = s end; return table.concat(t)]],
+            })
+            test.is_nil(cerr, tostring(cerr))
+            test.is_false(concat_out.ok)
+            test.eq(concat_out.error.kind, "resource_exhausted")
+
+            local followup, ferr = run_code_as({ code = "return 6 * 7" })
+            test.is_nil(ferr, tostring(ferr))
+            test.is_true(followup.ok, json.encode(followup.error or {}))
+            test.eq(followup.result, 42)
+        end)
+
         test.it("runs a whitelisted tool and returns its result under the ambient actor", function()
             local out, err = run_code_as({
                 tool_ids = { ECHO },
