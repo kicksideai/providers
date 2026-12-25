@@ -73,12 +73,15 @@ watch(selectedContextName, next => {
   if (found) applyContext(found)
 })
 
-const hasNonDefaultAdvanced = computed(() =>
-  Boolean(ca.value.trim()) ||
-  Boolean(allowedNamespaces.value.trim()) ||
-  Number(timeoutSeconds.value) !== 30 ||
-  Number(defaultTailLines.value) !== 200 ||
-  insecureSkipVerify.value,
+const hasWarningAdvanced = computed(() => insecureSkipVerify.value)
+
+const hasInfoAdvanced = computed(() =>
+  !insecureSkipVerify.value && (
+    Boolean(ca.value.trim()) ||
+    Boolean(allowedNamespaces.value.trim()) ||
+    Number(timeoutSeconds.value) !== 30 ||
+    Number(defaultTailLines.value) !== 200
+  ),
 )
 
 const advancedSummary = computed(() => {
@@ -258,7 +261,7 @@ async function save() {
         <textarea
           v-model="kubeconfigText"
           class="mono-area"
-          rows="5"
+          rows="6"
           spellcheck="false"
           autocomplete="off"
           placeholder="apiVersion: v1&#10;kind: Config&#10;clusters:&#10;  - name: prod&#10;    cluster:&#10;      server: https://10.0.0.1:6443"
@@ -389,7 +392,7 @@ async function save() {
       >
         <span class="adv-left">
           <strong>Advanced settings</strong>
-          <small :class="{ accent: hasNonDefaultAdvanced }">{{ advancedSummary }}</small>
+          <small :class="{ warn: hasWarningAdvanced, accent: hasInfoAdvanced }">{{ advancedSummary }}</small>
         </span>
         <span class="adv-chevron" :class="{ open: advancedOpen }" aria-hidden="true">▾</span>
       </button>

@@ -336,6 +336,11 @@ code {
 }
 
 .adv-left small.accent {
+  color: var(--k8s-primary);
+  font-weight: 600;
+}
+
+.adv-left small.warn {
   color: var(--k8s-warn-ink);
   font-weight: 600;
 }
@@ -456,7 +461,8 @@ code {
 }
 
 .banner.error .banner-icon {
-  background: var(--k8s-danger);
+  background: var(--p-danger-600, #dc2626);
+  color: #fff;
 }
 
 .banner.success {
@@ -465,7 +471,8 @@ code {
 }
 
 .banner.success .banner-icon {
-  background: var(--k8s-success);
+  background: var(--p-success-600, #16a34a);
+  color: #fff;
 }
 
 .banner.warn {
@@ -474,7 +481,8 @@ code {
 }
 
 .banner.warn .banner-icon {
-  background: var(--k8s-warn);
+  background: var(--p-warn-600, #d97706);
+  color: #fff;
 }
 
 .actions {
