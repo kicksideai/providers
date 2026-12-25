@@ -7,8 +7,10 @@ request explains how to sign.
 
 ## Development and testing
 
-Install the Wippy CLI version used by [CI](.github/workflows/ci.yml), Make,
-Python 3, and Node.js/npm for providers with UI (CI uses Node.js 22).
+Install the Wippy CLI version used by [CI](.github/workflows/ci.yml), Make, and
+Node.js 22/npm (all repository scripts are pure Node.js `.mjs`, shell, and Lua;
+`0 .py` files). Read the
+[canonical module handbook](https://github.com/kicksideai/docs/blob/main/building-modules/canonical-handbook.md).
 From the repository root:
 
 ```sh
