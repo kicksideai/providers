@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: teams
+type: plugin
+description: "Connect Microsoft Teams bots via Azure Bot Framework HTTPS REST and signed webhooks for DM/channel messaging, replies, and approval-gated agent tools."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - channel
+  - teams
+  - microsoft
+  - chat
+  - bot
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

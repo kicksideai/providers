@@ -403,6 +403,25 @@
       "pg_database": "kickside_test_openapi",
       "extra_tests": []
     },
+    "teams": {
+      "path": "teams",
+      "organization": "kickside",
+      "module": "teams",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lint",
+        "test",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_teams",
+      "extra_tests": []
+    },
     "kb10": {
       "path": "kb10",
       "organization": "kickside",

@@ -1,0 +1,143 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+-- Mocked end-to-end tests for Entra ID OAuth caching, Bot Framework REST calls,
+-- READ/WRITE access enforcement, and secret/token redaction.
+
+local test = require("test")
+local json = require("json")
+local auth = require("auth")
+local api = require("api")
+local service = require("service")
+
+local function with_mocks(cfg: any, auth_fn: (string, string, any) -> (any?, error?), api_fn: (string, string, any) -> (any?, error?), fn: ({ number }) -> ())
+    local orig_cmp = service._component
+    local orig_auth_http = auth._http
+    local orig_api_http = api._http
+    local seen_access: { number } = {}
+    auth.clear_cache()
+    service._component = {
+        ACCESS = orig_cmp.ACCESS,
+        get_runtime_context = function(_id: string, access: number)
+            seen_access[#seen_access + 1] = access
+            return cfg, nil
+        end,
+    }
+    auth._http = { request = auth_fn }
+    api._http = { request = api_fn }
+    local ok, err = pcall(fn, seen_access)
+    service._component = orig_cmp
+    auth._http = orig_auth_http
+    api._http = orig_api_http
+    auth.clear_cache()
+    if not ok then error(err) end
+end
+
+local function define_tests()
+    test.describe("teams OAuth and REST service", function()
+        test.it("fetches and caches Entra ID client-credentials OAuth tokens", function()
+            local cfg = {
+                tenant_id = "botframework.com",
+                app_id = "app-id-1",
+                app_secret = "super-secret-teams-key",
+                service_url = "https://smba.trafficmanager.net/amer/",
+            }
+            local oauth_calls = 0
+            local sent = {}
+            with_mocks(cfg, function(method, url, _opts)
+                oauth_calls = oauth_calls + 1
+                test.eq(method, "POST")
+                test.eq(url, "https://login.microsoftonline.com/botframework.com/oauth2/v2.0/token")
+                return { status_code = 200, body = json.encode({ access_token = "bearer-tok-9999", expires_in = 3600 }) }, nil
+            end, function(method, url, opts)
+                sent[#sent + 1] = { method = method, url = url, auth = opts.headers.Authorization, body = opts.body }
+                return { status_code = 200, body = json.encode({ id = "msg-42" }) }, nil
+            end, function(seen_access)
+                local tc, tc_err = service.test_connection("conn-1")
+                test.is_nil(tc_err)
+                test.is_true(tc.success)
+                test.eq(oauth_calls, 1)
+
+                local s1, s1_err = service.send_message("conn-1", {
+                    conversation_id = "19:chan@thread.tacv2",
+                    text = "Hello Teams!",
+                    reply_to_id = "root-1",
+                })
+                test.is_nil(s1_err)
+                test.is_true(s1.success)
+                test.eq(s1.message_id, "msg-42")
+                -- Token served from cache (still 1 OAuth call)
+                test.eq(oauth_calls, 1)
+                test.eq(sent[1].method, "POST")
+                test.eq(sent[1].auth, "Bearer bearer-tok-9999")
+                test.is_true(sent[1].url:find("/v3/conversations/19%3Achan%40thread%.tacv2/activities/root%-1") ~= nil)
+
+                local saw_write = false
+                for _, m in ipairs(seen_access) do
+                    if m == service._component.ACCESS.WRITE then saw_write = true end
+                end
+                test.is_true(saw_write)
+            end)
+        end)
+
+        test.it("lists conversations, reads members, updates messages, and redacts leaked secrets", function()
+            local cfg = {
+                tenant_id = "tenant-1",
+                app_id = "app-1",
+                app_secret = "app-sec-123456",
+                service_url = "https://smba.trafficmanager.net/emea",
+            }
+            with_mocks(cfg, function()
+                return { status_code = 200, body = json.encode({ access_token = "tok-leak-654321", expires_in = 3600 }) }, nil
+            end, function(method, url)
+                if method == "GET" and url:find("/members", 1, true) then
+                    return { status_code = 200, body = json.encode({ { id = "u1", name = "Alice" } }) }, nil
+                elseif method == "GET" then
+                    return { status_code = 200, body = json.encode({ conversations = { { id = "c1", name = "General", isGroup = true } }, continuationToken = "next-1" }) }, nil
+                elseif method == "PUT" then
+                    return { status_code = 500, body = "boom tok-leak-654321 and app-sec-123456" }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected" })
+            end, function()
+                local ls, ls_err = service.list_conversations("conn-1", {})
+                test.is_nil(ls_err)
+                test.eq(#ls.conversations, 1)
+                test.eq(ls.next_cursor, "next-1")
+
+                local rd, rd_err = service.read_conversation("conn-1", { conversation_id = "c1" })
+                test.is_nil(rd_err)
+                test.eq(#rd.members, 1)
+
+                local up, up_err = service.update_message("conn-1", { conversation_id = "c1", message_id = "m1", text = "edited" })
+                test.is_nil(up_err)
+                test.is_false(up.success)
+                test.is_true(tostring(up.details):find("tok-leak-654321", 1, true) == nil)
+                test.is_true(tostring(up.details):find("app-sec-123456", 1, true) == nil)
+                test.is_true(tostring(up.details):find("[REDACTED]", 1, true) ~= nil)
+            end)
+        end)
+
+        test.it("blocks outbound calls to non-Bot-Framework service_url", function()
+            local cfg = {
+                tenant_id = "botframework.com",
+                app_id = "app-1",
+                app_secret = "sec-1234",
+                service_url = "https://smba.trafficmanager.net/amer",
+            }
+            with_mocks(cfg, function()
+                return { status_code = 200, body = json.encode({ access_token = "tok-1", expires_in = 3600 }) }, nil
+            end, function()
+                return { status_code = 200, body = "{}" }, nil
+            end, function()
+                local res, err = service.send_message("conn-1", {
+                    conversation_id = "c1",
+                    text = "hi",
+                    service_url = "https://evil.example.com",
+                })
+                test.is_nil(res)
+                test.not_nil(err)
+                test.eq(err:kind(), errors.INVALID)
+            end)
+        end)
+    end)
+end
+
+return { run = test.run_cases(define_tests) }

@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.teams.webhook
+entries:
+  - name: logic
+    kind: library.lua
+    source: file://webhook.lua
+    modules:
+      - http
+      - json
+      - base64
+      - time
+      - contract
+    imports:
+      url_guard: kickside.teams.client:url_guard
+
+  - name: webhook
+    kind: function.lua
+    meta:
+      comment: Public Microsoft Teams Bot Framework Activity webhook handler.
+    source: file://webhook.lua
+    method: handle_http
+    modules:
+      - http
+      - json
+      - base64
+      - time
+      - contract
+    imports:
+      url_guard: kickside.teams.client:url_guard
+
+  - name: webhook.endpoint
+    kind: http.endpoint
+    meta:
+      comment: POST /teams/webhook — Microsoft Teams Bot Framework Activity ingress.
+    method: POST
+    path: /teams/webhook
+    func: kickside.teams.webhook:webhook

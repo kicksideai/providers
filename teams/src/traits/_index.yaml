@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.teams.traits
+entries:
+  - name: teams_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Microsoft Teams Reader
+      icon: tabler:brand-teams
+      comment: List Microsoft Teams conversations and read conversation member/context details.
+      tags: [teams, microsoft, channel, chat, read-only]
+      provider: teams
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use TeamsListConversations to discover Microsoft Teams conversations and TeamsRead
+      to inspect conversation details and members for the selected Teams connection.
+      Use the Microsoft Teams Operator capability to send messages.
+    tools:
+      - kickside.teams.traits:list_conversations_tool
+      - kickside.teams.traits:read_tool
+
+  - name: teams_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Microsoft Teams Operator
+      icon: tabler:brand-teams
+      comment: List conversations, read details, and send approval-gated Microsoft Teams messages or thread replies.
+      tags: [teams, microsoft, channel, chat, bot, automation]
+      provider: teams
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use TeamsListConversations and TeamsRead to inspect Teams conversations. Use
+      TeamsSendMessage to post or reply in a conversation thread. Every TeamsSendMessage
+      call requires human approval.
+    tools:
+      - kickside.teams.traits:list_conversations_tool
+      - kickside.teams.traits:read_tool
+      - kickside.teams.traits:send_message_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Microsoft Teams Reader
+      comment: Read-only access to Teams conversations and members.
+      tool_ids:
+        - kickside.teams.traits:list_conversations_tool
+        - kickside.teams.traits:read_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Microsoft Teams Operator
+      comment: Read access plus approval-gated Microsoft Teams messaging.
+      tool_ids:
+        - kickside.teams.traits:list_conversations_tool
+        - kickside.teams.traits:read_tool
+        - kickside.teams.traits:send_message_tool
+
+  - name: list_conversations_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.teams.security:secret_context_dispatch
+        - kickside.teams.security:secret_context_read
+        - kickside.teams.security:deny_private_http
+        - kickside.teams.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: List Teams Conversations
+      llm_alias: TeamsListConversations
+      llm_description: List conversations reachable by the connected Microsoft Teams bot.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "cursor": { "type": "string", "description": "Continuation token from the previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_conversations
+    modules: [ctx]
+    imports:
+      service: kickside.teams.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: read_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.teams.security:secret_context_dispatch
+        - kickside.teams.security:secret_context_read
+        - kickside.teams.security:deny_private_http
+        - kickside.teams.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: Read Teams Conversation
+      llm_alias: TeamsRead
+      llm_description: Read members and metadata for one Microsoft Teams conversation.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["conversation_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "conversation_id": { "type": "string", "description": "Teams conversation ID." },
+            "service_url": { "type": "string", "description": "Optional regional Bot Framework service URL." }
+          }
+        }
+    source: file://tools.lua
+    method: read
+    modules: [ctx]
+    imports:
+      service: kickside.teams.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: send_message_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.teams.security:secret_context_dispatch
+        - kickside.teams.security:secret_context_read
+        - kickside.teams.security:deny_private_http
+        - kickside.teams.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Send Teams Message
+      llm_alias: TeamsSendMessage
+      llm_description: Send a message or thread reply to a Microsoft Teams conversation. Requires human approval.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["conversation_id", "text"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "conversation_id": { "type": "string", "description": "Target Teams conversation ID." },
+            "text": { "type": "string", "description": "Markdown or plain-text message body (max 28000 bytes)." },
+            "reply_to_id": { "type": "string", "description": "Optional activity ID to reply inside a thread." },
+            "service_url": { "type": "string", "description": "Optional regional Bot Framework service URL." }
+          }
+        }
+    source: file://tools.lua
+    method: send_message
+    modules: [ctx]
+    imports:
+      service: kickside.teams.client:service
+      tool_result: kickside.contract:tool_result

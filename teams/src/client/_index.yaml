@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.teams.client
+entries:
+  - name: url_guard
+    kind: library.lua
+    source: file://url_guard.lua
+
+  - name: auth
+    kind: library.lua
+    source: file://auth.lua
+    modules:
+      - http_client
+      - json
+      - time
+    imports:
+      url_guard: kickside.teams.client:url_guard
+
+  - name: api
+    kind: library.lua
+    source: file://api.lua
+    modules:
+      - http_client
+      - json
+      - time
+    imports:
+      url_guard: kickside.teams.client:url_guard
+      auth: kickside.teams.client:auth
+
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    modules:
+      - security
+      - json
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.teams.client:url_guard
+      auth: kickside.teams.client:auth
+      api: kickside.teams.client:api
