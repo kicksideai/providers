@@ -105,7 +105,7 @@ function M.new(deps: Deps?)
             end
             local result: { [string]: unknown } = { success = true, data = data }
             if type(data) == "table" then
-                local d = data :: { ["@odata.nextLink"]: string? }
+                local d = data :: { [string]: unknown }
                 if type(d["@odata.nextLink"]) == "string" and d["@odata.nextLink"] ~= "" then
                     result.next_cursor = d["@odata.nextLink"]
                     result.has_more = true

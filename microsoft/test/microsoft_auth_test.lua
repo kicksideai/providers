@@ -78,12 +78,15 @@ local function define_tests()
                 NS .. ".security:secret_context_read",
             }) do
                 local pol = assert(registry.get(pol_id))
-                local resources = pol.policy.resources
+                local pdata = pol.data and pol.data.policy or (pol :: any).policy
+                local resources = pdata and pdata.resources
                 if type(resources) == "string" then
-                    test.is_nil(resources:find("*", 1, true), "wildcard forbidden in " .. pol_id)
+                    local star = resources:find("*", 1, true)
+                    test.is_nil(star, "wildcard forbidden in " .. pol_id)
                 elseif type(resources) == "table" then
                     for _, r in ipairs(resources) do
-                        test.is_nil(tostring(r):find("*", 1, true), "wildcard forbidden in " .. pol_id .. ": " .. tostring(r))
+                        local star = tostring(r):find("*", 1, true)
+                        test.is_nil(star, "wildcard forbidden in " .. pol_id .. ": " .. tostring(r))
                     end
                 end
             end

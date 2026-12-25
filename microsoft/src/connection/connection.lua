@@ -12,7 +12,8 @@ local function run(action: string, params: types.Object): (types.Result?, error?
     local id, err = base.component_id()
     if not id then return nil, err end
     local deadline = ctx.get("deadline")
-    return service.new().run(action, params, id, false, type(deadline) == "string" and deadline or nil)
+    local result, rerr = service.new().run(action, params, id, false, type(deadline) == "string" and deadline or nil)
+    return result :: types.Result?, rerr
 end
 
 function M.test_connection(_args: unknown): (types.Result?, error?)

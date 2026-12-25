@@ -323,8 +323,8 @@ function M.new(deps: Deps?)
         repeat
             local data, err = graph.list_mail_folders(token, { limit = PAGE_MAX, cursor = cursor }, opts)
             if err then return nil, err end
-            local body = (data or {}) :: { value: { { [string]: unknown } }?, ["@odata.nextLink"]: string? }
-            for _, row in ipairs(body.value or {}) do
+            local body = (data or {}) :: { [string]: unknown }
+            for _, row in ipairs((body.value or {}) :: { { [string]: unknown } }) do
                 local name = tostring(row.displayName or row.id or "Folder")
                 local role = ROLE_MAP[name:lower()]
                 local folder: { [string]: unknown } = {
@@ -339,7 +339,7 @@ function M.new(deps: Deps?)
                 if type(row.unreadItemCount) == "number" then folder.unread = math.floor(row.unreadItemCount) end
                 folders[#folders + 1] = folder
             end
-            cursor = type(body["@odata.nextLink"]) == "string" and body["@odata.nextLink"] or nil
+            cursor = type(body["@odata.nextLink"]) == "string" and (body["@odata.nextLink"] :: string) or nil
             pages = pages + 1
         until not cursor or pages >= 10
         return { folders = folders }, nil
@@ -368,9 +368,9 @@ function M.new(deps: Deps?)
         end
         local data, err = graph.list_messages(token, params, opts)
         if err then return nil, err end
-        local body = (data or {}) :: { value: { { [string]: unknown } }?, ["@odata.nextLink"]: string? }
+        local body = (data or {}) :: { [string]: unknown }
         local messages: { { [string]: unknown } } = {}
-        for _, row in ipairs(body.value or {}) do
+        for _, row in ipairs((body.value or {}) :: { { [string]: unknown } }) do
             messages[#messages + 1] = map_summary(row)
         end
         -- Guarantee newest-first order even when Graph returns $search results.
@@ -462,9 +462,9 @@ function M.new(deps: Deps?)
         end
         local data, err = graph.list_messages(token, params, opts)
         if err then return nil, err end
-        local body = (data or {}) :: { value: { { [string]: unknown } }?, ["@odata.nextLink"]: string? }
+        local body = (data or {}) :: { [string]: unknown }
         local messages: { { [string]: unknown } } = {}
-        for _, row in ipairs(body.value or {}) do
+        for _, row in ipairs((body.value or {}) :: { { [string]: unknown } }) do
             messages[#messages + 1] = map_summary(row)
         end
         table.sort(messages, function(a, b)
@@ -528,15 +528,11 @@ function M.new(deps: Deps?)
             end
             if err then return nil, err end
         end
-        local body = (data or {}) :: {
-            value: { { [string]: unknown } }?,
-            ["@odata.nextLink"]: string?,
-            ["@odata.deltaLink"]: string?,
-        }
+        local body = (data or {}) :: { [string]: unknown }
         local changes: { { [string]: unknown } } = {}
         -- When called with neither cursor nor since, establish a baseline cursor without replaying old mail.
         if delta_url or since or gap then
-            for _, row in ipairs(body.value or {}) do
+            for _, row in ipairs((body.value or {}) :: { { [string]: unknown } }) do
                 local id = tostring(row.id or "")
                 if row["@removed"] ~= nil then
                     changes[#changes + 1] = { id = id, kind = "removed" }

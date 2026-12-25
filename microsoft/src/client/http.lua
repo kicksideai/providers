@@ -247,7 +247,7 @@ function M.request(method: string, path_or_url: string, token: string, opts: Req
             details = { code = "unavailable" },
         })
     end
-    local status = tonumber(resp.status_code) or 0
+    local status = math.floor(tonumber(resp.status_code) or 0)
     local body = type(resp.body) == "string" and resp.body or ""
     local resp_headers = type(resp.headers) == "table" and resp.headers or {}
     if status < 200 or status >= 300 then
