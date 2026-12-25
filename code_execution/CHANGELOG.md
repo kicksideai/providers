@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.35](https://github.com/kicksideai/providers/compare/code-execution-v0.1.34...code-execution-v0.1.35) (2026-12-25)
+
+
+### Bug Fixes
+
+* **code_execution:** bound sandbox allocations with a per-run byte budget ([#461](https://github.com/kicksideai/providers/issues/461)) ([03e882d](https://github.com/kicksideai/providers/commit/03e882ddc6a2744fcee97eb1be19caef5abd4088))
+
 ## [0.1.34](https://github.com/kicksideai/providers/compare/code-execution-v0.1.33...code-execution-v0.1.34) (2026-12-24)
 
 

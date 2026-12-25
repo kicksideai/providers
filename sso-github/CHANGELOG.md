@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.19](https://github.com/kicksideai/providers/compare/sso-github-v0.1.18...sso-github-v0.1.19) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** restrict secret settings reads, require HTTPS endpoints, and extend secret contract tests ([#466](https://github.com/kicksideai/providers/issues/466)) ([4462f3f](https://github.com/kicksideai/providers/commit/4462f3ff93c56d4a0faebb58c12b5e02362f62b1))
+* **sso:** require the sign-in module that reads protected provider settings ([#469](https://github.com/kicksideai/providers/issues/469)) ([7069c2b](https://github.com/kicksideai/providers/commit/7069c2bcd35dc038c016a64a75432653c51473c2))
+
 ## [0.1.18](https://github.com/kicksideai/providers/compare/sso-github-v0.1.17...sso-github-v0.1.18) (2026-12-24)
 
 

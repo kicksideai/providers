@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.41](https://github.com/kicksideai/providers/compare/webscout-v0.1.40...webscout-v0.1.41) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** restrict secret settings reads, require HTTPS endpoints, and extend secret contract tests ([#466](https://github.com/kicksideai/providers/issues/466)) ([4462f3f](https://github.com/kicksideai/providers/commit/4462f3ff93c56d4a0faebb58c12b5e02362f62b1))
+* **simplefin,webscout,mcp-client:** add outbound private-address deny policies and request bounds ([#460](https://github.com/kicksideai/providers/issues/460)) ([d2e9a90](https://github.com/kicksideai/providers/commit/d2e9a90490e54ea58544db29ae286061c9b0cf60))
+
 ## [0.1.40](https://github.com/kicksideai/providers/compare/webscout-v0.1.39...webscout-v0.1.40) (2026-12-24)
 
 

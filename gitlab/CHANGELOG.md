@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.16](https://github.com/kicksideai/providers/compare/gitlab-v0.1.15...gitlab-v0.1.16) (2026-12-25)
+
+
+### Features
+
+* **connections:** polish setup forms and mark technical schema fields advanced ([#465](https://github.com/kicksideai/providers/issues/465)) ([9cf3163](https://github.com/kicksideai/providers/commit/9cf3163d79cacccb187197302aa97dbc010b7ee1))
+
 ## [0.1.15](https://github.com/kicksideai/providers/compare/gitlab-v0.1.14...gitlab-v0.1.15) (2026-12-24)
 
 

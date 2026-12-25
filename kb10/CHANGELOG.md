@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.84](https://github.com/kicksideai/providers/compare/kb10-v0.2.83...kb10-v0.2.84) (2026-12-25)
+
+
+### Bug Fixes
+
+* **kb10:** expose wiki and node read tools with meta.public ([#449](https://github.com/kicksideai/providers/issues/449)) ([9690d60](https://github.com/kicksideai/providers/commit/9690d60f899acf4c0cf4ff8fd1c3b759c8f883b6))
+* **providers:** retry transient raft errors during singleton claim ([#453](https://github.com/kicksideai/providers/issues/453)) ([74c11cd](https://github.com/kicksideai/providers/commit/74c11cd2293c4ff1e4bbe2a3616fd81d332a2eb2))
+* **providers:** use bundled tabler icons for mail transports and kx-tokens in mcp-client and kb10 ([#463](https://github.com/kicksideai/providers/issues/463)) ([8fb2f8b](https://github.com/kicksideai/providers/commit/8fb2f8b40057b577e981aa4a177887bc6b325127))
+
 ## [0.2.83](https://github.com/kicksideai/providers/compare/kb10-v0.2.82...kb10-v0.2.83) (2026-12-24)
 
 

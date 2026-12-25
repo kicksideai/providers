@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.18](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.17...mcp-client-v0.2.18) (2026-12-25)
+
+
+### Features
+
+* **connections:** polish setup forms and mark technical schema fields advanced ([#465](https://github.com/kicksideai/providers/issues/465)) ([9cf3163](https://github.com/kicksideai/providers/commit/9cf3163d79cacccb187197302aa97dbc010b7ee1))
+* **mcp-client:** curated remote MCP server catalog ([#450](https://github.com/kicksideai/providers/issues/450)) ([fdff107](https://github.com/kicksideai/providers/commit/fdff1073d63da5193e1798a1cf92fab7fc1f6d31))
+
+
+### Bug Fixes
+
+* **providers:** restrict secret settings reads, require HTTPS endpoints, and extend secret contract tests ([#466](https://github.com/kicksideai/providers/issues/466)) ([4462f3f](https://github.com/kicksideai/providers/commit/4462f3ff93c56d4a0faebb58c12b5e02362f62b1))
+* **providers:** retry transient raft errors during singleton claim ([#453](https://github.com/kicksideai/providers/issues/453)) ([74c11cd](https://github.com/kicksideai/providers/commit/74c11cd2293c4ff1e4bbe2a3616fd81d332a2eb2))
+* **providers:** use bundled tabler icons for mail transports and kx-tokens in mcp-client and kb10 ([#463](https://github.com/kicksideai/providers/issues/463)) ([8fb2f8b](https://github.com/kicksideai/providers/commit/8fb2f8b40057b577e981aa4a177887bc6b325127))
+* **simplefin,webscout,mcp-client:** add outbound private-address deny policies and request bounds ([#460](https://github.com/kicksideai/providers/issues/460)) ([d2e9a90](https://github.com/kicksideai/providers/commit/d2e9a90490e54ea58544db29ae286061c9b0cf60))
+
 ## [0.2.17](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.16...mcp-client-v0.2.17) (2026-12-24)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.48](https://github.com/kicksideai/providers/compare/google-v0.1.47...google-v0.1.48) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** restrict secret settings reads, require HTTPS endpoints, and extend secret contract tests ([#466](https://github.com/kicksideai/providers/issues/466)) ([4462f3f](https://github.com/kicksideai/providers/commit/4462f3ff93c56d4a0faebb58c12b5e02362f62b1))
+
 ## [0.1.47](https://github.com/kicksideai/providers/compare/google-v0.1.46...google-v0.1.47) (2026-12-24)
 
 
