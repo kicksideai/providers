@@ -139,6 +139,36 @@ entries:
         value: app:processes
       - name: kickside.core.projections:process_host
         value: app:processes
+      - name: kickside.core.retention:api_router
+        value: app:api
+      - name: kickside.core.threads:api_router
+        value: app:api
+      - name: kickside.core.threads.hydration:api_router
+        value: app:api
+      - name: kickside.core.projections:api_router
+        value: app:api
+      - name: kickside.core.retention:env_storage
+        value: app:env_storage
+      - name: kickside.core.projections:env_storage
+        value: app:env_storage
+      - name: kickside.core.jobs:target_db
+        value: app:db
+      - name: kickside.core.jobs:temp_fs
+        value: app:temp_fs
+      - name: kickside.core.jobs:process_host
+        value: app:processes
+      - name: kickside.core.jobs:api_router
+        value: app:api
+      - name: kickside.core.scheduler:process_host
+        value: app:processes
+      - name: kickside.core.scheduler:env_storage
+        value: app:env_storage
+      - name: kickside.uploads:database_resource
+        value: app:db
+      - name: kickside.uploads:env_storage
+        value: app:env_storage
+      - name: kickside.uploads:api_router
+        value: app:api
       - name: kickside.uploads:storage_id
         value: app:temp_fs
       - name: kickside.uploads:ui_server

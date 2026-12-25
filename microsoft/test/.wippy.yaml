@@ -30,17 +30,6 @@ registry:
 workspace:
   replacements:
     kickside/microsoft: ..
-    kickside/security: ../../../kickside/platform/security
-    kickside/realtime-dispatch: ../../../kickside/core/realtime-dispatch
-    kickside/component: ../../../kickside/core/component
-    kickside/connection: ../../../kickside/platform/connection
-    kickside/contract: ../../../kickside/core/contract
-    kickside/core: ../../../kickside/core/core
-    kickside/execution: ../../../kickside/core/execution
-    kickside/jobs: ../../../kickside/core/jobs
-    kickside/settings: ../../../kickside/platform/settings
-    kickside/users: ../../../kickside/platform/users
-    kickside/oauth: ../../../kickside/platform/oauth
 directories:
   src: .
   modules: .wippy
