@@ -1,6 +1,12 @@
+local endpoints = require("endpoints")
 local M = {}
 
 M.API_BASE = "https://api.bitbucket.org/2.0"
+
+function M.api_base(): string
+    local base = endpoints.get("kickside.bitbucket:endpoints", "api")
+    return (base:gsub("/+$", ""))
+end
 M.AUTH_API_TOKEN = "api_token"
 M.AUTH_ACCESS_TOKEN = "access_token"
 

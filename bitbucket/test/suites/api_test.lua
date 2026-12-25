@@ -63,10 +63,22 @@ local function define_tests()
             test.eq(failure:details().credential, "[redacted]")
         end)
 
-        test.it("targets the fixed Bitbucket Cloud REST 2.0 base", function()
+        test.it("targets the configured Bitbucket Cloud REST 2.0 base", function()
             test.eq(types.API_BASE, "https://api.bitbucket.org/2.0")
+            test.eq(types.api_base(), "https://api.bitbucket.org/2.0")
             test.eq(api.build_url("/user", nil), "https://api.bitbucket.org/2.0/user")
             test.eq(api.build_url("/user", {}), "https://api.bitbucket.org/2.0/user")
+        end)
+
+        test.it("honors an overridden api_base when building request URLs", function()
+            local orig = types.api_base
+            types.api_base = function(): string return "https://bitbucket.example.test/2.0" end
+            local ok, err = pcall(function()
+                test.eq(api.build_url("/repositories/northwind/orders/pullrequests", { state = "OPEN" }),
+                    "https://bitbucket.example.test/2.0/repositories/northwind/orders/pullrequests?state=OPEN")
+            end)
+            types.api_base = orig
+            if not ok then error(err) end
         end)
 
         test.it("builds sorted, percent-encoded query strings", function()
