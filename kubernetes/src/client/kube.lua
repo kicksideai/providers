@@ -110,7 +110,7 @@ local function do_request(conn: any, method: string, path: string, query: { [str
     if not reply then
         return nil, nil, errors.new({ kind = errors.UNAVAILABLE, message = "Kubernetes API returned no response" })
     end
-    local code = tonumber(reply.status_code) or 0
+    local code: integer = math.floor(tonumber(reply.status_code) or 0)
     local raw = type(reply.body) == "string" and (reply.body :: string) or ""
     if code < 200 or code >= 300 then
         return nil, code, status_error(code, raw, secrets)
