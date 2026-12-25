@@ -23,6 +23,7 @@ const name = ref('')
 const repoScope = ref<'public_repo' | 'repo'>('public_repo')
 const readOrg = ref(false)
 const token = ref('')
+const showToken = ref(false)
 let popup: Window | null = null
 let popupTimer: ReturnType<typeof setInterval> | null = null
 let expectedCallbackOrigin = ''
@@ -214,9 +215,9 @@ onUnmounted(() => {
 
 <template>
   <div class="gh">
-    <div class="gh-tabs">
-      <button type="button" :class="['gh-tab', { on: mode === 'oauth' }]" :disabled="busy" @click="mode = 'oauth'">GitHub OAuth</button>
-      <button type="button" :class="['gh-tab', { on: mode === 'pat' }]" :disabled="busy" @click="mode = 'pat'">Personal access token</button>
+    <div class="gh-tabs" role="tablist" aria-label="GitHub authentication method">
+      <button type="button" role="tab" :aria-selected="mode === 'oauth'" :class="['gh-tab', { on: mode === 'oauth' }]" :disabled="busy" @click="mode = 'oauth'">GitHub OAuth</button>
+      <button type="button" role="tab" :aria-selected="mode === 'pat'" :class="['gh-tab', { on: mode === 'pat' }]" :disabled="busy" @click="mode = 'pat'">Personal access token</button>
     </div>
 
     <label class="gh-field">
@@ -260,11 +261,21 @@ onUnmounted(() => {
       <p class="gh-hint">Use a fine-grained or classic GitHub token only when OAuth is unavailable. The token is stored in the connection private context.</p>
       <label class="gh-field">
         <span>Personal access token</span>
-        <input v-model="token" type="password" placeholder="github_pat_..." :disabled="busy" @keydown.enter.prevent="savePat" />
+        <span class="gh-pw-wrap">
+          <input v-model="token" :type="showToken ? 'text' : 'password'" autocomplete="new-password" placeholder="github_pat_..." :disabled="busy" @keydown.enter.prevent="savePat" />
+          <button
+            type="button"
+            class="gh-reveal"
+            :disabled="busy"
+            :aria-label="showToken ? 'Hide token' : 'Show token'"
+            :aria-pressed="showToken"
+            @click="showToken = !showToken"
+          >{{ showToken ? 'Hide' : 'Show' }}</button>
+        </span>
       </label>
       <button class="gh-primary" type="button" :disabled="busy" @click="savePat">{{ busy ? 'Saving...' : 'Save token connection' }}</button>
     </div>
 
-    <p v-if="error" class="gh-error">{{ error }}</p>
+    <p v-if="error" class="gh-error" role="alert">{{ error }}</p>
   </div>
 </template>

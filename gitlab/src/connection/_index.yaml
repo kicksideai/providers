@@ -23,6 +23,8 @@ entries:
             label: GitLab URL
             type: text
             required: false
+            advanced: true
+            default: https://gitlab.com
             placeholder: https://gitlab.com
             help: GitLab instance URL. Leave blank for https://gitlab.com.
           - key: token

@@ -1,5 +1,5 @@
 import { W as o, l as n } from "./wc-runtime-CuuaQDIp.js";
-import { s as i } from "./styles-Vh50Iq9L.js";
+import { s as i } from "./styles-7V8VCx6m.js";
 import { define as s } from "@wippy-fe/proxy";
 const r = { props: { type: "object", properties: { "provider-id": { type: "string", description: "Provider key (atlassian)", default: "" }, "component-id": { type: "string", description: "Existing connection id when reauthorizing", default: "" } } } }, a = {
   wippy: r
@@ -13,7 +13,7 @@ class t extends o {
     };
   }
   static get vueConfig() {
-    return n(() => import("./Connect-C_lZ1bJx.js").then((e) => ({ rootComponent: e.default })), { surface: "compact", loading: "Loading Atlassian connection…", failed: "Could not load the Atlassian connection form. Reload the page to try again.", delay: 200, timeout: 3e4 });
+    return n(() => import("./Connect-B-zMYPEu.js").then((e) => ({ rootComponent: e.default })), { surface: "compact", loading: "Loading Atlassian connection…", failed: "Could not load the Atlassian connection form. Reload the page to try again.", delay: 200, timeout: 3e4 });
   }
 }
 async function m() {

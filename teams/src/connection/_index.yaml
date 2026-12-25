@@ -46,17 +46,20 @@ entries:
             label: Default Bot Framework service URL
             type: text
             required: false
+            advanced: true
             default: https://smba.trafficmanager.net/amer
             help: Regional Microsoft Bot Framework HTTPS endpoint (*.botframework.com or *.trafficmanager.net).
           - key: allowed_tenants
             label: Allowed tenant IDs (optional)
             type: text
             required: false
+            advanced: true
             help: Comma-separated Entra tenant UUIDs permitted to deliver inbound webhook activities.
           - key: webhook_secret
             label: Webhook shared secret (optional)
             type: password
             required: false
+            advanced: true
             help: Optional shared secret verified in constant time via X-Teams-Webhook-Secret header.
     contracts:
       - contract: kickside.contract:component

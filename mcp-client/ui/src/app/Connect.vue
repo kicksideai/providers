@@ -44,9 +44,23 @@ const headerValue = ref('')
 const protocolVersion = ref('2025-11-25')
 const showSecret = ref(false)
 const advancedOpen = ref(false)
+const advPanelId = `mcp-adv-${Math.random().toString(36).slice(2, 9)}`
 const busy = ref(false)
 const error = ref('')
 const result = ref<{ toolCount: number } | null>(null)
+
+const advancedCustomizedCount = computed(() => {
+  let count = 0
+  if (authMode.value === 'oauth') {
+    if (clientId.value.trim()) count += 1
+    if (clientSecret.value) count += 1
+    if (clientAuthMethod.value !== 'none') count += 1
+    if (scopes.value.trim()) count += 1
+  }
+  const defaultProtocol = selectedPreset.value?.protocol_version || '2025-11-25'
+  if (protocolVersion.value.trim() && protocolVersion.value.trim() !== defaultProtocol) count += 1
+  return count
+})
 
 const availableAuthModes = computed(() => {
   if (!selectedPreset.value) return ALL_AUTH_MODES
@@ -275,13 +289,13 @@ async function save() {
         </button>
       </div>
       <p v-if="authMode==='oauth'" class="footnote">Sign in on the server’s authorization page and choose the access to grant. KickSide renews the connection automatically when supported.</p>
-      <label v-if="authMode==='bearer'" class="field secret-field"><span>Access token <em>Required</em></span><span class="secret-wrap"><input v-model="bearerToken" :type="showSecret?'text':'password'" autocomplete="new-password" placeholder="Paste a token issued for this MCP server" /><button type="button" class="reveal" :aria-label="showSecret?'Hide token':'Show token'" @click="showSecret=!showSecret">{{showSecret?'Hide':'Show'}}</button></span><small>Sent as <code>Authorization: Bearer</code> on every MCP request.</small></label>
-      <div v-if="authMode==='header'" class="header-pair"><label class="field"><span>Header name <em>Required</em></span><input v-model="headerName" autocomplete="off" placeholder="X-API-Key" /></label><label class="field secret-field"><span>Header value <em>Required</em></span><span class="secret-wrap"><input v-model="headerValue" :type="showSecret?'text':'password'" autocomplete="new-password" /><button type="button" class="reveal" @click="showSecret=!showSecret">{{showSecret?'Hide':'Show'}}</button></span></label></div>
+      <label v-if="authMode==='bearer'" class="field secret-field"><span>Access token <em>Required</em></span><span class="secret-wrap"><input v-model="bearerToken" :type="showSecret?'text':'password'" autocomplete="new-password" placeholder="Paste a token issued for this MCP server" /><button type="button" class="reveal" :aria-label="showSecret?'Hide token':'Show token'" :aria-pressed="showSecret" @click="showSecret=!showSecret">{{showSecret?'Hide':'Show'}}</button></span><small>Sent as <code>Authorization: Bearer</code> on every MCP request.</small></label>
+      <div v-if="authMode==='header'" class="header-pair"><label class="field"><span>Header name <em>Required</em></span><input v-model="headerName" autocomplete="off" placeholder="X-API-Key" /></label><label class="field secret-field"><span>Header value <em>Required</em></span><span class="secret-wrap"><input v-model="headerValue" :type="showSecret?'text':'password'" autocomplete="new-password" /><button type="button" class="reveal" :aria-label="showSecret?'Hide header value':'Show header value'" :aria-pressed="showSecret" @click="showSecret=!showSecret">{{showSecret?'Hide':'Show'}}</button></span></label></div>
       <p class="security-note"><span aria-hidden="true">◆</span> Credentials stay on the server and never enter agent prompts.</p>
     </section>
 
-    <button type="button" class="advanced-toggle" :aria-expanded="advancedOpen" @click="advancedOpen=!advancedOpen"><span>Advanced protocol settings</span><span>{{advancedOpen?'−':'+'}}</span></button>
-    <section v-if="advancedOpen" class="advanced">
+    <button type="button" class="advanced-toggle" :aria-expanded="advancedOpen" :aria-controls="advPanelId" @click="advancedOpen=!advancedOpen"><span class="advanced-toggle-label">Advanced protocol settings<span v-if="advancedCustomizedCount" class="adv-badge">{{advancedCustomizedCount}} customized</span></span><span>{{advancedOpen?'−':'+'}}</span></button>
+    <section v-if="advancedOpen" :id="advPanelId" class="advanced">
       <template v-if="authMode==='oauth'">
         <label class="field"><span>OAuth client id</span><input v-model="clientId" autocomplete="off" /><small>Leave blank for automatic client registration. Some services require a registered client.</small></label>
         <label class="field"><span>OAuth client secret</span><input v-model="clientSecret" type="password" autocomplete="new-password" /></label>

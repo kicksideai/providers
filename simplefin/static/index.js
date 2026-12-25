@@ -12,7 +12,7 @@ class r extends o {
     };
   }
   static get vueConfig() {
-    return p(() => import("./Connect-DejGtFZ8.js").then((a) => ({ rootComponent: a.default })), { surface: "compact", loading: "Loading SimpleFIN connection…", failed: "Could not load the SimpleFIN connection form. Reload the page to try again.", delay: 200, timeout: 3e4 });
+    return p(() => import("./Connect-DLKG3jW2.js").then((a) => ({ rootComponent: a.default })), { surface: "compact", loading: "Loading SimpleFIN connection…", failed: "Could not load the SimpleFIN connection form. Reload the page to try again.", delay: 200, timeout: 3e4 });
   }
 }
 async function v() {

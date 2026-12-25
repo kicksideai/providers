@@ -40,6 +40,8 @@ const deployment = ref<'cloud' | 'server'>('cloud')
 const email = ref('')
 const apiToken = ref('')
 const pat = ref('')
+const showApiToken = ref(false)
+const showPat = ref(false)
 
 const reauth = computed(() => props.value.componentId || '')
 const connName = computed(() => name.value.trim() || 'Atlassian')
@@ -222,19 +224,19 @@ async function saveCredential() {
 
 <template>
   <div class="atl">
-    <div class="atl-tabs">
-      <button :class="['atl-tab', { on: mode === 'oauth' }]" @click="mode = 'oauth'">Sign in with Atlassian</button>
-      <button :class="['atl-tab', { on: mode === 'credential' }]" @click="mode = 'credential'">API token / PAT</button>
+    <div class="atl-tabs" role="tablist" aria-label="Atlassian authentication method">
+      <button type="button" role="tab" :aria-selected="mode === 'oauth'" :class="['atl-tab', { on: mode === 'oauth' }]" :disabled="busy" @click="mode = 'oauth'">Sign in with Atlassian</button>
+      <button type="button" role="tab" :aria-selected="mode === 'credential'" :class="['atl-tab', { on: mode === 'credential' }]" :disabled="busy" @click="mode = 'credential'">API token / PAT</button>
     </div>
 
     <label class="atl-field">
       <span>Connection name</span>
-      <input v-model="name" type="text" placeholder="Atlassian" />
+      <input v-model="name" type="text" placeholder="Atlassian" :disabled="busy" @keydown.enter.prevent="mode === 'credential' ? saveCredential() : connectOAuth()" />
     </label>
 
     <div v-if="mode === 'oauth'" class="atl-pane">
       <p class="atl-hint">Authorize KickSide to access your Atlassian Jira and Confluence. Opens a secure Atlassian sign-in window.</p>
-      <button class="atl-primary" :disabled="busy" @click="connectOAuth">{{ busy ? 'Connecting…' : 'Connect Atlassian' }}</button>
+      <button type="button" class="atl-primary" :disabled="busy" @click="connectOAuth">{{ busy ? 'Connecting…' : 'Connect Atlassian' }}</button>
       <div v-if="pendingAuthUrl" class="atl-warn">
         <span>Your browser blocked the popup.</span>
         <button type="button" @click="openBlockedPopup">Open authorization</button>
@@ -244,11 +246,12 @@ async function saveCredential() {
     <div v-else class="atl-pane">
       <label class="atl-field">
         <span>Site URL</span>
-        <input v-model="siteUrl" type="text" placeholder="https://your-org.atlassian.net" />
+        <input v-model="siteUrl" type="url" :placeholder="deployment === 'cloud' ? 'https://your-org.atlassian.net' : 'https://jira.company.com'" :disabled="busy" @keydown.enter.prevent="saveCredential" />
+        <em>{{ deployment === 'cloud' ? 'Your Atlassian Cloud site base URL.' : 'Base URL of your Jira or Confluence Server / Data Center instance.' }}</em>
       </label>
       <label class="atl-field">
         <span>Deployment</span>
-        <select v-model="deployment">
+        <select v-model="deployment" :disabled="busy">
           <option value="cloud">Cloud (email + API token)</option>
           <option value="server">Server / Data Center (PAT)</option>
         </select>
@@ -256,20 +259,40 @@ async function saveCredential() {
       <template v-if="deployment === 'cloud'">
         <label class="atl-field">
           <span>Account email</span>
-          <input v-model="email" type="email" placeholder="you@example.com" />
+          <input v-model="email" type="email" placeholder="you@example.com" :disabled="busy" @keydown.enter.prevent="saveCredential" />
         </label>
         <label class="atl-field">
           <span>API token</span>
-          <input v-model="apiToken" type="password" placeholder="Atlassian API token" />
+          <span class="atl-pw-wrap">
+            <input v-model="apiToken" :type="showApiToken ? 'text' : 'password'" autocomplete="new-password" placeholder="Atlassian API token" :disabled="busy" @keydown.enter.prevent="saveCredential" />
+            <button
+              type="button"
+              class="atl-reveal"
+              :disabled="busy"
+              :aria-label="showApiToken ? 'Hide API token' : 'Show API token'"
+              :aria-pressed="showApiToken"
+              @click="showApiToken = !showApiToken"
+            >{{ showApiToken ? 'Hide' : 'Show' }}</button>
+          </span>
         </label>
       </template>
       <label v-else class="atl-field">
         <span>Personal access token</span>
-        <input v-model="pat" type="password" placeholder="Server/DC PAT" />
+        <span class="atl-pw-wrap">
+          <input v-model="pat" :type="showPat ? 'text' : 'password'" autocomplete="new-password" placeholder="Server/DC PAT" :disabled="busy" @keydown.enter.prevent="saveCredential" />
+          <button
+            type="button"
+            class="atl-reveal"
+            :disabled="busy"
+            :aria-label="showPat ? 'Hide personal access token' : 'Show personal access token'"
+            :aria-pressed="showPat"
+            @click="showPat = !showPat"
+          >{{ showPat ? 'Hide' : 'Show' }}</button>
+        </span>
       </label>
-      <button class="atl-primary" :disabled="busy" @click="saveCredential">{{ busy ? 'Saving…' : 'Save connection' }}</button>
+      <button type="button" class="atl-primary" :disabled="busy" @click="saveCredential">{{ busy ? 'Saving…' : 'Save connection' }}</button>
     </div>
 
-    <p v-if="error" class="atl-error">{{ error }}</p>
+    <p v-if="error" class="atl-error" role="alert">{{ error }}</p>
   </div>
 </template>

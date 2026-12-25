@@ -46,6 +46,7 @@ entries:
             label: Default chat id
             type: text
             required: false
+            advanced: true
             placeholder: "-1001234567890 or @channel"
             help: Optional chat id used by resource discovery. Telegram bots cannot enumerate all chats; use inbound updates or a known chat id.
     contracts:

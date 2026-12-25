@@ -45,6 +45,9 @@ entries:
             label: Username
             type: text
             required: false
+            visible_if:
+              key: auth_mode
+              equals: basic
             help: Required for Basic authentication.
           - key: auth_secret
             label: Token / API key / password
@@ -61,6 +64,7 @@ entries:
             label: OpenAPI spec JSON (inline)
             type: textarea
             required: false
+            advanced: true
             help: Inline OpenAPI 3.x or Swagger 2.0 JSON (takes precedence over spec_url).
     contracts:
       - contract: kickside.contract:component

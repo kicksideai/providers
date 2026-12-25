@@ -217,6 +217,8 @@ entries:
             label: Protocol version
             type: text
             required: false
+            advanced: true
+            default: '2025-11-25'
             placeholder: 2025-11-25
     contracts:
       - contract: kickside.contract:component

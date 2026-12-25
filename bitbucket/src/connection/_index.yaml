@@ -24,6 +24,7 @@ entries:
             label: Authentication
             type: select
             required: true
+            default: api_token
             options:
               - label: Atlassian API token
                 value: api_token
@@ -36,6 +37,9 @@ entries:
             required_if:
               key: auth_type
               equals: api_token
+            visible_if:
+              key: auth_type
+              equals: api_token
             placeholder: you@example.com
           - key: api_token
             label: API token
@@ -43,11 +47,17 @@ entries:
             required_if:
               key: auth_type
               equals: api_token
+            visible_if:
+              key: auth_type
+              equals: api_token
             help: Create a scoped API token for Bitbucket at id.atlassian.com (Security -> API tokens) with the read:user:bitbucket, read:workspace:bitbucket, and read:repository:bitbucket scopes.
           - key: access_token
             label: Access token
             type: password
             required_if:
+              key: auth_type
+              equals: access_token
+            visible_if:
               key: auth_type
               equals: access_token
             help: Create it under the workspace, project, or repository settings (Access tokens) with at least Repositories Read.
