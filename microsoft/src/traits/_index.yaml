@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.microsoft.traits
+entries:
+  - name: reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Microsoft 365 Reader
+      public: true
+      comment: Read Outlook Mail, Calendar, and OneDrive through a selected Microsoft 365 connection.
+      icon: logos:microsoft-icon
+      tags:
+        - microsoft
+        - outlook
+        - calendar
+        - onedrive
+        - email
+        - read
+      provider: microsoft
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: >-
+      Use MicrosoftRead for read-only Microsoft 365 access (Outlook Mail, Calendar, OneDrive).
+      Actions: get_profile, list_mail_folders, list_messages, search_messages, get_message,
+      list_attachments, list_calendars, list_events, get_event, list_drive_items, search_drive,
+      get_drive_item. Pass action-specific params. Follow next_cursor when has_more is true.
+      Use the Microsoft 365 Operator capability for sending mail or modifying calendar events.
+    tools:
+      - kickside.microsoft.traits:read_tool
+  - name: read_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.microsoft.security:secret_context_dispatch
+        - kickside.microsoft.security:secret_context_read
+    meta:
+      type: tool
+      title: Microsoft 365 Read
+      llm_alias: MicrosoftRead
+      llm_description: Read Outlook Mail, Calendar, and OneDrive via Microsoft Graph v1.0 using named read-only actions.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "get_profile",
+                "list_mail_folders",
+                "list_messages",
+                "search_messages",
+                "get_message",
+                "list_attachments",
+                "list_calendars",
+                "list_events",
+                "get_event",
+                "list_drive_items",
+                "search_drive",
+                "get_drive_item"
+              ]
+            },
+            "params": {
+              "type": "object"
+            }
+          },
+          "required": ["action", "params"],
+          "additionalProperties": false
+        }
+      output_schema: '{"type": "object", "properties": {"success": {"type": "boolean"}, "data": {}, "error": {"type": "string"}, "status_code": {"type": "integer"}, "next_cursor": {"type": "string"}, "has_more": {"type": "boolean"}, "retry_after_ms": {"type": "integer"}}, "required": ["success"]}'
+    source: file://read_tool.lua
+    method: handler
+    modules:
+      - ctx
+    imports:
+      service: kickside.microsoft.client:service
+      tool_result: kickside.contract:tool_result
+  - name: operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Microsoft 365 Operator
+      public: true
+      comment: Send Outlook emails, create drafts, organize mail, and manage Calendar events with approval.
+      icon: logos:microsoft-icon
+      tags:
+        - microsoft
+        - outlook
+        - calendar
+        - email
+        - write
+      provider: microsoft
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: >-
+      Use MicrosoftWrite for mutating Microsoft 365 actions (every call requires approval).
+      Actions: send_mail, create_draft, move_message, create_event, update_event, delete_event.
+      Pass action-specific params. Always verify recipients, subjects, and event times before calling.
+    tools:
+      - kickside.microsoft.traits:write_tool
+  - name: write_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.microsoft.security:secret_context_dispatch
+        - kickside.microsoft.security:secret_context_read
+    meta:
+      type: tool
+      approval:
+        required: true
+        approve_all: true
+      title: Microsoft 365 Write
+      llm_alias: MicrosoftWrite
+      llm_description: Perform approval-gated Outlook Mail and Calendar mutations via Microsoft Graph v1.0.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "send_mail",
+                "create_draft",
+                "move_message",
+                "create_event",
+                "update_event",
+                "delete_event"
+              ]
+            },
+            "params": {
+              "type": "object"
+            }
+          },
+          "required": ["action", "params"],
+          "additionalProperties": false
+        }
+      output_schema: '{"type": "object", "properties": {"success": {"type": "boolean"}, "data": {}, "error": {"type": "string"}, "status_code": {"type": "integer"}, "next_cursor": {"type": "string"}, "has_more": {"type": "boolean"}, "retry_after_ms": {"type": "integer"}}, "required": ["success"]}'
+    source: file://write_tool.lua
+    method: handler
+    modules:
+      - ctx
+    imports:
+      service: kickside.microsoft.client:service
+      tool_result: kickside.contract:tool_result

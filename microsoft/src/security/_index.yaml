@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.microsoft.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Microsoft 365
+      surface: kickside.microsoft
+      intent: module_access
+      includes:
+        - kickside.microsoft.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.microsoft:endpoints
+        - kickside.microsoft.connection:connection
+        - kickside.microsoft.connection:get_status
+        - kickside.microsoft.connection:test_connection
+        - kickside.microsoft.connection:discover_resources
+        - kickside.microsoft.connection:delete
+        - kickside.microsoft.oauth:provider
+        - kickside.microsoft.oauth:settings_block
+        - kickside.microsoft.mailbox:describe
+        - kickside.microsoft.mailbox:list_folders
+        - kickside.microsoft.mailbox:search
+        - kickside.microsoft.mailbox:get_messages
+        - kickside.microsoft.mailbox:get_thread
+        - kickside.microsoft.mailbox:get_attachment
+        - kickside.microsoft.mailbox:changes
+        - kickside.microsoft.traits:reader
+        - kickside.microsoft.traits:read_tool
+        - kickside.microsoft.traits:operator
+        - kickside.microsoft.traits:write_tool
+        - kickside.microsoft.mcp:reader
+        - kickside.microsoft.mcp:operator
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.microsoft:endpoints
+        - kickside.microsoft.client:http
+        - kickside.microsoft.client:graph
+        - kickside.microsoft.client:service
+        - kickside.microsoft.connection:implementation
+        - kickside.microsoft.mailbox:driver_lib
+      actions:
+        - registry.get
+        - funcs.call
+      effect: allow

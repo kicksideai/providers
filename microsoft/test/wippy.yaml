@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: microsoft-test
+type: application
+description: Standalone Microsoft 365 contract, mailbox driver, and HTTP adapter harness.

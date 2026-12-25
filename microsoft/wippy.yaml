@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: microsoft
+type: plugin
+description: "Connect Microsoft 365 (Outlook Mail, Calendar, and OneDrive) to your agents."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - oauth
+  - microsoft
+  - outlook
+  - calendar
+  - onedrive
+  - email
+  - mailbox
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - test/**
+  - test:**
+  - .wippy/**
+  - .wippy:**
+  - '**/*.map'
+  - '**/node_modules/**'
+  - app:**
+  - app.**:**
