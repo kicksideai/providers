@@ -20,9 +20,19 @@ local function open_read(args: any)
     return transport.connect(connection_id(args), false)
 end
 
+local function error_details(result: any): { [string]: any }
+    return {
+        error_code = result.error_code,
+        status_code = result.status_code,
+        retryable = result.retryable,
+        request_id = result.request_id,
+        data = result.data,
+    }
+end
+
 local function finish(result: any, request_err: any)
     if not result then return nil, request_err end
-    if not result.success then return tool_result.domain_error(result.error, result) end
+    if not result.success then return tool_result.domain_error(result.error, error_details(result)) end
     return tool_result.ok(result.data)
 end
 
@@ -77,10 +87,10 @@ function M.get_revenue_summary(args: any)
     end
     local subs_res, subs_err = transport.list_subscriptions(conn, sub_opts)
     if not subs_res then return nil, subs_err end
-    if not subs_res.success then return tool_result.domain_error(subs_res.error, subs_res) end
+    if not subs_res.success then return tool_result.domain_error(subs_res.error, error_details(subs_res)) end
     local ch_res, ch_err = transport.list_charges(conn, ch_opts)
     if not ch_res then return nil, ch_err end
-    if not ch_res.success then return tool_result.domain_error(ch_res.error, ch_res) end
+    if not ch_res.success then return tool_result.domain_error(ch_res.error, error_details(ch_res)) end
     local subs = type(subs_res.data) == "table" and type(subs_res.data.data) == "table" and subs_res.data.data or {}
     local charges = type(ch_res.data) == "table" and type(ch_res.data.data) == "table" and ch_res.data.data or {}
     local summary = revenue.summarize(subs, charges)

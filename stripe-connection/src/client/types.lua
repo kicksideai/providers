@@ -1,10 +1,12 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Shared typed shapes for kickside/stripe-connection.
 
-export type JsonValue = nil | boolean | number | string | { JsonValue } | { [string]: JsonValue }
-export type JsonObject = { [string]: JsonValue }
+local M = {}
 
-export type Conn = {
+type JsonValue = nil | boolean | number | string | { JsonValue } | { [string]: JsonValue }
+type JsonObject = { [string]: JsonValue }
+
+type Conn = {
     component_id: string?,
     api_key: string,
     mode: string,
@@ -12,7 +14,7 @@ export type Conn = {
     deadline: string?,
 }
 
-export type Result = {
+type Result = {
     success: boolean,
     status_code: integer?,
     data: JsonValue?,
@@ -22,4 +24,9 @@ export type Result = {
     request_id: string?,
 }
 
-return {}
+M.JsonValue = JsonValue
+M.JsonObject = JsonObject
+M.Conn = Conn
+M.Result = Result
+
+return M

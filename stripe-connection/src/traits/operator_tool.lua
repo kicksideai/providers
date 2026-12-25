@@ -42,7 +42,15 @@ end
 
 local function finish(result: any, request_err: any)
     if not result then return nil, request_err end
-    if not result.success then return tool_result.domain_error(result.error, result) end
+    if not result.success then
+        return tool_result.domain_error(result.error, {
+            error_code = result.error_code,
+            status_code = result.status_code,
+            retryable = result.retryable,
+            request_id = result.request_id,
+            data = result.data,
+        })
+    end
     return tool_result.ok(result.data)
 end
 
