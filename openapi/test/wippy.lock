@@ -14,8 +14,6 @@ modules:
       version: 0.0.0
     - name: kickside/jobs
       version: 0.0.0
-    - name: kickside/oauth
-      version: 0.0.0
     - name: kickside/openapi
       version: 0.0.0
     - name: kickside/realtime-dispatch

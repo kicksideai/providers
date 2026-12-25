@@ -175,11 +175,11 @@ function M.parse(raw_json: any): ({ title: string, version: string, spec_version
         local path_item = (doc.paths :: { [string]: any })[path_tpl]
         if type(path_item) == "table" then
             local pi = path_item :: { [string]: any }
-            for _, m_lower in ipairs(ALL_METHODS) do
+            for _, m_lower in ipairs(ALL_METHODS :: { string }) do
                 local op_raw = pi[m_lower]
                 if type(op_raw) == "table" then
                     local op = op_raw :: { [string]: any }
-                    local method = m_lower:upper()
+                    local method = string.upper(m_lower)
                     local raw_id = trim(op.operationId)
                     local op_id = raw_id ~= "" and raw_id or synthesize_op_id(method, path_tpl)
                     if by_id[op_id] then

@@ -172,12 +172,11 @@ function M.execute(params: {
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "OpenAPI request deadline elapsed", retryable = true })
     end
 
-    local max_bytes = params.max_bytes or M.MAX_RESPONSE_BYTES
-    local opts: { [string]: any } = {
+    local max_bytes: number = tonumber(params.max_bytes) or M.MAX_RESPONSE_BYTES
+    local opts: { headers: { [string]: string }, timeout: string, max_response_body: number, body?: string } = {
         headers = req_headers,
         timeout = timeout,
         max_response_body = max_bytes + 1,
-        follow_redirects = false,
     }
     if params.body ~= nil then
         local encoded, enc_err = json.encode(params.body)

@@ -197,16 +197,6 @@ entries:
         value: app:api_public
       - name: wippy.views:env_storage
         value: app:env_storage
-      - name: kickside.oauth:target_db
-        value: app:db
-      - name: kickside.oauth:api_router
-        value: app:api
-      - name: kickside.oauth:public_api_router
-        value: app:api_public
-      - name: kickside.oauth:process_host
-        value: app:processes
-      - name: kickside.oauth:env_storage
-        value: app:env_storage
 
   - name: url_guard_test
     kind: function.lua

@@ -115,11 +115,11 @@ function M.parse_https_url(raw: any, allow_query: boolean?): ({ origin: string, 
         return nil, invalid("OpenAPI URL contains disallowed characters or fragment")
     end
     local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
-    if not scheme or scheme:lower() ~= "https" then
+    if not scheme or scheme:lower() ~= "https" or not rest then
         return nil, invalid("OpenAPI URL must use https://")
     end
-    local authority, tail = rest:match("^([^/]+)(.*)$")
-    if not authority then
+    local authority, tail = (rest :: string):match("^([^/]+)(.*)$")
+    if not authority or not tail then
         return nil, invalid("OpenAPI URL is missing authority")
     end
     if authority:find("@", 1, true) then
@@ -135,15 +135,15 @@ function M.parse_https_url(raw: any, allow_query: boolean?): ({ origin: string, 
     local host, host_err = check_host(raw_host or authority)
     if not host then return nil, host_err end
 
-    local path = tail
+    local path: string = tail :: string
     local query: string? = nil
-    local qpos = tail:find("?", 1, true)
+    local qpos = path:find("?", 1, true)
     if qpos then
         if not allow_query then
             return nil, invalid("OpenAPI base_url must not include a query string")
         end
-        path = tail:sub(1, qpos - 1)
-        local qstr = tail:sub(qpos + 1)
+        local qstr = path:sub(qpos + 1)
+        path = path:sub(1, qpos - 1)
         if qstr:find("[#%c%s]") then
             return nil, invalid("OpenAPI URL query contains disallowed characters")
         end

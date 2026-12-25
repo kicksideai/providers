@@ -40,7 +40,6 @@ workspace:
     kickside/jobs: ../../../kickside/core/jobs
     kickside/settings: ../../../kickside/platform/settings
     kickside/users: ../../../kickside/platform/users
-    kickside/oauth: ../../../kickside/platform/oauth
 directories:
   src: .
   modules: .wippy
