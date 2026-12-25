@@ -282,7 +282,7 @@ function M.new(deps: Deps?)
 
     local driver = {}
 
-    function driver.describe(_self: unknown, req: { deadline: string? }?): ({ [string]: unknown }?, error?)
+    function driver:describe(req: { deadline: string? }?): ({ [string]: unknown }?, error?)
         local token, opts, aerr = auth(req)
         if not token then return nil, aerr end
         local data, err = graph.get_profile(token, opts)
@@ -314,7 +314,7 @@ function M.new(deps: Deps?)
         }, nil
     end
 
-    function driver.list_folders(_self: unknown, req: { deadline: string? }?): ({ [string]: unknown }?, error?)
+    function driver:list_folders(req: { deadline: string? }?): ({ [string]: unknown }?, error?)
         local token, opts, aerr = auth(req)
         if not token then return nil, aerr end
         local folders: { { [string]: unknown } } = {}
@@ -345,7 +345,7 @@ function M.new(deps: Deps?)
         return { folders = folders }, nil
     end
 
-    function driver.search(_self: unknown, req: { [string]: unknown }): ({ [string]: unknown }?, error?)
+    function driver:search(req: { [string]: unknown }): ({ [string]: unknown }?, error?)
         local token, opts, aerr = auth(req :: { deadline: string? })
         if not token then return nil, aerr end
         local filter, search, ferr = M.build_filter(req.query :: { [string]: unknown }?)
@@ -388,7 +388,7 @@ function M.new(deps: Deps?)
         return page, nil
     end
 
-    function driver.get_messages(_self: unknown, req: { [string]: unknown }): ({ [string]: unknown }?, error?)
+    function driver:get_messages(req: { [string]: unknown }): ({ [string]: unknown }?, error?)
         local token, opts, aerr = auth(req :: { deadline: string? })
         if not token then return nil, aerr end
         local ids = req.ids
@@ -443,7 +443,7 @@ function M.new(deps: Deps?)
         return { messages = messages, failures = failures }, nil
     end
 
-    function driver.get_thread(_self: unknown, req: { [string]: unknown }): ({ [string]: unknown }?, error?)
+    function driver:get_thread(req: { [string]: unknown }): ({ [string]: unknown }?, error?)
         local token, opts, aerr = auth(req :: { deadline: string? })
         if not token then return nil, aerr end
         local thread_id = req.thread_id
@@ -478,7 +478,7 @@ function M.new(deps: Deps?)
         return page, nil
     end
 
-    function driver.get_attachment(_self: unknown, req: { [string]: unknown }): ({ [string]: unknown }?, error?)
+    function driver:get_attachment(req: { [string]: unknown }): ({ [string]: unknown }?, error?)
         local token, opts, aerr = auth(req :: { deadline: string? })
         if not token then return nil, aerr end
         local mid = req.message_id
@@ -508,7 +508,7 @@ function M.new(deps: Deps?)
         }, nil
     end
 
-    function driver.changes(_self: unknown, req: { [string]: unknown }): ({ [string]: unknown }?, error?)
+    function driver:changes(req: { [string]: unknown }): ({ [string]: unknown }?, error?)
         local token, opts, aerr = auth(req :: { deadline: string? })
         if not token then return nil, aerr end
         local folder_id = tostring(req.folder_id or "inbox")
