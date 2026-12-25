@@ -230,11 +230,12 @@ local function define_tests()
             end,
         }
 
+        local refund_req = "refund-op-12345"
         local conn = { api_key = TEST_KEY, mode = "test", api_base = "https://api.stripe.com" }
-        local res, err = api.post(conn, "/v1/refunds", { charge = "ch_123", amount = 500 }, { idempotency_key = "refund-op-12345" })
+        local res, err = api.post(conn, "/v1/refunds", { charge = "ch_123", amount = 500 }, { idempotency_key = refund_req })
         test.eq(err, nil)
         test.is_true(res ~= nil and res.success == true)
-        test.eq(seen_headers["Idempotency-Key"], "refund-op-12345")
+        test.eq(seen_headers["Idempotency-Key"], refund_req)
         test.eq(seen_headers["Stripe-Version"], config.STRIPE_VERSION)
 
         res, err = api.get(conn, "/v1/customers")
