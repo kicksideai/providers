@@ -116,6 +116,14 @@ describe('Connect.vue', () => {
     expect(postMock).toHaveBeenCalledWith('/api/v1/connections', expect.objectContaining({
       impl_id: 'kickside.kubernetes.connection:connection',
       validate: true,
+      private_context: expect.objectContaining({
+        api_url: 'https://10.0.0.5:6443',
+        token: 'sa-token-test-123',
+        namespace: 'apps',
+        timeout_seconds: '30',
+        default_tail_lines: '200',
+        insecure_skip_verify: false,
+      }),
     }))
   })
 
@@ -133,6 +141,11 @@ describe('Connect.vue', () => {
     })
     expect(putMock).toHaveBeenCalledWith('/api/v1/kubernetes/connections/conn-k8s-existing', expect.objectContaining({
       name: 'Prod Cluster',
+      private_context: expect.objectContaining({
+        timeout_seconds: '30',
+        default_tail_lines: '200',
+        insecure_skip_verify: false,
+      }),
     }))
     expect(postMock).not.toHaveBeenCalled()
   })

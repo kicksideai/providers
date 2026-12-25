@@ -266,8 +266,8 @@ const xe = {
         namespace: l.value.trim() || "default",
         ca: U.value.trim() || void 0,
         allowed_namespaces: $.value.trim() || void 0,
-        timeout_seconds: Number(K.value) || 30,
-        default_tail_lines: Number(V.value) || 200,
+        timeout_seconds: String(Number(K.value) || 30),
+        default_tail_lines: String(Number(V.value) || 200),
         insecure_skip_verify: R.value
       };
     }

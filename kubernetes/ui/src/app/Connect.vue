@@ -150,8 +150,8 @@ function buildPayload() {
     namespace: namespace.value.trim() || 'default',
     ca: ca.value.trim() || undefined,
     allowed_namespaces: allowedNamespaces.value.trim() || undefined,
-    timeout_seconds: Number(timeoutSeconds.value) || 30,
-    default_tail_lines: Number(defaultTailLines.value) || 200,
+    timeout_seconds: String(Number(timeoutSeconds.value) || 30),
+    default_tail_lines: String(Number(defaultTailLines.value) || 200),
     insecure_skip_verify: insecureSkipVerify.value,
   }
 }

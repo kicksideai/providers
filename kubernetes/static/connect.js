@@ -13,7 +13,7 @@ class r extends o {
   }
   static get vueConfig() {
     return a(
-      () => import("./Connect-DfkqWQV2.js").then((e) => ({ rootComponent: e.default })),
+      () => import("./Connect-BR8Ipo71.js").then((e) => ({ rootComponent: e.default })),
       {
         surface: "compact",
         loading: "Loading the Kubernetes connection editor…",
