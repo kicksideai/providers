@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.29](https://github.com/kicksideai/providers/compare/simplefin-v0.1.28...simplefin-v0.1.29) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** restore canonical host defaults on ns.requirement entries for backward-compatible installation ([#486](https://github.com/kicksideai/providers/issues/486)) ([9f6760b](https://github.com/kicksideai/providers/commit/9f6760b32e75a4b4f53fa9fc8a32cec36a252533))
+
 ## [0.1.28](https://github.com/kicksideai/providers/compare/simplefin-v0.1.27...simplefin-v0.1.28) (2026-12-25)
 
 

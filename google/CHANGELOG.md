@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.50](https://github.com/kicksideai/providers/compare/google-v0.1.49...google-v0.1.50) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** restore canonical host defaults on ns.requirement entries for backward-compatible installation ([#486](https://github.com/kicksideai/providers/issues/486)) ([9f6760b](https://github.com/kicksideai/providers/commit/9f6760b32e75a4b4f53fa9fc8a32cec36a252533))
+
 ## [0.1.49](https://github.com/kicksideai/providers/compare/google-v0.1.48...google-v0.1.49) (2026-12-25)
 
 
