@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.teams.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Microsoft Teams
+      surface: kickside.teams
+      intent: module_access
+      includes:
+        - kickside.teams.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.teams.connection:connection
+        - kickside.teams.connection:get_status
+        - kickside.teams.connection:test_connection
+        - kickside.teams.connection:discover_resources
+        - kickside.teams.connection:send_reply
+        - kickside.teams.connection:update_reply
+        - kickside.teams.connection:send_status
+        - kickside.teams.connection:delete
+        - kickside.teams.traits:teams_reader
+        - kickside.teams.traits:teams_operator
+        - kickside.teams.traits:list_conversations_tool
+        - kickside.teams.traits:read_tool
+        - kickside.teams.traits:send_message_tool
+        - kickside.teams.traits:preset.reader
+        - kickside.teams.traits:preset.operator
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.teams.connection:connection
+        - kickside.teams.connection:get_status
+        - kickside.teams.connection:test_connection
+        - kickside.teams.connection:discover_resources
+        - kickside.teams.connection:send_reply
+        - kickside.teams.connection:update_reply
+        - kickside.teams.connection:send_status
+        - kickside.teams.connection:delete
+        - kickside.teams.traits:list_conversations_tool
+        - kickside.teams.traits:read_tool
+        - kickside.teams.traits:send_message_tool
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.teams.connection:connection
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny

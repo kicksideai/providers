@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: teams-test
+type: application
+description: Standalone Microsoft Teams Bot Framework contract, webhook, SSRF, and auth isolation harness.

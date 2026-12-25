@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.teams
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Microsoft Teams
+      comment: Microsoft Teams Bot Framework channel provider with Entra client-credentials OAuth, signed Activity webhook, reply_provider, and approval-gated agent tools.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: public_router
+    kind: ns.requirement
+    default: app:api_public
+    meta:
+      value_kind: http.router
+      comment: Public router for the Microsoft Teams Bot Framework Activity webhook.
+      description: Public router for the Microsoft Teams Bot Framework Activity webhook.
+    targets:
+      - entry: kickside.teams.webhook:webhook.endpoint
+        path: .meta.router

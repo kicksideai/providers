@@ -37,6 +37,16 @@
         "stripe-connection/wippy.lock"
       ]
     },
+    "teams": {
+      "component": "teams",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "teams/test",
+        "teams/.wippy",
+        "teams/wippy.lock"
+      ]
+    },
     "mail-mailgun": {
       "component": "mail-mailgun",
       "changelog-path": "CHANGELOG.md",
