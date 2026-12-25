@@ -13,6 +13,9 @@ local DEFAULT_TIMEOUT_SEC = 30
 
 local M = {}
 
+-- Optional test seam for unit tests without registry mutation.
+M._endpoint_api_override = nil :: string?
+
 local function trim(v: unknown): string
     if type(v) ~= "string" then return "" end
     return (v:gsub("^%s+", ""):gsub("%s+$", ""))
@@ -47,16 +50,35 @@ function M.validate_tenant(tenant: unknown): (string?, error?)
     return nil, errors.new({ kind = errors.INVALID, message = "invalid Microsoft Entra tenant identifier" })
 end
 
-function M.base_url(): string
-    local entry = registry.get(ENDPOINTS_ENTRY)
-    if type(entry) == "table" then
-        local endpoints = (entry :: { endpoints: { api: string? }? }).endpoints
-        if type(endpoints) == "table" then
-            local api = trim(endpoints.api)
-            if api ~= "" then return strip_trailing_slash(api) end
+function M.configured_api_base(): string?
+    if type(M._endpoint_api_override) == "string" then
+        local api = trim(M._endpoint_api_override)
+        if api ~= "" then
+            local normalized = strip_trailing_slash(api)
+            if normalized ~= DEFAULT_BASE_URL then
+                return normalized
+            end
         end
     end
-    return DEFAULT_BASE_URL
+    local ok, entry = pcall(registry.get, ENDPOINTS_ENTRY)
+    if ok and type(entry) == "table" then
+        local raw = entry :: { data: { endpoints: { api: string? }? }?, endpoints: { api: string? }? }
+        local endpoints = (type(raw.data) == "table" and raw.data.endpoints) or raw.endpoints
+        if type(endpoints) == "table" then
+            local api = trim(endpoints.api)
+            if api ~= "" then
+                local normalized = strip_trailing_slash(api)
+                if normalized ~= DEFAULT_BASE_URL then
+                    return normalized
+                end
+            end
+        end
+    end
+    return nil
+end
+
+function M.base_url(): string
+    return M.configured_api_base() or DEFAULT_BASE_URL
 end
 
 function M.is_private_or_loopback_host(host: string): boolean
@@ -88,10 +110,14 @@ function M.is_private_or_loopback_host(host: string): boolean
 end
 
 -- Check whether a URL is permitted under the configured Graph base URL.
--- Always requires HTTPS and rejects private, loopback, and link-local hosts,
--- including on host-overridden endpoints.api values.
+-- By default requires HTTPS and rejects private, loopback, and link-local hosts.
+-- When the host explicitly overrides kickside.microsoft:endpoint_api at install/boot
+-- time, permits requests strictly pinned to that configured origin while still
+-- refusing cross-origin requests, userinfo, control characters, and path traversal.
 function M.validate_url(url: string, base_url: string?): (string?, error?)
-    local base = strip_trailing_slash(base_url or M.base_url())
+    local configured = M.configured_api_base()
+    local base = strip_trailing_slash(base_url or configured or DEFAULT_BASE_URL)
+    local host_overridden = configured ~= nil and base == configured
     local base_origin, base_err = M.origin_of(base)
     if not base_origin then
         return nil, errors.new({ kind = errors.INVALID, message = tostring(base_err) })
@@ -100,13 +126,15 @@ function M.validate_url(url: string, base_url: string?): (string?, error?)
     if not target_origin then
         return nil, errors.new({ kind = errors.INVALID, message = tostring(target_err) })
     end
-    if not base_origin:match("^https://") or not target_origin:match("^https://") then
-        return nil, errors.new({ kind = errors.INVALID, message = "Microsoft Graph requests require HTTPS" })
-    end
-    local base_host = base_origin:sub(#"https://" + 1)
-    local target_host = target_origin:sub(#"https://" + 1)
-    if M.is_private_or_loopback_host(base_host) or M.is_private_or_loopback_host(target_host) then
-        return nil, errors.new({ kind = errors.INVALID, message = "Microsoft Graph refuses private or loopback hosts" })
+    if not host_overridden then
+        if not base_origin:match("^https://") or not target_origin:match("^https://") then
+            return nil, errors.new({ kind = errors.INVALID, message = "Microsoft Graph requests require HTTPS" })
+        end
+        local base_host = base_origin:sub(#"https://" + 1)
+        local target_host = target_origin:sub(#"https://" + 1)
+        if M.is_private_or_loopback_host(base_host) or M.is_private_or_loopback_host(target_host) then
+            return nil, errors.new({ kind = errors.INVALID, message = "Microsoft Graph refuses private or loopback hosts" })
+        end
     end
     if target_origin ~= base_origin then
         return nil, errors.new({ kind = errors.INVALID, message = "refusing request outside configured Microsoft Graph origin" })

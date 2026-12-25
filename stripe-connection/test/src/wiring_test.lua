@@ -71,6 +71,13 @@ local function define_tests()
             end
         end)
 
+        test.it("registers endpoint_api requirement with https://api.stripe.com default", function()
+            local endpoints = registry.get("kickside.stripe_connection:endpoints")
+            test.not_nil(endpoints)
+            local req = registry.get("kickside.stripe_connection:endpoint_api")
+            test.not_nil(req)
+        end)
+
         test.it("registers all 8 pullable automation port data sources", function()
             for _, name in ipairs({
                 "customers", "subscriptions", "invoices", "charges",

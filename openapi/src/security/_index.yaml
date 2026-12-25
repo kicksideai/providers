@@ -13,6 +13,7 @@ entries:
     groups: []
     policy:
       resources:
+        - kickside.openapi:endpoints
         - kickside.openapi.connection:connection
         - kickside.openapi.connection:get_status
         - kickside.openapi.connection:test_connection
@@ -45,6 +46,7 @@ entries:
     groups: []
     policy:
       resources:
+        - kickside.openapi:endpoints
         - kickside.openapi.connection:connection
         - kickside.openapi.connection:get_status
         - kickside.openapi.connection:test_connection

@@ -126,6 +126,38 @@ local function define_tests()
                 test.not_nil(err, loc)
             end
         end)
+
+        test.it("allows strictly host-configured endpoint_api prefix while still rejecting all other SSRF targets", function()
+            local prev = url_guard._endpoint_api_override
+            url_guard._endpoint_api_override = "http://127.0.0.1:18440/provider-origins/openapi"
+
+            local base, berr = url_guard.normalize_base_url("http://127.0.0.1:18440/provider-origins/openapi/")
+            test.is_nil(berr)
+            test.eq(base.origin, "http://127.0.0.1:18440")
+            test.eq(base.path, "/provider-origins/openapi")
+
+            local spec_u, serr = url_guard.validate_spec_url("http://127.0.0.1:18440/provider-origins/openapi/openapi.json?v=3")
+            test.is_nil(serr)
+            test.eq(spec_u, "http://127.0.0.1:18440/provider-origins/openapi/openapi.json?v=3")
+
+            -- Every other loopback, private IP, or non-prefix URL remains blocked.
+            for _, bad in ipairs({
+                "http://127.0.0.1:18440/other-path",
+                "https://127.0.0.1/v1",
+                "https://10.0.0.1/v1",
+                "https://169.254.169.254/latest/meta-data",
+                "https://localhost/v1",
+                "https://metadata.google.internal/v1",
+                "http://api.example.com/v1",
+                "http://127.0.0.1:18440/provider-origins/openapi/../../etc/passwd",
+            }) do
+                local r, err = url_guard.normalize_base_url(bad)
+                test.is_nil(r, "must still reject " .. bad)
+                test.not_nil(err, "expected error for " .. bad)
+            end
+
+            url_guard._endpoint_api_override = prev
+        end)
     end)
 end
 

@@ -20,6 +20,7 @@ entries:
     meta:
       comment: Strict https://api.stripe.com SSRF allowlist and API key validation.
     source: file://config.lua
+    modules: [registry]
 
   - name: api
     kind: library.lua

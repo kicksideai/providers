@@ -63,6 +63,20 @@ local function define_tests()
             test.eq(got, nil, "expected rejection for " .. bad)
             test.is_true(got_err ~= nil, "expected error message for " .. bad)
         end
+
+        -- Host-configured endpoint_api override is permitted while other hosts remain blocked.
+        local prev = config._endpoint_api_override
+        config._endpoint_api_override = "http://127.0.0.1:18440/provider-origins/stripe"
+        local ov, ov_err = config.validate_api_base(nil)
+        test.eq(ov, "http://127.0.0.1:18440/provider-origins/stripe")
+        test.eq(ov_err, nil)
+        local ov2, ov2_err = config.validate_api_base("http://127.0.0.1:18440/provider-origins/stripe/")
+        test.eq(ov2, "http://127.0.0.1:18440/provider-origins/stripe")
+        test.eq(ov2_err, nil)
+        local bad_ov, bad_ov_err = config.validate_api_base("http://127.0.0.1:18440/other")
+        test.eq(bad_ov, nil)
+        test.is_true(bad_ov_err ~= nil)
+        config._endpoint_api_override = prev
     end)
 
     it("validates restricted and standard Stripe API keys and detects mode", function()

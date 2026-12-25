@@ -2,11 +2,40 @@
 -- Strict HTTPS:443 SSRF guard, origin pinning, and path-traversal protection
 -- for OpenAPI base URLs, spec URLs, operation paths, and redirects.
 
+local registry = require("registry")
+
+local ENDPOINTS_ENTRY = "kickside.openapi:endpoints"
+
 local M = {}
+
+-- Optional test seam for unit tests without registry mutation.
+M._endpoint_api_override = nil :: string?
 
 local function trim(v: any): string
     if type(v) ~= "string" then return "" end
     return (v:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function strip_trailing_slash(url: string): string
+    return (url:gsub("/+$", ""))
+end
+
+function M.configured_endpoint_api(): string?
+    if type(M._endpoint_api_override) == "string" and trim(M._endpoint_api_override) ~= "" then
+        return strip_trailing_slash(trim(M._endpoint_api_override))
+    end
+    local ok, entry = pcall(registry.get, ENDPOINTS_ENTRY)
+    if ok and type(entry) == "table" then
+        local raw = entry :: { data: { endpoints: { api: string? }? }?, endpoints: { api: string? }? }
+        local endpoints = (type(raw.data) == "table" and raw.data.endpoints) or raw.endpoints
+        if type(endpoints) == "table" then
+            local api = trim(endpoints.api)
+            if api ~= "" then
+                return strip_trailing_slash(api)
+            end
+        end
+    end
+    return nil
 end
 
 local function invalid(msg: string): error
@@ -101,8 +130,9 @@ local function has_traversal(path: string): boolean
     return false
 end
 
--- Validates a public HTTPS URL (port omitted or 443). Returns canonical
--- origin ("https://host"), path ("" or "/..."), and optional raw query string.
+-- Validates a public HTTPS URL (port omitted or 443), or a URL strictly matching
+-- the host-configured kickside.openapi:endpoint_api prefix when one is set.
+-- Returns canonical origin, path ("" or "/..."), and optional raw query string.
 function M.parse_https_url(raw: any, allow_query: boolean?): ({ origin: string, host: string, path: string, query: string?, full: string }?, error?)
     if type(raw) ~= "string" then
         return nil, invalid("OpenAPI URL must be a string")
@@ -114,6 +144,54 @@ function M.parse_https_url(raw: any, allow_query: boolean?): ({ origin: string, 
     if value:find("[%c%s#\\]") then
         return nil, invalid("OpenAPI URL contains disallowed characters or fragment")
     end
+
+    local configured = M.configured_endpoint_api()
+    if configured ~= nil then
+        local normalized_value = allow_query and value or strip_trailing_slash(value)
+        local matches_prefix = normalized_value == configured
+            or normalized_value:sub(1, #configured + 1) == configured .. "/"
+            or (allow_query and normalized_value:sub(1, #configured + 1) == configured .. "?")
+        if matches_prefix then
+            local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
+            if not scheme or (scheme:lower() ~= "http" and scheme:lower() ~= "https") or not rest then
+                return nil, invalid("OpenAPI URL must use http:// or https://")
+            end
+            local authority, tail = (rest :: string):match("^([^/]+)(.*)$")
+            if not authority or not tail then
+                return nil, invalid("OpenAPI URL is missing authority")
+            end
+            if authority:find("@", 1, true) then
+                return nil, invalid("OpenAPI URL must not embed credentials")
+            end
+            local path: string = tail :: string
+            local query: string? = nil
+            local qpos = path:find("?", 1, true)
+            if qpos then
+                if not allow_query then
+                    return nil, invalid("OpenAPI base_url must not include a query string")
+                end
+                local qstr = path:sub(qpos + 1)
+                path = path:sub(1, qpos - 1)
+                if qstr:find("[#%c%s]") then
+                    return nil, invalid("OpenAPI URL query contains disallowed characters")
+                end
+                query = qstr
+            end
+            if path ~= "" and path:sub(1, 1) ~= "/" then
+                return nil, invalid("OpenAPI URL path must start with /")
+            end
+            if has_traversal(path) then
+                return nil, invalid("OpenAPI URL path traversal is not permitted")
+            end
+            if not allow_query then
+                path = path:gsub("/+$", "")
+            end
+            local origin = scheme:lower() .. "://" .. authority:lower()
+            local full = origin .. path .. (query and ("?" .. query) or "")
+            return { origin = origin, host = authority:lower(), path = path, query = query, full = full }, nil
+        end
+    end
+
     local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
     if not scheme or scheme:lower() ~= "https" or not rest then
         return nil, invalid("OpenAPI URL must use https://")
@@ -246,12 +324,13 @@ function M.validate_redirect(pinned_origin: string, current_url: string, locatio
         return nil, invalid("Redirect Location contains disallowed characters")
     end
     local target = loc
+    local origin_scheme = pinned_origin:match("^(https?):") or "https"
     if loc:sub(1, 1) == "/" and loc:sub(1, 2) ~= "//" then
         target = pinned_origin .. loc
     elseif loc:sub(1, 2) == "//" then
-        target = "https:" .. loc
+        target = origin_scheme .. ":" .. loc
     elseif not loc:find("://", 1, true) then
-        local base_dir = current_url:match("^(https://[^?#]*/)") or (pinned_origin .. "/")
+        local base_dir = current_url:match("^(https?://[^?#]*/)") or (pinned_origin .. "/")
         target = base_dir .. loc
     end
     local parsed, err = M.parse_https_url(target, true)

@@ -30,3 +30,21 @@ entries:
     meta:
       comment: Shared component, deletable, data, and tool_result contracts.
     component: kickside/contract
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.stripe.com
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Host supplied Stripe API base URL.
+      description: Host supplied Stripe API base URL.
+    default: https://api.stripe.com
+    targets:
+      - entry: kickside.stripe_connection:endpoints
+        path: .endpoints.api

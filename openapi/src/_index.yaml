@@ -20,3 +20,19 @@ entries:
     kind: ns.dependency
     component: kickside/contract
     version: '>=0.3.16'
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Optional host-configured OpenAPI endpoint prefix override for controlled test/preview fixtures.
+    endpoints:
+      api: ''
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Optional host-configured OpenAPI endpoint prefix override (empty in production).
+      description: Optional host-configured OpenAPI endpoint prefix override (empty in production).
+    default: ''
+    targets:
+      - entry: kickside.openapi:endpoints
+        path: .endpoints.api
