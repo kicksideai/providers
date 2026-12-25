@@ -260,12 +260,10 @@ entries:
           input_schema:
             type: object
             additionalProperties: false
-            required: [query, user_agent, freshness, safe_search]
+            required: [query, user_agent]
             properties:
               query: { type: string, minLength: 1, maxLength: 2000 }
               user_agent: { type: string, minLength: 1 }
-              freshness: { type: string, minLength: 1 }
-              safe_search: { type: string, minLength: 1 }
           artifact_schema: *search_artifact
         - id: person_context
           capability: person.current_context

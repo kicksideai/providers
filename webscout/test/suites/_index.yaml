@@ -19,7 +19,7 @@ entries:
       comment: WebScout Research Source operations, artifact shaping, and provider failures.
     source: file://source_test.lua
     method: run
-    modules: [funcs, json, hash]
+    modules: [funcs, json, hash, registry]
     imports:
       test: wippy.test:test
       source: kickside.webscout.research:source_core

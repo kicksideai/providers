@@ -1,4 +1,5 @@
 local test = require("test")
+local registry = require("registry")
 local source = require("source")
 local operation_policy = require("operation_policy")
 
@@ -331,6 +332,94 @@ local function define_tests()
             test.is_nil(result)
             test.eq(error_code(run_err), "invalid_input")
             test.contains(error_message(run_err), "config")
+        end)
+
+        test.it("aligns every declared operation input_schema with block.source and executes prospect_context from its schema", function()
+            local source_entry = assert(registry.get("kickside.webscout.research:source"))
+            local block_entry = assert(registry.get("kickside.webscout.research:block.source"))
+            local block_input_props = block_entry.data.block.input.properties.input.properties
+
+            local prospect_op: JsonMap? = nil
+            for _, op in ipairs(source_entry.data.operations) do
+                local schema = op.input_schema
+                test.not_nil(schema)
+                test.eq(schema.additionalProperties, false)
+                for field_name in pairs(schema.properties or {}) do
+                    test.not_nil(block_input_props[field_name], op.id .. " property " .. tostring(field_name) .. " must exist on block.source")
+                end
+                for _, req_field in ipairs(schema.required or {}) do
+                    test.not_nil(schema.properties[req_field], op.id .. " required " .. tostring(req_field) .. " must exist in properties")
+                    test.not_nil(block_input_props[req_field], op.id .. " required " .. tostring(req_field) .. " must exist on block.source")
+                end
+                if op.id == "prospect_context" then
+                    prospect_op = op
+                end
+            end
+
+            test.not_nil(prospect_op)
+            local prospect_schema = (prospect_op :: JsonMap).input_schema :: JsonMap
+            local required_fields = {}
+            for _, field in ipairs(prospect_schema.required :: { string }) do
+                required_fields[#required_fields + 1] = field
+            end
+            table.sort(required_fields)
+            test.eq(table.concat(required_fields, ","), "query,user_agent")
+            local props = prospect_schema.properties :: JsonMap
+            test.is_nil(props.freshness)
+            test.is_nil(props.safe_search)
+
+            -- Build payload directly from the published input_schema.required fields.
+            local sample_values: { [string]: string } = {
+                query = "Northwind prospect context",
+                user_agent = "Kickside-WebScout-Contract/1",
+            }
+            local schema_input: JsonMap = {}
+            for _, req_field in ipairs(required_fields) do
+                schema_input[req_field] = sample_values[req_field]
+            end
+
+            local env = request(
+                "prospect_context",
+                { kind = "company", ref = "prospect-contract-1" },
+                {},
+                { max_results = 2 }
+            )
+            local env_input = env.input :: JsonMap
+            env_input.input = schema_input
+
+            local result, run_err = source.run(env, {
+                call = function(function_id, call_input)
+                    test.eq(function_id, "kickside.webscout.traits:search")
+                    test.eq((call_input :: JsonMap).query, "Northwind prospect context")
+                    test.eq((call_input :: JsonMap).user_agent, "Kickside-WebScout-Contract/1")
+                    return {
+                        results = {
+                            {
+                                title = "Northwind News",
+                                link = "https://northwind.example.test/news",
+                                snippet = "Recent product release.",
+                                displayLink = "northwind.example.test",
+                            },
+                        },
+                    }, nil
+                end,
+            })
+            test.is_nil(run_err)
+            test.eq(result.operation, "prospect_context")
+            test.eq(#result.artifacts, 1)
+            test.eq(result.artifacts[1].canonical_uri, "https://northwind.example.test/news")
+
+            -- Unsupported fields outside the contract must still fail closed.
+            local with_extra = request(
+                "prospect_context",
+                { kind = "company", ref = "prospect-contract-1" },
+                { query = "Northwind", freshness = "week", safe_search = "moderate" },
+                { max_results = 2 }
+            )
+            local extra_result, extra_err = source.run(with_extra)
+            test.is_nil(extra_result)
+            test.eq(error_code(extra_err), "invalid_input")
+            test.contains(error_message(extra_err), "unsupported field")
         end)
     end)
 end

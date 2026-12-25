@@ -189,7 +189,27 @@ local function define_tests()
             test.contains(transport_err:message(), "Search request failed: connection refused at https://")
 
             test.contains(tostring(transport_err), "?key=[redacted]")
+            test.contains(tostring(transport_err), "&cx=[redacted]")
             test.is_nil((tostring(transport_err):find(API_KEY, 1, true)))
+            test.is_nil((tostring(transport_err):find(ENGINE_ID, 1, true)))
+
+            local special_key = "secret+key/with=chars&more"
+            local special_engine = "engine+id/with=chars"
+            local _, encoded_transport_err = search.search(ARGS, {
+                config = config_of({ google_search_api_key = special_key, google_search_engine_id = special_engine }, asked),
+                client = {
+                    get = function(url)
+                        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Get \"" .. url .. "\": dial tcp: connection refused" })
+                    end,
+                },
+            })
+            test.is_true(errors.is(encoded_transport_err, errors.UNAVAILABLE))
+            local encoded_text = tostring(encoded_transport_err)
+            test.contains(encoded_text, "?key=[redacted]&cx=[redacted]")
+            test.is_nil((encoded_text:find(special_key, 1, true)))
+            test.is_nil((encoded_text:find(special_engine, 1, true)))
+            test.is_nil((encoded_text:find("secret%2Bkey", 1, true)))
+            test.is_nil((encoded_text:find("engine%2Bid", 1, true)))
 
             local _, outage_err = search.search(ARGS, {
                 config = config_of(both(), asked),
