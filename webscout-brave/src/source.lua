@@ -251,7 +251,7 @@ function M.run(value: unknown, injected_client: Client?, injected_key: string?):
     end
     local api_key = trim(injected_key or config.get("api_key", SETTINGS_NS))
     if api_key == "" then return nil, failure("connection_not_configured", "Brave Search API key not configured") end
-    local endpoint = M.api_base() .. (request.operation == NEWS_OPERATION and NEWS_PATH or WEB_PATH)
+    local endpoint = (M.api_base():gsub("/+$", "")) .. (request.operation == NEWS_OPERATION and NEWS_PATH or WEB_PATH)
     local url = endpoint .. "?q=" .. http_client.encode_uri(request.query)
         .. "&count=" .. tostring(selected_limits.max_results)
         .. "&freshness=" .. http_client.encode_uri(request.freshness)

@@ -69,7 +69,7 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, error?)
     if page > MAX_PAGE then
         return { query = args.query, total_results = 0, results = {}, count = 0, has_more = false }
     end
-    local url = M.api_base() .. SEARCH_PATH ..
+    local url = (M.api_base():gsub("/+$", "")) .. SEARCH_PATH ..
         "?q=" .. http_client.encode_uri(args.query) ..
         "&count=" .. tostring(count) ..
         "&offset=" .. tostring(page)

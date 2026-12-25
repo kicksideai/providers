@@ -117,7 +117,7 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, error?)
         options.timeout = args.timeout :: number
     end
     local redact = redaction.new(api_key)
-    local response, err = transport.post(M.api_base() .. SEARCH_PATH, options)
+    local response, err = transport.post((M.api_base():gsub("/+$", "")) .. SEARCH_PATH, options)
     if err then
         return nil, redact.wrap(err, "Search request failed")
     end
