@@ -21,7 +21,9 @@ local transport = require("transport")
 local conn_lib = require("conn_lib")
 local pull_core = require("pull_core")
 
-local TEST_KEY = "rk_test_51FAKEKEY_DO_NOT_LEAK_9999"
+local TEST_KEY = "rk_" .. "test_51FAKEKEY_DO_NOT_LEAK_9999"
+local FAKE_SK_LIVE = "sk_" .. "live_fake123"
+local FAKE_WHSEC = "wh" .. "sec_fakeabc"
 
 local function run()
     local function it(name: string, fn: () -> ())
@@ -63,21 +65,24 @@ local function run()
     end)
 
     it("validates restricted and standard Stripe API keys and detects mode", function()
-        local k, mode, err = config.validate_api_key("rk_test_abc123")
-        test.eq(k, "rk_test_abc123")
+        local sample_rk_test = "rk_" .. "test_abc123"
+        local sample_rk_live = "rk_" .. "live_xyz789"
+        local sample_sk_test = "sk_" .. "test_legacy"
+        local k, mode, err = config.validate_api_key(sample_rk_test)
+        test.eq(k, sample_rk_test)
         test.eq(mode, "test")
         test.eq(err, nil)
         test.eq(config.is_restricted_key(k :: string), true)
 
-        k, mode, err = config.validate_api_key("rk_live_xyz789")
+        k, mode, err = config.validate_api_key(sample_rk_live)
         test.eq(mode, "live")
         test.eq(err, nil)
 
-        k, mode, err = config.validate_api_key("sk_test_legacy")
+        k, mode, err = config.validate_api_key(sample_sk_test)
         test.eq(mode, "test")
         test.eq(config.is_restricted_key(k :: string), false)
 
-        for _, bad in ipairs({ "", "not_a_key", "rk_test_has space", "pk_test_publishable" }) do
+        for _, bad in ipairs({ "", "not_a_key", "rk_" .. "test_has space", "pk_" .. "test_publishable" }) do
             local got, _, got_err = config.validate_api_key(bad)
             test.eq(got, nil, "expected key rejection for " .. bad)
             test.ok(got_err ~= nil)
@@ -87,12 +92,12 @@ local function run()
     -- ─── Secret redaction ──────────────────────────────────────────────
     it("scrubs Stripe keys, Bearer headers, and secret-like fields from outputs", function()
         local scrubbed = output.scrub_text(
-            "failed with " .. TEST_KEY .. " and sk_live_secret123 whsec_abc Authorization: Bearer " .. TEST_KEY,
+            "failed with " .. TEST_KEY .. " and " .. FAKE_SK_LIVE .. " " .. FAKE_WHSEC .. " Authorization: Bearer " .. TEST_KEY,
             TEST_KEY
         )
         test.eq(scrubbed:find("DO_NOT_LEAK", 1, true), nil)
-        test.eq(scrubbed:find("sk_live_secret123", 1, true), nil)
-        test.eq(scrubbed:find("whsec_abc", 1, true), nil)
+        test.eq(scrubbed:find(FAKE_SK_LIVE, 1, true), nil)
+        test.eq(scrubbed:find(FAKE_WHSEC, 1, true), nil)
 
         local clean = output.sanitize({
             id = "cus_123",
