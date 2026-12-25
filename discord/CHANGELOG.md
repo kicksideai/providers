@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.37](https://github.com/kicksideai/providers/compare/discord-v0.1.36...discord-v0.1.37) (2026-12-25)
+
+
+### Features
+
+* **connections:** polish setup forms and mark technical schema fields advanced ([#465](https://github.com/kicksideai/providers/issues/465)) ([9cf3163](https://github.com/kicksideai/providers/commit/9cf3163d79cacccb187197302aa97dbc010b7ee1))
+
+
+### Bug Fixes
+
+* **providers:** retry transient raft errors during singleton claim ([#453](https://github.com/kicksideai/providers/issues/453)) ([74c11cd](https://github.com/kicksideai/providers/commit/74c11cd2293c4ff1e4bbe2a3616fd81d332a2eb2))
+
 ## [0.1.36](https://github.com/kicksideai/providers/compare/discord-v0.1.35...discord-v0.1.36) (2026-12-24)
 
 
