@@ -123,4 +123,25 @@ describe('CatalogPicker', () => {
     await wrapper.find('.custom-link').trigger('click')
     expect(wrapper.emitted('custom')?.length).toBe(1)
   })
+
+  it('exposes full server description tooltip and preserves single-line strip, chip metrics, and high-contrast verified badge', async () => {
+    const wrapper = mount(CatalogPicker, { props: { servers: SERVERS, categories: CATEGORIES } })
+    const descs = wrapper.findAll('.server-desc')
+    expect(descs.map((d) => d.attributes('title'))).toEqual(SERVERS.map((s) => s.description))
+
+    const fsModule = 'node:' + 'fs'
+    const { readFileSync } = await import(/* @vite-ignore */ fsModule) as { readFileSync: (path: string, encoding: string) => string }
+    const css = readFileSync('src/styles.css', 'utf8')
+    const stripBlock = css.match(/\.category-strip\s*\{[^}]+\}/)?.[0] ?? ''
+    expect(stripBlock).toContain('flex-wrap: nowrap')
+    expect(stripBlock).toContain('overflow-x: auto')
+
+    const activePillBlock = css.match(/\.cat-pill\.active\s*\{[^}]+\}/)?.[0] ?? ''
+    expect(activePillBlock).toContain('font-weight: 500')
+    expect(activePillBlock).not.toContain('font-weight: 600')
+
+    const verifiedBlock = css.match(/\.verified-mark\s*\{[^}]+\}/)?.[0] ?? ''
+    expect(verifiedBlock).toContain('background: var(--kx-wash-success)')
+    expect(verifiedBlock).toContain('color: var(--kx-ink-success)')
+  })
 })
