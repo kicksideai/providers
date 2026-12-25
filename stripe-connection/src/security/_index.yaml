@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.stripe_connection.security
+
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Stripe Connection
+      surface: kickside.stripe_connection
+      intent: module_access
+    groups: []
+    policy:
+      resources:
+        - kickside.stripe_connection:*
+        - kickside.stripe_connection.connection:*
+        - kickside.stripe_connection.source:*
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.stripe_connection.connection:stripe_connection
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Stripe Reader
+      surface: kickside.stripe_connection
+      intent: tool_access
+      comment: Read customers, subscriptions, invoices, charges, balance transactions, and per-currency revenue summaries from connected Stripe accounts.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.stripe_connection.traits:reader
+        - kickside.stripe_connection.traits:list_customers
+        - kickside.stripe_connection.traits:get_customer
+        - kickside.stripe_connection.traits:list_subscriptions
+        - kickside.stripe_connection.traits:list_invoices
+        - kickside.stripe_connection.traits:list_charges
+        - kickside.stripe_connection.traits:list_balance_transactions
+        - kickside.stripe_connection.traits:get_revenue_summary
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Stripe Operator
+      surface: kickside.stripe_connection
+      intent: tool_access
+      comment: Approval-gated refund creation and subscription cancellation on connected Stripe accounts.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.stripe_connection.traits:operator
+        - kickside.stripe_connection.traits:create_refund
+        - kickside.stripe_connection.traits:cancel_subscription
+      effect: allow

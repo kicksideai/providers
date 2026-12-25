@@ -27,6 +27,16 @@
         "openapi/wippy.lock"
       ]
     },
+    "stripe-connection": {
+      "component": "stripe-connection",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "stripe-connection/test",
+        "stripe-connection/.wippy",
+        "stripe-connection/wippy.lock"
+      ]
+    },
     "mail-mailgun": {
       "component": "mail-mailgun",
       "changelog-path": "CHANGELOG.md",

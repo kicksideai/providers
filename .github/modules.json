@@ -851,6 +851,25 @@
       ],
       "pg_database": "kickside_test_wordpress",
       "extra_tests": []
+    },
+    "stripe-connection": {
+      "path": "stripe-connection",
+      "organization": "kickside",
+      "module": "stripe-connection",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "lint",
+        "test",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_stripe_connection",
+      "extra_tests": []
     }
   }
 }

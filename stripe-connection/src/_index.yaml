@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.stripe_connection
+
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Stripe Connection
+      comment: Multi-account Stripe connection provider using restricted API keys with pullable data sources, read tools, and approval-gated operator tools.
+
+  - name: dep.kickside.component
+    version: '>=0.3.23'
+    kind: ns.dependency
+    meta:
+      comment: Connections register as component shells and resolve access through the component service.
+    component: kickside/component
+
+  - name: dep.kickside.connection
+    version: '>=0.5.22'
+    kind: ns.dependency
+    meta:
+      comment: Connection contract and base implementation for credential-backed providers.
+    component: kickside/connection
+
+  - name: dep.kickside.contract
+    version: '>=0.3.16'
+    kind: ns.dependency
+    meta:
+      comment: Shared component, deletable, data, and tool_result contracts.
+    component: kickside/contract
