@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.14](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.13...webscout-brave-v0.1.14) (2026-12-25)
+
+
+### Features
+
+* **connections:** finish Kubernetes connection, unify bespoke connect UIs, and migrate all provider icons to offline tabler glyphs ([#473](https://github.com/kicksideai/providers/issues/473)) ([897238a](https://github.com/kicksideai/providers/commit/897238ab48905d2474cb17ae1b090c5611578b78))
+
 ## [0.1.13](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.12...webscout-brave-v0.1.13) (2026-12-25)
 
 
