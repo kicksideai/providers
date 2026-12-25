@@ -233,7 +233,6 @@ entries:
     modules:
       - base64
       - json
-      - utf8
     imports:
       test: wippy.test:test
       driver: kickside.microsoft.mailbox:driver_lib

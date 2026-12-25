@@ -9,7 +9,6 @@ entries:
       - base64
       - ctx
       - json
-      - utf8
     imports:
       component: kickside.component:component
       graph: kickside.microsoft.client:graph

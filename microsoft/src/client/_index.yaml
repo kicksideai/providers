@@ -16,7 +16,6 @@ entries:
     modules:
       - base64
       - json
-      - utf8
     imports:
       http: kickside.microsoft.client:http
   - name: service
