@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.21](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.20...mcp-client-v0.2.21) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** restore canonical host defaults on ns.requirement entries for backward-compatible installation ([#486](https://github.com/kicksideai/providers/issues/486)) ([9f6760b](https://github.com/kicksideai/providers/commit/9f6760b32e75a4b4f53fa9fc8a32cec36a252533))
+
 ## [0.2.20](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.19...mcp-client-v0.2.20) (2026-12-25)
 
 
