@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.29](https://github.com/kicksideai/providers/compare/slack-v0.1.28...slack-v0.1.29) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** retry transient raft errors during singleton claim ([#453](https://github.com/kicksideai/providers/issues/453)) ([74c11cd](https://github.com/kicksideai/providers/commit/74c11cd2293c4ff1e4bbe2a3616fd81d332a2eb2))
+
 ## [0.1.28](https://github.com/kicksideai/providers/compare/slack-v0.1.27...slack-v0.1.28) (2026-12-24)
 
 
