@@ -1,5 +1,6 @@
 local http = require("http")
 local json = require("json")
+local logger = require("logger")
 local component = require("component")
 local client = require("client")
 local CLIENT_CONTRACT = "kickside.mcp_client:client"
@@ -34,16 +35,21 @@ local function reconnect_connection(
 ): (any?, string?, any?)
     local updated, update_err = update_context(service, component_id, normalized)
     if not updated then
-        return nil, tostring(update_err), http.STATUS.INTERNAL_ERROR
+        logger:error("mcp reconnect update failed", { component_id = component_id, error = tostring(update_err) })
+        return nil, "connection update failed", http.STATUS.INTERNAL_ERROR
     end
 
     local probe, probe_err = instance:test_connection({})
     if probe_err then
         local restored, restore_err = update_context(service, component_id, old_context or {})
         if not restored then
+            logger:error("mcp reconnect rollback failed", {
+                component_id = component_id,
+                restore_error = tostring(restore_err),
+                probe_error = tostring(probe_err),
+            })
             return nil,
-                "New credentials failed and the previous connection could not be restored: "
-                    .. tostring(restore_err) .. ". New credentials error: " .. tostring(probe_err),
+                "New credentials failed and the previous connection could not be restored.",
                 http.STATUS.INTERNAL_ERROR
         end
         return nil,
@@ -56,13 +62,21 @@ local function reconnect_connection(
         if not meta_ok then
             local restored, restore_err = update_context(service, component_id, old_context or {})
             if not restored then
+                logger:error("mcp reconnect metadata rollback failed", {
+                    component_id = component_id,
+                    restore_error = tostring(restore_err),
+                    metadata_error = tostring(meta_err),
+                })
                 return nil,
-                    "Connection name update failed and the previous connection could not be restored: "
-                        .. tostring(restore_err) .. ". Metadata error: " .. tostring(meta_err),
+                    "Connection name update failed and the previous connection could not be restored.",
                     http.STATUS.INTERNAL_ERROR
             end
+            logger:error("mcp reconnect metadata update failed", {
+                component_id = component_id,
+                metadata_error = tostring(meta_err),
+            })
             return nil,
-                "Connection name update failed; the previous connection was restored. " .. tostring(meta_err),
+                "Connection name update failed; the previous connection was restored.",
                 http.STATUS.INTERNAL_ERROR
         end
     end
@@ -72,7 +86,7 @@ end
 
 local function handler()
     local req, res = http.request(), http.response()
-    if not req or not res then return nil, "no HTTP context" end
+    if not req or not res then return nil, errors.new({ kind = errors.INTERNAL, message = "no HTTP context" }) end
     res:set_content_type(http.CONTENT.JSON)
     local component_id = req:param("id")
     if type(component_id) ~= "string" or component_id == "" then write(res, http.STATUS.BAD_REQUEST, { success = false, error = "component id is required" }); return end
@@ -86,7 +100,11 @@ local function handler()
     local instance, open_err = component.open(component_id, component.ACCESS.WRITE, CLIENT_CONTRACT)
     if open_err or not instance then write(res, http.STATUS.FORBIDDEN, { success = false, error = "connection unavailable: " .. tostring(open_err) }); return end
     local old_context, old_err = component.get_private_runtime_context(component_id)
-    if old_err then write(res, http.STATUS.INTERNAL_ERROR, { success = false, error = tostring(old_err) }); return end
+    if old_err then
+        logger:error("mcp reconnect context read failed", { component_id = component_id, error = tostring(old_err) })
+        write(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "Internal server error." })
+        return
+    end
     local service, service_err = component.get_service()
     if service_err or not service then write(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "component service unavailable" }); return end
     local probe, reconnect_err, reconnect_status = reconnect_connection(

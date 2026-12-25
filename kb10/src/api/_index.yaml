@@ -66,7 +66,7 @@ entries:
     meta:
       comment: Focused implementation for kickside.kb10.api:graph; invoked by its one-method function wrapper.
     source: file://graph.lua
-    modules: [http, security]
+    modules: [http, logger, security]
     imports:
       http_errors: kickside.contract:http_errors
       component: kickside.component:component

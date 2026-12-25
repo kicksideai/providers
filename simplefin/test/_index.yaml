@@ -368,7 +368,7 @@ entries:
   - name: privacy_rotate
     kind: library.lua
     source: file://privacy_rotate.lua
-    modules: [json]
+    modules: [json, logger]
     imports:
       http: app:privacy_fixture
       component: app:privacy_component

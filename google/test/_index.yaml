@@ -123,6 +123,8 @@ entries:
       value: app:gateway
     - name: kickside.google:env_storage
       value: app:env_storage
+    - name: kickside.google:api_router
+      value: app:api
     - name: kickside.google:ui_server
       value: app:gateway
     - name: kickside.component:target_db

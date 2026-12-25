@@ -140,3 +140,34 @@ test('ns.requirement defaults targeting app:* match canonical KickSide host entr
   }
   assert.deepEqual(problems, [])
 })
+
+test('non-requirement entries in published provider modules do not hardcode app:* targets', () => {
+  const problems = []
+  const appRef = /^app(\.[a-z0-9_-]+)?:/i
+  const walk = (value, trail, report) => {
+    if (typeof value === 'string') {
+      if (appRef.test(value)) report(`${trail} = ${value}`)
+      return
+    }
+    if (!value || typeof value !== 'object') return
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(item, `${trail}[${index}]`, report))
+      return
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (key === 'comment' || key === 'description') continue
+      walk(child, `${trail}.${key}`, report)
+    }
+  }
+  for (const module of modules) {
+    if (!existsSync(url(`${module}/src`))) continue
+    for (const path of files(`${module}/src`, '.yaml')) {
+      const doc = load(path)
+      for (const entry of doc?.entries ?? []) {
+        if (entry?.kind === 'ns.requirement') continue
+        walk(entry, `${path}:${entry?.name ?? '<unnamed>'}`, msg => problems.push(msg))
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})

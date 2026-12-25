@@ -1,5 +1,6 @@
 local http = require("http")
 local funcs = require("funcs")
+local logger = require("logger")
 local config = require("config")
 local providers = require("providers")
 
@@ -59,13 +60,14 @@ end
 
 function M.handler()
     local res = http.response()
-    if not res then return nil, "failed to get http context" end
+    if not res then return nil, errors.new({ kind = errors.INTERNAL, message = "failed to get http context" }) end
     res:set_content_type(http.CONTENT.JSON)
 
     local payload, err = M.build()
     if not payload then
+        logger:error("webscout list_providers failed", { error = tostring(err) })
         res:set_status(http.STATUS.INTERNAL_SERVER_ERROR)
-        res:write_json({ success = false, error = tostring(err), details = err and err:details() or nil })
+        res:write_json({ success = false, error = "Internal server error." })
         return
     end
     res:write_json(payload)

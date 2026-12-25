@@ -134,7 +134,6 @@ entries:
   # ─── Dependency interface (ns.requirement) ───────────────────────────
   - name: api_router
     kind: ns.requirement
-    default: app:api
     meta:
       value_kind: http.router
       comment: Authenticated HTTP router for the search provider list.
@@ -144,7 +143,6 @@ entries:
 
   - name: ui_server
     kind: ns.requirement
-    default: app:gateway
     meta:
       value_kind: http.service
       comment: HTTP server for the WebScout settings card bundle.
@@ -164,7 +162,6 @@ entries:
     kind: http.static
     meta:
       comment: Serves the WebScout web components.
-      server: app:gateway
     path: /kickside-webscout
     fs: kickside.webscout:ui_fs
     options:

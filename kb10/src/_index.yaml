@@ -136,6 +136,7 @@ entries:
   - name: api_router
     kind: ns.requirement
     meta:
+      value_kind: http.router
       comment: Authenticated HTTP router for the KB10 engine API.
       description: Authenticated HTTP router for the KB10 engine API.
     targets:
@@ -182,6 +183,7 @@ entries:
   - name: ui_server
     kind: ns.requirement
     meta:
+      value_kind: http.service
       comment: HTTP server for the KB10 engine UI bundles.
       description: HTTP server for the KB10 engine UI bundles.
     targets:
@@ -191,6 +193,7 @@ entries:
   - name: process_host
     kind: ns.requirement
     meta:
+      value_kind: process.host
       comment: Process host for the KB10 enrichment service, live doc_room actors, and daily dirty-document reconciler.
       description: Process host for the KB10 enrichment service, live doc_room actors, and daily dirty-document reconciler.
     targets:
@@ -206,6 +209,7 @@ entries:
   - name: target_db
     kind: ns.requirement
     meta:
+      value_kind: db.sql
       comment: SQL database resource backing the kb10_* tables.
       description: SQL database resource backing the kb10_* tables.
     targets:

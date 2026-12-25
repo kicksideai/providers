@@ -10,14 +10,14 @@ entries:
       comment: Replace a SimpleFIN connection's credential with a freshly claimed setup token.
     source: file://rotate.lua
     method: handler
-    modules: [http, json]
+    modules: [http, json, logger]
     imports:
       component: kickside.component:component
       transport: kickside.simplefin.client:transport
 
   - name: rotate.endpoint
     kind: http.endpoint
-    meta: { router: app:api }
+    meta: {}
     method: PUT
     path: /simplefin/connections/{id}
     func: rotate

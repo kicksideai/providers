@@ -11,10 +11,10 @@ local fixture = require("fixture")
 
 local GENERATE = "kickside.code_execution:generate_code"
 
-local function exercise(body: any): any
+local function exercise(body: any, call_err: any?): any
     local encoded, err = json.encode(body)
     test.is_nil(err)
-    fixture.reset(encoded)
+    fixture.reset(encoded, call_err)
     assist.handler()
     return fixture.captured()
 end
@@ -35,6 +35,29 @@ local function define_tests()
             test.eq(captured.status, 200)
             test.eq(#captured.calls, 1)
             test.is_nil(captured.calls[1].args.model)
+        end)
+
+        test.it("classifies generator errors and redacts 5xx internals", function()
+            local unavailable = exercise(
+                { intent = "Return a Lua table" },
+                errors.new({ kind = errors.UNAVAILABLE, message = "upstream sql/llm detail" })
+            )
+            test.eq(unavailable.status, 503)
+            test.eq(unavailable.response.error, "Service unavailable.")
+
+            local internal = exercise(
+                { intent = "Return a Lua table" },
+                errors.new({ kind = errors.INTERNAL, message = "secret stack trace" })
+            )
+            test.eq(internal.status, 500)
+            test.eq(internal.response.error, "Internal server error.")
+
+            local invalid = exercise(
+                { intent = "Return a Lua table" },
+                errors.new({ kind = errors.INVALID, message = "unsupported tool whitelist" })
+            )
+            test.eq(invalid.status, 400)
+            test.eq(invalid.response.error, "unsupported tool whitelist")
         end)
     end)
 end

@@ -60,16 +60,21 @@ function M.main(args: any)
     while true do
         local poll_ch = channel.new(1)
         coroutine.spawn(function()
-            poll_ch:send(api.get_updates(conn, { offset = offset, timeout = 25 }))
+            local res, err = api.get_updates(conn, { offset = offset, timeout = 25 })
+            poll_ch:send({ result = res, err = err })
         end)
 
         local selected = channel.select({ events_ch:case_receive(), poll_ch:case_receive() })
         if selected.channel == events_ch then
             if type(selected.value) == "table" and (selected.value :: any).kind == process.event.CANCEL then break end
         else
-            local result = selected.value
-            if type(result) ~= "table" or result.success ~= true then
-                log:warn("telegram getUpdates failed", { error = type(result) == "table" and result.error or "unknown" })
+            local payload = type(selected.value) == "table" and (selected.value :: any) or {}
+            local result = payload.result
+            local poll_err = payload.err
+            if poll_err ~= nil or type(result) ~= "table" or result.success ~= true then
+                local detail = poll_err ~= nil and tostring(poll_err)
+                    or (type(result) == "table" and tostring(result.error or "unknown") or "unknown")
+                log:warn("telegram getUpdates failed", { error = detail })
                 if wait_or_stop(events_ch, "5s") then break end
             else
                 local updates = type(result.data) == "table" and result.data or {}

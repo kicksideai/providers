@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local http = require("http")
 local json = require("json")
+local logger = require("logger")
 local component = require("component")
 local client = require("client")
 local catalog = require("catalog_servers")
@@ -45,6 +46,7 @@ local function create_from_preset(component_api: any, mcp_client: any, catalog_a
 
     local service, svc_err = component_api.get_service()
     if svc_err or not service then
+        if svc_err then logger:error("mcp catalog connect component service unavailable", { error = tostring(svc_err) }) end
         return nil, "component service unavailable", http.STATUS.INTERNAL_ERROR
     end
     local created, reg_err = service:register({
@@ -59,15 +61,17 @@ local function create_from_preset(component_api: any, mcp_client: any, catalog_a
         },
     })
     if reg_err or not created or created.success == false or not created.component_id then
-        return nil, tostring(reg_err or (created and created.error) or "connection creation failed"), http.STATUS.INTERNAL_ERROR
+        logger:error("mcp catalog connect registration failed", { error = tostring(reg_err or (created and created.error) or "unknown") })
+        return nil, "connection creation failed", http.STATUS.INTERNAL_ERROR
     end
     local component_id = created.component_id :: string
     local tool_count = nil
     if body.validate ~= false then
         local instance, open_err = component_api.open(component_id, component_api.ACCESS.WRITE, CLIENT_CONTRACT)
         if open_err or not instance then
+            logger:error("mcp catalog connect verification open failed", { component_id = component_id, error = tostring(open_err) })
             pcall(function() service:delete({ component_id = component_id }) end)
-            return nil, "connection verification unavailable: " .. tostring(open_err), http.STATUS.INTERNAL_ERROR
+            return nil, "connection verification unavailable", http.STATUS.INTERNAL_ERROR
         end
         local probe, probe_err = instance:test_connection({})
         if probe_err or (type(probe) == "table" and probe.success == false) then
@@ -87,7 +91,7 @@ end
 
 local function handler()
     local req, res = http.request(), http.response()
-    if not req or not res then return nil, "no HTTP context" end
+    if not req or not res then return nil, errors.new({ kind = errors.INTERNAL, message = "no HTTP context" }) end
     res:set_content_type(http.CONTENT.JSON)
     local id = req:param("id")
     if type(id) ~= "string" or id == "" then

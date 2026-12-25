@@ -58,7 +58,8 @@ end
 local function emit_graph_change(ctx: ApiContext, fields: Map): string?
     local ok, err = thread_ingest.append_graph_change(ctx.kb_id, fields)
     if not ok then
-        return "graph change event append failed: " .. tostring(err)
+        logger:error("kb10 graph change event append failed", { kb_id = ctx.kb_id, error = tostring(err) })
+        return "graph change event append failed"
     end
     return nil
 end
@@ -99,6 +100,11 @@ local function api_context(): (ApiContext?, string?)
     local _, access_err = component.validate_access(kb_id, component.ACCESS.WRITE)
     if access_err then
         local status, classification = http_errors.classify(access_err)
+        if status >= 500 then
+            logger:error("kb10 concepts access check failed", { kb_id = kb_id, status = status, error = tostring(access_err) })
+            reply(res, status, { success = false, error = "Internal server error." })
+            return nil
+        end
         local msg = classification.kind ~= nil and access_err:message() or tostring(access_err or "access denied")
         reply(res, status, { success = false, error = msg })
         return nil
@@ -106,7 +112,8 @@ local function api_context(): (ApiContext?, string?)
 
     local service, svc_err = component.get_service()
     if svc_err or not service then
-        reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "component service unavailable: " .. tostring(svc_err) })
+        logger:error("kb10 concepts component service unavailable", { kb_id = kb_id, error = tostring(svc_err) })
+        reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "component service unavailable" })
         return nil
     end
 
@@ -160,7 +167,11 @@ local function taxonomy_root(store: any, store_id: string): (string?, number?, s
     local taxonomy, err = store:concept_taxonomy({ store_id = store_id })
     if err then
         local conflict = type(err) == "userdata" and (err :: any):kind() == errors.CONFLICT
-        return nil, conflict and http.STATUS.CONFLICT or http.STATUS.INTERNAL_ERROR, tostring(err)
+        if not conflict then
+            logger:error("kb10 concept taxonomy lookup failed", { store_id = store_id, error = tostring(err) })
+            return nil, http.STATUS.INTERNAL_ERROR, "load concept taxonomy failed"
+        end
+        return nil, http.STATUS.CONFLICT, tostring(err)
     end
     return taxonomy.root_id, nil, nil
 end
@@ -226,7 +237,8 @@ local function create_concept()
         metadata = user_metadata(ctx),
     } })
     if node_err or not node_id then
-        return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "create concept failed: " .. tostring(node_err) })
+        logger:error("kb10 create concept failed", { kb_id = ctx.kb_id, error = tostring(node_err) })
+        return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "create concept failed" })
     end
 
     local emit_err = emit_graph_change(ctx, {
@@ -278,7 +290,8 @@ local function update_concept()
 
     local ok, upd_err = ctx.store:update_node({ store_id = ctx.store_id, node_id = node.id, metadata = patch.metadata, content = patch.content, content_type = patch.content_type })
     if not ok then
-        return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "update failed: " .. tostring(upd_err) })
+        logger:error("kb10 update concept failed", { kb_id = ctx.kb_id, node_id = node.id, error = tostring(upd_err) })
+        return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "update failed" })
     end
 
     local emit_err = emit_graph_change(ctx, {
@@ -342,7 +355,8 @@ local function move_concept()
         if errors.is(patch_err, errors.INVALID) then
             return reply(res, http.STATUS.BAD_REQUEST, { success = false, error = tostring(patch_err) })
         end
-        return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "parent edge update failed: " .. tostring(patch_err) })
+        logger:error("kb10 move concept patch failed", { kb_id = ctx.kb_id, node_id = node.id, error = tostring(patch_err) })
+        return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "parent edge update failed" })
     end
 
     local emit_err = emit_graph_change(ctx, {
@@ -378,7 +392,8 @@ local function delete_concept()
 
     local raw_child_edges, raw_doc_edges, edge_err = incoming_taxonomy_edges(ctx.store, ctx.store_id, node.id)
     if edge_err then
-        return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "edge scan failed: " .. tostring(edge_err) })
+        logger:error("kb10 delete concept edge scan failed", { kb_id = ctx.kb_id, node_id = node.id, error = tostring(edge_err) })
+        return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "edge scan failed" })
     end
     local child_edges: { EdgeRow } = raw_child_edges or {}
     local doc_edges: { EdgeRow } = raw_doc_edges or {}
@@ -401,7 +416,10 @@ local function delete_concept()
         local target, t_status, t_err = get_concept(ctx.store, ctx.store_id, reassign_to)
         if not target then return reply(res, t_status, { success = false, error = t_err }) end
         local cycle, cycle_err = ctx.store:is_descendant({ store_id = ctx.store_id, ancestor_id = node.id, node_id = target.id })
-        if cycle_err then return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "cycle check failed: " .. tostring(cycle_err) }) end
+        if cycle_err then
+            logger:error("kb10 delete concept cycle check failed", { kb_id = ctx.kb_id, node_id = node.id, error = tostring(cycle_err) })
+            return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "cycle check failed" })
+        end
         if cycle then
             return reply(res, http.STATUS.BAD_REQUEST, { success = false, error = "reassign target cannot be a descendant" })
         end
@@ -440,7 +458,8 @@ local function delete_concept()
         delete_node_id = node.id,
     })
     if patch_err then
-        return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "delete failed: " .. tostring(patch_err) })
+        logger:error("kb10 delete concept patch failed", { kb_id = ctx.kb_id, node_id = node.id, error = tostring(patch_err) })
+        return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "delete failed" })
     end
 
     local emit_err = emit_graph_change(ctx, {

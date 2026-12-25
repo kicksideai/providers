@@ -7,10 +7,12 @@ local registry = require("registry")
 
 local function define_tests()
     test.describe("memory knowledge base engine", function()
-        test.it("supplies working host defaults for automatic installation", function()
-            for name, expected in pairs({ui_server="app:gateway", api_router="app:api", target_db="app:db"}) do
+        test.it("leaves host bindings to the host and declares requirement value kinds", function()
+            for name, expected_kind in pairs({ui_server="http.service", api_router="http.router", target_db="db.sql"}) do
                 local entry, err=registry.get("kickside.memory:"..name)
-                test.is_nil(err); test.eq(entry.data.default, expected, name)
+                test.is_nil(err)
+                test.is_nil(entry.data.default, name)
+                test.eq(entry.meta.value_kind, expected_kind, name)
             end
         end)
 

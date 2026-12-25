@@ -13,6 +13,7 @@ entries:
     modules:
       - http
       - funcs
+      - logger
     imports:
       config: kickside.webscout:config
       providers: kickside.webscout:providers_registry
@@ -22,7 +23,6 @@ entries:
     kind: http.endpoint
     meta:
       comment: Search provider discovery endpoint for the WebScout settings card.
-      router: app:api
     method: GET
     path: /webscout/providers
     func: list_providers

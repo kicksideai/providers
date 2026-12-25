@@ -4,13 +4,20 @@
 
 local M = {
     CONTENT = { JSON = "application/json" },
-    STATUS = { OK = 200, BAD_REQUEST = 400, UNAUTHORIZED = 401 },
+    STATUS = {
+        OK = 200,
+        BAD_REQUEST = 400,
+        UNAUTHORIZED = 401,
+        INTERNAL_ERROR = 500,
+        SERVICE_UNAVAILABLE = 503,
+        GATEWAY_TIMEOUT = 504,
+    },
 }
 
 local state = {}
 
-function M.reset(body: string)
-    state = { body = body, calls = {} }
+function M.reset(body: string, call_err: any?)
+    state = { body = body, calls = {}, call_err = call_err }
 end
 
 function M.captured(): any
@@ -35,6 +42,7 @@ end
 
 function M.call(id: string, args: any): (any, any?)
     state.calls[#state.calls + 1] = { id = id, args = args }
+    if state.call_err ~= nil then return nil, state.call_err end
     return { ok = true, validated = true, code = "return {}" }, nil
 end
 

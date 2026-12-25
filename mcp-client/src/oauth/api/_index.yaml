@@ -18,7 +18,7 @@ entries:
 
   - name: client_metadata.endpoint
     kind: http.endpoint
-    meta: {router: app:api.public}
+    meta: {}
     method: GET
     path: /mcp-client/client-metadata.json
     func: client_metadata
