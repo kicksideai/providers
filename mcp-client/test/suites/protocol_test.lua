@@ -556,6 +556,16 @@ local function run()
             end
             test.is_true(has_deny, "kickside.mcp_client:worker must attach kickside.mcp_client.security:deny_private_egress")
 
+            local svc_entry, svc_err = registry.get("kickside.mcp_client:supervisor.service")
+            test.is_nil(svc_err)
+            test.not_nil(svc_entry)
+            local svc_policies = (svc_entry.data and svc_entry.data.lifecycle and svc_entry.data.lifecycle.security and svc_entry.data.lifecycle.security.policies) or {}
+            local svc_has_deny = false
+            for _, p in ipairs(svc_policies) do
+                if p == "kickside.mcp_client.security:deny_private_egress" then svc_has_deny = true end
+            end
+            test.is_true(svc_has_deny, "kickside.mcp_client:supervisor.service must attach kickside.mcp_client.security:deny_private_egress so spawned workers inherit it")
+
             local deny_entry, deny_err = registry.get("kickside.mcp_client.security:deny_private_egress")
             test.is_nil(deny_err)
             test.not_nil(deny_entry)
