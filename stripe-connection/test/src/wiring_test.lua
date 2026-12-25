@@ -19,13 +19,17 @@ local function define_tests()
         test.it("declares zero http_client.private_ip grants and explicit deny policies", function()
             local deny_priv = registry.get("kickside.stripe_connection.security:deny_private_http")
             test.not_nil(deny_priv)
-            test.eq(deny_priv.policy.actions, "http_client.private_ip")
-            test.eq(deny_priv.policy.effect, "deny")
+            local dp = deny_priv.data and deny_priv.data.policy or deny_priv.policy
+            test.not_nil(dp)
+            test.eq(dp.actions, "http_client.private_ip")
+            test.eq(dp.effect, "deny")
 
             local deny_plain = registry.get("kickside.stripe_connection.security:deny_plain_http")
             test.not_nil(deny_plain)
-            test.eq(deny_plain.policy.resources, "http://*")
-            test.eq(deny_plain.policy.effect, "deny")
+            local dpl = deny_plain.data and deny_plain.data.policy or deny_plain.policy
+            test.not_nil(dpl)
+            test.eq(dpl.resources, "http://*")
+            test.eq(dpl.effect, "deny")
 
             local mod_access = registry.get("kickside.stripe_connection.security:module_access")
             test.not_nil(mod_access)
