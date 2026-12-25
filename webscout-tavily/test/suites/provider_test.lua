@@ -268,6 +268,25 @@ local function define_tests()
             test.contains(tostring(transport_err), "?key=[redacted]")
         end)
 
+        test.it("declares endpoint_api and honors an overridden api_base", function()
+            local registry = require("registry")
+            local req, req_err = registry.get("kickside.webscout.providers.tavily:endpoint_api")
+            test.is_nil(req_err)
+            test.not_nil(req)
+            test.eq(req.data.default, "https://api.tavily.com")
+            test.eq(search.api_base(), "https://api.tavily.com")
+            local seen: any = {}
+            local orig = search.api_base
+            search.api_base = function(): string return "http://127.0.0.1:18090/provider-origins/tavily/" end
+            local ok, call_err = pcall(function()
+                local _, err = run_search(200, BODY, seen)
+                test.is_nil(err)
+                test.eq(seen.url, "http://127.0.0.1:18090/provider-origins/tavily/search")
+            end)
+            search.api_base = orig
+            if not ok then error(call_err) end
+        end)
+
     end)
 end
 

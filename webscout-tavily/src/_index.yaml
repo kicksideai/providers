@@ -31,6 +31,31 @@ entries:
       comment: Supplies this provider's own credential setting.
     component: kickside/settings
 
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.3.0'
+    meta:
+      comment: Supplies the shared endpoint descriptor helper.
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.tavily.com
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance api endpoint.
+      description: Instance api endpoint.
+    default: https://api.tavily.com
+    targets:
+    - entry: kickside.webscout.providers.tavily:endpoints
+      path: .endpoints.api
+
   # ─── This provider's own credential, in its own namespace ───
   - name: setting_api_key
     kind: registry.entry
@@ -116,6 +141,7 @@ entries:
       credential_redaction: kickside.contract:credential_redaction
       client: kickside.webscout.client:client
       config: kickside.webscout:config
+      endpoints: kickside.connection:endpoints
     method: search
 
   - name: available

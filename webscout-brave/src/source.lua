@@ -1,5 +1,6 @@
 local redaction = require("credential_redaction")
 local config = require("config")
+local endpoints = require("endpoints")
 local error_envelope = require("error_envelope")
 local http_client = require("http_client")
 local json = require("json")
@@ -13,9 +14,15 @@ type HttpResponse = { status_code: number, body: unknown }
 type Client = { get: (string, unknown) -> (HttpResponse?, error?) }
 
 local SETTINGS_NS = "kickside.webscout.providers.brave"
+local ENDPOINTS_ENTRY = "kickside.webscout.providers.brave:endpoints"
 local SOURCE_ID = "kickside.webscout.providers.brave:source"
-local WEB_ENDPOINT = "https://api.search.brave.com/res/v1/web/search"
-local NEWS_ENDPOINT = "https://api.search.brave.com/res/v1/news/search"
+local WEB_PATH = "/res/v1/web/search"
+local NEWS_PATH = "/res/v1/news/search"
+
+function M.api_base(): string
+    local base = endpoints.get(ENDPOINTS_ENTRY, "api")
+    return (base:gsub("/+$", ""))
+end
 local NEWS_OPERATION = "company_news"
 local WEB_OPERATIONS: { [string]: boolean } = {
     company_discovery = true,
@@ -244,7 +251,7 @@ function M.run(value: unknown, injected_client: Client?, injected_key: string?):
     end
     local api_key = trim(injected_key or config.get("api_key", SETTINGS_NS))
     if api_key == "" then return nil, failure("connection_not_configured", "Brave Search API key not configured") end
-    local endpoint = request.operation == NEWS_OPERATION and NEWS_ENDPOINT or WEB_ENDPOINT
+    local endpoint = (M.api_base():gsub("/+$", "")) .. (request.operation == NEWS_OPERATION and NEWS_PATH or WEB_PATH)
     local url = endpoint .. "?q=" .. http_client.encode_uri(request.query)
         .. "&count=" .. tostring(selected_limits.max_results)
         .. "&freshness=" .. http_client.encode_uri(request.freshness)

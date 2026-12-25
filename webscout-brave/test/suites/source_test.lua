@@ -175,6 +175,37 @@ local function define_tests()
             test.eq(#result.artifacts, 1)
             test.eq(result.artifacts[1].canonical_uri, "https://fixture.example.test/public")
         end)
+
+        test.it("honors an overridden api_base for web and news operations", function()
+            test.eq(source.api_base(), "https://api.search.brave.com")
+            local seen_urls: { string } = {}
+            local orig = source.api_base
+            source.api_base = function(): string return "http://127.0.0.1:18090/provider-origins/brave/" end
+            local ok, call_err = pcall(function()
+                local _, web_err = source.run(request("company_discovery", "Fixture Systems", {}), {
+                    get = function(url: string, _options: unknown): (HttpResponse?, error?)
+                        seen_urls[#seen_urls + 1] = url
+                        return { status_code = 200, body = { web = { results = {
+                            { title = "Public", url = "https://fixture.example.test/public", description = "public" },
+                        } } } }, nil
+                    end,
+                }, "fixture-key")
+                test.is_nil(web_err)
+                local _, news_err = source.run(request("company_news", "Fixture Systems", {}), {
+                    get = function(url: string, _options: unknown): (HttpResponse?, error?)
+                        seen_urls[#seen_urls + 1] = url
+                        return { status_code = 200, body = { results = {
+                            { title = "News", url = "https://fixture.example.test/news", description = "news" },
+                        } } }, nil
+                    end,
+                }, "fixture-key")
+                test.is_nil(news_err)
+            end)
+            source.api_base = orig
+            if not ok then error(call_err) end
+            test.contains(seen_urls[1], "http://127.0.0.1:18090/provider-origins/brave/res/v1/web/search?")
+            test.contains(seen_urls[2], "http://127.0.0.1:18090/provider-origins/brave/res/v1/news/search?")
+        end)
     end)
 end
 
