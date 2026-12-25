@@ -36,7 +36,7 @@ entries:
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       comment: Authenticated in-place credential/config update for an existing Kubernetes connection.
-    source: file://handlers.lua
+    source: file://update_connection.lua
     method: update_connection
     modules:
       - http
