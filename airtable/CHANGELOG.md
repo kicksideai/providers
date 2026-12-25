@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/kicksideai/providers/compare/airtable-v0.1.6...airtable-v0.1.7) (2026-12-25)
+
+
+### Features
+
+* **connections:** finish Kubernetes connection, unify bespoke connect UIs, and migrate all provider icons to offline tabler glyphs ([#473](https://github.com/kicksideai/providers/issues/473)) ([897238a](https://github.com/kicksideai/providers/commit/897238ab48905d2474cb17ae1b090c5611578b78))
+
 ## [0.1.6](https://github.com/kicksideai/providers/compare/airtable-v0.1.5...airtable-v0.1.6) (2026-12-25)
 
 

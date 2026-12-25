@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.19](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.18...mcp-client-v0.2.19) (2026-12-25)
+
+
+### Features
+
+* **connections:** finish Kubernetes connection, unify bespoke connect UIs, and migrate all provider icons to offline tabler glyphs ([#473](https://github.com/kicksideai/providers/issues/473)) ([897238a](https://github.com/kicksideai/providers/commit/897238ab48905d2474cb17ae1b090c5611578b78))
+
+
+### Bug Fixes
+
+* **mcp-client:** attach deny_private_egress to supervisor.service lifecycle security ([#479](https://github.com/kicksideai/providers/issues/479)) ([3659b8d](https://github.com/kicksideai/providers/commit/3659b8d08b20c8e82e0f65a477b660799a0dc350))
+* **mcp-client:** attach deny_private_egress to worker process and oauth metadata handler ([#477](https://github.com/kicksideai/providers/issues/477)) ([c49f1f3](https://github.com/kicksideai/providers/commit/c49f1f34acfe17de70caf93c2096e1634ef6a46f))
+* **mcp-client:** resolve catalog layout tooltip, chip size, single-line strip, and badge contrast ([#480](https://github.com/kicksideai/providers/issues/480)) ([4791441](https://github.com/kicksideai/providers/commit/4791441f34aca54999941fe07b70ad2dcfb7cfef))
+
 ## [0.2.18](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.17...mcp-client-v0.2.18) (2026-12-25)
 
 
