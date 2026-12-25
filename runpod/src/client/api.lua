@@ -1,0 +1,261 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+-- RunPod REST API v2 client (https://api.runpod.io/v2) with GraphQL fallback
+-- (https://api.runpod.io/graphql) for GPU catalog metadata and pricing.
+-- Enforces strict HTTPS:443 origin allowlist, bounded responses, configurable
+-- timeouts, and zero API key leakage.
+
+local http_client = require("http_client")
+local json = require("json")
+local time = require("time")
+local url_guard = require("url_guard")
+
+local M = {}
+M._http = http_client
+
+M.MAX_RESPONSE_BYTES = 1024 * 1024
+M.DEFAULT_TIMEOUT_SECONDS = 30
+M.MIN_TIMEOUT_SECONDS = 5
+M.MAX_TIMEOUT_SECONDS = 120
+
+local GPU_TYPES_QUERY = [[
+query GpuTypesQuery {
+  gpuTypes {
+    id
+    displayName
+    memoryInGb
+    securePrice
+    communityPrice
+    lowestPrice {
+      minimumBidPrice
+      uninterruptablePrice
+    }
+  }
+}
+]]
+
+local function clamp_timeout_seconds(v: any): number
+    local n = tonumber(v)
+    if not n or n ~= n then return M.DEFAULT_TIMEOUT_SECONDS end
+    if n < M.MIN_TIMEOUT_SECONDS then return M.MIN_TIMEOUT_SECONDS end
+    if n > M.MAX_TIMEOUT_SECONDS then return M.MAX_TIMEOUT_SECONDS end
+    return math.floor(n)
+end
+
+local function resolve_timeout(conn: any, deadline: string?): string?
+    local configured = clamp_timeout_seconds(type(conn) == "table" and conn.timeout_seconds or nil)
+    if type(deadline) ~= "string" or deadline == "" then
+        return tostring(configured) .. "s"
+    end
+    local parsed, err = time.parse(time.RFC3339, deadline)
+    if err or not parsed then
+        return tostring(configured) .. "s"
+    end
+    local rem = parsed:sub(time.now()):seconds()
+    if rem <= 0 then return nil end
+    local bounded = math.max(1, math.min(configured, math.floor(rem)))
+    return tostring(bounded) .. "s"
+end
+
+local function send_request(conn: any, method: string, url: string, body: any?, deadline: string?): (any?, error?)
+    local safe_url, u_err = url_guard.validate_url(url)
+    if not safe_url then return nil, u_err end
+
+    local api_key = type(conn) == "table" and type(conn.api_key) == "string" and conn.api_key or ""
+    if api_key == "" then
+        return nil, errors.new({ kind = errors.INVALID, message = "RunPod connection is missing an API key" })
+    end
+
+    local timeout = resolve_timeout(conn, deadline)
+    if not timeout then
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "RunPod request deadline elapsed", retryable = true })
+    end
+
+    local secrets: { string } = { api_key }
+    local headers: { [string]: string } = {
+        ["Authorization"] = "Bearer " .. api_key,
+        ["Accept"] = "application/json",
+        ["User-Agent"] = "kickside-runpod-provider",
+    }
+    local opts: { headers: { [string]: string }, timeout: string, max_response_body: number, body?: string } = {
+        headers = headers,
+        timeout = timeout,
+        max_response_body = M.MAX_RESPONSE_BYTES,
+    }
+    if body ~= nil then
+        local enc, enc_err = json.encode(body)
+        if enc_err then
+            return nil, errors.new({ kind = errors.INVALID, message = "Failed to encode RunPod request JSON" })
+        end
+        opts.body = enc
+        headers["Content-Type"] = "application/json"
+    end
+
+    local reply, req_err = M._http.request(method, safe_url :: string, opts)
+    if req_err then
+        if errors.is(req_err, errors.PERMISSION_DENIED) then
+            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod request blocked by outbound security policy" })
+        end
+        return nil, errors.new({
+            kind = errors.UNAVAILABLE,
+            message = "RunPod transport failed: " .. url_guard.redact(tostring(req_err), secrets),
+        })
+    end
+    if not reply then
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "RunPod returned no response" })
+    end
+
+    local status = tonumber(reply.status_code) or 0
+    local raw = type(reply.body) == "string" and (reply.body :: string) or ""
+    local safe_raw = url_guard.redact(raw, secrets)
+
+    local parsed: any = nil
+    if raw ~= "" then
+        local decoded, d_err = json.decode(raw)
+        if not d_err then
+            parsed = decoded
+        end
+    end
+
+    if status >= 200 and status < 300 then
+        return { success = true, status_code = status, data = parsed }, nil
+    end
+
+    local err_msg = "RunPod API error (HTTP " .. tostring(status) .. ")"
+    if type(parsed) == "table" then
+        local pt = parsed :: { [string]: any }
+        local detail = pt.error or pt.message or pt.detail
+        if type(detail) == "string" and detail ~= "" then
+            err_msg = err_msg .. ": " .. url_guard.redact(detail, secrets)
+        end
+    elseif safe_raw ~= "" then
+        local snippet = safe_raw:sub(1, 240)
+        err_msg = err_msg .. ": " .. snippet
+    end
+
+    return {
+        success = false,
+        status_code = status,
+        error = err_msg,
+        details = safe_raw:sub(1, 400),
+    }, nil
+end
+
+local function query_string(params: { [string]: string? }): string
+    local parts: { string } = {}
+    for k, v in pairs(params) do
+        if type(v) == "string" and v ~= "" then
+            parts[#parts + 1] = url_guard.encode_component(k) .. "=" .. url_guard.encode_component(v)
+        end
+    end
+    table.sort(parts)
+    return table.concat(parts, "&")
+end
+
+function M.rest_get(conn: any, path: string, params: { [string]: string? }?, deadline: string?): (any?, error?)
+    local qs = params and query_string(params) or ""
+    local url, u_err = url_guard.build_rest_url(path, qs ~= "" and qs or nil)
+    if not url then return nil, u_err end
+    return send_request(conn, "GET", url :: string, nil, deadline)
+end
+
+function M.rest_post(conn: any, path: string, body: any?, deadline: string?): (any?, error?)
+    local url, u_err = url_guard.build_rest_url(path, nil)
+    if not url then return nil, u_err end
+    return send_request(conn, "POST", url :: string, body, deadline)
+end
+
+function M.rest_delete(conn: any, path: string, deadline: string?): (any?, error?)
+    local url, u_err = url_guard.build_rest_url(path, nil)
+    if not url then return nil, u_err end
+    return send_request(conn, "DELETE", url :: string, nil, deadline)
+end
+
+function M.list_pods(conn: any, cursor: string?, deadline: string?): (any?, error?)
+    return M.rest_get(conn, "/pods", cursor and { cursor = cursor } or nil, deadline)
+end
+
+function M.get_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
+    local id, err = url_guard.validate_id(pod_id, "pod_id")
+    if not id then return nil, err end
+    return M.rest_get(conn, "/pods/" .. (id :: string), nil, deadline)
+end
+
+function M.create_pod(conn: any, payload: { [string]: any }, deadline: string?): (any?, error?)
+    return M.rest_post(conn, "/pods", payload, deadline)
+end
+
+function M.start_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
+    local id, err = url_guard.validate_id(pod_id, "pod_id")
+    if not id then return nil, err end
+    return M.rest_post(conn, "/pods/" .. (id :: string) .. "/start", {}, deadline)
+end
+
+function M.stop_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
+    local id, err = url_guard.validate_id(pod_id, "pod_id")
+    if not id then return nil, err end
+    return M.rest_post(conn, "/pods/" .. (id :: string) .. "/stop", {}, deadline)
+end
+
+function M.terminate_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
+    local id, err = url_guard.validate_id(pod_id, "pod_id")
+    if not id then return nil, err end
+    return M.rest_delete(conn, "/pods/" .. (id :: string), deadline)
+end
+
+function M.list_endpoints(conn: any, cursor: string?, deadline: string?): (any?, error?)
+    return M.rest_get(conn, "/serverless", cursor and { cursor = cursor } or nil, deadline)
+end
+
+function M.list_templates(conn: any, cursor: string?, deadline: string?): (any?, error?)
+    return M.rest_get(conn, "/templates", cursor and { cursor = cursor } or nil, deadline)
+end
+
+function M.list_network_volumes(conn: any, cursor: string?, deadline: string?): (any?, error?)
+    return M.rest_get(conn, "/network-volumes", cursor and { cursor = cursor } or nil, deadline)
+end
+
+-- Queries RunPod REST v2 /catalog/gpus and falls back to /graphql on the same
+-- api.runpod.io origin when v2 catalog returns 404/501 or omits gpuTypes.
+function M.list_gpu_types(conn: any, count: number?, include_availability: boolean?, deadline: string?): (any?, error?)
+    local params: { [string]: string? } = {}
+    if type(count) == "number" and count >= 1 then
+        params.count = tostring(math.floor(count))
+    end
+    if include_availability ~= false then
+        params.include = "AVAILABILITY"
+    end
+    local res, r_err = M.rest_get(conn, "/catalog/gpus", params, deadline)
+    if res and res.success then
+        local data = res.data
+        local has_rows = type(data) == "table" and (type(data.gpuTypes) == "table" or #data > 0)
+        if has_rows then
+            return res, nil
+        end
+    end
+    if r_err then
+        return nil, r_err
+    end
+    if res and res.status_code ~= 404 and res.status_code ~= 501 and not res.success then
+        return res, nil
+    end
+
+    local gql, g_err = send_request(conn, "POST", url_guard.GRAPHQL_URL, { query = GPU_TYPES_QUERY }, deadline)
+    if not gql then return nil, g_err end
+    if not gql.success then return gql, nil end
+    local data = type(gql.data) == "table" and (gql.data :: { [string]: any }) or {}
+    if type(data.errors) == "table" and #data.errors > 0 then
+        local first = data.errors[1]
+        local msg = type(first) == "table" and tostring(first.message or "GraphQL error") or "GraphQL error"
+        local api_key = type(conn) == "table" and type(conn.api_key) == "string" and conn.api_key or ""
+        return { success = false, status_code = 502, error = "RunPod GraphQL error: " .. url_guard.redact(msg, { api_key }) }, nil
+    end
+    local inner = type(data.data) == "table" and (data.data :: { [string]: any }) or {}
+    return {
+        success = true,
+        status_code = gql.status_code,
+        data = { gpuTypes = type(inner.gpuTypes) == "table" and inner.gpuTypes or {} },
+        source = "graphql",
+    }, nil
+end
+
+return M

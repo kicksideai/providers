@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.runpod
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide RunPod
+      comment: RunPod GPU cloud connection provider (REST API v2 + GraphQL catalog) with typed kickside.runpod:client contract, read-only default, cost guardrail, and approval-gated pod lifecycle tools.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed RunPod GPU cloud client contract bound to a RunPod connection component so downstream modules invoke RunPod without ever reading the raw API key.
+    methods:
+      - name: list_pods
+        description: List RunPod pods for the bound connection.
+      - name: get_pod
+        description: Read details for a single RunPod pod by pod_id.
+      - name: list_gpu_types
+        description: List RunPod GPU types, VRAM, availability, and secure/community hourly pricing.
+      - name: list_endpoints
+        description: List RunPod Serverless endpoints for the bound connection.
+      - name: list_templates
+        description: List saved RunPod container templates for the bound connection.
+      - name: list_network_volumes
+        description: List persistent RunPod network volumes for the bound connection.
+      - name: create_pod
+        description: Create a new RunPod pod (requires WRITE access, read_write access_mode, and respects max_hourly_usd).
+      - name: start_pod
+        description: Start or resume a stopped RunPod pod (requires WRITE access and read_write access_mode).
+      - name: stop_pod
+        description: Stop a running RunPod pod (requires WRITE access and read_write access_mode; volume disk charges continue until terminated).
+      - name: terminate_pod
+        description: Permanently terminate and delete a RunPod pod (requires WRITE access and read_write access_mode; irreversible).

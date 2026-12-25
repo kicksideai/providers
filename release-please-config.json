@@ -238,6 +238,16 @@
         "microsoft/.wippy",
         "microsoft/wippy.lock"
       ]
+    },
+    "runpod": {
+      "component": "runpod",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "runpod/test",
+        "runpod/.wippy",
+        "runpod/wippy.lock"
+      ]
     }
   }
 }

@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.runpod.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: RunPod
+      surface: kickside.runpod
+      intent: module_access
+      includes:
+        - kickside.runpod.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.runpod:client
+        - kickside.runpod.connection:connection
+        - kickside.runpod.connection:get_status
+        - kickside.runpod.connection:test_connection
+        - kickside.runpod.connection:discover_resources
+        - kickside.runpod.connection:delete
+        - kickside.runpod.connection:list_pods
+        - kickside.runpod.connection:get_pod
+        - kickside.runpod.connection:list_gpu_types
+        - kickside.runpod.connection:list_endpoints
+        - kickside.runpod.connection:list_templates
+        - kickside.runpod.connection:list_network_volumes
+        - kickside.runpod.connection:create_pod
+        - kickside.runpod.connection:start_pod
+        - kickside.runpod.connection:stop_pod
+        - kickside.runpod.connection:terminate_pod
+        - kickside.runpod.traits:runpod_reader
+        - kickside.runpod.traits:runpod_operator
+        - kickside.runpod.traits:preset.reader
+        - kickside.runpod.traits:preset.operator
+        - kickside.runpod.traits:list_pods_tool
+        - kickside.runpod.traits:get_pod_tool
+        - kickside.runpod.traits:list_gpu_types_tool
+        - kickside.runpod.traits:list_endpoints_tool
+        - kickside.runpod.traits:list_templates_tool
+        - kickside.runpod.traits:list_network_volumes_tool
+        - kickside.runpod.traits:create_pod_tool
+        - kickside.runpod.traits:start_pod_tool
+        - kickside.runpod.traits:stop_pod_tool
+        - kickside.runpod.traits:terminate_pod_tool
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.runpod:client
+        - kickside.runpod.connection:connection
+        - kickside.runpod.connection:get_status
+        - kickside.runpod.connection:test_connection
+        - kickside.runpod.connection:discover_resources
+        - kickside.runpod.connection:delete
+        - kickside.runpod.connection:list_pods
+        - kickside.runpod.connection:get_pod
+        - kickside.runpod.connection:list_gpu_types
+        - kickside.runpod.connection:list_endpoints
+        - kickside.runpod.connection:list_templates
+        - kickside.runpod.connection:list_network_volumes
+        - kickside.runpod.connection:create_pod
+        - kickside.runpod.connection:start_pod
+        - kickside.runpod.connection:stop_pod
+        - kickside.runpod.connection:terminate_pod
+        - kickside.runpod.traits:list_pods_tool
+        - kickside.runpod.traits:get_pod_tool
+        - kickside.runpod.traits:list_gpu_types_tool
+        - kickside.runpod.traits:list_endpoints_tool
+        - kickside.runpod.traits:list_templates_tool
+        - kickside.runpod.traits:list_network_volumes_tool
+        - kickside.runpod.traits:create_pod_tool
+        - kickside.runpod.traits:start_pod_tool
+        - kickside.runpod.traits:stop_pod_tool
+        - kickside.runpod.traits:terminate_pod_tool
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.runpod.connection:connection
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny

@@ -1,0 +1,304 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.runpod.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [api_key], type: string }
+      title: RunPod
+      comment: Connect RunPod GPU cloud via REST API v2 to monitor pods, GPU catalog pricing, serverless endpoints, templates, and network volumes, with optional approval-gated pod lifecycle actions.
+      icon: tabler:cpu
+      provider: runpod
+      group: Infrastructure
+      tags: [runpod, gpu, cloud, infrastructure, compute, ml, serverless]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: api_key
+            label: RunPod API key
+            type: password
+            required: true
+            placeholder: rpa_...
+            help: Create a key in RunPod Console → Settings → API Keys. Use a Restricted Read-Only key if you only need monitoring/discovery.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for inspection & discovery)" }
+              - { value: read_write, label: "Read & write (allows approval-gated pod actions)" }
+            help: Controls whether pod lifecycle mutations (create, start, stop, terminate) are allowed on this connection.
+          - key: default_cloud_type
+            label: Default cloud type
+            type: select
+            required: false
+            advanced: true
+            default: SECURE
+            options:
+              - { value: SECURE, label: Secure Cloud }
+              - { value: COMMUNITY, label: Community Cloud }
+            help: Default cloud tier used when creating pods without specifying cloud_type.
+          - key: default_datacenter_id
+            label: Default datacenter ID
+            type: text
+            required: false
+            advanced: true
+            placeholder: US-TX-3
+            help: Optional preferred RunPod datacenter ID.
+          - key: max_hourly_usd
+            label: Max hourly cost guardrail (USD/hr)
+            type: number
+            required: false
+            advanced: true
+            default: 0.65
+            help: Optional safety guardrail ceiling (USD/hr) checked before pod creation.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: number
+            required: false
+            advanced: true
+            default: 30
+            help: HTTP request timeout in seconds (5–120).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.runpod.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.runpod.connection:get_status
+          test_connection: kickside.runpod.connection:test_connection
+          discover_resources: kickside.runpod.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.runpod.connection:delete
+      - contract: kickside.runpod:client
+        context_required:
+          - component_id
+        methods:
+          list_pods: kickside.runpod.connection:list_pods
+          get_pod: kickside.runpod.connection:get_pod
+          list_gpu_types: kickside.runpod.connection:list_gpu_types
+          list_endpoints: kickside.runpod.connection:list_endpoints
+          list_templates: kickside.runpod.connection:list_templates
+          list_network_volumes: kickside.runpod.connection:list_network_volumes
+          create_pod: kickside.runpod.connection:create_pod
+          start_pod: kickside.runpod.connection:start_pod
+          stop_pod: kickside.runpod.connection:stop_pod
+          terminate_pod: kickside.runpod.connection:terminate_pod
+
+  - name: get_status
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: get_status
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: test_connection
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: discover_resources
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: discover_resources
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: delete
+    kind: function.lua
+    source: file://connection.lua
+    method: delete
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: list_pods
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: list_pods
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: get_pod
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: get_pod
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: list_gpu_types
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: list_gpu_types
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: list_endpoints
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: list_endpoints
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: list_templates
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: list_templates
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: list_network_volumes
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: list_network_volumes
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: create_pod
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: create_pod
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: start_pod
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: start_pod
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: stop_pod
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: stop_pod
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service
+
+  - name: terminate_pod
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    source: file://connection.lua
+    method: terminate_pod
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.runpod.client:service

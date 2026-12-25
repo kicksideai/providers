@@ -912,6 +912,29 @@
       ],
       "pg_database": "kickside_test_microsoft",
       "extra_tests": []
+    },
+    "runpod": {
+      "path": "runpod",
+      "organization": "kickside",
+      "module": "runpod",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_runpod",
+      "extra_tests": []
     }
   }
 }
