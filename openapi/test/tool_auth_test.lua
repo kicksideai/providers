@@ -85,7 +85,7 @@ local function define_tests()
                 },
             })
             test.is_true(reg.success, tostring(reg.error))
-            test.is_nil(tostring(reg):find(secret, 1, true))
+            test.is_true(tostring(reg):find(secret, 1, true) == nil)
 
             local _, nf_err = stranger_exec:call("kickside.openapi.traits:read_tool", {
                 connection_id = missing_id,
@@ -100,7 +100,7 @@ local function define_tests()
             })
             test.not_nil(f_err)
             test.is_true(errors.is(f_err, errors.NOT_FOUND))
-            test.is_nil(tostring(f_err):find(secret, 1, true))
+            test.is_true(tostring(f_err):find(secret, 1, true) == nil)
 
             local _, w_err = stranger_exec:call("kickside.openapi.traits:write_tool", {
                 connection_id = conn_id,
@@ -108,7 +108,7 @@ local function define_tests()
             })
             test.not_nil(w_err)
             test.is_true(errors.is(w_err, errors.NOT_FOUND))
-            test.is_nil(tostring(w_err):find(secret, 1, true))
+            test.is_true(tostring(w_err):find(secret, 1, true) == nil)
         end)
 
         test.it("rejects mismatched connection_id when capability is bound", function()

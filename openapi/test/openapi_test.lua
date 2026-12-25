@@ -122,7 +122,7 @@ local function define_tests()
                 local res, err = service.read("conn-1", { operation_id = "listOrders" })
                 test.is_nil(err)
                 test.is_false(res.success)
-                test.is_nil(res.body:find("k-secret-9999", 1, true))
+                test.is_true(res.body:find("k-secret-9999", 1, true) == nil)
                 test.is_true(res.body:find("[REDACTED]", 1, true) ~= nil)
             end)
 
@@ -134,7 +134,7 @@ local function define_tests()
                 local res, err = service.read("conn-1", { operation_id = "listOrders" })
                 test.is_nil(res)
                 test.not_nil(err)
-                test.is_nil(tostring(err):find("q-secret-8888", 1, true))
+                test.is_true(tostring(err):find("q-secret-8888", 1, true) == nil)
             end)
 
             local b_cfg = { base_url = "https://api.store.example", auth_mode = "basic", auth_username = "alice", auth_secret = "pw-7777", spec_json = SPEC }
