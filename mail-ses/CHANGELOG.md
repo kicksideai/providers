@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/kicksideai/providers/compare/mail-ses-v0.1.1...mail-ses-v0.1.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** use bundled tabler icons for mail transports and kx-tokens in mcp-client and kb10 ([#463](https://github.com/kicksideai/providers/issues/463)) ([8fb2f8b](https://github.com/kicksideai/providers/commit/8fb2f8b40057b577e981aa4a177887bc6b325127))
+
 ## [0.1.1](https://github.com/kicksideai/providers/compare/mail-ses-v0.1.0...mail-ses-v0.1.1) (2026-12-22)
 
 

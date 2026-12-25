@@ -1,0 +1,8 @@
+# Changelog
+
+## 0.1.0 (2026-12-25)
+
+
+### Features
+
+* **kubernetes:** add public Kubernetes provider with guided setup UI ([#468](https://github.com/kicksideai/providers/issues/468)) ([b8e054d](https://github.com/kicksideai/providers/commit/b8e054d502f3be546c4e38bc37f42d42bb01d9b2))

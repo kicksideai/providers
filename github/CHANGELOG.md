@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.39](https://github.com/kicksideai/providers/compare/github-v0.1.38...github-v0.1.39) (2026-12-25)
+
+
+### Features
+
+* **connections:** polish setup forms and mark technical schema fields advanced ([#465](https://github.com/kicksideai/providers/issues/465)) ([9cf3163](https://github.com/kicksideai/providers/commit/9cf3163d79cacccb187197302aa97dbc010b7ee1))
+
+
+### Bug Fixes
+
+* **providers:** restrict secret settings reads, require HTTPS endpoints, and extend secret contract tests ([#466](https://github.com/kicksideai/providers/issues/466)) ([4462f3f](https://github.com/kicksideai/providers/commit/4462f3ff93c56d4a0faebb58c12b5e02362f62b1))
+
 ## [0.1.38](https://github.com/kicksideai/providers/compare/github-v0.1.37...github-v0.1.38) (2026-12-24)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/kicksideai/providers/compare/mail-mailgun-v0.1.4...mail-mailgun-v0.1.5) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** use bundled tabler icons for mail transports and kx-tokens in mcp-client and kb10 ([#463](https://github.com/kicksideai/providers/issues/463)) ([8fb2f8b](https://github.com/kicksideai/providers/commit/8fb2f8b40057b577e981aa4a177887bc6b325127))
+
 ## [0.1.4](https://github.com/kicksideai/providers/compare/mail-mailgun-v0.1.3...mail-mailgun-v0.1.4) (2026-12-22)
 
 
