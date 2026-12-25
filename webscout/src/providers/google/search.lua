@@ -62,13 +62,13 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, error?)
     end
 
     local url = endpoints.get("kickside.webscout.providers.google:provider", "api")
-    local query_params = "?key=" .. api_key ..
-        "&cx=" .. engine_id ..
+    local query_params = "?key=" .. http_client.encode_uri(api_key) ..
+        "&cx=" .. http_client.encode_uri(engine_id) ..
         "&q=" .. http_client.encode_uri(args.query) ..
         "&num=" .. tostring(args.num) ..
         "&start=" .. tostring(args.offset + 1)
 
-    local redact = redaction.new(api_key)
+    local redact = redaction.new(api_key, engine_id)
     local response, err = transport.get(url .. query_params, {
         max_response_body = args.max_response_body,
         timeout = args.timeout,

@@ -99,6 +99,37 @@ local function define_tests()
             test.eq(out.results[1].title, "Result for sample orders")
             test.eq(out.results[1].link, "https://example.invalid/orders")
         end)
+
+        test.it("redacts api key and engine id on real loopback transport errors", function()
+            local unreachable = assert(registry.get(PROVIDER_ID))
+            unreachable.data.endpoints.api = "http://127.0.0.1:19139/customsearch/v1"
+            local change = assert(registry.snapshot()):changes()
+            assert(change:update(unreachable))
+            local _, change_err = change:apply()
+            assert(not change_err, tostring(change_err))
+
+            local settings = settings_client()
+            local secret_key = "live-secret-google-key-98765"
+            local secret_engine = "live-secret-engine-id-54321"
+            for key, value in pairs({
+                search_provider = "google",
+                google_search_api_key = secret_key,
+                google_search_engine_id = secret_engine,
+            }) do
+                local res, err = settings:set({ namespace = SETTINGS_NS, key = key, value = value })
+                test.is_nil(err)
+                test.is_true(res and res.success)
+            end
+
+            local out, err = caller():call("kickside.webscout.traits:search", { query = "unreachable test", timeout = 2 })
+            test.is_nil(out)
+            test.not_nil(err)
+            test.is_true(errors.is(err, errors.UNAVAILABLE))
+            local text = tostring(err)
+            test.contains(text, "Search request failed")
+            test.is_nil((text:find(secret_key, 1, true)))
+            test.is_nil((text:find(secret_engine, 1, true)))
+        end)
     end)
 end
 
