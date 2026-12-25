@@ -65,6 +65,31 @@ local function define_tests()
                 test.not_nil(pe, bad_id)
             end
         end)
+
+        test.it("honors explicit endpoint_api and endpoint_token overrides while rejecting traversal", function()
+            local saved = url_guard._endpoints
+            url_guard._endpoints = {
+                get = function(_entry, key)
+                    if key == "api" then return "http://127.0.0.1:9999/provider-origins/teams/" end
+                    if key == "token" then return "http://127.0.0.1:9999/provider-origins/teams/" end
+                    return nil
+                end,
+            }
+            local ok, err = pcall(function()
+                test.eq(url_guard.default_service_url(), "http://127.0.0.1:9999/provider-origins/teams")
+                local svc, s_err = url_guard.validate_service_url("http://127.0.0.1:9999/provider-origins/teams/")
+                test.is_nil(s_err)
+                test.eq(svc, "http://127.0.0.1:9999/provider-origins/teams")
+                local tok, t_err = url_guard.token_url("botframework.com")
+                test.is_nil(t_err)
+                test.eq(tok, "http://127.0.0.1:9999/provider-origins/teams/botframework.com/oauth2/v2.0/token")
+                local bad, b_err = url_guard.validate_service_url("http://127.0.0.1:9999/provider-origins/teams/../secret")
+                test.is_nil(bad)
+                test.not_nil(b_err)
+            end)
+            url_guard._endpoints = saved
+            if not ok then error(err) end
+        end)
     end)
 end
 

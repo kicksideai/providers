@@ -76,6 +76,28 @@ local function define_tests()
             test.is_true(clean:find("rpa_anotherFAKEtoken99", 1, true) == nil)
             test.is_true(clean:find("[REDACTED]", 1, true) ~= nil)
         end)
+
+        test.it("honors explicit endpoint_api override while preserving traversal rejection", function()
+            local saved = url_guard._endpoints
+            url_guard._endpoints = {
+                get = function() return "http://127.0.0.1:9999/provider-origins/runpod/" end,
+            }
+            local ok, err = pcall(function()
+                test.eq(url_guard.api_origin(), "http://127.0.0.1:9999/provider-origins/runpod")
+                local u, u_err = url_guard.build_rest_url("/pods")
+                test.is_nil(u_err)
+                test.eq(u, "http://127.0.0.1:9999/provider-origins/runpod/v2/pods")
+                test.eq(url_guard.graphql_url(), "http://127.0.0.1:9999/provider-origins/runpod/graphql")
+                local bad, b_err = url_guard.validate_url("http://127.0.0.1:9999/provider-origins/runpod/v2/../secret")
+                test.is_nil(bad)
+                test.not_nil(b_err)
+                local foreign, f_err = url_guard.validate_url("http://evil.example/v2/pods")
+                test.is_nil(foreign)
+                test.not_nil(f_err)
+            end)
+            url_guard._endpoints = saved
+            if not ok then error(err) end
+        end)
     end)
 end
 

@@ -3,11 +3,16 @@
 -- for the RunPod REST API v2 (https://api.runpod.io/v2) and GraphQL endpoint
 -- (https://api.runpod.io/graphql).
 
+local endpoints = require("endpoints")
+
 local M = {}
 
 M.API_ORIGIN = "https://api.runpod.io"
 M.REST_BASE = "https://api.runpod.io/v2"
 M.GRAPHQL_URL = "https://api.runpod.io/graphql"
+M._endpoints = endpoints
+
+local ENDPOINTS_ENTRY = "kickside.runpod:endpoints"
 
 local ALLOWED_HOSTS: { [string]: boolean } = {
     ["api.runpod.io"] = true,
@@ -34,8 +39,31 @@ local function has_traversal(path: string): boolean
     return false
 end
 
--- Validates an outbound RunPod URL and rejects anything other than HTTPS:443 on
--- api.runpod.io with no userinfo, fragments, control chars, or traversal.
+function M.api_origin(): string
+    local ep = M._endpoints
+    if type(ep) == "table" and type(ep.get) == "function" then
+        local ok, raw = pcall(ep.get, ENDPOINTS_ENTRY, "api")
+        if ok and type(raw) == "string" then
+            local cleaned = trim(raw):gsub("/+$", "")
+            if cleaned ~= "" then return cleaned end
+        end
+    end
+    return M.API_ORIGIN
+end
+
+function M.rest_base(): string
+    return M.api_origin() .. "/v2"
+end
+
+function M.graphql_url(): string
+    return M.api_origin() .. "/graphql"
+end
+
+-- Validates an outbound RunPod URL. By default rejects anything other than
+-- HTTPS:443 on api.runpod.io with no userinfo, fragments, control chars, or
+-- traversal. When kickside.runpod:endpoint_api is explicitly overridden by the
+-- host (for example in local/CI stub previews), allows URLs strictly under that
+-- configured origin prefix while still rejecting userinfo, fragments, and traversal.
 function M.validate_url(raw: any): (string?, error?)
     if type(raw) ~= "string" then
         return nil, invalid("RunPod URL must be a string")
@@ -46,6 +74,21 @@ function M.validate_url(raw: any): (string?, error?)
     end
     if value:find("[%c%s#\\]") then
         return nil, invalid("RunPod URL contains disallowed characters")
+    end
+    local configured = M.api_origin()
+    if configured ~= M.API_ORIGIN then
+        local prefix = configured .. "/"
+        if value == configured or value:sub(1, #prefix) == prefix then
+            local rest = value:sub(#configured + 1)
+            local path_part = rest:match("^([^%?]*)") or ""
+            if value:find("@", 1, true) then
+                return nil, invalid("RunPod URL must not embed credentials")
+            end
+            if has_traversal(path_part) then
+                return nil, invalid("RunPod URL path traversal is not permitted")
+            end
+            return value, nil
+        end
     end
     local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
     if not scheme or scheme:lower() ~= "https" or not rest then
@@ -87,7 +130,7 @@ function M.build_rest_url(path: string, query: string?): (string?, error?)
     if path:find("[%c%s@#\\?]") or has_traversal(path) then
         return nil, invalid("RunPod API path contains disallowed characters or traversal")
     end
-    local full = M.REST_BASE .. path
+    local full = M.rest_base() .. path
     if type(query) == "string" and query ~= "" then
         full = full .. "?" .. query
     end

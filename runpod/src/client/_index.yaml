@@ -5,6 +5,8 @@ entries:
   - name: url_guard
     kind: library.lua
     source: file://url_guard.lua
+    imports:
+      endpoints: kickside.connection:endpoints
 
   - name: api
     kind: library.lua
