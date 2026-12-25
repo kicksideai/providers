@@ -25,7 +25,8 @@ local TEST_KEY = "rk_" .. "test_51FAKEKEY_DO_NOT_LEAK_9999"
 local FAKE_SK_LIVE = "sk_" .. "live_fake123"
 local FAKE_WHSEC = "wh" .. "sec_fakeabc"
 
-local function run()
+local function define_tests()
+    test.describe("stripe-connection client and lifecycle", function()
     local function it(name: string, fn: () -> ())
         test.it(name, fn)
     end
@@ -60,7 +61,7 @@ local function run()
         for _, bad in ipairs(rejected) do
             local got, got_err = config.validate_api_base(bad)
             test.eq(got, nil, "expected rejection for " .. bad)
-            test.ok(got_err ~= nil, "expected error message for " .. bad)
+            test.is_true(got_err ~= nil, "expected error message for " .. bad)
         end
     end)
 
@@ -85,7 +86,7 @@ local function run()
         for _, bad in ipairs({ "", "not_a_key", "rk_" .. "test_has space", "pk_" .. "test_publishable" }) do
             local got, _, got_err = config.validate_api_key(bad)
             test.eq(got, nil, "expected key rejection for " .. bad)
-            test.ok(got_err ~= nil)
+            test.is_true(got_err ~= nil)
         end
     end)
 
@@ -202,11 +203,11 @@ local function run()
             end,
         }
         local _, err = api.get({ api_key = TEST_KEY, mode = "test", api_base = "http://127.0.0.1" }, "/v1/account")
-        test.ok(err ~= nil)
+        test.is_true(err ~= nil)
         test.eq(called, false)
 
         _, err = api.get({ api_key = TEST_KEY, mode = "test", api_base = "https://api.stripe.com" }, "/v1/../secret")
-        test.ok(err ~= nil)
+        test.is_true(err ~= nil)
         test.eq(called, false)
 
         api._http = prev
@@ -232,13 +233,13 @@ local function run()
         local conn = { api_key = TEST_KEY, mode = "test", api_base = "https://api.stripe.com" }
         local res, err = api.post(conn, "/v1/refunds", { charge = "ch_123", amount = 500 }, { idempotency_key = "refund-op-12345" })
         test.eq(err, nil)
-        test.ok(res ~= nil and res.success == true)
+        test.is_true(res ~= nil and res.success == true)
         test.eq(seen_headers["Idempotency-Key"], "refund-op-12345")
         test.eq(seen_headers["Stripe-Version"], config.STRIPE_VERSION)
 
         res, err = api.get(conn, "/v1/customers")
         test.eq(err, nil)
-        test.ok(res ~= nil and res.success == false)
+        test.is_true(res ~= nil and res.success == false)
         test.eq(res.error_code, "UNAUTHORIZED")
         test.eq(res.retryable, false)
         test.eq(res.error:find("DO_NOT_LEAK", 1, true), nil)
@@ -295,12 +296,14 @@ local function run()
     it("fails closed when no Stripe connection exists in actor scope", function()
         local conn, err = transport.connect("nonexistent-stripe-connection", false)
         test.eq(conn, nil)
-        test.ok(err ~= nil)
+        test.is_true(err ~= nil)
 
         local page, pull_err = pull_core.pull("customers", { connection_id = "nonexistent-stripe-connection" })
         test.eq(page, nil)
-        test.ok(pull_err ~= nil)
+        test.is_true(pull_err ~= nil)
+    end)
     end)
 end
 
-return { run = run }
+local run_cases = test.run_cases(define_tests)
+return { run = function(options) return run_cases(options) end }
