@@ -10,6 +10,7 @@
     "test": "vitest run --environment happy-dom"
   },
   "dependencies": {
+    "@kickside/ui-kit": "*",
     "@wippy-fe/theme": "0.0.71",
     "@wippy-fe/webcomponent-core": "0.0.71",
     "@wippy-fe/webcomponent-vue": "0.0.71"
@@ -69,5 +70,8 @@
     "scripts": {
       "build": "build"
     }
-  }
+  },
+  "workspaces": [
+    "./.wippy/npm/@*/*"
+  ]
 }

@@ -52,7 +52,7 @@ function M.status(): (mail.TransportStatus?, error?)
     local _, err = configuration()
     local state, status_err = settings.status_error(err)
     if status_err then return nil, status_err end
-    return {title = TITLE, icon = "simple-icons:mailgun", description = "Deliver mail through Mailgun.",
+    return {title = TITLE, icon = "tabler:mail-forward", description = "Deliver mail through Mailgun.",
         settings_ns = SETTINGS_NS, max_recipients = 1000, max_message_bytes = 25000000, idempotent = false,
         ready = state.ready, code = state.code, reason = state.reason}, nil
 end

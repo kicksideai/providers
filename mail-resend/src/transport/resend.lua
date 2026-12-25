@@ -58,7 +58,7 @@ function M.status(): (mail.TransportStatus?, error?)
     end
     local state, status_err = settings.status_error(err)
     if status_err then return nil, status_err end
-    return {title = TITLE, icon = "simple-icons:resend", description = "Deliver mail through Resend.",
+    return {title = TITLE, icon = "tabler:send", description = "Deliver mail through Resend.",
         settings_ns = SETTINGS_NS, max_recipients = 50, max_message_bytes = 40000000, idempotent = true,
         ready = state.ready, code = state.code, reason = state.reason}, nil
 end
