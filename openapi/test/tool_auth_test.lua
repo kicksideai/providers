@@ -67,30 +67,32 @@ local function define_tests()
             test.not_nil(u_err)
 
             local scope = assert(security.named_scope("app:user"))
-            local owner_exec = funcs.new():with_actor(security.new_actor(uuid.v7(), {})):with_scope(scope)
             local stranger_exec = funcs.new():with_actor(security.new_actor(uuid.v7(), {})):with_scope(scope)
 
-            -- Create a real private connection owned by owner_exec, then verify stranger cannot access it.
-            local created, c_err = component.create("kickside.openapi.connection:connection", {
-                title = "Owner Secret API",
-                context = {
+            -- Register a real private connection owned by the test actor, then verify stranger gets NOT_FOUND with zero secret leakage.
+            local secret = "ultra-private-token-" .. uuid.v4()
+            local svc = assert(component.get_service())
+            local conn_id = uuid.v4()
+            local reg = svc:register({
+                component_id = conn_id,
+                impl_id = "kickside.openapi.connection:connection",
+                meta = { class = "connection", provider = "openapi", title = "Owner Secret API" },
+                private_context = {
                     base_url = "https://api.private.example",
                     auth_mode = "bearer",
-                    auth_secret = "ultra-private-token",
+                    auth_secret = secret,
                     spec_json = '{"openapi":"3.0.3","info":{"title":"Private","version":"1.0"},"paths":{"/s":{"get":{"operationId":"getS","responses":{"200":{}}}}}}',
                 },
             })
-            if c_err or not created then
-                -- Fallback check on missing_id when component.create isn't bound to owner_exec
-                local _, nf_err = stranger_exec:call("kickside.openapi.traits:read_tool", {
-                    connection_id = missing_id,
-                    operation_id = "getS",
-                })
-                test.not_nil(nf_err)
-                test.is_true(errors.is(nf_err, errors.NOT_FOUND))
-                return
-            end
-            local conn_id = created.id or created.component_id
+            test.is_true(reg.success, tostring(reg.error))
+            test.is_nil(tostring(reg):find(secret, 1, true))
+
+            local _, nf_err = stranger_exec:call("kickside.openapi.traits:read_tool", {
+                connection_id = missing_id,
+                operation_id = "getS",
+            })
+            test.not_nil(nf_err)
+            test.is_true(errors.is(nf_err, errors.NOT_FOUND))
 
             local _, f_err = stranger_exec:call("kickside.openapi.traits:read_tool", {
                 connection_id = conn_id,
@@ -98,7 +100,7 @@ local function define_tests()
             })
             test.not_nil(f_err)
             test.is_true(errors.is(f_err, errors.NOT_FOUND))
-            test.is_nil(tostring(f_err):find("ultra-private-token", 1, true))
+            test.is_nil(tostring(f_err):find(secret, 1, true))
 
             local _, w_err = stranger_exec:call("kickside.openapi.traits:write_tool", {
                 connection_id = conn_id,
@@ -106,8 +108,7 @@ local function define_tests()
             })
             test.not_nil(w_err)
             test.is_true(errors.is(w_err, errors.NOT_FOUND))
-
-            local _ = owner_exec
+            test.is_nil(tostring(w_err):find(secret, 1, true))
         end)
 
         test.it("rejects mismatched connection_id when capability is bound", function()
