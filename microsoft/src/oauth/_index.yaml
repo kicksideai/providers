@@ -14,6 +14,7 @@ entries:
     namespace: kickside.microsoft.oauth
     key: client_id
     value_type: secret
+    read_access: admin
     default: ''
     description: Microsoft Entra ID application (client) id.
     scope: global

@@ -40,6 +40,7 @@ entries:
     namespace: kickside.webscout.providers.tavily
     key: api_key
     value_type: secret
+    read_access: admin
     default: ""
     description: Tavily API key for web discovery.
     scope: global
@@ -81,8 +82,30 @@ entries:
     max_results: 20
     order: 30
 
+  - name: settings_admin_read
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows Tavily search functions to read protected provider credentials.
+    policy:
+      resources: [kickside.settings.api:list_settings.endpoint]
+      actions: [access]
+      effect: allow
+
+  - name: settings_read_contract
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows Tavily search functions to open the Settings contract for reads.
+    policy:
+      resources: [kickside.settings:settings, kickside.settings:settings_binding, get]
+      actions: [contract.get, contract.open, contract.call]
+      effect: allow
+
   - name: search
     kind: function.lua
+    security:
+      policies: [kickside.webscout.providers.tavily:settings_admin_read, kickside.webscout.providers.tavily:settings_read_contract]
     meta:
       comment: Run one Tavily web search query and normalize the results.
     source: file://search.lua
@@ -97,6 +120,8 @@ entries:
 
   - name: available
     kind: function.lua
+    security:
+      policies: [kickside.webscout.providers.tavily:settings_admin_read, kickside.webscout.providers.tavily:settings_read_contract]
     meta: { comment: Report whether Tavily-backed discovery is configured. }
     source: file://available.lua
     method: available

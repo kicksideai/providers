@@ -17,6 +17,16 @@ M.trim = trim
 
 -- ── Credentials ─────────────────────────────────────────────────────────
 
+local function is_https_or_loopback(url: string): boolean
+    if url:find("[%c%s#\\]") then return false end
+    local scheme, authority = url:match("^(https?)://([^/]+)")
+    if not scheme or not authority then return false end
+    if scheme:lower() == "https" then return true end
+    local after_auth = authority:match("@(.+)$") or authority
+    local host = (after_auth:match("^([^:]+)") or ""):lower()
+    return host == "localhost" or host == "127.0.0.1"
+end
+
 -- An access URL carries Basic credentials in its userinfo: https://user:pass@host/path.
 function M.is_access_url(value: any): boolean
     local s = trim(value)
@@ -32,8 +42,8 @@ function M.decode_setup_token(token: any): (string?, error?)
         return nil, errors.new({ kind = errors.INVALID, message = "setup token is not valid base64" })
     end
     local url = trim(decoded)
-    if not url:match("^https?://") then
-        return nil, errors.new({ kind = errors.INVALID, message = "setup token does not decode to a claim URL" })
+    if not is_https_or_loopback(url) then
+        return nil, errors.new({ kind = errors.INVALID, message = "setup token claim URL must use HTTPS" })
     end
     if not url:find(M.CLAIM_MARKER, 1, true) then
         return nil, errors.new({ kind = errors.INVALID, message = "setup token does not decode to a claim URL" })
@@ -66,6 +76,9 @@ function M.parse_access_url(value: any): (AccessParts?, error?)
     local scheme, user, pass, host, path = s:match("^(https?)://([^/@:]+):([^/@]+)@([^/]+)(.*)$")
     if not scheme then
         return nil, errors.new({ kind = errors.INVALID, message = "access URL must look like https://user:password@host/simplefin" })
+    end
+    if not is_https_or_loopback(s) then
+        return nil, errors.new({ kind = errors.INVALID, message = "access URL must use HTTPS" })
     end
     local base = scheme .. "://" .. host .. (path :: string):gsub("/+$", "")
     local pair = pct_decode(user :: string) .. ":" .. pct_decode(pass :: string)

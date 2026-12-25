@@ -13,6 +13,7 @@ entries:
     namespace: kickside.notion.oauth
     key: client_id
     value_type: secret
+    read_access: admin
     default: ''
     description: Notion OAuth client id.
     scope: global
@@ -29,6 +30,7 @@ entries:
     namespace: kickside.notion.oauth
     key: client_secret
     value_type: secret
+    read_access: admin
     default: ''
     description: Notion OAuth client secret.
     scope: global

@@ -27,6 +27,8 @@ entries:
 
   - name: search
     kind: function.lua
+    security:
+      policies: [kickside.webscout:settings_admin_read, kickside.webscout:settings_read_contract]
     meta:
       comment: Run one Google Custom Search query and normalize the results.
     source: file://search.lua
@@ -43,6 +45,8 @@ entries:
 
   - name: available
     kind: function.lua
+    security:
+      policies: [kickside.webscout:settings_admin_read, kickside.webscout:settings_read_contract]
     meta:
       comment: Report whether Google Custom Search credentials are set.
     source: file://available.lua

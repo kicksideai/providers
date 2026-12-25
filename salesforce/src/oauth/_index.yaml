@@ -43,6 +43,7 @@ entries:
     namespace: kickside.salesforce.oauth
     key: client_id
     value_type: secret
+    read_access: admin
     default: ''
     title: Consumer key
     order: 20
@@ -62,6 +63,7 @@ entries:
     namespace: kickside.salesforce.oauth
     key: client_secret
     value_type: secret
+    read_access: admin
     default: ''
     title: Consumer secret
     order: 30
