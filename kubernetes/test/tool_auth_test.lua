@@ -113,33 +113,33 @@ local function define_tests()
             local _, nf_err = stranger_exec:call("kickside.kubernetes.traits:list_pods_tool", {
                 connection_id = missing_id,
             })
-            test.not_nil(nf_err)
-            test.is_true(errors.is(nf_err, errors.NOT_FOUND))
+            test.not_nil(nf_err, "missing_id should error")
+            test.is_true(errors.is(nf_err, errors.NOT_FOUND), "missing_id err=" .. tostring(nf_err))
 
             local _, f_err = stranger_exec:call("kickside.kubernetes.traits:list_pods_tool", {
                 connection_id = conn_id,
             })
-            test.not_nil(f_err)
-            test.is_true(errors.is(f_err, errors.NOT_FOUND))
-            test.is_true(tostring(f_err):find(sa_secret, 1, true) == nil)
+            test.not_nil(f_err, "foreign read should error")
+            test.is_true(errors.is(f_err, errors.NOT_FOUND), "foreign read err=" .. tostring(f_err))
+            test.is_true(tostring(f_err):find(sa_secret, 1, true) == nil, "secret leaked in read err")
 
             local _, w_err = stranger_exec:call("kickside.kubernetes.traits:delete_pod_tool", {
                 connection_id = conn_id,
                 name = "web-0",
             })
-            test.not_nil(w_err)
-            test.is_true(errors.is(w_err, errors.NOT_FOUND))
-            test.is_true(tostring(w_err):find(sa_secret, 1, true) == nil)
+            test.not_nil(w_err, "foreign write should error")
+            test.is_true(errors.is(w_err, errors.NOT_FOUND), "foreign write err=" .. tostring(w_err))
+            test.is_true(tostring(w_err):find(sa_secret, 1, true) == nil, "secret leaked in write err")
 
             -- Owner calling describe_resource on Secret is permanently denied.
-            local owner_exec = funcs.new():with_actor(security.actor()):with_scope(scope)
-            local _, sec_err = owner_exec:call("kickside.kubernetes.traits:describe_resource_tool", {
+            local _, sec_err = funcs.call("kickside.kubernetes.traits:describe_resource_tool", {
                 connection_id = conn_id,
                 kind = "secret",
                 name = "db-credentials",
             })
-            test.not_nil(sec_err)
-            test.is_true(errors.is(sec_err, errors.PERMISSION_DENIED))
+            test.not_nil(sec_err, "secret describe should error")
+            test.is_true(errors.is(sec_err, errors.PERMISSION_DENIED), "secret describe err=" .. tostring(sec_err))
+            test.is_true(tostring(sec_err):find("Secret", 1, true) ~= nil, "secret describe message=" .. tostring(sec_err))
         end)
 
         test.it("rejects mismatched connection_id when capability is bound", function()
