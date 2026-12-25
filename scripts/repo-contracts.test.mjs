@@ -113,3 +113,30 @@ test('connection credential_schema fields use only types rendered by CredentialF
   }
   assert.deepEqual(problems, [])
 })
+
+test('ns.requirement defaults targeting app:* match canonical KickSide host entries', () => {
+  const allowedByKind = {
+    'http.router': new Set(['app:api', 'app:api.public', 'app:api.views', 'app:web']),
+    'http.service': new Set(['app:gateway']),
+    'process.host': new Set(['app:processes']),
+    'db.sql': new Set(['app:db']),
+  }
+  const problems = []
+  for (const module of modules) {
+    if (!existsSync(url(`${module}/src`))) continue
+    for (const path of files(`${module}/src`, '.yaml')) {
+      const doc = load(path)
+      for (const entry of doc?.entries ?? []) {
+        if (entry?.kind !== 'ns.requirement') continue
+        const def = entry?.default
+        if (typeof def !== 'string' || !def.startsWith('app:')) continue
+        const valueKind = entry?.meta?.value_kind
+        const allowed = valueKind ? allowedByKind[valueKind] : null
+        if (allowed && !allowed.has(def)) {
+          problems.push(`${path}: requirement ${entry.name} (${valueKind}) has invalid default ${def}; expected one of ${[...allowed].join(', ')}`)
+        }
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})
