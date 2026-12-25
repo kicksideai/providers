@@ -218,6 +218,16 @@
     "wordpress": {
       "component": "wordpress",
       "changelog-path": "CHANGELOG.md"
+    },
+    "microsoft": {
+      "component": "microsoft",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "microsoft/test",
+        "microsoft/.wippy",
+        "microsoft/wippy.lock"
+      ]
     }
   }
 }

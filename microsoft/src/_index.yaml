@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.microsoft
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Microsoft 365
+      comment: Microsoft Graph v1.0 connection provider for Outlook Mail, Calendar, and OneDrive with mailbox driver methods and separate reader/operator capabilities.
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.8'
+  - name: dep.kickside.oauth
+    kind: ns.dependency
+    component: kickside/oauth
+    version: '*'
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '*'
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+    endpoints:
+      api: https://graph.microsoft.com/v1.0
+      authorization: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize
+      token: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Host supplied Microsoft Graph API base URL.
+      description: Host supplied Microsoft Graph API base URL.
+    targets:
+      - entry: kickside.microsoft:endpoints
+        path: .endpoints.api
+    default: https://graph.microsoft.com/v1.0
+  - name: endpoint_authorization
+    kind: ns.requirement
+    meta:
+      comment: Host supplied Microsoft OAuth2 authorization endpoint.
+      description: Host supplied Microsoft OAuth2 authorization endpoint.
+    targets:
+      - entry: kickside.microsoft:endpoints
+        path: .endpoints.authorization
+      - entry: kickside.microsoft.oauth:provider
+        path: .connector_contract.context_values.oauth_authorization_endpoint
+    default: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize
+  - name: endpoint_token
+    kind: ns.requirement
+    meta:
+      comment: Host supplied Microsoft OAuth2 token endpoint.
+      description: Host supplied Microsoft OAuth2 token endpoint.
+    targets:
+      - entry: kickside.microsoft:endpoints
+        path: .endpoints.token
+      - entry: kickside.microsoft.oauth:provider
+        path: .connector_contract.context_values.oauth_token_endpoint
+    default: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token
+  - name: env_storage
+    kind: ns.requirement
+    meta:
+      comment: Host supplied env storage.
+      description: Host supplied env storage.
+    targets:
+      - entry: kickside.microsoft.oauth:client_id
+        path: .storage
+      - entry: kickside.microsoft.oauth:client_secret
+        path: .storage

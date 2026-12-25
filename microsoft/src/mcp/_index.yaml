@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.microsoft.mcp
+entries:
+  - name: reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Microsoft 365 Reader
+      comment: Read Outlook Mail, Calendar, and OneDrive through Microsoft 365 Reader.
+      icon: logos:microsoft-icon
+    access_mode: traits
+    scopes:
+      - state.read
+    trait_filter:
+      include_ids:
+        - kickside.microsoft.traits:reader
+    default_active:
+      - kickside.microsoft.traits:reader
+  - name: operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Microsoft 365 Operator
+      comment: Read and perform approval-gated Outlook Mail and Calendar mutations.
+      icon: logos:microsoft-icon
+    access_mode: traits
+    scopes:
+      - state.read
+      - state.write
+    trait_filter:
+      include_ids:
+        - kickside.microsoft.traits:reader
+        - kickside.microsoft.traits:operator
+    default_active:
+      - kickside.microsoft.traits:reader
+      - kickside.microsoft.traits:operator
