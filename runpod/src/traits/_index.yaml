@@ -1,0 +1,455 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.runpod.traits
+entries:
+  - name: runpod_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: RunPod Reader
+      icon: tabler:cpu
+      comment: Inspect RunPod pods, GPU catalog pricing, serverless endpoints, templates, and network volumes (read-only, zero credit spend).
+      tags: [runpod, gpu, cloud, infrastructure, read-only]
+      provider: runpod
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use RunPodListPods, RunPodGetPod, RunPodListGpuTypes, RunPodListEndpoints,
+      RunPodListTemplates, and RunPodListNetworkVolumes to inspect RunPod GPU cloud
+      resources and pricing. None of these tools spend credits or mutate infrastructure.
+      Use the RunPod Operator capability for approval-gated pod lifecycle actions.
+    tools:
+      - kickside.runpod.traits:list_pods_tool
+      - kickside.runpod.traits:get_pod_tool
+      - kickside.runpod.traits:list_gpu_types_tool
+      - kickside.runpod.traits:list_endpoints_tool
+      - kickside.runpod.traits:list_templates_tool
+      - kickside.runpod.traits:list_network_volumes_tool
+
+  - name: runpod_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: RunPod Operator
+      icon: tabler:cpu
+      comment: Inspect RunPod resources and perform approval-gated pod create, start, stop, and terminate actions.
+      tags: [runpod, gpu, cloud, infrastructure, ml, automation]
+      provider: runpod
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use the RunPod read tools to inspect pods, pricing, endpoints, templates, and
+      volumes before proposing changes. Every mutating tool (RunPodCreatePod,
+      RunPodStartPod, RunPodStopPod, RunPodTerminatePod) requires explicit human
+      approval and a connection configured with access_mode = read_write. Note that
+      stopping a pod halts GPU billing but volume disk fees continue until terminated.
+    tools:
+      - kickside.runpod.traits:list_pods_tool
+      - kickside.runpod.traits:get_pod_tool
+      - kickside.runpod.traits:list_gpu_types_tool
+      - kickside.runpod.traits:list_endpoints_tool
+      - kickside.runpod.traits:list_templates_tool
+      - kickside.runpod.traits:list_network_volumes_tool
+      - kickside.runpod.traits:create_pod_tool
+      - kickside.runpod.traits:start_pod_tool
+      - kickside.runpod.traits:stop_pod_tool
+      - kickside.runpod.traits:terminate_pod_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: RunPod Reader
+      comment: Read-only access to RunPod pods, GPU catalog pricing, serverless endpoints, templates, and network volumes.
+      tool_ids:
+        - kickside.runpod.traits:list_pods_tool
+        - kickside.runpod.traits:get_pod_tool
+        - kickside.runpod.traits:list_gpu_types_tool
+        - kickside.runpod.traits:list_endpoints_tool
+        - kickside.runpod.traits:list_templates_tool
+        - kickside.runpod.traits:list_network_volumes_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: RunPod Operator
+      comment: Read access plus approval-gated RunPod pod lifecycle actions (create, start, stop, terminate).
+      tool_ids:
+        - kickside.runpod.traits:list_pods_tool
+        - kickside.runpod.traits:get_pod_tool
+        - kickside.runpod.traits:list_gpu_types_tool
+        - kickside.runpod.traits:list_endpoints_tool
+        - kickside.runpod.traits:list_templates_tool
+        - kickside.runpod.traits:list_network_volumes_tool
+        - kickside.runpod.traits:create_pod_tool
+        - kickside.runpod.traits:start_pod_tool
+        - kickside.runpod.traits:stop_pod_tool
+        - kickside.runpod.traits:terminate_pod_tool
+
+  - name: list_pods_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: List RunPod Pods
+      llm_alias: RunPodListPods
+      llm_description: List RunPod pods (id, name, status, gpu_type, gpu_count, cost_per_hr, uptime_seconds, datacenter). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_pods
+    modules: [ctx]
+    imports:
+      service: kickside.runpod.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: get_pod_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: Get RunPod Pod
+      llm_alias: RunPodGetPod
+      llm_description: Inspect a single RunPod pod including status, runtime ports, volumes, and hourly cost. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pod_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "pod_id": { "type": "string", "description": "RunPod pod ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_pod
+    modules: [ctx]
+    imports:
+      service: kickside.runpod.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_gpu_types_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: List RunPod GPU Types
+      llm_alias: RunPodListGpuTypes
+      llm_description: List RunPod GPU types with VRAM, availability, and secure/community hourly pricing. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "count": { "type": "integer", "minimum": 1, "maximum": 16, "description": "GPU count filter for pricing/availability." },
+            "include_availability": { "type": "boolean", "description": "Include live stock availability (default true)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_gpu_types
+    modules: [ctx]
+    imports:
+      service: kickside.runpod.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_endpoints_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: List RunPod Endpoints
+      llm_alias: RunPodListEndpoints
+      llm_description: List RunPod Serverless endpoints (id, name, template_id, workers min/max/active). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_endpoints
+    modules: [ctx]
+    imports:
+      service: kickside.runpod.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_templates_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: List RunPod Templates
+      llm_alias: RunPodListTemplates
+      llm_description: List saved RunPod container templates (id, name, image, container_disk_gb, volume_gb). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_templates
+    modules: [ctx]
+    imports:
+      service: kickside.runpod.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_network_volumes_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: List RunPod Network Volumes
+      llm_alias: RunPodListNetworkVolumes
+      llm_description: List persistent RunPod network volumes (id, name, size_gb, datacenter_id). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_network_volumes
+    modules: [ctx]
+    imports:
+      service: kickside.runpod.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: create_pod_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create RunPod Pod
+      llm_alias: RunPodCreatePod
+      llm_description: Create a new RunPod GPU pod. Incurs billing immediately. Requires human approval, WRITE access, read_write access_mode, and respects the connection max_hourly_usd ceiling.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "image", "gpu_type_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "name": { "type": "string", "description": "Pod display name (1-128 characters)." },
+            "image": { "type": "string", "description": "Container image reference." },
+            "gpu_type_id": { "type": "string", "description": "RunPod GPU type ID (from RunPodListGpuTypes)." },
+            "gpu_count": { "type": "integer", "minimum": 1, "maximum": 16, "description": "Number of GPUs (default 1)." },
+            "container_disk_gb": { "type": "integer", "minimum": 1, "maximum": 10000, "description": "Container disk size in GB (default 20)." },
+            "volume_gb": { "type": "integer", "minimum": 0, "maximum": 50000, "description": "Optional persistent volume size in GB." },
+            "network_volume_id": { "type": "string", "description": "Optional network volume ID to attach." },
+            "cloud_type": { "type": "string", "enum": ["SECURE", "COMMUNITY"], "description": "Override connection default_cloud_type." },
+            "datacenter_id": { "type": "string", "description": "Override connection default_datacenter_id." },
+            "ports": { "type": "array", "items": { "type": "string" }, "description": "Exposed ports as <port>/<proto> (e.g. 8888/http)." },
+            "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional environment variables." },
+            "hourly_rate_usd": { "type": "number", "exclusiveMinimum": 0, "description": "Optional known unit hourly rate (USD/hr) checked against max_hourly_usd." }
+          }
+        }
+    source: file://tools.lua
+    method: create_pod
+    modules: [ctx]
+    imports:
+      service: kickside.runpod.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: start_pod_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Start RunPod Pod
+      llm_alias: RunPodStartPod
+      llm_description: Start or resume a stopped RunPod pod. Resumes GPU billing. Requires human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pod_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "pod_id": { "type": "string", "description": "RunPod pod ID to start." }
+          }
+        }
+    source: file://tools.lua
+    method: start_pod
+    modules: [ctx]
+    imports:
+      service: kickside.runpod.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: stop_pod_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Stop RunPod Pod
+      llm_alias: RunPodStopPod
+      llm_description: "Stop a running RunPod pod. Note: stopped pods still incur volume disk fees until terminated with RunPodTerminatePod. Requires human approval, WRITE access, and read_write access_mode."
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pod_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "pod_id": { "type": "string", "description": "RunPod pod ID to stop." }
+          }
+        }
+    source: file://tools.lua
+    method: stop_pod
+    modules: [ctx]
+    imports:
+      service: kickside.runpod.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: terminate_pod_tool
+    kind: function.lua
+    security:
+      policies:
+        - kickside.runpod.security:secret_context_dispatch
+        - kickside.runpod.security:secret_context_read
+        - kickside.runpod.security:deny_private_http
+        - kickside.runpod.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Terminate RunPod Pod
+      llm_alias: RunPodTerminatePod
+      llm_description: Permanently terminate and delete a RunPod pod. This action is irreversible and stops all billing for the pod. Requires human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pod_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "pod_id": { "type": "string", "description": "RunPod pod ID to permanently terminate." }
+          }
+        }
+    source: file://tools.lua
+    method: terminate_pod
+    modules: [ctx]
+    imports:
+      service: kickside.runpod.client:service
+      tool_result: kickside.contract:tool_result
