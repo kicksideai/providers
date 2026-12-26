@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.35](https://github.com/kicksideai/providers/compare/memory-v0.1.34...memory-v0.1.35) (2026-12-26)
+
+
+### Bug Fixes
+
+* **providers:** redact 5xx HTTP errors, declare resource value_kind/private metadata, and enforce repo contract guards ([#488](https://github.com/kicksideai/providers/issues/488)) ([415736c](https://github.com/kicksideai/providers/commit/415736cd256c24129ea0f0d0093bbe2b7e233fc0))
+
 ## [0.1.34](https://github.com/kicksideai/providers/compare/memory-v0.1.33...memory-v0.1.34) (2026-12-25)
 
 

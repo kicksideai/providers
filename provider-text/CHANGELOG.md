@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/kicksideai/providers/compare/provider-text-v0.1.1...provider-text-v0.1.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **teams,kubernetes,sso-github,webscout-brave,provider-text:** enforce JWKS verification, tighten origin/SSRF guards, and attach private egress deny policies ([#493](https://github.com/kicksideai/providers/issues/493)) ([9b4038c](https://github.com/kicksideai/providers/commit/9b4038cd9f32662c10bcb086398787da505aa5cd))
+
 ## [0.1.1](https://github.com/kicksideai/providers/compare/provider-text-v0.1.0...provider-text-v0.1.1) (2026-12-22)
 
 

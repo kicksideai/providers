@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.15](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.14...webscout-brave-v0.1.15) (2026-12-26)
+
+
+### Bug Fixes
+
+* **teams,kubernetes,sso-github,webscout-brave,provider-text:** enforce JWKS verification, tighten origin/SSRF guards, and attach private egress deny policies ([#493](https://github.com/kicksideai/providers/issues/493)) ([9b4038c](https://github.com/kicksideai/providers/commit/9b4038cd9f32662c10bcb086398787da505aa5cd))
+
 ## [0.1.14](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.13...webscout-brave-v0.1.14) (2026-12-25)
 
 
