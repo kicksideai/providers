@@ -1,4 +1,5 @@
 local http = require("http")
+local logger = require("logger"):named("kb10.api.search")
 local security = require("security")
 local component = require("component")
 local query_params = require("query_params")
@@ -57,6 +58,12 @@ local function handler()
     local inst, open_err = component.open(kb_id, component.ACCESS.READ, QUERYABLE_CONTRACT)
     if open_err or not inst then
         local status, classification = http_errors.classify(open_err)
+        if status >= 500 then
+            logger:error("kb10 search open failed", { kb_id = kb_id, status = status, error = tostring(open_err) })
+            res:set_status(status)
+            res:write_json({ success = false, error = "Internal server error." })
+            return
+        end
         local msg = classification.kind ~= nil and open_err:message() or tostring(open_err or "failed to open knowledge base")
         res:set_status(status)
         res:write_json({ success = false, error = msg })
@@ -65,13 +72,15 @@ local function handler()
 
     local result, query_err = inst:query({ query = query_text, limit = limit })
     if query_err then
+        logger:error("kb10 search query failed", { kb_id = kb_id, error = tostring(query_err) })
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = "search failed: " .. tostring(query_err) })
+        res:write_json({ success = false, error = "search failed" })
         return
     end
     if not result or not result.success then
+        logger:error("kb10 search returned failure", { kb_id = kb_id, error = tostring(result and result.error or "search failed") })
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json(result or { success = false, error = "search failed" })
+        res:write_json({ success = false, error = "search failed" })
         return
     end
 

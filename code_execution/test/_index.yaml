@@ -361,6 +361,16 @@ entries:
       security: app:assist_api_security
       funcs: app:assist_api_funcs
 
+  - name: recommend_tools_api_under_test
+    kind: library.lua
+    source: file://recommend_tools_api_under_test.lua
+    modules: [json, logger]
+    imports:
+      http: app:assist_api_http
+      http_errors: kickside.contract:http_errors
+      security: app:assist_api_security
+      funcs: app:assist_api_funcs
+
   - name: code_execution_assist_api_test
     kind: function.lua
     meta: { type: test, suite: code_execution_assist_api }
@@ -370,6 +380,7 @@ entries:
     imports:
       test: wippy.test:test
       assist: app:assist_under_test
+      recommend_api: app:recommend_tools_api_under_test
       fixture: app:assist_api_fixture
 
   - name: code_execution_recommend_test

@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 
 local http = require("http")
+local logger = require("logger")
 local security = require("security")
 local http_errors = require("http_errors")
 local component = require("component")
@@ -12,6 +13,7 @@ local runs = require("memory_runs")
 local ops = require("memory_ops")
 local models = require("memory_models")
 
+local log = logger:named("memory.api")
 local M = {}
 
 local MAX_PAGE = 200
@@ -27,8 +29,19 @@ local function refuse(res: any, status: any, message: string)
     reply(res, status, { success = false, error = message })
 end
 
+local function public_server_message(status: number): string
+    if status == http.STATUS.SERVICE_UNAVAILABLE then return "Service unavailable" end
+    if status == http.STATUS.GATEWAY_TIMEOUT then return "Request timed out" end
+    return "Internal server error"
+end
+
 local function fail(res: any, err: any)
     local status, classification = http_errors.classify(err)
+    if status >= 500 then
+        log:error("memory api request failed", { status = status, error = tostring(err) })
+        refuse(res, status, public_server_message(status))
+        return
+    end
     refuse(res, status, (type(err) == "userdata" and classification.kind ~= nil) and err:message() or tostring(err))
 end
 

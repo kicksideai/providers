@@ -14,6 +14,7 @@ entries:
     method: test_connection
     modules:
       - http
+      - logger
       - security
     imports:
       service: kickside.kubernetes.client:service
@@ -40,6 +41,7 @@ entries:
     method: update_connection
     modules:
       - http
+      - logger
       - security
     imports:
       service: kickside.kubernetes.client:service

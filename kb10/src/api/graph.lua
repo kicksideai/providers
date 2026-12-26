@@ -77,10 +77,10 @@ local function handler()
         agent_error = present(comp_meta.enrichment_agent_error),
     }
 
-    local kb_store, ks_err = node_store, nil
+    local kb_store = node_store
     if not kb_store then
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = ks_err })
+        res:write_json({ success = false, error = "knowledge store unavailable" })
         return
     end
 

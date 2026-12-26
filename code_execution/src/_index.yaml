@@ -267,9 +267,10 @@ entries:
     meta:
       comment: Returns the callable SDK surface (tools with schemas) for a whitelist (empty = all).
     source: file://api/sdk_reference.lua
-    modules: [http, security]
+    modules: [http, logger, security]
     method: handler
     imports:
+      http_errors: kickside.contract:http_errors
       text_trim: kickside.provider_text:trim
       surface: kickside.code_execution:surface
 
@@ -319,7 +320,9 @@ entries:
     meta:
       comment: POST endpoint — recommend the tools most relevant to a need over a whitelist (empty = all); fields selects schemas and descriptions.
     source: file://api/recommend_tools.lua
-    modules: [http, json, security, funcs]
+    modules: [http, json, logger, security, funcs]
+    imports:
+      http_errors: kickside.contract:http_errors
     method: handler
 
   - name: recommend_tools_api.endpoint

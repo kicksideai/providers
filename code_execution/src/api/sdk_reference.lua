@@ -3,10 +3,18 @@ local trim = require("text_trim").trim
 -- descriptor fields; the reference panel and generator explicitly request schemas.
 
 local http = require("http")
+local http_errors = require("http_errors")
+local logger = require("logger")
 local security = require("security")
 local surface = require("surface")
 
 local MAX_LIMIT = 100
+
+local function public_server_message(status: number): string
+    if status == http.STATUS.SERVICE_UNAVAILABLE then return "Service unavailable." end
+    if status == http.STATUS.GATEWAY_TIMEOUT then return "Request timed out." end
+    return "Internal server error."
+end
 
 local function csv_ids(raw: any): any
     if type(raw) ~= "string" or raw == "" then return {} end
@@ -43,7 +51,14 @@ local function handler()
     local whitelist = type(ids) == "string" and ids ~= "" and ids or req:query("tool_ids")
     local tools, terr = surface.resolve_tools(csv_ids(whitelist))
     if terr then
-        res:set_status(http.STATUS.BAD_REQUEST)
+        local status = http_errors.classify(terr)
+        if status >= 500 then
+            logger:error("code_execution sdk_reference resolve_tools failed", { status = status, error = tostring(terr) })
+            res:set_status(status)
+            res:write_json({ success = false, error = public_server_message(status) })
+            return
+        end
+        res:set_status(status)
         res:write_json({ success = false, error = tostring(terr) })
         return
     end

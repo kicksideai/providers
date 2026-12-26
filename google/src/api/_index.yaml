@@ -16,7 +16,7 @@ entries:
     security:
       policies: [kickside.google.api:drive_picker_call]
     source: file://drive_picker.lua
-    modules: [http, funcs]
+    modules: [http, funcs, logger]
     imports:
       http_errors: kickside.contract:http_errors
     method: handler

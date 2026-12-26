@@ -2,10 +2,12 @@
 -- Authenticated in-place credential/config update for an existing Kubernetes connection.
 
 local http = require("http")
+local logger = require("logger")
 local security = require("security")
 local component = require("component")
 local service = require("service")
 
+local log = logger:named("kubernetes.api.update_connection")
 local M = {}
 
 local function write_error(res: any, err: error?, fallback: string)
@@ -16,6 +18,14 @@ local function write_error(res: any, err: error?, fallback: string)
         status = http.STATUS.NOT_FOUND
     elseif err and errors.is(err, errors.UNAVAILABLE) then
         status = http.STATUS.BAD_GATEWAY
+    elseif err and (errors.is(err, errors.INTERNAL) or errors.is(err, errors.UNKNOWN)) then
+        status = http.STATUS.INTERNAL_ERROR
+    end
+    if status >= 500 then
+        log:error("kubernetes update_connection probe failed", { status = status, error = tostring(err) })
+        res:set_status(status)
+        res:write_json({ success = false, error = fallback })
+        return
     end
     res:set_status(status)
     res:write_json({ success = false, error = err and tostring(err) or fallback })
@@ -24,7 +34,9 @@ end
 function M.update_connection()
     local req = http.request()
     local res = http.response()
-    if not req or not res then return nil, "no http context" end
+    if not req or not res then
+        return nil, errors.new({ kind = errors.INTERNAL, retryable = false, message = "no http context" })
+    end
     res:set_content_type(http.CONTENT.JSON)
 
     if not security.actor() then
@@ -96,8 +108,12 @@ function M.update_connection()
         commands = commands,
     })
     if u_err or not upd or upd.success == false then
+        log:error("kubernetes connection update failed", {
+            component_id = component_id,
+            error = tostring(u_err or (upd and upd.error) or "update failed"),
+        })
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = tostring(u_err or (upd and upd.error) or "Could not update connection") })
+        res:write_json({ success = false, error = "Could not update connection" })
         return
     end
 

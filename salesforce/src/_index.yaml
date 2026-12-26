@@ -13,6 +13,7 @@ entries:
   - name: env_storage
     kind: ns.requirement
     meta:
+      value_kind: env.storage
       comment: Host env storage for the app credentials set through the environment.
       description: Host env storage for the app credentials set through the environment.
     targets:

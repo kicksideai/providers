@@ -11,11 +11,31 @@
 -- same vocabulary rather than keeping a second one.
 
 local http = require("http")
+local logger = require("logger")
 local security = require("security")
 local http_errors = require("http_errors")
 local component = require("component")
 
+local log = logger:named("kb10.api.request")
 local M = {}
+
+function M.public_server_message(status: number): string
+    if status == http.STATUS.SERVICE_UNAVAILABLE then return "Service unavailable." end
+    if status == http.STATUS.GATEWAY_TIMEOUT then return "Request timed out." end
+    return "Internal server error."
+end
+
+function M.safe_error(status: number, err: any, context: string?): string
+    if status >= 500 then
+        log:error(context or "kb10 api request failed", { status = status, error = tostring(err) })
+        return M.public_server_message(status)
+    end
+    if type(err) == "userdata" then
+        local _, cls = http_errors.classify(err)
+        if cls.kind ~= nil then return err:message() end
+    end
+    return tostring(err or "request failed")
+end
 
 -- Injection point for the suites: the access gate is swapped so a refusal is
 -- provable without a live component service.
@@ -68,8 +88,8 @@ function M.validate_access(kb_id: any, access: any): (boolean?, string?, number?
 
     local _, access_err = M._component.validate_access(kb_id, access)
     if access_err then
-        local status, classification = http_errors.classify(access_err)
-        local message = classification.kind ~= nil and access_err:message() or tostring(access_err or "access denied")
+        local status = http_errors.classify(access_err)
+        local message = M.safe_error(status, access_err, "kb10 access check failed")
         return nil, message, status
     end
 

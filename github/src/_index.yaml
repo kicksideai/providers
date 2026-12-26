@@ -52,6 +52,7 @@ entries:
   - name: ui_server
     kind: ns.requirement
     meta:
+      value_kind: http.service
       comment: HTTP server the GitHub connection UI static mount attaches to.
       description: HTTP server the GitHub connection UI static mount attaches to.
     targets:
@@ -61,6 +62,7 @@ entries:
   - name: env_storage
     kind: ns.requirement
     meta:
+      value_kind: env.storage
       comment: Environment storage that resolves the GitHub OAuth client credentials.
       description: Environment storage that resolves the GitHub OAuth client credentials.
     targets:

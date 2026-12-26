@@ -1,4 +1,5 @@
 local http = require("http")
+local logger = require("logger"):named("kb10.api.delete_node")
 local security = require("security")
 local component = require("component")
 local http_errors = require("http_errors")
@@ -43,6 +44,12 @@ local function handler()
     local _, access_err = component.validate_access(kb_id, component.ACCESS.WRITE)
     if access_err then
         local status, classification = http_errors.classify(access_err)
+        if status >= 500 then
+            logger:error("kb10 delete_node access check failed", { kb_id = kb_id, status = status, error = tostring(access_err) })
+            res:set_status(status)
+            res:write_json({ success = false, error = "Internal server error." })
+            return
+        end
         local msg = classification.kind ~= nil and access_err:message() or tostring(access_err or "access denied")
         res:set_status(status)
         res:write_json({ success = false, error = msg })
@@ -51,22 +58,23 @@ local function handler()
 
     local service, svc_err = component.get_service()
     if svc_err or not service then
+        logger:error("kb10 delete_node component service unavailable", { kb_id = kb_id, error = tostring(svc_err) })
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = "component service unavailable: " .. tostring(svc_err) })
+        res:write_json({ success = false, error = "component service unavailable" })
         return
     end
 
     local comp, comp_err = service:get({ component_id = kb_id })
     if not comp or not comp.success then
         res:set_status(http.STATUS.NOT_FOUND)
-        res:write_json({ success = false, error = tostring(comp_err or "knowledge base not found") })
+        res:write_json({ success = false, error = "knowledge base not found" })
         return
     end
 
-    local kb_store, ks_err = node_store, nil
+    local kb_store = node_store
     if not kb_store then
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = ks_err })
+        res:write_json({ success = false, error = "knowledge store unavailable" })
         return
     end
 

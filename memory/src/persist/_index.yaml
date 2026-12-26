@@ -6,6 +6,7 @@ entries:
   - name: db
     kind: library.lua
     meta:
+      private: true
       comment: Connection, transaction and component-fence helpers for the memory tables.
     source: file://db.lua
     modules: [sql, registry]
@@ -16,6 +17,7 @@ entries:
   - name: stores
     kind: library.lua
     meta:
+      private: true
       comment: Memory store rows and the bounded purge of a memory's rows.
     source: file://stores.lua
     modules: []
@@ -27,6 +29,7 @@ entries:
   - name: items
     kind: library.lua
     meta:
+      private: true
       comment: Item queries and hybrid search.
     source: file://items.lua
     modules: []
@@ -37,6 +40,8 @@ entries:
 
   - name: payloads
     kind: library.lua
+    meta:
+      private: true
     source: file://payloads.lua
     modules: [sql, json]
     imports:
@@ -46,6 +51,8 @@ entries:
 
   - name: fold
     kind: library.lua
+    meta:
+      private: true
     source: file://fold.lua
     modules: [sql]
     imports:
@@ -59,6 +66,7 @@ entries:
   - name: runs
     kind: library.lua
     meta:
+      private: true
       comment: Deferred run records with frozen identity, capture cursors and soul pins.
     source: file://runs.lua
     modules: [sql, json, uuid]

@@ -44,6 +44,12 @@ local function handler()
     local _, access_err = component.validate_access(kb_id, component.ACCESS.WRITE)
     if access_err then
         local status, classification = http_errors.classify(access_err)
+        if status >= 500 then
+            log:error("enrichment access check failed", { kb_id = kb_id, status = status, error = tostring(access_err) })
+            res:set_status(status)
+            res:write_json({ success = false, error = "Internal server error." })
+            return
+        end
         local msg = classification.kind ~= nil and access_err:message() or tostring(access_err or "access denied")
         res:set_status(status)
         res:write_json({ success = false, error = msg })
@@ -53,7 +59,7 @@ local function handler()
     local store_row, store_err = node_store:get_store({ component_id = kb_id })
     if store_err or not store_row then
         res:set_status(http.STATUS.NOT_FOUND)
-        res:write_json({ success = false, error = "knowledge base not found: " .. tostring(store_err) })
+        res:write_json({ success = false, error = "knowledge base not found" })
         return
     end
 
@@ -71,8 +77,9 @@ local function handler()
         opts = { node_type = kc.NODE_TYPE.DOCUMENT, limit = MAX_DOCUMENTS },
     })
     if browse_err then
+        log:error("enrichment browse documents failed", { kb_id = kb_id, error = tostring(browse_err) })
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = "browse documents failed: " .. tostring(browse_err) })
+        res:write_json({ success = false, error = "browse documents failed" })
         return
     end
     docs = docs or {}
@@ -91,8 +98,9 @@ local function handler()
             opts = { direction = "out" },
         })
         if edges_err then
+            log:error("enrichment edge lookup failed", { kb_id = kb_id, error = tostring(edges_err) })
             res:set_status(http.STATUS.INTERNAL_ERROR)
-            res:write_json({ success = false, error = "edge lookup failed: " .. tostring(edges_err) })
+            res:write_json({ success = false, error = "edge lookup failed" })
             return
         end
         for _, edge in ipairs(out_edges or {}) do
@@ -106,14 +114,16 @@ local function handler()
     -- workload identity of the requesting actor.
     local frozen, capture_err = execution_identity.capture_workload()
     if capture_err or not frozen then
+        log:error("enrichment identity capture failed", { kb_id = kb_id, error = tostring(capture_err) })
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = "identity capture failed: " .. tostring(capture_err) })
+        res:write_json({ success = false, error = "identity capture failed" })
         return
     end
     local identity_row, row_err = execution_identity.to_row(frozen)
     if row_err or not identity_row then
+        log:error("enrichment identity encode failed", { kb_id = kb_id, error = tostring(row_err) })
         res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = "identity encode failed: " .. tostring(row_err) })
+        res:write_json({ success = false, error = "identity encode failed" })
         return
     end
 
@@ -128,8 +138,9 @@ local function handler()
                 execution_identity = identity_row,
             })
             if send_err or sent == false then
+                log:error("enrichment dispatch failed", { kb_id = kb_id, doc_id = doc.id, error = tostring(send_err or "process.send failed") })
                 res:set_status(http.STATUS.INTERNAL_ERROR)
-                res:write_json({ success = false, error = "enrichment request failed: " .. tostring(send_err or "process.send failed") })
+                res:write_json({ success = false, error = "enrichment request failed" })
                 return
             end
             requested = requested + 1

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- POST /api/v1/code-execution/recommend-tools — the tools most relevant to a stated need.
 --
 -- Body: { need, tool_ids?, fields? }. An EMPTY/absent tool_ids means ALL tools the ambient
@@ -7,11 +8,19 @@
 --   { success, tools: [{ id, label, <requested fields> }] }
 
 local http = require("http")
+local http_errors = require("http_errors")
 local json = require("json")
+local logger = require("logger")
 local security = require("security")
 local funcs = require("funcs")
 
 local RECOMMEND = "kickside.code_execution:recommend_tools"
+
+local function public_server_message(status: number): string
+    if status == http.STATUS.SERVICE_UNAVAILABLE then return "Service unavailable." end
+    if status == http.STATUS.GATEWAY_TIMEOUT then return "Request timed out." end
+    return "Internal server error."
+end
 
 local function handler()
     local req = http.request()
@@ -44,7 +53,14 @@ local function handler()
         tool_ids = type(body.tool_ids) == "table" and body.tool_ids or {},
     })
     if err then
-        res:set_status(http.STATUS.BAD_REQUEST)
+        local status = http_errors.classify(err)
+        if status >= 500 then
+            logger:error("code_execution recommend_tools request failed", { status = status, error = tostring(err) })
+            res:set_status(status)
+            res:write_json({ success = false, error = public_server_message(status) })
+            return
+        end
+        res:set_status(status)
         res:write_json({ success = false, error = tostring(err) })
         return
     end

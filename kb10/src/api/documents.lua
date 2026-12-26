@@ -31,19 +31,21 @@ local trim = require("text_trim").trim
 local M = {}
 
 local function reply_error(res: any, err: any)
-    local status, classification = http_errors.classify(err)
+    local status = http_errors.classify(err)
     local details = type(err) == "userdata" and err:details() or nil
     if type(details) == "table" and details.code == "payload_too_large" then
         status = 413
     end
-    local msg = classification.kind ~= nil and err:message() or tostring(err or "request failed")
+    local msg = request.safe_error(status, err, "kb10 documents request failed")
     local body: { [string]: any } = { success = false, error = msg }
     if type(details) == "table" then
         if details.code then body.code = details.code end
-        if details.current_version ~= nil then body.current_version = details.current_version end
-        if details.expected_version ~= nil then body.expected_version = details.expected_version end
-        if details.current_content ~= nil then body.current_content = details.current_content end
-        if details.current_title ~= nil then body.current_title = details.current_title end
+        if status < 500 then
+            if details.current_version ~= nil then body.current_version = details.current_version end
+            if details.expected_version ~= nil then body.expected_version = details.expected_version end
+            if details.current_content ~= nil then body.current_content = details.current_content end
+            if details.current_title ~= nil then body.current_title = details.current_title end
+        end
     end
     request.reply(res, status, body)
 end

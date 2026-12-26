@@ -2,9 +2,11 @@
 -- Authenticated pre-save Test Connection endpoint for kickside-kubernetes-connect.
 
 local http = require("http")
+local logger = require("logger")
 local security = require("security")
 local service = require("service")
 
+local log = logger:named("kubernetes.api.test_connection")
 local M = {}
 
 local function write_error(res: any, err: error?, fallback: string)
@@ -15,6 +17,14 @@ local function write_error(res: any, err: error?, fallback: string)
         status = http.STATUS.NOT_FOUND
     elseif err and errors.is(err, errors.UNAVAILABLE) then
         status = http.STATUS.BAD_GATEWAY
+    elseif err and (errors.is(err, errors.INTERNAL) or errors.is(err, errors.UNKNOWN)) then
+        status = http.STATUS.INTERNAL_ERROR
+    end
+    if status >= 500 then
+        log:error("kubernetes test_connection failed", { status = status, error = tostring(err) })
+        res:set_status(status)
+        res:write_json({ success = false, error = fallback })
+        return
     end
     res:set_status(status)
     res:write_json({ success = false, error = err and tostring(err) or fallback })
@@ -23,7 +33,9 @@ end
 function M.test_connection()
     local req = http.request()
     local res = http.response()
-    if not req or not res then return nil, "no http context" end
+    if not req or not res then
+        return nil, errors.new({ kind = errors.INTERNAL, retryable = false, message = "no http context" })
+    end
     res:set_content_type(http.CONTENT.JSON)
 
     if not security.actor() then
