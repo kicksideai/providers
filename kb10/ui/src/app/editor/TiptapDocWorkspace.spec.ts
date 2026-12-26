@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import TiptapDocWorkspace from './TiptapDocWorkspace.vue'
 import { seedXmlFragment, LARGE_DOC_READONLY_BYTES } from './convert'
 import { bytesToBase64 } from './useCollabDoc'
+import { invalidateDocument } from '../wiki/wikiCache'
 
 const proxy = vi.hoisted(() => ({
   get: vi.fn(),
@@ -30,6 +31,7 @@ const BASE_MD = '# Service agreement\n\nInvoices are due within 14 days.\n\nThe 
 
 beforeEach(() => {
   vi.clearAllMocks()
+  invalidateDocument('kb', DOC_ID)
   proxy.on.mockReturnValue(vi.fn())
   const seeded = bytesToBase64(seedXmlFragment(BASE_MD, 1))
   proxy.get.mockImplementation(async (url: string) => {
@@ -209,5 +211,48 @@ describe('TiptapDocWorkspace', () => {
     } finally {
       wrapper.unmount()
     }
+  })
+
+  it('leaves the live room when deactivated and skips /live/leave on unmount after KB deletion', async () => {
+    const wrapper = mount(TiptapDocWorkspace, {
+      props: {
+        kbId: 'kb',
+        node: { id: DOC_ID, node_type: 'document', metadata: { title: 'Service agreement' } },
+        canWrite: true,
+        active: true,
+        kbDeleted: false,
+      },
+    })
+    await flushPromises()
+    proxy.post.mockClear()
+
+    // Switching to Graph hides WikiView via v-show (active -> false) and must leave the live room immediately.
+    await wrapper.setProps({ active: false })
+    await flushPromises()
+    const leaveCalls = proxy.post.mock.calls.filter(([url]: any[]) => String(url).endsWith('/live/leave'))
+    expect(leaveCalls).toHaveLength(1)
+
+    // Unmounting afterwards (e.g. after KB deletion) must not issue a second /live/leave request.
+    proxy.post.mockClear()
+    wrapper.unmount()
+    await flushPromises()
+    expect(proxy.post.mock.calls.filter(([url]: any[]) => String(url).endsWith('/live/leave'))).toHaveLength(0)
+
+    // Deleting the KB while active must also suppress /live/leave on unmount.
+    const activeWrapper = mount(TiptapDocWorkspace, {
+      props: {
+        kbId: 'kb',
+        node: { id: DOC_ID, node_type: 'document', metadata: { title: 'Service agreement' } },
+        canWrite: true,
+        active: true,
+        kbDeleted: false,
+      },
+    })
+    await flushPromises()
+    proxy.post.mockClear()
+    await activeWrapper.setProps({ kbDeleted: true })
+    activeWrapper.unmount()
+    await flushPromises()
+    expect(proxy.post.mock.calls.filter(([url]: any[]) => String(url).endsWith('/live/leave'))).toHaveLength(0)
   })
 })

@@ -122,10 +122,10 @@ function normalizeWikiTree(raw: any): WikiTreeResponse {
 }
 
 let loadRunId = 0
-let kbDeleted = false
+const kbDeleted = ref(false)
 async function load(quiet = false) {
   const id = kbId.value
-  if (!id || kbDeleted) return
+  if (!id || kbDeleted.value) return
   const run = ++loadRunId
   if (!quiet) loading.value = true
   notice.value = ''
@@ -194,7 +194,7 @@ function cancelRefresh() {
   if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null }
 }
 function scheduleRefresh() {
-  if (kbDeleted || !kbId.value) return
+  if (kbDeleted.value || !kbId.value) return
   cancelRefresh()
   refreshTimer = setTimeout(() => {
     refreshTimer = null
@@ -203,7 +203,7 @@ function scheduleRefresh() {
   }, 400)
 }
 function stopForDeletion() {
-  kbDeleted = true
+  kbDeleted.value = true
   loadRunId++
   cancelRefresh()
   loading.value = false
@@ -212,7 +212,7 @@ let unbindRealtime: (() => void) | null = null
 let realtimeRun = 0
 function syncRealtime(id: string) {
   const run = ++realtimeRun
-  kbDeleted = false
+  kbDeleted.value = false
   if (unbindRealtime) { unbindRealtime(); unbindRealtime = null }
   if (!id) return
   const off = subscribeComponentMeta(
@@ -355,6 +355,8 @@ function onReload() {
         :target-section="targetSection"
         :active-topic-id="activeTopicId"
         :opened-from-graph="openedFromGraph"
+        :active="view === 'wiki'"
+        :kb-deleted="kbDeleted"
         :connections-nonce="connectionsNonce"
         :loading="loading"
         @select="onSelect"

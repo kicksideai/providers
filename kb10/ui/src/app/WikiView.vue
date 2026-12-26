@@ -44,6 +44,8 @@ const props = withDefaults(defineProps<{
   targetSection?: string
   activeTopicId?: string
   openedFromGraph?: boolean
+  active?: boolean
+  kbDeleted?: boolean
   connectionsNonce?: number
   loading: boolean
 }>(), {
@@ -51,6 +53,8 @@ const props = withDefaults(defineProps<{
   targetSection: '',
   activeTopicId: '',
   openedFromGraph: false,
+  active: true,
+  kbDeleted: false,
   connectionsNonce: 0,
 })
 
@@ -504,6 +508,8 @@ function onAdded(closePanel: boolean) {
         :kb-id="kbId"
         :node="editorNode"
         :can-write="canWrite"
+        :active="active"
+        :kb-deleted="kbDeleted"
         :library-org="false"
         :wiki-mode="true"
         :wiki-pages="pages"
