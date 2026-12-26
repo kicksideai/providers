@@ -53,7 +53,7 @@ entries:
             section: Endpoint & Webhook Security
             default: https://smba.trafficmanager.net/amer
             placeholder: https://smba.trafficmanager.net/amer
-            help: Regional Microsoft Bot Framework HTTPS endpoint (*.botframework.com or *.trafficmanager.net).
+            help: Regional Microsoft Bot Framework HTTPS endpoint (smba.trafficmanager.net or *.botframework.com).
           - key: allowed_tenants
             label: Allowed tenant IDs
             type: text

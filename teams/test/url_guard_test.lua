@@ -26,6 +26,8 @@ local function define_tests()
                 "https://smba.trafficmanager.net:8443/amer",
                 "https://evil.example.com/amer",
                 "https://smba.trafficmanager.net.evil.example/amer",
+                "https://example-customer.trafficmanager.net/amer",
+                "https://attacker.trafficmanager.net/v3",
                 "https://user:pass@smba.trafficmanager.net/amer",
                 "https://127.0.0.1/amer",
                 "https://169.254.169.254/latest/meta-data",
@@ -86,6 +88,8 @@ local function define_tests()
                 local bad, b_err = url_guard.validate_service_url("http://127.0.0.1:9999/provider-origins/teams/../secret")
                 test.is_nil(bad)
                 test.not_nil(b_err)
+                test.is_true(url_guard.same_origin("https://smba.trafficmanager.net/amer", "https://smba.trafficmanager.net:443/emea"))
+                test.is_false(url_guard.same_origin("https://smba.trafficmanager.net/amer", "https://api.botframework.com/amer"))
             end)
             url_guard._endpoints = saved
             if not ok then error(err) end

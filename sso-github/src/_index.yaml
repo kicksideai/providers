@@ -172,8 +172,34 @@ entries:
     - entry: kickside.sso.providers.github:provider
       path: .endpoints.emails
 
+  - name: deny_private_provider
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Blocks GitHub SSO outbound calls from reaching private or loopback IP addresses.
+    policy:
+      resources: '*'
+      actions: http_client.private_ip
+      effect: deny
+
+  - name: deny_plaintext_provider
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Blocks GitHub SSO outbound calls over unencrypted HTTP.
+    policy:
+      resources: 'http://*'
+      actions: http_client.request
+      effect: deny
+
   - name: sso_connector_authorize
     kind: function.lua
+    security:
+      policies:
+        - kickside.sso.providers.github:deny_private_provider
+        - kickside.sso.providers.github:deny_plaintext_provider
     meta:
       comment: Builds the provider authorization URL.
     source: file://connector.lua
@@ -184,6 +210,10 @@ entries:
 
   - name: sso_connector_complete
     kind: function.lua
+    security:
+      policies:
+        - kickside.sso.providers.github:deny_private_provider
+        - kickside.sso.providers.github:deny_plaintext_provider
     meta:
       comment: Exchanges a code for an identity using the provider's token and profile endpoints.
     source: file://connector.lua

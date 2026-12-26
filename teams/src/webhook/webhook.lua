@@ -1,14 +1,17 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
--- Microsoft Teams Bot Framework Activity webhook verification, normalization,
--- mention stripping, tenant allowlisting, and bounded activity deduplication.
+-- Microsoft Teams Bot Framework Activity webhook cryptographic JWT/JWKS
+-- verification, per-connection audience/secret/tenant enforcement, mention
+-- stripping, normalization, and bounded activity deduplication.
 
-local json = require("json")
-local base64 = require("base64")
 local time = require("time")
 local contract = require("contract")
 local url_guard = require("url_guard")
+local jwk = require("jwk")
+local component = require("component")
 
 local M = {}
+M._jwk = jwk
+M._component = component
 
 local ALLOWED_ISSUERS: { [string]: boolean } = {
     ["https://api.botframework.com"] = true,
@@ -41,65 +44,85 @@ function M.constant_time_eq(a: string, b: string): boolean
     return diff == 0
 end
 
-local function decode_base64url(seg: string): string?
-    local s = seg:gsub("%-", "+"):gsub("_", "/")
-    local pad = #s % 4
-    if pad == 2 then s = s .. "==" elseif pad == 3 then s = s .. "=" elseif pad == 1 then return nil end
-    local out, err = base64.decode(s)
-    if err or type(out) ~= "string" then return nil end
-    return out
+local function match_audience(aud: string, expected: any): (boolean, any?)
+    if aud == "" then return false, nil end
+    if type(expected) == "string" then
+        return expected ~= "" and aud == expected, nil
+    end
+    if type(expected) == "table" then
+        local entry = (expected :: { [string]: any })[aud]
+        if entry ~= nil then return true, entry end
+    end
+    return false, nil
 end
 
--- Parses and validates a Bot Framework Bearer JWT's claims (iss, aud, exp, nbf,
--- serviceurl). Does not replace gateway JWKS cryptographic verification in
--- untrusted public ingress setups; pair with webhook_secret or JWKS proxy.
-function M.validate_bearer_claims(auth_header: any, expected_app_id: string?, now_unix: number?): (any?, error?)
+local function unauthenticated(msg: string): error
+    return errors.new({ kind = errors.INVALID, details = { code = "unauthenticated" }, message = msg })
+end
+
+-- Verifies a Bot Framework Bearer JWT cryptographically against Microsoft's
+-- JWKS (RS256/ES256) and validates iss, aud (mandatory), exp, nbf, and serviceurl.
+-- expected_app_id may be a non-empty app_id string or a map { [app_id] = conn }.
+function M.verify_bearer_token(
+    auth_header: any,
+    expected_app_id: any,
+    opts: { jwks_uri?: string, now_unix?: number }?
+): (any?, any?, error?)
     if type(auth_header) ~= "string" then
-        return nil, errors.new({ kind = errors.UNAUTHENTICATED, message = "Missing Authorization header" })
+        return nil, nil, unauthenticated("Missing Authorization header")
     end
     local token = auth_header:match("^[Bb][Ee][Aa][Rr][Ee][Rr]%s+([%w%-%_%.]+)$")
     if not token then
-        return nil, errors.new({ kind = errors.UNAUTHENTICATED, message = "Invalid Bearer Authorization header" })
+        return nil, nil, unauthenticated("Invalid Bearer Authorization header")
     end
-    local p1, p2, p3 = token:match("^([^%.]+)%.([^%.]+)%.([^%.]+)$")
-    if not p1 or not p2 or not p3 or p3 == "" then
-        return nil, errors.new({ kind = errors.UNAUTHENTICATED, message = "Malformed JWT structure" })
+    local options = opts or {}
+    local now = options.now_unix or time.now():unix()
+    local jwks_uri = (type(options.jwks_uri) == "string" and options.jwks_uri ~= "")
+        and options.jwks_uri
+        or url_guard.jwks_url()
+
+    local verified, v_err = M._jwk.verify_jwt(token, jwks_uri, now)
+    if v_err or type(verified) ~= "table" then
+        return nil, nil, v_err or unauthenticated("Invalid Bot Framework JWT signature")
     end
-    local raw_payload = decode_base64url(p2 :: string)
-    if not raw_payload then
-        return nil, errors.new({ kind = errors.UNAUTHENTICATED, message = "Invalid JWT payload encoding" })
-    end
-    local decoded, dec_err = json.decode(raw_payload)
-    if dec_err or type(decoded) ~= "table" then
-        return nil, errors.new({ kind = errors.UNAUTHENTICATED, message = "Invalid JWT payload JSON" })
-    end
-    local claims = decoded :: { [string]: any }
+
+    local claims = verified :: { [string]: any }
     local iss = trim(claims.iss)
     if not ALLOWED_ISSUERS[iss] then
-        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Untrusted Bot Framework JWT issuer" })
+        return nil, nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Untrusted Bot Framework JWT issuer" })
     end
-    local now = now_unix or time.now():unix()
     local exp = tonumber(claims.exp)
     if not exp or exp <= now then
-        return nil, errors.new({ kind = errors.UNAUTHENTICATED, message = "Bot Framework JWT is expired" })
+        return nil, nil, unauthenticated("Bot Framework JWT is expired")
     end
     local nbf = tonumber(claims.nbf)
     if nbf and nbf > now + 300 then
-        return nil, errors.new({ kind = errors.UNAUTHENTICATED, message = "Bot Framework JWT is not yet valid" })
+        return nil, nil, unauthenticated("Bot Framework JWT is not yet valid")
     end
-    if type(expected_app_id) == "string" and expected_app_id ~= "" then
-        local aud = trim(claims.aud)
-        if aud ~= expected_app_id then
-            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Bot Framework JWT audience mismatch" })
-        end
+
+    local aud = trim(claims.aud)
+    local aud_ok, matched = match_audience(aud, expected_app_id)
+    if not aud_ok then
+        return nil, nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Bot Framework JWT audience mismatch" })
     end
+
     if type(claims.serviceurl) == "string" and claims.serviceurl ~= "" then
         local _, s_err = url_guard.validate_service_url(claims.serviceurl)
         if s_err then
-            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Untrusted serviceurl claim in JWT" })
+            return nil, nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Untrusted serviceurl claim in JWT" })
         end
     end
-    return claims, nil
+    return claims, matched, nil
+end
+
+-- Alias preserving backward compatibility while requiring full cryptographic
+-- signature verification and mandatory audience enforcement.
+function M.validate_bearer_claims(auth_header: any, expected_app_id: any, now_unix: number?, jwks_uri: string?): (any?, error?)
+    local claims, _, err = M.verify_bearer_token(auth_header, expected_app_id, {
+        now_unix = now_unix,
+        jwks_uri = jwks_uri,
+    })
+    return claims, err
 end
 
 function M.strip_mentions(text: string, recipient_id: string?, entities: any?): string
@@ -216,6 +239,32 @@ function M.normalize_activity(activity: any, opts: { component_id?: string, allo
     }, is_dm, nil
 end
 
+local function load_connections_by_app_id(): ({ [string]: any }?, error?)
+    local rows, err = M._component.list_runtime_context({
+        meta = { class = "connection", provider = "teams" },
+        include = { private_context = true },
+        limit = 100,
+    })
+    if err then return nil, err end
+    local by_app_id: { [string]: any } = {}
+    for _, row in ipairs(type(rows) == "table" and (rows :: { any }) or {}) do
+        if type(row) == "table" then
+            local rt = row :: { [string]: any }
+            local pctx = type(rt.private_context) == "table" and (rt.private_context :: { [string]: any }) or {}
+            local app_id = trim(pctx.app_id)
+            if app_id ~= "" then
+                by_app_id[app_id] = {
+                    component_id = trim(rt.component_id),
+                    app_id = app_id,
+                    webhook_secret = trim(pctx.webhook_secret),
+                    allowed_tenants = trim(pctx.allowed_tenants),
+                }
+            end
+        end
+    end
+    return by_app_id, nil
+end
+
 local function dispatch_inbound(envelope: any, is_dm: boolean): (boolean, string?)
     local target = is_dm and "kickside.dm:receive" or "kickside.channel:receive"
     local def, get_err = contract.get(target)
@@ -239,12 +288,40 @@ function M.handle_http()
     res:set_content_type(http.CONTENT.JSON)
 
     local auth_hdr = req:header("Authorization")
-    local _, auth_err = M.validate_bearer_claims(auth_hdr, nil, nil)
-    if auth_err then
-        local status = errors.is(auth_err, errors.PERMISSION_DENIED) and http.STATUS.FORBIDDEN or http.STATUS.UNAUTHORIZED
-        res:set_status(status)
-        res:write_json({ success = false, error = tostring(auth_err) })
+    local by_app_id, list_err = load_connections_by_app_id()
+    if list_err or not by_app_id then
+        logger:named("teams.webhook"):error("failed to load Teams connections", { error = tostring(list_err) })
+        res:set_status(http.STATUS.SERVICE_UNAVAILABLE)
+        res:write_json({ success = false, error = "Teams webhook unavailable" })
         return
+    end
+    if next(by_app_id) == nil then
+        res:set_status(http.STATUS.UNAUTHORIZED)
+        res:write_json({ success = false, error = "No Microsoft Teams bot connection is configured" })
+        return
+    end
+
+    local _, matched_conn, auth_err = M.verify_bearer_token(auth_hdr, by_app_id, nil)
+    if auth_err or type(matched_conn) ~= "table" then
+        local status = http.STATUS.UNAUTHORIZED
+        if auth_err and errors.is(auth_err, errors.PERMISSION_DENIED) then
+            status = http.STATUS.FORBIDDEN
+        elseif auth_err and errors.is(auth_err, errors.UNAVAILABLE) then
+            status = http.STATUS.SERVICE_UNAVAILABLE
+        end
+        res:set_status(status)
+        res:write_json({ success = false, error = tostring(auth_err or "Unauthorized") })
+        return
+    end
+
+    local conn = matched_conn :: { [string]: any }
+    if type(conn.webhook_secret) == "string" and conn.webhook_secret ~= "" then
+        local provided_secret = req:header("X-Teams-Webhook-Secret") or ""
+        if not M.constant_time_eq(provided_secret, conn.webhook_secret :: string) then
+            res:set_status(http.STATUS.UNAUTHORIZED)
+            res:write_json({ success = false, error = "Invalid Teams webhook secret" })
+            return
+        end
     end
 
     local body, b_err = req:body_json()
@@ -254,7 +331,11 @@ function M.handle_http()
         return
     end
 
-    local envelope, is_dm, n_err = M.normalize_activity(body, { dedup = true })
+    local envelope, is_dm, n_err = M.normalize_activity(body, {
+        component_id = type(conn.component_id) == "string" and conn.component_id or nil,
+        allowed_tenants = type(conn.allowed_tenants) == "string" and conn.allowed_tenants or nil,
+        dedup = true,
+    })
     if n_err then
         local status = errors.is(n_err, errors.PERMISSION_DENIED) and http.STATUS.FORBIDDEN or http.STATUS.BAD_REQUEST
         res:set_status(status)

@@ -111,6 +111,20 @@ local function do_request(conn: any, method: string, path: string, query: { [str
         return nil, nil, errors.new({ kind = errors.UNAVAILABLE, message = "Kubernetes API returned no response" })
     end
     local code: integer = math.floor(tonumber(reply.status_code) or 0)
+    if code >= 300 and code < 400 then
+        return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirects are not permitted" })
+    end
+    if type(reply.url) == "string" and reply.url ~= "" then
+        local expected_origin = validate.origin_of(api_url)
+        local final_origin = validate.origin_of(reply.url)
+        if not expected_origin or not final_origin or final_origin ~= expected_origin then
+            return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirected to a different origin" })
+        end
+        local _, final_err = validate.api_url(final_origin)
+        if final_err then
+            return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirected to a blocked endpoint" })
+        end
+    end
     local raw = type(reply.body) == "string" and (reply.body :: string) or ""
     if code < 200 or code >= 300 then
         return nil, code, status_error(code, raw, secrets)

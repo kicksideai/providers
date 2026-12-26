@@ -117,7 +117,48 @@ local function define_tests()
             end)
         end)
 
-        test.it("blocks outbound calls to non-Bot-Framework service_url", function()
+        test.it("blocks outbound calls to non-Bot-Framework or mismatched-origin service_url without fetching tokens", function()
+            local cfg = {
+                tenant_id = "botframework.com",
+                app_id = "app-1",
+                app_secret = "sec-1234",
+                service_url = "https://smba.trafficmanager.net/amer",
+            }
+            local auth_calls = 0
+            local api_calls = 0
+            with_mocks(cfg, function()
+                auth_calls = auth_calls + 1
+                return { status_code = 200, body = json.encode({ access_token = "tok-1", expires_in = 3600 }) }, nil
+            end, function()
+                api_calls = api_calls + 1
+                return { status_code = 200, body = "{}" }, nil
+            end, function()
+                for _, bad_url in ipairs({
+                    "https://evil.example.com",
+                    "https://example-customer.trafficmanager.net/amer",
+                    "https://api.botframework.com/amer",
+                }) do
+                    local r1, e1 = service.read_conversation("conn-1", { conversation_id = "c1", service_url = bad_url })
+                    test.is_nil(r1, bad_url)
+                    test.not_nil(e1, bad_url)
+                    test.eq(e1:kind(), errors.INVALID)
+
+                    local r2, e2 = service.send_message("conn-1", { conversation_id = "c1", text = "hi", service_url = bad_url })
+                    test.is_nil(r2, bad_url)
+                    test.not_nil(e2, bad_url)
+                    test.eq(e2:kind(), errors.INVALID)
+
+                    local r3, e3 = service.update_message("conn-1", { conversation_id = "c1", message_id = "m1", text = "hi", service_url = bad_url })
+                    test.is_nil(r3, bad_url)
+                    test.not_nil(e3, bad_url)
+                    test.eq(e3:kind(), errors.INVALID)
+                end
+                test.eq(auth_calls, 0)
+                test.eq(api_calls, 0)
+            end)
+        end)
+
+        test.it("rejects HTTP 3xx and cross-origin redirected responses from Bot Framework API", function()
             local cfg = {
                 tenant_id = "botframework.com",
                 app_id = "app-1",
@@ -127,16 +168,22 @@ local function define_tests()
             with_mocks(cfg, function()
                 return { status_code = 200, body = json.encode({ access_token = "tok-1", expires_in = 3600 }) }, nil
             end, function()
-                return { status_code = 200, body = "{}" }, nil
+                return { status_code = 302, body = "" }, nil
             end, function()
-                local res, err = service.send_message("conn-1", {
-                    conversation_id = "c1",
-                    text = "hi",
-                    service_url = "https://evil.example.com",
-                })
+                local res, err = service.list_conversations("conn-1", {})
                 test.is_nil(res)
                 test.not_nil(err)
-                test.eq(err:kind(), errors.INVALID)
+                test.eq(err:kind(), errors.PERMISSION_DENIED)
+            end)
+            with_mocks(cfg, function()
+                return { status_code = 200, body = json.encode({ access_token = "tok-1", expires_in = 3600 }) }, nil
+            end, function()
+                return { status_code = 200, url = "https://evil.example.com/steal", body = "{}" }, nil
+            end, function()
+                local res, err = service.list_conversations("conn-1", {})
+                test.is_nil(res)
+                test.not_nil(err)
+                test.eq(err:kind(), errors.PERMISSION_DENIED)
             end)
         end)
     end)

@@ -76,6 +76,14 @@ local function request(conn: any, method: string, url: string, body: any?, deadl
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Teams returned no response" })
     end
     local status = tonumber(reply.status_code) or 0
+    if status >= 300 and status < 400 then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Teams API redirects are not permitted" })
+    end
+    if type(reply.url) == "string" and reply.url ~= "" then
+        if not url_guard.same_origin(reply.url, url) then
+            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Teams API redirected to an untrusted origin" })
+        end
+    end
     local raw = type(reply.body) == "string" and (reply.body :: string) or ""
     local safe_raw = redact(raw, secrets)
     local parsed: any = nil

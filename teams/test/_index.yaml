@@ -221,10 +221,12 @@ entries:
     modules:
       - json
       - base64
+      - crypto
       - time
     imports:
       test: wippy.test:test
       webhook: kickside.teams.webhook:logic
+      jwk: kickside.teams.webhook:jwk
 
   - name: teams_test
     kind: function.lua

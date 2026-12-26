@@ -89,12 +89,30 @@ function M.list_conversations(connection_id: any, args: any?, deadline: string?)
     }, nil
 end
 
+-- Ensures a caller-supplied service_url cannot redirect the connection's live
+-- Entra Bearer token to a different origin than the connection's configured URL.
+local function resolve_service_url(conn: any, override: any): (string?, error?)
+    if type(override) ~= "string" or override == "" then
+        return conn.service_url, nil
+    end
+    local validated, u_err = url_guard.validate_service_url(override)
+    if not validated then return nil, u_err end
+    if not url_guard.same_origin(validated, conn.service_url) then
+        return nil, errors.new({
+            kind = errors.INVALID,
+            message = "Teams service_url must match the connection's configured origin",
+        })
+    end
+    return validated, nil
+end
+
 function M.read_conversation(connection_id: any, args: any, deadline: string?): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     local conv_id = a.conversation_id
-    local svc_url = (type(a.service_url) == "string" and a.service_url ~= "") and a.service_url or conn.service_url
+    local svc_url, s_err = resolve_service_url(conn, a.service_url)
+    if not svc_url then return nil, s_err end
     local res, r_err = M._api.get_members(conn, svc_url, conv_id, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
@@ -109,7 +127,8 @@ function M.send_message(connection_id: any, args: any, deadline: string?): (any?
     local conn, err = load_connection(connection_id, true)
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
-    local svc_url = (type(a.service_url) == "string" and a.service_url ~= "") and a.service_url or conn.service_url
+    local svc_url, s_err = resolve_service_url(conn, a.service_url)
+    if not svc_url then return nil, s_err end
     local res, r_err = M._api.send_activity(conn, svc_url, a.conversation_id, a.text, type(a.reply_to_id) == "string" and a.reply_to_id or nil, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
@@ -125,7 +144,8 @@ function M.update_message(connection_id: any, args: any, deadline: string?): (an
     local conn, err = load_connection(connection_id, true)
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
-    local svc_url = (type(a.service_url) == "string" and a.service_url ~= "") and a.service_url or conn.service_url
+    local svc_url, s_err = resolve_service_url(conn, a.service_url)
+    if not svc_url then return nil, s_err end
     return M._api.update_activity(conn, svc_url, a.conversation_id, a.message_id, a.text, deadline)
 end
 

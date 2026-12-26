@@ -232,6 +232,31 @@ local function define_tests()
             test.is_true(tostring(err):find(tok, 1, true) == nil)
             test.is_true(tostring(err):find("[REDACTED]", 1, true) ~= nil)
         end)
+
+        test.it("rejects HTTP 3xx and cross-origin redirected responses from Kubernetes API", function()
+            local orig = kube._http
+            local conn = { api_url = "https://10.0.0.1:6443", token = "k8s-test-token" }
+            kube._http = {
+                request = function()
+                    return { status_code = 302, body = "" }, nil
+                end,
+            }
+            local r1, e1 = kube.test_connection(conn)
+            test.is_nil(r1)
+            test.not_nil(e1)
+            test.is_true(errors.is(e1, errors.PERMISSION_DENIED))
+
+            kube._http = {
+                request = function()
+                    return { status_code = 200, url = "https://169.254.169.254/latest/meta-data/", body = "{}" }, nil
+                end,
+            }
+            local r2, e2 = kube.test_connection(conn)
+            kube._http = orig
+            test.is_nil(r2)
+            test.not_nil(e2)
+            test.is_true(errors.is(e2, errors.PERMISSION_DENIED))
+        end)
     end)
 end
 

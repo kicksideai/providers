@@ -43,6 +43,7 @@ entries:
     endpoints:
       api: https://smba.trafficmanager.net/amer
       token: https://login.microsoftonline.com
+      jwks: https://login.botframework.com/v1/.well-known/keys
 
   - name: endpoint_api
     kind: ns.requirement
@@ -63,3 +64,13 @@ entries:
     targets:
       - entry: kickside.teams:endpoints
         path: .endpoints.token
+
+  - name: endpoint_jwks
+    kind: ns.requirement
+    meta:
+      comment: Instance Bot Framework JWKS URI for webhook JWT signature verification.
+      description: Instance Bot Framework JWKS URI for webhook JWT signature verification.
+    default: https://login.botframework.com/v1/.well-known/keys
+    targets:
+      - entry: kickside.teams:endpoints
+        path: .endpoints.jwks
