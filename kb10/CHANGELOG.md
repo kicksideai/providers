@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.87](https://github.com/kicksideai/providers/compare/kb10-v0.2.86...kb10-v0.2.87) (2026-12-26)
+
+
+### Bug Fixes
+
+* **kb10:** classify missing store lookup as 404 in graph endpoint ([#499](https://github.com/kicksideai/providers/issues/499)) ([f3546e4](https://github.com/kicksideai/providers/commit/f3546e413c857305118ed2e961aa5f25a6733960))
+
 ## [0.2.86](https://github.com/kicksideai/providers/compare/kb10-v0.2.85...kb10-v0.2.86) (2026-12-26)
 
 
