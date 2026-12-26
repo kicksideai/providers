@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.88](https://github.com/kicksideai/providers/compare/kb10-v0.2.87...kb10-v0.2.88) (2026-12-26)
+
+
+### Bug Fixes
+
+* **kb10:** leave live document room when switching to Graph and skip teardown after KB deletion ([#502](https://github.com/kicksideai/providers/issues/502)) ([d08b8e6](https://github.com/kicksideai/providers/commit/d08b8e694e3f8dd29ef72463e4451eed119fc524))
+
 ## [0.2.87](https://github.com/kicksideai/providers/compare/kb10-v0.2.86...kb10-v0.2.87) (2026-12-26)
 
 
