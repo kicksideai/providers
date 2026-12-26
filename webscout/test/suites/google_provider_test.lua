@@ -226,16 +226,24 @@ local function define_tests()
             test.contains(tostring(parse_err), "Failed to parse search results")
         end)
 
-        test.it("attaches deny_private_egress to Google search function", function()
+        test.it("relies on ambient private-IP policy for admin-configured endpoint_api while arbitrary page fetches deny private egress", function()
             local registry = require("registry")
             local entry = registry.get("kickside.webscout.providers.google:search")
             test.not_nil(entry)
             local policies = entry.data and entry.data.security and entry.data.security.policies or {}
-            local has_deny = false
             for _, p in ipairs(policies) do
-                if p == "kickside.webscout.security:deny_private_egress" then has_deny = true end
+                test.neq(p, "kickside.webscout.security:deny_private_egress")
             end
-            test.is_true(has_deny, "kickside.webscout.providers.google:search missing deny_private_egress")
+            for _, id in ipairs({ "kickside.webscout.traits:read", "kickside.webscout.traits:links" }) do
+                local fetcher = registry.get(id)
+                test.not_nil(fetcher, id)
+                local fpols = fetcher.data and fetcher.data.security and fetcher.data.security.policies or {}
+                local has_deny = false
+                for _, p in ipairs(fpols) do
+                    if p == "kickside.webscout.security:deny_private_egress" then has_deny = true end
+                end
+                test.is_true(has_deny, id .. " must retain deny_private_egress")
+            end
         end)
     end)
 end
