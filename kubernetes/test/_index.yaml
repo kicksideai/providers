@@ -245,3 +245,28 @@ entries:
     imports:
       test: wippy.test:test
       component: kickside.component:component
+      handlers: kickside.kubernetes.api:test_connection_logic
+
+  - name: allow_probe_call
+    kind: security.policy
+    policy:
+      resources: [app:test_connection_probe]
+      actions: [funcs.call]
+      effect: allow
+
+  - name: test_connection_probe
+    kind: function.lua
+    meta:
+      type: test_helper
+    source: file://tool_auth_test.lua
+    method: probe_test_connection
+    modules:
+      - funcs
+      - json
+      - registry
+      - security
+      - uuid
+    imports:
+      test: wippy.test:test
+      component: kickside.component:component
+      handlers: kickside.kubernetes.api:test_connection_logic

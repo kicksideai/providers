@@ -22,6 +22,7 @@ entries:
     kind: env.variable
     variable: DROPBOX_CLIENT_SECRET
     meta:
+      private: true
       comment: Dropbox OAuth client secret.
   - name: setting_client_secret
     kind: registry.entry

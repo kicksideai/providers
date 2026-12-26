@@ -229,20 +229,189 @@ local function sanitize_html_segment(segment: string): string
     return cur
 end
 
-local function sanitize_markdown_links(segment: string): string
-    -- Neutralize unsafe image targets ![alt](url)
-    local clean = segment:gsub("(!%[[^%]]*%]%()([^%)]+)(%))", function(prefix, target, suffix)
-        local url = trim(target:match("^([^%s]+)") or target)
-        if M.is_safe_image_url(url) then return prefix .. target .. suffix end
-        return prefix .. suffix
-    end)
-    -- Neutralize unsafe link targets [label](url)
-    clean = clean:gsub("(%[[^%]]*%]%()([^%)]+)(%))", function(prefix, target, suffix)
-        local url = trim(target:match("^([^%s]+)") or target)
-        if M.is_safe_link_url(url) then return prefix .. target .. suffix end
-        return prefix .. "#" .. suffix
-    end)
-    return clean
+local function is_ascii_ws(ch: string): boolean
+    return ch == " " or ch == "\t" or ch == "\r" or ch == "\n" or ch == "\f" or ch == "\v"
+end
+
+local function skip_ascii_ws(s: string, pos: integer): integer
+    local len = #s
+    while pos <= len and is_ascii_ws(s:sub(pos, pos)) do
+        pos = pos + 1
+    end
+    return pos
+end
+
+local function find_closing_bracket(s: string, open_pos: integer): integer?
+    local len = #s
+    local depth = 1
+    local i = open_pos + 1
+    while i <= len do
+        local ch = s:sub(i, i)
+        if ch == "\\" then
+            i = i + 2
+        elseif ch == "[" then
+            depth = depth + 1
+            i = i + 1
+        elseif ch == "]" then
+            depth = depth - 1
+            if depth == 0 then return i end
+            i = i + 1
+        else
+            i = i + 1
+        end
+    end
+    return nil
+end
+
+local function match_title_and_close(s: string, start_pos: integer): (integer?, string?)
+    local len = #s
+    local opener = s:sub(start_pos, start_pos)
+    local closer = opener == "(" and ")" or opener
+    local i = start_pos + 1
+    while i <= len do
+        local ch = s:sub(i, i)
+        if ch == "\\" then
+            i = i + 2
+        elseif ch == closer then
+            local after = skip_ascii_ws(s, i + 1)
+            if after <= len and s:sub(after, after) == ")" then
+                return after, s:sub(start_pos, i)
+            end
+            return nil, nil
+        else
+            i = i + 1
+        end
+    end
+    return nil, nil
+end
+
+-- Parses a CommonMark-style inline link/image destination and optional title
+-- starting right after '('. Supports <...> angle-bracket destinations (including
+-- embedded whitespace/tabs/newlines) and balanced-paren destinations while
+-- refusing to truncate obfuscated schemes on whitespace.
+local function parse_link_target(s: string, start_pos: integer): (string?, string?, integer?)
+    local len = #s
+    local p = skip_ascii_ws(s, start_pos)
+    if p > len then return nil, nil, nil end
+
+    if s:sub(p, p) == "<" then
+        local k = p + 1
+        while k <= len do
+            local ch = s:sub(k, k)
+            if ch == "\\" then
+                k = k + 2
+            elseif ch == ">" then
+                local q = skip_ascii_ws(s, k + 1)
+                if q <= len and s:sub(q, q) == ")" then
+                    return s:sub(p + 1, k - 1), nil, q
+                end
+                local delim = s:sub(q, q)
+                if q <= len and (delim == '"' or delim == "'" or delim == "(") then
+                    local close_p, title_raw = match_title_and_close(s, q)
+                    if close_p then
+                        return s:sub(p + 1, k - 1), title_raw, close_p
+                    end
+                end
+                -- Unescaped '>' inside an angle destination (e.g. <data:image/svg+xml,<svg/>>):
+                -- fall through to balanced-paren scan so the full payload is inspected.
+                break
+            else
+                k = k + 1
+            end
+        end
+    end
+
+    local depth = 0
+    local k = p
+    while k <= len do
+        local ch = s:sub(k, k)
+        if ch == "\\" then
+            k = k + 2
+        elseif ch == "(" then
+            depth = depth + 1
+            k = k + 1
+        elseif ch == ")" then
+            if depth == 0 then
+                return trim(s:sub(p, k - 1)), nil, k
+            end
+            depth = depth - 1
+            k = k + 1
+        elseif depth == 0 and is_ascii_ws(ch) then
+            local q = skip_ascii_ws(s, k)
+            if q <= len and s:sub(q, q) == ")" then
+                return trim(s:sub(p, k - 1)), nil, q
+            end
+            local delim = s:sub(q, q)
+            if q <= len and (delim == '"' or delim == "'" or delim == "(") then
+                local close_p, title_raw = match_title_and_close(s, q)
+                if close_p then
+                    return trim(s:sub(p, k - 1)), title_raw, close_p
+                end
+            end
+            -- Embedded whitespace not followed by a valid title: keep scanning so
+            -- obfuscated schemes like "java\tscript:alert(1)" are never truncated.
+            k = q
+        else
+            k = k + 1
+        end
+    end
+    return nil, nil, nil
+end
+
+local function sanitize_markdown_and_html(segment: string): string
+    local out: { string } = {}
+    local plain_buf: { string } = {}
+    local function flush_plain()
+        if #plain_buf == 0 then return end
+        out[#out + 1] = sanitize_html_segment(table.concat(plain_buf))
+        plain_buf = {}
+    end
+
+    local len = #segment
+    local i = 1
+    while i <= len do
+        local is_image = segment:sub(i, i) == "!" and segment:sub(i + 1, i + 1) == "["
+        local is_link = (not is_image) and segment:sub(i, i) == "["
+        if not is_image and not is_link then
+            plain_buf[#plain_buf + 1] = segment:sub(i, i)
+            i = i + 1
+        else
+            local bracket_open = is_image and (i + 1) or i
+            local bracket_close = find_closing_bracket(segment, bracket_open)
+            if not bracket_close or segment:sub(bracket_close + 1, bracket_close + 1) ~= "(" then
+                plain_buf[#plain_buf + 1] = segment:sub(i, i)
+                i = i + 1
+            else
+                local dest, title_raw, close_paren = parse_link_target(segment, bracket_close + 2)
+                if not dest or not close_paren then
+                    plain_buf[#plain_buf + 1] = segment:sub(i, i)
+                    i = i + 1
+                else
+                    flush_plain()
+                    local raw_label = segment:sub(bracket_open + 1, bracket_close - 1)
+                    local clean_label = sanitize_html_segment(raw_label)
+                    local safe_prefix = (is_image and "![" or "[") .. clean_label .. "]("
+                    local safe = is_image and M.is_safe_image_url(dest) or M.is_safe_link_url(dest)
+                    if not safe then
+                        out[#out + 1] = is_image and (safe_prefix .. ")") or (safe_prefix .. "#)")
+                    else
+                        local raw_dest_part = segment:sub(bracket_close + 2, close_paren - 1)
+                        if title_raw then
+                            local clean_title = sanitize_html_segment(title_raw)
+                            local t_start = raw_dest_part:find(title_raw, 1, true)
+                            if t_start then
+                                raw_dest_part = raw_dest_part:sub(1, t_start - 1) .. clean_title .. raw_dest_part:sub(t_start + #title_raw)
+                            end
+                        end
+                        out[#out + 1] = safe_prefix .. raw_dest_part .. ")"
+                    end
+                    i = close_paren + 1
+                end
+            end
+        end
+    end
+    flush_plain()
+    return table.concat(out)
 end
 
 -- Sanitize a single non-fenced text block while keeping inline `code` spans verbatim.
@@ -253,13 +422,11 @@ local function sanitize_inline_block(block: string): string
     while i <= len do
         local tick = block:find("`", i, true)
         if not tick then
-            local tail = sanitize_markdown_links(block:sub(i))
-            out[#out + 1] = sanitize_html_segment(tail)
+            out[#out + 1] = sanitize_markdown_and_html(block:sub(i))
             break
         end
         if tick > i then
-            local plain = sanitize_markdown_links(block:sub(i, tick - 1))
-            out[#out + 1] = sanitize_html_segment(plain)
+            out[#out + 1] = sanitize_markdown_and_html(block:sub(i, tick - 1))
         end
         -- Count opening backtick fence length for CommonMark inline code spans.
         local run_end = tick

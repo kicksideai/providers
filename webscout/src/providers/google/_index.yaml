@@ -28,7 +28,10 @@ entries:
   - name: search
     kind: function.lua
     security:
-      policies: [kickside.webscout:settings_admin_read, kickside.webscout:settings_read_contract]
+      policies:
+        - kickside.webscout:settings_admin_read
+        - kickside.webscout:settings_read_contract
+        - kickside.webscout.security:deny_private_egress
     meta:
       comment: Run one Google Custom Search query and normalize the results.
     source: file://search.lua

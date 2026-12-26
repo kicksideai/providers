@@ -155,6 +155,7 @@ entries:
   - name: client_secret
     kind: env.variable
     meta:
+      private: true
       comment: Google OAuth client secret.
       icon: tabler:brand-google
     variable: GOOGLE_CLIENT_SECRET

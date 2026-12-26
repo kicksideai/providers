@@ -313,6 +313,79 @@ local function define_tests()
             test.is_nil(dv_err)
             test.eq(deny_priv:evaluate(actor, "http_client.private_ip", "169.254.169.254"), "deny")
         end)
+
+        test.it("paginates past 100 Teams connections and fails closed with 409 CONFLICT on duplicate app_id", function()
+            local orig_cmp = webhook._component
+            local pages_requested = 0
+            webhook._component = {
+                list_runtime_context = function(filter: any)
+                    pages_requested = pages_requested + 1
+                    test.eq(filter.limit, 100)
+                    test.eq(filter.order_by.field, "component_id")
+                    local rows: { any } = {}
+                    if not filter.after_component_id then
+                        for i = 1, 100 do
+                            rows[#rows + 1] = {
+                                component_id = string.format("conn-%03d", i),
+                                private_context = { app_id = (i == 50) and "dup-app-id" or ("app-" .. tostring(i)) },
+                            }
+                        end
+                    else
+                        test.eq(filter.after_component_id, "conn-100")
+                        rows[1] = { component_id = "conn-101", private_context = { app_id = "app-101" } }
+                        rows[2] = { component_id = "conn-102", private_context = { app_id = "DUP-APP-ID" } }
+                    end
+                    return rows, nil
+                end,
+            }
+
+            local now = time.now():unix()
+            local jwks_keys = {
+                { kty = "RSA", use = "sig", alg = "RS256", kid = "test-kid-1", n = TEST_RSA_N, e = "AQAB" },
+            }
+            local ok, test_err = pcall(function()
+                local by_app, load_err = webhook.load_connections_by_app_id()
+                test.is_nil(load_err)
+                test.eq(pages_requested, 2)
+                test.eq(by_app["app-101"].component_id, "conn-101")
+                test.is_true(by_app["dup-app-id"].duplicate == true)
+
+                with_jwks(jwks_keys, function()
+                    local dup_jwt = sign_rs256_jwt({
+                        iss = "https://api.botframework.com",
+                        aud = "dup-app-id",
+                        exp = now + 600,
+                    })
+                    local c, m, err = webhook.verify_bearer_token("Bearer " .. dup_jwt, by_app, {
+                        now_unix = now,
+                        jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                    })
+                    test.is_nil(c)
+                    test.is_nil(m)
+                    test.not_nil(err)
+                    test.is_true(errors.is(err, errors.CONFLICT))
+
+                    local status_seen: number? = nil
+                    local body_seen: any = nil
+                    local req = {
+                        header = function(_self: any, name: string): string?
+                            if name == "Authorization" then return "Bearer " .. dup_jwt end
+                            return nil
+                        end,
+                    }
+                    local res = {
+                        set_content_type = function() end,
+                        set_status = function(_self: any, code: number) status_seen = code end,
+                        write_json = function(_self: any, payload: any) body_seen = payload end,
+                    }
+                    webhook.handle_http_request(req, res)
+                    test.eq(status_seen, 409)
+                    test.is_false(body_seen.success)
+                end)
+            end)
+            webhook._component = orig_cmp
+            if not ok then error(test_err) end
+        end)
     end)
 end
 

@@ -44,9 +44,66 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
     }, nil
 end
 
+local CONNECTIONS_PAGE_SIZE = 100
+
+local function trim(v: any): string
+    if type(v) ~= "string" then return "" end
+    return (v:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function check_unique_app_id(connection_id: string, app_id: string): error?
+    local target = trim(app_id):lower()
+    if target == "" then return nil end
+    local after_id: string? = nil
+    while true do
+        local filter: { [string]: any } = {
+            meta = { class = "connection", provider = "teams" },
+            include = { private_context = true },
+            order_by = { field = "component_id", direction = "asc" },
+            limit = CONNECTIONS_PAGE_SIZE,
+        }
+        if after_id and after_id ~= "" then
+            filter.after_component_id = after_id
+        end
+        local rows, err = M._component.list_runtime_context(filter)
+        if err then return err end
+        if type(rows) ~= "table" or #rows == 0 then break end
+        local list = rows :: { any }
+        local next_after: string? = nil
+        for _, row in ipairs(list) do
+            if type(row) == "table" then
+                local rt = row :: { [string]: any }
+                local comp_id = trim(rt.component_id)
+                if comp_id ~= "" then
+                    next_after = comp_id
+                end
+                if comp_id ~= connection_id then
+                    local pctx = type(rt.private_context) == "table" and (rt.private_context :: { [string]: any }) or {}
+                    if trim(pctx.app_id):lower() == target then
+                        return errors.new({
+                            kind = errors.CONFLICT,
+                            details = { status_code = 409, code = "duplicate_app_id" },
+                            message = "A Microsoft Teams connection with this app_id already exists",
+                        })
+                    end
+                end
+            end
+        end
+        if #list < CONNECTIONS_PAGE_SIZE or not next_after or next_after == after_id then
+            break
+        end
+        after_id = next_after
+    end
+    return nil
+end
+
+M.check_unique_app_id = check_unique_app_id
+
 function M.test_connection(connection_id: any): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
+    local uniq_err = check_unique_app_id(conn.connection_id, conn.app_id)
+    if uniq_err then return nil, uniq_err end
     local token, t_err = M._auth.get_token({
         tenant_id = conn.tenant_id,
         app_id = conn.app_id,

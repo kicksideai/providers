@@ -243,3 +243,22 @@ test('internal persist and repository libraries declare meta.private: true', () 
   }
   assert.deepEqual(problems, [])
 })
+
+test('secret and OAuth env.variable entries declare meta.private: true', () => {
+  const secretName = /(?:secret|password|token|api_?key|private_?key|credential)/i
+  const problems = []
+  for (const module of modules) {
+    if (!existsSync(url(`${module}/src`))) continue
+    for (const path of files(`${module}/src`, '.yaml')) {
+      const doc = load(path)
+      for (const entry of doc?.entries ?? []) {
+        if (entry?.kind !== 'env.variable') continue
+        const label = `${entry.name ?? ''} ${entry.variable ?? ''}`
+        if (secretName.test(label) && entry?.meta?.private !== true) {
+          problems.push(`${path}:${entry.name}: secret/OAuth env.variable must declare meta.private: true`)
+        }
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})

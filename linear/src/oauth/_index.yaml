@@ -22,6 +22,7 @@ entries:
     kind: env.variable
     variable: LINEAR_CLIENT_SECRET
     meta:
+      private: true
       comment: Linear OAuth client secret.
   - name: setting_client_secret
     kind: registry.entry

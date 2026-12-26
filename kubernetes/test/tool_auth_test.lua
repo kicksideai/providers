@@ -8,6 +8,7 @@ local funcs = require("funcs")
 local security = require("security")
 local uuid = require("uuid")
 local component = require("component")
+local handlers = require("handlers")
 
 local READ_TOOLS = {
     "kickside.kubernetes.traits:list_namespaces_tool",
@@ -165,7 +166,89 @@ local function define_tests()
             test.is_false(res.success)
             test.is_true(tostring(res.error):find("does not match", 1, true) ~= nil)
         end)
+
+        test.it("blocks IPv6 metadata endpoints at policy layer and restricts POST /kubernetes/test-connection to admins", function()
+            local actor = security.new_actor("k8s-policy-probe", {})
+            local deny_meta, dm_err = security.policy("kickside.kubernetes.security:deny_metadata_http")
+            test.is_nil(dm_err)
+            for _, target in ipairs({
+                "https://[::169.254.169.254]/latest/meta-data/",
+                "https://[::a9fe:a9fe]/latest/meta-data/",
+                "https://[64:ff9b::169.254.169.254]/latest/meta-data/",
+                "https://[64:ff9b::a9fe:a9fe]/latest/meta-data/",
+                "https://[64:ff9b:1::1]/latest/meta-data/",
+                "https://[0:0:0:0:0:ffff:a9fe:a9fe]/latest/meta-data/",
+                "http://[::169.254.169.254]/latest/meta-data/",
+                "http://[::a9fe:a9fe]/latest/meta-data/",
+                "http://[64:ff9b::169.254.169.254]/latest/meta-data/",
+                "http://[64:ff9b::a9fe:a9fe]/latest/meta-data/",
+                "http://[64:ff9b:1::1]/latest/meta-data/",
+                "http://[0:0:0:0:0:ffff:a9fe:a9fe]/latest/meta-data/",
+                "http://169.254.169.254/latest/meta-data/",
+                "http://metadata.google.internal/computeMetadata/v1/",
+            }) do
+                test.eq(deny_meta:evaluate(actor, "http_client.request", target), "deny", "expected deny for " .. target)
+            end
+
+            -- module_access must NOT grant access or funcs.call to test_connection endpoint
+            local mod_pol = assert(security.policy("kickside.kubernetes.security:module_access"))
+            local member_actor = security.new_actor(uuid.v7(), {})
+            test.eq(mod_pol:evaluate(member_actor, "access", "kickside.kubernetes.api:test_connection.endpoint"), "undefined")
+            test.eq(mod_pol:evaluate(member_actor, "funcs.call", "kickside.kubernetes.api:test_connection"), "undefined")
+
+            local probe_pol = assert(security.policy("app:allow_probe_call"))
+
+            -- Unauthenticated -> 401
+            local unauth_res = assert(funcs.new():with_scope(assert(security.new_scope({ probe_pol }))):call("app:test_connection_probe", { no_actor = true }))
+            test.eq(unauth_res.status, 401)
+
+            -- Non-admin member with module_access only -> 403
+            local member_scope = assert(security.new_scope({ mod_pol, probe_pol }))
+            local member_res = assert(funcs.new():with_actor(member_actor):with_scope(member_scope):call("app:test_connection_probe", {}))
+            test.eq(member_res.status, 403)
+
+            -- Admin -> 200
+            local admin_pol = assert(security.policy("app:admin"))
+            local admin_scope = assert(security.new_scope({ admin_pol }))
+            local admin_res = assert(funcs.new():with_actor(security.new_actor(uuid.v7(), {})):with_scope(admin_scope):call("app:test_connection_probe", {}))
+            test.eq(admin_res.status, 200)
+            test.is_true(admin_res.body.success)
+        end)
     end)
 end
 
-return { run = test.run_cases(define_tests) }
+local function probe_test_connection(args: any)
+    local orig_svc = handlers._service
+    local orig_sec = handlers._security
+    handlers._service = {
+        test_raw_config = function()
+            return { success = true, version = "1.31.0", namespace_count = 1 }, nil
+        end,
+    }
+    if type(args) == "table" and (args :: { [string]: any }).no_actor == true then
+        handlers._security = {
+            actor = function() return nil end,
+            can = orig_sec.can,
+        }
+    end
+    local status: number? = nil
+    local body: any = nil
+    local req = {
+        body_json = function() return { api_url = "https://10.0.0.10:6443", token = "tok" }, nil end,
+    }
+    local res = {
+        set_content_type = function() end,
+        set_status = function(_self: any, code: number) status = code end,
+        write_json = function(_self: any, payload: any) body = payload end,
+    }
+    local ok, err = pcall(handlers.handle_test_connection, req, res)
+    handlers._service = orig_svc
+    handlers._security = orig_sec
+    if not ok then error(err) end
+    return { status = status, body = body }
+end
+
+return {
+    run = test.run_cases(define_tests),
+    probe_test_connection = probe_test_connection,
+}

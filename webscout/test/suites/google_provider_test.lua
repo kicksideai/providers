@@ -225,6 +225,18 @@ local function define_tests()
             })
             test.contains(tostring(parse_err), "Failed to parse search results")
         end)
+
+        test.it("attaches deny_private_egress to Google search function", function()
+            local registry = require("registry")
+            local entry = registry.get("kickside.webscout.providers.google:search")
+            test.not_nil(entry)
+            local policies = entry.data and entry.data.security and entry.data.security.policies or {}
+            local has_deny = false
+            for _, p in ipairs(policies) do
+                if p == "kickside.webscout.security:deny_private_egress" then has_deny = true end
+            end
+            test.is_true(has_deny, "kickside.webscout.providers.google:search missing deny_private_egress")
+        end)
     end)
 end
 

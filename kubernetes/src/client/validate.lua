@@ -143,6 +143,10 @@ local function is_blocked_ipv6(groups: { integer }): boolean
     if g1 == 0xfd00 and g2 == 0x0ec2 and g3 == 0 and g4 == 0 and g5 == 0 and g6 == 0 and g7 == 0 and g8 == 0x0254 then
         return true
     end
+    -- RFC 8215 local-use NAT64 prefix 64:ff9b:1::/48
+    if g1 == 0x0064 and g2 == 0xff9b and g3 == 0x0001 then
+        return true
+    end
     -- Embedded IPv4 in IPv4-mapped (::ffff:0:0/96), IPv4-compatible (::/96),
     -- or well-known NAT64 (64:ff9b::/96) pointing at 169.254.0.0/16 metadata range
     local embedded_v4 =

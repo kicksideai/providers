@@ -50,7 +50,11 @@ local function match_audience(aud: string, expected: any): (boolean, any?)
         return expected ~= "" and aud == expected, nil
     end
     if type(expected) == "table" then
-        local entry = (expected :: { [string]: any })[aud]
+        local map = expected :: { [string]: any }
+        local entry = map[aud]
+        if entry == nil then
+            entry = map[aud:lower()]
+        end
         if entry ~= nil then return true, entry end
     end
     return false, nil
@@ -111,6 +115,13 @@ function M.verify_bearer_token(
         if s_err then
             return nil, nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Untrusted serviceurl claim in JWT" })
         end
+    end
+    if type(matched) == "table" and (matched :: { [string]: any }).duplicate == true then
+        return nil, nil, errors.new({
+            kind = errors.CONFLICT,
+            details = { status_code = 409, code = "duplicate_app_id" },
+            message = "Duplicate Microsoft Teams bot connection for app_id",
+        })
     end
     return claims, matched, nil
 end
@@ -239,31 +250,63 @@ function M.normalize_activity(activity: any, opts: { component_id?: string, allo
     }, is_dm, nil
 end
 
+local CONNECTIONS_PAGE_SIZE = 100
+
 local function load_connections_by_app_id(): ({ [string]: any }?, error?)
-    local rows, err = M._component.list_runtime_context({
-        meta = { class = "connection", provider = "teams" },
-        include = { private_context = true },
-        limit = 100,
-    })
-    if err then return nil, err end
     local by_app_id: { [string]: any } = {}
-    for _, row in ipairs(type(rows) == "table" and (rows :: { any }) or {}) do
-        if type(row) == "table" then
-            local rt = row :: { [string]: any }
-            local pctx = type(rt.private_context) == "table" and (rt.private_context :: { [string]: any }) or {}
-            local app_id = trim(pctx.app_id)
-            if app_id ~= "" then
-                by_app_id[app_id] = {
-                    component_id = trim(rt.component_id),
-                    app_id = app_id,
-                    webhook_secret = trim(pctx.webhook_secret),
-                    allowed_tenants = trim(pctx.allowed_tenants),
-                }
+    local after_id: string? = nil
+    while true do
+        local filter: { [string]: any } = {
+            meta = { class = "connection", provider = "teams" },
+            include = { private_context = true },
+            order_by = { field = "component_id", direction = "asc" },
+            limit = CONNECTIONS_PAGE_SIZE,
+        }
+        if after_id and after_id ~= "" then
+            filter.after_component_id = after_id
+        end
+        local rows, err = M._component.list_runtime_context(filter)
+        if err then return nil, err end
+        if type(rows) ~= "table" or #rows == 0 then break end
+        local list = rows :: { any }
+        local next_after: string? = nil
+        for _, row in ipairs(list) do
+            if type(row) == "table" then
+                local rt = row :: { [string]: any }
+                local comp_id = trim(rt.component_id)
+                if comp_id ~= "" then
+                    next_after = comp_id
+                end
+                local pctx = type(rt.private_context) == "table" and (rt.private_context :: { [string]: any }) or {}
+                local app_id = trim(pctx.app_id)
+                if app_id ~= "" then
+                    local key = app_id:lower()
+                    local existing = by_app_id[key]
+                    if existing == nil then
+                        by_app_id[key] = {
+                            component_id = comp_id,
+                            app_id = app_id,
+                            webhook_secret = trim(pctx.webhook_secret),
+                            allowed_tenants = trim(pctx.allowed_tenants),
+                        }
+                    elseif existing.duplicate == true or existing.component_id ~= comp_id then
+                        by_app_id[key] = {
+                            app_id = app_id,
+                            duplicate = true,
+                        }
+                    end
+                end
             end
         end
+        if #list < CONNECTIONS_PAGE_SIZE or not next_after or next_after == after_id then
+            break
+        end
+        after_id = next_after
     end
     return by_app_id, nil
 end
+
+M.load_connections_by_app_id = load_connections_by_app_id
 
 local function dispatch_inbound(envelope: any, is_dm: boolean): (boolean, string?)
     local target = is_dm and "kickside.dm:receive" or "kickside.channel:receive"
@@ -277,14 +320,9 @@ local function dispatch_inbound(envelope: any, is_dm: boolean): (boolean, string
 end
 
 -- Public HTTP handler: POST /teams/webhook
-function M.handle_http()
+function M.handle_http_request(req: any, res: any)
     local http = require("http")
     local logger = require("logger")
-    local req = http.request()
-    local res = http.response()
-    if not req or not res then
-        return nil, errors.new({ kind = errors.INTERNAL, retryable = false, message = "no http context" })
-    end
     res:set_content_type(http.CONTENT.JSON)
 
     local auth_hdr = req:header("Authorization")
@@ -304,7 +342,9 @@ function M.handle_http()
     local _, matched_conn, auth_err = M.verify_bearer_token(auth_hdr, by_app_id, nil)
     if auth_err or type(matched_conn) ~= "table" then
         local status = http.STATUS.UNAUTHORIZED
-        if auth_err and errors.is(auth_err, errors.PERMISSION_DENIED) then
+        if auth_err and errors.is(auth_err, errors.CONFLICT) then
+            status = http.STATUS.CONFLICT
+        elseif auth_err and errors.is(auth_err, errors.PERMISSION_DENIED) then
             status = http.STATUS.FORBIDDEN
         elseif auth_err and errors.is(auth_err, errors.UNAVAILABLE) then
             status = http.STATUS.SERVICE_UNAVAILABLE
@@ -357,6 +397,17 @@ function M.handle_http()
     end
     res:set_status(http.STATUS.OK)
     res:write_json({ success = true, accepted = true, dispatched = dispatched, is_dm = is_dm })
+end
+
+-- Public HTTP handler: POST /teams/webhook
+function M.handle_http()
+    local http = require("http")
+    local req = http.request()
+    local res = http.response()
+    if not req or not res then
+        return nil, errors.new({ kind = errors.INTERNAL, retryable = false, message = "no http context" })
+    end
+    return M.handle_http_request(req, res)
 end
 
 return M

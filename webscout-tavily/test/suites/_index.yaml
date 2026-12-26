@@ -18,7 +18,7 @@ entries:
       comment: The declared descriptor, the credential namespace, and Tavily web search normalization.
     source: file://provider_test.lua
     method: run
-    modules: [registry, json]
+    modules: [registry, json, security]
     imports:
       test: wippy.test:test
       search: kickside.webscout.providers.tavily:search

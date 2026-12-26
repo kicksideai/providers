@@ -1,7 +1,7 @@
 import { defineComponent as wn, ref as B, watch as Or, nextTick as Sg, onMounted as rv, onBeforeUnmount as _a, openBlock as I, createBlock as It, Transition as sv, withCtx as bt, createElementBlock as z, withModifiers as rr, normalizeClass as fn, createElementVNode as $, createVNode as X, unref as F, toDisplayString as ue, createCommentVNode as le, h as za, getCurrentInstance as iv, watchEffect as ov, markRaw as lv, customRef as av, computed as Ne, withDirectives as ku, withKeys as Ii, vModelText as bu, createTextVNode as Kt, normalizeStyle as Cg, Fragment as dt, renderList as Jt, shallowRef as cv, renderSlot as uf } from "vue";
 import { Icon as Ke } from "@iconify/vue";
 import { api as Fe, on as fi } from "@wippy-fe/proxy";
-import { d as Je, q as uv, r as wu, n as df, v as dv, w as hv, h as fv, l as pv, m as Mc } from "./AddPanel.vue_vue_type_script_setup_true_lang-BE4Z8ZVv.js";
+import { d as Je, q as uv, r as wu, n as df, v as dv, w as hv, h as fv, l as pv, m as Mc } from "./AddPanel.vue_vue_type_script_setup_true_lang-DVyGorgP.js";
 import { _ as Nn } from "./KbButton.vue_vue_type_script_setup_true_lang-tUNGjhRC.js";
 import { c as mv, i as Ec, s as Ac } from "./wikiCache-CbfVvyxJ.js";
 const gv = ["aria-label"], yv = { class: "kc-orig-h" }, kv = { class: "kc-orig-title" }, bv = { class: "kc-orig-title-t" }, wv = { class: "kc-orig-b" }, vv = ["content-type", "source-url", "filename"], xv = /* @__PURE__ */ wn({

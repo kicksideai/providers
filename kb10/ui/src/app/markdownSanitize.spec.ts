@@ -65,4 +65,32 @@ describe('markdownSanitize allowlist guard', () => {
     expect(clean).not.toContain('<iframe')
     expect(clean).not.toContain('&#106;avascript')
   })
+
+  it('blocks Markdown link/image destination parser bypasses while keeping balanced parens and titles', () => {
+    const bypasses = [
+      '[x](java\tscript:alert(1))',
+      '[x](java\nscript:alert(1))',
+      '[x](java\r\nscript:alert(1))',
+      '[x]( javascript:alert(1))',
+      '[x](<java\tscript:alert(1)>)',
+      '[x](< javascript:alert(1)>)',
+      '[x](&#x6a;avascript:alert(1))',
+      '[x](java&#x09;script:alert(1) "title")',
+      '![x](<data:image/svg+xml,<svg onload=alert(1)>>)',
+      '![x]( java\tscript:alert(1))',
+    ]
+    for (const payload of bypasses) {
+      const clean = sanitizeMarkdown(payload)
+      expect(clean, `bypass survived for ${JSON.stringify(payload)}`).not.toContain('alert(1)')
+    }
+    expect(sanitizeMarkdown('[x](java\tscript:alert(1))')).toBe('x')
+    expect(sanitizeMarkdown('[x]( javascript:alert(1))')).toBe('x')
+    expect(sanitizeMarkdown('[x](<java\tscript:alert(1)>)')).toBe('x')
+    expect(sanitizeMarkdown('[x](&#x6a;avascript:alert(1))')).toBe('x')
+
+    const safeWiki = '[wiki](https://en.wikipedia.org/wiki/Foo_(bar) "Foo (bar)")'
+    expect(sanitizeMarkdown(safeWiki)).toBe(safeWiki)
+    const safeAngle = '[space](<https://example.com/a b> "Title")'
+    expect(sanitizeMarkdown(safeAngle)).toBe(safeAngle)
+  })
 })

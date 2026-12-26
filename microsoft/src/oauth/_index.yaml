@@ -23,6 +23,7 @@ entries:
     kind: env.variable
     variable: MICROSOFT_CLIENT_SECRET
     meta:
+      private: true
       comment: Microsoft Entra ID client secret.
   - name: setting_client_secret
     kind: registry.entry

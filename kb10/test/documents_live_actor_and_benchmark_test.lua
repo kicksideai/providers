@@ -122,6 +122,29 @@ local function define_tests()
             test.is_true(clean:find("/api/v1/uploads/abc", 1, true) ~= nil)
             test.is_true(clean:find("`<script>inline_kept()</script>`", 1, true) ~= nil)
             test.is_true(clean:find("kept_in_code_fence", 1, true) ~= nil)
+
+            -- Destination parser bypasses: embedded whitespace/tabs/CR/LF, leading space,
+            -- angle brackets, and hex entities; balanced parens & safe titles preserved.
+            local bypasses = {
+                "[x](java\tscript:alert(1))",
+                "[x](java\nscript:alert(1))",
+                "[x](java\r\nscript:alert(1))",
+                "[x]( javascript:alert(1))",
+                "[x](<java\tscript:alert(1)>)",
+                "[x](< javascript:alert(1)>)",
+                "[x](&#x6a;avascript:alert(1))",
+                "[x](java&#x09;script:alert(1) \"title\")",
+                "![x](<data:image/svg+xml,<svg onload=alert(1)>>)",
+                "![x]( java\tscript:alert(1))",
+            }
+            for _, payload in ipairs(bypasses) do
+                local res = sanitize.sanitize_markdown(payload)
+                test.is_false(res:find("alert(1)", 1, true) ~= nil, "bypass survived: " .. payload .. " -> " .. res)
+            end
+            local safe_wiki = "[wiki](https://en.wikipedia.org/wiki/Foo_(bar) \"Foo (bar)\")"
+            test.eq(sanitize.sanitize_markdown(safe_wiki), safe_wiki)
+            local safe_angle = "[space](<https://example.com/a b> \"Title\")"
+            test.eq(sanitize.sanitize_markdown(safe_angle), safe_angle)
         end)
     end)
 
