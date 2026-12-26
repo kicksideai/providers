@@ -343,6 +343,39 @@ local function run()
             test.eq(first.endpoint_url, "https://new.example/mcp")
             test.eq(second.endpoint_url, "https://old.example/mcp")
         end)
+
+        test.it("strips runtime-owned keys when rolling back old private context", function()
+            local contexts: { any } = {}
+            local service = {
+                update = function(_self: any, request: any): (any?, string?)
+                    local ctx = request.commands[1].payload.private_context
+                    if ctx._execution_identity ~= nil then
+                        return nil, "runtime-owned context key: _execution_identity"
+                    end
+                    contexts[#contexts + 1] = ctx
+                    return { success = true }, nil
+                end,
+            }
+            local tools, err, status = reconnect.reconnect_connection(
+                { set_meta = function(): (boolean, string?) return true, nil end },
+                { test_connection = function(): (any?, string?) return nil, "probe rejected" end },
+                service,
+                "component-a",
+                {
+                    endpoint_url = "https://old.example/mcp",
+                    auth_type = "bearer",
+                    _execution_identity = { actor_id = "user-1" },
+                },
+                { endpoint_url = "https://new.example/mcp", auth_type = "bearer" },
+                nil
+            )
+            test.is_nil(tools)
+            test.eq(status, 400)
+            test.is_true(string.find(err, "previous connection was restored", 1, true) ~= nil)
+            test.eq(#contexts, 2)
+            test.eq(contexts[2].endpoint_url, "https://old.example/mcp")
+            test.is_nil(contexts[2]._execution_identity)
+        end)
         test.it("encodes tools/call arguments as an object even with no arguments", function()
             local seen_body = nil
             local transport = fake({
