@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.23](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.22...mcp-client-v0.2.23) (2026-12-26)
+
+
+### Bug Fixes
+
+* **mcp-client:** strip runtime-owned keys from old private_context during reconnect rollback ([#495](https://github.com/kicksideai/providers/issues/495)) ([1b96f02](https://github.com/kicksideai/providers/commit/1b96f0208e9a391d5f57cd93a0bcb70283c4edfa))
+
 ## [0.2.22](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.21...mcp-client-v0.2.22) (2026-12-26)
 
 
