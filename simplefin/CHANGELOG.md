@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.30](https://github.com/kicksideai/providers/compare/simplefin-v0.1.29...simplefin-v0.1.30) (2026-12-26)
+
+
+### Bug Fixes
+
+* **simplefin:** date a charge the bank has not posted by its purchase ([#505](https://github.com/kicksideai/providers/issues/505)) ([294b3be](https://github.com/kicksideai/providers/commit/294b3bea20e7bd947b7b37570d18b18f54d4ea37))
+
 ## [0.1.29](https://github.com/kicksideai/providers/compare/simplefin-v0.1.28...simplefin-v0.1.29) (2026-12-25)
 
 
