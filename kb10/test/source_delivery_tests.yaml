@@ -21,6 +21,7 @@ entries:
 - name: source_delivery_handler
   kind: library.lua
   source: file://src_link/api/source.lua
+  modules: [logger]
   imports:
     http: app:source_delivery_http
     security: app:source_delivery_security
