@@ -2,6 +2,19 @@
 version: '1.0'
 namespace: kickside.kubernetes.api
 entries:
+  - name: test_connection_logic
+    kind: library.lua
+    meta:
+      private: true
+      comment: Admin-gated pre-save Kubernetes test-connection handler logic.
+    source: file://handlers.lua
+    modules:
+      - http
+      - logger
+      - security
+    imports:
+      service: kickside.kubernetes.client:service
+
   - name: test_connection
     kind: function.lua
     security:
@@ -10,7 +23,7 @@ entries:
         - kickside.kubernetes.security:deny_metadata_http
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
-      comment: Authenticated pre-save Kubernetes reachability check for kickside-kubernetes-connect.
+      comment: Admin-gated pre-save Kubernetes reachability check for kickside-kubernetes-connect.
     source: file://handlers.lua
     method: test_connection
     modules:
@@ -23,7 +36,7 @@ entries:
   - name: test_connection.endpoint
     kind: http.endpoint
     meta:
-      comment: POST /kubernetes/test-connection — validate cluster credentials before saving.
+      comment: POST /kubernetes/test-connection — admin-only credential check before saving.
     method: POST
     path: /kubernetes/test-connection
     func: kickside.kubernetes.api:test_connection

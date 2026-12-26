@@ -130,7 +130,10 @@ entries:
   - name: search
     kind: function.lua
     security:
-      policies: [kickside.webscout.providers.tavily:settings_admin_read, kickside.webscout.providers.tavily:settings_read_contract]
+      policies:
+        - kickside.webscout.providers.tavily:settings_admin_read
+        - kickside.webscout.providers.tavily:settings_read_contract
+        - kickside.webscout.security:deny_private_egress
     meta:
       comment: Run one Tavily web search query and normalize the results.
     source: file://search.lua

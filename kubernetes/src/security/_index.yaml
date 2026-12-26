@@ -18,8 +18,6 @@ entries:
         - kickside.kubernetes.connection:test_connection
         - kickside.kubernetes.connection:discover_resources
         - kickside.kubernetes.connection:delete
-        - kickside.kubernetes.api:test_connection
-        - kickside.kubernetes.api:test_connection.endpoint
         - kickside.kubernetes.api:update_connection
         - kickside.kubernetes.api:update_connection.endpoint
         - kickside.kubernetes.traits:k8s_reader
@@ -60,7 +58,6 @@ entries:
         - kickside.kubernetes.connection:test_connection
         - kickside.kubernetes.connection:discover_resources
         - kickside.kubernetes.connection:delete
-        - kickside.kubernetes.api:test_connection
         - kickside.kubernetes.api:update_connection
         - kickside.kubernetes.traits:list_namespaces_tool
         - kickside.kubernetes.traits:list_pods_tool
@@ -124,10 +121,31 @@ entries:
         - 'https://[fe80:*'
         - 'https://[::ffff:169.254.*'
         - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
         - 'https://metadata.google.internal*'
         - 'https://metadata.azure.internal*'
         - 'https://metadata.goog*'
         - 'https://instance-data*'
+        - 'http://169.254.*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe80:*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
       effect: deny
 
   # Private cluster API endpoints (e.g. 10.0.0.1:6443, 192.168.1.10:6443) are

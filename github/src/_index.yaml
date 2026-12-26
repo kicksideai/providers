@@ -81,6 +81,7 @@ entries:
   - name: client_secret
     kind: env.variable
     meta:
+      private: true
       comment: GitHub OAuth client secret.
       icon: tabler:brand-github
     variable: GITHUB_CLIENT_SECRET

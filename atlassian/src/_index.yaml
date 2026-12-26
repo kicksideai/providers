@@ -52,6 +52,7 @@ entries:
   - name: client_secret
     kind: env.variable
     meta:
+      private: true
       comment: Atlassian OAuth client secret.
       icon: tabler:brand-jira
     variable: ATLASSIAN_OAUTH_CLIENT_SECRET

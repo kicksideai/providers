@@ -188,15 +188,188 @@ function sanitizeHtmlSegment(segment: string): string {
   return cur
 }
 
-function sanitizeMarkdownLinks(segment: string): string {
-  let out = segment.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_m, alt: string, url: string, title?: string) => {
-    if (!isSafeImageUrl(url)) return alt ? `[blocked image: ${alt}]` : ''
-    return title ? `![${alt}](${url} "${title}")` : `![${alt}](${url})`
-  })
-  out = out.replace(/(^|[^!])\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_m, lead: string, label: string, url: string, title?: string) => {
-    if (!isSafeLinkUrl(url)) return `${lead}${label}`
-    return title ? `${lead}[${label}](${url} "${title}")` : `${lead}[${label}](${url})`
-  })
+function isAsciiWs(ch: string): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n' || ch === '\f' || ch === '\v'
+}
+
+function skipAsciiWs(s: string, pos: number): number {
+  while (pos < s.length && isAsciiWs(s[pos])) pos++
+  return pos
+}
+
+function findClosingBracket(s: string, openPos: number): number {
+  let depth = 1
+  let i = openPos + 1
+  while (i < s.length) {
+    const ch = s[i]
+    if (ch === '\\') {
+      i += 2
+    } else if (ch === '[') {
+      depth++
+      i++
+    } else if (ch === ']') {
+      depth--
+      if (depth === 0) return i
+      i++
+    } else {
+      i++
+    }
+  }
+  return -1
+}
+
+function matchTitleAndClose(s: string, startPos: number): { closeParen: number; titleRaw: string } | null {
+  const opener = s[startPos]
+  const closer = opener === '(' ? ')' : opener
+  let i = startPos + 1
+  while (i < s.length) {
+    const ch = s[i]
+    if (ch === '\\') {
+      i += 2
+    } else if (ch === closer) {
+      const after = skipAsciiWs(s, i + 1)
+      if (after < s.length && s[after] === ')') {
+        return { closeParen: after, titleRaw: s.slice(startPos, i + 1) }
+      }
+      return null
+    } else {
+      i++
+    }
+  }
+  return null
+}
+
+function parseLinkTarget(s: string, startPos: number): { dest: string; titleRaw: string | null; closeParen: number } | null {
+  const len = s.length
+  const p = skipAsciiWs(s, startPos)
+  if (p >= len) return null
+
+  if (s[p] === '<') {
+    let k = p + 1
+    while (k < len) {
+      const ch = s[k]
+      if (ch === '\\') {
+        k += 2
+      } else if (ch === '>') {
+        const q = skipAsciiWs(s, k + 1)
+        if (q < len && s[q] === ')') {
+          return { dest: s.slice(p + 1, k), titleRaw: null, closeParen: q }
+        }
+        if (q < len && (s[q] === '"' || s[q] === "'" || s[q] === '(')) {
+          const title = matchTitleAndClose(s, q)
+          if (title) {
+            return { dest: s.slice(p + 1, k), titleRaw: title.titleRaw, closeParen: title.closeParen }
+          }
+        }
+        // Unescaped '>' inside an angle destination (e.g. <data:image/svg+xml,<svg/>>):
+        // fall through to balanced-paren scan so the full payload is inspected.
+        break
+      } else {
+        k++
+      }
+    }
+  }
+
+  let depth = 0
+  let k = p
+  while (k < len) {
+    const ch = s[k]
+    if (ch === '\\') {
+      k += 2
+    } else if (ch === '(') {
+      depth++
+      k++
+    } else if (ch === ')') {
+      if (depth === 0) {
+        return { dest: s.slice(p, k).trim(), titleRaw: null, closeParen: k }
+      }
+      depth--
+      k++
+    } else if (depth === 0 && isAsciiWs(ch)) {
+      const q = skipAsciiWs(s, k)
+      if (q < len && s[q] === ')') {
+        return { dest: s.slice(p, k).trim(), titleRaw: null, closeParen: q }
+      }
+      if (q < len && (s[q] === '"' || s[q] === "'" || s[q] === '(')) {
+        const title = matchTitleAndClose(s, q)
+        if (title) {
+          return { dest: s.slice(p, k).trim(), titleRaw: title.titleRaw, closeParen: title.closeParen }
+        }
+      }
+      // Embedded whitespace not followed by a valid title: keep scanning so
+      // obfuscated schemes like "java\tscript:alert(1)" are never truncated.
+      k = q
+    } else {
+      k++
+    }
+  }
+  return null
+}
+
+function sanitizeMarkdownAndHtml(segment: string): string {
+  let out = ''
+  let plain = ''
+  const flushPlain = () => {
+    if (!plain) return
+    out += sanitizeHtmlSegment(plain)
+    plain = ''
+  }
+
+  let i = 0
+  const len = segment.length
+  while (i < len) {
+    const isImage = segment[i] === '!' && segment[i + 1] === '['
+    const isLink = !isImage && segment[i] === '['
+    if (!isImage && !isLink) {
+      plain += segment[i++]
+      continue
+    }
+    const bracketOpen = isImage ? i + 1 : i
+    const bracketClose = findClosingBracket(segment, bracketOpen)
+    if (bracketClose < 0 || segment[bracketClose + 1] !== '(') {
+      plain += segment[i++]
+      continue
+    }
+    const parsed = parseLinkTarget(segment, bracketClose + 2)
+    if (!parsed) {
+      plain += segment[i++]
+      continue
+    }
+    flushPlain()
+    const rawLabel = segment.slice(bracketOpen + 1, bracketClose)
+    const cleanLabel = sanitizeHtmlSegment(rawLabel)
+    if (isImage) {
+      if (!isSafeImageUrl(parsed.dest)) {
+        out += cleanLabel ? `[blocked image: ${cleanLabel}]` : ''
+      } else {
+        let destPart = segment.slice(bracketClose + 2, parsed.closeParen)
+        if (parsed.titleRaw) {
+          const cleanTitle = sanitizeHtmlSegment(parsed.titleRaw)
+          const tIdx = destPart.lastIndexOf(parsed.titleRaw)
+          if (tIdx >= 0) {
+            destPart = destPart.slice(0, tIdx) + cleanTitle + destPart.slice(tIdx + parsed.titleRaw.length)
+          }
+        }
+        out += `![${cleanLabel}](${destPart})`
+      }
+    } else {
+      if (!isSafeLinkUrl(parsed.dest)) {
+        out += cleanLabel
+      } else {
+        let destPart = segment.slice(bracketClose + 2, parsed.closeParen)
+        if (parsed.titleRaw) {
+          const cleanTitle = sanitizeHtmlSegment(parsed.titleRaw)
+          const tIdx = destPart.lastIndexOf(parsed.titleRaw)
+          if (tIdx >= 0) {
+            destPart = destPart.slice(0, tIdx) + cleanTitle + destPart.slice(tIdx + parsed.titleRaw.length)
+          }
+        }
+        out += `[${cleanLabel}](${destPart})`
+      }
+    }
+    i = parsed.closeParen + 1
+  }
+  flushPlain()
   return out
 }
 
@@ -207,11 +380,11 @@ function sanitizeInlineBlock(block: string): string {
   while (i < len) {
     const tick = block.indexOf('`', i)
     if (tick < 0) {
-      out += sanitizeHtmlSegment(sanitizeMarkdownLinks(block.slice(i)))
+      out += sanitizeMarkdownAndHtml(block.slice(i))
       break
     }
     if (tick > i) {
-      out += sanitizeHtmlSegment(sanitizeMarkdownLinks(block.slice(i, tick)))
+      out += sanitizeMarkdownAndHtml(block.slice(i, tick))
     }
     let runEnd = tick
     while (runEnd < len && block[runEnd] === '`') runEnd++

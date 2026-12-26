@@ -101,6 +101,7 @@ entries:
     security:
       policies:
         - kickside.teams.security:secret_context_dispatch
+        - kickside.teams.security:secret_list_dispatch
         - kickside.teams.security:secret_context_read
         - kickside.teams.security:deny_private_http
         - kickside.teams.security:deny_plain_http
@@ -116,6 +117,7 @@ entries:
     security:
       policies:
         - kickside.teams.security:secret_context_dispatch
+        - kickside.teams.security:secret_list_dispatch
         - kickside.teams.security:secret_context_read
         - kickside.teams.security:deny_private_http
         - kickside.teams.security:deny_plain_http

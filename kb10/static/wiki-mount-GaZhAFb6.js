@@ -1,7 +1,7 @@
 import { defineComponent as Be, openBlock as s, createElementBlock as p, createElementVNode as t, createVNode as $, unref as h, toDisplayString as _, createCommentVNode as L, ref as S, computed as B, onBeforeUnmount as Xe, normalizeClass as oe, Fragment as J, renderList as de, withModifiers as Ae, normalizeStyle as bt, renderSlot as at, createBlock as pe, withCtx as ae, createTextVNode as te, watch as me, nextTick as wt, withDirectives as st, vModelText as Bt, defineAsyncComponent as Qt, onMounted as _t, createStaticVNode as Dt, Transition as Zt, vShow as Lt } from "vue";
 import { Icon as O } from "@iconify/vue";
 import { api as Ve, host as Je } from "@wippy-fe/proxy";
-import { d as We, r as yt, e as Jt, h as Nt, u as qt, a as en, b as tn, n as it, k as nn, j as on, m as ht, o as an, l as sn, p as ln, c as rn, t as kt, _ as mt, f as cn, E as Rt, i as Et, s as un } from "./AddPanel.vue_vue_type_script_setup_true_lang-BE4Z8ZVv.js";
+import { d as We, r as yt, e as Jt, h as Nt, u as qt, a as en, b as tn, n as it, k as nn, j as on, m as ht, o as an, l as sn, p as ln, c as rn, t as kt, _ as mt, f as cn, E as Rt, i as Et, s as un } from "./AddPanel.vue_vue_type_script_setup_true_lang-DVyGorgP.js";
 import { _ as qe } from "./KbButton.vue_vue_type_script_setup_true_lang-tUNGjhRC.js";
 import { g as dn, f as pn, p as xt, a as lt, i as At, b as vn, c as gn, d as ot } from "./wikiCache-CbfVvyxJ.js";
 import { u as fn, a as hn } from "./wc-runtime-CuuaQDIp.js";
@@ -1077,7 +1077,7 @@ const Lo = {
   },
   emits: ["select", "update:activeTopicId", "open-graph", "changed", "reload"],
   setup(y, { emit: f }) {
-    const g = Qt(() => import("./TiptapDocWorkspace-BY3R86SX.js")), o = y, r = f, { navWidth: l, railRef: N, navDragging: x, onStart: A } = Do(), { canWrite: M } = qt(() => o.kbId), k = B(() => o.concepts.find((d) => d.is_root) || null), c = B(() => {
+    const g = Qt(() => import("./TiptapDocWorkspace-BTW8mhF0.js")), o = y, r = f, { navWidth: l, railRef: N, navDragging: x, onStart: A } = Do(), { canWrite: M } = qt(() => o.kbId), k = B(() => o.concepts.find((d) => d.is_root) || null), c = B(() => {
       if (o.wikiTree && Array.isArray(o.wikiTree.pages)) return o.wikiTree.pages;
       const d = /* @__PURE__ */ new Map();
       for (const u of o.concepts)

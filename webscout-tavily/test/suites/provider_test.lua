@@ -287,6 +287,23 @@ local function define_tests()
             if not ok then error(call_err) end
         end)
 
+        test.it("attaches deny_private_egress to Tavily search function", function()
+            local registry = require("registry")
+            local security = require("security")
+            local entry = registry.get("kickside.webscout.providers.tavily:search")
+            test.not_nil(entry)
+            local policies = entry.data and entry.data.security and entry.data.security.policies or {}
+            local has_deny = false
+            for _, p in ipairs(policies) do
+                if p == "kickside.webscout.security:deny_private_egress" then has_deny = true end
+            end
+            test.is_true(has_deny, "kickside.webscout.providers.tavily:search missing deny_private_egress")
+            local actor = security.new_actor("webscout-tavily-test", {})
+            local deny_policy, deny_err = security.policy("kickside.webscout.security:deny_private_egress")
+            test.is_nil(deny_err)
+            test.eq(deny_policy:evaluate(actor, "http_client.private_ip", "*"), "deny")
+        end)
+
     end)
 end
 

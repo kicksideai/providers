@@ -20,6 +20,9 @@ local function with_mocks(cfg: any, auth_fn: (string, string, any) -> (any?, err
             seen_access[#seen_access + 1] = access
             return cfg, nil
         end,
+        list_runtime_context = function()
+            return {}, nil
+        end,
     }
     auth._http = { request = auth_fn }
     api._http = { request = api_fn }
@@ -184,6 +187,51 @@ local function define_tests()
                 test.is_nil(res)
                 test.not_nil(err)
                 test.eq(err:kind(), errors.PERMISSION_DENIED)
+            end)
+        end)
+
+        test.it("rejects duplicate Teams app_id with HTTP 409 CONFLICT across paginated connections", function()
+            local cfg = {
+                tenant_id = "botframework.com",
+                app_id = "App-Dup-1",
+                app_secret = "sec-1234",
+                service_url = "https://smba.trafficmanager.net/amer",
+            }
+            local auth_calls = 0
+            local pages_seen = 0
+            with_mocks(cfg, function()
+                auth_calls = auth_calls + 1
+                return { status_code = 200, body = json.encode({ access_token = "tok-1", expires_in = 3600 }) }, nil
+            end, function()
+                return { status_code = 200, body = "{}" }, nil
+            end, function()
+                service._component.list_runtime_context = function(filter: any)
+                    pages_seen = pages_seen + 1
+                    local rows: { any } = {}
+                    if not filter.after_component_id then
+                        for i = 1, 100 do
+                            rows[#rows + 1] = {
+                                component_id = string.format("conn-%03d", i),
+                                private_context = { app_id = "unique-" .. tostring(i) },
+                            }
+                        end
+                    else
+                        test.eq(filter.after_component_id, "conn-100")
+                        rows[1] = {
+                            component_id = "conn-101",
+                            private_context = { app_id = "app-dup-1" },
+                        }
+                    end
+                    return rows, nil
+                end
+
+                local tc, tc_err = service.test_connection("conn-new")
+                test.is_nil(tc)
+                test.not_nil(tc_err)
+                test.is_true(errors.is(tc_err, errors.CONFLICT))
+                test.eq(tc_err:details().status_code, 409)
+                test.eq(pages_seen, 2)
+                test.eq(auth_calls, 0)
             end)
         end)
     end)

@@ -55,6 +55,7 @@ entries:
     kind: env.variable
     variable: SALESFORCE_CLIENT_SECRET
     meta:
+      private: true
       comment: Consumer secret of the org's External Client App.
   - name: setting_client_secret
     kind: registry.entry

@@ -123,7 +123,7 @@ entries:
       comment: The Google provider's own gate and query -- the only way to exercise an API that is closed to new clients.
     source: file://google_provider_test.lua
     method: run
-    modules: [json, http_client]
+    modules: [json, http_client, registry]
     imports:
       test: wippy.test:test
       search: kickside.webscout.providers.google:search
