@@ -223,6 +223,8 @@ entries:
       - base64
       - crypto
       - time
+      - registry
+      - security
     imports:
       test: wippy.test:test
       webhook: kickside.teams.webhook:logic

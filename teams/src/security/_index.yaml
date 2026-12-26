@@ -99,6 +99,64 @@ entries:
         - kickside.teams.connection:connection
       effect: allow
 
+  - name: webhook_runtime
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Least-privilege registry access for the unauthenticated public Teams webhook handler.
+    policy:
+      resources:
+        - kickside.teams:endpoints
+        - kickside.component:db_config
+      actions:
+        - registry.get
+      effect: allow
+
+  - name: webhook_db_access
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Allows the public Teams webhook to open the component database when listing Teams bot connections.
+    policy:
+      resources: '*'
+      actions:
+        - db.get
+      effect: allow
+
+  - name: webhook_jwks_egress
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Allows the public Teams webhook to fetch Microsoft Bot Framework JWKS over HTTPS only.
+    policy:
+      resources:
+        - https://login.botframework.com/*
+        - https://login.microsoftonline.com/*
+        - https://sts.windows.net/*
+      actions:
+        - http_client.request
+      effect: allow
+
+  - name: webhook_dispatch_inbound
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Allows the public Teams webhook to dispatch verified activities to DM and channel receivers.
+    policy:
+      resources:
+        - kickside.dm:receive
+        - kickside.channel:receive
+      actions:
+        - contract.get
+        - contract.open
+        - contract.call
+        - funcs.call
+      effect: allow
+
   - name: deny_private_http
     kind: security.policy
     meta: { private: true, service_only: true }

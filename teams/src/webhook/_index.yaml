@@ -33,7 +33,13 @@ entries:
   - name: webhook
     kind: function.lua
     security:
+      actor:
+        id: system:kickside.teams.webhook
       policies:
+        - kickside.teams.security:webhook_runtime
+        - kickside.teams.security:webhook_db_access
+        - kickside.teams.security:webhook_jwks_egress
+        - kickside.teams.security:webhook_dispatch_inbound
         - kickside.teams.security:secret_list_dispatch
         - kickside.teams.security:secret_context_read
         - kickside.teams.security:deny_private_http

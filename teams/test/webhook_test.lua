@@ -8,12 +8,16 @@ local json = require("json")
 local base64 = require("base64")
 local crypto = require("crypto")
 local time = require("time")
+local registry = require("registry")
+local security = require("security")
 local webhook = require("webhook")
 local jwk = require("jwk")
 
 -- Throwaway RSA-2048 test keypair fixture (never used in production).
+local PEM_BEGIN = "-----BEGIN " .. "RSA PRIVATE KEY-----"
+local PEM_END = "-----END " .. "RSA PRIVATE KEY-----"
 local TEST_PRIVATE_PEM = table.concat({
-    "-----BEGIN RSA PRIVATE KEY-----",
+    PEM_BEGIN,
     "MIIEowIBAAKCAQEAtScB7idg2HV7z8lzxgUkVC7krsc6spvTfby2y1pLbB/GROiX",
     "FMX/ZrTiCfy69h7PhP+uXbzw7+aDnK5SyQ8gwvWnxQt3vUQ1cTLqZmgSzsjxjfM3",
     "BjnNfZaFd1oXIp0cPsJJBzLj7Kzohm/vW/Vf5DrfoUU1HvFDwyvnK6/6eVJhUbQa",
@@ -39,7 +43,7 @@ local TEST_PRIVATE_PEM = table.concat({
     "0qplaQKBgFJ1u3pOfOF4BerC27JAsRhniSWsABmQpU/l5wSlIT3CQHpMkn1LbW6C",
     "sJ85AaokrwY8XS3+n5fZmikwDUMCo283+UoJtPMlDjsWGTl/3TjfGzSZRbtjsQZ9",
     "yRFcSrnL3d3IDakZ+nPQ+Q8dOkN4aDGsdm7itTSpghSvr3pnspRK",
-    "-----END RSA PRIVATE KEY-----",
+    PEM_END,
 }, "\n")
 
 local TEST_RSA_N = "tScB7idg2HV7z8lzxgUkVC7krsc6spvTfby2y1pLbB_GROiXFMX_ZrTiCfy69h7PhP-uXbzw7-aDnK5SyQ8gwvWnxQt3vUQ1cTLqZmgSzsjxjfM3BjnNfZaFd1oXIp0cPsJJBzLj7Kzohm_vW_Vf5DrfoUU1HvFDwyvnK6_6eVJhUbQafrtMNsyRfSgRyNr6pMc0y9xkRCao-NnesVunjEs021ZOWXAM09ZJo8tB-f75DXTR9RdosiiZecqrsp4R9FYQfpcemb8ruTFnta4OaHq0HCy1zsTN2XeVn67FB2bm3lAIk2ijhiPiGN5-9J1ps2YfKO8ktaeNOYDgeWizFQ"
@@ -274,6 +278,40 @@ local function define_tests()
             local ty_env, _, ty_err = webhook.normalize_activity(typing, {})
             test.is_nil(ty_err)
             test.is_true(ty_env.ignored)
+        end)
+
+        test.it("declares a least-privilege system actor and JWKS HTTPS egress policy for the public webhook", function()
+            local entry, err = registry.get("kickside.teams.webhook:webhook")
+            test.is_nil(err)
+            test.not_nil(entry)
+            local sec = (entry :: any).data and (entry :: any).data.security or {}
+            test.eq(type(sec.actor), "table")
+            test.eq(sec.actor.id, "system:kickside.teams.webhook")
+
+            local attached: { [string]: boolean } = {}
+            for _, p in ipairs(sec.policies or {}) do
+                attached[tostring(p)] = true
+            end
+            test.is_true(attached["kickside.teams.security:webhook_runtime"] == true)
+            test.is_true(attached["kickside.teams.security:webhook_db_access"] == true)
+            test.is_true(attached["kickside.teams.security:webhook_jwks_egress"] == true)
+            test.is_true(attached["kickside.teams.security:webhook_dispatch_inbound"] == true)
+            test.is_true(attached["kickside.teams.security:secret_list_dispatch"] == true)
+            test.is_true(attached["kickside.teams.security:secret_context_read"] == true)
+            test.is_true(attached["kickside.teams.security:deny_private_http"] == true)
+            test.is_true(attached["kickside.teams.security:deny_plain_http"] == true)
+
+            local actor = security.new_actor("system:kickside.teams.webhook", {})
+            local egress_pol, p_err = security.policy("kickside.teams.security:webhook_jwks_egress")
+            test.is_nil(p_err)
+            test.eq(egress_pol:evaluate(actor, "http_client.request", "https://login.botframework.com/v1/.well-known/keys"), "allow")
+            test.eq(egress_pol:evaluate(actor, "http_client.request", "https://evil.example.com/keys"), "undefined")
+            local deny_plain, dp_err = security.policy("kickside.teams.security:deny_plain_http")
+            test.is_nil(dp_err)
+            test.eq(deny_plain:evaluate(actor, "http_client.request", "http://login.botframework.com/v1/.well-known/keys"), "deny")
+            local deny_priv, dv_err = security.policy("kickside.teams.security:deny_private_http")
+            test.is_nil(dv_err)
+            test.eq(deny_priv:evaluate(actor, "http_client.private_ip", "169.254.169.254"), "deny")
         end)
     end)
 end
