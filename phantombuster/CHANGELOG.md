@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.43](https://github.com/kicksideai/providers/compare/phantombuster-v0.1.42...phantombuster-v0.1.43) (2026-12-26)
+
+
+### Bug Fixes
+
+* **providers:** redact 5xx HTTP errors, declare resource value_kind/private metadata, and enforce repo contract guards ([#488](https://github.com/kicksideai/providers/issues/488)) ([415736c](https://github.com/kicksideai/providers/commit/415736cd256c24129ea0f0d0093bbe2b7e233fc0))
+
 ## [0.1.42](https://github.com/kicksideai/providers/compare/phantombuster-v0.1.41...phantombuster-v0.1.42) (2026-12-25)
 
 
