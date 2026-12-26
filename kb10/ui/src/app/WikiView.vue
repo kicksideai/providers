@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Icon } from '@iconify/vue'
 import { api, host } from '@wippy-fe/proxy'
 import {
   type BrowseNode,
@@ -23,6 +24,7 @@ import WikiPageTree from './wiki/WikiPageTree.vue'
 import WikiHomeView from './wiki/WikiHomeView.vue'
 import WikiRightRail from './wiki/WikiRightRail.vue'
 import WikiQuickSearch from './wiki/WikiQuickSearch.vue'
+import { invalidateDocument, prefetchConnections, prefetchDocument } from './wiki/wikiCache'
 import { useRailResizer } from './useRailResizer'
 import { useKbAccess } from './useKbAccess'
 
@@ -40,16 +42,21 @@ const props = withDefaults(defineProps<{
   wikiTree?: WikiTreeResponse | null
   selectedId: string
   targetSection?: string
+  activeTopicId?: string
+  openedFromGraph?: boolean
   connectionsNonce?: number
   loading: boolean
 }>(), {
   wikiTree: null,
   targetSection: '',
+  activeTopicId: '',
+  openedFromGraph: false,
   connectionsNonce: 0,
 })
 
 const emit = defineEmits<{
   (e: 'select', id: string): void
+  (e: 'update:activeTopicId', topicId: string): void
   (e: 'open-graph', focusNodeId?: string): void
   (e: 'changed'): void
   (e: 'reload'): void
@@ -124,7 +131,7 @@ const pageById = computed(() => {
 // Local transient created page so clicking "+ New page" opens Tiptap immediately before refresh completes.
 const createdPage = ref<BrowseNode | null>(null)
 const creatingPage = ref(false)
-const activeTopicId = ref('')
+const localTopicId = ref(props.activeTopicId || '')
 const activeSectionSlug = ref(props.targetSection || '')
 const searchOpen = ref(false)
 const quickSearchOpen = ref(false)
@@ -136,6 +143,32 @@ const localConnectionsNonce = ref(0)
 const editorRef = ref<any>(null)
 const liveHeadings = ref<WikiHeading[]>([])
 const activeHeading = ref('')
+
+watch(() => props.activeTopicId, (tid) => {
+  if (tid !== undefined && tid !== localTopicId.value) localTopicId.value = tid
+})
+function setActiveTopic(tid: string) {
+  localTopicId.value = tid
+  emit('update:activeTopicId', tid)
+}
+
+const conceptIdSet = computed(() => new Set(props.concepts.map((c) => c.id)))
+const currentGraphFocusId = computed(() => {
+  const pid = editorNode.value?.id
+  if (!pid) return localTopicId.value || ''
+  const secSlug = activeHeading.value || activeSectionSlug.value
+  if (secSlug) {
+    const secId = `sec:${pid}#${secSlug}`
+    if (conceptIdSet.value.has(secId)) return secId
+  }
+  return pid
+})
+
+function onPrefetchPage(pageId: string) {
+  if (!props.kbId || !pageId || pageId === editorNode.value?.id) return
+  prefetchDocument(props.kbId, pageId)
+  prefetchConnections(props.kbId, pageId)
+}
 
 watch(() => props.targetSection, (s) => {
   if (s) activeSectionSlug.value = s
@@ -205,7 +238,7 @@ async function createPage(parentPageId?: string) {
       title,
       content: `# ${title}\n\n`,
       parent_page_id: parentPageId || undefined,
-      concept_id: activeTopicId.value || undefined,
+      concept_id: localTopicId.value || undefined,
     })
     if (data?.success && data.document) {
       createdPage.value = {
@@ -247,16 +280,24 @@ async function onReparent(payload: { pageId: string; parentPageId: string | null
 // ── Navigation helpers ────────────────────────────────────────────────────────
 function goHome() {
   createdPage.value = null
-  activeTopicId.value = ''
+  setActiveTopic('')
   activeSectionSlug.value = ''
   searchOpen.value = false
   mobileNavOpen.value = false
   emit('select', '')
 }
 
+function handleDocumentBack() {
+  if (props.openedFromGraph) {
+    emit('open-graph', currentGraphFocusId.value)
+    return
+  }
+  goHome()
+}
+
 function openPage(payload: { pageId: string; sectionSlug?: string }) {
   createdPage.value = null
-  activeTopicId.value = ''
+  setActiveTopic('')
   searchOpen.value = false
   mobileNavOpen.value = false
   mobileOutlineOpen.value = false
@@ -271,13 +312,14 @@ function openPage(payload: { pageId: string; sectionSlug?: string }) {
 
 function selectTopic(topicId: string) {
   createdPage.value = null
-  activeTopicId.value = activeTopicId.value === topicId ? '' : topicId
+  setActiveTopic(localTopicId.value === topicId ? '' : topicId)
   searchOpen.value = false
   mobileNavOpen.value = false
   emit('select', '')
 }
 
 function onWikiUpdated() {
+  if (props.kbId && editorNode.value?.id) invalidateDocument(props.kbId, editorNode.value.id)
   localConnectionsNonce.value++
   emit('changed')
 }
@@ -348,6 +390,7 @@ async function confirmDeletePage() {
     await api.delete(`/api/v1/knowledge/${encodeURIComponent(props.kbId)}/content`, {
       data: contentDeletePayload(n),
     })
+    invalidateDocument(props.kbId, n.id)
     if (createdPage.value?.id === n.id) createdPage.value = null
     if (props.selectedId === n.id) emit('select', '')
     deleteTarget.value = null
@@ -420,7 +463,7 @@ function onAdded(closePanel: boolean) {
           :pages="pages"
           :topics="topics"
           :selected-page-id="editorNode?.id || ''"
-          :active-topic-id="activeTopicId"
+          :active-topic-id="localTopicId"
           :home-active="homeActive"
           :can-write="canWrite"
           @select-home="goHome"
@@ -429,6 +472,7 @@ function onAdded(closePanel: boolean) {
           @create-subpage="(pid) => createPage(pid)"
           @reparent="onReparent"
           @context="onPageContext"
+          @prefetch-page="onPrefetchPage"
         />
 
         <div
@@ -468,9 +512,9 @@ function onAdded(closePanel: boolean) {
         :has-right-rail="true"
         :show-mobile-nav="true"
         :show-back="true"
-        back-label="Back to Home"
+        :back-label="openedFromGraph ? 'Back to Graph' : 'Back to Home'"
         :topics="activePage?.topics || []"
-        @back="goHome"
+        @back="handleDocumentBack"
         @open-crumb="(pid) => openPage({ pageId: pid })"
         @open-mobile-nav="mobileNavOpen = true"
         @open-wiki-link="(p) => openPage({ pageId: p.nodeId, sectionSlug: p.sectionSlug })"
@@ -482,6 +526,17 @@ function onAdded(closePanel: boolean) {
         @delete-permanent="deleteTarget = $event"
       >
         <template #bar-extra>
+          <button
+            type="button"
+            class="wk-graph-jump"
+            :class="{ 'is-return': openedFromGraph }"
+            data-testid="doc-show-in-graph"
+            :title="openedFromGraph ? 'Return to this node in Graph (Alt+G)' : 'Show this page in Graph (Alt+G)'"
+            @click="emit('open-graph', currentGraphFocusId)"
+          >
+            <Icon :icon="openedFromGraph ? 'tabler:arrow-back-up' : 'tabler:topology-star-3'" aria-hidden="true" />
+            <span class="doc-wide">{{ openedFromGraph ? 'Back to Graph' : 'Show in Graph' }}</span>
+          </button>
           <slot name="view-switch" />
           <IconButton
             class="wk-outline-btn"
@@ -518,14 +573,14 @@ function onAdded(closePanel: boolean) {
         :topics="topics"
         :top-sections="topSections"
         :total-links="totalLinks"
-        :active-topic-id="activeTopicId"
+        :active-topic-id="localTopicId"
         :can-write="canWrite"
         :creating-page="creatingPage"
         @open-page="openPage"
         @create-page="createPage()"
         @upload="sheet = 'add'"
         @open-graph="(fid) => emit('open-graph', fid)"
-        @clear-topic="activeTopicId = ''"
+        @clear-topic="setActiveTopic('')"
         @open-quick-search="quickSearchOpen = true"
         @open-mobile-nav="mobileNavOpen = true"
         @delete-page="(p) => (deleteTarget = { id: p.id, metadata: p.metadata || { title: p.title }, external_id: p.external_id })"
@@ -566,7 +621,7 @@ function onAdded(closePanel: boolean) {
         :pages="pages"
         :topics="topics"
         :selected-page-id="editorNode?.id || ''"
-        :active-topic-id="activeTopicId"
+        :active-topic-id="localTopicId"
         :home-active="homeActive"
         :can-write="canWrite"
         @select-home="goHome"
@@ -575,6 +630,7 @@ function onAdded(closePanel: boolean) {
         @create-subpage="(pid) => createPage(pid)"
         @reparent="onReparent"
         @context="onPageContext"
+        @prefetch-page="onPrefetchPage"
       />
     </KbDrawer>
 

@@ -117,7 +117,7 @@ it('cancels pending and subsequent wiki graph refreshes when deletion starts', a
   const wrapper = shallowMount(KbWiki)
   try {
     await flushPromises()
-    expect(proxy.get).toHaveBeenCalledExactlyOnceWith('/api/v1/kb10/kb/graph?include_indexing=true&include_sections=true')
+    expect(proxy.get).toHaveBeenCalledExactlyOnceWith('/api/v1/kb10/kb/graph?include_indexing=true&include_sections=true&include_tree=true')
     const send = proxy.on.mock.calls[0][1] as (msg: unknown) => void
 
     send({ event: 'component.meta.changed', component_id: 'kb', meta: { status: 'syncing' } })

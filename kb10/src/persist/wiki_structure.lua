@@ -599,7 +599,12 @@ end
 
 -- Build the full Wiki tree payload (pages, Home, topics, and top connected sections)
 -- with seamless projection for legacy concept-grouped Wikis.
-function M.get_wiki_tree(store_id: string, live_editors: { [string]: integer }?, sug_counts: { [string]: integer }?): (any?, error?)
+function M.get_wiki_tree(
+    store_id: string,
+    live_editors: { [string]: integer }?,
+    sug_counts: { [string]: integer }?,
+    opts: { include_links: boolean? }?
+): (any?, error?)
     if type(store_id) ~= "string" or store_id == "" then
         return nil, invalid("store_id is required")
     end
@@ -607,7 +612,13 @@ function M.get_wiki_tree(store_id: string, live_editors: { [string]: integer }?,
     if db_err or not db then return nil, db_err end
 
     local doc_rows, d_err = db:query([[
-        SELECT n.id, n.content, n.content_type, n.metadata, n.external_id, n.external_source,
+        SELECT n.id,
+               CASE
+                   WHEN wp.headings_json IS NULL OR CAST(wp.headings_json AS TEXT) IN ('', '[]')
+                   THEN n.content
+                   ELSE SUBSTR(COALESCE(n.content, ''), 1, 2048)
+               END AS content,
+               n.content_type, n.metadata, n.external_id, n.external_source,
                n.created_at, n.updated_at,
                wp.parent_page_id, wp.position, wp.icon, wp.is_home, wp.pinned, wp.headings_json,
                o.last_editor_id, o.last_editor_name, o.last_editor_kind, o.trashed_at
@@ -633,10 +644,11 @@ function M.get_wiki_tree(store_id: string, live_editors: { [string]: integer }?,
     if cat_err then db:release(); return nil, errors.wrap(cat_err, "failed to query wiki topic links") end
 
     local link_rows, l_err = db:query([[
-        SELECT from_node_id, from_section_slug, from_section_title,
-               to_node_id, to_section_slug, to_section_title
+        SELECT id, from_node_id, from_section_slug, from_section_title,
+               to_node_id, to_section_slug, to_section_title, link_text, context_snippet
         FROM kb10_wiki_links
         WHERE store_id = $1
+        ORDER BY created_at ASC
     ]], { store_id })
     db:release()
     if l_err then return nil, errors.wrap(l_err, "failed to query wiki links") end
@@ -764,14 +776,32 @@ function M.get_wiki_tree(store_id: string, live_editors: { [string]: integer }?,
     end)
     while #top_sections > 8 do top_sections[#top_sections] = nil end
 
-    return {
+    local result: { [string]: any } = {
         home = home_page,
         description = root_desc,
         pages = pages,
         topics = topics,
         top_sections = top_sections,
         total_links = #(link_rows or {}),
-    }, nil
+    }
+    if type(opts) == "table" and opts.include_links == true then
+        local links: { any } = {}
+        for _, r in ipairs(link_rows or {}) do
+            links[#links + 1] = {
+                id = tostring(r.id),
+                from_node_id = tostring(r.from_node_id),
+                from_section_slug = tostring(r.from_section_slug or ""),
+                from_section_title = tostring(r.from_section_title or ""),
+                to_node_id = tostring(r.to_node_id),
+                to_section_slug = tostring(r.to_section_slug or ""),
+                to_section_title = tostring(r.to_section_title or ""),
+                link_text = tostring(r.link_text or ""),
+                context_snippet = tostring(r.context_snippet or ""),
+            }
+        end
+        result.links = links
+    end
+    return result, nil
 end
 
 -- Fast autocomplete across Pages and # Section headings for [[ and Cmd+K search.
@@ -786,7 +816,13 @@ function M.search_link_targets(store_id: string, query: string?, limit: integer?
     local db, db_err = ops.get_db()
     if db_err or not db then return nil, db_err end
     local rows, q_err = db:query([[
-        SELECT n.id, n.content, n.metadata, wp.icon, wp.headings_json
+        SELECT n.id,
+               CASE
+                   WHEN wp.headings_json IS NULL OR CAST(wp.headings_json AS TEXT) IN ('', '[]')
+                   THEN n.content
+                   ELSE ''
+               END AS content,
+               n.metadata, wp.icon, wp.headings_json
         FROM kb10_nodes n
         LEFT JOIN kb10_wiki_pages wp ON wp.store_id = n.store_id AND wp.node_id = n.id
         LEFT JOIN kb10_document_org o ON o.store_id = n.store_id AND o.node_id = n.id

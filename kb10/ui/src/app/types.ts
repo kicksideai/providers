@@ -183,6 +183,8 @@ export interface GraphConcept {
   outgoing_links?: number
   document_count?: number
   edge_count?: number
+  created_at?: string
+  updated_at?: string
 }
 
 export interface GraphEdge {

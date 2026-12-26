@@ -210,14 +210,42 @@ local function define_tests()
             end
             test.is_true(found_sec)
 
-            -- Verify get_wiki_tree surfaces top_sections and topics cleanly.
-            local tree, tr_err = wiki_structure.get_wiki_tree(sid_a)
+            -- Verify get_wiki_tree surfaces top_sections and topics cleanly, and include_links returns links in one pass.
+            local tree, tr_err = wiki_structure.get_wiki_tree(sid_a, nil, nil, { include_links = true })
             test.is_nil(tr_err)
             test.eq(#tree.pages, 2)
             test.eq(#tree.topics, 1)
             test.eq(#tree.top_sections, 1)
             test.eq(tree.top_sections[1].section_slug, "who-decides")
             test.eq(tree.total_links, 1)
+            test.not_nil(tree.links)
+            test.eq(#tree.links, 1)
+            test.eq(tree.links[1].to_section_slug, "who-decides")
+
+            -- Verify large synced documents still return accurate excerpt + headings under bounded content projection.
+            local long_body = "# Large Spec\n\nSummary line before long body.\n\n" .. string.rep("x", 4096) .. "\n\n## Deep Tail Heading\n\nTail text."
+            local p_long, dl_err = documents.create(sid_a, {
+                title = "Large Spec",
+                content = long_body,
+                actor_id = "user-ann",
+            })
+            test.is_nil(dl_err)
+            wiki_structure.sync_document(sid_a, p_long.node_id, long_body)
+            local tree_after, ta_err = wiki_structure.get_wiki_tree(sid_a)
+            test.is_nil(ta_err)
+            local found_long = nil
+            for _, p in ipairs(tree_after.pages) do
+                if p.id == p_long.node_id then found_long = p; break end
+            end
+            test.not_nil(found_long)
+            test.eq(found_long.excerpt, "Summary line before long body.")
+            test.eq(#found_long.headings, 2)
+            test.eq(found_long.headings[2].slug, "deep-tail-heading")
+
+            local tail_hits, th_err = wiki_structure.search_link_targets(sid_a, "deep tail", 10)
+            test.is_nil(th_err)
+            test.eq(#tail_hits, 1)
+            test.eq(tail_hits[1].section_slug, "deep-tail-heading")
 
             -- Verify list_store_links returns exact section-level links for Graph view.
             local all_links, al_err = wiki_structure.list_store_links(sid_a)

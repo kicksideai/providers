@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '@wippy-fe/proxy'
 import type { WikiLinkTarget, WikiPageNode, WikiTopicRef } from '../types'
@@ -36,27 +36,45 @@ const activeIdx = ref(0)
 const inputRef = ref<HTMLInputElement | null>(null)
 const remoteTargets = ref<WikiLinkTarget[]>([])
 let seq = 0
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearSearchTimer() {
+  if (searchTimer) { clearTimeout(searchTimer); searchTimer = null }
+}
 
 watch(() => props.open, (isOpen) => {
   if (isOpen) {
     query.value = ''
     activeIdx.value = 0
     void nextTick(() => inputRef.value?.focus())
+  } else {
+    clearSearchTimer()
   }
 })
 
 watch(query, (q) => {
   activeIdx.value = 0
+  clearSearchTimer()
   if (!props.open || !props.kbId) return
+  const trimmed = q.trim()
+  if (!trimmed) {
+    remoteTargets.value = []
+    return
+  }
   const run = ++seq
-  api.get(`/api/v1/kb10/${encodeURIComponent(props.kbId)}/wiki/links/search?q=${encodeURIComponent(q)}&limit=20`)
-    .then(({ data }: any) => {
-      if (run === seq && data?.success && Array.isArray(data.items)) {
-        remoteTargets.value = data.items as WikiLinkTarget[]
-      }
-    })
-    .catch(() => { /* keep instant local hits */ })
+  searchTimer = setTimeout(() => {
+    searchTimer = null
+    api.get(`/api/v1/kb10/${encodeURIComponent(props.kbId)}/wiki/links/search?q=${encodeURIComponent(trimmed)}&limit=20`)
+      .then(({ data }: any) => {
+        if (run === seq && data?.success && Array.isArray(data.items)) {
+          remoteTargets.value = data.items as WikiLinkTarget[]
+        }
+      })
+      .catch(() => { /* keep instant local hits */ })
+  }, 150)
 })
+
+onBeforeUnmount(clearSearchTimer)
 
 const hits = computed<QuickHit[]>(() => {
   const q = query.value.trim().toLowerCase()

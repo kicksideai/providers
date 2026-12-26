@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api, host } from '@wippy-fe/proxy'
 import {
@@ -13,14 +13,15 @@ import {
 import { KbNotice, KbLoading } from './shared'
 import WikiView from './WikiView.vue'
 import WikiGraphView from './wiki/WikiGraphView.vue'
+import { invalidateKbCache } from './wiki/wikiCache'
 import { subscribeComponentMeta } from './componentMeta'
 import { formatIndexingNotice } from './indexingNotice'
 import { useProps, useEvents } from '@wippy-fe/webcomponent-vue'
 
 // kx-kb-wiki — unified Page-First Wiki + Interactive Section-Link Graph detail.
-// Owns /graph?include_sections=true + /wiki/tree data loading, realtime refresh,
-// deep-link route, and seamless Pages <-> Graph switching (staying in sync with
-// host config.view when provided).
+// Owns single-roundtrip /graph?include_indexing=true&include_sections=true&include_tree=true
+// loading, realtime refresh, deep-link route, and kept-alive Pages <-> Graph
+// transitions so camera, layout, filters, and live editor state stay seamless.
 interface P { config?: { kb_id?: string; route?: string; view?: 'wiki' | 'graph' } | null }
 interface E {
   'kb-changed': { kb_id: string }
@@ -39,13 +40,33 @@ function readView(): 'wiki' | 'graph' {
   return localStorage.getItem(VIEW_KEY) === 'graph' ? 'graph' : 'wiki'
 }
 const view = ref<'wiki' | 'graph'>(readView())
-watch(() => props.value.config?.view, (v) => {
-  if ((v === 'graph' || v === 'wiki') && v !== view.value) view.value = v
-})
-function setView(next: 'wiki' | 'graph') {
+// Lazy-mount WikiGraphView on first Graph visit, then keep it warm via v-show
+// so ForceSim positions, camera pan/zoom, filters, and search survive round-trips.
+const graphMounted = ref(view.value === 'graph')
+const graphFocusNonce = ref(0)
+const openedFromGraph = ref(false)
+const lastGraphNodeId = ref('')
+const activeTopicId = ref('')
+
+function setView(next: 'wiki' | 'graph', opts?: { focusGraph?: boolean; fromGraph?: boolean }) {
+  if (next === 'graph') {
+    graphMounted.value = true
+    openedFromGraph.value = false
+    if (opts?.focusGraph) graphFocusNonce.value++
+  } else if (opts?.fromGraph !== undefined) {
+    openedFromGraph.value = opts.fromGraph
+  }
   view.value = next
   try { localStorage.setItem(VIEW_KEY, next) } catch { /* ignore storage quota */ }
 }
+
+watch(() => props.value.config?.view, (v) => {
+  if (v === 'graph' && view.value !== 'graph') {
+    onOpenGraph()
+  } else if (v === 'wiki' && view.value !== 'wiki') {
+    setView('wiki', { fromGraph: false })
+  }
+})
 
 const loading = ref(false)
 const notice = ref('')
@@ -89,6 +110,17 @@ const conceptsById = computed(() => {
 
 const pageIds = computed(() => new Set((wikiTree.value?.pages || []).map((p) => p.id)))
 
+function normalizeWikiTree(raw: any): WikiTreeResponse {
+  return {
+    home: raw.home || null,
+    description: raw.description || '',
+    pages: Array.isArray(raw.pages) ? raw.pages : [],
+    topics: Array.isArray(raw.topics) ? raw.topics : [],
+    top_sections: Array.isArray(raw.top_sections) ? raw.top_sections : [],
+    total_links: Number(raw.total_links) || 0,
+  }
+}
+
 let loadRunId = 0
 let kbDeleted = false
 async function load(quiet = false) {
@@ -98,10 +130,11 @@ async function load(quiet = false) {
   if (!quiet) loading.value = true
   notice.value = ''
   try {
-    const [graphRes, treeRes] = await Promise.all([
-      api.get(`/api/v1/kb10/${id}/graph?include_indexing=true&include_sections=true`),
-      api.get(`/api/v1/kb10/${id}/wiki/tree`).catch(() => null),
-    ])
+    // Single roundtrip: /graph with include_tree=true returns nodes, edges,
+    // section nodes, indexing status, and full wiki_tree in one DB pass.
+    const graphRes = await api.get(
+      `/api/v1/kb10/${id}/graph?include_indexing=true&include_sections=true&include_tree=true`,
+    )
     if (run !== loadRunId || kbId.value !== id) return
 
     const data = graphRes?.data
@@ -111,19 +144,18 @@ async function load(quiet = false) {
       indexingNotice.value = formatIndexingNotice(data.pending_source)
       const enr = (data.enrichment || {}) as EnrichmentState
       enrichment.value = enr.error || enr.agent_missing ? enr : null
+      if (data.wiki_tree && typeof data.wiki_tree === 'object') {
+        wikiTree.value = normalizeWikiTree(data.wiki_tree)
+      } else {
+        // Fallback for older servers or unit-test mocks without inline wiki_tree.
+        const treeRes = await api.get(`/api/v1/kb10/${id}/wiki/tree`).catch(() => null)
+        if (run !== loadRunId || kbId.value !== id) return
+        if (treeRes?.data?.success) {
+          wikiTree.value = normalizeWikiTree(treeRes.data)
+        }
+      }
     } else {
       notice.value = data?.error && isEngineMissing(data.error) ? ENGINE_NOTICE : data?.error || ''
-    }
-
-    if (treeRes?.data?.success) {
-      wikiTree.value = {
-        home: treeRes.data.home || null,
-        description: treeRes.data.description || '',
-        pages: Array.isArray(treeRes.data.pages) ? treeRes.data.pages : [],
-        topics: Array.isArray(treeRes.data.topics) ? treeRes.data.topics : [],
-        top_sections: Array.isArray(treeRes.data.top_sections) ? treeRes.data.top_sections : [],
-        total_links: Number(treeRes.data.total_links) || 0,
-      }
     }
 
     if (selectedId.value && !conceptsById.value.has(selectedId.value) && !pageIds.value.has(selectedId.value)) {
@@ -164,7 +196,11 @@ function cancelRefresh() {
 function scheduleRefresh() {
   if (kbDeleted || !kbId.value) return
   cancelRefresh()
-  refreshTimer = setTimeout(() => { refreshTimer = null; void load(true) }, 400)
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null
+    invalidateKbCache(kbId.value)
+    void load(true)
+  }, 400)
 }
 function stopForDeletion() {
   kbDeleted = true
@@ -190,16 +226,36 @@ function syncRealtime(id: string) {
   }
   unbindRealtime = off
 }
+
+function onGlobalShortcut(e: KeyboardEvent) {
+  if (e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'g') {
+    const tag = (e.target as HTMLElement | null)?.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return
+    e.preventDefault()
+    if (view.value === 'graph') {
+      setView('wiki', { fromGraph: false })
+    } else {
+      onOpenGraph()
+    }
+  }
+}
+onMounted(() => window.addEventListener('keydown', onGlobalShortcut))
+
 onBeforeUnmount(() => {
   realtimeRun++
   cancelRefresh()
+  window.removeEventListener('keydown', onGlobalShortcut)
   if (unbindRealtime) unbindRealtime()
 })
 
-watch(kbId, (id) => {
+watch(kbId, (id, prevId) => {
+  if (prevId && prevId !== id) invalidateKbCache(prevId)
   cancelRefresh()
   selectedId.value = ''
   targetSection.value = ''
+  activeTopicId.value = ''
+  openedFromGraph.value = false
+  lastGraphNodeId.value = ''
   indexingNotice.value = ''
   wikiTree.value = null
   syncRealtime(id)
@@ -208,21 +264,61 @@ watch(kbId, (id) => {
 
 function onSelect(id: string) {
   if (id !== selectedId.value) selectedId.value = id
+  if (view.value === 'wiki' && id !== lastGraphNodeId.value) {
+    openedFromGraph.value = false
+  }
 }
-function onOpenPage(payload: { pageId: string; sectionSlug?: string }) {
+
+function onOpenPageFromGraph(payload: { pageId: string; sectionSlug?: string }) {
+  activeTopicId.value = ''
   selectedId.value = payload.pageId
   targetSection.value = payload.sectionSlug || ''
-  setView('wiki')
+  const secId = payload.sectionSlug ? `sec:${payload.pageId}#${payload.sectionSlug}` : ''
+  lastGraphNodeId.value = secId && conceptsById.value.has(secId) ? secId : payload.pageId
+  setView('wiki', { fromGraph: true })
 }
+
+function onOpenTopicFromGraph(topicId: string) {
+  activeTopicId.value = topicId
+  selectedId.value = ''
+  targetSection.value = ''
+  lastGraphNodeId.value = topicId
+  setView('wiki', { fromGraph: true })
+}
+
+function resolveGraphFocusTarget(explicitId?: string): string {
+  if (explicitId && conceptsById.value.has(explicitId)) return explicitId
+  if (selectedId.value && targetSection.value) {
+    const secId = `sec:${selectedId.value}#${targetSection.value}`
+    if (conceptsById.value.has(secId)) return secId
+  }
+  if (selectedId.value && conceptsById.value.has(selectedId.value)) return selectedId.value
+  if (activeTopicId.value && conceptsById.value.has(activeTopicId.value)) return activeTopicId.value
+  if (lastGraphNodeId.value && conceptsById.value.has(lastGraphNodeId.value)) return lastGraphNodeId.value
+  return ''
+}
+
 function onOpenGraph(focusNodeId?: string) {
-  if (focusNodeId) selectedId.value = focusNodeId
-  setView('graph')
+  const target = resolveGraphFocusTarget(focusNodeId)
+  if (target) selectedId.value = target
+  setView('graph', { focusGraph: !!target })
 }
+
+function onGraphBackToPages() {
+  setView('wiki', { fromGraph: false })
+}
+
 function onChanged() {
-  if (kbId.value) emit('kb-changed', { kb_id: kbId.value })
+  if (kbId.value) {
+    invalidateKbCache(kbId.value)
+    emit('kb-changed', { kb_id: kbId.value })
+  }
   void load(true)
 }
-function onReload() { void load() }
+function onReload() {
+  if (kbId.value) invalidateKbCache(kbId.value)
+  void load()
+}
 </script>
 
 <template>
@@ -247,10 +343,9 @@ function onReload() { void load() }
       :label="view === 'graph' ? 'Building the wiki graph…' : undefined"
     />
 
-    <Transition v-else name="kb-fade" mode="out-in">
+    <div v-else class="kb-surface-host">
       <WikiView
-        v-if="view === 'wiki'"
-        key="wiki"
+        v-show="view === 'wiki'"
         class="kb-view"
         :kb-id="kbId"
         :concepts="concepts"
@@ -258,20 +353,23 @@ function onReload() { void load() }
         :wiki-tree="wikiTree"
         :selected-id="selectedId"
         :target-section="targetSection"
+        :active-topic-id="activeTopicId"
+        :opened-from-graph="openedFromGraph"
         :connections-nonce="connectionsNonce"
         :loading="loading"
         @select="onSelect"
+        @update:active-topic-id="activeTopicId = $event"
         @open-graph="onOpenGraph"
         @changed="onChanged"
         @reload="onReload"
       >
         <template #view-switch>
           <div class="wk-view-seg" role="tablist" aria-label="Wiki mode">
-            <button type="button" role="tab" class="wk-seg-btn on" aria-selected="true" @click="setView('wiki')">
+            <button type="button" role="tab" class="wk-seg-btn on" aria-selected="true" @click="setView('wiki', { fromGraph: false })">
               <Icon icon="tabler:book-2" aria-hidden="true" />
               <span>Pages</span>
             </button>
-            <button type="button" role="tab" class="wk-seg-btn" aria-selected="false" @click="setView('graph')">
+            <button type="button" role="tab" class="wk-seg-btn" aria-selected="false" @click="onOpenGraph()">
               <Icon icon="tabler:topology-star-3" aria-hidden="true" />
               <span>Graph</span>
             </button>
@@ -280,21 +378,25 @@ function onReload() { void load() }
       </WikiView>
 
       <WikiGraphView
-        v-else
-        key="graph"
+        v-if="graphMounted"
+        v-show="view === 'graph'"
         class="kb-view"
         :kb-id="kbId"
         :concepts="concepts"
         :edges="edges"
         :selected-id="selectedId"
+        :active="view === 'graph'"
+        :focus-nonce="graphFocusNonce"
         :loading="loading"
         @select="onSelect"
-        @open-page="onOpenPage"
+        @open-page="onOpenPageFromGraph"
+        @open-topic="onOpenTopicFromGraph"
+        @back-to-pages="onGraphBackToPages"
         @reload="onReload"
       >
         <template #view-switch>
           <div class="wk-view-seg" role="tablist" aria-label="Wiki mode">
-            <button type="button" role="tab" class="wk-seg-btn" aria-selected="false" @click="setView('wiki')">
+            <button type="button" role="tab" class="wk-seg-btn" aria-selected="false" @click="setView('wiki', { fromGraph: false })">
               <Icon icon="tabler:book-2" aria-hidden="true" />
               <span>Pages</span>
             </button>
@@ -305,6 +407,6 @@ function onReload() { void load() }
           </div>
         </template>
       </WikiGraphView>
-    </Transition>
+    </div>
   </div>
 </template>

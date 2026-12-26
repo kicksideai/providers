@@ -26,6 +26,7 @@ import { createExtensions, LARGE_DOC_READONLY_BYTES, toMarkdown, YJS_FIELD } fro
 import { extractDocHeadings, type DocHeadingAnchor } from './wikiLink'
 import { useCollabDoc } from './useCollabDoc'
 import { renderSuggestionSnippetHtml } from './inlineDiff'
+import { fetchDocumentBundle, invalidateDocument, setCachedDocument } from '../wiki/wikiCache'
 import TiptapToolbar from './TiptapToolbar.vue'
 import SlashMenu, { type SlashItem } from './SlashMenu.vue'
 import WikiLinkMenu from './WikiLinkMenu.vue'
@@ -160,12 +161,14 @@ const collab = useCollabDoc({
     version.value = res.version
     if (res.title) title.value = res.title
     rawContent.value = res.content
+    invalidateDocument(props.kbId, props.node.id)
     emit('updated')
   },
   onReset: (res) => {
     version.value = res.version
     if (res.title) title.value = res.title
     rawContent.value = res.content
+    invalidateDocument(props.kbId, props.node.id)
   },
   onRevoked: () => {
     error.value = 'Your edit access to this document was revoked.'
@@ -439,24 +442,25 @@ watch(isEditable, (editable) => {
   editor.value?.setEditable(editable)
 })
 
+let loadSeq = 0
 async function loadDocument() {
+  const seq = ++loadSeq
+  const kbId = props.kbId
+  const nodeId = props.node.id
   loading.value = true
   error.value = ''
   historyOpen.value = false
   origOpen.value = false
   infoDrawer.value = ''
   try {
-    const [docRes, sugRes, comRes] = await Promise.all([
-      api.get(`/api/v1/kb10/${encodeURIComponent(props.kbId)}/documents/${encodeURIComponent(props.node.id)}`).catch(() => null),
-      api.get(`/api/v1/kb10/${encodeURIComponent(props.kbId)}/documents/${encodeURIComponent(props.node.id)}/suggestions`).catch(() => null),
-      api.get(`/api/v1/kb10/${encodeURIComponent(props.kbId)}/documents/${encodeURIComponent(props.node.id)}/comments`).catch(() => null),
-    ])
+    const bundle = await fetchDocumentBundle(kbId, nodeId, { fallbackBrowse: true })
+    if (unmounted || seq !== loadSeq) return
 
     let loadedContent = props.node.content || ''
     let loadedVersion = Number(props.node.metadata?.version) || 0
-    if (docRes?.data?.success && docRes.data.document) {
-      const d = docRes.data.document
-      title.value = d.title || nodeLabel(props.node)
+    if (bundle.document) {
+      const d = bundle.document
+      title.value = d.title || nodeLabel({ ...props.node, metadata: d.metadata })
       loadedContent = typeof d.content === 'string' ? d.content : loadedContent
       contentType.value = d.content_type || 'text/markdown'
       metadata.value = d.metadata || props.node.metadata || {}
@@ -464,32 +468,25 @@ async function loadDocument() {
       folderId.value = d.folder_id || null
       isTemplate.value = !!d.is_template
       trashedAt.value = d.trashed_at || null
-    } else {
-      // Fallback to browse single-node read if documents_get isn't mocked in legacy tests
-      const bRes = await api.get(`/api/v1/kb10/${encodeURIComponent(props.kbId)}/browse?node_id=${encodeURIComponent(props.node.id)}`).catch(() => null)
-      if (bRes?.data?.success && bRes.data.node) {
-        loadedContent = bRes.data.node.content || ''
-        contentType.value = bRes.data.node.content_type || 'text/markdown'
-        metadata.value = bRes.data.node.metadata || {}
-        title.value = nodeLabel(bRes.data.node)
-      }
     }
 
     rawContent.value = loadedContent
     version.value = loadedVersion
-    suggestions.value = Array.isArray(sugRes?.data?.suggestions) ? sugRes.data.suggestions : []
-    comments.value = Array.isArray(comRes?.data?.comments) ? comRes.data.comments : []
+    suggestions.value = bundle.suggestions
+    comments.value = bundle.comments
 
-    if (unmounted) return
+    if (unmounted || seq !== loadSeq) return
     if (!isSpreadsheet.value && !isLargeReadOnly.value) {
       await collab.join(loadedContent, loadedVersion)
-      if (unmounted) return
+      if (unmounted || seq !== loadSeq) return
       mountEditor()
     }
   } catch (e: any) {
-    error.value = e?.response?.data?.error || e?.message || 'Could not load document'
+    if (seq === loadSeq) {
+      error.value = e?.response?.data?.error || e?.message || 'Could not load document'
+    }
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -521,6 +518,7 @@ async function onRestored(restored: { version: number; title: string; content: s
   version.value = restored.version
   title.value = restored.title
   rawContent.value = restored.content
+  invalidateDocument(props.kbId, props.node.id)
   historyOpen.value = false
   destroyEditor()
   await collab.leave(false)
@@ -543,6 +541,7 @@ async function resolveSuggestion(s: DocumentSuggestion, decision: 'accept' | 'de
     )
     if (data?.success) {
       suggestions.value = suggestions.value.filter((item) => item.id !== s.id)
+      setCachedDocument(props.kbId, props.node.id, { suggestions: suggestions.value })
       emit('updated')
     }
   } catch (e: any) {
@@ -565,6 +564,7 @@ async function addComment() {
     )
     if (data?.success && data.comment) {
       comments.value = [data.comment as DocumentComment, ...comments.value]
+      setCachedDocument(props.kbId, props.node.id, { comments: comments.value })
       commentDraft.value = ''
     }
   } catch (e: any) {
@@ -582,6 +582,7 @@ async function resolveComment(c: DocumentComment) {
     )
     if (data?.success) {
       comments.value = comments.value.filter((item) => item.id !== c.id)
+      setCachedDocument(props.kbId, props.node.id, { comments: comments.value })
     }
   } catch {
     // Best-effort resolve.
