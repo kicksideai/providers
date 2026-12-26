@@ -207,6 +207,8 @@ local function define_tests()
             end, function()
                 service._component.list_runtime_context = function(filter: any)
                     pages_seen = pages_seen + 1
+                    test.eq(filter.order_by.field, "component_id")
+                    test.eq(filter.order_by.direction, "ASC")
                     local rows: { any } = {}
                     if not filter.after_component_id then
                         for i = 1, 100 do

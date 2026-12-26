@@ -59,7 +59,7 @@ local function check_unique_app_id(connection_id: string, app_id: string): error
         local filter: { [string]: any } = {
             meta = { class = "connection", provider = "teams" },
             include = { private_context = true },
-            order_by = { field = "component_id", direction = "asc" },
+            order_by = { field = "component_id", direction = "ASC" },
             limit = CONNECTIONS_PAGE_SIZE,
         }
         if after_id and after_id ~= "" then
