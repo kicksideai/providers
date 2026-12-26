@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/kicksideai/providers/compare/teams-v0.1.4...teams-v0.1.5) (2026-12-26)
+
+
+### Bug Fixes
+
+* **teams:** pass uppercase ASC order_by direction to component list_runtime_context ([#497](https://github.com/kicksideai/providers/issues/497)) ([37fca8d](https://github.com/kicksideai/providers/commit/37fca8d0df136db1b3f377c5d11a4d2e667e7f30))
+
 ## [0.1.4](https://github.com/kicksideai/providers/compare/teams-v0.1.3...teams-v0.1.4) (2026-12-26)
 
 
