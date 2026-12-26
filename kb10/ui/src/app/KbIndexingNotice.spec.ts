@@ -57,7 +57,7 @@ it.each(['document', 'wiki', 'graph'] as const)('shows waiting work in the %s vi
   const component = view === 'document' ? KbDocument : KbWiki
   const endpoint = view === 'document'
     ? '/api/v1/kb10/kb/browse?scope=documents&limit=50&offset=0&include_indexing=true'
-    : '/api/v1/kb10/kb/graph?include_indexing=true&include_sections=true'
+    : '/api/v1/kb10/kb/graph?include_indexing=true&include_sections=true&include_tree=true'
   const wrapper = shallowMount(component, { global: { stubs: { KbNotice: false } } })
   await flushPromises()
   expect(wrapper.findAllComponents(KbNotice)).toHaveLength(0)

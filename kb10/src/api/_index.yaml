@@ -76,9 +76,15 @@ entries:
       query_params: kickside.kb10.api:query_params
       thread_ingest: kickside.knowledge.injection:thread_ingest
       wiki_structure: kickside.kb10.persist:wiki_structure
+      document_collab: kickside.kb10.persist:document_collab
+      room_client: kickside.kb10.engine.live:room_client
 
   - name: graph
     kind: function.lua
+    security:
+      policies:
+        - kickside.kb10.engine.live:doc_room_registry_policy
+        - kickside.kb10.engine.live:doc_room_reply_policy
     source: file://_fn_graph.lua
     imports:
       operation_impl: kickside.kb10.api:graph_implementation

@@ -8,6 +8,8 @@ local kc = require("kc")
 local query_params = require("query_params")
 local thread_ingest = require("thread_ingest")
 local wiki_structure = require("wiki_structure")
+local document_collab = require("document_collab")
+local room_client = require("room_client")
 
 
 local function handler()
@@ -313,131 +315,166 @@ local function handler()
             end
         end
 
-        if req:query("include_sections") == "true" then
-            local wiki_tree = wiki_structure.get_wiki_tree(store_row.id)
-            local existing_doc_node: { [string]: any } = {}
-            for _, n in ipairs(enriched_nodes) do
-                if n.node_type == kc.NODE_TYPE.DOCUMENT then
-                    existing_doc_node[n.id] = n
+        local include_sections = req:query("include_sections") == "true"
+        local include_tree = req:query("include_tree") == "true"
+        local wiki_tree_payload: { [string]: any }? = nil
+
+        if include_sections or include_tree then
+            local wiki_tree = wiki_structure.get_wiki_tree(store_row.id, nil, nil, { include_links = include_sections })
+            if include_tree and type(wiki_tree) == "table" then
+                local tree_doc_ids: { string } = {}
+                for _, p in ipairs(wiki_tree.pages or {}) do
+                    tree_doc_ids[#tree_doc_ids + 1] = p.id
                 end
-            end
-            if type(wiki_tree) == "table" and type(wiki_tree.pages) == "table" then
-                for _, p in ipairs(wiki_tree.pages) do
-                    node_label_map[p.id] = p.title
-                    local en = existing_doc_node[p.id]
-                    if en then
-                        en.description = p.excerpt or ""
-                        en.is_home = p.is_home == true
-                        en.pinned = p.pinned == true
-                        en.parent_page_id = p.parent_page_id
-                        en.headings = p.headings or {}
-                        en.incoming_links = p.incoming_links or 0
-                        en.outgoing_links = p.outgoing_links or 0
-                        en.topics = p.topics or {}
-                    else
-                        local added = {
-                            id = p.id,
-                            node_type = kc.NODE_TYPE.DOCUMENT,
-                            label = p.title,
-                            concept_type = kc.CONCEPT_TYPE.DOCUMENT,
-                            description = p.excerpt or "",
-                            is_root = false,
-                            is_home = p.is_home == true,
-                            pinned = p.pinned == true,
-                            parent_id = p.parent_page_id,
-                            parent_page_id = p.parent_page_id,
-                            headings = p.headings or {},
-                            incoming_links = p.incoming_links or 0,
-                            outgoing_links = p.outgoing_links or 0,
-                            topics = p.topics or {},
-                            document_count = 0,
-                            edge_count = (p.incoming_links or 0) + (p.outgoing_links or 0),
-                        }
-                        table.insert(enriched_nodes, added)
-                        existing_doc_node[p.id] = added
+                if #tree_doc_ids > 0 then
+                    local sug_map = document_collab.batch_pending_suggestion_counts(store_row.id, tree_doc_ids) or {}
+                    local live_map = room_client.peek_editors(store_row.id, tree_doc_ids) or {}
+                    for _, p in ipairs(wiki_tree.pages or {}) do
+                        p.pending_suggestions = sug_map[p.id] or 0
+                        p.active_editors = live_map[p.id] or 0
                     end
                 end
-                for _, p in ipairs(wiki_tree.pages) do
-                    if p.parent_page_id and existing_doc_node[p.parent_page_id] ~= nil then
+                wiki_tree_payload = {
+                    home = wiki_tree.home,
+                    description = wiki_tree.description,
+                    pages = wiki_tree.pages,
+                    topics = wiki_tree.topics,
+                    top_sections = wiki_tree.top_sections,
+                    total_links = wiki_tree.total_links,
+                }
+            end
+
+            if include_sections then
+                local existing_doc_node: { [string]: any } = {}
+                for _, n in ipairs(enriched_nodes) do
+                    if n.node_type == kc.NODE_TYPE.DOCUMENT then
+                        existing_doc_node[n.id] = n
+                    end
+                end
+                if type(wiki_tree) == "table" and type(wiki_tree.pages) == "table" then
+                    for _, p in ipairs(wiki_tree.pages) do
+                        node_label_map[p.id] = p.title
+                        local en = existing_doc_node[p.id]
+                        if en then
+                            en.description = p.excerpt or ""
+                            en.is_home = p.is_home == true
+                            en.pinned = p.pinned == true
+                            en.parent_page_id = p.parent_page_id
+                            en.headings = p.headings or {}
+                            en.incoming_links = p.incoming_links or 0
+                            en.outgoing_links = p.outgoing_links or 0
+                            en.topics = p.topics or {}
+                            en.updated_at = p.updated_at
+                            en.created_at = p.created_at
+                        else
+                            local added = {
+                                id = p.id,
+                                node_type = kc.NODE_TYPE.DOCUMENT,
+                                label = p.title,
+                                concept_type = kc.CONCEPT_TYPE.DOCUMENT,
+                                description = p.excerpt or "",
+                                is_root = false,
+                                is_home = p.is_home == true,
+                                pinned = p.pinned == true,
+                                parent_id = p.parent_page_id,
+                                parent_page_id = p.parent_page_id,
+                                headings = p.headings or {},
+                                incoming_links = p.incoming_links or 0,
+                                outgoing_links = p.outgoing_links or 0,
+                                topics = p.topics or {},
+                                updated_at = p.updated_at,
+                                created_at = p.created_at,
+                                document_count = 0,
+                                edge_count = (p.incoming_links or 0) + (p.outgoing_links or 0),
+                            }
+                            table.insert(enriched_nodes, added)
+                            existing_doc_node[p.id] = added
+                        end
+                    end
+                    for _, p in ipairs(wiki_tree.pages) do
+                        if p.parent_page_id and existing_doc_node[p.parent_page_id] ~= nil then
+                            table.insert(edge_list, {
+                                id = "subpage:" .. p.id .. "->" .. p.parent_page_id,
+                                from_node_id = p.id,
+                                to_node_id = p.parent_page_id,
+                                from_label = p.title,
+                                to_label = node_label_map[p.parent_page_id] or p.parent_page_id:sub(1, 8),
+                                edge_type = "subpage_of",
+                                weight = 1,
+                            })
+                        end
+                    end
+                end
+
+                local store_links = type(wiki_tree) == "table" and type(wiki_tree.links) == "table"
+                    and wiki_tree.links
+                    or wiki_structure.list_store_links(store_row.id)
+                if type(store_links) == "table" then
+                    local section_nodes: { [string]: any } = {}
+                    local function ensure_section_node(page_id: string, slug: string, title: string): string
+                        local sid = "sec:" .. page_id .. "#" .. slug
+                        if not section_nodes[sid] then
+                            local sec_label = title ~= "" and title or slug
+                            local snode = {
+                                id = sid,
+                                node_type = "section",
+                                label = sec_label,
+                                concept_type = "section",
+                                description = "",
+                                is_root = false,
+                                parent_id = page_id,
+                                page_id = page_id,
+                                page_title = node_label_map[page_id] or page_id:sub(1, 8),
+                                section_slug = slug,
+                                document_count = 0,
+                                edge_count = 1,
+                            }
+                            section_nodes[sid] = snode
+                            table.insert(enriched_nodes, snode)
+                            table.insert(edge_list, {
+                                id = "has_sec:" .. page_id .. "->" .. sid,
+                                from_node_id = page_id,
+                                to_node_id = sid,
+                                from_label = snode.page_title,
+                                to_label = sec_label,
+                                edge_type = "has_section",
+                                weight = 1,
+                            })
+                        end
+                        return sid
+                    end
+
+                    for _, l in ipairs(store_links) do
+                        local src_id = l.from_node_id
+                        local src_label = node_label_map[l.from_node_id] or l.from_node_id:sub(1, 8)
+                        if l.from_section_slug ~= "" then
+                            src_id = ensure_section_node(l.from_node_id, l.from_section_slug, l.from_section_title)
+                            src_label = (l.from_section_title ~= "" and l.from_section_title or l.from_section_slug)
+                        end
+
+                        local dst_id = l.to_node_id
+                        local dst_label = node_label_map[l.to_node_id] or l.to_node_id:sub(1, 8)
+                        if l.to_section_slug ~= "" then
+                            dst_id = ensure_section_node(l.to_node_id, l.to_section_slug, l.to_section_title)
+                            dst_label = (l.to_section_title ~= "" and l.to_section_title or l.to_section_slug)
+                        end
+
                         table.insert(edge_list, {
-                            id = "subpage:" .. p.id .. "->" .. p.parent_page_id,
-                            from_node_id = p.id,
-                            to_node_id = p.parent_page_id,
-                            from_label = p.title,
-                            to_label = node_label_map[p.parent_page_id] or p.parent_page_id:sub(1, 8),
-                            edge_type = "subpage_of",
+                            id = "seclink:" .. l.id,
+                            from_node_id = src_id,
+                            to_node_id = dst_id,
+                            from_page_id = l.from_node_id,
+                            to_page_id = l.to_node_id,
+                            from_section_slug = l.from_section_slug,
+                            to_section_slug = l.to_section_slug,
+                            from_label = src_label,
+                            to_label = dst_label,
+                            link_text = l.link_text,
+                            context_snippet = l.context_snippet,
+                            edge_type = "section_link",
                             weight = 1,
                         })
                     end
-                end
-            end
-
-            local store_links = wiki_structure.list_store_links(store_row.id)
-            if type(store_links) == "table" then
-                local section_nodes: { [string]: any } = {}
-                local function ensure_section_node(page_id: string, slug: string, title: string): string
-                    local sid = "sec:" .. page_id .. "#" .. slug
-                    if not section_nodes[sid] then
-                        local sec_label = title ~= "" and title or slug
-                        local snode = {
-                            id = sid,
-                            node_type = "section",
-                            label = sec_label,
-                            concept_type = "section",
-                            description = "",
-                            is_root = false,
-                            parent_id = page_id,
-                            page_id = page_id,
-                            page_title = node_label_map[page_id] or page_id:sub(1, 8),
-                            section_slug = slug,
-                            document_count = 0,
-                            edge_count = 1,
-                        }
-                        section_nodes[sid] = snode
-                        table.insert(enriched_nodes, snode)
-                        table.insert(edge_list, {
-                            id = "has_sec:" .. page_id .. "->" .. sid,
-                            from_node_id = page_id,
-                            to_node_id = sid,
-                            from_label = snode.page_title,
-                            to_label = sec_label,
-                            edge_type = "has_section",
-                            weight = 1,
-                        })
-                    end
-                    return sid
-                end
-
-                for _, l in ipairs(store_links) do
-                    local src_id = l.from_node_id
-                    local src_label = node_label_map[l.from_node_id] or l.from_node_id:sub(1, 8)
-                    if l.from_section_slug ~= "" then
-                        src_id = ensure_section_node(l.from_node_id, l.from_section_slug, l.from_section_title)
-                        src_label = (l.from_section_title ~= "" and l.from_section_title or l.from_section_slug)
-                    end
-
-                    local dst_id = l.to_node_id
-                    local dst_label = node_label_map[l.to_node_id] or l.to_node_id:sub(1, 8)
-                    if l.to_section_slug ~= "" then
-                        dst_id = ensure_section_node(l.to_node_id, l.to_section_slug, l.to_section_title)
-                        dst_label = (l.to_section_title ~= "" and l.to_section_title or l.to_section_slug)
-                    end
-
-                    table.insert(edge_list, {
-                        id = "seclink:" .. l.id,
-                        from_node_id = src_id,
-                        to_node_id = dst_id,
-                        from_page_id = l.from_node_id,
-                        to_page_id = l.to_node_id,
-                        from_section_slug = l.from_section_slug,
-                        to_section_slug = l.to_section_slug,
-                        from_label = src_label,
-                        to_label = dst_label,
-                        link_text = l.link_text,
-                        context_snippet = l.context_snippet,
-                        edge_type = "section_link",
-                        weight = 1,
-                    })
                 end
             end
         end
@@ -454,6 +491,7 @@ local function handler()
             edges = edge_list,
             enrichment = enrichment,
             pending_source = pending_source,
+            wiki_tree = wiki_tree_payload,
         })
     end
 end

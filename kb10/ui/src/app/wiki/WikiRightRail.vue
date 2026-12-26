@@ -2,8 +2,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import { api } from '@wippy-fe/proxy'
 import type { WikiHeading, WikiPageConnections, WikiTopicRef } from '../types'
+import { fetchConnections, getCachedConnections, prefetchConnections, prefetchDocument } from './wikiCache'
 
 // Right-hand contextual rail beside the Wiki Tiptap page editor:
 //   1. On this page (TOC) with active section bar & click smooth-scroll
@@ -36,41 +36,40 @@ const connections = ref<WikiPageConnections>({
 })
 const loading = ref(false)
 let seq = 0
+let lastNonce = props.refreshNonce
 
-async function loadConnections() {
+async function loadConnections(force = false) {
   if (!props.kbId || !props.pageId) return
   const run = ++seq
-  loading.value = true
+  const cached = getCachedConnections(props.kbId, props.pageId, -1)
+  if (cached) {
+    connections.value = cached
+  }
+  loading.value = !cached
   try {
-    const { data } = await api.get(
-      `/api/v1/kb10/${encodeURIComponent(props.kbId)}/wiki/pages/${encodeURIComponent(props.pageId)}/connections`,
-    )
-    if (run !== seq) return
-    if (data?.success) {
-      connections.value = {
-        incoming: Array.isArray(data.incoming) ? data.incoming : [],
-        outgoing: Array.isArray(data.outgoing) ? data.outgoing : [],
-        topics: Array.isArray(data.topics) ? data.topics : [],
-        local_graph: data.local_graph || { center_id: props.pageId, neighbors: [] },
-      }
-    }
-  } catch {
-    if (run === seq) {
-      connections.value = {
-        incoming: [],
-        outgoing: [],
-        topics: props.fallbackTopics || [],
-        local_graph: { center_id: props.pageId, neighbors: [] },
-      }
-    }
+    const next = await fetchConnections(props.kbId, props.pageId, {
+      force,
+      fallbackTopics: props.fallbackTopics,
+    })
+    if (run === seq) connections.value = next
   } finally {
     if (run === seq) loading.value = false
   }
 }
 
+function prefetchTarget(targetPageId: string) {
+  if (!props.kbId || !targetPageId || targetPageId === props.pageId) return
+  prefetchDocument(props.kbId, targetPageId)
+  prefetchConnections(props.kbId, targetPageId)
+}
+
 watch(
   () => [props.kbId, props.pageId, props.refreshNonce] as const,
-  () => { void loadConnections() },
+  ([, , nonce]) => {
+    const force = nonce !== lastNonce
+    lastNonce = nonce
+    void loadConnections(force)
+  },
   { immediate: true },
 )
 
@@ -148,6 +147,7 @@ const miniNodes = computed(() => {
             v-for="n in miniNodes"
             :key="n.id"
             class="wkr-mm-node"
+            @mouseenter="prefetchTarget(n.id)"
             @click="emit('open-page', { pageId: n.id })"
           >
             <circle :cx="n.x" :cy="n.y" r="5" :class="n.direction" />
@@ -155,7 +155,8 @@ const miniNodes = computed(() => {
               {{ n.short }}
             </text>
           </g>
-          <g class="wkr-mm-center">
+          <g class="wkr-mm-center" role="button" tabindex="0" @click="emit('open-graph', pageId)">
+            <title>Focus this page in the full graph</title>
             <circle cx="118" cy="62" r="8" />
             <text x="118" y="81" text-anchor="middle" class="wkr-mm-center-lbl">
               {{ pageTitle.length > 18 ? pageTitle.slice(0, 17) + '…' : pageTitle }}
@@ -180,6 +181,7 @@ const miniNodes = computed(() => {
           :key="bl.id"
           type="button"
           class="wkr-bl-card"
+          @mouseenter="prefetchTarget(bl.page_id)"
           @click="emit('open-page', { pageId: bl.page_id, sectionSlug: bl.from_section_slug || undefined })"
         >
           <div class="wkr-bl-head">
@@ -208,6 +210,7 @@ const miniNodes = computed(() => {
           :key="ol.id"
           type="button"
           class="wkr-out-pill"
+          @mouseenter="prefetchTarget(ol.page_id)"
           @click="emit('open-page', { pageId: ol.page_id, sectionSlug: ol.to_section_slug || undefined })"
         >
           <Icon :icon="ol.to_section_slug ? 'tabler:hash' : 'tabler:file-text'" aria-hidden="true" />

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { WikiPageNode, WikiTopicRef } from '../types'
 
@@ -22,6 +22,7 @@ const emit = defineEmits<{
   (e: 'create-subpage', parentPageId: string): void
   (e: 'reparent', payload: { pageId: string; parentPageId: string | null }): void
   (e: 'context', payload: { page: WikiPageNode; x: number; y: number }): void
+  (e: 'prefetch-page', pageId: string): void
 }>()
 
 interface PageTreeRow {
@@ -159,6 +160,19 @@ function clearDrag() {
   dropRootActive.value = false
 }
 
+let prefetchTimer: ReturnType<typeof setTimeout> | null = null
+function onRowHover(pageId: string) {
+  if (prefetchTimer) clearTimeout(prefetchTimer)
+  prefetchTimer = setTimeout(() => {
+    prefetchTimer = null
+    emit('prefetch-page', pageId)
+  }, 140)
+}
+function cancelHoverPrefetch() {
+  if (prefetchTimer) { clearTimeout(prefetchTimer); prefetchTimer = null }
+}
+onBeforeUnmount(cancelHoverPrefetch)
+
 function openMenu(e: MouseEvent, page: WikiPageNode) {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
   emit('context', { page, x: r.right, y: r.bottom + 4 })
@@ -228,6 +242,8 @@ function openMenu(e: MouseEvent, page: WikiPageNode) {
           <button
             type="button"
             class="wkt-btn"
+            @mouseenter="onRowHover(row.page.id)"
+            @mouseleave="cancelHoverPrefetch"
             @click="emit('select-page', row.page.id)"
           >
             <Icon

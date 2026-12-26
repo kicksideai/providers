@@ -82,24 +82,45 @@ local function define_tests()
             test.is_true(sanitize.is_safe_link_url("/relative/path#anchor"))
             test.is_false(sanitize.is_safe_link_url("javascript:alert(1)"))
             test.is_false(sanitize.is_safe_link_url("  JaVa\tScRiPt:alert(1)"))
+            test.is_false(sanitize.is_safe_link_url("&#106;avascript:alert(1)"))
+            test.is_false(sanitize.is_safe_link_url("java&#x09;script:alert(1)"))
             test.is_false(sanitize.is_safe_link_url("//evil.example/phish"))
+            test.is_false(sanitize.is_safe_link_url("/\\evil.example/phish"))
 
             test.is_true(sanitize.is_safe_image_url("/api/v1/uploads/123"))
             test.is_true(sanitize.is_safe_image_url("https://cdn.example.com/pic.png"))
             test.is_false(sanitize.is_safe_image_url("data:image/svg+xml,<svg onload=alert(1)>"))
             test.is_false(sanitize.is_safe_image_url("javascript:alert(1)"))
 
-            local raw = "Click [bad](javascript:alert(1)) and [good](https://example.com)\n" ..
+            local raw = "Prose 2 < 5. Click [bad](javascript:alert(1)) [ent](&#106;avascript:alert(2)) and [good](https://example.com)\n" ..
                 "![xss](data:image/svg+xml,<svg/>) ![ok](/api/v1/uploads/abc)\n" ..
-                "<script>alert(1)</script><iframe src=x></iframe>\n" ..
+                "<script>alert(1)</script><scr<script>ipt>alert(2)</scr</script>ipt><iframe src=x></iframe>\n" ..
+                "<img src=x onerror=alert(3)><svg onload=alert(4)><circle/></svg>\n" ..
+                "<details open ontoggle=alert(5)>Summary text</details><a href=\"javascript:alert(6)\">Link label</a>\n" ..
+                "<img src=x onerror=alert(7)\n" ..
+                "Auto <https://example.com/auto> and <br/> and `<script>inline_kept()</script>`.\n" ..
                 "```html\n<script>kept_in_code_fence()</script>\n```"
             local clean = sanitize.sanitize_markdown(raw)
             test.is_false(clean:find("javascript:alert", 1, true) ~= nil)
+            test.is_false(clean:find("&#106;avascript", 1, true) ~= nil)
             test.is_false(clean:find("data:image/svg", 1, true) ~= nil)
             test.is_false(clean:find("<script>alert(1)", 1, true) ~= nil)
+            test.is_false(clean:find("alert(2)", 1, true) ~= nil)
+            test.is_false(clean:find("onerror=alert(3)", 1, true) ~= nil)
+            test.is_false(clean:find("onload=alert(4)", 1, true) ~= nil)
+            test.is_false(clean:find("ontoggle=alert(5)", 1, true) ~= nil)
             test.is_false(clean:find("<iframe", 1, true) ~= nil)
+            test.is_false(clean:find("<img", 1, true) ~= nil)
+            test.is_false(clean:find("<svg", 1, true) ~= nil)
+            test.is_false(clean:find("<details", 1, true) ~= nil)
+            test.is_true(clean:find("Prose 2 < 5.", 1, true) ~= nil)
+            test.is_true(clean:find("Summary text", 1, true) ~= nil)
+            test.is_true(clean:find("Link label", 1, true) ~= nil)
             test.is_true(clean:find("https://example.com", 1, true) ~= nil)
+            test.is_true(clean:find("<https://example.com/auto>", 1, true) ~= nil)
+            test.is_true(clean:find("<br/>", 1, true) ~= nil)
             test.is_true(clean:find("/api/v1/uploads/abc", 1, true) ~= nil)
+            test.is_true(clean:find("`<script>inline_kept()</script>`", 1, true) ~= nil)
             test.is_true(clean:find("kept_in_code_fence", 1, true) ~= nil)
         end)
     end)
