@@ -206,6 +206,28 @@ local function define_tests()
             test.contains(seen_urls[1], "http://127.0.0.1:18090/provider-origins/brave/res/v1/web/search?")
             test.contains(seen_urls[2], "http://127.0.0.1:18090/provider-origins/brave/res/v1/news/search?")
         end)
+
+        test.it("attaches deny_private_egress to Brave search and research run functions", function()
+            local registry = require("registry")
+            local security = require("security")
+            for _, id in ipairs({
+                "kickside.webscout.providers.brave:run",
+                "kickside.webscout.providers.brave:search",
+            }) do
+                local entry = registry.get(id)
+                test.not_nil(entry, id)
+                local policies = entry.data and entry.data.security and entry.data.security.policies or {}
+                local has_deny = false
+                for _, p in ipairs(policies) do
+                    if p == "kickside.webscout.security:deny_private_egress" then has_deny = true end
+                end
+                test.is_true(has_deny, id .. " missing deny_private_egress")
+            end
+            local actor = security.new_actor("webscout-brave-test", {})
+            local deny_policy, deny_err = security.policy("kickside.webscout.security:deny_private_egress")
+            test.is_nil(deny_err)
+            test.eq(deny_policy:evaluate(actor, "http_client.private_ip", "*"), "deny")
+        end)
     end)
 end
 

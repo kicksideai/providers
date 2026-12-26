@@ -35,7 +35,7 @@ entries:
       comment: Brave web and news discovery normalization, artifact shaping, and policy refusals.
     source: file://source_test.lua
     method: run
-    modules: [http_client, json, hash]
+    modules: [http_client, json, hash, registry, security]
     imports:
       test: wippy.test:test
       source: kickside.webscout.providers.brave:source_core

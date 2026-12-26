@@ -110,6 +110,7 @@ entries:
         - kickside.kubernetes.security:secret_context_dispatch
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:deny_metadata_http
         - kickside.kubernetes.security:allow_cluster_private_http
     source: file://connection.lua
     method: get_status
@@ -125,6 +126,7 @@ entries:
         - kickside.kubernetes.security:secret_context_dispatch
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:deny_metadata_http
         - kickside.kubernetes.security:allow_cluster_private_http
     source: file://connection.lua
     method: test_connection
@@ -140,6 +142,7 @@ entries:
         - kickside.kubernetes.security:secret_context_dispatch
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
+        - kickside.kubernetes.security:deny_metadata_http
         - kickside.kubernetes.security:allow_cluster_private_http
     source: file://connection.lua
     method: discover_resources

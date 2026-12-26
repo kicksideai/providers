@@ -11,3 +11,8 @@ exclude_meta:
 exclude:
   - app:**
   - app.**:**
+  - test/**
+  - test:**
+  - tests/**
+  - test-support/**
+  - wippy.lock

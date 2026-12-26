@@ -111,6 +111,25 @@ entries:
       resources: 'http://*'
       effect: deny
 
+  # Cloud metadata endpoints are denied at the transport policy layer as well as
+  # in validate.lua so redirects cannot reach metadata hosts.
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+      effect: deny
+
   # Private cluster API endpoints (e.g. 10.0.0.1:6443, 192.168.1.10:6443) are
   # permitted exclusively on service functions that read the stored connection.
   # Cloud metadata (169.254.169.254) and traversal remain blocked in validate.lua.

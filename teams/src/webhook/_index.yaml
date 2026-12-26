@@ -2,6 +2,19 @@
 version: '1.0'
 namespace: kickside.teams.webhook
 entries:
+  - name: jwk
+    kind: library.lua
+    meta:
+      private: true
+      comment: Bot Framework JWKS fetcher, JWK-to-PEM encoder, and cryptographic JWT verifier.
+    source: file://jwk.lua
+    modules:
+      - base64
+      - crypto
+      - http_client
+      - json
+      - time
+
   - name: logic
     kind: library.lua
     source: file://webhook.lua
@@ -14,9 +27,23 @@ entries:
       - logger
     imports:
       url_guard: kickside.teams.client:url_guard
+      jwk: kickside.teams.webhook:jwk
+      component: kickside.component:component
 
   - name: webhook
     kind: function.lua
+    security:
+      actor:
+        id: system:kickside.teams.webhook
+      policies:
+        - kickside.teams.security:webhook_runtime
+        - kickside.teams.security:webhook_db_access
+        - kickside.teams.security:webhook_jwks_egress
+        - kickside.teams.security:webhook_dispatch_inbound
+        - kickside.teams.security:secret_list_dispatch
+        - kickside.teams.security:secret_context_read
+        - kickside.teams.security:deny_private_http
+        - kickside.teams.security:deny_plain_http
     meta:
       comment: Public Microsoft Teams Bot Framework Activity webhook handler.
     source: file://webhook.lua
@@ -30,6 +57,8 @@ entries:
       - logger
     imports:
       url_guard: kickside.teams.client:url_guard
+      jwk: kickside.teams.webhook:jwk
+      component: kickside.component:component
 
   - name: webhook.endpoint
     kind: http.endpoint

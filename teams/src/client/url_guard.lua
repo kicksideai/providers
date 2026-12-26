@@ -11,10 +11,10 @@ M._endpoints = endpoints
 local ENDPOINTS_ENTRY = "kickside.teams:endpoints"
 local DEFAULT_SERVICE_URL = "https://smba.trafficmanager.net/amer"
 local DEFAULT_TOKEN_ORIGIN = "https://login.microsoftonline.com"
+local DEFAULT_JWKS_URL = "https://login.botframework.com/v1/.well-known/keys"
 
 local SERVICE_SUFFIXES: { string } = {
     ".botframework.com",
-    ".trafficmanager.net",
 }
 
 local EXACT_SERVICE_HOSTS: { [string]: boolean } = {
@@ -84,6 +84,47 @@ function M.token_origin(): string
         end
     end
     return DEFAULT_TOKEN_ORIGIN
+end
+
+function M.jwks_url(): string
+    local ep = M._endpoints
+    if type(ep) == "table" and type(ep.get) == "function" then
+        local ok, raw = pcall(ep.get, ENDPOINTS_ENTRY, "jwks")
+        if ok and type(raw) == "string" then
+            local cleaned = trim(raw):gsub("/+$", "")
+            if cleaned ~= "" then return cleaned end
+        end
+    end
+    return DEFAULT_JWKS_URL
+end
+
+-- Returns canonical "scheme://host[:port]" (lowercased, default :443/:80 omitted)
+-- for strict same-origin checks on caller overrides and redirect responses.
+function M.origin_of(raw: any): string?
+    if type(raw) ~= "string" then return nil end
+    local value = trim(raw)
+    local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
+    if not scheme or not rest then return nil end
+    local lscheme = scheme:lower()
+    local authority = (rest :: string):match("^([^/%?#]+)")
+    if not authority or authority == "" or authority:find("@", 1, true) then return nil end
+    local host, port = authority:match("^([^:]+):(%d+)$")
+    local lhost = string.lower(host or authority)
+    if port then
+        local pnum = tonumber(port)
+        if not pnum then return nil end
+        if (lscheme == "https" and pnum == 443) or (lscheme == "http" and pnum == 80) then
+            return lscheme .. "://" .. lhost
+        end
+        return lscheme .. "://" .. lhost .. ":" .. tostring(pnum)
+    end
+    return lscheme .. "://" .. lhost
+end
+
+function M.same_origin(a: any, b: any): boolean
+    local oa = M.origin_of(a)
+    local ob = M.origin_of(b)
+    return oa ~= nil and ob ~= nil and oa == ob
 end
 
 -- Validates a Bot Framework serviceUrl and returns normalized base URL with no

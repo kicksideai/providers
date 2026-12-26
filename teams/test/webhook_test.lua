@@ -1,57 +1,197 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
--- Tests for Bot Framework JWT claim checks, tenant allowlisting, constant-time
--- comparison, mention stripping, DM/channel normalization, and dedup.
+-- Tests for Bot Framework RS256 JWKS cryptographic verification, mandatory
+-- audience enforcement, tenant allowlisting, constant-time secret comparison,
+-- mention stripping, DM/channel normalization, and dedup.
 
 local test = require("test")
 local json = require("json")
 local base64 = require("base64")
+local crypto = require("crypto")
 local time = require("time")
+local registry = require("registry")
+local security = require("security")
 local webhook = require("webhook")
+local jwk = require("jwk")
+
+-- Throwaway RSA-2048 test keypair fixture (never used in production).
+local PEM_BEGIN = "-----BEGIN " .. "RSA PRIVATE KEY-----"
+local PEM_END = "-----END " .. "RSA PRIVATE KEY-----"
+local TEST_PRIVATE_PEM = table.concat({
+    PEM_BEGIN,
+    "MIIEowIBAAKCAQEAtScB7idg2HV7z8lzxgUkVC7krsc6spvTfby2y1pLbB/GROiX",
+    "FMX/ZrTiCfy69h7PhP+uXbzw7+aDnK5SyQ8gwvWnxQt3vUQ1cTLqZmgSzsjxjfM3",
+    "BjnNfZaFd1oXIp0cPsJJBzLj7Kzohm/vW/Vf5DrfoUU1HvFDwyvnK6/6eVJhUbQa",
+    "frtMNsyRfSgRyNr6pMc0y9xkRCao+NnesVunjEs021ZOWXAM09ZJo8tB+f75DXTR",
+    "9RdosiiZecqrsp4R9FYQfpcemb8ruTFnta4OaHq0HCy1zsTN2XeVn67FB2bm3lAI",
+    "k2ijhiPiGN5+9J1ps2YfKO8ktaeNOYDgeWizFQIDAQABAoIBABe7losm6Y8yRRhB",
+    "4kMNJWdKBXfIbi48MAcHFEOr/rmZqBYbCsAT+JPyGrMIQ04/VxyriqKJQF+Nqax7",
+    "QilJLBeeq24rRHKtXvsHmqHz/JLOzKa2OH0+UWeksrOiP+mu/6ZROdQRnL7DIGuM",
+    "eqVnjjqOZAHy2TTGkwQc2lpk4cHHCn6fzJgV8Y6/NJeoP/U2GFgKwpG0eLzbxB4o",
+    "VIs2trWpT9T2wYSQOqElyf+KSQWUEaQAIO4178H0fVkuBuqX7vJNedkEDUCKYSMQ",
+    "tkO/hujVetZnQMewFM5kLisIkaNebw8BZ+qIDtQW37ZkCjiX/GTH4Y73lGGsTtgL",
+    "1BYFKkECgYEA7MusQbsUI5OG7uTzbb5YdjAlfvQcaWdzNE6lCP4LgN/v5uVVB020",
+    "dLmC02ap8OOzmax89zqcgLVAZyl6K+lJxt2cVa/H4kiLFiTm7oY1hXX0JTw5Stqc",
+    "HPybgpjmSj6h3cY2UDKICSOepLkOID181b0+U7MDPTwHRrvbkHd3mpkCgYEAw9gT",
+    "UcLNVXXejRnwjXTkRHdmxpXinObxUxgnhBPwYmnOh1GVB/m7Qqs4HcPUjbyik+mX",
+    "hWKOhqv6pMHfUJlcHmrahdcKrkGXQwkOBswwmWUgaxlfrJSaVavfVl/Z7oggYQIk",
+    "XesqJfqXQScrxHz63HN+Xskxg50lawjdx7GFRd0CgYEAqlA/wDMvY/s7BN5Vm+xZ",
+    "MgClJ2+qc8F9YfTizNn0KihnI3p1MsCX95BqYWSo/GK6DeC7LRLR99zlyo1Rmv27",
+    "G7bPN+4rZTzqFO5Lzulm22wgQxvS1VzxBgRGUaNpl6L+x0VGUV5W68Pb2fxkBZpU",
+    "DGOFzaumu8dOMHjzji/vLZkCgYAqz3L5rnGgOtHZWlBBO8oiRU+MHXuZ/MnH9kG9",
+    "F3a2rJZe8jB3u9l5a2Aq8YHnMdMALlHW8IJjYfi6Rz7/qWZ/p6/5Ddbh3KiqGLKe",
+    "Pchp37dEchl96kYKcDWz9eP3xn39drBob12ZS7wAnAVvQDq+Mejv418VfCaPzTJd",
+    "0qplaQKBgFJ1u3pOfOF4BerC27JAsRhniSWsABmQpU/l5wSlIT3CQHpMkn1LbW6C",
+    "sJ85AaokrwY8XS3+n5fZmikwDUMCo283+UoJtPMlDjsWGTl/3TjfGzSZRbtjsQZ9",
+    "yRFcSrnL3d3IDakZ+nPQ+Q8dOkN4aDGsdm7itTSpghSvr3pnspRK",
+    PEM_END,
+}, "\n")
+
+local TEST_RSA_N = "tScB7idg2HV7z8lzxgUkVC7krsc6spvTfby2y1pLbB_GROiXFMX_ZrTiCfy69h7PhP-uXbzw7-aDnK5SyQ8gwvWnxQt3vUQ1cTLqZmgSzsjxjfM3BjnNfZaFd1oXIp0cPsJJBzLj7Kzohm_vW_Vf5DrfoUU1HvFDwyvnK6_6eVJhUbQafrtMNsyRfSgRyNr6pMc0y9xkRCao-NnesVunjEs021ZOWXAM09ZJo8tB-f75DXTR9RdosiiZecqrsp4R9FYQfpcemb8ruTFnta4OaHq0HCy1zsTN2XeVn67FB2bm3lAIk2ijhiPiGN5-9J1ps2YfKO8ktaeNOYDgeWizFQ"
 
 local function b64url(s: string): string
     local enc = base64.encode(s) :: string
     return (enc:gsub("%+", "-"):gsub("/", "_"):gsub("=+$", ""))
 end
 
-local function make_jwt(claims: any): string
-    return b64url(json.encode({ alg = "RS256", typ = "JWT" }))
+local function make_unsigned_jwt(claims: any, alg: string?): string
+    return b64url(json.encode({ alg = alg or "RS256", typ = "JWT", kid = "test-kid-1" }))
         .. "." .. b64url(json.encode(claims))
-        .. "." .. b64url("sig-placeholder")
+        .. "." .. b64url("forged-signature-bytes")
+end
+
+local function sign_rs256_jwt(claims: any): string
+    local tok, err = crypto.jwt.encode(claims, TEST_PRIVATE_PEM, "RS256")
+    assert(not err and type(tok) == "string", "jwt encode failed: " .. tostring(err))
+    return tok :: string
+end
+
+local function with_jwks(keys: { any }, fn: () -> ())
+    local orig = webhook._jwk._http
+    webhook._jwk.clear_cache()
+    webhook._jwk._http = {
+        request = function(_method: string, _url: string, _opts: any)
+            return { status_code = 200, body = json.encode({ keys = keys }) }, nil
+        end,
+    }
+    local ok, err = pcall(fn)
+    webhook._jwk._http = orig
+    webhook._jwk.clear_cache()
+    if not ok then error(err) end
 end
 
 local function define_tests()
     test.describe("teams webhook verification & normalization", function()
-        test.it("validates Bot Framework JWT claims and rejects bad issuer, audience, expiry, or serviceurl", function()
+        test.it("verifies RS256 JWKS signatures and rejects forged, unsigned, alg=none, wrong-aud, or untrusted JWTs", function()
             local now = time.now():unix()
-            local good = make_jwt({
-                iss = "https://api.botframework.com",
-                aud = "app-123",
-                exp = now + 600,
-                nbf = now - 10,
-                serviceurl = "https://smba.trafficmanager.net/amer/",
-            })
-            local claims, err = webhook.validate_bearer_claims("Bearer " .. good, "app-123", now)
-            test.is_nil(err)
-            test.eq(claims.aud, "app-123")
+            local jwks_keys = {
+                { kty = "RSA", use = "sig", alg = "RS256", kid = "test-kid-1", n = TEST_RSA_N, e = "AQAB" },
+            }
+            with_jwks(jwks_keys, function()
+                local good = sign_rs256_jwt({
+                    iss = "https://api.botframework.com",
+                    aud = "app-123",
+                    exp = now + 600,
+                    nbf = now - 10,
+                    serviceurl = "https://smba.trafficmanager.net/amer/",
+                })
+                local claims, matched, err = webhook.verify_bearer_token("Bearer " .. good, { ["app-123"] = { component_id = "conn-1" } }, {
+                    now_unix = now,
+                    jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                })
+                test.is_nil(err, tostring(err))
+                test.eq(claims.aud, "app-123")
+                test.eq(matched.component_id, "conn-1")
 
-            local _, miss = webhook.validate_bearer_claims(nil, "app-123", now)
-            test.not_nil(miss)
+                -- Forged / unsigned JWT with valid iss/aud/exp MUST be rejected
+                local forged = make_unsigned_jwt({
+                    iss = "https://api.botframework.com",
+                    aud = "app-123",
+                    exp = now + 600,
+                    serviceurl = "https://smba.trafficmanager.net/amer",
+                })
+                local c_forged, _, e_forged = webhook.verify_bearer_token("Bearer " .. forged, "app-123", {
+                    now_unix = now,
+                    jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                })
+                test.is_nil(c_forged)
+                test.not_nil(e_forged)
+                test.eq(e_forged:details().code, "unauthenticated")
 
-            local bad_iss = make_jwt({ iss = "https://evil.example", aud = "app-123", exp = now + 600 })
-            local _, ie = webhook.validate_bearer_claims("Bearer " .. bad_iss, "app-123", now)
-            test.not_nil(ie)
+                -- alg=none token MUST be rejected
+                local none_tok = make_unsigned_jwt({
+                    iss = "https://api.botframework.com",
+                    aud = "app-123",
+                    exp = now + 600,
+                }, "none")
+                local _, _, e_none = webhook.verify_bearer_token("Bearer " .. none_tok, "app-123", {
+                    now_unix = now,
+                    jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                })
+                test.not_nil(e_none)
+                test.eq(e_none:details().code, "unauthenticated")
 
-            local bad_aud = make_jwt({ iss = "https://api.botframework.com", aud = "other-app", exp = now + 600 })
-            local _, ae = webhook.validate_bearer_claims("Bearer " .. bad_aud, "app-123", now)
-            test.not_nil(ae)
+                -- Tampered RS256 signature MUST be rejected
+                local tampered = good .. "x"
+                local _, _, e_tamp = webhook.verify_bearer_token("Bearer " .. tampered, "app-123", {
+                    now_unix = now,
+                    jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                })
+                test.not_nil(e_tamp)
+                test.eq(e_tamp:details().code, "unauthenticated")
 
-            local expired = make_jwt({ iss = "https://api.botframework.com", aud = "app-123", exp = now - 5 })
-            local _, ee = webhook.validate_bearer_claims("Bearer " .. expired, "app-123", now)
-            test.not_nil(ee)
+                -- Missing expected_app_id MUST fail closed (mandatory aud check)
+                local _, _, e_no_aud = webhook.verify_bearer_token("Bearer " .. good, nil, {
+                    now_unix = now,
+                    jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                })
+                test.not_nil(e_no_aud)
+                test.eq(e_no_aud:kind(), errors.PERMISSION_DENIED)
 
-            local bad_svc = make_jwt({ iss = "https://api.botframework.com", aud = "app-123", exp = now + 600, serviceurl = "https://169.254.169.254" })
-            local _, se = webhook.validate_bearer_claims("Bearer " .. bad_svc, "app-123", now)
-            test.not_nil(se)
+                -- Missing Authorization header
+                local _, _, miss = webhook.verify_bearer_token(nil, "app-123", { now_unix = now })
+                test.not_nil(miss)
+
+                -- Valid signature with untrusted issuer -> PERMISSION_DENIED
+                local bad_iss = sign_rs256_jwt({ iss = "https://evil.example", aud = "app-123", exp = now + 600 })
+                local _, _, ie = webhook.verify_bearer_token("Bearer " .. bad_iss, "app-123", {
+                    now_unix = now,
+                    jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                })
+                test.not_nil(ie)
+                test.eq(ie:kind(), errors.PERMISSION_DENIED)
+
+                -- Valid signature with wrong audience -> PERMISSION_DENIED
+                local bad_aud = sign_rs256_jwt({ iss = "https://api.botframework.com", aud = "other-app", exp = now + 600 })
+                local _, _, ae = webhook.verify_bearer_token("Bearer " .. bad_aud, "app-123", {
+                    now_unix = now,
+                    jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                })
+                test.not_nil(ae)
+                test.eq(ae:kind(), errors.PERMISSION_DENIED)
+
+                -- Valid signature but expired -> unauthenticated
+                local expired = sign_rs256_jwt({ iss = "https://api.botframework.com", aud = "app-123", exp = now - 5 })
+                local _, _, ee = webhook.verify_bearer_token("Bearer " .. expired, "app-123", {
+                    now_unix = now,
+                    jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                })
+                test.not_nil(ee)
+                test.eq(ee:details().code, "unauthenticated")
+
+                -- Valid signature with wildcard trafficmanager.net serviceurl -> PERMISSION_DENIED
+                local bad_svc = sign_rs256_jwt({
+                    iss = "https://api.botframework.com",
+                    aud = "app-123",
+                    exp = now + 600,
+                    serviceurl = "https://example-customer.trafficmanager.net/amer",
+                })
+                local _, _, se = webhook.verify_bearer_token("Bearer " .. bad_svc, "app-123", {
+                    now_unix = now,
+                    jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                })
+                test.not_nil(se)
+                test.eq(se:kind(), errors.PERMISSION_DENIED)
+            end)
         end)
 
         test.it("supports constant-time shared secret comparison", function()
@@ -138,6 +278,40 @@ local function define_tests()
             local ty_env, _, ty_err = webhook.normalize_activity(typing, {})
             test.is_nil(ty_err)
             test.is_true(ty_env.ignored)
+        end)
+
+        test.it("declares a least-privilege system actor and JWKS HTTPS egress policy for the public webhook", function()
+            local entry, err = registry.get("kickside.teams.webhook:webhook")
+            test.is_nil(err)
+            test.not_nil(entry)
+            local sec = (entry :: any).data and (entry :: any).data.security or {}
+            test.eq(type(sec.actor), "table")
+            test.eq(sec.actor.id, "system:kickside.teams.webhook")
+
+            local attached: { [string]: boolean } = {}
+            for _, p in ipairs(sec.policies or {}) do
+                attached[tostring(p)] = true
+            end
+            test.is_true(attached["kickside.teams.security:webhook_runtime"] == true)
+            test.is_true(attached["kickside.teams.security:webhook_db_access"] == true)
+            test.is_true(attached["kickside.teams.security:webhook_jwks_egress"] == true)
+            test.is_true(attached["kickside.teams.security:webhook_dispatch_inbound"] == true)
+            test.is_true(attached["kickside.teams.security:secret_list_dispatch"] == true)
+            test.is_true(attached["kickside.teams.security:secret_context_read"] == true)
+            test.is_true(attached["kickside.teams.security:deny_private_http"] == true)
+            test.is_true(attached["kickside.teams.security:deny_plain_http"] == true)
+
+            local actor = security.new_actor("system:kickside.teams.webhook", {})
+            local egress_pol, p_err = security.policy("kickside.teams.security:webhook_jwks_egress")
+            test.is_nil(p_err)
+            test.eq(egress_pol:evaluate(actor, "http_client.request", "https://login.botframework.com/v1/.well-known/keys"), "allow")
+            test.eq(egress_pol:evaluate(actor, "http_client.request", "https://evil.example.com/keys"), "undefined")
+            local deny_plain, dp_err = security.policy("kickside.teams.security:deny_plain_http")
+            test.is_nil(dp_err)
+            test.eq(deny_plain:evaluate(actor, "http_client.request", "http://login.botframework.com/v1/.well-known/keys"), "deny")
+            local deny_priv, dv_err = security.policy("kickside.teams.security:deny_private_http")
+            test.is_nil(dv_err)
+            test.eq(deny_priv:evaluate(actor, "http_client.private_ip", "169.254.169.254"), "deny")
         end)
     end)
 end

@@ -47,6 +47,149 @@ local function invalid(msg: string): error
     return errors.new({ kind = errors.INVALID, message = msg })
 end
 
+-- Parses an IPv4 dotted-quad strictly (4 decimal octets 0..255, no leading zeros).
+local function parse_canonical_ipv4(s: string): (integer?, integer?, integer?, integer?)
+    local a, b, c, d = s:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+    if not a or not b or not c or not d then return nil, nil, nil, nil end
+    for _, part in ipairs({ a, b, c, d }) do
+        if #part > 1 and part:sub(1, 1) == "0" then return nil, nil, nil, nil end
+    end
+    local o1, o2, o3, o4 = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
+    if not o1 or not o2 or not o3 or not o4 then return nil, nil, nil, nil end
+    if o1 > 255 or o2 > 255 or o3 > 255 or o4 > 255 then return nil, nil, nil, nil end
+    return math.floor(o1), math.floor(o2), math.floor(o3), math.floor(o4)
+end
+
+-- Detects alternate IPv4 encodings (single decimal integer like 2852039166,
+-- hex 0xa9fea9fe, octal 0251.0376.0251.0376, or short dotted numeric forms
+-- like 169.254.43518) that OS resolvers normalize to IPv4 literals.
+local function is_noncanonical_ipv4(host: string): boolean
+    if host:match("^%d+$") or host:match("^0x[%da-f]+$") then
+        return true
+    end
+    local all_numeric = true
+    local count = 0
+    for seg in host:gmatch("[^%.]+") do
+        count = count + 1
+        if not seg:match("^%d+$") and not seg:match("^0x[%da-f]+$") then
+            all_numeric = false
+            break
+        end
+    end
+    if all_numeric and count >= 1 then
+        local o1 = parse_canonical_ipv4(host)
+        return o1 == nil
+    end
+    return false
+end
+
+-- Expands an IPv6 literal (supporting :: compression and trailing IPv4 dotted
+-- quad like ::ffff:169.254.169.254) into 8 unsigned 16-bit integer groups.
+local function parse_ipv6_groups(raw: string): { integer }?
+    local s = string.lower(raw)
+    if s == "" or s:find(":::", 1, true) then return nil end
+
+    -- Replace trailing IPv4 dotted-quad with two 16-bit hex groups.
+    local prefix, v4 = s:match("^(.*:)([^:]+%.[^:]+)$")
+    if v4 then
+        local o1, o2, o3, o4 = parse_canonical_ipv4(v4)
+        if not o1 or not o2 or not o3 or not o4 then return nil end
+        s = (prefix :: string) .. string.format("%x:%x", o1 * 256 + o2, o3 * 256 + o4)
+    elseif s:find(".", 1, true) then
+        return nil
+    end
+
+    local double_pos = s:find("::", 1, true)
+    local left_parts: { integer } = {}
+    local right_parts: { integer } = {}
+
+    local function parse_side(part: string, out: { integer }): boolean
+        if part == "" then return true end
+        if part:sub(1, 1) == ":" or part:sub(-1) == ":" then return false end
+        for seg in (part .. ":"):gmatch("([^:]*):") do
+            if seg == "" or #seg > 4 or not seg:match("^[%da-f]+$") then return false end
+            local val = tonumber(seg, 16)
+            if not val then return false end
+            out[#out + 1] = math.floor(val)
+        end
+        return true
+    end
+
+    if double_pos then
+        if s:find("::", double_pos + 2, true) then return nil end
+        local left = s:sub(1, double_pos - 1)
+        local right = s:sub(double_pos + 2)
+        if not parse_side(left, left_parts) or not parse_side(right, right_parts) then return nil end
+        local missing = 8 - (#left_parts + #right_parts)
+        if missing < 1 then return nil end
+        local groups: { integer } = {}
+        for _, v in ipairs(left_parts) do groups[#groups + 1] = v end
+        for _ = 1, missing do groups[#groups + 1] = 0 end
+        for _, v in ipairs(right_parts) do groups[#groups + 1] = v end
+        return groups
+    end
+
+    if not parse_side(s, left_parts) or #left_parts ~= 8 then return nil end
+    return left_parts
+end
+
+local function is_blocked_ipv6(groups: { integer }): boolean
+    local g1, g2, g3, g4, g5, g6, g7, g8 =
+        groups[1], groups[2], groups[3], groups[4],
+        groups[5], groups[6], groups[7], groups[8]
+    -- Link-local fe80::/10 (0xfe80..0xfebf)
+    if g1 >= 0xfe80 and g1 <= 0xfebf then return true end
+    -- AWS EC2 IPv6 IMDS fd00:ec2::254
+    if g1 == 0xfd00 and g2 == 0x0ec2 and g3 == 0 and g4 == 0 and g5 == 0 and g6 == 0 and g7 == 0 and g8 == 0x0254 then
+        return true
+    end
+    -- Embedded IPv4 in IPv4-mapped (::ffff:0:0/96), IPv4-compatible (::/96),
+    -- or well-known NAT64 (64:ff9b::/96) pointing at 169.254.0.0/16 metadata range
+    local embedded_v4 =
+        (g1 == 0 and g2 == 0 and g3 == 0 and g4 == 0 and g5 == 0 and (g6 == 0xffff or g6 == 0))
+        or (g1 == 0x0064 and g2 == 0xff9b and g3 == 0 and g4 == 0 and g5 == 0 and g6 == 0)
+    if embedded_v4 then
+        local high_octet = math.floor(g7 / 256)
+        local low_octet = g7 % 256
+        if high_octet == 169 and low_octet == 254 then
+            return true
+        end
+    end
+    return false
+end
+
+-- Returns canonical "scheme://host[:port]" (with :443 omitted for https) for
+-- strict same-origin validation on HTTP responses.
+function M.origin_of(raw: any): string?
+    if type(raw) ~= "string" then return nil end
+    local value = trim(raw)
+    local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
+    if not scheme or not rest then return nil end
+    local lscheme = scheme:lower()
+    local authority = (rest :: string):match("^([^/%?#]+)")
+    if not authority or authority == "" or authority:find("@", 1, true) then return nil end
+    local host, port_str
+    if authority:sub(1, 1) == "[" then
+        local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:?(%d*)$")
+        if not v6 then return nil end
+        host = "[" .. string.lower(v6) .. "]"
+        port_str = p ~= "" and p or nil
+    else
+        local h, p = authority:match("^([^:]+):(%d+)$")
+        host = string.lower(h or authority)
+        port_str = p
+    end
+    if port_str then
+        local pnum = tonumber(port_str)
+        if not pnum then return nil end
+        if (lscheme == "https" and pnum == 443) or (lscheme == "http" and pnum == 80) then
+            return lscheme .. "://" .. host
+        end
+        return lscheme .. "://" .. host .. ":" .. tostring(pnum)
+    end
+    return lscheme .. "://" .. host
+end
+
 -- Validates a Kubernetes API server base URL.
 -- Requires https://, rejects userinfo/query/fragment/traversal, and blocks cloud
 -- metadata endpoints while permitting private cluster IPs (e.g. 10.x:6443).
@@ -75,13 +218,14 @@ function M.api_url(raw: any): (string?, error?)
     local host = authority
     local port_str: string? = nil
     if authority:sub(1, 1) == "[" then
-        local v6, p = authority:match("^%[([%da-fA-F:]+)%]:?(%d*)$")
+        local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:?(%d*)$")
         if not v6 then return nil, invalid("Invalid IPv6 host in api_url") end
-        local lv6 = string.lower(v6)
-        if lv6:sub(1, 4) == "fe80" then
-            return nil, invalid("Link-local IPv6 metadata addresses are not permitted")
+        local groups = parse_ipv6_groups(v6)
+        if not groups then return nil, invalid("Invalid IPv6 host in api_url") end
+        if is_blocked_ipv6(groups) then
+            return nil, invalid("Cloud metadata and link-local IPv6 addresses are not permitted")
         end
-        host = "[" .. lv6 .. "]"
+        host = "[" .. string.lower(v6) .. "]"
         port_str = p ~= "" and p or nil
     else
         local h, p = authority:match("^([^:]+):(%d+)$")
@@ -93,6 +237,9 @@ function M.api_url(raw: any): (string?, error?)
         if not host:match("^[a-z0-9][a-z0-9%.%-]*$") or host:find("..", 1, true) or host:match("[%.%-]$") then
             return nil, invalid("Invalid hostname in api_url")
         end
+        if is_noncanonical_ipv4(host) then
+            return nil, invalid("Non-canonical IPv4 host encoding is not permitted in api_url")
+        end
     end
     if port_str then
         local pnum = tonumber(port_str)
@@ -100,7 +247,7 @@ function M.api_url(raw: any): (string?, error?)
             return nil, invalid("Invalid port in api_url")
         end
     end
-    if BLOCKED_METADATA_HOSTS[host] or host:match("^169%.254%.") then
+    if BLOCKED_METADATA_HOSTS[host] or host:match("^169%.254%.") or host == "0.0.0.0" then
         return nil, invalid("Cloud metadata endpoints are blocked for Kubernetes connections")
     end
     local path: string = (tail :: string):gsub("/+$", "")
