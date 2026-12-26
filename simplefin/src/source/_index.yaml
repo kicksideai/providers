@@ -164,7 +164,7 @@ entries:
           "id": {"type":"string","description":"Transaction id, unique within the account."},
           "account_id": {"type":"string"}, "account_name": {"type":"string"}, "account_currency": {"type":"string"},
           "institution": {"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"domain":{"type":"string"},"url":{"type":"string"}}},
-          "posted_at": {"type":"string","format":"date-time","description":"Posting time, RFC3339 UTC."},
+          "posted_at": {"type":"string","format":"date-time","description":"Posting time, RFC3339 UTC. Absent until the bank posts the charge; transacted_at is the purchase."},
           "posted_epoch": {"type":"integer","description":"Posting time, unix seconds."},
           "transacted_at": {"type":"string","format":"date-time"}, "transacted_epoch": {"type":"integer"},
           "amount": {"type":"string","description":"Signed decimal string as the bank reports it."},
@@ -172,7 +172,7 @@ entries:
           "description": {"type":"string"}, "payee": {"type":"string"}, "memo": {"type":"string"},
           "pending": {"type":"boolean"},
           "category_code": {"type":"string","description":"Merchant category code when the bank reports one."} },
-        "required": ["provider", "id", "account_id", "amount", "amount_minor", "posted_at"] }
+        "required": ["provider", "id", "account_id", "amount", "amount_minor"] }
 
   - name: balances
     kind: registry.entry

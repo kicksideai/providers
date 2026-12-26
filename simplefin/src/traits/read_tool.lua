@@ -77,7 +77,7 @@ local function transaction_rows(set: any, account_id: string?): { any }
         end
     end
     table.sort(rows, function(x: any, y: any): boolean
-        return (tonumber(x.posted_epoch) or 0) > (tonumber(y.posted_epoch) or 0)
+        return (tonumber(x.posted_epoch or x.transacted_epoch) or 0) > (tonumber(y.posted_epoch or y.transacted_epoch) or 0)
     end)
     return rows
 end

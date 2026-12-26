@@ -77,6 +77,19 @@ local function define_tests()
             test.is_false(page.has_more)
             test.eq(page.next_cursor.phase, "live")
         end)
+        test.it("dates a charge the bank has not posted by its purchase", function()
+            local deps = fixture()
+            local set = protocol.normalize_accounts({ accounts = { { id = "northwind", name = "Northwind card", currency = "USD", transactions = {
+                { id = "lunch", posted = 0, transacted_at = NOW - 7200, amount = "-12.00", description = "Lunch", pending = true },
+            } } } })
+            deps.transport.accounts = function(): any return { success = true, data = set } end
+            local item = core.pull({ limit = 10, config = { backfill_since = protocol.iso_utc(NOW - 86400) } },
+                { shape = core.SHAPE_TRANSACTIONS }, deps).items[1]
+            test.eq(item.occurred_at, protocol.iso_utc(NOW - 7200))
+            test.is_nil(item.payload.posted_at)
+            test.eq(item.payload.transacted_at, protocol.iso_utc(NOW - 7200))
+            test.eq(item.dedup_key, "simplefin:tx:northwind:lunch:0:-12.00:pending", "a charge already delivered keeps its key")
+        end)
         test.it("delivers complete balance and holding snapshots with reconcile identities", function()
             for _, shape in ipairs({ core.SHAPE_BALANCES, core.SHAPE_HOLDINGS }) do
                 local deps = fixture()
