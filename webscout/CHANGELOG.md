@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.46](https://github.com/kicksideai/providers/compare/webscout-v0.1.45...webscout-v0.1.46) (2026-12-26)
+
+
+### Bug Fixes
+
+* **webscout:** deny cloud metadata egress on search providers for admin callers ([#507](https://github.com/kicksideai/providers/issues/507)) ([1d04ca3](https://github.com/kicksideai/providers/commit/1d04ca3c9fc317dbe6f2dd216ec5b694228a891d))
+
 ## [0.1.45](https://github.com/kicksideai/providers/compare/webscout-v0.1.44...webscout-v0.1.45) (2026-12-26)
 
 
