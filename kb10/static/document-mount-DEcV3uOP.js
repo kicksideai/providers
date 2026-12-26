@@ -222,7 +222,7 @@ const xt = ["aria-current"], Tt = { class: "kx-cut" }, Nt = {
 }, il = ["onClick"], rl = { class: "kx-cut" }, ul = /* @__PURE__ */ je({
   __name: "KbDocument",
   setup(C) {
-    const U = tt(() => import("./TiptapDocWorkspace-BTW8mhF0.js")), X = it(), $ = rt(), m = I(() => X.value.config?.kb_id || ""), re = I(() => X.value.config?.route || "");
+    const U = tt(() => import("./TiptapDocWorkspace-D6YMq8Qs.js")), X = it(), $ = rt(), m = I(() => X.value.config?.kb_id || ""), re = I(() => X.value.config?.route || "");
     let x = "", ue = !1, T = 0;
     const r = d("documents"), g = d(""), M = d([]), Y = d(!1), G = d(""), N = d(!1), le = d(!1), S = d(!1), {
       loading: ae,

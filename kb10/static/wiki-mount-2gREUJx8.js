@@ -1,4 +1,4 @@
-import { defineComponent as Be, openBlock as s, createElementBlock as p, createElementVNode as t, createVNode as $, unref as h, toDisplayString as _, createCommentVNode as L, ref as S, computed as B, onBeforeUnmount as Xe, normalizeClass as oe, Fragment as J, renderList as de, withModifiers as Ae, normalizeStyle as bt, renderSlot as at, createBlock as pe, withCtx as ae, createTextVNode as te, watch as me, nextTick as wt, withDirectives as st, vModelText as Bt, defineAsyncComponent as Qt, onMounted as _t, createStaticVNode as Dt, Transition as Zt, vShow as Lt } from "vue";
+import { defineComponent as Be, openBlock as s, createElementBlock as p, createElementVNode as t, createVNode as $, unref as h, toDisplayString as _, createCommentVNode as L, ref as S, computed as B, onBeforeUnmount as Xe, normalizeClass as oe, Fragment as J, renderList as de, withModifiers as Ae, normalizeStyle as bt, renderSlot as at, createBlock as pe, withCtx as ae, createTextVNode as ne, watch as me, nextTick as wt, withDirectives as st, vModelText as Bt, defineAsyncComponent as Qt, onMounted as _t, createStaticVNode as Dt, Transition as Zt, vShow as Lt } from "vue";
 import { Icon as O } from "@iconify/vue";
 import { api as Ve, host as Je } from "@wippy-fe/proxy";
 import { d as We, r as yt, e as Jt, h as Nt, u as qt, a as en, b as tn, n as it, k as nn, j as on, m as ht, o as an, l as sn, p as ln, c as rn, t as kt, _ as mt, f as cn, E as Rt, i as Et, s as un } from "./AddPanel.vue_vue_type_script_setup_true_lang-DVyGorgP.js";
@@ -11,15 +11,15 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
     icon: { default: "tabler:loader-2" },
     label: {}
   },
-  setup(y) {
+  setup(w) {
     return (f, g) => (s(), p("div", kn, [
       t("div", mn, [
         $(h(O), {
-          icon: y.icon,
+          icon: w.icon,
           class: "spin",
           "aria-hidden": "true"
         }, null, 8, ["icon"]),
-        y.label ? (s(), p("span", wn, _(y.label), 1)) : L("", !0)
+        w.label ? (s(), p("span", wn, _(w.label), 1)) : L("", !0)
       ])
     ]));
   }
@@ -68,8 +68,8 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
     canWrite: { type: Boolean }
   },
   emits: ["select-home", "select-page", "select-topic", "create-subpage", "reparent", "context", "prefetch-page"],
-  setup(y, { emit: f }) {
-    const g = y, o = f, r = S(/* @__PURE__ */ new Set()), l = S(!0), N = S(null), x = S(null), A = S(!1), M = B(() => {
+  setup(w, { emit: f }) {
+    const g = w, o = f, r = S(/* @__PURE__ */ new Set()), l = S(!0), N = S(null), x = S(null), A = S(!1), M = B(() => {
       const E = /* @__PURE__ */ new Map();
       for (const C of g.pages) E.set(C.id, C);
       return E;
@@ -152,7 +152,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
       t("div", _n, [
         t("button", {
           type: "button",
-          class: oe(["kx-rail-item wkt-home-btn", { on: y.homeActive && !y.activeTopicId }]),
+          class: oe(["kx-rail-item wkt-home-btn", { on: w.homeActive && !w.activeTopicId }]),
           onClick: C[0] || (C[0] = (b) => o("select-home"))
         }, [
           $(h(O), {
@@ -160,7 +160,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
             "aria-hidden": "true"
           }),
           C[3] || (C[3] = t("span", { class: "kx-cut" }, "Home", -1)),
-          y.pages.length ? (s(), p("span", xn, _(y.pages.length), 1)) : L("", !0)
+          w.pages.length ? (s(), p("span", xn, _(w.pages.length), 1)) : L("", !0)
         ], 2)
       ]),
       t("div", {
@@ -178,12 +178,12 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
             key: b.page.id,
             role: "treeitem",
             class: oe(["wkt-row", {
-              active: !y.homeActive && y.selectedPageId === b.page.id,
+              active: !w.homeActive && w.selectedPageId === b.page.id,
               dragging: N.value === b.page.id,
               "drop-target": x.value === b.page.id
             }]),
             style: bt({ "--depth": b.depth }),
-            draggable: y.canWrite && !b.page.is_home,
+            draggable: w.canWrite && !b.page.is_home,
             onDragstart: (U) => v(U, b.page),
             onDragover: Ae((U) => T(U, b.page), ["stop"]),
             onDragleave: (U) => x.value === b.page.id ? x.value = null : void 0,
@@ -222,7 +222,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
                 title: `${b.page.incoming_links} incoming links`
               }, _(b.page.incoming_links), 9, Nn)) : L("", !0)
             ], 40, Pn),
-            y.canWrite ? (s(), p("div", Rn, [
+            w.canWrite ? (s(), p("div", Rn, [
               t("button", {
                 type: "button",
                 class: "wkt-act",
@@ -251,7 +251,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
           ], 46, Mn))), 128))
         ])) : (s(), p("p", Fn, "No pages yet"))
       ], 34),
-      y.topics.length ? (s(), p("div", On, [
+      w.topics.length ? (s(), p("div", On, [
         t("button", {
           type: "button",
           class: "wkt-sec-toggle",
@@ -262,13 +262,13 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
             "aria-hidden": "true"
           }, null, 8, ["icon"]),
           C[5] || (C[5] = t("span", null, "Topics", -1)),
-          t("span", Gn, _(y.topics.length), 1)
+          t("span", Gn, _(w.topics.length), 1)
         ]),
         l.value ? (s(), p("div", Wn, [
-          (s(!0), p(J, null, de(y.topics, (b) => (s(), p("button", {
+          (s(!0), p(J, null, de(w.topics, (b) => (s(), p("button", {
             key: b.id,
             type: "button",
-            class: oe(["kx-rail-item wkt-topic-item", { on: y.activeTopicId === b.id }]),
+            class: oe(["kx-rail-item wkt-topic-item", { on: w.activeTopicId === b.id }]),
             onClick: (U) => o("select-topic", b.id)
           }, [
             $(h(O), {
@@ -321,8 +321,8 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
     creatingPage: { type: Boolean }
   },
   emits: ["open-page", "create-page", "upload", "open-graph", "clear-topic", "open-quick-search", "open-mobile-nav", "delete-page"],
-  setup(y, { emit: f }) {
-    const g = y, o = f, r = S(""), l = B(
+  setup(w, { emit: f }) {
+    const g = w, o = f, r = S(""), l = B(
       () => g.activeTopicId && g.topics.find((M) => M.id === g.activeTopicId) || null
     ), N = B(() => {
       let M = g.pages;
@@ -349,7 +349,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
           onClick: k[0] || (k[0] = (c) => o("open-mobile-nav"))
         }),
         t("div", Kn, [
-          t("h2", Xn, _(l.value ? l.value.label : y.title || "Wiki"), 1),
+          t("h2", Xn, _(l.value ? l.value.label : w.title || "Wiki"), 1),
           l.value ? (s(), p("button", {
             key: 0,
             type: "button",
@@ -379,22 +379,22 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
           k[11] || (k[11] = t("kbd", null, "⌘K", -1))
         ]),
         at(M.$slots, "view-switch"),
-        y.canWrite ? (s(), pe(h(We), {
+        w.canWrite ? (s(), pe(h(We), {
           key: 0,
           icon: "tabler:upload",
           label: "Upload document",
           onClick: k[3] || (k[3] = (c) => o("upload"))
         })) : L("", !0),
-        y.canWrite ? (s(), pe(h(qe), {
+        w.canWrite ? (s(), pe(h(qe), {
           key: 1,
           variant: "primary",
           icon: "tabler:plus",
-          loading: y.creatingPage,
-          disabled: y.creatingPage,
+          loading: w.creatingPage,
+          disabled: w.creatingPage,
           onClick: k[4] || (k[4] = (c) => o("create-page"))
         }, {
           default: ae(() => [...k[12] || (k[12] = [
-            te("New page", -1)
+            ne("New page", -1)
           ])]),
           _: 1
         }, 8, ["loading", "disabled"])) : L("", !0)
@@ -407,32 +407,32 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
                 icon: "tabler:book-2",
                 "aria-hidden": "true"
               }),
-              t("span", null, _(y.pages.length) + " " + _(y.pages.length === 1 ? "page" : "pages"), 1),
+              t("span", null, _(w.pages.length) + " " + _(w.pages.length === 1 ? "page" : "pages"), 1),
               k[15] || (k[15] = t("span", {
                 class: "wkh-dot",
                 "aria-hidden": "true"
               }, "·", -1)),
-              t("span", null, _(y.totalLinks) + " section " + _(y.totalLinks === 1 ? "link" : "links"), 1),
-              y.topics.length ? (s(), p(J, { key: 0 }, [
+              t("span", null, _(w.totalLinks) + " section " + _(w.totalLinks === 1 ? "link" : "links"), 1),
+              w.topics.length ? (s(), p(J, { key: 0 }, [
                 k[14] || (k[14] = t("span", {
                   class: "wkh-dot",
                   "aria-hidden": "true"
                 }, "·", -1)),
-                t("span", null, _(y.topics.length) + " " + _(y.topics.length === 1 ? "topic" : "topics"), 1)
+                t("span", null, _(w.topics.length) + " " + _(w.topics.length === 1 ? "topic" : "topics"), 1)
               ], 64)) : L("", !0)
             ]),
-            t("h1", Jn, _(y.homePage?.title || y.title || "Team Handbook"), 1),
-            t("p", qn, _(y.homePage?.excerpt || y.description || "Living pages, linked sections, and team knowledge — edit any page collaboratively or inspect how sections connect in the Wiki Graph."), 1)
+            t("h1", Jn, _(w.homePage?.title || w.title || "Team Handbook"), 1),
+            t("p", qn, _(w.homePage?.excerpt || w.description || "Living pages, linked sections, and team knowledge — edit any page collaboratively or inspect how sections connect in the Wiki Graph."), 1)
           ]),
           t("div", ei, [
-            y.homePage ? (s(), pe(h(qe), {
+            w.homePage ? (s(), pe(h(qe), {
               key: 0,
               variant: "soft",
               icon: "tabler:pencil",
-              onClick: k[5] || (k[5] = (c) => o("open-page", { pageId: y.homePage.id }))
+              onClick: k[5] || (k[5] = (c) => o("open-page", { pageId: w.homePage.id }))
             }, {
               default: ae(() => [...k[16] || (k[16] = [
-                te("Edit home", -1)
+                ne("Edit home", -1)
               ])]),
               _: 1
             })) : L("", !0),
@@ -442,7 +442,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
               onClick: k[6] || (k[6] = (c) => o("open-graph"))
             }, {
               default: ae(() => [...k[17] || (k[17] = [
-                te("Explore graph", -1)
+                ne("Explore graph", -1)
               ])]),
               _: 1
             })
@@ -475,7 +475,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
                     icon: "tabler:link",
                     "aria-hidden": "true"
                   }),
-                  te(" " + _(c.incoming_links), 1)
+                  ne(" " + _(c.incoming_links), 1)
                 ])) : L("", !0),
                 $(h(O), {
                   icon: "tabler:arrow-up-right",
@@ -492,7 +492,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
             ], 8, ai))), 128))
           ])
         ])) : L("", !0),
-        y.topSections.length && !l.value ? (s(), p("section", gi, [
+        w.topSections.length && !l.value ? (s(), p("section", gi, [
           t("div", fi, [
             $(h(O), {
               icon: "tabler:hash",
@@ -512,7 +512,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
             ])
           ]),
           t("div", hi, [
-            (s(!0), p(J, null, de(y.topSections, (c) => (s(), p("div", {
+            (s(!0), p(J, null, de(w.topSections, (c) => (s(), p("div", {
               key: `${c.page_id}#${c.section_slug}`,
               class: "wkh-sec-card"
             }, [
@@ -583,7 +583,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
                   dot: ""
                 }, {
                   default: ae(() => [
-                    te(_(c.active_editors) + " editing ", 1)
+                    ne(_(c.active_editors) + " editing ", 1)
                   ]),
                   _: 2
                 }, 1024)) : L("", !0),
@@ -592,7 +592,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
                   severity: "info"
                 }, {
                   default: ae(() => [
-                    te(_(c.pending_suggestions) + " new ", 1)
+                    ne(_(c.pending_suggestions) + " new ", 1)
                   ]),
                   _: 2
                 }, 1024)) : L("", !0)
@@ -611,9 +611,9 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
                     icon: "tabler:link",
                     "aria-hidden": "true"
                   }),
-                  te(" " + _((c.incoming_links || 0) + (c.outgoing_links || 0)), 1)
+                  ne(" " + _((c.incoming_links || 0) + (c.outgoing_links || 0)), 1)
                 ], 64)) : (s(), p(J, { key: 1 }, [
-                  te("—")
+                  ne("—")
                 ], 64))
               ]),
               t("span", Li, _(h(yt)(c.updated_at || c.created_at)), 1)
@@ -667,8 +667,8 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
     refreshNonce: {}
   },
   emits: ["scroll-heading", "open-page", "open-graph", "select-topic"],
-  setup(y, { emit: f }) {
-    const g = y, o = f, r = S({
+  setup(w, { emit: f }) {
+    const g = w, o = f, r = S({
       incoming: [],
       outgoing: [],
       topics: [],
@@ -715,13 +715,13 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
       });
     });
     return (D, P) => (s(), p("div", Ei, [
-      y.headings.length ? (s(), p("section", Ai, [
+      w.headings.length ? (s(), p("section", Ai, [
         P[2] || (P[2] = t("div", { class: "wkr-sec-h" }, "On this page", -1)),
         t("nav", Fi, [
-          (s(!0), p(J, null, de(y.headings, (v) => (s(), p("button", {
+          (s(!0), p(J, null, de(w.headings, (v) => (s(), p("button", {
             key: v.slug,
             type: "button",
-            class: oe(["wkr-toc-item", { on: y.activeHeading === v.slug, [`lvl-${v.level}`]: !0 }]),
+            class: oe(["wkr-toc-item", { on: w.activeHeading === v.slug, [`lvl-${v.level}`]: !0 }]),
             onClick: (T) => o("scroll-heading", v.slug)
           }, [
             t("span", Gi, _(v.title), 1)
@@ -734,7 +734,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
           t("button", {
             type: "button",
             class: "wkr-sec-act",
-            onClick: P[0] || (P[0] = (v) => o("open-graph", y.pageId))
+            onClick: P[0] || (P[0] = (v) => o("open-graph", w.pageId))
           }, [
             P[3] || (P[3] = t("span", null, "Full graph", -1)),
             $(h(O), {
@@ -748,7 +748,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
             viewBox: "0 0 236 124",
             class: "wkr-minimap-svg",
             role: "img",
-            "aria-label": `Connections for ${y.pageTitle}`
+            "aria-label": `Connections for ${w.pageTitle}`
           }, [
             t("g", null, [
               (s(!0), p(J, null, de(c.value, (v) => (s(), p("line", {
@@ -783,7 +783,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
               class: "wkr-mm-center",
               role: "button",
               tabindex: "0",
-              onClick: P[1] || (P[1] = (v) => o("open-graph", y.pageId))
+              onClick: P[1] || (P[1] = (v) => o("open-graph", w.pageId))
             }, [
               P[5] || (P[5] = t("title", null, "Focus this page in the full graph", -1)),
               P[6] || (P[6] = t("circle", {
@@ -791,13 +791,13 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
                 cy: "62",
                 r: "8"
               }, null, -1)),
-              t("text", Yi, _(y.pageTitle.length > 18 ? y.pageTitle.slice(0, 17) + "…" : y.pageTitle), 1)
+              t("text", Yi, _(w.pageTitle.length > 18 ? w.pageTitle.slice(0, 17) + "…" : w.pageTitle), 1)
             ])
           ], 8, Ui)),
           !l.value && !c.value.length ? (s(), p("p", ji, [...P[7] || (P[7] = [
-            te(" Type ", -1),
+            ne(" Type ", -1),
             t("code", null, "[[", -1),
-            te(" to link a page or section ", -1)
+            ne(" to link a page or section ", -1)
           ])])) : L("", !0)
         ])
       ]),
@@ -850,9 +850,9 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
               "aria-hidden": "true"
             }, null, 8, ["icon"]),
             t("span", vo, [
-              te(_(v.page_title), 1),
+              ne(_(v.page_title), 1),
               v.to_section_title || v.to_section_slug ? (s(), p(J, { key: 0 }, [
-                te(" · " + _(v.to_section_title || v.to_section_slug), 1)
+                ne(" · " + _(v.to_section_title || v.to_section_slug), 1)
               ], 64)) : L("", !0)
             ])
           ], 40, po))), 128))
@@ -892,8 +892,8 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
     topics: {}
   },
   emits: ["close", "open-page", "select-topic", "open-semantic-search"],
-  setup(y, { emit: f }) {
-    const g = y, o = f, r = S(""), l = S(0), N = S(null), x = S([]);
+  setup(w, { emit: f }) {
+    const g = w, o = f, r = S(""), l = S(0), N = S(null), x = S([]);
     let A = 0, M = null;
     function k() {
       M && (clearTimeout(M), M = null);
@@ -960,7 +960,7 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
     function P(v) {
       v.key === "Escape" ? o("close") : v.key === "ArrowDown" && c.value.length ? (v.preventDefault(), l.value = (l.value + 1) % c.value.length) : v.key === "ArrowUp" && c.value.length ? (v.preventDefault(), l.value = (l.value - 1 + c.value.length) % c.value.length) : v.key === "Enter" && c.value[l.value] && (v.preventDefault(), D(c.value[l.value]));
     }
-    return (v, T) => y.open ? (s(), p("div", {
+    return (v, T) => w.open ? (s(), p("div", {
       key: 0,
       class: "wkq-backdrop",
       onMousedown: T[2] || (T[2] = Ae((X) => o("close"), ["self"]))
@@ -1035,28 +1035,28 @@ const kn = { class: "kx-loading kx-loading-centered" }, mn = { class: "kx-loadin
     ], 32)) : L("", !0);
   }
 }), Ht = "kb10:wiki:navWidth", To = 220, So = 560;
-function Ut(y) {
-  return Math.max(To, Math.min(So, y));
+function Ut(w) {
+  return Math.max(To, Math.min(So, w));
 }
 function Po() {
-  const y = Number(localStorage.getItem(Ht));
-  return Number.isFinite(y) && y > 0 ? Ut(y) : 300;
+  const w = Number(localStorage.getItem(Ht));
+  return Number.isFinite(w) && w > 0 ? Ut(w) : 300;
 }
 function Do() {
-  const y = S(Po()), f = S(null), g = S(!1);
+  const w = S(Po()), f = S(null), g = S(!1);
   function o(N) {
     const x = f.value;
     if (!x) return;
     const A = x.getBoundingClientRect();
-    y.value = Ut(N.clientX - A.left);
+    w.value = Ut(N.clientX - A.left);
   }
   function r() {
-    g.value = !1, window.removeEventListener("pointermove", o), window.removeEventListener("pointerup", r), localStorage.setItem(Ht, String(Math.round(y.value)));
+    g.value = !1, window.removeEventListener("pointermove", o), window.removeEventListener("pointerup", r), localStorage.setItem(Ht, String(Math.round(w.value)));
   }
   function l(N) {
     N.preventDefault(), g.value = !0, window.addEventListener("pointermove", o), window.addEventListener("pointerup", r);
   }
-  return Xe(r), { navWidth: y, railRef: f, navDragging: g, onStart: l };
+  return Xe(r), { navWidth: w, railRef: f, navDragging: g, onStart: l };
 }
 const Lo = {
   key: 0,
@@ -1072,12 +1072,14 @@ const Lo = {
     targetSection: { default: "" },
     activeTopicId: { default: "" },
     openedFromGraph: { type: Boolean, default: !1 },
+    active: { type: Boolean, default: !0 },
+    kbDeleted: { type: Boolean, default: !1 },
     connectionsNonce: { default: 0 },
     loading: { type: Boolean }
   },
   emits: ["select", "update:activeTopicId", "open-graph", "changed", "reload"],
-  setup(y, { emit: f }) {
-    const g = Qt(() => import("./TiptapDocWorkspace-BTW8mhF0.js")), o = y, r = f, { navWidth: l, railRef: N, navDragging: x, onStart: A } = Do(), { canWrite: M } = qt(() => o.kbId), k = B(() => o.concepts.find((d) => d.is_root) || null), c = B(() => {
+  setup(w, { emit: f }) {
+    const g = Qt(() => import("./TiptapDocWorkspace-D6YMq8Qs.js")), o = w, r = f, { navWidth: l, railRef: N, navDragging: x, onStart: A } = Do(), { canWrite: M } = qt(() => o.kbId), k = B(() => o.concepts.find((d) => d.is_root) || null), c = B(() => {
       if (o.wikiTree && Array.isArray(o.wikiTree.pages)) return o.wikiTree.pages;
       const d = /* @__PURE__ */ new Map();
       for (const u of o.concepts)
@@ -1116,7 +1118,7 @@ const Lo = {
     me(() => o.activeTopicId, (d) => {
       d !== void 0 && d !== Z.value && (Z.value = d);
     });
-    function ne(d) {
+    function te(d) {
       Z.value = d, r("update:activeTopicId", d);
     }
     const Y = B(() => new Set(o.concepts.map((d) => d.id))), De = B(() => {
@@ -1214,7 +1216,7 @@ const Lo = {
       await Me(d.pageId, { parent_page_id: d.parentPageId ?? "" });
     }
     function Fe() {
-      G.value = null, ne(""), ce.value = "", q.value = !1, C.value = !1, r("select", "");
+      G.value = null, te(""), ce.value = "", q.value = !1, C.value = !1, r("select", "");
     }
     function ze() {
       if (o.openedFromGraph) {
@@ -1224,12 +1226,12 @@ const Lo = {
       Fe();
     }
     function ke(d) {
-      G.value = null, ne(""), q.value = !1, C.value = !1, b.value = !1;
+      G.value = null, te(""), q.value = !1, C.value = !1, b.value = !1;
       const a = d.pageId === se.value?.id;
       ce.value = d.sectionSlug || "", a && d.sectionSlug ? ee.value?.scrollToHeading?.(d.sectionSlug) : r("select", d.pageId);
     }
     function _e(d) {
-      G.value = null, ne(Z.value === d ? "" : d), q.value = !1, C.value = !1, r("select", "");
+      G.value = null, te(Z.value === d ? "" : d), q.value = !1, C.value = !1, r("select", "");
     }
     function Ye() {
       o.kbId && se.value?.id && At(o.kbId, se.value.id), j.value++, r("changed");
@@ -1243,7 +1245,7 @@ const Lo = {
       x: 0,
       y: 0,
       page: null
-    }), w = B(() => {
+    }), y = B(() => {
       const d = Te.value.page;
       if (!d) return [];
       const a = [
@@ -1327,7 +1329,7 @@ const Lo = {
       class: oe(["wk", { "wk-dragging": h(x) }]),
       style: bt({ "--kx-rail-width": h(l) + "px" })
     }, [
-      c.value.length || D.value.length || G.value || y.concepts.length ? (s(), pe(h(en), { key: 0 }, {
+      c.value.length || D.value.length || G.value || w.concepts.length ? (s(), pe(h(en), { key: 0 }, {
         rail: ae(() => [
           $(h(nn), { title: "Wiki" }, {
             actions: ae(() => [
@@ -1342,8 +1344,8 @@ const Lo = {
                 icon: "tabler:refresh",
                 label: "Refresh",
                 size: "sm",
-                disabled: y.loading,
-                spin: y.loading,
+                disabled: w.loading,
+                spin: w.loading,
                 onClick: a[1] || (a[1] = (u) => r("reload"))
               }, null, 8, ["disabled", "spin"]),
               h(M) ? (s(), pe(h(We), {
@@ -1386,7 +1388,7 @@ const Lo = {
         default: ae(() => [
           q.value ? (s(), p("div", Lo, [
             $(h(tn), {
-              "kb-id": y.kbId,
+              "kb-id": w.kbId,
               layout: "panel",
               ask: "",
               placeholder: "Search or ask this wiki…",
@@ -1397,9 +1399,11 @@ const Lo = {
             ref_key: "editorRef",
             ref: ee,
             key: se.value.id,
-            "kb-id": y.kbId,
+            "kb-id": w.kbId,
             node: se.value,
             "can-write": h(M),
+            active: w.active,
+            "kb-deleted": w.kbDeleted,
             "library-org": !1,
             "wiki-mode": !0,
             "wiki-pages": c.value,
@@ -1408,7 +1412,7 @@ const Lo = {
             "has-right-rail": !0,
             "show-mobile-nav": !0,
             "show-back": !0,
-            "back-label": y.openedFromGraph ? "Back to Graph" : "Back to Home",
+            "back-label": w.openedFromGraph ? "Back to Graph" : "Back to Home",
             topics: fe.value?.topics || [],
             onBack: ze,
             onOpenCrumb: a[11] || (a[11] = (u) => ke({ pageId: u })),
@@ -1424,16 +1428,16 @@ const Lo = {
             "bar-extra": ae(() => [
               t("button", {
                 type: "button",
-                class: oe(["wk-graph-jump", { "is-return": y.openedFromGraph }]),
+                class: oe(["wk-graph-jump", { "is-return": w.openedFromGraph }]),
                 "data-testid": "doc-show-in-graph",
-                title: y.openedFromGraph ? "Return to this node in Graph (Alt+G)" : "Show this page in Graph (Alt+G)",
+                title: w.openedFromGraph ? "Return to this node in Graph (Alt+G)" : "Show this page in Graph (Alt+G)",
                 onClick: a[7] || (a[7] = (u) => r("open-graph", De.value))
               }, [
                 $(h(O), {
-                  icon: y.openedFromGraph ? "tabler:arrow-back-up" : "tabler:topology-star-3",
+                  icon: w.openedFromGraph ? "tabler:arrow-back-up" : "tabler:topology-star-3",
                   "aria-hidden": "true"
                 }, null, 8, ["icon"]),
-                t("span", Ro, _(y.openedFromGraph ? "Back to Graph" : "Show in Graph"), 1)
+                t("span", Ro, _(w.openedFromGraph ? "Back to Graph" : "Show in Graph"), 1)
               ], 10, No),
               at(d.$slots, "view-switch"),
               $(h(We), {
@@ -1445,13 +1449,13 @@ const Lo = {
             ]),
             "right-rail": ae(() => [
               $(Ot, {
-                "kb-id": y.kbId,
+                "kb-id": w.kbId,
                 "page-id": se.value.id,
                 "page-title": fe.value?.title || h(it)(se.value),
                 headings: $e.value,
                 "active-heading": Q.value,
                 "fallback-topics": fe.value?.topics || [],
-                "refresh-nonce": y.connectionsNonce + j.value,
+                "refresh-nonce": w.connectionsNonce + j.value,
                 onScrollHeading: a[9] || (a[9] = (u) => ee.value?.scrollToHeading?.(u)),
                 onOpenPage: ke,
                 onOpenGraph: a[10] || (a[10] = (u) => r("open-graph", u)),
@@ -1459,7 +1463,7 @@ const Lo = {
               }, null, 8, ["kb-id", "page-id", "page-title", "headings", "active-heading", "fallback-topics", "refresh-nonce"])
             ]),
             _: 3
-          }, 8, ["kb-id", "node", "can-write", "wiki-pages", "scroll-to-section", "breadcrumbs", "back-label", "topics"])) : (s(), pe(Ri, {
+          }, 8, ["kb-id", "node", "can-write", "active", "kb-deleted", "wiki-pages", "scroll-to-section", "breadcrumbs", "back-label", "topics"])) : (s(), pe(Ri, {
             key: 2,
             title: X.value,
             description: K.value,
@@ -1475,7 +1479,7 @@ const Lo = {
             onCreatePage: a[18] || (a[18] = (u) => he()),
             onUpload: a[19] || (a[19] = (u) => U.value = "add"),
             onOpenGraph: a[20] || (a[20] = (u) => r("open-graph", u)),
-            onClearTopic: a[21] || (a[21] = (u) => ne("")),
+            onClearTopic: a[21] || (a[21] = (u) => te("")),
             onOpenQuickSearch: a[22] || (a[22] = (u) => E.value = !0),
             onOpenMobileNav: a[23] || (a[23] = (u) => C.value = !0),
             onDeletePage: a[24] || (a[24] = (u) => re.value = { id: u.id, metadata: u.metadata || { title: u.title }, external_id: u.external_id })
@@ -1497,7 +1501,7 @@ const Lo = {
         onCta: a[25] || (a[25] = (u) => he())
       }, null, 8, ["cta"])),
       $(Mo, {
-        "kb-id": y.kbId,
+        "kb-id": w.kbId,
         open: E.value,
         pages: c.value,
         topics: D.value,
@@ -1514,7 +1518,7 @@ const Lo = {
       }, {
         default: ae(() => [
           $(an, {
-            "kb-id": y.kbId,
+            "kb-id": w.kbId,
             noun: "page",
             onChanged: et
           }, null, 8, ["kb-id"])
@@ -1555,13 +1559,13 @@ const Lo = {
       }, {
         default: ae(() => [
           $(Ot, {
-            "kb-id": y.kbId,
+            "kb-id": w.kbId,
             "page-id": se.value.id,
             "page-title": fe.value?.title || h(it)(se.value),
             headings: $e.value,
             "active-heading": Q.value,
             "fallback-topics": fe.value?.topics || [],
-            "refresh-nonce": y.connectionsNonce + j.value,
+            "refresh-nonce": w.connectionsNonce + j.value,
             onScrollHeading: a[32] || (a[32] = (u) => {
               b.value = !1, ee.value?.scrollToHeading?.(u);
             }),
@@ -1580,7 +1584,7 @@ const Lo = {
         open: Te.value.open,
         x: Te.value.x,
         y: Te.value.y,
-        items: w.value,
+        items: y.value,
         onPick: ue,
         onClose: a[36] || (a[36] = (u) => Te.value.open = !1)
       }, null, 8, ["open", "x", "y", "items"]),
@@ -1597,9 +1601,9 @@ const Lo = {
         onConfirm: Se
       }, {
         default: ae(() => [
-          a[39] || (a[39] = te(" Remove ", -1)),
+          a[39] || (a[39] = ne(" Remove ", -1)),
           t("strong", null, _(re.value ? h(it)(re.value) : ""), 1),
-          a[40] || (a[40] = te(" permanently from this wiki? It and its indexed chunks are deleted; the change applies once indexing catches up. ", -1))
+          a[40] || (a[40] = ne(" permanently from this wiki? It and its indexed chunks are deleted; the change applies once indexing catches up. ", -1))
         ]),
         _: 1
       }, 8, ["open", "subtitle", "busy"])) : L("", !0)
@@ -1842,15 +1846,15 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
     loading: { type: Boolean }
   },
   emits: ["select", "open-page", "open-topic", "back-to-pages", "reload"],
-  setup(y, { expose: f, emit: g }) {
-    const o = y, r = g, l = S("all"), N = S(!0), x = S(""), A = S(null), M = S(null), k = S(""), c = S(null), D = S(null), P = S(0), v = S(0), T = S(1), X = S(!1);
+  setup(w, { expose: f, emit: g }) {
+    const o = w, r = g, l = S("all"), N = S(!0), x = S(""), A = S(null), M = S(null), k = S(""), c = S(null), D = S(null), P = S(0), v = S(0), T = S(1), X = S(!1);
     let K = !1;
     const I = /* @__PURE__ */ new Map(), G = S([]), W = S([]);
     let Z = "", ce = 0, q = null, E = null, C = null, b = null, U = null, j = null, ee = null, Ie = 0;
     const Q = B(() => {
       const i = o.concepts.filter((e) => !e.is_root);
       return i.length ? i : o.concepts;
-    }), ne = B(() => {
+    }), te = B(() => {
       const i = /* @__PURE__ */ new Map();
       for (const e of Q.value) i.set(e.id, e);
       return i;
@@ -1861,7 +1865,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
     const De = B(() => {
       const i = /* @__PURE__ */ new Map();
       for (const e of o.edges)
-        !ne.value.has(e.from_node_id) || !ne.value.has(e.to_node_id) || (i.set(e.from_node_id, (i.get(e.from_node_id) || 0) + 1), i.set(e.to_node_id, (i.get(e.to_node_id) || 0) + 1));
+        !te.value.has(e.from_node_id) || !te.value.has(e.to_node_id) || (i.set(e.from_node_id, (i.get(e.from_node_id) || 0) + 1), i.set(e.to_node_id, (i.get(e.to_node_id) || 0) + 1));
       return i;
     }), we = B(() => {
       let i = 0, e = 0, n = 0, m = 0;
@@ -1886,7 +1890,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
         m || (m = /* @__PURE__ */ new Set([e.to]), i.set(e.to, m)), m.add(e.from);
       }
       return i;
-    }), V = B(() => o.selectedId && ne.value.get(o.selectedId) || null), xe = B(() => {
+    }), V = B(() => o.selectedId && te.value.get(o.selectedId) || null), xe = B(() => {
       if (!V.value) return [];
       const i = V.value.id;
       return o.edges.filter((e) => e.to_node_id === i && e.edge_type !== "has_section" && e.edge_type !== "categorized_as");
@@ -1902,7 +1906,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
         m.edge_type === "categorized_as" && m.to_node_id === i.id && e.add(m.from_node_id);
       const n = [];
       for (const m of e) {
-        const F = ne.value.get(m);
+        const F = te.value.get(m);
         F && Y(F) === "page" && n.push(F);
       }
       return n.sort((m, F) => (m.label || "").localeCompare(F.label || "")), n;
@@ -1935,7 +1939,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
     }
     function ke(i) {
       C && clearTimeout(C);
-      const e = ne.value.get(i), n = ze(e);
+      const e = te.value.get(i), n = ze(e);
       !n || !o.kbId || (C = setTimeout(() => {
         C = null, xt(o.kbId, n), lt(o.kbId, n);
       }, 140));
@@ -1969,7 +1973,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
     me(V, (i) => {
       Te(i);
     }, { immediate: !0 });
-    function w() {
+    function y() {
       const i = c.value?.getBoundingClientRect();
       return { w: i?.width || 1e3, h: i?.height || 660 };
     }
@@ -1998,7 +2002,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
       };
     }
     function re() {
-      const { w: i, h: e } = w(), n = i / 2, m = e / 2, F = Q.value, H = /* @__PURE__ */ new Map();
+      const { w: i, h: e } = y(), n = i / 2, m = e / 2, F = Q.value, H = /* @__PURE__ */ new Map();
       let le = 0;
       const ve = F.filter((z) => Y(z) === "topic"), ye = F.filter((z) => Y(z) === "page"), be = F.filter((z) => Y(z) === "section");
       for (const z of F) {
@@ -2076,7 +2080,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
     }
     function a(i = !1) {
       if (!G.value.length) return;
-      const { w: e, h: n } = w();
+      const { w: e, h: n } = y();
       if (e < 2 || n < 2) return;
       let m = 1 / 0, F = 1 / 0, H = -1 / 0, le = -1 / 0;
       for (const Pe of G.value)
@@ -2089,17 +2093,17 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
     }
     function u(i, e) {
       if (!i) return;
-      e?.ensureVisible && ne.value.has(i) && !fe.value.has(i) && (l.value = "all", x.value = "", Y(ne.value.get(i)) === "section" && (N.value = !0), Z && ie());
+      e?.ensureVisible && te.value.has(i) && !fe.value.has(i) && (l.value = "all", x.value = "", Y(te.value.get(i)) === "section" && (N.value = !0), Z && ie());
       const n = I.get(i);
       if (!n) return;
-      const { w: m, h: F } = w();
+      const { w: m, h: F } = y();
       if (m < 2 || F < 2) return;
       const H = Math.max(T.value, 1.05), le = m > 760 ? -155 : 0, ve = m <= 760 ? -130 : 0, ye = m / 2 + le - n.x * H, be = F / 2 + ve - n.y * H;
       et(ye, be, H, e?.animate ?? !0), e?.pulse && d(i);
     }
     function Ne(i) {
       if (!o.active) return;
-      const { w: e, h: n } = w();
+      const { w: e, h: n } = y();
       if ((e < 2 || n < 2) && ce < 40) {
         ce++, requestAnimationFrame(() => Ne(i));
         return;
@@ -2127,7 +2131,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
     }
     function $t(i) {
       Se();
-      const { w: e, h: n } = w(), m = Math.max(0.18, Math.min(4, T.value * i));
+      const { w: e, h: n } = y(), m = Math.max(0.18, Math.min(4, T.value * i));
       P.value = e / 2 - (e / 2 - P.value) * (m / T.value), v.value = n / 2 - (n / 2 - v.value) * (m / T.value), T.value = m, K = !0;
     }
     function Vt(i) {
@@ -2187,7 +2191,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
       e === "section" && i.page_id ? r("open-page", { pageId: i.page_id, sectionSlug: i.section_slug }) : e === "page" ? r("open-page", { pageId: i.id }) : e === "topic" && r("open-topic", i.id);
     }
     function It(i) {
-      const e = ne.value.get(i);
+      const e = te.value.get(i);
       e && gt(e);
     }
     function Mt() {
@@ -2265,7 +2269,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
             class: oe(["wkg-pill", { on: l.value === "all" }]),
             onClick: e[2] || (e[2] = (n) => l.value = "all")
           }, [
-            e[16] || (e[16] = te(" All ", -1)),
+            e[16] || (e[16] = ne(" All ", -1)),
             t("span", null, _(we.value.all), 1)
           ], 2),
           t("button", {
@@ -2273,7 +2277,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
             class: oe(["wkg-pill", { on: l.value === "pages" }]),
             onClick: e[3] || (e[3] = (n) => l.value = "pages")
           }, [
-            e[17] || (e[17] = te(" Pages ", -1)),
+            e[17] || (e[17] = ne(" Pages ", -1)),
             t("span", null, _(we.value.pages), 1)
           ], 2),
           t("button", {
@@ -2281,7 +2285,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
             class: oe(["wkg-pill is-sec", { on: l.value === "sections" }]),
             onClick: e[4] || (e[4] = (n) => l.value = "sections")
           }, [
-            e[18] || (e[18] = te(" # Sections ", -1)),
+            e[18] || (e[18] = ne(" # Sections ", -1)),
             t("span", null, _(we.value.sections), 1)
           ], 2),
           we.value.topics ? (s(), p("button", {
@@ -2290,7 +2294,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
             class: oe(["wkg-pill is-topic", { on: l.value === "topics" }]),
             onClick: e[5] || (e[5] = (n) => l.value = "topics")
           }, [
-            e[19] || (e[19] = te(" Topics ", -1)),
+            e[19] || (e[19] = ne(" Topics ", -1)),
             t("span", null, _(we.value.topics), 1)
           ], 2)) : L("", !0),
           we.value.orphans ? (s(), p("button", {
@@ -2299,7 +2303,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
             class: oe(["wkg-pill is-warn", { on: l.value === "orphans" }]),
             onClick: e[6] || (e[6] = (n) => l.value = "orphans")
           }, [
-            e[20] || (e[20] = te(" Orphans ", -1)),
+            e[20] || (e[20] = ne(" Orphans ", -1)),
             t("span", null, _(we.value.orphans), 1)
           ], 2)) : L("", !0)
         ]),
@@ -2320,7 +2324,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
           icon: "tabler:refresh",
           label: "Refresh graph",
           size: "sm",
-          spin: y.loading,
+          spin: w.loading,
           onClick: e[8] || (e[8] = (n) => r("reload"))
         }, null, 8, ["spin"])
       ]),
@@ -2355,7 +2359,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
               (s(!0), p(J, null, de(G.value, (n) => (s(), p("g", {
                 key: n.id,
                 transform: `translate(${n.x},${n.y})`,
-                class: oe(["wkg-node", [`kind-${n.kind}`, { dim: Xt(n.id), sel: n.id === y.selectedId, hov: n.id === A.value, pulsing: n.id === M.value }]]),
+                class: oe(["wkg-node", [`kind-${n.kind}`, { dim: Xt(n.id), sel: n.id === w.selectedId, hov: n.id === A.value, pulsing: n.id === M.value }]]),
                 "data-node-id": n.id,
                 onMousedown: (m) => Kt(m, n.id),
                 onMouseenter: (m) => Ye(n.id),
@@ -2501,7 +2505,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
                   "aria-hidden": "true"
                 }),
                 t("span", la, [
-                  e[27] || (e[27] = te("Inside ", -1)),
+                  e[27] || (e[27] = ne("Inside ", -1)),
                   t("b", null, _(V.value.page_title), 1)
                 ])
               ])) : V.value.description || k.value ? (s(), p("p", ra, _(V.value.description || k.value), 1)) : L("", !0),
@@ -2512,7 +2516,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
                   onClick: Mt
                 }, {
                   default: ae(() => [
-                    te(_(Y(V.value) === "section" ? "Jump to § Section" : Y(V.value) === "topic" ? he.value.length ? `Browse ${he.value.length} ${he.value.length === 1 ? "page" : "pages"}` : "View in Wiki" : "Open page"), 1)
+                    ne(_(Y(V.value) === "section" ? "Jump to § Section" : Y(V.value) === "topic" ? he.value.length ? `Browse ${he.value.length} ${he.value.length === 1 ? "page" : "pages"}` : "View in Wiki" : "Open page"), 1)
                   ]),
                   _: 1
                 }, 8, ["icon"]),
@@ -2524,7 +2528,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
                   onClick: e[15] || (e[15] = (n) => r("open-page", { pageId: V.value.page_id }))
                 }, {
                   default: ae(() => [...e[28] || (e[28] = [
-                    te("Full page", -1)
+                    ne("Full page", -1)
                   ])]),
                   _: 1
                 })) : L("", !0),
@@ -2587,7 +2591,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
                       key: n.id,
                       type: "button",
                       class: "wkr-topic-chip",
-                      onClick: (m) => ne.value.has(n.id) ? r("select", n.id) : r("open-topic", n.id)
+                      onClick: (m) => te.value.has(n.id) ? r("select", n.id) : r("open-topic", n.id)
                     }, [
                       $(h(O), {
                         icon: "tabler:topology-star-3",
@@ -2609,10 +2613,10 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
                       onMouseenter: (m) => ke(n.from_node_id),
                       onClick: (m) => r("select", n.from_node_id)
                     }, [
-                      t("span", Sa, _(n.from_label || ne.value.get(n.from_node_id)?.label || n.from_node_id.slice(0, 8)), 1),
+                      t("span", Sa, _(n.from_label || te.value.get(n.from_node_id)?.label || n.from_node_id.slice(0, 8)), 1),
                       n.context_snippet ? (s(), p("span", Pa, _(n.context_snippet), 1)) : L("", !0)
                     ], 40, Ta),
-                    ne.value.has(n.from_node_id) ? (s(), p("button", {
+                    te.value.has(n.from_node_id) ? (s(), p("button", {
                       key: 0,
                       type: "button",
                       class: "wkg-prev-rel-go",
@@ -2639,10 +2643,10 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
                       onMouseenter: (m) => ke(n.to_node_id),
                       onClick: (m) => r("select", n.to_node_id)
                     }, [
-                      t("span", Ea, _(n.to_label || ne.value.get(n.to_node_id)?.label || n.to_node_id.slice(0, 8)), 1),
+                      t("span", Ea, _(n.to_label || te.value.get(n.to_node_id)?.label || n.to_node_id.slice(0, 8)), 1),
                       n.link_text ? (s(), p("span", Aa, _(n.link_text), 1)) : L("", !0)
                     ], 40, Ra),
-                    ne.value.has(n.to_node_id) ? (s(), p("button", {
+                    te.value.has(n.to_node_id) ? (s(), p("button", {
                       key: 0,
                       type: "button",
                       class: "wkg-prev-rel-go",
@@ -2679,61 +2683,62 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
   "aria-label": "Wiki mode"
 }, Wt = "kb10:wiki:view", za = /* @__PURE__ */ Be({
   __name: "KbWiki",
-  setup(y) {
+  setup(w) {
     const f = fn(), g = hn(), o = B(() => f.value.config?.kb_id || ""), r = B(() => f.value.config?.route || "");
     let l = !1;
     function N() {
-      const w = f.value.config?.view;
-      return w === "graph" || w === "wiki" ? w : localStorage.getItem(Wt) === "graph" ? "graph" : "wiki";
+      const y = f.value.config?.view;
+      return y === "graph" || y === "wiki" ? y : localStorage.getItem(Wt) === "graph" ? "graph" : "wiki";
     }
     const x = S(N()), A = S(x.value === "graph"), M = S(0), k = S(!1), c = S(""), D = S("");
-    function P(w, R) {
-      w === "graph" ? (A.value = !0, k.value = !1, R?.focusGraph && M.value++) : R?.fromGraph !== void 0 && (k.value = R.fromGraph), x.value = w;
+    function P(y, R) {
+      y === "graph" ? (A.value = !0, k.value = !1, R?.focusGraph && M.value++) : R?.fromGraph !== void 0 && (k.value = R.fromGraph), x.value = y;
       try {
-        localStorage.setItem(Wt, w);
+        localStorage.setItem(Wt, y);
       } catch {
       }
     }
-    me(() => f.value.config?.view, (w) => {
-      w === "graph" && x.value !== "graph" ? _e() : w === "wiki" && x.value !== "wiki" && P("wiki", { fromGraph: !1 });
+    me(() => f.value.config?.view, (y) => {
+      y === "graph" && x.value !== "graph" ? _e() : y === "wiki" && x.value !== "wiki" && P("wiki", { fromGraph: !1 });
     });
     const v = S(!1), T = S(""), X = S(""), K = S([]), I = S([]), G = S(null), W = S(""), Z = S(""), ce = S(0), q = S(null), E = S(!1), C = B(() => {
-      const w = q.value;
-      return w ? w.error ? `Graph enrichment failed: ${w.error}` : w.agent_missing ? w.agent_error || "The configured enrichment agent is unavailable; documents fall back to default placement." : "" : "";
+      const y = q.value;
+      return y ? y.error ? `Graph enrichment failed: ${y.error}` : y.agent_missing ? y.agent_error || "The configured enrichment agent is unavailable; documents fall back to default placement." : "" : "";
     }), b = B(() => !!q.value?.error);
     async function U() {
       if (!(!o.value || E.value)) {
         E.value = !0;
         try {
           await Ve.post(`/api/v1/kb10/${o.value}/enrichment`), q.value = null;
-        } catch (w) {
-          Je.handleError(w?.response?.status === 401 ? "auth-expired" : "other", w);
+        } catch (y) {
+          Je.handleError(y?.response?.status === 401 ? "auth-expired" : "other", y);
         } finally {
           E.value = !1;
         }
       }
     }
     const j = B(() => {
-      const w = /* @__PURE__ */ new Map();
-      for (const R of K.value) w.set(R.id, R);
-      return w;
-    }), ee = B(() => new Set((G.value?.pages || []).map((w) => w.id)));
-    function Ie(w) {
+      const y = /* @__PURE__ */ new Map();
+      for (const R of K.value) y.set(R.id, R);
+      return y;
+    }), ee = B(() => new Set((G.value?.pages || []).map((y) => y.id)));
+    function Ie(y) {
       return {
-        home: w.home || null,
-        description: w.description || "",
-        pages: Array.isArray(w.pages) ? w.pages : [],
-        topics: Array.isArray(w.topics) ? w.topics : [],
-        top_sections: Array.isArray(w.top_sections) ? w.top_sections : [],
-        total_links: Number(w.total_links) || 0
+        home: y.home || null,
+        description: y.description || "",
+        pages: Array.isArray(y.pages) ? y.pages : [],
+        topics: Array.isArray(y.topics) ? y.topics : [],
+        top_sections: Array.isArray(y.top_sections) ? y.top_sections : [],
+        total_links: Number(y.total_links) || 0
       };
     }
-    let Q = 0, ne = !1;
-    async function Y(w = !1) {
+    let Q = 0;
+    const te = S(!1);
+    async function Y(y = !1) {
       const R = o.value;
-      if (!R || ne) return;
+      if (!R || te.value) return;
       const ue = ++Q;
-      w || (v.value = !0), T.value = "";
+      y || (v.value = !0), T.value = "";
       try {
         const re = await Ve.get(
           `/api/v1/kb10/${R}/graph?include_indexing=true&include_sections=true&include_tree=true`
@@ -2758,39 +2763,39 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
         const ie = re?.response?.data?.error || re?.message || "could not load the knowledge base";
         T.value = Et(ie) ? Rt : ie, Je.handleError(re?.response?.status === 401 ? "auth-expired" : "other", re);
       } finally {
-        ue === Q && !w && (v.value = !1);
+        ue === Q && !y && (v.value = !1);
       }
     }
-    function De(w) {
-      if ((w || "") !== (W.value || "")) {
-        if (!w) {
+    function De(y) {
+      if ((y || "") !== (W.value || "")) {
+        if (!y) {
           W.value = "";
           return;
         }
-        !j.value.has(w) && !ee.value.has(w) || (l = !0, W.value = w, l = !1);
+        !j.value.has(y) && !ee.value.has(y) || (l = !0, W.value = y, l = !1);
       }
     }
-    me(W, (w) => {
-      l || g("navigate", w || "");
-    }), me(r, (w) => De(w));
+    me(W, (y) => {
+      l || g("navigate", y || "");
+    }), me(r, (y) => De(y));
     let we = null;
     function fe() {
       we && (clearTimeout(we), we = null);
     }
     function se() {
-      ne || !o.value || (fe(), we = setTimeout(() => {
+      te.value || !o.value || (fe(), we = setTimeout(() => {
         we = null, ot(o.value), Y(!0);
       }, 400));
     }
     function V() {
-      ne = !0, Q++, fe(), v.value = !1;
+      te.value = !0, Q++, fe(), v.value = !1;
     }
     let xe = null, $e = 0;
-    function he(w) {
+    function he(y) {
       const R = ++$e;
-      if (ne = !1, xe && (xe(), xe = null), !w) return;
+      if (te.value = !1, xe && (xe(), xe = null), !y) return;
       const ue = un(
-        w,
+        y,
         () => {
           R === $e && se();
         },
@@ -2804,39 +2809,39 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
       }
       xe = ue;
     }
-    function Me(w) {
-      if (w.altKey && !w.metaKey && !w.ctrlKey && w.key.toLowerCase() === "g") {
-        const R = w.target?.tagName;
+    function Me(y) {
+      if (y.altKey && !y.metaKey && !y.ctrlKey && y.key.toLowerCase() === "g") {
+        const R = y.target?.tagName;
         if (R === "INPUT" || R === "TEXTAREA") return;
-        w.preventDefault(), x.value === "graph" ? P("wiki", { fromGraph: !1 }) : _e();
+        y.preventDefault(), x.value === "graph" ? P("wiki", { fromGraph: !1 }) : _e();
       }
     }
     _t(() => window.addEventListener("keydown", Me)), Xe(() => {
       $e++, fe(), window.removeEventListener("keydown", Me), xe && xe();
-    }), me(o, (w, R) => {
-      R && R !== w && ot(R), fe(), W.value = "", Z.value = "", D.value = "", k.value = !1, c.value = "", X.value = "", G.value = null, he(w), Y();
+    }), me(o, (y, R) => {
+      R && R !== y && ot(R), fe(), W.value = "", Z.value = "", D.value = "", k.value = !1, c.value = "", X.value = "", G.value = null, he(y), Y();
     }, { immediate: !0 });
-    function Le(w) {
-      w !== W.value && (W.value = w), x.value === "wiki" && w !== c.value && (k.value = !1);
+    function Le(y) {
+      y !== W.value && (W.value = y), x.value === "wiki" && y !== c.value && (k.value = !1);
     }
-    function Fe(w) {
-      D.value = "", W.value = w.pageId, Z.value = w.sectionSlug || "";
-      const R = w.sectionSlug ? `sec:${w.pageId}#${w.sectionSlug}` : "";
-      c.value = R && j.value.has(R) ? R : w.pageId, P("wiki", { fromGraph: !0 });
+    function Fe(y) {
+      D.value = "", W.value = y.pageId, Z.value = y.sectionSlug || "";
+      const R = y.sectionSlug ? `sec:${y.pageId}#${y.sectionSlug}` : "";
+      c.value = R && j.value.has(R) ? R : y.pageId, P("wiki", { fromGraph: !0 });
     }
-    function ze(w) {
-      D.value = w, W.value = "", Z.value = "", c.value = w, P("wiki", { fromGraph: !0 });
+    function ze(y) {
+      D.value = y, W.value = "", Z.value = "", c.value = y, P("wiki", { fromGraph: !0 });
     }
-    function ke(w) {
-      if (w && j.value.has(w)) return w;
+    function ke(y) {
+      if (y && j.value.has(y)) return y;
       if (W.value && Z.value) {
         const R = `sec:${W.value}#${Z.value}`;
         if (j.value.has(R)) return R;
       }
       return W.value && j.value.has(W.value) ? W.value : D.value && j.value.has(D.value) ? D.value : c.value && j.value.has(c.value) ? c.value : "";
     }
-    function _e(w) {
-      const R = ke(w);
+    function _e(y) {
+      const R = ke(y);
       R && (W.value = R), P("graph", { focusGraph: !!R });
     }
     function Ye() {
@@ -2848,13 +2853,13 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
     function Te() {
       o.value && ot(o.value), Y();
     }
-    return (w, R) => (s(), p("div", Wa, [
+    return (y, R) => (s(), p("div", Wa, [
       T.value ? (s(), pe(h(mt), {
         key: 0,
         tone: "info"
       }, {
         default: ae(() => [
-          te(_(T.value), 1)
+          ne(_(T.value), 1)
         ]),
         _: 1
       })) : L("", !0),
@@ -2863,7 +2868,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
         role: "status"
       }, {
         default: ae(() => [
-          te(_(X.value), 1)
+          ne(_(X.value), 1)
         ]),
         _: 1
       })) : L("", !0),
@@ -2872,7 +2877,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
         tone: "warn"
       }, {
         default: ae(() => [
-          te(_(C.value) + " ", 1),
+          ne(_(C.value) + " ", 1),
           b.value ? (s(), p("button", {
             key: 0,
             type: "button",
@@ -2898,6 +2903,8 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
           "target-section": Z.value,
           "active-topic-id": D.value,
           "opened-from-graph": k.value,
+          active: x.value === "wiki",
+          "kb-deleted": te.value,
           "connections-nonce": ce.value,
           loading: v.value,
           onSelect: Le,
@@ -2937,7 +2944,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
             ])
           ]),
           _: 1
-        }, 8, ["kb-id", "concepts", "edges", "wiki-tree", "selected-id", "target-section", "active-topic-id", "opened-from-graph", "connections-nonce", "loading"]), [
+        }, 8, ["kb-id", "concepts", "edges", "wiki-tree", "selected-id", "target-section", "active-topic-id", "opened-from-graph", "active", "kb-deleted", "connections-nonce", "loading"]), [
           [Lt, x.value === "wiki"]
         ]),
         A.value ? st((s(), pe(Ga, {

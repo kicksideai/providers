@@ -58,6 +58,7 @@ export interface UseCollabDocOptions {
   kbId: () => string
   nodeId: () => string
   canWrite: () => boolean
+  isDeleted?: () => boolean
   userName?: () => string
   debounceMs?: number
   settleIdleMs?: number
@@ -145,7 +146,7 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
   }
 
   function onPageHide() {
-    if (!active || destroyed || status.value !== 'connected') return
+    if (!active || destroyed || status.value !== 'connected' || opts.isDeleted?.()) return
     const kb = opts.kbId()
     const node = opts.nodeId()
     if (!kb || !node) return
@@ -283,7 +284,7 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
   }
 
   async function pollCatchup() {
-    if (!active || status.value !== 'connected' || destroyed) return
+    if (!active || status.value !== 'connected' || destroyed || opts.isDeleted?.()) return
     const kb = opts.kbId()
     const node = opts.nodeId()
     if (!kb || !node) return
@@ -608,7 +609,19 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
     if (presenceTimer !== null) { clearTimeout(presenceTimer); presenceTimer = null }
   }
 
+  function markDeleted() {
+    active = false
+    pendingDeltas = []
+    dirtySinceSettle.value = false
+    cleanupTimersAndSubs()
+    status.value = 'idle'
+  }
+
   async function leave(settleIfDirty = true, explicitTitle?: string, snapshotMd?: string) {
+    if (opts.isDeleted?.()) {
+      markDeleted()
+      return
+    }
     const wasConnected = status.value === 'connected'
     let mdToSettle = snapshotMd
     if (wasConnected && settleIfDirty && dirtySinceSettle.value && opts.canWrite() && typeof mdToSettle !== 'string') {
@@ -624,7 +637,7 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
     status.value = 'idle'
     const kb = opts.kbId()
     const node = opts.nodeId()
-    if (wasConnected && kb && node) {
+    if (wasConnected && kb && node && !opts.isDeleted?.()) {
       await api.post(`/api/v1/kb10/${encodeURIComponent(kb)}/documents/${encodeURIComponent(node)}/live/leave`, {}).catch(() => {})
     }
   }
@@ -666,6 +679,7 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
     myColor,
     join,
     leave,
+    markDeleted,
     dispose,
     flush,
     settle,

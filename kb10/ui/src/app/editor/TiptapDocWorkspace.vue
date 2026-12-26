@@ -44,6 +44,8 @@ const props = withDefaults(defineProps<{
   kbId: string
   node: BrowseNode
   canWrite: boolean
+  active?: boolean
+  kbDeleted?: boolean
   backLabel?: string
   showBack?: boolean
   folders?: LibraryFolder[]
@@ -58,6 +60,8 @@ const props = withDefaults(defineProps<{
   hasRightRail?: boolean
   showMobileNav?: boolean
 }>(), {
+  active: true,
+  kbDeleted: false,
   backLabel: 'Back',
   showBack: true,
   folders: () => [],
@@ -156,6 +160,7 @@ const collab = useCollabDoc({
   kbId: () => props.kbId,
   nodeId: () => props.node.id,
   canWrite: () => isEditable.value,
+  isDeleted: () => props.kbDeleted,
   userName: () => props.userName || 'You',
   onSettled: (res) => {
     version.value = res.version
@@ -476,7 +481,7 @@ async function loadDocument() {
     comments.value = bundle.comments
 
     if (unmounted || seq !== loadSeq) return
-    if (!isSpreadsheet.value && !isLargeReadOnly.value) {
+    if (!isSpreadsheet.value && !isLargeReadOnly.value && props.active && !props.kbDeleted) {
       await collab.join(loadedContent, loadedVersion)
       if (unmounted || seq !== loadSeq) return
       mountEditor()
@@ -718,6 +723,23 @@ watch([() => props.kbId, () => props.node.id], async ([nextKb, nextId], [prevKb,
   await collab.leave(true, title.value)
   await loadDocument()
 }, { immediate: true })
+
+watch(() => props.kbDeleted, (deleted) => {
+  if (deleted) collab.markDeleted()
+})
+
+watch(() => props.active, async (isActive, wasActive) => {
+  if (isActive === wasActive) return
+  if (!isActive) {
+    await collab.leave(true, title.value)
+    return
+  }
+  if (!unmounted && !props.kbDeleted && !loading.value && !isSpreadsheet.value && !isLargeReadOnly.value && collab.status.value === 'idle') {
+    destroyEditor()
+    await collab.join(rawContent.value, version.value)
+    if (!unmounted && !props.kbDeleted && props.active) mountEditor()
+  }
+})
 
 watch(() => props.scrollToSection, (slug) => {
   if (slug && !loading.value) {
