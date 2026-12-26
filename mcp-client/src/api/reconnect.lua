@@ -9,10 +9,21 @@ local function write(res: any, status: any, payload: any)
     res:set_status(status); res:write_json(payload)
 end
 
+local function sanitize_private_context(value: any): { [string]: any }
+    local clean: { [string]: any } = {}
+    if type(value) ~= "table" then return clean end
+    for k, v in pairs(value) do
+        if type(k) ~= "string" or k:sub(1, 1) ~= "_" then
+            clean[k] = v
+        end
+    end
+    return clean
+end
+
 local function update_context(service: any, component_id: string, value: any): (boolean, any?)
     local result, err = service:update({
         component_id = component_id,
-        commands = { { type = "SET_CONTEXT", payload = { private_context = value } } },
+        commands = { { type = "SET_CONTEXT", payload = { private_context = sanitize_private_context(value) } } },
     })
     if err or not result or result.success == false then
         return false, err or (result and result.error) or "update failed"
