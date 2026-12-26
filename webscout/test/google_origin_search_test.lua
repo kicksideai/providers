@@ -130,6 +130,34 @@ local function define_tests()
             test.is_nil((text:find(secret_key, 1, true)))
             test.is_nil((text:find(secret_engine, 1, true)))
         end)
+
+        test.it("denies cloud metadata endpoint_api even under admin wildcard-allow scope", function()
+            local metadata_target = assert(registry.get(PROVIDER_ID))
+            metadata_target.data.endpoints.api = "http://169.254.169.254/latest/meta-data/"
+            local change = assert(registry.snapshot()):changes()
+            assert(change:update(metadata_target))
+            local _, change_err = change:apply()
+            assert(not change_err, tostring(change_err))
+
+            local settings = settings_client()
+            for key, value in pairs({
+                search_provider = "google",
+                google_search_api_key = API_KEY,
+                google_search_engine_id = ENGINE_ID,
+            }) do
+                local res, err = settings:set({ namespace = SETTINGS_NS, key = key, value = value })
+                test.is_nil(err)
+                test.is_true(res and res.success)
+            end
+
+            local out, err = caller():call("kickside.webscout.traits:search", { query = "metadata ssrf probe", timeout = 2 })
+            test.is_nil(out)
+            test.not_nil(err)
+            test.is_true(errors.is(err, errors.UNAVAILABLE))
+            local text = tostring(err)
+            test.contains(text, "not allowed")
+            test.contains(text, "169.254.169.254")
+        end)
     end)
 end
 

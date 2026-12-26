@@ -10,3 +10,20 @@ entries:
       resources: '*'
       actions: http_client.private_ip
       effect: deny
+
+  - name: deny_metadata_egress
+    kind: security.policy
+    meta: { private: true, service_only: true, comment: "Block cloud instance metadata endpoints on search provider calls even for admin callers, while allowing admin-configured loopback and LAN endpoints." }
+    policy:
+      resources:
+        - "169.254.*"
+        - "169.254.169.254"
+        - "169.254.170.2"
+        - "169.254.169.253"
+        - "fd00:ec2::254"
+        - "100.100.100.200"
+        - "::ffff:169.254.*"
+        - "::ffff:a9fe:*"
+        - "::ffff:100.100.100.200"
+      actions: http_client.private_ip
+      effect: deny
