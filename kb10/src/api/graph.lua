@@ -88,9 +88,19 @@ local function handler()
 
     local store_row, store_err = kb_store:get_store({ component_id = kb_id })
     if store_err or not store_row then
-        logger:error("kb10 graph store lookup failed", { kb_id = kb_id, error = tostring(store_err) })
-        res:set_status(http.STATUS.INTERNAL_ERROR)
-        res:write_json({ success = false, error = "failed to get store" })
+        local status = http.STATUS.NOT_FOUND
+        if store_err then
+            local classified = http_errors.classify(store_err)
+            if classified >= 500 then
+                logger:error("kb10 graph store lookup failed", { kb_id = kb_id, error = tostring(store_err) })
+                res:set_status(http.STATUS.INTERNAL_ERROR)
+                res:write_json({ success = false, error = "failed to get store" })
+                return
+            end
+            status = classified
+        end
+        res:set_status(status)
+        res:write_json({ success = false, error = "store not found" })
         return
     end
 
