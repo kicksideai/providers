@@ -322,6 +322,7 @@ local function define_tests()
                     pages_requested = pages_requested + 1
                     test.eq(filter.limit, 100)
                     test.eq(filter.order_by.field, "component_id")
+                    test.eq(filter.order_by.direction, "ASC")
                     local rows: { any } = {}
                     if not filter.after_component_id then
                         for i = 1, 100 do
