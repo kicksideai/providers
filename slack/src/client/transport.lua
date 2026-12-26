@@ -15,15 +15,21 @@ end
 
 -- Reply token use is owned by the connection. A sealed turn reserves its one
 -- provider send before reading the private bot token; outbound use needs WRITE.
-local function reply_connection(component_id: string, outbound: boolean): (types.Conn?, any?)
+local function reply_connection(component_id: string, outbound: boolean): (types.Conn?, error?)
     if outbound then
         local allowed, access_err = component.get_runtime_context(component_id, component.ACCESS.WRITE)
-        if access_err or not allowed then return nil, access_err or "connection write denied" end
+        if access_err or not allowed then
+            return nil, access_err or denied("connection write denied")
+        end
     end
     local ctx, err = component.get_private_runtime_context(component_id)
-    if err or type(ctx) ~= "table" then return nil, err or "reply connection unavailable" end
+    if err or type(ctx) ~= "table" then
+        return nil, err or errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "reply connection unavailable" })
+    end
     local token = trim(ctx.bot_token)
-    if token == "" then return nil, "Slack connection is missing bot_token" end
+    if token == "" then
+        return nil, errors.new({ kind = errors.INVALID, retryable = false, message = "Slack connection is missing bot_token" })
+    end
     return { component_id = component_id, bot_token = token,
         app_token = trim(ctx.app_token), allow_bot_messages = ctx.allow_bot_messages == true }, nil
 end

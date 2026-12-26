@@ -50,6 +50,7 @@ entries:
   - name: ui_server
     kind: ns.requirement
     meta:
+      value_kind: http.service
       comment: HTTP server the PhantomBuster UI static mount attaches to.
       description: HTTP server the PhantomBuster UI static mount attaches to.
     targets:

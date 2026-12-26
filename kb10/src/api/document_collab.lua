@@ -24,8 +24,8 @@ local trim = require("text_trim").trim
 local M = {}
 
 local function reply_error(res: any, err: any)
-    local status, cls = http_errors.classify(err)
-    local msg = cls.kind ~= nil and err:message() or tostring(err or "request failed")
+    local status = http_errors.classify(err)
+    local msg = request.safe_error(status, err, "kb10 document_collab request failed")
     request.reply(res, status, { success = false, error = msg })
 end
 

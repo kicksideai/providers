@@ -32,7 +32,14 @@ local function exercise(failure, expected_status)
     local instance = adapter.new({ http = http_double, security = security_double, component = dependency_double })
     instance.handler()
     test.eq(status, expected_status)
-    local expected = { success = false, error = tostring(failure) }
+    local expected_error
+    if expected_status >= 500 then
+        expected_error = expected_status == 503 and "Service unavailable."
+            or (expected_status == 504 and "Request timed out." or "Internal server error.")
+    else
+        expected_error = type(failure) == "userdata" and failure:message() or tostring(failure)
+    end
+    local expected = { success = false, error = expected_error }
     
     test.eq(encode(response), encode(expected))
 end

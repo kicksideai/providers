@@ -79,6 +79,7 @@ entries:
   - name: env_storage
     kind: ns.requirement
     meta:
+      value_kind: env.storage
       comment: Host supplied env storage.
       description: Host supplied env storage.
     targets:

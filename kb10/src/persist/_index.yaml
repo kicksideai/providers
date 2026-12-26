@@ -17,6 +17,7 @@ entries:
     meta:
       name: ops
       internal: true
+      private: true
       comment: Shared connection acquisition, dialect resolution, vector/placeholder encoding, metadata decode.
     source: file://ops.lua
     modules:
@@ -32,6 +33,7 @@ entries:
     meta:
       name: reader
       internal: true
+      private: true
       reader: true
       comment: Read side — store/node/edge/embedding SELECTs and graph traversal. No writes.
     source: file://reader.lua
@@ -48,6 +50,7 @@ entries:
     meta:
       name: writer
       internal: true
+      private: true
       writer: true
       comment: Internal write side — store/node/edge/embedding inserts/updates/deletes with explicit SQLite cascades, plus the graph-KB root-concept seed on create. Source-content writes are reached through the kb10 injection materializer_store surface.
     source: file://writer.lua
@@ -68,6 +71,7 @@ entries:
     meta:
       name: store
       internal: true
+      private: true
       comment: Internal facade re-exporting reader/writer methods. The lifecycle contract binding + node_store adapt this facade; materializer_store guards source-content writes.
     source: file://store.lua
     imports:
@@ -85,6 +89,7 @@ entries:
     meta:
       name: node_store
       internal: true
+      private: true
       comment: kb10-internal taxonomy/graph node+edge+embedding+vector access (DTO adapter over the store).
     source: file://node_store.lua
     imports:
@@ -101,6 +106,7 @@ entries:
     meta:
       name: maintenance_runs
       internal: true
+      private: true
       comment: Durable progress + outcome records for kb10 maintenance runs (resummarize / re-embed).
     source: file://maintenance_runs.lua
     modules:
@@ -111,6 +117,8 @@ entries:
 
   - name: query_log
     kind: library.lua
+    meta:
+      private: true
     source: file://query_log.lua
     modules: [time, uuid]
     imports:
@@ -121,6 +129,7 @@ entries:
     kind: library.lua
     meta:
       internal: true
+      private: true
       comment: Durable editable document CRUD, immutable version snapshots, and optimistic concurrency (CAS).
     source: file://documents.lua
     modules: [sql, json, hash, uuid]
@@ -133,6 +142,7 @@ entries:
     kind: library.lua
     meta:
       internal: true
+      private: true
       comment: Durable persistence for live CRDT snapshots and append-only binary deltas.
     source: file://document_live.lua
     modules: [sql, uuid]
@@ -144,6 +154,7 @@ entries:
     kind: library.lua
     meta:
       internal: true
+      private: true
       comment: Durable persistence for Library folders, templates, Trash soft-delete, and last-editor metadata.
     source: file://library_org.lua
     modules: [sql, uuid, time]
@@ -155,6 +166,7 @@ entries:
     kind: library.lua
     meta:
       internal: true
+      private: true
       comment: Durable persistence for document edit suggestions (Accept/Decline) and comments.
     source: file://document_collab.lua
     modules: [sql, uuid, time]
@@ -166,6 +178,7 @@ entries:
     kind: library.lua
     meta:
       internal: true
+      private: true
       comment: Durable persistence for Wiki page hierarchy (kb10_wiki_pages) and section-level explicit wiki links (kb10_wiki_links).
     source: file://wiki_structure.lua
     modules: [sql, json, uuid, time]

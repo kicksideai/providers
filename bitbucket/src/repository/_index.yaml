@@ -4,6 +4,8 @@ namespace: kickside.bitbucket.repository
 entries:
   - name: service
     kind: library.lua
+    meta:
+      private: true
     source: file://service.lua
     modules: [ctx]
     imports:

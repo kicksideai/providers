@@ -7,6 +7,7 @@
 local test = require("test")
 local json = require("json")
 local assist = require("assist")
+local recommend_api = require("recommend_api")
 local fixture = require("fixture")
 
 local GENERATE = "kickside.code_execution:generate_code"
@@ -58,6 +59,39 @@ local function define_tests()
             )
             test.eq(invalid.status, 400)
             test.eq(invalid.response.error, "unsupported tool whitelist")
+        end)
+    end)
+
+    test.describe("code_execution recommend_tools HTTP adapter", function()
+        local function exercise_recommend(body: any, call_err: any?): any
+            local encoded, err = json.encode(body)
+            test.is_nil(err)
+            fixture.reset(encoded, call_err)
+            recommend_api.handler()
+            return fixture.captured()
+        end
+
+        test.it("classifies backend errors and redacts 5xx internals", function()
+            local unavailable = exercise_recommend(
+                { need = "find mail tools" },
+                errors.new({ kind = errors.UNAVAILABLE, message = "upstream model error detail" })
+            )
+            test.eq(unavailable.status, 503)
+            test.eq(unavailable.response.error, "Service unavailable.")
+
+            local internal = exercise_recommend(
+                { need = "find mail tools" },
+                errors.new({ kind = errors.INTERNAL, message = "internal database failure" })
+            )
+            test.eq(internal.status, 500)
+            test.eq(internal.response.error, "Internal server error.")
+
+            local invalid = exercise_recommend(
+                { need = "find mail tools" },
+                errors.new({ kind = errors.INVALID, message = "unknown tool_id" })
+            )
+            test.eq(invalid.status, 400)
+            test.eq(invalid.response.error, "unknown tool_id")
         end)
     end)
 end

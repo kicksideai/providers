@@ -167,6 +167,7 @@ entries:
   - name: process_host
     kind: ns.requirement
     meta:
+      value_kind: process.host
       comment: Process host the Discord gateway hub service runs on.
       description: Process host the Discord gateway hub service runs on.
     targets:
@@ -176,6 +177,7 @@ entries:
   - name: target_db
     kind: ns.requirement
     meta:
+      value_kind: db.sql
       comment: Component database resource the Discord gateway supervisor waits for.
       description: Component database resource the Discord gateway supervisor waits for.
     targets:

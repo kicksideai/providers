@@ -26,22 +26,46 @@ end
 -- from the link, replies via the connection token (system read), and forwards
 -- linked turns to the hub -- none of which needs a request actor. Open the
 -- contract without a security frame.
-local function open_dm(): (any?, string?)
+local function open_dm(): (any?, error?)
     local def, get_err = contract.get(DM_CONTRACT)
-    if get_err or not def then return nil, "dm receive contract unavailable: " .. tostring(get_err or "not found") end
+    if get_err or not def then
+        return nil, errors.new({
+            kind = errors.UNAVAILABLE,
+            retryable = true,
+            message = "dm receive contract unavailable: " .. tostring(get_err or "not found"),
+        })
+    end
     local inst, open_err = def:open()
-    if open_err or not inst then return nil, "dm receive open failed: " .. tostring(open_err or "not found") end
+    if open_err or not inst then
+        return nil, errors.new({
+            kind = errors.UNAVAILABLE,
+            retryable = true,
+            message = "dm receive open failed: " .. tostring(open_err or "not found"),
+        })
+    end
     return inst, nil
 end
 
 -- The channel receiver also runs as the system gateway process: it routes the
 -- channel to its responder automation and runs the agent as the frozen installer
 -- -- no request actor. Open the contract without a security frame.
-local function open_channel(): (any?, string?)
+local function open_channel(): (any?, error?)
     local def, get_err = contract.get(CHANNEL_CONTRACT)
-    if get_err or not def then return nil, "channel receive contract unavailable: " .. tostring(get_err or "not found") end
+    if get_err or not def then
+        return nil, errors.new({
+            kind = errors.UNAVAILABLE,
+            retryable = true,
+            message = "channel receive contract unavailable: " .. tostring(get_err or "not found"),
+        })
+    end
     local inst, open_err = def:open()
-    if open_err or not inst then return nil, "channel receive open failed: " .. tostring(open_err or "not found") end
+    if open_err or not inst then
+        return nil, errors.new({
+            kind = errors.UNAVAILABLE,
+            retryable = true,
+            message = "channel receive open failed: " .. tostring(open_err or "not found"),
+        })
+    end
     return inst, nil
 end
 

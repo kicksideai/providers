@@ -28,7 +28,7 @@ entries:
       name: request
       comment: The shared preamble for kb10's {id}-addressed endpoints -- http context, actor, kb id and access -- so every endpoint refuses in one vocabulary.
     source: file://request.lua
-    modules: [http, security]
+    modules: [http, logger, security]
     imports:
       http_errors: kickside.contract:http_errors
       component: kickside.component:component
@@ -36,7 +36,7 @@ entries:
   - name: browse
     kind: function.lua
     source: file://browse.lua
-    modules: [http, json, registry, security, sql, uuid]
+    modules: [http, json, logger, registry, security, sql, uuid]
     security:
       policies:
         - kickside.kb10.engine.live:doc_room_registry_policy
@@ -95,7 +95,7 @@ entries:
   - name: search
     kind: function.lua
     source: file://search.lua
-    modules: [http, security]
+    modules: [http, logger, security]
     imports:
       component: kickside.component:component
       query_params: kickside.kb10.api:query_params
@@ -113,7 +113,7 @@ entries:
   - name: delete_node
     kind: function.lua
     source: file://delete_node.lua
-    modules: [http, security]
+    modules: [http, logger, security]
     imports:
       http_errors: kickside.contract:http_errors
       component: kickside.component:component
@@ -233,7 +233,7 @@ entries:
   - name: source
     kind: function.lua
     source: file://source.lua
-    modules: [http, security]
+    modules: [http, logger, security]
     imports:
       http_errors: kickside.contract:http_errors
       component: kickside.component:component
@@ -287,7 +287,7 @@ entries:
     meta:
       comment: "POST /kb10/{id}/resummarize, POST /kb10/{id}/reembed and GET /kb10/{id}/maintenance -- mint a maintenance job under the caller's frozen identity and read back the run record it reports through."
     source: file://maintenance.lua
-    modules: [http, time]
+    modules: [http, logger, time]
     imports:
       component: kickside.component:component
       execution_identity: kickside.execution:execution_identity

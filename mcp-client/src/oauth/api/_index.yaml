@@ -6,7 +6,7 @@ entries:
     kind: function.lua
     source: file://client_metadata.lua
     method: handler
-    modules: [http, env]
+    modules: [http, env, logger]
     imports:
       oauth: kickside.mcp_client.oauth:service
     security:

@@ -230,9 +230,12 @@ end
 -- Public HTTP handler: POST /teams/webhook
 function M.handle_http()
     local http = require("http")
+    local logger = require("logger")
     local req = http.request()
     local res = http.response()
-    if not req or not res then return nil, "no http context" end
+    if not req or not res then
+        return nil, errors.new({ kind = errors.INTERNAL, retryable = false, message = "no http context" })
+    end
     res:set_content_type(http.CONTENT.JSON)
 
     local auth_hdr = req:header("Authorization")
@@ -266,6 +269,7 @@ function M.handle_http()
 
     local dispatched, d_err = dispatch_inbound(envelope, is_dm)
     if d_err then
+        logger:named("teams.webhook"):error("failed to route Teams activity", { error = tostring(d_err) })
         res:set_status(http.STATUS.BAD_GATEWAY)
         res:write_json({ success = false, error = "Failed to route Teams activity" })
         return

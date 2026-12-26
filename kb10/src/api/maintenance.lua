@@ -322,7 +322,11 @@ local function start_handler(run_type: string): (any?, string?)
 
     local result, err, status = M.start(kb_id :: string, run_type)
     if not result then
-        request.reply(res, status or http.STATUS.INTERNAL_ERROR, { success = false, error = tostring(err) })
+        local http_status = status or http.STATUS.INTERNAL_ERROR
+        request.reply(res, http_status, {
+            success = false,
+            error = request.safe_error(http_status, err, "kb10 maintenance start failed"),
+        })
         return
     end
     request.reply(res, http.STATUS.OK, result)
@@ -346,7 +350,10 @@ function M.status_handler(): (any?, string?)
 
     local result, err = M.status(kb_id :: string)
     if not result then
-        request.reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = tostring(err) })
+        request.reply(res, http.STATUS.INTERNAL_ERROR, {
+            success = false,
+            error = request.safe_error(http.STATUS.INTERNAL_ERROR, err, "kb10 maintenance status failed"),
+        })
         return
     end
     request.reply(res, http.STATUS.OK, result)

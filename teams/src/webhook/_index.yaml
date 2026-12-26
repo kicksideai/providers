@@ -11,6 +11,7 @@ entries:
       - base64
       - time
       - contract
+      - logger
     imports:
       url_guard: kickside.teams.client:url_guard
 
@@ -26,6 +27,7 @@ entries:
       - base64
       - time
       - contract
+      - logger
     imports:
       url_guard: kickside.teams.client:url_guard
 

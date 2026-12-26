@@ -29,19 +29,20 @@ local MAX_JSON_ENVELOPE = 128 * 1024
 
 local function reply_error(res: any, err: any, fallback_status: number?)
     if type(err) == "userdata" then
-        local status, cls = http_errors.classify(err)
+        local status = http_errors.classify(err)
         local details = err:details()
         if type(details) == "table" and details.code == "payload_too_large" then status = 413 end
         request.reply(res, status, {
             success = false,
-            error = cls.kind ~= nil and err:message() or tostring(err),
+            error = request.safe_error(status, err, "kb10 documents_live request failed"),
             code = type(details) == "table" and details.code or nil,
         })
         return
     end
-    request.reply(res, fallback_status or http.STATUS.BAD_REQUEST, {
+    local status = fallback_status or http.STATUS.BAD_REQUEST
+    request.reply(res, status, {
         success = false,
-        error = tostring(err or "request failed"),
+        error = request.safe_error(status, err, "kb10 documents_live request failed"),
     })
 end
 

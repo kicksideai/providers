@@ -17,6 +17,7 @@ entries:
   - name: ui_server
     kind: ns.requirement
     meta:
+      value_kind: http.service
       comment: HTTP server the HubSpot picker static mount attaches to.
       description: HTTP server the HubSpot picker static mount attaches to.
     targets:

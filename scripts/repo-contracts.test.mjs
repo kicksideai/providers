@@ -171,3 +171,75 @@ test('non-requirement entries in published provider modules do not hardcode app:
   }
   assert.deepEqual(problems, [])
 })
+
+test('modules with UI or static assets exclude source maps and commit no .map files', () => {
+  const problems = []
+  for (const module of modules) {
+    const manifest = read(`${module}/wippy.yaml`)
+    const hasUiOrStatic = existsSync(url(`${module}/static`)) || existsSync(url(`${module}/ui`))
+    if (hasUiOrStatic && !/\.map/.test(manifest)) {
+      problems.push(`${module}/wippy.yaml: missing *.map exclude for module with static/ui assets`)
+    }
+    if (existsSync(url(`${module}/static`))) {
+      for (const mapFile of files(`${module}/static`, '.map')) {
+        problems.push(`${mapFile}: source map must not be committed under static/`)
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})
+
+test('published Lua sources avoid bare :retryable() truthiness checks', () => {
+  const problems = []
+  const bareNot = /\bnot\s+[A-Za-z_][A-Za-z0-9_.]*:retryable\s*\(\s*\)/
+  const bareIf = /\b(?:if|elseif)\s+[^=\n]*:retryable\s*\(\s*\)\s*(?:then|and|or)\b/
+  for (const module of modules) {
+    if (!existsSync(url(`${module}/src`))) continue
+    for (const path of files(`${module}/src`, '.lua')) {
+      for (const [index, line] of code(read(path)).split('\n').entries()) {
+        if (bareNot.test(line) || bareIf.test(line)) {
+          problems.push(`${path}:${index + 1}: bare :retryable() truthiness check; compare explicitly against true/false`)
+        }
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})
+
+test('resource ns.requirement entries declare meta.value_kind', () => {
+  const resourcePath = /(?:\.meta\.server|\.meta\.router|\.host|\.meta\.target_db|\.storage|\.lifecycle\.depends_on \+=|\.groups \+=)$/
+  const problems = []
+  for (const module of modules) {
+    if (!existsSync(url(`${module}/src`))) continue
+    for (const path of files(`${module}/src`, '.yaml')) {
+      const doc = load(path)
+      for (const entry of doc?.entries ?? []) {
+        if (entry?.kind !== 'ns.requirement') continue
+        const targets = Array.isArray(entry.targets) ? entry.targets : []
+        const isResource = targets.some(t => typeof t?.path === 'string' && resourcePath.test(t.path))
+        if (isResource && !entry?.meta?.value_kind) {
+          problems.push(`${path}:${entry.name}: resource ns.requirement must declare meta.value_kind`)
+        }
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})
+
+test('internal persist and repository libraries declare meta.private: true', () => {
+  const problems = []
+  for (const module of modules) {
+    if (!existsSync(url(`${module}/src`))) continue
+    for (const path of files(`${module}/src`, '.yaml')) {
+      if (!/\/(?:persist|repository|storage)\/[^/]+\.ya?ml$/.test(path)) continue
+      const doc = load(path)
+      for (const entry of doc?.entries ?? []) {
+        if (entry?.kind !== 'library.lua') continue
+        if (entry?.meta?.private !== true) {
+          problems.push(`${path}:${entry.name}: internal persist/repository library must declare meta.private: true`)
+        }
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+})
