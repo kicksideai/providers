@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.45](https://github.com/kicksideai/providers/compare/webscout-v0.1.44...webscout-v0.1.45) (2026-12-26)
+
+
+### Bug Fixes
+
+* **webscout:** rely on ambient private-IP policy for admin-configured search endpoints ([#501](https://github.com/kicksideai/providers/issues/501)) ([4d5f97c](https://github.com/kicksideai/providers/commit/4d5f97cf169945bd1fc38f43dfcc67ab3549841d))
+
 ## [0.1.44](https://github.com/kicksideai/providers/compare/webscout-v0.1.43...webscout-v0.1.44) (2026-12-26)
 
 

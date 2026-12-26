@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.16](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.15...webscout-brave-v0.1.16) (2026-12-26)
+
+
+### Bug Fixes
+
+* **webscout:** rely on ambient private-IP policy for admin-configured search endpoints ([#501](https://github.com/kicksideai/providers/issues/501)) ([4d5f97c](https://github.com/kicksideai/providers/commit/4d5f97cf169945bd1fc38f43dfcc67ab3549841d))
+
 ## [0.1.15](https://github.com/kicksideai/providers/compare/webscout-brave-v0.1.14...webscout-brave-v0.1.15) (2026-12-26)
 
 
