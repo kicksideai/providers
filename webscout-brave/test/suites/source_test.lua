@@ -207,8 +207,9 @@ local function define_tests()
             test.contains(seen_urls[2], "http://127.0.0.1:18090/provider-origins/brave/res/v1/news/search?")
         end)
 
-        test.it("relies on ambient private-IP policy for admin-configured Brave endpoint_api", function()
+        test.it("attaches deny_metadata_egress to Brave search and run and blocks metadata IPs even for admin callers", function()
             local registry = require("registry")
+            local security = require("security")
             for _, id in ipairs({
                 "kickside.webscout.providers.brave:run",
                 "kickside.webscout.providers.brave:search",
@@ -216,10 +217,33 @@ local function define_tests()
                 local entry = registry.get(id)
                 test.not_nil(entry, id)
                 local policies = entry.data and entry.data.security and entry.data.security.policies or {}
+                local has_deny_meta = false
                 for _, p in ipairs(policies) do
                     test.neq(p, "kickside.webscout.security:deny_private_egress")
+                    if p == "kickside.webscout.security:deny_metadata_egress" then has_deny_meta = true end
                 end
+                test.is_true(has_deny_meta, id .. " missing deny_metadata_egress")
             end
+
+            local actor = security.new_actor("webscout-brave-admin", {})
+            local admin_policy, admin_err = security.policy("app:admin")
+            test.is_nil(admin_err)
+            test.not_nil(admin_policy)
+            local deny_meta, deny_err = security.policy("kickside.webscout.security:deny_metadata_egress")
+            test.is_nil(deny_err)
+            test.not_nil(deny_meta)
+            local scope = security.new_scope({ admin_policy, deny_meta })
+            for _, ip in ipairs({
+                "169.254.169.254",
+                "169.254.170.2",
+                "169.254.169.253",
+                "169.254.0.1",
+                "fd00:ec2::254",
+                "100.100.100.200",
+            }) do
+                test.eq(scope:evaluate(actor, "http_client.private_ip", ip), "deny", ip)
+            end
+            test.eq(scope:evaluate(actor, "http_client.private_ip", "127.0.0.1"), "allow")
         end)
     end)
 end

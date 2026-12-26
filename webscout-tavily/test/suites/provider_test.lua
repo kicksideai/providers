@@ -287,14 +287,38 @@ local function define_tests()
             if not ok then error(call_err) end
         end)
 
-        test.it("relies on ambient private-IP policy for admin-configured Tavily endpoint_api", function()
+        test.it("attaches deny_metadata_egress to Tavily search and blocks metadata IPs even for admin callers", function()
             local registry = require("registry")
+            local security = require("security")
             local entry = registry.get("kickside.webscout.providers.tavily:search")
             test.not_nil(entry)
             local policies = entry.data and entry.data.security and entry.data.security.policies or {}
+            local has_deny_meta = false
             for _, p in ipairs(policies) do
                 test.neq(p, "kickside.webscout.security:deny_private_egress")
+                if p == "kickside.webscout.security:deny_metadata_egress" then has_deny_meta = true end
             end
+            test.is_true(has_deny_meta, "kickside.webscout.providers.tavily:search missing deny_metadata_egress")
+
+            local actor = security.new_actor("webscout-tavily-admin", {})
+            local admin_policy, admin_err = security.policy("app:admin")
+            test.is_nil(admin_err)
+            test.not_nil(admin_policy)
+            local deny_meta, deny_err = security.policy("kickside.webscout.security:deny_metadata_egress")
+            test.is_nil(deny_err)
+            test.not_nil(deny_meta)
+            local scope = security.new_scope({ admin_policy, deny_meta })
+            for _, ip in ipairs({
+                "169.254.169.254",
+                "169.254.170.2",
+                "169.254.169.253",
+                "169.254.0.1",
+                "fd00:ec2::254",
+                "100.100.100.200",
+            }) do
+                test.eq(scope:evaluate(actor, "http_client.private_ip", ip), "deny", ip)
+            end
+            test.eq(scope:evaluate(actor, "http_client.private_ip", "127.0.0.1"), "allow")
         end)
 
     end)

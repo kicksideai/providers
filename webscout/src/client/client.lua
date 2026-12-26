@@ -38,6 +38,17 @@ local function validate_public_url(url_value: unknown): (string?, string?)
     return canonical, nil
 end
 
+-- Outbound IP authorization across initial requests, redirects, and dialed
+-- peers is enforced by Wippy's `http_client.private_ip` policy layer:
+--   - Arbitrary page fetchers (`traits:read`, `traits:links`) attach
+--     `kickside.webscout.security:deny_private_egress` (`resources: '*'`),
+--     blocking all private and loopback addresses even for privileged callers.
+--   - Search providers (`google:search`, `tavily:search`, `brave:search`,
+--     `brave:run`) attach `kickside.webscout.security:deny_metadata_egress`,
+--     allowing admin-configured loopback/LAN endpoints while always blocking
+--     cloud instance metadata endpoints even for admin callers.
+-- check_final_url verifies the resolved URL shape and rejects unresolved 3xx
+-- responses after transport completes.
 local function check_final_url(response: any): (any?, string?)
     if type(response) ~= "table" then return response, nil end
     local final_url = response.url
