@@ -279,8 +279,23 @@ local function define_tests()
             local fake = new_fake()
             local res = core.pull({}, { default_shape = "transcript" }, { transport = fake, component_id = "c1" })
             local item = first_item(res)
-            test.eq(item.payload.transcript, "Alice: Let's kick off the sync.\nBob: Sounds good, I have three updates.")
+            test.eq(item.payload.transcript, "[0:00] Alice: Let's kick off the sync.\n[0:04] Bob: Sounds good, I have three updates.")
             test.is_true(fake.sentence_calls > 0, "get_transcript_sentences was never called for the transcript shape")
+        end)
+
+        test.it("says when each turn opened, and leaves a sentence without a time unmarked", function()
+            local fake: any = new_fake()
+            function fake.get_transcript_sentences(_conn: any, _id: string): any
+                return { success = true, data = { transcript = { sentences = {
+                    { index = 0, speaker_name = "Alice", text = "One.", start_time = 59.9 },
+                    { index = 1, speaker_name = "Alice", text = "Two.", start_time = 61 },
+                    { index = 2, speaker_name = "Bob", text = "Three.", start_time = 3724.2 },
+                    { index = 3, speaker_name = "Alice", text = "Four." },
+                } } } }
+            end
+            local res = core.pull({}, { default_shape = "transcript" }, { transport = fake, component_id = "c1" })
+            test.eq(first_item(res).payload.transcript,
+                "[0:59] Alice: One.\nAlice: Two.\n[1:02:04] Bob: Three.\nAlice: Four.")
         end)
 
         test.it("does not enrich on the meetings path (force_shape=event)", function()
