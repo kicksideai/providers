@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.86](https://github.com/kicksideai/providers/compare/kb10-v0.2.85...kb10-v0.2.86) (2026-12-26)
+
+
+### Features
+
+* **kb10:** optimize wiki performance, seamless graph-document navigation, and allowlist markdown sanitization ([#489](https://github.com/kicksideai/providers/issues/489)) ([9289d94](https://github.com/kicksideai/providers/commit/9289d945f2a90ddfda2673891490a0badaaaf09c))
+
+
+### Bug Fixes
+
+* **providers:** redact 5xx HTTP errors, declare resource value_kind/private metadata, and enforce repo contract guards ([#488](https://github.com/kicksideai/providers/issues/488)) ([415736c](https://github.com/kicksideai/providers/commit/415736cd256c24129ea0f0d0093bbe2b7e233fc0))
+* **security:** resolve Scan [#2](https://github.com/kicksideai/providers/issues/2)A findings in webscout, teams, kubernetes, kb10, and OAuth env vars ([#494](https://github.com/kicksideai/providers/issues/494)) ([aaf6e38](https://github.com/kicksideai/providers/commit/aaf6e382256c8ea92de1a845ec7de79601a1a01e))
+
 ## [0.2.85](https://github.com/kicksideai/providers/compare/kb10-v0.2.84...kb10-v0.2.85) (2026-12-25)
 
 

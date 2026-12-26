@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.4](https://github.com/kicksideai/providers/compare/kubernetes-v0.1.3...kubernetes-v0.1.4) (2026-12-26)
+
+
+### Bug Fixes
+
+* **providers:** redact 5xx HTTP errors, declare resource value_kind/private metadata, and enforce repo contract guards ([#488](https://github.com/kicksideai/providers/issues/488)) ([415736c](https://github.com/kicksideai/providers/commit/415736cd256c24129ea0f0d0093bbe2b7e233fc0))
+* **security:** resolve Scan [#2](https://github.com/kicksideai/providers/issues/2)A findings in webscout, teams, kubernetes, kb10, and OAuth env vars ([#494](https://github.com/kicksideai/providers/issues/494)) ([aaf6e38](https://github.com/kicksideai/providers/commit/aaf6e382256c8ea92de1a845ec7de79601a1a01e))
+* **teams,kubernetes,sso-github,webscout-brave,provider-text:** enforce JWKS verification, tighten origin/SSRF guards, and attach private egress deny policies ([#493](https://github.com/kicksideai/providers/issues/493)) ([9b4038c](https://github.com/kicksideai/providers/commit/9b4038cd9f32662c10bcb086398787da505aa5cd))
+
 ## [0.1.3](https://github.com/kicksideai/providers/compare/kubernetes-v0.1.2...kubernetes-v0.1.3) (2026-12-25)
 
 

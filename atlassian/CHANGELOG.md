@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.45](https://github.com/kicksideai/providers/compare/atlassian-v0.1.44...atlassian-v0.1.45) (2026-12-26)
+
+
+### Bug Fixes
+
+* **security:** resolve Scan [#2](https://github.com/kicksideai/providers/issues/2)A findings in webscout, teams, kubernetes, kb10, and OAuth env vars ([#494](https://github.com/kicksideai/providers/issues/494)) ([aaf6e38](https://github.com/kicksideai/providers/commit/aaf6e382256c8ea92de1a845ec7de79601a1a01e))
+
 ## [0.1.44](https://github.com/kicksideai/providers/compare/atlassian-v0.1.43...atlassian-v0.1.44) (2026-12-25)
 
 
