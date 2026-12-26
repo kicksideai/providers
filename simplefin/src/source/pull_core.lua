@@ -123,7 +123,7 @@ local function transaction_items(set: any): { any }
                 item_key = M.transaction_key(tostring(account.id), tostring(tx.id)),
                 dedup_key = M.transaction_dedup(tx),
                 op = "upsert",
-                occurred_at = tx.posted_at,
+                occurred_at = tx.posted_at or tx.transacted_at,
                 payload = merge(tx, context),
                 sort_account = tostring(account.id),
                 sort_time = tonumber(tx.posted_epoch) or 0,

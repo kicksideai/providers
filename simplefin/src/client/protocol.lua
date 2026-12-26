@@ -230,7 +230,9 @@ end
 
 local function normalize_transaction(raw: any, account_id: string): any
     local t: any = raw
+    -- The bridge answers 0 for a charge the bank has not posted yet.
     local posted = M.to_epoch(t.posted)
+    if posted == 0 then posted = nil end
     local transacted = M.to_epoch(t.transacted_at)
     return {
         id = tostring(t.id),
