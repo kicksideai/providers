@@ -82,5 +82,7 @@ entries:
       auto_register: false
       description: Provider-owned setup form for a SimpleFIN connection. Takes provider-id, and component-id when rotating credentials of an existing connection; emits connection-saved when the token is claimed and the accounts are verified.
       props:
-        provider-id: { type: string }
-        component-id: { type: string }
+        type: object
+        properties:
+          provider-id: { type: string }
+          component-id: { type: string }
