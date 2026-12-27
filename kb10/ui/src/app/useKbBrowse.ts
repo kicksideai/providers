@@ -77,7 +77,7 @@ export function useKbBrowse(kbId: () => string, opts: {
       const folderId = opts.folderId?.() || ''
       const folderParam = scope === 'documents' && folderId ? `&folder_id=${encodeURIComponent(folderId)}` : ''
       const filter = scope ? `scope=${scope}${folderParam}` : 'node_type=document'
-      const { data } = await api.get(`/api/v1/kb10/${id}/browse?${filter}&limit=${pageSize.value}&offset=${offset}${indexing}`)
+      const { data } = await api.get(`/api/v1/kb10/${encodeURIComponent(id)}/browse?${filter}&limit=${pageSize.value}&offset=${offset}${indexing}`)
       if (seq !== loadSeq || kbId() !== id) return
       if (!data?.success) {
         notice.value = data?.error && isEngineMissing(data.error) ? ENGINE_NOTICE : data?.error || 'Could not load contents'
@@ -125,7 +125,7 @@ export function useKbBrowse(kbId: () => string, opts: {
     deleting.value = { ...deleting.value, [n.id]: true }
     let queued = false
     try {
-      const { data } = await api.delete(`/api/v1/knowledge/${id}/content`, { data: payload })
+      const { data } = await api.delete(`/api/v1/knowledge/${encodeURIComponent(id)}/content`, { data: payload })
       if (data?.success) {
         queued = true
         notice.value = 'Delete queued. The row clears once indexing catches up.'

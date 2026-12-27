@@ -18,5 +18,6 @@ export const api = {
   delete: () => Promise.resolve({ data: { success: true } }),
 }
 export const host = { toast: () => {}, handleError: () => {} }
+export const config = { env: { APP_API_URL: '' } }
 export const on = () => () => {}
 export const loadByTagName = () => Promise.resolve()

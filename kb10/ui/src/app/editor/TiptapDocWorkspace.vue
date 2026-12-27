@@ -105,6 +105,7 @@ const folderId = ref<string | null>(props.node.folder_id || null)
 const historyOpen = ref(false)
 const origOpen = ref(false)
 const infoDrawer = ref<'' | 'summary' | 'chunks' | 'move'>('')
+const infoError = ref('')
 const summaryText = ref('')
 const chunks = ref<{ id: string; content: string; prefix: string }[]>([])
 
@@ -457,6 +458,7 @@ async function loadDocument() {
   historyOpen.value = false
   origOpen.value = false
   infoDrawer.value = ''
+  infoError.value = ''
   try {
     const bundle = await fetchDocumentBundle(kbId, nodeId, { fallbackBrowse: true })
     if (unmounted || seq !== loadSeq) return
@@ -580,26 +582,31 @@ async function addComment() {
 }
 
 async function resolveComment(c: DocumentComment) {
+  error.value = ''
   try {
     const { data } = await api.post(
       `/api/v1/kb10/${encodeURIComponent(props.kbId)}/documents/${encodeURIComponent(props.node.id)}/comments/${encodeURIComponent(c.id)}/resolve`,
       { resolved: true },
     )
-    if (data?.success) {
-      comments.value = comments.value.filter((item) => item.id !== c.id)
-      setCachedDocument(props.kbId, props.node.id, { comments: comments.value })
+    if (!data?.success) {
+      throw new Error(data?.error || 'Could not resolve comment')
     }
-  } catch {
-    // Best-effort resolve.
+    comments.value = comments.value.filter((item) => item.id !== c.id)
+    setCachedDocument(props.kbId, props.node.id, { comments: comments.value })
+  } catch (e: any) {
+    error.value = e?.response?.data?.error || e?.message || 'Could not resolve comment'
   }
 }
 
 async function loadSummaryAndChunks() {
+  infoError.value = ''
   try {
     const { data } = await api.get(
       `/api/v1/kb10/${encodeURIComponent(props.kbId)}/browse?parent_id=${encodeURIComponent(props.node.id)}&include_content=true&limit=200`,
     )
-    if (!data?.success) return
+    if (!data?.success) {
+      throw new Error(data?.error || 'Could not load document summary and chunks')
+    }
     const kids = (data.nodes || []) as any[]
     const sum = kids.find((k) => k.node_type === 'summary')
     summaryText.value = sum?.content ? String(sum.content) : ''
@@ -611,8 +618,10 @@ async function loadSummaryAndChunks() {
         content: String(k.content || ''),
         prefix: String(k.metadata?.contextual_prefix || ''),
       }))
-  } catch {
-    // Keep empty state gracefully.
+  } catch (e: any) {
+    summaryText.value = ''
+    chunks.value = []
+    infoError.value = e?.response?.data?.error || e?.message || 'Could not load document summary and chunks'
   }
 }
 
@@ -1004,7 +1013,11 @@ onBeforeUnmount(() => {
       icon="tabler:sparkles"
       @close="infoDrawer = ''"
     >
-      <p v-if="summaryText" class="doc-drawer-text">{{ summaryText }}</p>
+      <div v-if="infoError" class="doc-alert err" role="alert">
+        <Icon icon="tabler:alert-circle" aria-hidden="true" />
+        <span>{{ infoError }}</span>
+      </div>
+      <p v-else-if="summaryText" class="doc-drawer-text">{{ summaryText }}</p>
       <p v-else class="doc-quiet">No generated summary yet.</p>
     </KbDrawer>
 
@@ -1014,7 +1027,11 @@ onBeforeUnmount(() => {
       icon="tabler:layout-grid"
       @close="infoDrawer = ''"
     >
-      <div v-if="chunks.length" class="doc-drawer-chunks">
+      <div v-if="infoError" class="doc-alert err" role="alert">
+        <Icon icon="tabler:alert-circle" aria-hidden="true" />
+        <span>{{ infoError }}</span>
+      </div>
+      <div v-else-if="chunks.length" class="doc-drawer-chunks">
         <div v-for="(ch, idx) in chunks" :key="ch.id" class="doc-card">
           <div class="doc-card-head"><b>Chunk {{ idx + 1 }}</b></div>
           <p v-if="ch.prefix" class="doc-quiet">{{ ch.prefix }}</p>

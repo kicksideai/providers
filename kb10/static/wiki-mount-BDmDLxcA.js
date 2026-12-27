@@ -1,7 +1,7 @@
 import { defineComponent as Be, openBlock as s, createElementBlock as p, createElementVNode as t, createVNode as $, unref as h, toDisplayString as _, createCommentVNode as L, ref as S, computed as B, onBeforeUnmount as Xe, normalizeClass as oe, Fragment as J, renderList as de, withModifiers as Ae, normalizeStyle as bt, renderSlot as at, createBlock as pe, withCtx as ae, createTextVNode as ne, watch as me, nextTick as wt, withDirectives as st, vModelText as Bt, defineAsyncComponent as Qt, onMounted as _t, createStaticVNode as Dt, Transition as Zt, vShow as Lt } from "vue";
 import { Icon as O } from "@iconify/vue";
 import { api as Ve, host as Je } from "@wippy-fe/proxy";
-import { d as We, r as yt, e as Jt, h as Nt, u as qt, a as en, b as tn, n as it, k as nn, j as on, m as ht, o as an, l as sn, p as ln, c as rn, t as kt, _ as mt, f as cn, E as Rt, i as Et, s as un } from "./AddPanel.vue_vue_type_script_setup_true_lang-DVyGorgP.js";
+import { d as We, r as yt, e as Jt, h as Nt, u as qt, a as en, b as tn, n as it, k as nn, j as on, m as ht, o as an, l as sn, p as ln, c as rn, t as kt, _ as mt, f as cn, E as Rt, i as Et, s as un } from "./AddPanel.vue_vue_type_script_setup_true_lang-DtK0vF8l.js";
 import { _ as qe } from "./KbButton.vue_vue_type_script_setup_true_lang-tUNGjhRC.js";
 import { g as dn, f as pn, p as xt, a as lt, i as At, b as vn, c as gn, d as ot } from "./wikiCache-CbfVvyxJ.js";
 import { u as fn, a as hn } from "./wc-runtime-CuuaQDIp.js";
@@ -1079,7 +1079,7 @@ const Lo = {
   },
   emits: ["select", "update:activeTopicId", "open-graph", "changed", "reload"],
   setup(w, { emit: f }) {
-    const g = Qt(() => import("./TiptapDocWorkspace-D6YMq8Qs.js")), o = w, r = f, { navWidth: l, railRef: N, navDragging: x, onStart: A } = Do(), { canWrite: M } = qt(() => o.kbId), k = B(() => o.concepts.find((d) => d.is_root) || null), c = B(() => {
+    const g = Qt(() => import("./TiptapDocWorkspace-GLAGKMP0.js")), o = w, r = f, { navWidth: l, railRef: N, navDragging: x, onStart: A } = Do(), { canWrite: M } = qt(() => o.kbId), k = B(() => o.concepts.find((d) => d.is_root) || null), c = B(() => {
       if (o.wikiTree && Array.isArray(o.wikiTree.pages)) return o.wikiTree.pages;
       const d = /* @__PURE__ */ new Map();
       for (const u of o.concepts)
@@ -2709,7 +2709,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
       if (!(!o.value || E.value)) {
         E.value = !0;
         try {
-          await Ve.post(`/api/v1/kb10/${o.value}/enrichment`), q.value = null;
+          await Ve.post(`/api/v1/kb10/${encodeURIComponent(o.value)}/enrichment`), q.value = null;
         } catch (y) {
           Je.handleError(y?.response?.status === 401 ? "auth-expired" : "other", y);
         } finally {
@@ -2741,7 +2741,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
       y || (v.value = !0), T.value = "";
       try {
         const re = await Ve.get(
-          `/api/v1/kb10/${R}/graph?include_indexing=true&include_sections=true&include_tree=true`
+          `/api/v1/kb10/${encodeURIComponent(R)}/graph?include_indexing=true&include_sections=true&include_tree=true`
         );
         if (ue !== Q || o.value !== R) return;
         const ie = re?.data;
@@ -2751,7 +2751,7 @@ const Oo = { class: "wkg-root" }, Go = { class: "wkg-topbar" }, Wo = { class: "w
           if (q.value = Se.error || Se.agent_missing ? Se : null, ie.wiki_tree && typeof ie.wiki_tree == "object")
             G.value = Ie(ie.wiki_tree);
           else {
-            const He = await Ve.get(`/api/v1/kb10/${R}/wiki/tree`).catch(() => null);
+            const He = await Ve.get(`/api/v1/kb10/${encodeURIComponent(R)}/wiki/tree`).catch(() => null);
             if (ue !== Q || o.value !== R) return;
             He?.data?.success && (G.value = Ie(He.data));
           }

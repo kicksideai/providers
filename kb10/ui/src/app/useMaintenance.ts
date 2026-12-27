@@ -93,7 +93,7 @@ export function useMaintenance(kbId: () => string) {
     const id = kbId()
     if (!id || !current(gen)) return
     try {
-      const { data } = await api.get(`/api/v1/kb10/${id}/maintenance`)
+      const { data } = await api.get(`/api/v1/kb10/${encodeURIComponent(id)}/maintenance`)
       if (!current(gen)) return
       if (!data?.success) throw new Error(data?.error || 'could not read maintenance status')
       runs.value = {
@@ -132,7 +132,7 @@ export function useMaintenance(kbId: () => string) {
     starting.value = { ...starting.value, [runType]: true }
     startError.value = { ...startError.value, [runType]: '' }
     try {
-      const { data } = await api.post(`/api/v1/kb10/${id}/${runType}`)
+      const { data } = await api.post(`/api/v1/kb10/${encodeURIComponent(id)}/${encodeURIComponent(runType)}`)
       if (!current(gen)) return
       if (!data?.success) throw new Error(data?.error || 'could not start the run')
       if (data.run) runs.value = { ...runs.value, [runType]: data.run as MaintenanceRun }

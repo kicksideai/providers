@@ -5,7 +5,7 @@
 import { ref, computed } from 'vue'
 import * as Y from 'yjs'
 import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate } from 'y-protocols/awareness'
-import { api, on } from '@wippy-fe/proxy'
+import { api, config, on } from '@wippy-fe/proxy'
 import type { LiveEditorPeer } from '../types'
 import { seedXmlFragment, readMarkdownFromDoc, applyMarkdownToDoc } from './convert'
 
@@ -28,6 +28,12 @@ export function base64ToBytes(b64: string): Uint8Array {
   const out = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
   return out
+}
+
+export function resolveApiUrl(path: string): string {
+  const raw = typeof config?.env?.APP_API_URL === 'string' ? config.env.APP_API_URL.trim() : ''
+  const base = raw.replace(/\/+$/, '')
+  return base ? `${base}${path}` : path
 }
 
 const PALETTE = ['#2563eb', '#16a34a', '#9333ea', '#d97706', '#0891b2', '#e11d48']
@@ -153,12 +159,13 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
     const token = readBearerToken()
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (token) headers.Authorization = `Bearer ${token}`
+    const liveBase = `/api/v1/kb10/${encodeURIComponent(kb)}/documents/${encodeURIComponent(node)}/live`
     // Best-effort keepalive flush/leave so abrupt tab close frees the doc_room immediately.
     if (opts.canWrite() && pendingDeltas.length > 0) {
       try {
         const merged = pendingDeltas.length === 1 ? pendingDeltas[0] : Y.mergeUpdates(pendingDeltas)
         pendingDeltas = []
-        void fetch(`/api/v1/kb10/${encodeURIComponent(kb)}/documents/${encodeURIComponent(node)}/live/updates`, {
+        void fetch(resolveApiUrl(`${liveBase}/updates`), {
           method: 'POST',
           headers,
           body: JSON.stringify({ update_b64: bytesToBase64(merged) }),
@@ -169,7 +176,7 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
     if (opts.canWrite() && dirtySinceSettle.value) {
       try {
         const md = readMarkdownFromDoc(doc, baselineMarkdown.value)
-        void fetch(`/api/v1/kb10/${encodeURIComponent(kb)}/documents/${encodeURIComponent(node)}/live/settle`, {
+        void fetch(resolveApiUrl(`${liveBase}/settle`), {
           method: 'POST',
           headers,
           body: JSON.stringify({ content: md, actor_name: myName.value }),
@@ -178,7 +185,7 @@ export function useCollabDoc(opts: UseCollabDocOptions) {
       } catch {}
     }
     try {
-      void fetch(`/api/v1/kb10/${encodeURIComponent(kb)}/documents/${encodeURIComponent(node)}/live/leave`, {
+      void fetch(resolveApiUrl(`${liveBase}/leave`), {
         method: 'POST',
         headers,
         body: '{}',

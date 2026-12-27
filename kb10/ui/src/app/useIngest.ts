@@ -394,7 +394,7 @@ export function useIngest(kbId: () => string, onDone: (closePanel: boolean) => v
     reset()
     submitting.value = true
     try {
-      const { data } = await api.post(`/api/v1/knowledge/${id}/ingest-upload`, {
+      const { data } = await api.post(`/api/v1/knowledge/${encodeURIComponent(id)}/ingest-upload`, {
         upload_ids: uploads.map((u) => u.uuid),
         ...(reingestKey ? { reingest: true } : {}),
       }, reingestKey ? { headers: { 'Idempotency-Key': reingestKey } } : undefined)
@@ -426,7 +426,7 @@ export function useIngest(kbId: () => string, onDone: (closePanel: boolean) => v
     submitting.value = true
     try {
       const metadata = title.trim() ? { title: title.trim() } : undefined
-      const { data } = await api.post(`/api/v1/knowledge/${id}/ingest`, { content, content_type: contentType, metadata })
+      const { data } = await api.post(`/api/v1/knowledge/${encodeURIComponent(id)}/ingest`, { content, content_type: contentType, metadata })
       if (data?.success) addQueued(title.trim() || 'Pasted text')
       else errMsg.value = data?.error || 'Ingestion failed'
     } catch (e: any) {
@@ -445,7 +445,7 @@ export function useIngest(kbId: () => string, onDone: (closePanel: boolean) => v
     reset()
     submitting.value = true
     try {
-      const { data } = await api.post(`/api/v1/kb10/${id}/documents`, {
+      const { data } = await api.post(`/api/v1/kb10/${encodeURIComponent(id)}/documents`, {
         title: cleanTitle,
         content,
         content_type: 'text/markdown',
