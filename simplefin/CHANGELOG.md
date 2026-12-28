@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.31](https://github.com/kicksideai/providers/compare/simplefin-v0.1.30...simplefin-v0.1.31) (2026-12-28)
+
+
+### Bug Fixes
+
+* resolve kb10 and simplefin UI audit defects ([#509](https://github.com/kicksideai/providers/issues/509)) ([c87ec31](https://github.com/kicksideai/providers/commit/c87ec316b7697d6fc15bc03305c890d5e69f4026))
+
 ## [0.1.30](https://github.com/kicksideai/providers/compare/simplefin-v0.1.29...simplefin-v0.1.30) (2026-12-26)
 
 
