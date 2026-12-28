@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.90](https://github.com/kicksideai/providers/compare/kb10-v0.2.89...kb10-v0.2.90) (2026-12-28)
+
+
+### Bug Fixes
+
+* **kb10:** serialize empty headings_json as [], add extension export indexes, and expand portability tests ([#512](https://github.com/kicksideai/providers/issues/512)) ([b8a7795](https://github.com/kicksideai/providers/commit/b8a7795188f607de615c030e4f92a227c0df8275))
+
 ## [0.2.89](https://github.com/kicksideai/providers/compare/kb10-v0.2.88...kb10-v0.2.89) (2026-12-28)
 
 
