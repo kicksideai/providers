@@ -474,6 +474,10 @@ entries:
     imports:
       test: wippy.test:test
       kb10_store: kickside.kb10.persist:store
+      documents: kickside.kb10.persist:documents
+      library_org: kickside.kb10.persist:library_org
+      document_collab: kickside.kb10.persist:document_collab
+      wiki_structure: kickside.kb10.persist:wiki_structure
 
   # Runtime-faithful tests for the kb10 node/graph agent tools (SurveyKB / BrowseKB /
   # GetKBNode / TraverseKBGraph); they drive the tools by id through a framed funcs executor.

@@ -14,6 +14,10 @@ local fs = require("fs")
 local funcs = require("funcs")
 local security = require("security")
 local kb10_store = require("kb10_store")
+local documents = require("documents")
+local library_org = require("library_org")
+local document_collab = require("document_collab")
+local wiki_structure = require("wiki_structure")
 
 local APP_DB = "app:db"
 local SCRATCH = "app:uploads"
@@ -44,10 +48,24 @@ local function transfer(name: string, store: string, path: string)
     return result
 end
 
+local ARCHIVE_FILES = {
+    "store.jsonl",
+    "nodes.jsonl",
+    "edges.jsonl",
+    "embeddings.jsonl",
+    "folders.jsonl",
+    "document_org.jsonl",
+    "document_versions.jsonl",
+    "document_suggestions.jsonl",
+    "document_comments.jsonl",
+    "wiki_pages.jsonl",
+    "wiki_links.jsonl",
+}
+
 local function remove_archive(path: string)
     local storage = assert(fs.get(SCRATCH))
-    for _, file in ipairs({"store.jsonl", "nodes.jsonl", "edges.jsonl", "embeddings.jsonl"}) do
-        storage:remove(path .. "/data/" .. file)
+    for _, file in ipairs(ARCHIVE_FILES) do
+        pcall(function() storage:remove(path .. "/data/" .. file) end)
     end
 end
 
@@ -390,9 +408,7 @@ local function define_tests()
             db:release()
             test.eq(assert(kb10_store.get_node(src, local_root)).content, "local")
             assert(kb10_store.delete_store(src))
-            for _, part in ipairs({"store", "nodes", "edges", "embeddings"}) do
-                assert(storage:remove(path .. "/data/" .. part .. ".jsonl"))
-            end
+            remove_archive(path)
         end)
 
         test.it("returns the missing store part error before creating a knowledge store", function()
@@ -478,12 +494,409 @@ local function define_tests()
             -- teardown --------------------------------------------------------
             kb10_store.delete_store(src)
             kb10_store.delete_store(dst)
-            local storage = fs.get(SCRATCH)
-            if storage then
-                for _, rel in ipairs({ "store.jsonl", "nodes.jsonl", "embeddings.jsonl", "edges.jsonl" }) do
-                    pcall(function() storage:remove(path .. "/data/" .. rel) end)
+            remove_archive(path)
+        end)
+
+        test.it("round-trips nested folders, document org, version history, suggestions, and comments into a new KB", function()
+            local src, dst = uuid.v7(), uuid.v7()
+            local path = "portability/library-ext-" .. src
+            assert((kb10_store.create_store(src, "class:embed", { note = "library-ext" }, {
+                kb_type = "document", is_graph = false,
+            })))
+
+            -- Build a 3-level folder hierarchy including a child whose UUID sorts
+            -- BEFORE its parent's UUID to verify parent-first export ordering under FKs.
+            local root_folder = assert(library_org.create_folder(src, "Engineering", nil, "user-ann"))
+            local mid_folder = assert(library_org.create_folder(src, "Architecture", root_folder.id, "user-ann"))
+            local leaf_folder = assert(library_org.create_folder(src, "RFCs", mid_folder.id, "user-ben"))
+
+            -- Insert an inverted-UUID folder pair (child UUID < parent UUID) directly to
+            -- guarantee topological ordering is exercised even when id order != tree order.
+            local inv_parent_id = "00000000-0000-7000-8000-0000000000bb"
+            local inv_child_id = "00000000-0000-7000-8000-0000000000aa"
+            local db = assert(sql.get(APP_DB))
+            assert(db:execute(
+                "INSERT INTO kb10_folders (id, store_id, parent_id, name, created_by) VALUES ($1, $2, NULL, $3, $4)",
+                { inv_parent_id, src, "InvertedParent", "user-ann" }))
+            assert(db:execute(
+                "INSERT INTO kb10_folders (id, store_id, parent_id, name, created_by) VALUES ($1, $2, $3, $4, $5)",
+                { inv_child_id, src, inv_parent_id, "InvertedChild", "user-ann" }))
+            db:release()
+
+            -- Documents: one multi-version doc in leaf_folder, one template, one trashed doc.
+            local d1 = assert(documents.create(src, {
+                title = "RFC-001 Sync Protocol",
+                content = "# RFC-001\n\nInitial draft.",
+                actor_id = "user-ann",
+            }))
+            local d1_v2 = assert(documents.edit(src, d1.node_id, {
+                title = "RFC-001 Sync Protocol v2",
+                content = "# RFC-001\n\nRevised draft with consensus details.",
+                expected_version = 1,
+                actor_id = "user-ben",
+                author_kind = "agent",
+            }))
+            test.eq(d1_v2.version, 2)
+            local d1_v3 = assert(documents.restore(src, d1.node_id, 1, 2, "user-ann"))
+            test.eq(d1_v3.version, 3)
+
+            local d_tpl = assert(documents.create(src, {
+                title = "RFC Template",
+                content = "# RFC Template\n\n## Summary",
+                actor_id = "user-ann",
+            }))
+            local d_trash = assert(documents.create(src, {
+                title = "Deprecated Draft",
+                content = "# Deprecated",
+                actor_id = "user-ben",
+            }))
+
+            assert(library_org.update_document_org(src, d1.node_id, {
+                folder_id = leaf_folder.id,
+                last_editor_id = "user-ann",
+                last_editor_name = "Ann Weber",
+                last_editor_kind = "human",
+            }))
+            assert(library_org.update_document_org(src, d_tpl.node_id, {
+                folder_id = inv_child_id,
+                is_template = true,
+            }))
+            assert(library_org.update_document_org(src, d_trash.node_id, {
+                trash = true,
+                actor_id = "user-ben",
+            }))
+
+            -- Suggestions (pending + accepted) and Comments (open + resolved).
+            local s_pending = assert(document_collab.create_suggestion(src, d1.node_id, {
+                author_id = "agent-reviewer",
+                author_name = "Reviewer Bot",
+                author_kind = "agent",
+                summary = "Clarify retry backoff",
+                base_version = 3,
+                proposed_content = "# RFC-001\n\nInitial draft with exponential backoff.",
+            }))
+            local s_accepted = assert(document_collab.create_suggestion(src, d1.node_id, {
+                author_id = "user-ben",
+                author_name = "Ben Ortiz",
+                author_kind = "human",
+                summary = "Fix typo",
+                base_version = 2,
+                proposed_content = "# RFC-001\n\nTypo fixed.",
+            }))
+            assert(document_collab.resolve_suggestion(src, d1.node_id, s_accepted.id, "accept", "user-ann"))
+
+            local c_open = assert(document_collab.create_comment(src, d1.node_id, {
+                author_id = "user-ben",
+                author_name = "Ben Ortiz",
+                body = "Please add failure mode table.",
+                anchor_quote = "Initial draft.",
+            }))
+            local c_resolved = assert(document_collab.create_comment(src, d1.node_id, {
+                author_id = "user-ann",
+                author_name = "Ann Weber",
+                body = "Looks good after review.",
+            }))
+            assert(document_collab.resolve_comment(src, d1.node_id, c_resolved.id, true, "user-ann"))
+
+            -- Export and verify manifest counts + parent-first folder ordering in JSONL.
+            local exp = transfer("export_func", src, path)
+            test.is_true(exp.success, tostring(exp.error))
+            test.eq(exp.manifest.counts.folders, 5)
+            test.eq(exp.manifest.counts.document_org, 3)
+            test.eq(exp.manifest.counts.document_versions, 5)
+            test.eq(exp.manifest.counts.document_suggestions, 2)
+            test.eq(exp.manifest.counts.document_comments, 2)
+
+            local storage = assert(fs.get(SCRATCH))
+            local folders_raw = assert(storage:readfile(path .. "/data/folders.jsonl"))
+            local p_pos = string.find(folders_raw, inv_parent_id, 1, true)
+            local c_pos = string.find(folders_raw, inv_child_id, 1, true)
+            test.not_nil(p_pos)
+            test.not_nil(c_pos)
+            test.is_true(p_pos < c_pos, "expected inverted parent folder before child in folders.jsonl")
+
+            -- Import into dst while src still exists (no cross-KB PK/ID collisions).
+            local imp = transfer("import_into_func", dst, path)
+            test.is_true(imp.success, tostring(imp.error))
+            test.eq(#(imp.warnings or {}), 0)
+
+            local node_map = imp.id_map.rows.kb10_nodes
+            local folder_map = imp.id_map.rows.kb10_folders
+            test.not_nil(node_map)
+            test.not_nil(folder_map)
+            for _, old_fid in ipairs({ root_folder.id, mid_folder.id, leaf_folder.id, inv_parent_id, inv_child_id }) do
+                test.not_nil(folder_map[old_fid])
+                test.is_true(folder_map[old_fid] ~= old_fid, "folder id must be remapped to avoid cross-KB collision")
+            end
+
+            -- Verify folder tree hierarchy & counts in dst.
+            local dst_folders = assert(library_org.list_folders(dst))
+            test.eq(#dst_folders, 5)
+            local by_id: { [string]: any } = {}
+            for _, f in ipairs(dst_folders) do by_id[f.id] = f end
+            test.eq(by_id[folder_map[root_folder.id]].name, "Engineering")
+            test.is_nil(by_id[folder_map[root_folder.id]].parent_id)
+            test.eq(by_id[folder_map[mid_folder.id]].parent_id, folder_map[root_folder.id])
+            test.eq(by_id[folder_map[leaf_folder.id]].parent_id, folder_map[mid_folder.id])
+            test.eq(by_id[folder_map[leaf_folder.id]].document_count, 1)
+            test.eq(by_id[folder_map[inv_child_id]].parent_id, folder_map[inv_parent_id])
+
+            -- Verify document org, scopes, folder filter, templates, Trash, last-editor.
+            local dst_d1 = node_map[d1.node_id]
+            local dst_tpl = node_map[d_tpl.node_id]
+            local dst_trash = node_map[d_trash.node_id]
+            local d1_org = assert(library_org.get_document_org(dst, dst_d1))
+            test.eq(d1_org.folder_id, folder_map[leaf_folder.id])
+            test.is_false(d1_org.is_template)
+            test.eq(d1_org.last_editor_id, "user-ann")
+            test.eq(d1_org.last_editor_name, "Ann Weber")
+            test.eq(d1_org.last_editor_kind, "human")
+
+            local tpl_org = assert(library_org.get_document_org(dst, dst_tpl))
+            test.eq(tpl_org.folder_id, folder_map[inv_child_id])
+            test.is_true(tpl_org.is_template)
+
+            local trash_org = assert(library_org.get_document_org(dst, dst_trash))
+            test.not_nil(trash_org.trashed_at)
+            test.eq(trash_org.trashed_by, "user-ben")
+
+            local sc = assert(library_org.scope_counts(dst))
+            test.eq(sc.templates, 1)
+            test.eq(sc.trash, 1)
+
+            local folder_page = assert(kb10_store.browse_page(dst, {
+                scope = "documents", folder_id = folder_map[leaf_folder.id], limit = 50, offset = 0,
+            }))
+            test.eq(#folder_page.nodes, 1)
+            test.eq(folder_page.nodes[1].id, dst_d1)
+
+            -- Verify version history fidelity + continuing edits on dst.
+            local dst_doc = assert(documents.get(dst, dst_d1))
+            test.eq(dst_doc.version, 3)
+            local vlist = assert(documents.list_versions(dst, dst_d1, 20, 0))
+            test.eq(vlist.total, 3)
+            test.eq(vlist.versions[1].version, 3)
+            test.eq(vlist.versions[1].author_kind, "restore")
+            test.eq(vlist.versions[1].metadata.restored_from_version, 1)
+            test.eq(vlist.versions[2].version, 2)
+            test.eq(vlist.versions[2].author_kind, "agent")
+            local v2_snap = assert(documents.get_version(dst, dst_d1, 2))
+            test.eq(v2_snap.title, "RFC-001 Sync Protocol v2")
+            test.eq(v2_snap.content, "# RFC-001\n\nRevised draft with consensus details.")
+
+            local d1_v4 = assert(documents.edit(dst, dst_d1, {
+                title = "RFC-001 Post-Import",
+                content = "# RFC-001\n\nEdited after import.",
+                expected_version = 3,
+                actor_id = "user-claire",
+            }))
+            test.eq(d1_v4.version, 4)
+
+            -- Verify suggestions & comments round-tripped with fresh IDs and intact status.
+            local dst_sugs = assert(document_collab.list_suggestions(dst, dst_d1))
+            test.eq(#dst_sugs, 2)
+            local pending_counts = assert(document_collab.batch_pending_suggestion_counts(dst, { dst_d1 }))
+            test.eq(pending_counts[dst_d1], 1)
+            for _, sg in ipairs(dst_sugs) do
+                test.is_true(sg.id ~= s_pending.id and sg.id ~= s_accepted.id)
+                if sg.status == "accepted" then
+                    test.eq(sg.summary, "Fix typo")
+                    test.eq(sg.resolved_by, "user-ann")
+                    test.not_nil(sg.resolved_at)
+                else
+                    test.eq(sg.status, "pending")
+                    test.eq(sg.summary, "Clarify retry backoff")
                 end
             end
+
+            local open_comments = assert(document_collab.list_comments(dst, dst_d1, false))
+            test.eq(#open_comments, 1)
+            test.is_true(open_comments[1].id ~= c_open.id)
+            test.eq(open_comments[1].body, "Please add failure mode table.")
+            test.eq(open_comments[1].anchor_quote, "Initial draft.")
+            local all_comments = assert(document_collab.list_comments(dst, dst_d1, true))
+            test.eq(#all_comments, 2)
+
+            -- Verify src was untouched by dst edit & delete.
+            assert((kb10_store.delete_store(dst)))
+            test.eq(assert(documents.get(src, d1.node_id)).version, 3)
+            test.eq(#assert(library_org.list_folders(src)), 5)
+
+            assert((kb10_store.delete_store(src)))
+            remove_archive(path)
+        end)
+
+        test.it("round-trips wiki pages, hierarchy, Home, headings, section links, and remapped inline [[node:...]] refs", function()
+            local src, dst = uuid.v7(), uuid.v7()
+            local path = "portability/wiki-ext-" .. src
+            assert((kb10_store.create_store(src, "class:embed", { note = "wiki-ext" }, {
+                kb_type = "wiki", is_graph = false,
+            })))
+
+            local home_doc = assert(documents.create(src, {
+                title = "Company Handbook",
+                content = "# Company Handbook\n\nWelcome to the handbook.",
+                actor_id = "user-ann",
+            }))
+            local discounts_doc = assert(documents.create(src, {
+                title = "Discount Policy",
+                content = "# Discount Policy\n\n## Who Decides\n\nVP Sales approves >15%.",
+                actor_id = "user-ann",
+            }))
+            local playbook_md = table.concat({
+                "# Enterprise Playbook",
+                "",
+                "## Negotiation",
+                "Follow [[node:" .. discounts_doc.node_id .. "#who-decides|Discount Policy -> Who Decides]] before quoting.",
+            }, "\n")
+            local playbook_doc = assert(documents.create(src, {
+                title = "Enterprise Playbook",
+                content = playbook_md,
+                actor_id = "user-ben",
+            }))
+
+            assert(wiki_structure.upsert_page_meta(src, home_doc.node_id, {
+                is_home = true, pinned = true, icon = "tabler:home", position = 0,
+            }))
+            assert(wiki_structure.upsert_page_meta(src, discounts_doc.node_id, {
+                position = 1, pinned = true, icon = "tabler:percentage",
+            }))
+            assert(wiki_structure.upsert_page_meta(src, playbook_doc.node_id, {
+                parent_page_id = discounts_doc.node_id, position = 2, icon = "tabler:book",
+            }))
+            assert(wiki_structure.sync_document(src, home_doc.node_id, home_doc.content))
+            assert(wiki_structure.sync_document(src, discounts_doc.node_id, discounts_doc.content))
+            local sync_src = assert(wiki_structure.sync_document(src, playbook_doc.node_id, playbook_md))
+            test.eq(sync_src.link_count, 1)
+
+            local exp = transfer("export_func", src, path)
+            test.is_true(exp.success, tostring(exp.error))
+            test.eq(exp.manifest.counts.wiki_pages, 3)
+            test.eq(exp.manifest.counts.wiki_links, 1)
+
+            local imp = transfer("import_into_func", dst, path)
+            test.is_true(imp.success, tostring(imp.error))
+            test.eq(#(imp.warnings or {}), 0)
+
+            local ids = imp.id_map.rows.kb10_nodes
+            local dst_home = ids[home_doc.node_id]
+            local dst_discounts = ids[discounts_doc.node_id]
+            local dst_playbook = ids[playbook_doc.node_id]
+
+            local tree = assert(wiki_structure.get_wiki_tree(dst, nil, nil, { include_links = true }))
+            test.eq(#tree.pages, 3)
+            test.not_nil(tree.home)
+            test.eq(tree.home.id, dst_home)
+            test.is_true(tree.home.is_home)
+            test.is_true(tree.home.pinned)
+            test.eq(tree.home.icon, "tabler:home")
+
+            local page_by_id: { [string]: any } = {}
+            for _, p in ipairs(tree.pages) do page_by_id[p.id] = p end
+            test.eq(page_by_id[dst_discounts].position, 1)
+            test.is_true(page_by_id[dst_discounts].pinned)
+            test.eq(page_by_id[dst_discounts].icon, "tabler:percentage")
+            test.eq(#page_by_id[dst_discounts].headings, 2)
+            test.eq(page_by_id[dst_discounts].headings[2].slug, "who-decides")
+
+            test.eq(page_by_id[dst_playbook].parent_page_id, dst_discounts)
+            test.eq(page_by_id[dst_playbook].position, 2)
+            test.eq(page_by_id[dst_playbook].icon, "tabler:book")
+
+            test.eq(tree.total_links, 1)
+            test.eq(#tree.links, 1)
+            test.eq(tree.links[1].from_node_id, dst_playbook)
+            test.eq(tree.links[1].to_node_id, dst_discounts)
+            test.eq(tree.links[1].from_section_slug, "negotiation")
+            test.eq(tree.links[1].to_section_slug, "who-decides")
+            test.eq(tree.links[1].link_text, "Discount Policy -> Who Decides")
+
+            local conn = assert(wiki_structure.get_page_connections(dst, dst_discounts))
+            test.eq(#conn.incoming, 1)
+            test.eq(conn.incoming[1].page_id, dst_playbook)
+            test.eq(conn.incoming[1].to_section_slug, "who-decides")
+
+            -- Inline [[node:...]] ref was rewritten to dst_discounts so re-sync keeps the link!
+            local dst_playbook_doc = assert(documents.get(dst, dst_playbook))
+            test.contains(dst_playbook_doc.content, "[[node:" .. dst_discounts .. "#who-decides|")
+            local resync = assert(wiki_structure.sync_document(dst, dst_playbook, dst_playbook_doc.content))
+            test.eq(resync.link_count, 1)
+
+            assert((kb10_store.delete_store(dst)))
+            assert((kb10_store.delete_store(src)))
+            remove_archive(path)
+        end)
+
+        test.it("imports legacy KXB1 archives without optional extension JSONL files cleanly", function()
+            local dst = uuid.v7()
+            local path = "portability/legacy-only-" .. dst
+            local storage = assert(fs.get(SCRATCH))
+            test.is_true(storage:mkdir("portability") == true or storage:isdir("portability"))
+            assert(storage:mkdir(path))
+            assert(storage:mkdir(path .. "/data"))
+            local base = path .. "/data/"
+
+            local n1 = "00000000-0000-7000-8000-000000000101"
+            local n2 = "00000000-0000-7000-8000-000000000102"
+            assert(storage:writefile(base .. "store.jsonl", '{"embedding_model":"class:embed","kb_type":"document"}\n'))
+            assert(storage:writefile(base .. "nodes.jsonl", table.concat({
+                json.encode({ id = n1, node_type = "document", content = "legacy doc", metadata = { title = "Legacy" } }),
+                json.encode({ id = n2, node_type = "concept", content = "legacy topic", metadata = { label = "Topic" } }),
+            }, "\n") .. "\n"))
+            assert(storage:writefile(base .. "edges.jsonl",
+                json.encode({ from_node_id = n1, to_node_id = n2, edge_type = "categorized_as", weight = 1.0, metadata = {} }) .. "\n"))
+
+            local imp = transfer("import_into_func", dst, path)
+            test.is_true(imp.success, tostring(imp.error))
+            test.eq(#(imp.warnings or {}), 0)
+            local ids = imp.id_map.rows.kb10_nodes
+            test.eq(assert(kb10_store.get_node(dst, ids[n1])).content, "legacy doc")
+            test.eq(#assert(kb10_store.get_edges(dst, ids[n1], { direction = "out" })), 1)
+            test.eq(table_count("kb10_folders", dst), 0)
+            test.eq(table_count("kb10_document_org", dst), 0)
+            test.eq(table_count("kb10_document_versions", dst), 0)
+            test.eq(table_count("kb10_wiki_pages", dst), 0)
+            test.eq(table_count("kb10_wiki_links", dst), 0)
+
+            assert((kb10_store.delete_store(dst)))
+            remove_archive(path)
+        end)
+
+        test.it("imports out-of-order folders.jsonl parent-first under foreign-key enforcement", function()
+            local dst = uuid.v7()
+            local path = "portability/ooo-folders-" .. dst
+            local storage = assert(fs.get(SCRATCH))
+            test.is_true(storage:mkdir("portability") == true or storage:isdir("portability"))
+            assert(storage:mkdir(path))
+            assert(storage:mkdir(path .. "/data"))
+            local base = path .. "/data/"
+
+            local parent_id = "00000000-0000-7000-8000-000000000202"
+            local child_id = "00000000-0000-7000-8000-000000000201"
+            assert(storage:writefile(base .. "store.jsonl", '{"embedding_model":"class:embed","kb_type":"document"}\n'))
+            assert(storage:writefile(base .. "nodes.jsonl", ""))
+            -- Deliberately place child BEFORE parent in the archive.
+            assert(storage:writefile(base .. "folders.jsonl", table.concat({
+                json.encode({ id = child_id, parent_id = parent_id, name = "Child" }),
+                json.encode({ id = parent_id, name = "Parent" }),
+            }, "\n") .. "\n"))
+
+            local imp = transfer("import_into_func", dst, path)
+            test.is_true(imp.success, tostring(imp.error))
+            local fmap = imp.id_map.rows.kb10_folders
+            test.not_nil(fmap[parent_id])
+            test.not_nil(fmap[child_id])
+            local folders = assert(library_org.list_folders(dst))
+            test.eq(#folders, 2)
+            local child_row = nil
+            for _, f in ipairs(folders) do
+                if f.id == fmap[child_id] then child_row = f end
+            end
+            test.not_nil(child_row)
+            test.eq(child_row.parent_id, fmap[parent_id])
+
+            assert((kb10_store.delete_store(dst)))
+            remove_archive(path)
         end)
 
         test.describe("import from an unreadable bundle", function()
