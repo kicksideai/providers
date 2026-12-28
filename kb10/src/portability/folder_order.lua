@@ -6,16 +6,21 @@
 local M = {}
 
 function M.sort_parent_first(rows: { any }): { any }
-    if #rows <= 1 then return rows end
+    if #rows == 0 then return rows end
     local by_id: { [string]: any } = {}
-    local children: { [string]: { any } } = {}
-    local roots: { any } = {}
-
+    local unique: { any } = {}
     for _, row in ipairs(rows) do
         local id = tostring(row.id or "")
-        if id ~= "" then by_id[id] = row end
+        if id ~= "" and not by_id[id] then
+            by_id[id] = row
+            unique[#unique + 1] = row
+        end
     end
-    for _, row in ipairs(rows) do
+    if #unique <= 1 then return unique end
+
+    local children: { [string]: { any } } = {}
+    local roots: { any } = {}
+    for _, row in ipairs(unique) do
         local pid = (type(row.parent_id) == "string" and row.parent_id ~= "") and row.parent_id or nil
         if pid and by_id[pid] and pid ~= row.id then
             local list = children[pid]
@@ -54,11 +59,14 @@ function M.sort_parent_first(rows: { any }): { any }
         end
     end
 
-    if #ordered < #rows then
+    if #ordered < #unique then
         local remaining: { any } = {}
-        for _, row in ipairs(rows) do
+        for _, row in ipairs(unique) do
             local id = tostring(row.id or "")
-            if not emitted[id] then remaining[#remaining + 1] = row end
+            if id ~= "" and not emitted[id] then
+                emitted[id] = true
+                remaining[#remaining + 1] = row
+            end
         end
         table.sort(remaining, by_id_asc)
         for _, row in ipairs(remaining) do ordered[#ordered + 1] = row end

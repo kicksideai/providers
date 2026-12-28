@@ -95,6 +95,8 @@ local function encode_row(row: any, array_fields: { string }?): (string?, string
             line = "{" .. suffix .. "}"
         elseif string.sub(line, -1) == "}" then
             line = string.sub(line, 1, -2) .. "," .. suffix .. "}"
+        else
+            return nil, "encode_row: expected JSON object"
         end
     end
     return line, nil

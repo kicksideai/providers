@@ -775,8 +775,9 @@ local function define_tests()
                 actor_id = "user-ben",
             }))
             local src_playbook_sha = assert(hash.sha256(playbook_md))
+            local plain_icon = 'literal:"headings_json":{}'
             local plain_doc = assert(documents.create(src, {
-                title = "Quick Note",
+                title = 'Quick Note "headings_json":{}',
                 content = "Plain paragraph with zero markdown headings.",
                 actor_id = "user-ann",
             }))
@@ -791,7 +792,7 @@ local function define_tests()
                 parent_page_id = discounts_doc.node_id, position = 2, icon = "tabler:book",
             }))
             assert(wiki_structure.upsert_page_meta(src, plain_doc.node_id, {
-                position = 3, icon = "tabler:note",
+                position = 3, icon = plain_icon,
             }))
             assert(wiki_structure.sync_document(src, home_doc.node_id, home_doc.content))
             assert(wiki_structure.sync_document(src, discounts_doc.node_id, discounts_doc.content))
@@ -819,6 +820,8 @@ local function define_tests()
             test.contains(plain_line :: string, '"headings_json":[]')
             test.is_nil(string.find(plain_line :: string, '"headings_json":{}', 1, true),
                 "empty headings_json must serialize as JSON array [], not {}")
+            local decoded_plain = assert(json.decode(plain_line :: string))
+            test.eq(decoded_plain.icon, plain_icon)
 
             local imp = transfer("import_into_func", dst, path)
             test.is_true(imp.success, tostring(imp.error))
@@ -851,14 +854,17 @@ local function define_tests()
             test.eq(page_by_id[dst_playbook].icon, "tabler:book")
 
             test.eq(page_by_id[dst_plain].position, 3)
+            test.eq(page_by_id[dst_plain].icon, plain_icon)
             test.eq(#page_by_id[dst_plain].headings, 0)
-            local db = sql.get(APP_DB)
-            if not db then error("db unavailable") end
-            local plain_hrows = assert(db:query(
+            local hdb = sql.get(APP_DB)
+            if not hdb then error("db unavailable") end
+            local plain_hrows, plain_herr = hdb:query(
                 "SELECT CAST(headings_json AS TEXT) AS hj FROM kb10_wiki_pages WHERE store_id = $1 AND node_id = $2",
-                { dst, dst_plain }))
-            test.eq(#plain_hrows, 1)
-            test.eq(plain_hrows[1].hj, "[]")
+                { dst, dst_plain })
+            hdb:release()
+            test.is_nil(plain_herr, tostring(plain_herr))
+            test.eq(#(plain_hrows or {}), 1)
+            test.eq(plain_hrows and plain_hrows[1] and plain_hrows[1].hj, "[]")
 
             test.eq(tree.total_links, 1)
             test.eq(#tree.links, 1)
@@ -891,17 +897,20 @@ local function define_tests()
 
             -- Verify links_to edge count is 1 before and after post-import sync_document (zero duplication).
             local function count_links_to(): number
-                local rows = assert(db:query(
+                local edb = sql.get(APP_DB)
+                if not edb then error("db unavailable") end
+                local rows, qerr = edb:query(
                     "SELECT COUNT(*) AS count FROM kb10_edges WHERE store_id = $1 AND from_node_id = $2 AND to_node_id = $3 AND edge_type = 'links_to'",
-                    { dst, dst_playbook, dst_discounts }))
-                return tonumber(rows[1].count) or 0
+                    { dst, dst_playbook, dst_discounts })
+                edb:release()
+                test.is_nil(qerr, tostring(qerr))
+                return tonumber(rows and rows[1] and rows[1].count) or 0
             end
             test.eq(count_links_to(), 1)
             local resync = assert(wiki_structure.sync_document(dst, dst_playbook, dst_playbook_doc.content))
             test.eq(resync.link_count, 1)
             test.eq(count_links_to(), 1)
             test.eq(table_count("kb10_edges", dst), 1)
-            db:release()
 
             assert((kb10_store.delete_store(dst)))
             assert((kb10_store.delete_store(src)))
@@ -1001,11 +1010,14 @@ local function define_tests()
                 json.encode({ id = n1, node_type = "document", content = "# Home One", metadata = { title = "Home One" } }),
                 json.encode({ id = n2, node_type = "document", content = "# Home Two", metadata = { title = "Home Two" } }),
             }, "\n") .. "\n"))
-            -- Cyclic folder graph: f_a <-> f_b plus self-loop f_self -> f_self.
+            -- Cyclic folder graph with duplicate cyclic IDs: f_a <-> f_b (each duplicated) plus duplicated self-loop f_self.
             assert(storage:writefile(base .. "folders.jsonl", table.concat({
                 json.encode({ id = f_a, parent_id = f_b, name = "CycleA" }),
+                json.encode({ id = f_a, parent_id = f_b, name = "CycleA-dup" }),
                 json.encode({ id = f_b, parent_id = f_a, name = "CycleB" }),
+                json.encode({ id = f_b, parent_id = f_a, name = "CycleB-dup" }),
                 json.encode({ id = f_self, parent_id = f_self, name = "SelfLoop" }),
+                json.encode({ id = f_self, parent_id = f_self, name = "SelfLoop-dup" }),
             }, "\n") .. "\n"))
             -- Dangling folder_id not present in folders.jsonl must map to NULL.
             assert(storage:writefile(base .. "document_org.jsonl",
@@ -1022,13 +1034,16 @@ local function define_tests()
             local ids = imp.id_map.rows.kb10_nodes
             local fmap = imp.id_map.rows.kb10_folders
 
-            -- Cyclic folders terminated safely without FK violation or dropped rows.
+            -- Cyclic folders (including duplicate cyclic IDs) terminated safely without PK/FK violation or dropped rows.
             local folders = assert(library_org.list_folders(dst))
             test.eq(#folders, 3)
             local folder_by_id: { [string]: any } = {}
             for _, f in ipairs(folders) do folder_by_id[f.id] = f end
+            test.eq(folder_by_id[fmap[f_self]].name, "SelfLoop")
             test.is_nil(folder_by_id[fmap[f_self]].parent_id)
+            test.eq(folder_by_id[fmap[f_a]].name, "CycleA")
             test.is_nil(folder_by_id[fmap[f_a]].parent_id)
+            test.eq(folder_by_id[fmap[f_b]].name, "CycleB")
             test.eq(folder_by_id[fmap[f_b]].parent_id, fmap[f_a])
 
             -- Dangling document_org.folder_id became NULL.
@@ -1105,25 +1120,35 @@ local function define_tests()
                 { "idx_kb10_doc_comments_store_id", "kb10_document_comments" },
                 { "idx_kb10_wiki_links_store_id", "kb10_wiki_links" },
             }
-            local db = sql.get(APP_DB)
-            if not db then error("db unavailable") end
-            local db_type = db:type()
             for _, idx in ipairs(expected) do
-                local rows
+                local db = sql.get(APP_DB)
+                if not db then error("db unavailable") end
+                local db_type = db:type()
                 if db_type == sql.type.POSTGRES then
-                    rows = assert(db:query([[SELECT indexname AS name FROM pg_indexes
+                    local rows, qerr = db:query([[SELECT indexname AS name, indexdef FROM pg_indexes
                         WHERE schemaname = current_schema()
                           AND tablename = $1
-                          AND indexname = $2]], { idx[2], idx[1] }))
+                          AND indexname = $2]], { idx[2], idx[1] })
+                    db:release()
+                    test.is_nil(qerr, tostring(qerr))
+                    test.eq(#(rows or {}), 1, "missing export pagination index " .. idx[1])
+                    local def = tostring(rows and rows[1] and rows[1].indexdef or "")
+                    test.contains(def, "(store_id, id)", idx[1] .. " must index (store_id, id)")
                 else
-                    rows = assert(db:query([[SELECT name FROM sqlite_master
+                    local rows, qerr = db:query([[SELECT name FROM sqlite_master
                         WHERE type = 'index'
                           AND tbl_name = $1
-                          AND name = $2]], { idx[2], idx[1] }))
+                          AND name = $2]], { idx[2], idx[1] })
+                    local cols, cerr = db:query("PRAGMA index_info('" .. idx[1] .. "')")
+                    db:release()
+                    test.is_nil(qerr, tostring(qerr))
+                    test.is_nil(cerr, tostring(cerr))
+                    test.eq(#(rows or {}), 1, "missing export pagination index " .. idx[1])
+                    test.eq(#(cols or {}), 2, idx[1] .. " must have 2 indexed columns")
+                    test.eq(cols and cols[1] and cols[1].name, "store_id", idx[1] .. " col 1")
+                    test.eq(cols and cols[2] and cols[2].name, "id", idx[1] .. " col 2")
                 end
-                test.eq(#rows, 1, "missing export pagination index " .. idx[1])
             end
-            db:release()
         end)
 
         test.describe("import from an unreadable bundle", function()
