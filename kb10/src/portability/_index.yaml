@@ -6,6 +6,12 @@ namespace: kickside.kb10.portability
 # generic coordinator handles the component shell; these only move kb10's tables.
 
 entries:
+  - name: folder_order
+    kind: library.lua
+    meta:
+      comment: Parent-first topological ordering helper for kb10_folders portability.
+    source: file://folder_order.lua
+
   - name: export_func
     kind: function.lua
     meta:
@@ -15,6 +21,7 @@ entries:
     imports:
       ops: kickside.kb10.persist:ops
       portable_io: kickside.component.portability:portable_io
+      folder_order: kickside.kb10.portability:folder_order
     method: handler
 
   - name: import_into_func
@@ -27,4 +34,5 @@ entries:
       store: kickside.kb10.persist:store
       ops: kickside.kb10.persist:ops
       portable_io: kickside.component.portability:portable_io
+      folder_order: kickside.kb10.portability:folder_order
     method: handler

@@ -16,6 +16,7 @@ local hash = require("hash")
 local store_lib = require("store")
 local ops = require("ops")
 local pio = require("portable_io")
+local folder_order = require("folder_order")
 
 local M = {}
 
@@ -123,64 +124,6 @@ local function rewrite_wiki_node_refs(content: any, node_map: { [string]: string
     return rewritten, changed
 end
 
-local function sort_folders_parent_first(rows: { any }): { any }
-    if #rows <= 1 then return rows end
-    local by_id: { [string]: any } = {}
-    local children: { [string]: { any } } = {}
-    local roots: { any } = {}
-    for _, row in ipairs(rows) do
-        local id = tostring(row.id or "")
-        if id ~= "" then by_id[id] = row end
-    end
-    for _, row in ipairs(rows) do
-        local pid = (type(row.parent_id) == "string" and row.parent_id ~= "") and row.parent_id or nil
-        if pid and by_id[pid] and pid ~= row.id then
-            local list = children[pid]
-            if not list then
-                list = {}
-                children[pid] = list
-            end
-            list[#list + 1] = row
-        else
-            roots[#roots + 1] = row
-        end
-    end
-    local function by_id_asc(a: any, b: any): boolean
-        return tostring(a.id or "") < tostring(b.id or "")
-    end
-    table.sort(roots, by_id_asc)
-    for _, list in pairs(children) do table.sort(list, by_id_asc) end
-
-    local ordered: { any } = {}
-    local emitted: { [string]: boolean } = {}
-    local queue: { any } = {}
-    local head = 1
-    for _, r in ipairs(roots) do queue[#queue + 1] = r end
-    while head <= #queue do
-        local cur = queue[head]
-        head = head + 1
-        local id = tostring(cur.id or "")
-        if id ~= "" and not emitted[id] then
-            emitted[id] = true
-            ordered[#ordered + 1] = cur
-            local kids = children[id]
-            if kids then
-                for _, child in ipairs(kids) do queue[#queue + 1] = child end
-            end
-        end
-    end
-    if #ordered < #rows then
-        local remaining: { any } = {}
-        for _, row in ipairs(rows) do
-            local id = tostring(row.id or "")
-            if not emitted[id] then remaining[#remaining + 1] = row end
-        end
-        table.sort(remaining, by_id_asc)
-        for _, row in ipairs(remaining) do ordered[#ordered + 1] = row end
-    end
-    return ordered
-end
-
 -- Import optional extension tables (folders, document_org, document_versions,
 -- document_suggestions, document_comments, wiki_pages, wiki_links) inside one
 -- transaction. Missing JSONL files in older KXB1 archives are a no-op (pio.scan_jsonl
@@ -199,7 +142,7 @@ local function import_extension_tables(
     if folder_scan_err then return nil, "read folders.jsonl: " .. tostring(folder_scan_err) end
 
     local folder_map: { [string]: string } = {}
-    local ordered_folders = sort_folders_parent_first(raw_folders)
+    local ordered_folders = folder_order.sort_parent_first(raw_folders)
     for _, f in ipairs(ordered_folders) do
         folder_map[f.id :: string] = uuid.v7()
     end

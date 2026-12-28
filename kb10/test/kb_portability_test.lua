@@ -12,6 +12,7 @@ local json = require("json")
 local uuid = require("uuid")
 local fs = require("fs")
 local funcs = require("funcs")
+local hash = require("hash")
 local security = require("security")
 local kb10_store = require("kb10_store")
 local documents = require("documents")
@@ -566,7 +567,7 @@ local function define_tests()
                 actor_id = "user-ben",
             }))
 
-            -- Suggestions (pending + accepted) and Comments (open + resolved).
+            -- Suggestions (pending + accepted + declined) and Comments (open + resolved).
             local s_pending = assert(document_collab.create_suggestion(src, d1.node_id, {
                 author_id = "agent-reviewer",
                 author_name = "Reviewer Bot",
@@ -584,6 +585,15 @@ local function define_tests()
                 proposed_content = "# RFC-001\n\nTypo fixed.",
             }))
             assert(document_collab.resolve_suggestion(src, d1.node_id, s_accepted.id, "accept", "user-ann"))
+            local s_declined = assert(document_collab.create_suggestion(src, d1.node_id, {
+                author_id = "agent-editor",
+                author_name = "Copy Bot",
+                author_kind = "agent",
+                summary = "Remove consensus section",
+                base_version = 2,
+                proposed_content = "# RFC-001\n\nShortened.",
+            }))
+            assert(document_collab.resolve_suggestion(src, d1.node_id, s_declined.id, "decline", "user-ann"))
 
             local c_open = assert(document_collab.create_comment(src, d1.node_id, {
                 author_id = "user-ben",
@@ -604,7 +614,7 @@ local function define_tests()
             test.eq(exp.manifest.counts.folders, 5)
             test.eq(exp.manifest.counts.document_org, 3)
             test.eq(exp.manifest.counts.document_versions, 5)
-            test.eq(exp.manifest.counts.document_suggestions, 2)
+            test.eq(exp.manifest.counts.document_suggestions, 3)
             test.eq(exp.manifest.counts.document_comments, 2)
 
             local storage = assert(fs.get(SCRATCH))
@@ -694,13 +704,20 @@ local function define_tests()
 
             -- Verify suggestions & comments round-tripped with fresh IDs and intact status.
             local dst_sugs = assert(document_collab.list_suggestions(dst, dst_d1))
-            test.eq(#dst_sugs, 2)
+            test.eq(#dst_sugs, 3)
             local pending_counts = assert(document_collab.batch_pending_suggestion_counts(dst, { dst_d1 }))
             test.eq(pending_counts[dst_d1], 1)
+            local seen_statuses: { [string]: boolean } = {}
             for _, sg in ipairs(dst_sugs) do
-                test.is_true(sg.id ~= s_pending.id and sg.id ~= s_accepted.id)
+                test.is_true(sg.id ~= s_pending.id and sg.id ~= s_accepted.id and sg.id ~= s_declined.id)
+                seen_statuses[sg.status] = true
                 if sg.status == "accepted" then
                     test.eq(sg.summary, "Fix typo")
+                    test.eq(sg.resolved_by, "user-ann")
+                    test.not_nil(sg.resolved_at)
+                elseif sg.status == "declined" then
+                    test.eq(sg.summary, "Remove consensus section")
+                    test.eq(sg.author_kind, "agent")
                     test.eq(sg.resolved_by, "user-ann")
                     test.not_nil(sg.resolved_at)
                 else
@@ -708,6 +725,9 @@ local function define_tests()
                     test.eq(sg.summary, "Clarify retry backoff")
                 end
             end
+            test.is_true(seen_statuses.pending)
+            test.is_true(seen_statuses.accepted)
+            test.is_true(seen_statuses.declined)
 
             local open_comments = assert(document_collab.list_comments(dst, dst_d1, false))
             test.eq(#open_comments, 1)
@@ -754,6 +774,13 @@ local function define_tests()
                 content = playbook_md,
                 actor_id = "user-ben",
             }))
+            local src_playbook_sha = assert(hash.sha256(playbook_md))
+            local plain_icon = 'literal:"headings_json":{}'
+            local plain_doc = assert(documents.create(src, {
+                title = 'Quick Note "headings_json":{}',
+                content = "Plain paragraph with zero markdown headings.",
+                actor_id = "user-ann",
+            }))
 
             assert(wiki_structure.upsert_page_meta(src, home_doc.node_id, {
                 is_home = true, pinned = true, icon = "tabler:home", position = 0,
@@ -764,15 +791,37 @@ local function define_tests()
             assert(wiki_structure.upsert_page_meta(src, playbook_doc.node_id, {
                 parent_page_id = discounts_doc.node_id, position = 2, icon = "tabler:book",
             }))
+            assert(wiki_structure.upsert_page_meta(src, plain_doc.node_id, {
+                position = 3, icon = plain_icon,
+            }))
             assert(wiki_structure.sync_document(src, home_doc.node_id, home_doc.content))
             assert(wiki_structure.sync_document(src, discounts_doc.node_id, discounts_doc.content))
             local sync_src = assert(wiki_structure.sync_document(src, playbook_doc.node_id, playbook_md))
             test.eq(sync_src.link_count, 1)
+            local sync_plain = assert(wiki_structure.sync_document(src, plain_doc.node_id, plain_doc.content))
+            test.eq(sync_plain.heading_count, 0)
 
             local exp = transfer("export_func", src, path)
             test.is_true(exp.success, tostring(exp.error))
-            test.eq(exp.manifest.counts.wiki_pages, 3)
+            test.eq(exp.manifest.counts.wiki_pages, 4)
             test.eq(exp.manifest.counts.wiki_links, 1)
+
+            -- Verify heading-less wiki pages serialize headings_json as [] (JSON array), never {}.
+            local storage = assert(fs.get(SCRATCH))
+            local wp_raw = assert(storage:readfile(path .. "/data/wiki_pages.jsonl"))
+            local plain_line: string? = nil
+            for line in (wp_raw .. "\n"):gmatch("([^\n]*)\n") do
+                if string.find(line, plain_doc.node_id, 1, true) then
+                    plain_line = line
+                    break
+                end
+            end
+            test.not_nil(plain_line, "expected plain_doc row in wiki_pages.jsonl")
+            test.contains(plain_line :: string, '"headings_json":[]')
+            test.is_nil(string.find(plain_line :: string, '"headings_json":{}', 1, true),
+                "empty headings_json must serialize as JSON array [], not {}")
+            local decoded_plain = assert(json.decode(plain_line :: string))
+            test.eq(decoded_plain.icon, plain_icon)
 
             local imp = transfer("import_into_func", dst, path)
             test.is_true(imp.success, tostring(imp.error))
@@ -782,9 +831,10 @@ local function define_tests()
             local dst_home = ids[home_doc.node_id]
             local dst_discounts = ids[discounts_doc.node_id]
             local dst_playbook = ids[playbook_doc.node_id]
+            local dst_plain = ids[plain_doc.node_id]
 
             local tree = assert(wiki_structure.get_wiki_tree(dst, nil, nil, { include_links = true }))
-            test.eq(#tree.pages, 3)
+            test.eq(#tree.pages, 4)
             test.not_nil(tree.home)
             test.eq(tree.home.id, dst_home)
             test.is_true(tree.home.is_home)
@@ -803,6 +853,19 @@ local function define_tests()
             test.eq(page_by_id[dst_playbook].position, 2)
             test.eq(page_by_id[dst_playbook].icon, "tabler:book")
 
+            test.eq(page_by_id[dst_plain].position, 3)
+            test.eq(page_by_id[dst_plain].icon, plain_icon)
+            test.eq(#page_by_id[dst_plain].headings, 0)
+            local hdb = sql.get(APP_DB)
+            if not hdb then error("db unavailable") end
+            local plain_hrows, plain_herr = hdb:query(
+                "SELECT CAST(headings_json AS TEXT) AS hj FROM kb10_wiki_pages WHERE store_id = $1 AND node_id = $2",
+                { dst, dst_plain })
+            hdb:release()
+            test.is_nil(plain_herr, tostring(plain_herr))
+            test.eq(#(plain_hrows or {}), 1)
+            test.eq(plain_hrows and plain_hrows[1] and plain_hrows[1].hj, "[]")
+
             test.eq(tree.total_links, 1)
             test.eq(#tree.links, 1)
             test.eq(tree.links[1].from_node_id, dst_playbook)
@@ -816,11 +879,38 @@ local function define_tests()
             test.eq(conn.incoming[1].page_id, dst_playbook)
             test.eq(conn.incoming[1].to_section_slug, "who-decides")
 
-            -- Inline [[node:...]] ref was rewritten to dst_discounts so re-sync keeps the link!
+            -- Inline [[node:...]] ref was rewritten to dst_discounts; verify node metadata.content_hash
+            -- and document_versions v1 content + content_sha256 all match the rewritten content.
             local dst_playbook_doc = assert(documents.get(dst, dst_playbook))
             test.contains(dst_playbook_doc.content, "[[node:" .. dst_discounts .. "#who-decides|")
+            local old_ref_pos = string.find(dst_playbook_doc.content, discounts_doc.node_id, 1, true)
+            test.is_nil(old_ref_pos)
+            local expected_dst_sha = assert(hash.sha256(dst_playbook_doc.content))
+            test.is_true(expected_dst_sha ~= src_playbook_sha)
+
+            local dst_playbook_node = assert(kb10_store.get_node(dst, dst_playbook))
+            test.eq(dst_playbook_node.metadata.content_hash, expected_dst_sha)
+
+            local dst_v1 = assert(documents.get_version(dst, dst_playbook, 1))
+            test.eq(dst_v1.content, dst_playbook_doc.content)
+            test.eq(dst_v1.content_sha256, expected_dst_sha)
+
+            -- Verify links_to edge count is 1 before and after post-import sync_document (zero duplication).
+            local function count_links_to(): number
+                local edb = sql.get(APP_DB)
+                if not edb then error("db unavailable") end
+                local rows, qerr = edb:query(
+                    "SELECT COUNT(*) AS count FROM kb10_edges WHERE store_id = $1 AND from_node_id = $2 AND to_node_id = $3 AND edge_type = 'links_to'",
+                    { dst, dst_playbook, dst_discounts })
+                edb:release()
+                test.is_nil(qerr, tostring(qerr))
+                return tonumber(rows and rows[1] and rows[1].count) or 0
+            end
+            test.eq(count_links_to(), 1)
             local resync = assert(wiki_structure.sync_document(dst, dst_playbook, dst_playbook_doc.content))
             test.eq(resync.link_count, 1)
+            test.eq(count_links_to(), 1)
+            test.eq(table_count("kb10_edges", dst), 1)
 
             assert((kb10_store.delete_store(dst)))
             assert((kb10_store.delete_store(src)))
@@ -897,6 +987,168 @@ local function define_tests()
 
             assert((kb10_store.delete_store(dst)))
             remove_archive(path)
+        end)
+
+        test.it("safely handles duplicate is_home, dangling folder_id, and cyclic folders.jsonl", function()
+            local dst = uuid.v7()
+            local path = "portability/edge-cases-" .. dst
+            local storage = assert(fs.get(SCRATCH))
+            test.is_true(storage:mkdir("portability") == true or storage:isdir("portability"))
+            assert(storage:mkdir(path))
+            assert(storage:mkdir(path .. "/data"))
+            local base = path .. "/data/"
+
+            local n1 = "00000000-0000-7000-8000-000000000301"
+            local n2 = "00000000-0000-7000-8000-000000000302"
+            local f_a = "00000000-0000-7000-8000-000000000311"
+            local f_b = "00000000-0000-7000-8000-000000000312"
+            local f_self = "00000000-0000-7000-8000-000000000313"
+            local f_missing = "00000000-0000-7000-8000-000000000399"
+
+            assert(storage:writefile(base .. "store.jsonl", '{"embedding_model":"class:embed","kb_type":"wiki"}\n'))
+            assert(storage:writefile(base .. "nodes.jsonl", table.concat({
+                json.encode({ id = n1, node_type = "document", content = "# Home One", metadata = { title = "Home One" } }),
+                json.encode({ id = n2, node_type = "document", content = "# Home Two", metadata = { title = "Home Two" } }),
+            }, "\n") .. "\n"))
+            -- Cyclic folder graph with duplicate cyclic IDs: f_a <-> f_b (each duplicated) plus duplicated self-loop f_self.
+            assert(storage:writefile(base .. "folders.jsonl", table.concat({
+                json.encode({ id = f_a, parent_id = f_b, name = "CycleA" }),
+                json.encode({ id = f_a, parent_id = f_b, name = "CycleA-dup" }),
+                json.encode({ id = f_b, parent_id = f_a, name = "CycleB" }),
+                json.encode({ id = f_b, parent_id = f_a, name = "CycleB-dup" }),
+                json.encode({ id = f_self, parent_id = f_self, name = "SelfLoop" }),
+                json.encode({ id = f_self, parent_id = f_self, name = "SelfLoop-dup" }),
+            }, "\n") .. "\n"))
+            -- Dangling folder_id not present in folders.jsonl must map to NULL.
+            assert(storage:writefile(base .. "document_org.jsonl",
+                json.encode({ node_id = n1, folder_id = f_missing, is_template = false, last_editor_kind = "human" }) .. "\n"))
+            -- Duplicate is_home = true across two pages (first also has a parent_page_id that must clear).
+            assert(storage:writefile(base .. "wiki_pages.jsonl", table.concat({
+                json.encode({ node_id = n1, parent_page_id = n2, position = 0, icon = "tabler:home", is_home = true, pinned = true, headings_json = {} }),
+                json.encode({ node_id = n2, parent_page_id = n1, position = 1, icon = "tabler:file", is_home = true, pinned = false, headings_json = {} }),
+            }, "\n") .. "\n"))
+
+            local imp = transfer("import_into_func", dst, path)
+            test.is_true(imp.success, tostring(imp.error))
+
+            local ids = imp.id_map.rows.kb10_nodes
+            local fmap = imp.id_map.rows.kb10_folders
+
+            -- Cyclic folders (including duplicate cyclic IDs) terminated safely without PK/FK violation or dropped rows.
+            local folders = assert(library_org.list_folders(dst))
+            test.eq(#folders, 3)
+            local folder_by_id: { [string]: any } = {}
+            for _, f in ipairs(folders) do folder_by_id[f.id] = f end
+            test.eq(folder_by_id[fmap[f_self]].name, "SelfLoop")
+            test.is_nil(folder_by_id[fmap[f_self]].parent_id)
+            test.eq(folder_by_id[fmap[f_a]].name, "CycleA")
+            test.is_nil(folder_by_id[fmap[f_a]].parent_id)
+            test.eq(folder_by_id[fmap[f_b]].name, "CycleB")
+            test.eq(folder_by_id[fmap[f_b]].parent_id, fmap[f_a])
+
+            -- Dangling document_org.folder_id became NULL.
+            local org = assert(library_org.get_document_org(dst, ids[n1]))
+            test.is_nil(org.folder_id)
+
+            -- Duplicate is_home kept first as root Home and demoted second.
+            local tree = assert(wiki_structure.get_wiki_tree(dst))
+            test.eq(#tree.pages, 2)
+            test.not_nil(tree.home)
+            test.eq(tree.home.id, ids[n1])
+            local page_by_id: { [string]: any } = {}
+            for _, p in ipairs(tree.pages) do page_by_id[p.id] = p end
+            test.is_true(page_by_id[ids[n1]].is_home)
+            test.is_nil(page_by_id[ids[n1]].parent_page_id)
+            test.is_false(page_by_id[ids[n2]].is_home)
+            test.eq(page_by_id[ids[n2]].parent_page_id, ids[n1])
+
+            assert((kb10_store.delete_store(dst)))
+            remove_archive(path)
+        end)
+
+        test.it("rolls back all extension tables atomically when a later extension file fails", function()
+            local dst = uuid.v7()
+            local path = "portability/ext-rollback-" .. dst
+            local storage = assert(fs.get(SCRATCH))
+            test.is_true(storage:mkdir("portability") == true or storage:isdir("portability"))
+            assert(storage:mkdir(path))
+            assert(storage:mkdir(path .. "/data"))
+            local base = path .. "/data/"
+
+            local n1 = "00000000-0000-7000-8000-000000000401"
+            local f1 = "00000000-0000-7000-8000-000000000411"
+            assert(storage:writefile(base .. "store.jsonl", '{"embedding_model":"class:embed","kb_type":"wiki"}\n'))
+            assert(storage:writefile(base .. "nodes.jsonl",
+                json.encode({ id = n1, node_type = "document", content = "# Rollback Doc", metadata = { title = "Rollback Doc" } }) .. "\n"))
+            assert(storage:writefile(base .. "folders.jsonl",
+                json.encode({ id = f1, name = "AtomicFolder" }) .. "\n"))
+            assert(storage:writefile(base .. "document_org.jsonl",
+                json.encode({ node_id = n1, folder_id = f1, is_template = true, last_editor_kind = "human" }) .. "\n"))
+            assert(storage:writefile(base .. "document_versions.jsonl",
+                json.encode({ node_id = n1, version = 1, title = "Rollback Doc", content = "# Rollback Doc", content_sha256 = "abc" }) .. "\n"))
+            assert(storage:writefile(base .. "document_suggestions.jsonl",
+                json.encode({ node_id = n1, summary = "Pending", base_version = 1, proposed_content = "# V2", status = "pending" }) .. "\n"))
+            assert(storage:writefile(base .. "document_comments.jsonl",
+                json.encode({ node_id = n1, body = "Comment body" }) .. "\n"))
+            assert(storage:writefile(base .. "wiki_pages.jsonl",
+                json.encode({ node_id = n1, position = 0, is_home = true, pinned = false, headings_json = {} }) .. "\n"))
+            -- Trigger a failure during the final extension table (wiki_links.jsonl).
+            assert(storage:writefile(base .. "wiki_links.jsonl", "{not valid json\n"))
+
+            local imp = transfer("import_into_func", dst, path)
+            test.is_false(imp.success)
+            test.contains(tostring(imp.error), "import wiki_links")
+
+            -- Every extension table inserted before the failure must be completely rolled back.
+            test.eq(table_count("kb10_folders", dst), 0)
+            test.eq(table_count("kb10_document_org", dst), 0)
+            test.eq(table_count("kb10_document_versions", dst), 0)
+            test.eq(table_count("kb10_document_suggestions", dst), 0)
+            test.eq(table_count("kb10_document_comments", dst), 0)
+            test.eq(table_count("kb10_wiki_pages", dst), 0)
+            test.eq(table_count("kb10_wiki_links", dst), 0)
+
+            assert((kb10_store.delete_store(dst)))
+            remove_archive(path)
+        end)
+
+        test.it("has composite (store_id, id) indexes on all keyset-paged extension tables", function()
+            local expected = {
+                { "idx_kb10_folders_store_id", "kb10_folders" },
+                { "idx_kb10_doc_versions_store_id", "kb10_document_versions" },
+                { "idx_kb10_doc_suggestions_store_id", "kb10_document_suggestions" },
+                { "idx_kb10_doc_comments_store_id", "kb10_document_comments" },
+                { "idx_kb10_wiki_links_store_id", "kb10_wiki_links" },
+            }
+            for _, idx in ipairs(expected) do
+                local db = sql.get(APP_DB)
+                if not db then error("db unavailable") end
+                local db_type = db:type()
+                if db_type == sql.type.POSTGRES then
+                    local rows, qerr = db:query([[SELECT indexname AS name, indexdef FROM pg_indexes
+                        WHERE schemaname = current_schema()
+                          AND tablename = $1
+                          AND indexname = $2]], { idx[2], idx[1] })
+                    db:release()
+                    test.is_nil(qerr, tostring(qerr))
+                    test.eq(#(rows or {}), 1, "missing export pagination index " .. idx[1])
+                    local def = tostring(rows and rows[1] and rows[1].indexdef or "")
+                    test.contains(def, "(store_id, id)", idx[1] .. " must index (store_id, id)")
+                else
+                    local rows, qerr = db:query([[SELECT name FROM sqlite_master
+                        WHERE type = 'index'
+                          AND tbl_name = $1
+                          AND name = $2]], { idx[2], idx[1] })
+                    local cols, cerr = db:query("PRAGMA index_info('" .. idx[1] .. "')")
+                    db:release()
+                    test.is_nil(qerr, tostring(qerr))
+                    test.is_nil(cerr, tostring(cerr))
+                    test.eq(#(rows or {}), 1, "missing export pagination index " .. idx[1])
+                    test.eq(#(cols or {}), 2, idx[1] .. " must have 2 indexed columns")
+                    test.eq(cols and cols[1] and cols[1].name, "store_id", idx[1] .. " col 1")
+                    test.eq(cols and cols[2] and cols[2].name, "id", idx[1] .. " col 2")
+                end
+            end
         end)
 
         test.describe("import from an unreadable bundle", function()

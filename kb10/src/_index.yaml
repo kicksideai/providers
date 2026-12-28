@@ -255,6 +255,8 @@ entries:
         path: .meta.target_db
       - entry: kickside.kb10.migrations:24_document_live_dirty_index
         path: .meta.target_db
+      - entry: kickside.kb10.migrations:25_extension_export_indexes
+        path: .meta.target_db
       - entry: kickside.kb10:db_config
         path: .meta.db_id
 

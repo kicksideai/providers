@@ -15,6 +15,7 @@ local sql = require("sql")
 local ctx = require("ctx")
 local ops = require("ops")
 local pio = require("portable_io")
+local folder_order = require("folder_order")
 
 local M = {}
 
@@ -62,68 +63,43 @@ local function page_query(db: any, db_type: any, store_id: string, relation: str
     end
 end
 
--- Order folder rows strictly parent-first (roots before children, deterministic id
--- tie-break) so importers satisfy kb10_folders.parent_id FKs in a single pass.
-local function sort_folders_parent_first(rows: { any }): { any }
-    if #rows <= 1 then return rows end
-    local by_id: { [string]: any } = {}
-    local children: { [string]: { any } } = {}
-    local roots: { any } = {}
-
-    for _, row in ipairs(rows) do
-        local id = tostring(row.id or "")
-        if id ~= "" then by_id[id] = row end
-    end
-    for _, row in ipairs(rows) do
-        local pid = (type(row.parent_id) == "string" and row.parent_id ~= "") and row.parent_id or nil
-        if pid and by_id[pid] and pid ~= row.id then
-            local list = children[pid]
-            if not list then
-                list = {}
-                children[pid] = list
+-- Encode one JSONL row while preserving declared JSON-array columns (e.g.
+-- headings_json) as [] when empty, avoiding Lua/Wippy json.encode({}) -> "{}".
+local function encode_row(row: any, array_fields: { string }?): (string?, string?)
+    local empty_arrays: { string }? = nil
+    if array_fields then
+        for _, k in ipairs(array_fields) do
+            local v = row[k]
+            if type(v) ~= "table" or #(v :: { any }) == 0 then
+                row[k] = nil
+                if not empty_arrays then empty_arrays = {} end
+                empty_arrays[#empty_arrays + 1] = k
             end
-            list[#list + 1] = row
+        end
+    end
+    local line, enc_err = json.encode(row)
+    if enc_err or type(line) ~= "string" then
+        return nil, tostring(enc_err or "invalid json")
+    end
+    if empty_arrays and #empty_arrays > 0 then
+        local parts: { string } = {}
+        for _, k in ipairs(empty_arrays) do
+            local key_json, kerr = json.encode(k)
+            if kerr or type(key_json) ~= "string" then
+                return nil, tostring(kerr or "invalid key json")
+            end
+            parts[#parts + 1] = key_json .. ":[]"
+        end
+        local suffix = table.concat(parts, ",")
+        if line == "{}" then
+            line = "{" .. suffix .. "}"
+        elseif string.sub(line, -1) == "}" then
+            line = string.sub(line, 1, -2) .. "," .. suffix .. "}"
         else
-            roots[#roots + 1] = row
+            return nil, "encode_row: expected JSON object"
         end
     end
-
-    local function by_id_asc(a: any, b: any): boolean
-        return tostring(a.id or "") < tostring(b.id or "")
-    end
-    table.sort(roots, by_id_asc)
-    for _, list in pairs(children) do table.sort(list, by_id_asc) end
-
-    local ordered: { any } = {}
-    local emitted: { [string]: boolean } = {}
-    local queue: { any } = {}
-    local head = 1
-    for _, r in ipairs(roots) do queue[#queue + 1] = r end
-    while head <= #queue do
-        local cur = queue[head]
-        head = head + 1
-        local id = tostring(cur.id or "")
-        if id ~= "" and not emitted[id] then
-            emitted[id] = true
-            ordered[#ordered + 1] = cur
-            local kids = children[id]
-            if kids then
-                for _, child in ipairs(kids) do queue[#queue + 1] = child end
-            end
-        end
-    end
-
-    -- Defensive fallback: never drop rows even if corrupt cyclic parent links exist.
-    if #ordered < #rows then
-        local remaining: { any } = {}
-        for _, row in ipairs(rows) do
-            local id = tostring(row.id or "")
-            if not emitted[id] then remaining[#remaining + 1] = row end
-        end
-        table.sort(remaining, by_id_asc)
-        for _, row in ipairs(remaining) do ordered[#ordered + 1] = row end
-    end
-    return ordered
+    return line, nil
 end
 
 -- Stream a table to <path> as JSONL via KEYSET pagination: page_query(cursor, limit)
@@ -131,6 +107,7 @@ end
 -- WHERE key > cursor, never OFFSET, so the whole export stays O(N) at any size -- a
 -- million-row table never re-scans the pages already written. The empty/zero start
 -- cursor sorts before every key. opts.decode_field JSON-decodes a column in place;
+-- opts.array_fields preserves empty JSON array columns as [] instead of {};
 -- opts.bool_fields normalizes dialect boolean/0|1 values to Lua booleans;
 -- opts.strip drops cursor-only columns before encoding. Returns (count, nil) | (nil, err).
 local function write_paged(storage: any, path: string, query_fn: any, cursor_field: string, opts: any): (number?, string?)
@@ -172,7 +149,12 @@ local function write_paged(storage: any, path: string, query_fn: any, cursor_fie
                 }
                 row.source_scope, row.external_source, row.external_id = nil, nil, nil
             end
-            lines[#lines + 1] = json.encode(row)
+            local line, enc_err = encode_row(row, options.array_fields :: { string }?)
+            if not line then
+                f:close()
+                return nil, "encode: " .. tostring(enc_err)
+            end
+            lines[#lines + 1] = line
         end
         f:write(table.concat(lines, "\n") .. "\n")
         total = total + n
@@ -280,7 +262,7 @@ local function impl(args: any): any
             "id, parent_id, name, created_by, CAST(created_at AS TEXT) AS created_at, CAST(updated_at AS TEXT) AS updated_at"),
         "id")
     if not folder_rows then return done("query folders: " .. tostring(fqerr)) end
-    local ordered_folders = sort_folders_parent_first(folder_rows)
+    local ordered_folders = folder_order.sort_parent_first(folder_rows)
     local fok, fwerr = pio.write_jsonl(storage, base .. "folders.jsonl", ordered_folders)
     if not fok then return done("write folders: " .. tostring(fwerr)) end
     local folder_count = #ordered_folders
@@ -316,7 +298,7 @@ local function impl(args: any): any
     local wiki_page_count, wperr = write_paged(storage, base .. "wiki_pages.jsonl",
         page_query(db, db_type, component_id, "kb10_wiki_pages", "node_id",
             "node_id, parent_page_id, position, icon, is_home, pinned, headings_json, CAST(updated_at AS TEXT) AS updated_at"),
-        "node_id", { decode_field = "headings_json", bool_fields = { "is_home", "pinned" } })
+        "node_id", { decode_field = "headings_json", array_fields = { "headings_json" }, bool_fields = { "is_home", "pinned" } })
     if not wiki_page_count then return done("write wiki_pages: " .. tostring(wperr)) end
 
     local wiki_link_count, wlerr = write_paged(storage, base .. "wiki_links.jsonl",

@@ -287,3 +287,16 @@ entries:
     imports:
       migration: wippy.migration:migration
     method: migrate
+
+  - name: 25_extension_export_indexes
+    kind: function.lua
+    meta:
+      type: migration
+      tags: [kickside, kb10, schema]
+      comment: Composite (store_id, id) indexes on extension tables for keyset export pagination.
+      target_db: ""
+      timestamp: "2026-12-28T17:40:00Z"
+    source: file://25_extension_export_indexes.lua
+    imports:
+      migration: wippy.migration:migration
+    method: migrate
