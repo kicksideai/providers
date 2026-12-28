@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.89](https://github.com/kicksideai/providers/compare/kb10-v0.2.88...kb10-v0.2.89) (2026-12-28)
+
+
+### Bug Fixes
+
+* **kb10:** export and import folders, document org/versions/collab, and wiki pages/links ([#511](https://github.com/kicksideai/providers/issues/511)) ([000db9e](https://github.com/kicksideai/providers/commit/000db9e75b1cea9c58325ff12b02e718d1792441))
+* resolve kb10 and simplefin UI audit defects ([#509](https://github.com/kicksideai/providers/issues/509)) ([c87ec31](https://github.com/kicksideai/providers/commit/c87ec316b7697d6fc15bc03305c890d5e69f4026))
+
 ## [0.2.88](https://github.com/kicksideai/providers/compare/kb10-v0.2.87...kb10-v0.2.88) (2026-12-26)
 
 
