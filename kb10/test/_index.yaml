@@ -470,7 +470,7 @@ entries:
       timeout: 180s
     source: file://kb_portability_test.lua
     method: run
-    modules: [sql, json, uuid, fs, funcs, security]
+    modules: [sql, json, uuid, fs, funcs, security, hash]
     imports:
       test: wippy.test:test
       kb10_store: kickside.kb10.persist:store
@@ -768,6 +768,7 @@ entries:
       fs: app:export_fault_fs
       ops: app:export_fault_state
       portable_io: kickside.component.portability:portable_io
+      folder_order: kickside.kb10.portability:folder_order
 
   - name: export_fault_fs
     kind: library.lua
