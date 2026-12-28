@@ -1,4 +1,4 @@
-import { ref as A, watch as we, computed as W, defineComponent as X, openBlock as u, createElementBlock as f, createElementVNode as r, renderSlot as fe, createTextVNode as O, toDisplayString as _, createCommentVNode as T, normalizeClass as q, createVNode as C, unref as i, withKeys as ft, onBeforeUnmount as _e, createBlock as $e, Transition as He, withCtx as Se, withModifiers as ce, isRef as Fe, Fragment as se, renderList as de, onMounted as Xe, normalizeStyle as pt, withDirectives as be, vModelText as ke, vModelSelect as mt } from "vue";
+import { ref as R, watch as we, computed as W, defineComponent as X, openBlock as u, createElementBlock as f, createElementVNode as r, renderSlot as fe, createTextVNode as O, toDisplayString as _, createCommentVNode as T, normalizeClass as q, createVNode as C, unref as i, withKeys as ft, onBeforeUnmount as _e, createBlock as $e, Transition as He, withCtx as Se, withModifiers as ce, isRef as Fe, Fragment as se, renderList as de, onMounted as Xe, normalizeStyle as pt, withDirectives as be, vModelText as ke, vModelSelect as mt } from "vue";
 import { on as Je, api as Q, host as ne } from "@wippy-fe/proxy";
 import { Icon as M } from "@iconify/vue";
 import { _ as qe } from "./KbButton.vue_vue_type_script_setup_true_lang-tUNGjhRC.js";
@@ -137,7 +137,7 @@ function us(e) {
 }
 const wt = 2;
 function ds(e) {
-  const n = A(null), t = A("");
+  const n = R(null), t = R("");
   let s = 0;
   async function a() {
     const c = e(), p = ++s;
@@ -224,7 +224,7 @@ const _t = { class: "kx-shell" }, $t = { class: "kx-rail" }, xt = { class: "kx-m
       }, null, 8, ["icon", "class"])
     ], 10, Mt));
   }
-}), At = { class: "kx-search" }, Rt = ["value", "placeholder"], We = /* @__PURE__ */ X({
+}), Rt = { class: "kx-search" }, At = ["value", "placeholder"], We = /* @__PURE__ */ X({
   __name: "SearchField",
   props: {
     modelValue: {},
@@ -233,7 +233,7 @@ const _t = { class: "kx-shell" }, $t = { class: "kx-rail" }, xt = { class: "kx-m
   emits: ["update:modelValue", "enter", "clear"],
   setup(e, { emit: n }) {
     const t = n;
-    return (s, a) => (u(), f("div", At, [
+    return (s, a) => (u(), f("div", Rt, [
       C(i(M), {
         class: "kx-search-ico",
         icon: "tabler:search",
@@ -246,7 +246,7 @@ const _t = { class: "kx-shell" }, $t = { class: "kx-rail" }, xt = { class: "kx-m
         placeholder: e.placeholder || "Search…",
         onInput: a[0] || (a[0] = (l) => t("update:modelValue", l.target.value)),
         onKeyup: a[1] || (a[1] = ft((l) => t("enter"), ["enter"]))
-      }, null, 40, Rt),
+      }, null, 40, At),
       e.modelValue ? (u(), f("button", {
         key: 0,
         class: "kx-search-clear",
@@ -287,7 +287,7 @@ const _t = { class: "kx-shell" }, $t = { class: "kx-rail" }, xt = { class: "kx-m
       ])
     ], 2));
   }
-}), Lt = ["aria-label"], It = { class: "kx-drawer-h" }, Nt = { class: "kx-drawer-title" }, Ut = { class: "kx-drawer-b" }, vs = /* @__PURE__ */ X({
+}), It = ["aria-label"], Lt = { class: "kx-drawer-h" }, Nt = { class: "kx-drawer-title" }, Ut = { class: "kx-drawer-b" }, vs = /* @__PURE__ */ X({
   __name: "KbDrawer",
   props: {
     open: { type: Boolean },
@@ -314,7 +314,7 @@ const _t = { class: "kx-shell" }, $t = { class: "kx-rail" }, xt = { class: "kx-m
             role: "dialog",
             "aria-label": e.title
           }, [
-            r("div", It, [
+            r("div", Lt, [
               r("span", Nt, [
                 C(i(M), {
                   icon: e.icon,
@@ -331,7 +331,7 @@ const _t = { class: "kx-shell" }, $t = { class: "kx-rail" }, xt = { class: "kx-m
             r("div", Ut, [
               fe(l.$slots, "default")
             ])
-          ], 8, Lt)
+          ], 8, It)
         ])) : T("", !0)
       ]),
       _: 3
@@ -425,12 +425,12 @@ const _t = { class: "kx-shell" }, $t = { class: "kx-rail" }, xt = { class: "kx-m
   }
 });
 function jt(e) {
-  const n = A(""), t = A([]), s = A(""), a = A(""), l = A(""), c = A(null), p = A(!1), m = A(""), y = A(!1);
+  const n = R(""), t = R([]), s = R(""), a = R(""), l = R(""), c = R(null), p = R(!1), m = R(""), y = R(!1);
   let g = null;
-  function L() {
+  function I() {
     g && (clearTimeout(g), g = null), n.value = "", t.value = [], s.value = "", a.value = "", l.value = "", c.value = null, y.value = !1, m.value = "";
   }
-  async function I(N = 20) {
+  async function L(N = 20) {
     const j = e(), D = n.value.trim();
     if (!D || !j) {
       t.value = [], y.value = !1;
@@ -438,7 +438,7 @@ function jt(e) {
     }
     p.value = !0, m.value = "", c.value = null, a.value = "", l.value = "", y.value = !0;
     try {
-      const { data: $ } = await Q.get(`/api/v1/kb10/${j}/search?q=${encodeURIComponent(D)}&limit=${N}`);
+      const { data: $ } = await Q.get(`/api/v1/kb10/${encodeURIComponent(j)}/search?q=${encodeURIComponent(D)}&limit=${N}`);
       if ($?.success) {
         t.value = $.results || [], s.value = "", c.value = $.retrieval?.analysis?.status === "unavailable" ? $.retrieval.analysis : null;
         const V = $.retrieval?.rerank;
@@ -450,7 +450,7 @@ function jt(e) {
       p.value = !1;
     }
   }
-  async function R(N = 8) {
+  async function A(N = 8) {
     const j = e(), D = n.value.trim();
     if (!D || !j) {
       t.value = [], s.value = "", y.value = !1;
@@ -458,7 +458,7 @@ function jt(e) {
     }
     p.value = !0, m.value = "", c.value = null, s.value = "", a.value = "", l.value = "", y.value = !0;
     try {
-      const { data: $ } = await Q.post(`/api/v1/knowledge/${j}/ask`, { query: D, limit: N });
+      const { data: $ } = await Q.post(`/api/v1/knowledge/${encodeURIComponent(j)}/ask`, { query: D, limit: N });
       $?.success ? (t.value = $.results || [], $.mode === "query" ? a.value = $.answer : s.value = String($.answer || "")) : m.value = $?.error || "ask failed";
     } catch ($) {
       const V = $?.response?.data;
@@ -472,11 +472,11 @@ function jt(e) {
       t.value = [], y.value = !1;
       return;
     }
-    g = setTimeout(() => I(), N);
+    g = setTimeout(() => L(), N);
   }
   return _e(() => {
     g && clearTimeout(g);
-  }), { query: n, results: t, answer: s, queryNotice: a, rerankNotice: l, analysisUnavailable: c, loading: p, error: m, performed: y, run: I, ask: R, runDebounced: U, clear: L };
+  }), { query: n, results: t, answer: s, queryNotice: a, rerankNotice: l, analysisUnavailable: c, loading: p, error: m, performed: y, run: L, ask: A, runDebounced: U, clear: I };
 }
 function Pe(e) {
   return e == null ? "" : `${Math.round(e * 100)}%`;
@@ -561,7 +561,7 @@ const Vt = {
 }, Mn = {
   key: 7,
   class: "kc-search-zero"
-}, An = { class: "kc-search-zero-t" }, bs = /* @__PURE__ */ X({
+}, Rn = { class: "kc-search-zero-t" }, bs = /* @__PURE__ */ X({
   __name: "KbSearch",
   props: {
     kbId: {},
@@ -571,15 +571,15 @@ const Vt = {
   },
   emits: ["open", "close"],
   setup(e, { emit: n }) {
-    const t = e, s = n, { query: a, results: l, answer: c, queryNotice: p, rerankNotice: m, analysisUnavailable: y, loading: g, error: L, performed: I, run: R, ask: U, runDebounced: N, clear: j } = jt(() => t.kbId), D = A("search"), $ = A(!1), V = A(""), K = W(() => t.layout === "panel" && t.ask && D.value === "ask"), J = W(() => K.value && !p.value), ue = W(() => g.value ? "tabler:hourglass" : K.value ? "tabler:sparkles" : "tabler:arrow-right"), Z = W(() => l.value[0]), Y = W(() => J.value ? l.value.slice(1) : l.value), pe = W(() => t.layout === "rail" && $.value && a.value.trim() !== "" && (g.value || I.value || !!L.value));
+    const t = e, s = n, { query: a, results: l, answer: c, queryNotice: p, rerankNotice: m, analysisUnavailable: y, loading: g, error: I, performed: L, run: A, ask: U, runDebounced: N, clear: j } = jt(() => t.kbId), D = R("search"), $ = R(!1), V = R(""), K = W(() => t.layout === "panel" && t.ask && D.value === "ask"), J = W(() => K.value && !p.value), ue = W(() => g.value ? "tabler:hourglass" : K.value ? "tabler:sparkles" : "tabler:arrow-right"), Z = W(() => l.value[0]), Y = W(() => J.value ? l.value.slice(1) : l.value), pe = W(() => t.layout === "rail" && $.value && a.value.trim() !== "" && (g.value || L.value || !!I.value));
     function H() {
-      a.value.trim() && (V.value = a.value.trim(), K.value ? U(8) : R(20));
+      a.value.trim() && (V.value = a.value.trim(), K.value ? U(8) : A(20));
     }
     function z() {
       t.layout === "rail" && N(300);
     }
     function me(B) {
-      D.value = B, I.value && a.value.trim() && H();
+      D.value = B, L.value && a.value.trim() && H();
     }
     function ee(B) {
       s("open", B), t.layout === "rail" && (j(), $.value = !1);
@@ -597,18 +597,18 @@ const Vt = {
           z
         ],
         placeholder: e.placeholder || "Search…",
-        onEnter: S[1] || (S[1] = (E) => i(R)(20)),
+        onEnter: S[1] || (S[1] = (E) => i(A)(20)),
         onClear: i(j)
       }, null, 8, ["modelValue", "placeholder", "onClear"]),
       pe.value ? (u(), f("div", Vt, [
         i(y) ? (u(), f("p", Kt, "Showing direct matches. No model is assigned to " + _(i(y).model) + ".", 1)) : T("", !0),
         i(m) ? (u(), f("p", Gt, _(i(m)), 1)) : T("", !0),
-        i(L) ? (u(), f("div", Ht, [
+        i(I) ? (u(), f("div", Ht, [
           C(i(M), {
             icon: "tabler:alert-circle",
             "aria-hidden": "true"
           }),
-          r("span", null, _(i(L)), 1)
+          r("span", null, _(i(I)), 1)
         ])) : i(l).length ? (u(), f("div", Xt, [
           (u(!0), f(se, null, de(i(l), (E) => (u(), f("button", {
             key: E.id,
@@ -628,7 +628,7 @@ const Vt = {
             ]),
             r("span", tn, _(i(Ue)(E.content, 160)), 1)
           ], 40, Jt))), 128))
-        ])) : i(I) && !i(g) ? (u(), f("div", nn, [
+        ])) : i(L) && !i(g) ? (u(), f("div", nn, [
           C(i(M), {
             icon: "tabler:search-off",
             "aria-hidden": "true"
@@ -692,12 +692,12 @@ const Vt = {
       i(y) ? (u(), f("p", cn, "Showing direct matches. No model is assigned to " + _(i(y).model) + ".", 1)) : T("", !0),
       i(m) ? (u(), f("p", un, _(i(m)), 1)) : T("", !0),
       i(p) ? (u(), f("p", dn, _(i(p)), 1)) : T("", !0),
-      i(L) ? (u(), f("div", fn, [
+      i(I) ? (u(), f("div", fn, [
         C(i(M), {
           icon: "tabler:alert-circle",
           "aria-hidden": "true"
         }),
-        r("span", null, _(i(L)), 1)
+        r("span", null, _(i(I)), 1)
       ])) : i(g) ? (u(), f("div", pn, [
         (u(), f(se, null, de(3, (E) => r("div", {
           key: E,
@@ -755,7 +755,7 @@ const Vt = {
             ])) : T("", !0)
           ], 10, gn))), 128))
         ])
-      ], 64)) : i(I) ? (u(), f("div", Tn, [
+      ], 64)) : i(L) ? (u(), f("div", Tn, [
         C(i(M), {
           icon: "tabler:search-off",
           "aria-hidden": "true"
@@ -767,11 +767,11 @@ const Vt = {
           icon: K.value ? "tabler:message-question" : "tabler:search",
           "aria-hidden": "true"
         }, null, 8, ["icon"]),
-        r("div", An, _(K.value ? "Ask your knowledge base" : "Search your knowledge base"), 1)
+        r("div", Rn, _(K.value ? "Ask your knowledge base" : "Search your knowledge base"), 1)
       ]))
     ]));
   }
-}), Rn = {
+}), An = {
   key: 0,
   class: "kp-pill-dot",
   "aria-hidden": "true"
@@ -786,7 +786,7 @@ const Vt = {
     return (n, t) => (u(), f("span", {
       class: q(["kp-pill", `kp-pill-${e.severity}`])
     }, [
-      e.dot ? (u(), f("span", Rn)) : e.icon ? (u(), $e(i(M), {
+      e.dot ? (u(), f("span", An)) : e.icon ? (u(), $e(i(M), {
         key: 1,
         icon: e.icon,
         "aria-hidden": "true"
@@ -794,10 +794,10 @@ const Vt = {
       fe(n.$slots, "default")
     ], 2));
   }
-}), Ln = {
+}), In = {
   key: 0,
   class: "kb-menu-title"
-}, In = {
+}, Ln = {
   key: 0,
   class: "kb-menu-sep",
   role: "separator"
@@ -813,8 +813,8 @@ const Vt = {
   emits: ["pick", "close"],
   setup(e, { emit: n }) {
     const t = e, s = n, a = W(() => {
-      const m = t.items.filter((R) => !R.divider).length, y = t.items.filter((R) => R.divider).length, g = (t.title ? 30 : 0) + 10 + m * 34 + y * 9, L = Math.max(8, Math.min(t.x, window.innerWidth - 224 - 8)), I = Math.max(8, Math.min(t.y, window.innerHeight - g - 8));
-      return { left: `${L}px`, top: `${I}px`, width: "224px" };
+      const m = t.items.filter((A) => !A.divider).length, y = t.items.filter((A) => A.divider).length, g = (t.title ? 30 : 0) + 10 + m * 34 + y * 9, I = Math.max(8, Math.min(t.x, window.innerWidth - 224 - 8)), L = Math.max(8, Math.min(t.y, window.innerHeight - g - 8));
+      return { left: `${I}px`, top: `${L}px`, width: "224px" };
     });
     function l(p) {
       p.key === "Escape" && s("close");
@@ -839,16 +839,16 @@ const Vt = {
         onContextmenu: m[1] || (m[1] = ce(() => {
         }, ["prevent", "stop"]))
       }, [
-        e.title ? (u(), f("div", Ln, _(e.title), 1)) : T("", !0),
+        e.title ? (u(), f("div", In, _(e.title), 1)) : T("", !0),
         (u(!0), f(se, null, de(e.items, (y, g) => (u(), f(se, {
           key: y.id + ":" + g
         }, [
-          y.divider ? (u(), f("div", In)) : (u(), f("button", {
+          y.divider ? (u(), f("div", Ln)) : (u(), f("button", {
             key: 1,
             class: q(["kb-menu-item", { danger: y.danger, disabled: y.disabled }]),
             disabled: y.disabled,
             role: "menuitem",
-            onClick: (L) => c(y)
+            onClick: (I) => c(y)
           }, [
             y.icon ? (u(), $e(i(M), {
               key: 0,
@@ -982,18 +982,18 @@ function Bn(e) {
 }
 const je = ["uploading", "processing", "retrying"], Ve = ["error", "failed", "enqueue_failed"], Wn = ["pending", "uploaded", "queued", "processing"], Oe = "Upload could not be confirmed. Retry this file to continue.";
 function jn(e, n) {
-  const t = A([]), s = A(!1), a = A(""), l = A("");
+  const t = R([]), s = R(!1), a = R(""), l = R("");
   let c = 0;
   const p = (o) => `${o}${++c}`, m = /* @__PURE__ */ new Map(), y = /* @__PURE__ */ new Map(), g = [];
-  let L, I = !1;
-  const R = W(() => s.value || t.value.some((o) => je.includes(o.status)));
+  let I, L = !1;
+  const A = W(() => s.value || t.value.some((o) => je.includes(o.status)));
   function U() {
     a.value = "", l.value = "";
   }
   function N() {
     m.clear();
     for (const o of y.values()) o();
-    L !== void 0 && clearTimeout(L), L = void 0, I = !1;
+    I !== void 0 && clearTimeout(I), I = void 0, L = !1;
     for (const o of g.splice(0)) clearTimeout(o);
     t.value = [];
   }
@@ -1021,15 +1021,15 @@ function jn(e, n) {
     return t.value.some((o) => o.targetKb && je.includes(o.status));
   }
   function Z() {
-    !I || ue() || (I = !1, L !== void 0 && clearTimeout(L), L = void 0, n(!1), K());
+    !L || ue() || (L = !1, I !== void 0 && clearTimeout(I), I = void 0, n(!1), K());
   }
   function Y(o, d, h = !1) {
     $(o) && (D(o, { status: "error", error: d, needsFileSelection: h }), Z());
   }
   function pe(o) {
     const d = t.value.find((h) => h.key === o);
-    !d || d.status === "done" || (D(o, { status: "done", error: void 0 }), J(), I = !0, ue() && L === void 0 && (L = setTimeout(() => {
-      L = void 0, n(!1);
+    !d || d.status === "done" || (D(o, { status: "done", error: void 0 }), J(), L = !0, ue() && I === void 0 && (I = setTimeout(() => {
+      I = void 0, n(!1);
     }, 2500)), Z());
   }
   function H(o, d) {
@@ -1085,7 +1085,7 @@ function jn(e, n) {
       const Ne = String(G.status);
       Wn.includes(Ne) && (te = !1), Ve.includes(Ne) && (!te || re) ? (F(), Y(o, String(G.error || G.error_details || "File processing failed"))) : Ne === "completed" && (F(), pe(o));
     }
-    async function Ie(G = !1) {
+    async function Le(G = !1) {
       try {
         const re = await E(d);
         re && ye(re, G);
@@ -1096,22 +1096,22 @@ function jn(e, n) {
     const ze = Je("@message", (G) => {
       if (me(G) !== x) return;
       const re = ee(G);
-      re.uuid === d && (k && re.status !== "completed" ? Ie() : ye(re));
+      re.uuid === d && (k && re.status !== "completed" ? Le() : ye(re));
     });
-    typeof ze == "function" && (ie = ze), h || Ie();
+    typeof ze == "function" && (ie = ze), h || Le();
     for (const G of [1500, 5e3, 15e3]) P.push(setTimeout(() => {
-      Ie(G === 15e3);
+      Le(G === 15e3);
     }, G));
   }
-  function Re(o) {
+  function Ae(o) {
     const d = o.meta || {};
     String(d.status || "") === "error" && (l.value = String(d.last_error || "Embedding failed"));
   }
   let le = null, ve = 0;
-  function Le(o) {
+  function Ie(o) {
     const d = ++ve;
     if (le && (le(), le = null), !o) return;
-    const h = gt(o, Re);
+    const h = gt(o, Ae);
     if (d !== ve) {
       h && h();
       return;
@@ -1119,7 +1119,7 @@ function jn(e, n) {
     le = h;
   }
   we(() => e(), (o) => {
-    Le(o);
+    Ie(o);
   }, { immediate: !0 }), _e(() => {
     N(), ve++, le && le();
   });
@@ -1229,7 +1229,7 @@ function jn(e, n) {
     if (!(!h || !o.length)) {
       U(), s.value = !0;
       try {
-        const { data: k } = await Q.post(`/api/v1/knowledge/${h}/ingest-upload`, {
+        const { data: k } = await Q.post(`/api/v1/knowledge/${encodeURIComponent(h)}/ingest-upload`, {
           upload_ids: o.map((F) => F.uuid),
           ...d ? { reingest: !0 } : {}
         }, d ? { headers: { "Idempotency-Key": d } } : void 0);
@@ -1255,7 +1255,7 @@ function jn(e, n) {
     if (!(!o.trim() || !k)) {
       U(), s.value = !0;
       try {
-        const x = d.trim() ? { title: d.trim() } : void 0, { data: P } = await Q.post(`/api/v1/knowledge/${k}/ingest`, { content: o, content_type: h, metadata: x });
+        const x = d.trim() ? { title: d.trim() } : void 0, { data: P } = await Q.post(`/api/v1/knowledge/${encodeURIComponent(k)}/ingest`, { content: o, content_type: h, metadata: x });
         P?.success ? H(d.trim() || "Pasted text") : l.value = P?.error || "Ingestion failed";
       } catch (x) {
         l.value = x?.response?.data?.error || x?.message || "Ingestion error", ne.handleError(x?.response?.status === 401 ? "auth-expired" : "other", x);
@@ -1269,7 +1269,7 @@ function jn(e, n) {
     if (!k || !h) return !1;
     U(), s.value = !0;
     try {
-      const { data: x } = await Q.post(`/api/v1/kb10/${h}/documents`, {
+      const { data: x } = await Q.post(`/api/v1/kb10/${encodeURIComponent(h)}/documents`, {
         title: k,
         content: d,
         content_type: "text/markdown"
@@ -1283,7 +1283,7 @@ function jn(e, n) {
   }
   return {
     items: t,
-    busy: R,
+    busy: A,
     okMsg: W(() => a.value),
     errMsg: W(() => l.value),
     reset: U,
@@ -1333,7 +1333,7 @@ function Me(e) {
     return Number.isFinite(s) && s >= 0 && s <= 127 ? String.fromCharCode(s) : "";
   }).replace(/&([a-z]+);/gi, (n, t) => Gn[t.toLowerCase()] ?? n);
 }
-function Ae(e) {
+function Re(e) {
   let n = "";
   for (let t = 0; t < e.length; t++) {
     const s = e.charCodeAt(t);
@@ -1346,13 +1346,13 @@ function at(e) {
   return n.startsWith("<") && n.endsWith(">") && (n = n.slice(1, -1).trim()), n;
 }
 function st(e) {
-  const n = Ae(Me(e));
+  const n = Re(Me(e));
   return n.startsWith("//") || n.startsWith("/\\") || n.startsWith("\\");
 }
 function ot(e) {
   const n = at(e);
   if (!n || st(n)) return !1;
-  const t = Ae(Me(n));
+  const t = Re(Me(n));
   if (!t) return !1;
   if (t.startsWith("#") || t.startsWith("/") && !t.startsWith("//")) return !0;
   const s = t.match(/^([a-z][a-z0-9+.-]*:)/i);
@@ -1361,7 +1361,7 @@ function ot(e) {
 function Hn(e) {
   const n = at(e);
   if (!n || st(n)) return !1;
-  const t = Ae(Me(n));
+  const t = Re(Me(n));
   if (!t) return !1;
   if (t.startsWith("/") && !t.startsWith("//")) return !0;
   if (t.toLowerCase().startsWith("data:")) return Vn.test(t);
@@ -1372,7 +1372,7 @@ function Hn(e) {
 }
 function Xn(e) {
   if (!e || /[\s"'<>]/.test(e)) return !1;
-  const t = Ae(Me(e)).match(/^([a-z][a-z0-9+.-]*:)/i);
+  const t = Re(Me(e)).match(/^([a-z][a-z0-9+.-]*:)/i);
   return !t || !nt.has(t[1].toLowerCase()) ? !1 : ot(e);
 }
 function Jn(e) {
@@ -1424,21 +1424,21 @@ function Qn(e) {
         if (Xn(p) || Jn(p))
           n += e.slice(a, c + 1), t = c + 1;
         else {
-          const m = p.startsWith("/"), y = (m ? p.slice(1) : p).match(/^\s*([a-z][a-z0-9:-]*)/i), g = y ? y[1].toLowerCase() : "", L = /\/\s*$/.test(p);
-          if (!m && !L && Kn.has(g)) {
-            let I = c + 1, R = -1;
-            for (; I < s; ) {
-              const U = e.indexOf("</", I);
+          const m = p.startsWith("/"), y = (m ? p.slice(1) : p).match(/^\s*([a-z][a-z0-9:-]*)/i), g = y ? y[1].toLowerCase() : "", I = /\/\s*$/.test(p);
+          if (!m && !I && Kn.has(g)) {
+            let L = c + 1, A = -1;
+            for (; L < s; ) {
+              const U = e.indexOf("</", L);
               if (U < 0) break;
               const N = e.indexOf(">", U + 2);
               if (N < 0) break;
               if (e.slice(U + 2, N).trim().toLowerCase() === g) {
-                R = N + 1;
+                A = N + 1;
                 break;
               }
-              I = U + 2;
+              L = U + 2;
             }
-            t = R >= 0 ? R : s;
+            t = A >= 0 ? A : s;
           } else
             t = c + 1;
         }
@@ -1568,27 +1568,27 @@ function Ge(e) {
       continue;
     }
     s();
-    const L = e.slice(m + 1, y), I = Ce(L);
+    const I = e.slice(m + 1, y), L = Ce(I);
     if (c)
       if (!Hn(g.dest))
-        n += I ? `[blocked image: ${I}]` : "";
+        n += L ? `[blocked image: ${L}]` : "";
       else {
-        let R = e.slice(y + 2, g.closeParen);
+        let A = e.slice(y + 2, g.closeParen);
         if (g.titleRaw) {
-          const U = Ce(g.titleRaw), N = R.lastIndexOf(g.titleRaw);
-          N >= 0 && (R = R.slice(0, N) + U + R.slice(N + g.titleRaw.length));
+          const U = Ce(g.titleRaw), N = A.lastIndexOf(g.titleRaw);
+          N >= 0 && (A = A.slice(0, N) + U + A.slice(N + g.titleRaw.length));
         }
-        n += `![${I}](${R})`;
+        n += `![${L}](${A})`;
       }
     else if (!ot(g.dest))
-      n += I;
+      n += L;
     else {
-      let R = e.slice(y + 2, g.closeParen);
+      let A = e.slice(y + 2, g.closeParen);
       if (g.titleRaw) {
-        const U = Ce(g.titleRaw), N = R.lastIndexOf(g.titleRaw);
-        N >= 0 && (R = R.slice(0, N) + U + R.slice(N + g.titleRaw.length));
+        const U = Ce(g.titleRaw), N = A.lastIndexOf(g.titleRaw);
+        N >= 0 && (A = A.slice(0, N) + U + A.slice(N + g.titleRaw.length));
       }
-      n += `[${I}](${R})`;
+      n += `[${L}](${A})`;
     }
     a = g.closeParen + 1;
   }
@@ -1662,13 +1662,13 @@ const aa = { class: "ap" }, sa = {
 }, Ca = {
   key: 3,
   class: "ap-uploads"
-}, Sa = ["aria-pressed", "onClick"], Ea = { class: "ap-upload-main" }, Ta = { class: "ap-upload-name" }, Ma = { class: "ap-upload-meta" }, Aa = {
+}, Sa = ["aria-pressed", "onClick"], Ea = { class: "ap-upload-main" }, Ta = { class: "ap-upload-name" }, Ma = { class: "ap-upload-meta" }, Ra = {
   key: 0,
   class: "mono"
-}, Ra = { key: 1 }, La = {
+}, Aa = { key: 1 }, Ia = {
   key: 4,
   class: "ap-pane"
-}, Ia = { class: "ap-form" }, Na = { class: "ap-grid2" }, Ua = { class: "ap-field" }, Pa = ["placeholder"], Oa = { class: "ap-field" }, Da = { class: "ap-field" }, za = { class: "ap-label-row" }, Fa = {
+}, La = { class: "ap-form" }, Na = { class: "ap-grid2" }, Ua = { class: "ap-field" }, Pa = ["placeholder"], Oa = { class: "ap-field" }, Da = { class: "ap-field" }, za = { class: "ap-label-row" }, Fa = {
   key: 0,
   class: "ap-count"
 }, qa = ["placeholder"], Ba = { class: "ap-actions" }, Wa = { class: "ap-hint" }, ja = ["disabled"], Va = {
@@ -1682,7 +1682,7 @@ const aa = { class: "ap" }, sa = {
   },
   emits: ["changed"],
   setup(e, { emit: n }) {
-    const t = e, s = n, a = jn(() => t.kbId, (w) => s("changed", w)), l = A("file"), c = [
+    const t = e, s = n, a = jn(() => t.kbId, (w) => s("changed", w)), l = R("file"), c = [
       { id: "file", label: "Upload files", icon: "tabler:cloud-upload" },
       { id: "doc", label: "New document", icon: "tabler:file-plus" },
       { id: "text", label: "Paste text", icon: "tabler:text-plus" },
@@ -1691,20 +1691,20 @@ const aa = { class: "ap" }, sa = {
     function m(w) {
       a.reset(), l.value = w, w === "uploads" && ue();
     }
-    const y = A(null), g = A(!1);
-    function L() {
+    const y = R(null), g = R(!1);
+    function I() {
       y.value?.click();
     }
-    function I(w) {
+    function L(w) {
       const v = w.target.files;
       v?.length && a.uploadFiles(v), y.value && (y.value.value = "");
     }
-    function R(w) {
+    function A(w) {
       w.preventDefault(), g.value = !1;
       const v = w.dataTransfer?.files;
       v?.length && a.uploadFiles(v);
     }
-    const U = A([]), N = A(!1), j = A(""), D = A(""), $ = A({}), V = A(), K = W(() => {
+    const U = R([]), N = R(!1), j = R(""), D = R(""), $ = R({}), V = R(), K = W(() => {
       const w = D.value.trim().toLowerCase();
       return w ? U.value.filter((v) => v.filename.toLowerCase().includes(w)) : U.value;
     }), J = W(() => Object.values($.value).filter(Boolean).length);
@@ -1736,17 +1736,17 @@ const aa = { class: "ap" }, sa = {
     function pe(w) {
       return !w || w <= 0 ? "" : w < 1024 ? `${w} B` : w < 1024 * 1024 ? `${(w / 1024).toFixed(0)} KB` : `${(w / 1024 / 1024).toFixed(1)} MB`;
     }
-    const H = A(""), z = A("");
+    const H = R(""), z = R("");
     async function me() {
       const w = H.value.trim();
       if (!w || a.busy.value) return;
       await a.createDocument(w, na(z.value)) && (H.value = "", z.value = "");
     }
-    const ee = A(""), B = A(""), S = A("text/plain"), E = W(() => B.value.length);
+    const ee = R(""), B = R(""), S = R("text/plain"), E = W(() => B.value.length);
     async function oe() {
       B.value.trim() && (await a.ingestText(B.value, ee.value, S.value), a.errMsg.value || (B.value = "", ee.value = ""));
     }
-    const Re = {
+    const Ae = {
       uploading: "Uploading…",
       processing: "Processing…",
       retrying: "Retrying…",
@@ -1759,7 +1759,7 @@ const aa = { class: "ap" }, sa = {
     const ve = W(() => [
       ...a.items.value.filter((w) => w.status === "error"),
       ...a.items.value.filter((w) => w.status !== "error")
-    ]), Le = W(() => a.items.value.some((w) => w.status === "done"));
+    ]), Ie = W(() => a.items.value.some((w) => w.status === "done"));
     return Xe(() => {
       l.value === "uploads" && ue();
     }), we(() => t.kbId, () => {
@@ -1792,15 +1792,15 @@ const aa = { class: "ap" }, sa = {
           class: "ap-file",
           multiple: "",
           accept: i(zn),
-          onChange: I
+          onChange: L
         }, null, 40, ra),
         r("button", {
           type: "button",
           class: q(["ap-drop", { over: g.value }]),
-          onClick: L,
+          onClick: I,
           onDragover: v[0] || (v[0] = ce((b) => g.value = !0, ["prevent"])),
           onDragleave: v[1] || (v[1] = (b) => g.value = !1),
-          onDrop: R
+          onDrop: A
         }, [
           C(i(M), {
             icon: "tabler:cloud-upload",
@@ -1942,8 +1942,8 @@ Write your document in Markdown…`
               r("span", Ea, [
                 r("span", Ta, _(b.filename), 1),
                 r("span", Ma, [
-                  b.mime_type ? (u(), f("span", Aa, _(b.mime_type), 1)) : T("", !0),
-                  pe(b.size) ? (u(), f("span", Ra, _(pe(b.size)), 1)) : T("", !0)
+                  b.mime_type ? (u(), f("span", Ra, _(b.mime_type), 1)) : T("", !0),
+                  pe(b.size) ? (u(), f("span", Aa, _(pe(b.size)), 1)) : T("", !0)
                 ])
               ])
             ], 10, Sa)
@@ -1955,8 +1955,8 @@ Write your document in Markdown…`
           }),
           v[18] || (v[18] = O(" No uploads found.", -1))
         ]))
-      ])) : (u(), f("section", La, [
-        r("div", Ia, [
+      ])) : (u(), f("section", Ia, [
+        r("div", La, [
           r("div", Na, [
             r("div", Ua, [
               v[19] || (v[19] = r("label", {
@@ -2039,7 +2039,7 @@ Write your document in Markdown…`
       ve.value.length ? (u(), f("div", Va, [
         r("div", Ka, [
           v[24] || (v[24] = r("span", null, "Progress", -1)),
-          Le.value && !i(a).busy.value ? (u(), f("button", {
+          Ie.value && !i(a).busy.value ? (u(), f("button", {
             key: 0,
             type: "button",
             class: "ap-items-clear",
@@ -2060,7 +2060,7 @@ Write your document in Markdown…`
               class: "ap-item-name",
               title: b.name
             }, _(b.name), 9, Ha),
-            r("span", Xa, _(b.error || Re[b.status]), 1),
+            r("span", Xa, _(b.error || Ae[b.status]), 1),
             i(a).canRetry(b) ? (u(), f("button", {
               key: 0,
               type: "button",

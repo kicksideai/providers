@@ -93,7 +93,7 @@ async function retryEnrichment() {
   if (!kbId.value || retrying.value) return
   retrying.value = true
   try {
-    await api.post(`/api/v1/kb10/${kbId.value}/enrichment`)
+    await api.post(`/api/v1/kb10/${encodeURIComponent(kbId.value)}/enrichment`)
     enrichment.value = null
   } catch (e: any) {
     host.handleError(e?.response?.status === 401 ? 'auth-expired' : 'other', e)
@@ -133,7 +133,7 @@ async function load(quiet = false) {
     // Single roundtrip: /graph with include_tree=true returns nodes, edges,
     // section nodes, indexing status, and full wiki_tree in one DB pass.
     const graphRes = await api.get(
-      `/api/v1/kb10/${id}/graph?include_indexing=true&include_sections=true&include_tree=true`,
+      `/api/v1/kb10/${encodeURIComponent(id)}/graph?include_indexing=true&include_sections=true&include_tree=true`,
     )
     if (run !== loadRunId || kbId.value !== id) return
 
@@ -148,7 +148,7 @@ async function load(quiet = false) {
         wikiTree.value = normalizeWikiTree(data.wiki_tree)
       } else {
         // Fallback for older servers or unit-test mocks without inline wiki_tree.
-        const treeRes = await api.get(`/api/v1/kb10/${id}/wiki/tree`).catch(() => null)
+        const treeRes = await api.get(`/api/v1/kb10/${encodeURIComponent(id)}/wiki/tree`).catch(() => null)
         if (run !== loadRunId || kbId.value !== id) return
         if (treeRes?.data?.success) {
           wikiTree.value = normalizeWikiTree(treeRes.data)

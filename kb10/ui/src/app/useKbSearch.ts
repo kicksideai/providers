@@ -41,7 +41,7 @@ export function useKbSearch(kbId: () => string) {
     rerankNotice.value = ''
     performed.value = true
     try {
-      const { data } = await api.get(`/api/v1/kb10/${id}/search?q=${encodeURIComponent(q)}&limit=${limit}`)
+      const { data } = await api.get(`/api/v1/kb10/${encodeURIComponent(id)}/search?q=${encodeURIComponent(q)}&limit=${limit}`)
       if (data?.success) {
         results.value = (data.results || []) as SearchHit[]
         answer.value = ''
@@ -77,7 +77,7 @@ export function useKbSearch(kbId: () => string) {
     try {
       // Answering lives in the knowledge control plane (the per-KB query driver),
       // not the kb10 provider; the provider only does retrieval.
-      const { data } = await api.post(`/api/v1/knowledge/${id}/ask`, { query: q, limit })
+      const { data } = await api.post(`/api/v1/knowledge/${encodeURIComponent(id)}/ask`, { query: q, limit })
       if (data?.success) {
         results.value = (data.results || []) as SearchHit[]
         if (data.mode === 'query') queryNotice.value = data.answer

@@ -22,6 +22,7 @@ vi.mock('@wippy-fe/proxy', () => ({
     patch: proxy.patch,
   },
   on: proxy.on,
+  config: { env: { APP_API_URL: '' } },
   loadByTagName: vi.fn(async () => {}),
 }))
 vi.mock('@iconify/vue', () => ({ Icon: { render: () => null } }))
@@ -254,5 +255,84 @@ describe('TiptapDocWorkspace', () => {
     activeWrapper.unmount()
     await flushPromises()
     expect(proxy.post.mock.calls.filter(([url]: any[]) => String(url).endsWith('/live/leave'))).toHaveLength(0)
+  })
+
+  it('surfaces resolveComment API rejection in UI and keeps the comment open', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+    const onWindowUnhandled = (event: PromiseRejectionEvent) => { unhandled.push(event.reason) }
+    const nodeProcess = (globalThis as { process?: { on?: (e: string, fn: (r: unknown) => void) => void; off?: (e: string, fn: (r: unknown) => void) => void } }).process
+    nodeProcess?.on?.('unhandledRejection', onUnhandled)
+    window.addEventListener('unhandledrejection', onWindowUnhandled)
+
+    const wrapper = mount(TiptapDocWorkspace, {
+      props: {
+        kbId: 'kb',
+        node: { id: DOC_ID, node_type: 'document', metadata: { title: 'Service agreement' } },
+        canWrite: true,
+      },
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.findAll('[data-testid="comment-card"]')).toHaveLength(1)
+
+      proxy.post.mockRejectedValueOnce({ response: { data: { error: 'Failed to resolve comment' } } })
+      await wrapper.get('button[aria-label="Resolve comment"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.get('[role="alert"]').text()).toContain('Failed to resolve comment')
+      expect(wrapper.findAll('[data-testid="comment-card"]')).toHaveLength(1)
+      expect(unhandled).toEqual([])
+    } finally {
+      wrapper.unmount()
+      nodeProcess?.off?.('unhandledRejection', onUnhandled)
+      window.removeEventListener('unhandledrejection', onWindowUnhandled)
+    }
+  })
+
+  it('surfaces loadSummaryAndChunks API rejection in summary and chunks drawers instead of empty state', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+    const onWindowUnhandled = (event: PromiseRejectionEvent) => { unhandled.push(event.reason) }
+    const nodeProcess = (globalThis as { process?: { on?: (e: string, fn: (r: unknown) => void) => void; off?: (e: string, fn: (r: unknown) => void) => void } }).process
+    nodeProcess?.on?.('unhandledRejection', onUnhandled)
+    window.addEventListener('unhandledrejection', onWindowUnhandled)
+
+    const wrapper = mount(TiptapDocWorkspace, {
+      props: {
+        kbId: 'kb',
+        node: { id: DOC_ID, node_type: 'document', metadata: { title: 'Service agreement' } },
+        canWrite: true,
+      },
+    })
+    try {
+      await flushPromises()
+      proxy.get.mockImplementationOnce(() => Promise.reject({ response: { data: { error: 'Browse backend offline' } } }))
+
+      await wrapper.get('button[aria-label="More"]').trigger('click')
+      const summaryBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Summary')!
+      await summaryBtn.trigger('click')
+      await flushPromises()
+
+      const alerts = wrapper.findAll('[role="alert"]').map((el) => el.text())
+      expect(alerts).toContain('Browse backend offline')
+      expect(wrapper.text()).not.toContain('No generated summary yet.')
+
+      // Also verify Indexed chunks drawer surfaces errors cleanly instead of empty state
+      proxy.get.mockImplementationOnce(() => Promise.reject({ response: { data: { error: 'Chunk index unavailable' } } }))
+      await wrapper.get('button[aria-label="More"]').trigger('click')
+      const chunksBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Indexed chunks')!
+      await chunksBtn.trigger('click')
+      await flushPromises()
+
+      const chunkAlerts = wrapper.findAll('[role="alert"]').map((el) => el.text())
+      expect(chunkAlerts).toContain('Chunk index unavailable')
+      expect(wrapper.text()).not.toContain('No indexed chunks yet.')
+      expect(unhandled).toEqual([])
+    } finally {
+      wrapper.unmount()
+      nodeProcess?.off?.('unhandledRejection', onUnhandled)
+      window.removeEventListener('unhandledrejection', onWindowUnhandled)
+    }
   })
 })

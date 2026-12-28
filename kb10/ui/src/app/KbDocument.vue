@@ -37,8 +37,16 @@ const folders = ref<LibraryFolder[]>([])
 const newFolderOpen = ref(false)
 const newFolderName = ref('')
 const folderBusy = ref(false)
+const folderError = ref('')
+const actionError = ref('')
+const routeError = ref('')
 const mobileFoldersOpen = ref(false)
 const creatingDoc = ref(false)
+
+function apiErrorMessage(error: unknown, fallback: string): string {
+  const err = error as { response?: { data?: { error?: string } }; message?: string } | null
+  return err?.response?.data?.error || err?.message || fallback
+}
 
 const {
   loading, notice, indexingNotice, indexingRetrying, documents, deleting, scopeCounts,
@@ -53,15 +61,22 @@ const { canWrite, error: accessError } = useKbAccess(() => kbId.value)
 
 async function loadFolders() {
   const id = kbId.value
-  if (!id) { folders.value = []; return }
+  if (!id) {
+    folders.value = []
+    folderError.value = ''
+    return
+  }
+  folderError.value = ''
   try {
     const { data } = await api.get(`/api/v1/kb10/${encodeURIComponent(id)}/folders`)
     if (id !== kbId.value) return
-    if (data?.success && Array.isArray(data.folders)) {
-      folders.value = data.folders as LibraryFolder[]
+    if (!data?.success || !Array.isArray(data.folders)) {
+      throw new Error(data?.error || 'Could not load folders')
     }
-  } catch {
-    // Older/mocked servers without /folders simply show root library cleanly.
+    folders.value = data.folders as LibraryFolder[]
+  } catch (error) {
+    if (id !== kbId.value) return
+    folderError.value = apiErrorMessage(error, 'Could not load folders')
   }
 }
 
@@ -70,16 +85,22 @@ async function createFolder() {
   const name = newFolderName.value.trim()
   if (!id || !name || folderBusy.value) return
   folderBusy.value = true
+  actionError.value = ''
   try {
     const { data } = await api.post(`/api/v1/kb10/${encodeURIComponent(id)}/folders`, {
       name,
       parent_id: activeFolderId.value || undefined,
     })
-    if (data?.success && data.folder) {
-      newFolderName.value = ''
-      newFolderOpen.value = false
-      await loadFolders()
+    if (id !== kbId.value) return
+    if (!data?.success || !data.folder) {
+      throw new Error(data?.error || 'Could not create folder')
     }
+    newFolderName.value = ''
+    newFolderOpen.value = false
+    await loadFolders()
+  } catch (error) {
+    if (id !== kbId.value) return
+    actionError.value = apiErrorMessage(error, 'Could not create folder')
   } finally {
     folderBusy.value = false
   }
@@ -88,15 +109,19 @@ async function createFolder() {
 async function deleteFolder(folder: LibraryFolder) {
   const id = kbId.value
   if (!id) return
+  actionError.value = ''
   try {
     const { data } = await api.delete(`/api/v1/kb10/${encodeURIComponent(id)}/folders/${encodeURIComponent(folder.id)}`)
-    if (data?.success) {
-      if (activeFolderId.value === folder.id) activeFolderId.value = ''
-      await loadFolders()
-      scheduleRefresh()
+    if (id !== kbId.value) return
+    if (!data?.success) {
+      throw new Error(data?.error || 'Could not delete folder')
     }
-  } catch {
-    // Handled via reload.
+    if (activeFolderId.value === folder.id) activeFolderId.value = ''
+    await loadFolders()
+    scheduleRefresh()
+  } catch (error) {
+    if (id !== kbId.value) return
+    actionError.value = apiErrorMessage(error, 'Could not delete folder')
   }
 }
 
@@ -192,18 +217,22 @@ function openFolderMenu(e: MouseEvent | undefined, folder: LibraryFolder) {
 async function patchDocOrg(node: BrowseNode, patch: Record<string, any>) {
   const id = kbId.value
   if (!id) return
+  actionError.value = ''
   try {
     const { data } = await api.patch(
       `/api/v1/kb10/${encodeURIComponent(id)}/documents/${encodeURIComponent(node.id)}/org`,
       patch,
     )
-    if (data?.success) {
-      moveTarget.value = null
-      await loadFolders()
-      scheduleRefresh()
+    if (id !== kbId.value) return
+    if (!data?.success) {
+      throw new Error(data?.error || 'Could not update document')
     }
-  } catch {
-    // Handled by refresh.
+    moveTarget.value = null
+    await loadFolders()
+    scheduleRefresh()
+  } catch (error) {
+    if (id !== kbId.value) return
+    actionError.value = apiErrorMessage(error, 'Could not update document')
   }
 }
 
@@ -228,6 +257,7 @@ async function createBlankDocument(templateId?: string) {
   const id = kbId.value
   if (!id || !canWrite.value || creatingDoc.value) return
   creatingDoc.value = true
+  actionError.value = ''
   try {
     const { data } = await api.post(`/api/v1/kb10/${encodeURIComponent(id)}/documents`, {
       title: 'Untitled document',
@@ -236,21 +266,26 @@ async function createBlankDocument(templateId?: string) {
       is_template: scope.value === 'templates',
       template_id: templateId,
     })
-    if (data?.success && data.document) {
-      const created: BrowseNode = {
-        id: data.document.id,
-        node_type: 'document',
-        content_type: data.document.content_type || 'text/markdown',
-        content: data.document.content || '',
-        metadata: data.document.metadata || { title: data.document.title },
-        folder_id: data.document.folder_id || null,
-        is_template: !!data.document.is_template,
-      }
-      linkedDocument.value = created
-      openDocument(created)
-      await loadFolders()
-      scheduleRefresh()
+    if (id !== kbId.value) return
+    if (!data?.success || !data.document) {
+      throw new Error(data?.error || 'Could not create document')
     }
+    const created: BrowseNode = {
+      id: data.document.id,
+      node_type: 'document',
+      content_type: data.document.content_type || 'text/markdown',
+      content: data.document.content || '',
+      metadata: data.document.metadata || { title: data.document.title },
+      folder_id: data.document.folder_id || null,
+      is_template: !!data.document.is_template,
+    }
+    linkedDocument.value = created
+    openDocument(created)
+    await loadFolders()
+    scheduleRefresh()
+  } catch (error) {
+    if (id !== kbId.value) return
+    actionError.value = apiErrorMessage(error, 'Could not create document')
   } finally {
     creatingDoc.value = false
   }
@@ -281,6 +316,7 @@ async function retrySource(node: BrowseNode) {
 function openDocument(n: BrowseNode) {
   if (deleting.value[n.id]) return
   searchOpen.value = false
+  routeError.value = ''
   const changed = selectedId.value !== n.id
   selectedId.value = n.id
   if (changed && !applyingRoute) {
@@ -292,6 +328,7 @@ function openDocument(n: BrowseNode) {
 function closeDocument() {
   selectedId.value = ''
   linkedDocument.value = null
+  routeError.value = ''
   if (routedId) {
     routedId = ''
     emit('navigate', '')
@@ -309,6 +346,8 @@ function selectScope(nextScope: DocumentScope) {
   routeRequest++
   searchOpen.value = false
   retryNotice.value = ''
+  actionError.value = ''
+  routeError.value = ''
   selectedId.value = ''
   linkedDocument.value = null
   mobileFoldersOpen.value = false
@@ -322,6 +361,8 @@ function selectFolder(folderId: string) {
   routeRequest++
   searchOpen.value = false
   retryNotice.value = ''
+  actionError.value = ''
+  routeError.value = ''
   selectedId.value = ''
   linkedDocument.value = null
   mobileFoldersOpen.value = false
@@ -379,6 +420,9 @@ watch(kbId, () => {
   linkedDocument.value = null
   activeFolderId.value = ''
   retryNotice.value = ''
+  folderError.value = ''
+  actionError.value = ''
+  routeError.value = ''
   retrying.value = {}
   void loadFolders()
 }, { immediate: true })
@@ -386,15 +430,26 @@ watch(kbId, () => {
 watch([kbId, routeParam], async ([id, route]) => {
   routedId = route
   const request = ++routeRequest
+  routeError.value = ''
   if (linkedDocument.value?.id !== route) linkedDocument.value = null
   if (!id || !route || route === selectedId.value) return
   let target = findDoc(route)
   if (!target) {
     try {
-      const { data } = await api.get(`/api/v1/kb10/${id}/browse?node_id=${encodeURIComponent(route)}`)
-      if (request !== routeRequest || data?.node?.node_type !== 'document' || data.node.parent_id) return
+      const { data } = await api.get(`/api/v1/kb10/${encodeURIComponent(id)}/browse?node_id=${encodeURIComponent(route)}`)
+      if (request !== routeRequest || id !== kbId.value) return
+      if (!data?.success) {
+        routeError.value = data?.error || 'Could not load linked document'
+        return
+      }
+      if (data?.node?.node_type !== 'document' || data.node.parent_id) {
+        routeError.value = 'Linked document could not be found'
+        return
+      }
       target = data.node as BrowseNode
-    } catch {
+    } catch (error) {
+      if (request !== routeRequest || id !== kbId.value) return
+      routeError.value = apiErrorMessage(error, 'Could not load linked document')
       return
     }
   }
@@ -409,6 +464,9 @@ watch([kbId, routeParam], async ([id, route]) => {
   <div class="kb-page kd">
     <KbNotice v-if="accessError" class="kd-notice">{{ accessError }}</KbNotice>
     <KbNotice v-if="notice" class="kd-notice">{{ notice }}</KbNotice>
+    <KbNotice v-if="folderError" class="kd-notice" tone="error" role="alert">{{ folderError }}</KbNotice>
+    <KbNotice v-if="actionError" class="kd-notice" tone="error" role="alert">{{ actionError }}</KbNotice>
+    <KbNotice v-if="routeError" class="kd-notice" tone="error" role="alert">{{ routeError }}</KbNotice>
     <KbNotice v-if="indexingNotice" class="kd-notice" role="status">{{ indexingNotice }}</KbNotice>
     <KbNotice v-if="indexingNotice && indexingRetrying" class="kd-notice" role="status">Work is delayed and will retry automatically.</KbNotice>
     <KbNotice v-if="retryNotice" class="kd-notice" role="status">{{ retryNotice }}</KbNotice>
@@ -639,7 +697,7 @@ watch([kbId, routeParam], async ([id, route]) => {
           </div>
 
           <EmptyState
-            v-if="!loading && !notice && !filtered.length && !childFolders.length"
+            v-if="!loading && !notice && !routeError && !filtered.length && !childFolders.length"
             class="kd-empty"
             :icon="scope === 'trash' ? 'tabler:trash' : scope === 'templates' ? 'tabler:template' : 'tabler:files'"
             :title="scope === 'failures' ? 'No indexing failures' : scope === 'trash' ? 'Trash is empty' : scope === 'templates' ? 'No templates yet' : (indexingNotice ? 'Documents appear here after indexing.' : 'No documents yet.')"
