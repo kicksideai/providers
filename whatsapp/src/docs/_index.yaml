@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.whatsapp.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/whatsapp/setup.md
+      title: WhatsApp Business Setup and Cloud API Credentials
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/whatsapp/safety-model.md
+      title: WhatsApp Safety Model, Recipient Allowlists, and Write Guardrails
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.messaging_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/whatsapp/messaging-and-webhooks.md
+      title: WhatsApp Messaging, Template Sync, Writable Sinks, and Webhooks
+      document_kind: guide
+      status: stable
+      content: file://messaging-and-webhooks.md

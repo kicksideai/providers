@@ -1,0 +1,417 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.whatsapp.traits
+entries:
+  - name: whatsapp_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: WhatsApp Reader
+      icon: tabler:brand-whatsapp
+      comment: Inspect WhatsApp Business phone profiles, WABA phone numbers, approved and draft message templates, and sanitized media metadata (strictly read-only).
+      tags: [whatsapp, meta, messaging, templates, read-only]
+      provider: whatsapp
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: WhatsApp Business connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use whatsapp_get_phone_profile, whatsapp_list_phone_numbers, whatsapp_list_templates,
+      whatsapp_get_template, and whatsapp_get_media_metadata to inspect the configured
+      WhatsApp Business phone number, WABA inventory, message templates, and media metadata.
+      All tools in this capability are strictly read-only. Media metadata intentionally omits
+      temporary download URLs and access tokens.
+    tools:
+      - kickside.whatsapp.traits:get_phone_profile_tool
+      - kickside.whatsapp.traits:list_phone_numbers_tool
+      - kickside.whatsapp.traits:list_templates_tool
+      - kickside.whatsapp.traits:get_template_tool
+      - kickside.whatsapp.traits:get_media_metadata_tool
+
+  - name: whatsapp_messenger
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: WhatsApp Messenger
+      icon: tabler:message-circle
+      comment: Inspect WhatsApp Business accounts plus send approval-gated text and template messages and mark inbound messages as read.
+      tags: [whatsapp, meta, messaging, templates, send]
+      provider: whatsapp
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: WhatsApp Business connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect templates with whatsapp_list_templates and whatsapp_get_template before sending
+      template messages. Every write tool (whatsapp_send_text, whatsapp_send_template,
+      whatsapp_mark_read) requires explicit human approval, WRITE access, a connection
+      configured with access_mode = read_write, confirm = true, and compliance with
+      allowed_recipient_prefixes for outbound recipients.
+    tools:
+      - kickside.whatsapp.traits:get_phone_profile_tool
+      - kickside.whatsapp.traits:list_phone_numbers_tool
+      - kickside.whatsapp.traits:list_templates_tool
+      - kickside.whatsapp.traits:get_template_tool
+      - kickside.whatsapp.traits:get_media_metadata_tool
+      - kickside.whatsapp.traits:send_text_tool
+      - kickside.whatsapp.traits:send_template_tool
+      - kickside.whatsapp.traits:mark_read_tool
+
+  - name: whatsapp_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: WhatsApp Operator
+      icon: tabler:message-cog
+      comment: Full WhatsApp Business read inspection plus all approval-gated messaging tools including text, template, media sends, and read receipts.
+      tags: [whatsapp, meta, messaging, media, operations]
+      provider: whatsapp
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: WhatsApp Business connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect profiles, templates, and media metadata before proposing any outbound WhatsApp
+      message. Every write tool (whatsapp_send_text, whatsapp_send_template,
+      whatsapp_send_media, whatsapp_mark_read) requires human approval, WRITE access,
+      access_mode = read_write, confirm = true, and compliance with allowed_recipient_prefixes.
+      Media links must be public HTTPS URLs (private or metadata hosts are rejected).
+    tools:
+      - kickside.whatsapp.traits:get_phone_profile_tool
+      - kickside.whatsapp.traits:list_phone_numbers_tool
+      - kickside.whatsapp.traits:list_templates_tool
+      - kickside.whatsapp.traits:get_template_tool
+      - kickside.whatsapp.traits:get_media_metadata_tool
+      - kickside.whatsapp.traits:send_text_tool
+      - kickside.whatsapp.traits:send_template_tool
+      - kickside.whatsapp.traits:send_media_tool
+      - kickside.whatsapp.traits:mark_read_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: WhatsApp Reader
+      comment: Read-only MCP access to WhatsApp phone profiles, WABA phone numbers, message templates, and sanitized media metadata.
+      tool_ids:
+        - kickside.whatsapp.traits:get_phone_profile_tool
+        - kickside.whatsapp.traits:list_phone_numbers_tool
+        - kickside.whatsapp.traits:list_templates_tool
+        - kickside.whatsapp.traits:get_template_tool
+        - kickside.whatsapp.traits:get_media_metadata_tool
+
+  - name: preset.messenger
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: WhatsApp Messenger
+      comment: WhatsApp read inspection plus approval-gated text messaging, template messaging, and read receipts.
+      tool_ids:
+        - kickside.whatsapp.traits:get_phone_profile_tool
+        - kickside.whatsapp.traits:list_phone_numbers_tool
+        - kickside.whatsapp.traits:list_templates_tool
+        - kickside.whatsapp.traits:get_template_tool
+        - kickside.whatsapp.traits:get_media_metadata_tool
+        - kickside.whatsapp.traits:send_text_tool
+        - kickside.whatsapp.traits:send_template_tool
+        - kickside.whatsapp.traits:mark_read_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: WhatsApp Operator
+      comment: Full WhatsApp read inspection plus all approval-gated text, template, media sends, and read receipts.
+      tool_ids:
+        - kickside.whatsapp.traits:get_phone_profile_tool
+        - kickside.whatsapp.traits:list_phone_numbers_tool
+        - kickside.whatsapp.traits:list_templates_tool
+        - kickside.whatsapp.traits:get_template_tool
+        - kickside.whatsapp.traits:get_media_metadata_tool
+        - kickside.whatsapp.traits:send_text_tool
+        - kickside.whatsapp.traits:send_template_tool
+        - kickside.whatsapp.traits:send_media_tool
+        - kickside.whatsapp.traits:mark_read_tool
+
+  # ─── Read-only tools (state.read) ───────────────────────────────────
+  - name: get_phone_profile_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.whatsapp.security:secret_context_dispatch
+        - kickside.whatsapp.security:secret_context_read
+        - kickside.whatsapp.security:provider_http_egress_policy
+        - kickside.whatsapp.security:deny_private_http
+        - kickside.whatsapp.security:deny_plain_http
+        - kickside.whatsapp.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get WhatsApp Phone Profile
+      llm_alias: whatsapp_get_phone_profile
+      llm_description: Fetch the configured WhatsApp phone number details (display number, verified name, quality rating) and WhatsApp Business profile. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_phone_profile
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.whatsapp.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_phone_numbers_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List WhatsApp Phone Numbers
+      llm_alias: whatsapp_list_phone_numbers
+      llm_description: List phone numbers registered under the configured WhatsApp Business Account (WABA) with cursor pagination. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum phone numbers to return (default 50, max 100)." },
+            "after": { "type": "string", "description": "Optional Graph API paging cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_phone_numbers
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_templates_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List WhatsApp Templates
+      llm_alias: whatsapp_list_templates
+      llm_description: List WhatsApp Business message templates with optional status, category, language, and name filters plus Graph cursor pagination. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "status": { "type": "string", "enum": ["APPROVED", "IN_APPEAL", "PENDING", "REJECTED", "PENDING_DELETION", "DELETED", "DISABLED", "PAUSED", "LIMIT_EXCEEDED"], "description": "Optional template status filter." },
+            "category": { "type": "string", "enum": ["AUTHENTICATION", "MARKETING", "UTILITY"], "description": "Optional template category filter." },
+            "language": { "type": "string", "description": "Optional language code filter (e.g. en_US)." },
+            "name": { "type": "string", "description": "Optional template name filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum templates to return (default 50, max 100)." },
+            "after": { "type": "string", "description": "Optional Graph API paging cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_templates
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_template_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get WhatsApp Template
+      llm_alias: whatsapp_get_template
+      llm_description: Fetch a single WhatsApp Business message template by numeric template_id or by name (with optional language code). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "template_id": { "type": "string", "description": "Numeric template ID (provide template_id or name)." },
+            "name": { "type": "string", "description": "Template name (provide template_id or name)." },
+            "language": { "type": "string", "description": "Optional language code when looking up by name (e.g. en_US)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_template
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_media_metadata_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get WhatsApp Media Metadata
+      llm_alias: whatsapp_get_media_metadata
+      llm_description: Fetch sanitized media metadata (mime_type, sha256, file_size) by numeric media_id without exposing temporary download URLs or leaking access tokens. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["media_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "media_id": { "type": "string", "description": "Numeric WhatsApp media ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_media_metadata
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Approval-gated write tools (state.read + state.write) ──────────
+  - name: send_text_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Send WhatsApp Text Message
+      llm_alias: whatsapp_send_text
+      llm_description: Send a WhatsApp text message (<= 4096 chars) to an E.164 recipient with optional preview_url and reply_to_wamid. Requires human approval, WRITE access, read_write access_mode, allowed_recipient_prefixes compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["to", "body", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "to": { "type": "string", "description": "Recipient phone number in E.164 format (e.g. +14155550199 or 14155550199)." },
+            "body": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Message text body (1–4096 characters)." },
+            "preview_url": { "type": "boolean", "description": "Whether WhatsApp should render a link preview (default false)." },
+            "reply_to_wamid": { "type": "string", "description": "Optional inbound wamid to reply to in context." },
+            "confirm": { "type": "boolean", "description": "Must be true to send the WhatsApp message." }
+          }
+        }
+    source: file://tools.lua
+    method: send_text
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: send_template_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Send WhatsApp Template Message
+      llm_alias: whatsapp_send_template
+      llm_description: Send an approved WhatsApp message template to an E.164 recipient with optional validated header/body/button components. Requires human approval, WRITE access, read_write access_mode, allowed_recipient_prefixes compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["to", "template_name", "language_code", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "to": { "type": "string", "description": "Recipient phone number in E.164 format." },
+            "template_name": { "type": "string", "description": "Approved WhatsApp template name." },
+            "language_code": { "type": "string", "description": "Template language code (e.g. en_US, es_MX)." },
+            "components": { "type": "array", "maxItems": 20, "items": { "type": "object" }, "description": "Optional validated WhatsApp template component parameter blocks." },
+            "confirm": { "type": "boolean", "description": "Must be true to send the WhatsApp template message." }
+          }
+        }
+    source: file://tools.lua
+    method: send_template
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: send_media_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Send WhatsApp Media Message
+      llm_alias: whatsapp_send_media
+      llm_description: Send a WhatsApp image, document, audio, or video message using either a numeric media_id or a validated public HTTPS link. Requires human approval, WRITE access, read_write access_mode, allowed_recipient_prefixes compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["to", "media_type", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "to": { "type": "string", "description": "Recipient phone number in E.164 format." },
+            "media_type": { "type": "string", "enum": ["image", "document", "audio", "video"], "description": "Media type to send." },
+            "media_id": { "type": "string", "description": "Numeric WhatsApp media ID (provide exactly one of media_id or link)." },
+            "link": { "type": "string", "description": "Public HTTPS media URL (provide exactly one of media_id or link)." },
+            "caption": { "type": "string", "maxLength": 1024, "description": "Optional caption (image, document, video only)." },
+            "filename": { "type": "string", "maxLength": 240, "description": "Optional filename (document only)." },
+            "reply_to_wamid": { "type": "string", "description": "Optional inbound wamid to reply to in context." },
+            "confirm": { "type": "boolean", "description": "Must be true to send the WhatsApp media message." }
+          }
+        }
+    source: file://tools.lua
+    method: send_media
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: mark_read_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Mark WhatsApp Message Read
+      llm_alias: whatsapp_mark_read
+      llm_description: Mark an inbound WhatsApp message (wamid) as read. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["wamid", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "wamid": { "type": "string", "description": "Inbound WhatsApp message ID (wamid) to mark as read." },
+            "confirm": { "type": "boolean", "description": "Must be true to mark the message as read." }
+          }
+        }
+    source: file://tools.lua
+    method: mark_read
+    modules: [ctx]
+    imports: *tool_imports

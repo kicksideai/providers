@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.whatsapp
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide WhatsApp Business
+      comment: WhatsApp Business Cloud API connector with typed kickside.whatsapp:client contract, read-only default, E.164 recipient prefix allowlists, approval-gated messaging tools, HMAC-SHA256 webhook verification library, pullable template source, and at-most-once writable message sink.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://graph.facebook.com
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance Meta Graph API origin override (HTTPS non-private non-metadata origin only). Production egress remains strictly pinned to https://graph.facebook.com(:443)?/v<major>.<minor>/ via provider_http_egress_policy.
+      description: Instance Meta Graph API origin override (production egress stays pinned to https://graph.facebook.com via provider_http_egress_policy).
+    default: https://graph.facebook.com
+    targets:
+      - entry: kickside.whatsapp:endpoints
+        path: .endpoints.api
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed WhatsApp Business Cloud API client contract bound to a WhatsApp connection component so downstream modules inspect profiles/templates/media metadata and send guarded messages without ever reading the raw access token.
+    methods:
+      - name: get_phone_profile
+        description: Fetch the configured WhatsApp phone number details and WhatsApp Business profile.
+      - name: list_phone_numbers
+        description: List phone numbers registered under the configured WhatsApp Business Account (WABA).
+      - name: list_templates
+        description: List message templates under the configured WABA with optional status, category, language, name filters, and cursor pagination.
+      - name: get_template
+        description: Fetch a single message template by template_id or name (and optional language).
+      - name: get_media_metadata
+        description: Fetch media metadata (mime_type, sha256, file_size) by media_id without exposing raw temporary download URLs or access tokens.
+      - name: send_text
+        description: Send a WhatsApp text message to an E.164 recipient (requires WRITE access, read_write access_mode, allowed_recipient_prefixes compliance, and confirm=true).
+      - name: send_template
+        description: Send an approved WhatsApp template message with optional validated components (requires WRITE access, read_write access_mode, allowed_recipient_prefixes compliance, and confirm=true).
+      - name: send_media
+        description: Send a WhatsApp image, document, audio, or video message by media_id or validated public HTTPS link (requires WRITE access, read_write access_mode, allowed_recipient_prefixes compliance, and confirm=true).
+      - name: mark_read
+        description: Mark an inbound WhatsApp message (wamid) as read (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: verify_webhook_signature
+        description: Verify Meta X-Hub-Signature-256 HMAC-SHA256 webhook signature in constant time using the connection's stored app_secret without exposing the secret to callers.
+      - name: verify_webhook_challenge
+        description: Verify Meta GET webhook subscribe challenge in constant time using the connection's stored webhook_verify_token without exposing the token to callers.
+      - name: normalize_webhook_payload
+        description: Defensively normalize a Meta WhatsApp Cloud API webhook payload into inbound messages and delivery status updates.

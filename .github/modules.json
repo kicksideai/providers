@@ -1300,6 +1300,30 @@
       ],
       "pg_database": "kickside_test_pipedrive",
       "extra_tests": []
+    },
+    "whatsapp": {
+      "path": "whatsapp",
+      "organization": "kickside",
+      "module": "whatsapp",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_whatsapp",
+      "extra_tests": []
     }
   }
 }
