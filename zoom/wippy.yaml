@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: zoom
+type: plugin
+description: "Connect Zoom REST API v2 (Meetings, Cloud Recordings, Transcripts, Users & Webinars) with granular OAuth 2.0 PKCE S256 token refresh, secret-isolated webhook verification, read-only default, allowed_host_domains guardrails, approval-gated scheduling & operator tools, 3 pullable sources with 30-day recording chunking and reconcile, and an at-most-once writable meeting sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - zoom
+  - meetings
+  - recordings
+  - transcripts
+  - webinars
+  - video
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

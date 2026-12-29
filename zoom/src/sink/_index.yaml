@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zoom.sink
+
+entries:
+  - name: meeting_sink_lib
+    kind: library.lua
+    meta:
+      comment: At-most-once Zoom Meeting writable sink enforcing writable_sink.origin, ACCESS.WRITE, read_write mode, allowed_host_domains, dest_ref parity noop/update, uncertain-write provider_unavailable classification, and typed capacity RATE_LIMITED pass-through.
+    source: file://meeting_sink.lua
+    modules: [ctx, time, crypto]
+    imports:
+      service: kickside.zoom.client:service
+      url_guard: kickside.zoom.client:url_guard
+      writable: kickside.data:writable_sink
+
+  - name: write_meeting
+    kind: function.lua
+    security:
+      policies:
+        - kickside.zoom.security:secret_context_dispatch
+        - kickside.zoom.security:secret_context_read
+        - kickside.zoom.security:component_oauth_read
+        - kickside.zoom.security:settings_read
+        - kickside.zoom.security:provider_http_egress_policy
+        - kickside.zoom.security:deny_private_http
+        - kickside.zoom.security:deny_plain_http
+        - kickside.zoom.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for at-most-once Zoom Meeting upserts (requires read_write mode).
+    source: file://write_meeting.lua
+    method: write
+    modules: [ctx]
+    imports:
+      implementation: kickside.zoom.sink:meeting_sink_lib
+
+  - name: zoom_meeting_sink
+    kind: contract.binding
+    meta:
+      title: Zoom Meeting Sink
+      icon: tabler:video-plus
+      comment: Create or update Zoom meetings with at-most-once delivery and dest_ref parity checks (requires read_write connection mode).
+      provider: zoom
+      group: Meetings
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.zoom.sink:write_meeting
+
+  - name: zoom_meeting
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Zoom Meeting Sink
+      comment: Sync scheduled meetings into Zoom with at-most-once semantics, dest_ref parity noop/PATCH updates, and allowed_host_domains guardrails (requires read_write mode).
+      icon: tabler:video-plus
+    binding: kickside.zoom.sink:zoom_meeting_sink
+    operations:
+      upsert: {}
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: zoom
+        title: Zoom connection
+        description: Zoom connection configured with access_mode = read_write.
+      user_id:
+        picker: wc-schema-form
+        required: false
+        title: Host User ID
+        description: Optional Zoom host userId ('me', user ID, or email). Defaults to the connection's default_user_id.
+    input_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "description": "Zoom meeting record to create or update (flat fields or nested under record).",
+        "properties": {
+          "user_id": { "type": "string", "description": "Optional Zoom host userId override." },
+          "topic": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Meeting topic." },
+          "type": { "type": "integer", "enum": [1, 2, 3, 8], "description": "Zoom meeting type (default 2 = scheduled)." },
+          "start_time": { "type": "string", "description": "RFC3339 meeting start time." },
+          "duration": { "type": "integer", "minimum": 1, "maximum": 1440, "description": "Duration in minutes." },
+          "timezone": { "type": "string", "maxLength": 64, "description": "IANA timezone identifier." },
+          "agenda": { "type": "string", "maxLength": 2000, "description": "Meeting agenda." },
+          "settings": { "type": "object", "description": "Optional Zoom meeting settings object." },
+          "record": { "type": "object", "description": "Optional nested meeting record object." }
+        }
+      }
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "deleted", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "meeting_id": { "type": "string" },
+              "user_id": { "type": "string" }
+            },
+            "required": ["meeting_id", "user_id"]
+          },
+          "dest_version": { "type": "string", "description": "Fixed-width UTC RFC3339NANO timestamp and content fingerprint for the Zoom meeting." },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "auth_expired",
+                  "rate_limited",
+                  "invalid_config",
+                  "invalid_request",
+                  "not_found",
+                  "conflict",
+                  "permission_denied",
+                  "provider_unavailable",
+                  "provider_error",
+                  "cursor_expired",
+                  "history_unavailable",
+                  "stalled",
+                  "dependency_missing",
+                  "effect_pending",
+                  "idempotency_conflict",
+                  "unknown"
+                ]
+              },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": {
+                "type": "string",
+                "enum": ["item", "flow", "connection", "provider", "capacity", "identity"]
+              },
+              "provider_code": { "type": "string" },
+              "details": { "type": "object" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }

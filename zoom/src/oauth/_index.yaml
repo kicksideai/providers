@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zoom.oauth
+entries:
+  - name: client_id
+    kind: env.variable
+    variable: ZOOM_CLIENT_ID
+    meta:
+      comment: Zoom Marketplace OAuth 2.0 application Client ID.
+
+  - name: client_secret
+    kind: env.variable
+    variable: ZOOM_CLIENT_SECRET
+    meta:
+      private: true
+      comment: Zoom Marketplace OAuth 2.0 application Client Secret.
+
+  - name: validate_client_id
+    kind: function.lua
+    meta:
+      comment: Validates Zoom OAuth application Client ID setting.
+    source: file://validators.lua
+    method: validate_client_id
+    imports:
+      url_guard: kickside.zoom.client:url_guard
+
+  - name: validate_client_secret
+    kind: function.lua
+    meta:
+      comment: Validates Zoom OAuth application Client Secret setting.
+    source: file://validators.lua
+    method: validate_client_secret
+    imports:
+      url_guard: kickside.zoom.client:url_guard
+
+  - name: validate_webhook_secret_token
+    kind: function.lua
+    meta:
+      comment: Validates optional Zoom Webhook Secret Token setting.
+    source: file://validators.lua
+    method: validate_webhook_secret_token
+    imports:
+      url_guard: kickside.zoom.client:url_guard
+
+  - name: validate_access_mode
+    kind: function.lua
+    meta:
+      comment: Validates Zoom access_mode setting as read_only or read_write.
+    source: file://validators.lua
+    method: validate_access_mode
+    imports:
+      url_guard: kickside.zoom.client:url_guard
+
+  - name: validate_allowed_host_domains
+    kind: function.lua
+    meta:
+      comment: Validates optional comma-separated Zoom allowed_host_domains setting.
+    source: file://validators.lua
+    method: validate_allowed_host_domains
+    imports:
+      url_guard: kickside.zoom.client:url_guard
+
+  - name: validate_default_user_id
+    kind: function.lua
+    meta:
+      comment: Validates Zoom default_user_id setting ('me', user ID, or email address).
+    source: file://validators.lua
+    method: validate_default_user_id
+    imports:
+      url_guard: kickside.zoom.client:url_guard
+
+  - name: validate_timeout_seconds
+    kind: function.lua
+    meta:
+      comment: Validates Zoom timeout_seconds setting as an integer string between 5 and 120.
+    source: file://validators.lua
+    method: validate_timeout_seconds
+    imports:
+      url_guard: kickside.zoom.client:url_guard
+
+  # ─── Secret settings (read_access: admin ONLY on these) ─────────────
+  - name: setting_client_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.zoom.oauth:validate_client_id
+    namespace: kickside.zoom.oauth
+    key: client_id
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Client ID
+    order: 10
+    description: Zoom Marketplace OAuth 2.0 Client ID.
+    scope: global
+    editable: true
+
+  - name: setting_client_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.zoom.oauth:validate_client_secret
+    namespace: kickside.zoom.oauth
+    key: client_secret
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Client Secret
+    order: 20
+    description: Zoom Marketplace OAuth 2.0 Client Secret (used with HTTP Basic auth for token exchange and refresh).
+    scope: global
+    editable: true
+
+  - name: setting_webhook_secret_token
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.zoom.oauth:validate_webhook_secret_token
+    namespace: kickside.zoom.oauth
+    key: webhook_secret_token
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Webhook Secret Token
+    order: 30
+    description: Optional Zoom App Secret Token used exclusively by secret-isolated webhook signature verification and endpoint.url_validation handlers.
+    scope: global
+    editable: true
+
+  # ─── Non-secret workspace policy settings (NO read_access: admin) ───
+  - name: setting_access_mode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.zoom.oauth:validate_access_mode
+    namespace: kickside.zoom.oauth
+    key: access_mode
+    value_type: string
+    default: read_only
+    title: Access Mode
+    order: 40
+    description: Controls whether mutating Zoom operations are permitted on OAuth 2.0 connections (read_only or read_write).
+    scope: global
+    editable: true
+
+  - name: setting_allowed_host_domains
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.zoom.oauth:validate_allowed_host_domains
+    namespace: kickside.zoom.oauth
+    key: allowed_host_domains
+    value_type: string
+    default: ''
+    title: Allowed Host Domains
+    order: 50
+    description: Optional comma-separated list of email domains (e.g. acme.com, partner.org) allowed for meeting hosts, alternative hosts, and registrants on mutating operations.
+    scope: global
+    editable: true
+
+  - name: setting_default_user_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.zoom.oauth:validate_default_user_id
+    namespace: kickside.zoom.oauth
+    key: default_user_id
+    value_type: string
+    default: me
+    title: Default User ID
+    order: 60
+    description: Default Zoom userId ('me', Zoom user ID, or email address) used when a request omits user_id.
+    scope: global
+    editable: true
+
+  - name: setting_timeout_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.zoom.oauth:validate_timeout_seconds
+    namespace: kickside.zoom.oauth
+    key: timeout_seconds
+    value_type: string
+    default: '30'
+    title: Request Timeout (seconds)
+    order: 70
+    description: HTTP request timeout in seconds (5-120, default 30).
+    scope: global
+    editable: true
+
+  - name: provider
+    kind: registry.entry
+    meta:
+      type: component
+      title: Zoom
+      comment: Authorize Zoom with OAuth 2.0 PKCE (S256), granular scopes, and persisted refresh-token rotation.
+      group: Meetings
+      tags:
+        - zoom
+        - meetings
+        - recordings
+        - transcripts
+        - webinars
+        - oauth
+      class:
+        - connection
+        - oauth_connection
+      component:
+        icon: tabler:video
+      oauth_provider: zoom
+    description: Connect Zoom via OAuth 2.0 (PKCE S256) with Zoom granular scopes and automatic token refresh.
+    component_contract_id: kickside.oauth:oauth_connection
+    connector_contract:
+      implementation_id: kickside.oauth:base_connector
+      context_values:
+        oauth_authorization_endpoint: https://zoom.us/oauth/authorize
+        oauth_token_endpoint: https://zoom.us/oauth/token
+        oauth_client_id_env: kickside.zoom.oauth:client_id
+        oauth_client_secret_env: kickside.zoom.oauth:client_secret
+        oauth_client_id_setting: kickside.zoom.oauth:client_id
+        oauth_client_secret_setting: kickside.zoom.oauth:client_secret
+        oauth_use_pkce: true
+        oauth_pkce_method: S256
+        oauth_token_auth_method: client_secret_basic
+        oauth_token_body_encoding: form
+        oauth_scope_separator: ' '
+        oauth_extra_auth_params: {}
+        oauth_error_texts:
+          invalid_grant: Zoom ended this OAuth 2.0 session. Reconnect Zoom to resume access.
+          access_denied: Zoom authorization was denied or missing required granular scopes.
+    default_scopes:
+      - user:read:user
+      - meeting:read:list_meetings
+      - meeting:read:meeting
+      - meeting:read:list_past_participants
+      - cloud_recording:read:list_user_recordings
+      - cloud_recording:read:recording
+      - webinar:read:list_webinars
+    available_scopes:
+      - name: Read User Profile
+        description: Read Zoom user profile details (GET /v2/users/{userId}).
+        scope: user:read:user
+      - name: List Users (Account Admin)
+        description: Account-level admin scope to list all Zoom workspace users (GET /v2/users).
+        scope: user:read:list_users:admin
+      - name: List Meetings
+        description: List scheduled, live, upcoming, and previous Zoom meetings (GET /v2/users/{userId}/meetings).
+        scope: meeting:read:list_meetings
+      - name: Read Meeting
+        description: Read details and settings of a Zoom meeting (GET /v2/meetings/{meetingId}).
+        scope: meeting:read:meeting
+      - name: Read Past Participants
+        description: List participants who attended a past Zoom meeting (GET /v2/past_meetings/{meetingId}/participants).
+        scope: meeting:read:list_past_participants
+      - name: List User Cloud Recordings
+        description: List cloud recordings and transcript metadata for a user (GET /v2/users/{userId}/recordings).
+        scope: cloud_recording:read:list_user_recordings
+      - name: Read Meeting Recording
+        description: Read cloud recording files and transcript metadata for a meeting (GET /v2/meetings/{meetingId}/recordings).
+        scope: cloud_recording:read:recording
+      - name: List Webinars
+        description: List Zoom webinars for a user (GET /v2/users/{userId}/webinars).
+        scope: webinar:read:list_webinars
+      - name: Create Meetings
+        description: Create new Zoom meetings (POST /v2/users/{userId}/meetings).
+        scope: meeting:write:meeting
+      - name: Update Meetings
+        description: Update existing Zoom meetings (PATCH /v2/meetings/{meetingId}).
+        scope: meeting:update:meeting
+      - name: Delete Meetings
+        description: Delete Zoom meetings (DELETE /v2/meetings/{meetingId}).
+        scope: meeting:delete:meeting
+      - name: Add Meeting Registrants
+        description: Register attendees for Zoom meetings (POST /v2/meetings/{meetingId}/registrants).
+        scope: meeting:write:registrant
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: zoom
+    title: Zoom
+    icon: tabler:video
+    group: Integrations
+    order: 49
+    namespace: kickside.zoom.oauth
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.zoom.oauth
+      title: Zoom
+      icon: tabler:video
+      help: Zoom OAuth 2.0 application credentials and workspace policy defaults. Secret settings (client_id, client_secret, webhook_secret_token) require admin read access; webhook_secret_token is isolated exclusively to zero-egress webhook verification handlers. Policy guardrails (access_mode, allowed_host_domains, default_user_id, timeout_seconds) are read strictly from protected private_context and workspace settings — never from user-writable public_meta.

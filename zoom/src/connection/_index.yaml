@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zoom.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [access_token], type: string }
+        - { path: [webhook_secret_token], type: string }
+      title: Zoom (access token)
+      comment: Connect Zoom with a Bearer or Server-to-Server OAuth access token stored encrypted in admin-protected private_context. For automatic refresh-token rotation, authorize via Zoom OAuth 2.0 (kickside.zoom.oauth:provider).
+      icon: tabler:video
+      provider: zoom
+      group: Meetings
+      tags: [zoom, meetings, recordings, transcripts, webinars, video]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: access_token
+            label: Zoom access token
+            type: password
+            required: true
+            placeholder: eyJhbGciOi...
+            help: Scoped Zoom OAuth or Server-to-Server Bearer access token stored encrypted in private component context.
+          - key: default_user_id
+            label: Default user ID
+            type: text
+            required: false
+            default: "me"
+            placeholder: "me"
+            help: Default Zoom userId ('me', user ID, or email address) when a request omits user_id.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for inspection, recordings, and sync sources)" }
+              - { value: read_write, label: "Read & write (allows approval-gated meeting create/update/delete, registrants, and meeting sink)" }
+            help: Controls whether mutating Zoom operations are permitted on this connection.
+          - key: allowed_host_domains
+            label: Allowed host domains
+            type: text
+            required: false
+            placeholder: "acme.com, partner.org"
+            help: Optional comma-separated email domains permitted for meeting hosts, alternative hosts, and registrants on mutating operations.
+          - key: webhook_secret_token
+            label: Webhook secret token
+            type: password
+            required: false
+            advanced: true
+            placeholder: Optional Zoom App Secret Token
+            help: Optional Zoom App Secret Token used exclusively by secret-isolated webhook signature verification and endpoint.url_validation handlers.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: "30"
+            placeholder: "30"
+            help: HTTP request timeout in seconds (5–120, parsed as integer string).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.zoom.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.zoom.connection:get_status
+          test_connection: kickside.zoom.connection:test_connection
+          discover_resources: kickside.zoom.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.zoom.connection:delete
+      - contract: kickside.zoom:client
+        context_required:
+          - component_id
+        methods:
+          get_user: kickside.zoom.connection:get_user
+          list_users: kickside.zoom.connection:list_users
+          list_meetings: kickside.zoom.connection:list_meetings
+          get_meeting: kickside.zoom.connection:get_meeting
+          list_recordings: kickside.zoom.connection:list_recordings
+          get_recording: kickside.zoom.connection:get_recording
+          list_past_participants: kickside.zoom.connection:list_past_participants
+          list_webinars: kickside.zoom.connection:list_webinars
+          create_meeting: kickside.zoom.connection:create_meeting
+          update_meeting: kickside.zoom.connection:update_meeting
+          delete_meeting: kickside.zoom.connection:delete_meeting
+          add_meeting_registrant: kickside.zoom.connection:add_meeting_registrant
+          verify_webhook_signature: kickside.zoom.connection:verify_webhook_signature
+          create_url_validation_response: kickside.zoom.connection:create_url_validation_response
+          normalize_webhook_payload: kickside.zoom.connection:normalize_webhook_payload
+
+  # ─── Pure lifecycle handlers (zero service import, zero policies) ───
+  - name: get_status
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: get_status
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: delete
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: delete
+    imports:
+      base: kickside.connection:base_connection
+
+  # ─── Pure metadata-only webhook normalizer (zero service, zero policies) ─
+  - name: normalize_webhook_payload
+    kind: function.lua
+    source: file://webhook_normalizer.lua
+    method: normalize
+    modules: [json]
+
+  # ─── Secret-isolated webhook verification (ZERO HTTP egress policies; NO get_access_token; ONLY place with settings_admin_read + settings_secret_get!) ─
+  - name: verify_webhook_signature
+    kind: function.lua
+    security: &webhook_secret_security
+      policies:
+        - kickside.zoom.security:secret_context_dispatch
+        - kickside.zoom.security:secret_context_read
+        - kickside.zoom.security:oauth_info_read
+        - kickside.zoom.security:settings_read
+        - kickside.zoom.security:settings_admin_read
+        - kickside.zoom.security:settings_secret_get
+    source: file://webhook_verify.lua
+    method: verify_webhook_signature
+    modules: [crypto, time, contract, security]
+    imports: &webhook_imports
+      base: kickside.connection:base_connection
+      component: kickside.component:component
+
+  - name: create_url_validation_response
+    kind: function.lua
+    security: *webhook_secret_security
+    source: file://webhook_verify.lua
+    method: create_url_validation_response
+    modules: [crypto, time, contract, security]
+    imports: *webhook_imports
+
+  # ─── Live HTTP connection & client handlers (NEVER attach settings_admin_read!) ─
+  - name: test_connection
+    kind: function.lua
+    security: &conn_http_security
+      policies:
+        - kickside.zoom.security:secret_context_dispatch
+        - kickside.zoom.security:secret_context_read
+        - kickside.zoom.security:component_oauth_read
+        - kickside.zoom.security:settings_read
+        - kickside.zoom.security:provider_http_egress_policy
+        - kickside.zoom.security:deny_private_http
+        - kickside.zoom.security:deny_plain_http
+        - kickside.zoom.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.zoom.client:service
+
+  - { name: discover_resources, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: discover_resources, modules: [ctx], imports: *conn_imports }
+  - { name: get_user, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_user, modules: [ctx], imports: *conn_imports }
+  - { name: list_users, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_users, modules: [ctx], imports: *conn_imports }
+  - { name: list_meetings, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_meetings, modules: [ctx], imports: *conn_imports }
+  - { name: get_meeting, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_meeting, modules: [ctx], imports: *conn_imports }
+  - { name: list_recordings, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_recordings, modules: [ctx], imports: *conn_imports }
+  - { name: get_recording, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_recording, modules: [ctx], imports: *conn_imports }
+  - { name: list_past_participants, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_past_participants, modules: [ctx], imports: *conn_imports }
+  - { name: list_webinars, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_webinars, modules: [ctx], imports: *conn_imports }
+  - { name: create_meeting, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: create_meeting, modules: [ctx], imports: *conn_imports }
+  - { name: update_meeting, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: update_meeting, modules: [ctx], imports: *conn_imports }
+  - { name: delete_meeting, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: delete_meeting, modules: [ctx], imports: *conn_imports }
+  - { name: add_meeting_registrant, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: add_meeting_registrant, modules: [ctx], imports: *conn_imports }

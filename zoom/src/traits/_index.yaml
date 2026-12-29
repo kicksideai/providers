@@ -1,0 +1,563 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zoom.traits
+entries:
+  - name: zoom_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Zoom Reader
+      icon: tabler:video
+      comment: Inspect Zoom users, meetings, cloud recordings, transcript metadata, past meeting participants, and webinars (strictly read-only).
+      tags: [zoom, meetings, recordings, transcripts, webinars, read-only]
+      provider: zoom
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Zoom connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use zoom_get_user, zoom_list_users, zoom_list_meetings, zoom_get_meeting,
+      zoom_list_recordings, zoom_get_recording, zoom_list_past_participants, and
+      zoom_list_webinars to inspect Zoom workspace meetings, cloud recordings,
+      transcript metadata, attendance, and webinars. Keep zoom_list_recordings
+      date ranges within 30 calendar days per request. All tools in this
+      capability are strictly read-only.
+    tools:
+      - kickside.zoom.traits:get_user_tool
+      - kickside.zoom.traits:list_users_tool
+      - kickside.zoom.traits:list_meetings_tool
+      - kickside.zoom.traits:get_meeting_tool
+      - kickside.zoom.traits:list_recordings_tool
+      - kickside.zoom.traits:get_recording_tool
+      - kickside.zoom.traits:list_past_participants_tool
+      - kickside.zoom.traits:list_webinars_tool
+
+  - name: zoom_scheduler
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Zoom Scheduler
+      icon: tabler:calendar-event
+      comment: Zoom read inspection plus approval-gated meeting creation, meeting updates, and registrant additions (excludes meeting deletion).
+      tags: [zoom, meetings, scheduling, registrants]
+      provider: zoom
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Zoom connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Always inspect existing users and meetings before proposing any Zoom write
+      operation. All scheduling tools (zoom_create_meeting, zoom_update_meeting,
+      zoom_add_meeting_registrant) require explicit human approval, WRITE access,
+      a connection configured with access_mode = read_write, allowed_host_domains
+      compliance, and confirm = true. Deleting meetings is excluded from this trait.
+    tools:
+      - kickside.zoom.traits:get_user_tool
+      - kickside.zoom.traits:list_users_tool
+      - kickside.zoom.traits:list_meetings_tool
+      - kickside.zoom.traits:get_meeting_tool
+      - kickside.zoom.traits:list_recordings_tool
+      - kickside.zoom.traits:get_recording_tool
+      - kickside.zoom.traits:list_past_participants_tool
+      - kickside.zoom.traits:list_webinars_tool
+      - kickside.zoom.traits:create_meeting_tool
+      - kickside.zoom.traits:update_meeting_tool
+      - kickside.zoom.traits:add_meeting_registrant_tool
+
+  - name: zoom_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Zoom Operator
+      icon: tabler:video-plus
+      comment: Full Zoom read inspection plus all approval-gated scheduling operations and meeting deletion.
+      tags: [zoom, meetings, operations, scheduling, delete]
+      provider: zoom
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Zoom connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect meeting and user state before proposing any Zoom mutation. Every
+      write tool (zoom_create_meeting, zoom_update_meeting, zoom_delete_meeting,
+      zoom_add_meeting_registrant) requires explicit human approval, WRITE access,
+      access_mode = read_write, allowed_host_domains compliance, and confirm = true.
+    tools:
+      - kickside.zoom.traits:get_user_tool
+      - kickside.zoom.traits:list_users_tool
+      - kickside.zoom.traits:list_meetings_tool
+      - kickside.zoom.traits:get_meeting_tool
+      - kickside.zoom.traits:list_recordings_tool
+      - kickside.zoom.traits:get_recording_tool
+      - kickside.zoom.traits:list_past_participants_tool
+      - kickside.zoom.traits:list_webinars_tool
+      - kickside.zoom.traits:create_meeting_tool
+      - kickside.zoom.traits:update_meeting_tool
+      - kickside.zoom.traits:delete_meeting_tool
+      - kickside.zoom.traits:add_meeting_registrant_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Zoom Reader
+      comment: Read-only MCP access to Zoom users, meetings, cloud recordings, transcript metadata, past meeting participants, and webinars.
+      tool_ids:
+        - kickside.zoom.traits:get_user_tool
+        - kickside.zoom.traits:list_users_tool
+        - kickside.zoom.traits:list_meetings_tool
+        - kickside.zoom.traits:get_meeting_tool
+        - kickside.zoom.traits:list_recordings_tool
+        - kickside.zoom.traits:get_recording_tool
+        - kickside.zoom.traits:list_past_participants_tool
+        - kickside.zoom.traits:list_webinars_tool
+
+  - name: preset.scheduler
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Zoom Scheduler
+      comment: Zoom read inspection plus approval-gated meeting creation, updates, and registrant additions.
+      tool_ids:
+        - kickside.zoom.traits:get_user_tool
+        - kickside.zoom.traits:list_users_tool
+        - kickside.zoom.traits:list_meetings_tool
+        - kickside.zoom.traits:get_meeting_tool
+        - kickside.zoom.traits:list_recordings_tool
+        - kickside.zoom.traits:get_recording_tool
+        - kickside.zoom.traits:list_past_participants_tool
+        - kickside.zoom.traits:list_webinars_tool
+        - kickside.zoom.traits:create_meeting_tool
+        - kickside.zoom.traits:update_meeting_tool
+        - kickside.zoom.traits:add_meeting_registrant_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Zoom Operator
+      comment: Full Zoom read inspection plus all approval-gated scheduling operations and meeting deletion.
+      tool_ids:
+        - kickside.zoom.traits:get_user_tool
+        - kickside.zoom.traits:list_users_tool
+        - kickside.zoom.traits:list_meetings_tool
+        - kickside.zoom.traits:get_meeting_tool
+        - kickside.zoom.traits:list_recordings_tool
+        - kickside.zoom.traits:get_recording_tool
+        - kickside.zoom.traits:list_past_participants_tool
+        - kickside.zoom.traits:list_webinars_tool
+        - kickside.zoom.traits:create_meeting_tool
+        - kickside.zoom.traits:update_meeting_tool
+        - kickside.zoom.traits:delete_meeting_tool
+        - kickside.zoom.traits:add_meeting_registrant_tool
+
+  # ─── Read-only tools (state.read) ───────────────────────────────────
+  - name: get_user_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.zoom.security:secret_context_dispatch
+        - kickside.zoom.security:secret_context_read
+        - kickside.zoom.security:component_oauth_read
+        - kickside.zoom.security:settings_read
+        - kickside.zoom.security:provider_http_egress_policy
+        - kickside.zoom.security:deny_private_http
+        - kickside.zoom.security:deny_plain_http
+        - kickside.zoom.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get Zoom User
+      llm_alias: zoom_get_user
+      llm_description: Fetch a Zoom user profile by user_id, email, or 'me' (defaults to the connection's default_user_id). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "user_id": { "type": "string", "description": "Zoom userId ('me', Zoom user ID, or email address)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_user
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.zoom.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_users_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Zoom Users
+      llm_alias: zoom_list_users
+      llm_description: List Zoom workspace users with optional status (active, inactive, pending), role_id, page_size, and next_page_token. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "status": { "type": "string", "enum": ["active", "inactive", "pending"], "description": "User status filter (default active)." },
+            "role_id": { "type": "string", "description": "Optional Zoom role ID filter." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Results per page (default 30, max 300)." },
+            "next_page_token": { "type": "string", "description": "Zoom pagination token from previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_users
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_meetings_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Zoom Meetings
+      llm_alias: zoom_list_meetings
+      llm_description: List scheduled, live, upcoming, or previous Zoom meetings for a user. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "user_id": { "type": "string", "description": "Optional Zoom userId ('me', user ID, or email)." },
+            "type": { "type": "string", "enum": ["scheduled", "live", "upcoming", "upcoming_meetings", "previous_meetings"], "description": "Meeting list filter (default scheduled)." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Results per page (default 30, max 300)." },
+            "next_page_token": { "type": "string", "description": "Zoom pagination token from previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_meetings
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_meeting_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Zoom Meeting
+      llm_alias: zoom_get_meeting
+      llm_description: Fetch details and settings for a single Zoom meeting by numeric meeting_id. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["meeting_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "meeting_id": { "type": "string", "description": "Numeric Zoom meeting ID." },
+            "occurrence_id": { "type": "string", "description": "Optional recurring meeting occurrence ID." },
+            "show_previous_occurrences": { "type": "boolean", "description": "Include previous recurring occurrences." }
+          }
+        }
+    source: file://tools.lua
+    method: get_meeting
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_recordings_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Zoom Cloud Recordings
+      llm_alias: zoom_list_recordings
+      llm_description: List cloud recordings and transcript metadata for a Zoom user within a date range of up to 30 calendar days. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "user_id": { "type": "string", "description": "Optional Zoom userId ('me', user ID, or email)." },
+            "from": { "type": "string", "description": "Start date (YYYY-MM-DD, within 30 days of 'to')." },
+            "to": { "type": "string", "description": "End date (YYYY-MM-DD, within 30 days of 'from')." },
+            "trash": { "type": "boolean", "description": "List recordings in trash." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Results per page (default 30, max 300)." },
+            "next_page_token": { "type": "string", "description": "Zoom pagination token from previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_recordings
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_recording_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Zoom Cloud Recording
+      llm_alias: zoom_get_recording
+      llm_description: Fetch cloud recording files and transcript metadata for a Zoom meeting ID or UUID. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["meeting_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "meeting_id": { "type": "string", "description": "Zoom numeric meeting ID or meeting UUID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_recording
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_past_participants_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Past Zoom Meeting Participants
+      llm_alias: zoom_list_past_participants
+      llm_description: List participants who attended a past Zoom meeting by numeric meeting_id or UUID. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["meeting_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "meeting_id": { "type": "string", "description": "Zoom numeric meeting ID or past meeting UUID." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Results per page (default 30, max 300)." },
+            "next_page_token": { "type": "string", "description": "Zoom pagination token from previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_past_participants
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_webinars_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Zoom Webinars
+      llm_alias: zoom_list_webinars
+      llm_description: List scheduled or upcoming Zoom webinars for a user. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "user_id": { "type": "string", "description": "Optional Zoom userId ('me', user ID, or email)." },
+            "type": { "type": "string", "enum": ["scheduled", "upcoming"], "description": "Webinar list filter (default scheduled)." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Results per page (default 30, max 300)." },
+            "next_page_token": { "type": "string", "description": "Zoom pagination token from previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_webinars
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Approval-gated write tools (state.read + state.write) ──────────
+  - name: create_meeting_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Zoom Meeting
+      llm_alias: zoom_create_meeting
+      llm_description: Create a new Zoom meeting for a host user. Enforces human approval, WRITE access, read_write access_mode, allowed_host_domains, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["topic", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "user_id": { "type": "string", "description": "Optional Zoom host userId ('me', user ID, or email)." },
+            "topic": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Meeting topic." },
+            "type": { "type": "integer", "enum": [1, 2, 3, 8], "description": "Meeting type: 1=instant, 2=scheduled (default), 3=recurring no fixed time, 8=recurring fixed time." },
+            "start_time": { "type": "string", "description": "Optional RFC3339 start timestamp (e.g. 2026-06-01T15:00:00Z)." },
+            "duration": { "type": "integer", "minimum": 1, "maximum": 1440, "description": "Optional duration in minutes." },
+            "timezone": { "type": "string", "maxLength": 64, "description": "Optional IANA timezone (e.g. UTC, America/Los_Angeles)." },
+            "agenda": { "type": "string", "maxLength": 2000, "description": "Optional meeting agenda." },
+            "password": { "type": "string", "maxLength": 10, "description": "Optional meeting passcode." },
+            "settings": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "waiting_room": { "type": "boolean" },
+                "join_before_host": { "type": "boolean" },
+                "mute_upon_entry": { "type": "boolean" },
+                "host_video": { "type": "boolean" },
+                "participant_video": { "type": "boolean" },
+                "auto_recording": { "type": "string", "enum": ["local", "cloud", "none"] },
+                "approval_type": { "type": "integer", "enum": [0, 1, 2] },
+                "alternative_hosts": { "type": "string", "description": "Comma-separated alternative host email addresses (subject to allowed_host_domains)." }
+              }
+            },
+            "confirm": { "type": "boolean", "description": "Must be true to create the meeting." }
+          }
+        }
+    source: file://tools.lua
+    method: create_meeting
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: update_meeting_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update Zoom Meeting
+      llm_alias: zoom_update_meeting
+      llm_description: Update an existing Zoom meeting via PATCH /v2/meetings/{meetingId}. Enforces human approval, WRITE access, read_write access_mode, allowed_host_domains, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["meeting_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "meeting_id": { "type": "string", "description": "Numeric Zoom meeting ID." },
+            "topic": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Updated meeting topic." },
+            "start_time": { "type": "string", "description": "Updated RFC3339 start timestamp." },
+            "duration": { "type": "integer", "minimum": 1, "maximum": 1440, "description": "Updated duration in minutes." },
+            "timezone": { "type": "string", "maxLength": 64, "description": "Updated IANA timezone." },
+            "agenda": { "type": "string", "maxLength": 2000, "description": "Updated meeting agenda." },
+            "password": { "type": "string", "maxLength": 10, "description": "Updated meeting passcode." },
+            "settings": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "waiting_room": { "type": "boolean" },
+                "join_before_host": { "type": "boolean" },
+                "mute_upon_entry": { "type": "boolean" },
+                "host_video": { "type": "boolean" },
+                "participant_video": { "type": "boolean" },
+                "auto_recording": { "type": "string", "enum": ["local", "cloud", "none"] },
+                "approval_type": { "type": "integer", "enum": [0, 1, 2] },
+                "alternative_hosts": { "type": "string", "description": "Comma-separated alternative host emails (subject to allowed_host_domains)." }
+              }
+            },
+            "confirm": { "type": "boolean", "description": "Must be true to update the meeting." }
+          }
+        }
+    source: file://tools.lua
+    method: update_meeting
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: delete_meeting_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Delete Zoom Meeting
+      llm_alias: zoom_delete_meeting
+      llm_description: Delete an existing Zoom meeting via DELETE /v2/meetings/{meetingId}. Enforces human approval, WRITE access, read_write access_mode, allowed_host_domains, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["meeting_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "meeting_id": { "type": "string", "description": "Numeric Zoom meeting ID." },
+            "occurrence_id": { "type": "string", "description": "Optional recurring meeting occurrence ID." },
+            "schedule_for_reminder": { "type": "boolean", "description": "Send cancellation notification to hosts and alternative hosts." },
+            "cancel_meeting_reminder": { "type": "boolean", "description": "Send cancellation email to registrants." },
+            "confirm": { "type": "boolean", "description": "Must be true to delete the meeting." }
+          }
+        }
+    source: file://tools.lua
+    method: delete_meeting
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: add_meeting_registrant_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Add Zoom Meeting Registrant
+      llm_alias: zoom_add_meeting_registrant
+      llm_description: Register an attendee for a registration-enabled Zoom meeting. Enforces human approval, WRITE access, read_write access_mode, allowed_host_domains, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["meeting_id", "email", "first_name", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "meeting_id": { "type": "string", "description": "Numeric Zoom meeting ID." },
+            "email": { "type": "string", "description": "Validated registrant email address (subject to allowed_host_domains)." },
+            "first_name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Registrant first name." },
+            "last_name": { "type": "string", "maxLength": 64, "description": "Optional registrant last name." },
+            "org": { "type": "string", "maxLength": 128, "description": "Optional organization name." },
+            "job_title": { "type": "string", "maxLength": 128, "description": "Optional job title." },
+            "occurrence_ids": { "type": "string", "maxLength": 256, "description": "Optional comma-separated recurring occurrence IDs." },
+            "confirm": { "type": "boolean", "description": "Must be true to register the attendee." }
+          }
+        }
+    source: file://tools.lua
+    method: add_meeting_registrant
+    modules: [ctx]
+    imports: *tool_imports

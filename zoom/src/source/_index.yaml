@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zoom.source
+
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable and reconcile.pull_keys implementation for all 3 Zoom sources (zoom_meetings, zoom_recordings with 30-day chunking, zoom_users).
+    source: file://pull_core.lua
+    modules: [ctx, time, crypto, uuid]
+    imports:
+      service: kickside.zoom.client:service
+      url_guard: kickside.zoom.client:url_guard
+
+  - name: pull_meetings
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.zoom.security:secret_context_dispatch
+        - kickside.zoom.security:secret_context_read
+        - kickside.zoom.security:component_oauth_read
+        - kickside.zoom.security:settings_read
+        - kickside.zoom.security:provider_http_egress_policy
+        - kickside.zoom.security:deny_private_http
+        - kickside.zoom.security:deny_plain_http
+        - kickside.zoom.security:deny_metadata_http
+    source: file://pull.lua
+    method: meetings
+    imports: &pull_imports
+      pull_core: kickside.zoom.source:pull_core
+
+  - { name: pull_recordings, kind: function.lua, security: *source_security, source: file://pull.lua, method: recordings, imports: *pull_imports }
+  - { name: pull_users, kind: function.lua, security: *source_security, source: file://pull.lua, method: users, imports: *pull_imports }
+
+  - { name: pull_meetings_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: meetings_keys, imports: *pull_imports }
+  - { name: pull_recordings_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: recordings_keys, imports: *pull_imports }
+  - { name: pull_users_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: users_keys, imports: *pull_imports }
+
+  - name: zoom_meetings_source
+    kind: contract.binding
+    meta:
+      title: Zoom Meetings
+      icon: tabler:calendar-event
+      comment: Pull Zoom scheduled, live, upcoming, or previous meetings with complete-pass pagination and reconcile.pull_keys.
+      provider: zoom
+      group: Meetings
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.zoom.source:pull_meetings
+
+  - name: zoom_recordings_source
+    kind: contract.binding
+    meta:
+      title: Zoom Cloud Recordings
+      icon: tabler:video
+      comment: Pull Zoom cloud recordings and transcript metadata with automatic 30-day multi-window chunking, watermark deduplication, and reconcile.pull_keys.
+      provider: zoom
+      group: Meetings
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.zoom.source:pull_recordings
+
+  - name: zoom_users_source
+    kind: contract.binding
+    meta:
+      title: Zoom Users
+      icon: tabler:users
+      comment: Pull Zoom workspace users with complete-pass pagination and reconcile.pull_keys.
+      provider: zoom
+      group: Meetings
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.zoom.source:pull_users
+
+  - name: zoom_meetings
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Zoom Meetings
+      comment: Stream Zoom meetings for a user with complete-pass pagination and key reconciliation.
+      icon: tabler:calendar-event
+    binding: kickside.zoom.source:zoom_meetings_source
+    reconcile:
+      pull_keys: kickside.zoom.source:pull_meetings_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: zoom
+      user_id:
+        picker: wc-schema-form
+        required: false
+        title: Zoom User ID
+        description: Optional Zoom userId ('me', user ID, or email). Defaults to the connection's default_user_id.
+      meeting_type:
+        picker: wc-schema-form
+        required: false
+        title: Meeting Type
+        description: Zoom meeting list filter (scheduled, live, upcoming, upcoming_meetings, previous_meetings). Defaults to scheduled.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"zoom"},"resource":{"type":"string","const":"zoom_meetings"},"user_id":{"type":"string"},"id":{"type":"string"},"uuid":{"type":["string","null"]},"host_id":{"type":["string","null"]},"topic":{"type":["string","null"]},"type":{"type":["integer","null"]},"start_time":{"type":["string","null"]},"duration":{"type":["integer","null"]},"timezone":{"type":["string","null"]},"agenda":{"type":["string","null"]},"created_at":{"type":["string","null"]},"join_url":{"type":["string","null"]}},"required":["provider","resource","user_id","id"]}'
+
+  - name: zoom_recordings
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Zoom Cloud Recordings
+      comment: Stream Zoom cloud recordings and transcript metadata with automatic 30-day multi-window chunking, watermark + seen_at_wm deduplication, and key reconciliation.
+      icon: tabler:video
+    binding: kickside.zoom.source:zoom_recordings_source
+    reconcile:
+      pull_keys: kickside.zoom.source:pull_recordings_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: zoom
+      user_id:
+        picker: wc-schema-form
+        required: false
+        title: Zoom User ID
+        description: Optional Zoom userId ('me', user ID, or email). Defaults to the connection's default_user_id.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill Since (YYYY-MM-DD or RFC3339)
+        description: Optional initial recording date lower bound (automatically chunked into 30-day Zoom API windows).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"zoom"},"resource":{"type":"string","const":"zoom_recordings"},"user_id":{"type":"string"},"id":{"type":["string","null"]},"uuid":{"type":["string","null"]},"host_id":{"type":["string","null"]},"topic":{"type":["string","null"]},"start_time":{"type":["string","null"]},"timezone":{"type":["string","null"]},"duration":{"type":["integer","null"]},"total_size":{"type":["integer","null"]},"recording_count":{"type":["integer","null"]},"has_transcript":{"type":"boolean"},"recording_files":{"type":"array"},"transcript_files":{"type":"array"}},"required":["provider","resource","user_id"]}'
+
+  - name: zoom_users
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Zoom Users
+      comment: Stream Zoom workspace users with complete-pass pagination and key reconciliation.
+      icon: tabler:users
+    binding: kickside.zoom.source:zoom_users_source
+    reconcile:
+      pull_keys: kickside.zoom.source:pull_users_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: zoom
+      user_status:
+        picker: wc-schema-form
+        required: false
+        title: User Status
+        description: Zoom user status filter (active, inactive, pending). Defaults to active.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"zoom"},"resource":{"type":"string","const":"zoom_users"},"id":{"type":"string"},"first_name":{"type":["string","null"]},"last_name":{"type":["string","null"]},"display_name":{"type":["string","null"]},"email":{"type":["string","null"]},"type":{"type":["integer","null"]},"status":{"type":["string","null"]},"role_name":{"type":["string","null"]},"timezone":{"type":["string","null"]},"dept":{"type":["string","null"]},"created_at":{"type":["string","null"]},"last_login_time":{"type":["string","null"]}},"required":["provider","resource","id"]}'

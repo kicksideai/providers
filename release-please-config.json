@@ -329,6 +329,16 @@
         "browser-sessions/.wippy",
         "browser-sessions/build-inputs"
       ]
+    },
+    "zoom": {
+      "component": "zoom",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "zoom/test",
+        "zoom/.wippy",
+        "zoom/wippy.lock"
+      ]
     }
   }
 }
