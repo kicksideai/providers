@@ -36,11 +36,16 @@ local VALID_DEPLOY_STATES: { [string]: boolean } = {
     CANCELED = true,
 }
 
+local VALID_DEPLOY_TARGETS: { [string]: boolean } = {
+    production = true,
+    preview = true,
+}
+
 local STATE_RANK: { [string]: number } = {
     QUEUED = 1,
-    INITIALIZING = 2,
-    BUILDING = 3,
-    BLOCKED = 4,
+    BLOCKED = 2,
+    INITIALIZING = 3,
+    BUILDING = 4,
     CANCELED = 5,
     ERROR = 6,
     READY = 7,
@@ -175,8 +180,9 @@ function M.item_from(dep: { [string]: any }): { [string]: any }
     local version_int = max_positive_ts(dep.ready_at, dep.building_at, dep.created_at)
     local occurred_at = ms_to_rfc3339(dep.created_at)
     local key = "vercel:deployment:" .. id
-    -- Strictly bytewise-monotonic across lifecycle rank transitions (rank first)
-    -- even if ready_at == 0 or building_at is omitted on CANCELED/ERROR.
+    -- Standard Vercel lifecycle progressions (QUEUED -> BLOCKED -> INITIALIZING
+    -- -> BUILDING -> CANCELED/ERROR/READY) are bytewise-monotonic by rank first;
+    -- dedup_key handles any non-linear edge transitions cleanly.
     local source_version = string.format("%d:%013d:%s", rank, version_int, state)
     return {
         item_key = key,
@@ -279,6 +285,9 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
         return data_failure("invalid_config", "Invalid deployment state: " .. state_filter, false, "flow"), nil
     end
     local target_filter = type(config.target) == "string" and trim(config.target) ~= "" and trim(config.target):lower() or nil
+    if target_filter and not VALID_DEPLOY_TARGETS[target_filter] then
+        return data_failure("invalid_config", "target must be production or preview", false, "flow"), nil
+    end
     local project_filter = type(config.project_id) == "string" and trim(config.project_id) ~= "" and trim(config.project_id) or nil
 
     local cursor = type(r.cursor) == "table" and (r.cursor :: { [string]: any }) or {}
@@ -338,11 +347,11 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
                     return nil, dep_err
                 elseif errors.is(dep_err, errors.NOT_FOUND) then
                     return data_failure("not_found", tostring(dep_err), false, "connection"), nil
-                elseif errors.is(dep_err, errors.UNAVAILABLE) then
-                    -- Short-circuit immediately on deadline expiry / transport unavailability.
+                elseif errors.is(dep_err, errors.UNAVAILABLE) and is_deadline_elapsed(deadline) then
+                    -- Short-circuit immediately when the pull deadline has elapsed.
                     return data_failure("provider_unavailable", tostring(dep_err), true, "provider"), nil
                 else
-                    -- Transient error: keep in pending to retry on next poll.
+                    -- Per-deployment transient hiccup: retain entry in pending and continue poll.
                     track_pending(entry.id, entry.state, false)
                 end
             elseif type(dep_res) == "table" and dep_res.success == true and type(dep_res.deployment) == "table" then

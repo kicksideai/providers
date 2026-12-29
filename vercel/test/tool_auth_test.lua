@@ -362,6 +362,53 @@ local function define_tests()
             test.is_true(errors.is(promo_err, errors.PERMISSION_DENIED))
         end)
 
+        test.it("opens kickside.data:pullable contract binding and calls pull_deployments_keys via funcs.call", function()
+            local owner_id = uuid.v4()
+            local svc = assert(component.get_service())
+            local reg = svc:register({
+                component_id = owner_id,
+                impl_id = "kickside.vercel.connection:connection",
+                meta = { class = "connection", provider = "vercel", title = "Pullable Vercel" },
+                private_context = {
+                    token = "vcp_pullableStub00001111",
+                    access_mode = "read_only",
+                },
+            })
+            test.is_true(reg.success, tostring(reg.error))
+
+            local pullable = assert(contract.get("kickside.data:pullable"))
+            local src_inst, open_err = pullable
+                :with_context({ component_id = owner_id })
+                :open("kickside.vercel.source:deployments_source")
+            test.is_nil(open_err)
+            test.not_nil(src_inst)
+
+            -- Invoke pull through the live contract binding with an invalid target (0 outbound HTTP)
+            local pull_res, pull_err = src_inst:pull({
+                cursor = nil,
+                config = { target = "staging" },
+                limit = 5,
+            })
+            test.is_nil(pull_err)
+            test.is_false(pull_res.success)
+            test.eq(pull_res.error.code, "invalid_config")
+
+            -- Invoke pull_deployments_keys through live funcs.call with invalid state (0 outbound HTTP)
+            local scope = assert(security.named_scope("app:user"))
+            local exec = funcs.new()
+                :with_actor(security.new_actor(uuid.v7(), {}))
+                :with_scope(scope)
+                :with_context({ component_id = owner_id })
+            local keys_res, keys_err = exec:call("kickside.vercel.source:pull_deployments_keys", {
+                cursor = nil,
+                config = { state = "NOT_A_REAL_STATE" },
+                limit = 5,
+            })
+            test.is_nil(keys_err)
+            test.is_false(keys_res.success)
+            test.eq(keys_res.error.code, "invalid_config")
+        end)
+
         test.it("rejects mismatched connection_id when capability is bound", function()
             local scope = assert(security.named_scope("app:user"))
             local exec = funcs.new()

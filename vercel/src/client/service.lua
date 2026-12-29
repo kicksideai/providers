@@ -497,7 +497,7 @@ function M.list_projects(connection_id: any, args: any?, deadline: string?): (an
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    if type(res.data) ~= "table" or type((res.data :: { [string]: any }).projects) ~= "table" then
+    if type(res.data) ~= "table" or not is_json_array((res.data :: { [string]: any }).projects) then
         return invalid_response(res.status_code, "Vercel list_projects returned unexpected response shape"), nil
     end
     local rows = (res.data :: { [string]: any }).projects :: { any }
@@ -609,7 +609,7 @@ function M.list_deployments(
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    if type(res.data) ~= "table" or type((res.data :: { [string]: any }).deployments) ~= "table" then
+    if type(res.data) ~= "table" or not is_json_array((res.data :: { [string]: any }).deployments) then
         return invalid_response(res.status_code, "Vercel list_deployments returned unexpected response shape"), nil
     end
     local rows = (res.data :: { [string]: any }).deployments :: { any }
@@ -729,7 +729,7 @@ function M.list_domains(connection_id: any, args: any?, deadline: string?): (any
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    if type(res.data) ~= "table" or type((res.data :: { [string]: any }).domains) ~= "table" then
+    if type(res.data) ~= "table" or not is_json_array((res.data :: { [string]: any }).domains) then
         return invalid_response(res.status_code, "Vercel list_domains returned unexpected response shape"), nil
     end
 
@@ -788,7 +788,7 @@ function M.list_env_vars(connection_id: any, args: any, deadline: string?): (any
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    if type(res.data) ~= "table" or type((res.data :: { [string]: any }).envs) ~= "table" then
+    if type(res.data) ~= "table" or not is_json_array((res.data :: { [string]: any }).envs) then
         return invalid_response(res.status_code, "Vercel list_env_vars returned unexpected response shape"), nil
     end
 

@@ -655,6 +655,17 @@ local function define_tests()
                 test.eq(gp.error_code, "invalid_response")
             end)
 
+            -- Object-wrapped list error {"deployments":{"error":"oops"}} must fail closed with invalid_response (never return empty array)
+            with_mocks({ token = stub_token, access_mode = "read_only" }, function()
+                return { status_code = 200, body = '{"deployments":{"error":"oops"}}' }, nil
+            end, function()
+                local bad, err = service.list_deployments("conn-1", {})
+                test.is_nil(err)
+                test.is_false(bad.success)
+                test.eq(bad.error_code, "invalid_response")
+                test.is_true(bad.retryable)
+            end)
+
             -- get_deployment_events must reject non-array JSON object {"error":{}} with invalid_response
             with_mocks({ token = stub_token, access_mode = "read_only" }, function()
                 return { status_code = 200, body = '{"error":{"code":"internal"}}' }, nil

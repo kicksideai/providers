@@ -88,11 +88,13 @@ function M.validate_url(raw: any): (string?, error?)
     if configured ~= M.API_ORIGIN then
         local prefix = configured .. "/"
         if value == configured or value:sub(1, #prefix) == prefix then
-            local rest = value:sub(#configured + 1)
-            local path_part = rest:match("^([^%?]*)") or ""
-            if value:find("@", 1, true) then
+            local cfg_rest = configured:match("^[A-Za-z][A-Za-z0-9%+%.%-]*://(.+)$") or ""
+            local cfg_authority = cfg_rest:match("^([^/%?#]+)") or ""
+            if cfg_authority:find("@", 1, true) then
                 return nil, invalid("Vercel URL must not embed credentials")
             end
+            local rest = value:sub(#configured + 1)
+            local path_part = rest:match("^([^%?]*)") or ""
             if has_traversal(path_part) then
                 return nil, invalid("Vercel URL path traversal is not permitted")
             end

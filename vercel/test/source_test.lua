@@ -650,26 +650,31 @@ local function define_tests()
         end)
 
         test.it("enforces monotonic source_version, config.project_id on prev_pending, req.component_id fallback, malformed 2xx fail-closed, and get_project 429/503 propagation", function()
-            -- Strictly monotonic source_version across QUEUED -> BUILDING -> BLOCKED -> CANCELED -> ERROR -> READY -> UNKNOWN_FUTURE
+            -- Strictly monotonic source_version across standard Vercel lifecycle:
+            -- QUEUED -> BLOCKED -> INITIALIZING -> BUILDING -> CANCELED -> ERROR -> READY -> UNKNOWN_FUTURE
             local v_queued = pull_core.item_from({ id = "dpl_m", name = "web", state = "QUEUED", created_at = 100 }).source_version
-            local v_building = pull_core.item_from({ id = "dpl_m", name = "web", state = "BUILDING", created_at = 100, building_at = 105 }).source_version
             local v_blocked = pull_core.item_from({ id = "dpl_m", name = "web", state = "BLOCKED", created_at = 100 }).source_version
+            local v_init = pull_core.item_from({ id = "dpl_m", name = "web", state = "INITIALIZING", created_at = 100 }).source_version
+            local v_building = pull_core.item_from({ id = "dpl_m", name = "web", state = "BUILDING", created_at = 100, building_at = 105 }).source_version
             local v_canceled = pull_core.item_from({ id = "dpl_m", name = "web", state = "CANCELED", created_at = 100, ready_at = 0 }).source_version
             local v_error = pull_core.item_from({ id = "dpl_m", name = "web", state = "ERROR", created_at = 100 }).source_version
             local v_ready = pull_core.item_from({ id = "dpl_m", name = "web", state = "READY", created_at = 100, ready_at = 120 }).source_version
             local v_future = pull_core.item_from({ id = "dpl_m", name = "web", state = "FUTURE_STATE", created_at = 100 }).source_version
-            test.is_true(v_building > v_queued)
-            test.is_true(v_blocked > v_building)
-            test.is_true(v_canceled > v_blocked, "CANCELED must sort after BLOCKED: " .. v_canceled .. " vs " .. v_blocked)
+            test.is_true(v_blocked > v_queued)
+            test.is_true(v_init > v_blocked)
+            test.is_true(v_building > v_init)
+            test.is_true(v_canceled > v_building, "CANCELED must sort after BUILDING: " .. v_canceled .. " vs " .. v_building)
             test.is_true(v_error > v_canceled)
             test.is_true(v_ready > v_error)
             test.is_true(v_future > v_ready)
 
-            -- Malformed 200 HTML, empty 200, and wrong-shape {} 200 all fail closed with retriable provider_unavailable (never empty reconcile keys!)
+            -- Malformed 200 HTML, empty 200, wrong-shape {} 200, and object-wrapped {"deployments":{"error":"oops"}}
+            -- all fail closed with retriable provider_unavailable (never empty reconcile keys!)
             for _, bad_reply in ipairs({
                 { status_code = 200, body = "<html>proxy error</html>" },
                 { status_code = 200, body = "" },
                 { status_code = 200, body = "{}" },
+                { status_code = 200, body = '{"deployments":{"error":"oops"}}' },
             }) do
                 with_mocks({ token = stub_token, access_mode = "read_only" }, function()
                     return bad_reply, nil
@@ -703,35 +708,75 @@ local function define_tests()
                 test.eq(bres.items[1].payload.state, "BLOCKED")
             end)
 
-            -- Deadline expiry in prev_pending short-circuits immediately (call count == 1 on UNAVAILABLE, 0 on already-elapsed deadline)
-            local dl_calls = 0
-            local dl_svc = {
+            -- Invalid config.target must fail upfront with invalid_config and 0 HTTP calls even when cursor.pending is non-empty
+            local target_calls = 0
+            local target_svc = {
                 get_deployment = function()
-                    dl_calls = dl_calls + 1
-                    return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Vercel request deadline elapsed", retryable = true })
+                    target_calls = target_calls + 1
+                    return { success = true, deployment = {} }, nil
                 end,
                 list_deployments = function()
-                    error("list_deployments must not be called after prev_pending deadline expiry")
+                    target_calls = target_calls + 1
+                    return { success = true, deployments = {} }, nil
                 end,
             }
-            local dl_res, dl_err = pull_core.pull({
+            local bad_target_res, bad_target_err = pull_core.pull({
+                cursor = { high_water_ms = 1730000100000, pending = { { id = "dpl_1", state = "BUILDING" } } },
+                limit = 10,
+                config = { connection_id = "conn-1", target = "staging" },
+            }, nil, { service = target_svc })
+            test.is_nil(bad_target_err)
+            test.is_false(bad_target_res.success)
+            test.eq(bad_target_res.error.code, "invalid_config")
+            test.eq(target_calls, 0)
+
+            -- Per-deployment transient UNAVAILABLE in prev_pending (when deadline is NOT elapsed) must NOT abort poll or starve list_deployments
+            local hiccup_get_calls = 0
+            local hiccup_list_calls = 0
+            local hiccup_svc = {
+                get_deployment = function(_cid, args)
+                    hiccup_get_calls = hiccup_get_calls + 1
+                    if args.deployment_id == "dpl_hiccup" then
+                        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "transient timeout", retryable = true })
+                    end
+                    return {
+                        success = true,
+                        deployment = { id = "dpl_ok", name = "web", project_id = "prj_web", state = "READY", created_at = 1730000100000 },
+                    }, nil
+                end,
+                list_deployments = function()
+                    hiccup_list_calls = hiccup_list_calls + 1
+                    return {
+                        success = true,
+                        deployments = {
+                            { id = "dpl_fresh", name = "web", project_id = "prj_web", state = "READY", created_at = 1730000200000 },
+                        },
+                        next_until = nil,
+                    }, nil
+                end,
+            }
+            local hiccup_res, hiccup_err = pull_core.pull({
                 cursor = {
                     high_water_ms = 1730000100000,
                     pending = {
-                        { id = "dpl_1", state = "BUILDING" },
-                        { id = "dpl_2", state = "BUILDING" },
-                        { id = "dpl_3", state = "BUILDING" },
+                        { id = "dpl_hiccup", state = "BUILDING" },
+                        { id = "dpl_ok", state = "BUILDING" },
                     },
                 },
                 limit = 10,
+                deadline = "2099-01-01T00:00:00Z",
                 config = { connection_id = "conn-1" },
-            }, nil, { service = dl_svc })
-            test.is_nil(dl_err)
-            test.is_false(dl_res.success)
-            test.eq(dl_calls, 1)
-            test.eq(dl_res.error.code, "provider_unavailable")
-            test.is_true(dl_res.error.retriable)
+            }, nil, { service = hiccup_svc })
+            test.is_nil(hiccup_err)
+            test.is_true(hiccup_res.success)
+            test.eq(hiccup_get_calls, 2)
+            test.eq(hiccup_list_calls, 1)
+            test.eq(#hiccup_res.items, 2)
+            test.not_nil(hiccup_res.next_cursor.pending)
+            test.eq(#hiccup_res.next_cursor.pending, 1)
+            test.eq(hiccup_res.next_cursor.pending[1].id, "dpl_hiccup")
 
+            -- Deadline expiry in prev_pending short-circuits immediately when deadline has elapsed
             local past_calls = 0
             local past_svc = {
                 get_deployment = function()
