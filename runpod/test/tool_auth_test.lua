@@ -9,6 +9,7 @@ local funcs = require("funcs")
 local security = require("security")
 local uuid = require("uuid")
 local component = require("component")
+local create_policy = require("create_policy")
 
 local function define_tests()
     test.describe("runpod auth, metadata, schema, and contract", function()
@@ -32,9 +33,61 @@ local function define_tests()
             test.eq(by_key.default_cloud_type.default, "SECURE")
             test.is_true(by_key.default_datacenter_id.advanced)
             test.is_true(by_key.max_hourly_usd.advanced)
-            test.eq(by_key.max_hourly_usd.default, 0.65)
+            test.eq(by_key.max_hourly_usd.type, "text")
+            test.eq(by_key.max_hourly_usd.default, "0.65")
             test.is_true(by_key.timeout_seconds.advanced)
-            test.eq(by_key.timeout_seconds.default, 30)
+            test.eq(by_key.timeout_seconds.type, "text")
+            test.eq(by_key.timeout_seconds.default, "30")
+            for _, f in ipairs(binding.meta.credential_schema.fields) do
+                test.neq(f.type, "number", "credential_schema must not use type=number: " .. tostring(f.key))
+            end
+
+            -- Platform create_policy accepts string-typed schema defaults cleanly
+            local ok_err = create_policy.validate_private_context(binding, {
+                api_key = "rpa_schemaTest00001111",
+                access_mode = "read_only",
+                default_cloud_type = "SECURE",
+                max_hourly_usd = "0.65",
+                timeout_seconds = "30",
+            })
+            test.is_nil(ok_err)
+
+            -- create_pod_tool must not expose caller-controlled hourly_rate_usd
+            local create_tool = assert(registry.get("kickside.runpod.traits:create_pod_tool"))
+            test.is_true(tostring(create_tool.meta.input_schema):find("hourly_rate_usd", 1, true) == nil)
+        end)
+
+        test.it("delegates get_status purely to base_connection with no secret/HTTP policies or live probes", function()
+            local gs = assert(registry.get("kickside.runpod.connection:get_status"))
+            local pols = gs.data and gs.data.security and gs.data.security.policies or {}
+            test.eq(#pols, 0, "get_status must not attach secret or HTTP policies")
+            local imports = gs.data and gs.data.imports or {}
+            test.is_nil(imports.service, "get_status must not import service/HTTP client")
+
+            local conn_id = uuid.v4()
+            local svc = assert(component.get_service())
+            local reg = svc:register({
+                component_id = conn_id,
+                impl_id = "kickside.runpod.connection:connection",
+                meta = { class = "connection", provider = "runpod", title = "Status Test RunPod", connection_state = "connected" },
+                private_context = {
+                    api_key = "rpa_statusOnlyNoHttp0001",
+                    access_mode = "read_only",
+                },
+            })
+            test.is_true(reg.success, tostring(reg.error))
+
+            local def = assert(contract.get("kickside.connection:connection"))
+            local inst, o_err = def:open("kickside.runpod.connection:connection", { component_id = conn_id })
+            test.is_nil(o_err)
+            test.not_nil(inst)
+
+            local st, st_err = inst:get_status({})
+            test.is_nil(st_err)
+            test.is_true(st.success)
+            test.eq(st.status, "connected")
+            test.eq(st.details.provider, "runpod")
+            test.eq(st.details.name, "Status Test RunPod")
         end)
 
         test.it("exposes 6 read tools, 4 approval-gated mutating tools, 2 traits, and 2 MCP presets", function()

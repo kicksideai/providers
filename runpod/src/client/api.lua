@@ -35,7 +35,7 @@ query GpuTypesQuery {
 
 local function clamp_timeout_seconds(v: any): number
     local n = tonumber(v)
-    if not n or n ~= n then return M.DEFAULT_TIMEOUT_SECONDS end
+    if not n or n ~= n or n == math.huge or n == -math.huge then return M.DEFAULT_TIMEOUT_SECONDS end
     if n < M.MIN_TIMEOUT_SECONDS then return M.MIN_TIMEOUT_SECONDS end
     if n > M.MAX_TIMEOUT_SECONDS then return M.MAX_TIMEOUT_SECONDS end
     return math.floor(n)
@@ -105,38 +105,59 @@ local function send_request(conn: any, method: string, url: string, body: any?, 
     end
 
     local status = tonumber(reply.status_code) or 0
+    if status >= 300 and status < 400 then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirects are not permitted" })
+    end
+    if type(reply.url) == "string" and reply.url ~= "" then
+        local expected_origin = url_guard.origin_of(safe_url)
+        local final_origin = url_guard.origin_of(reply.url)
+        if not expected_origin or not final_origin or final_origin ~= expected_origin then
+            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirected to a different origin" })
+        end
+        local _, final_err = url_guard.validate_url(reply.url)
+        if final_err then
+            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirected to a blocked endpoint" })
+        end
+    end
+
     local raw = type(reply.body) == "string" and (reply.body :: string) or ""
-    local safe_raw = url_guard.redact(raw, secrets)
 
     local parsed: any = nil
+    local decode_err: any = nil
     if raw ~= "" then
         local decoded, d_err = json.decode(raw)
         if not d_err then
             parsed = decoded
+        else
+            decode_err = d_err
         end
     end
 
     if status >= 200 and status < 300 then
+        if raw ~= "" and decode_err ~= nil then
+            return nil, errors.new({
+                kind = errors.UNAVAILABLE,
+                message = "RunPod API returned malformed JSON (HTTP " .. tostring(status) .. ")",
+            })
+        end
         return { success = true, status_code = status, data = parsed }, nil
     end
 
     local err_msg = "RunPod API error (HTTP " .. tostring(status) .. ")"
-    if type(parsed) == "table" then
+    -- Never forward raw 5xx or non-JSON upstream bodies to callers; on 4xx JSON
+    -- errors, forward only the redacted structured message.
+    if status >= 400 and status < 500 and type(parsed) == "table" then
         local pt = parsed :: { [string]: any }
         local detail = pt.error or pt.message or pt.detail
         if type(detail) == "string" and detail ~= "" then
-            err_msg = err_msg .. ": " .. url_guard.redact(detail, secrets)
+            err_msg = err_msg .. ": " .. url_guard.redact(detail, secrets):sub(1, 240)
         end
-    elseif safe_raw ~= "" then
-        local snippet = safe_raw:sub(1, 240)
-        err_msg = err_msg .. ": " .. snippet
     end
 
     return {
         success = false,
         status_code = status,
         error = err_msg,
-        details = safe_raw:sub(1, 400),
     }, nil
 end
 
@@ -218,7 +239,7 @@ end
 -- api.runpod.io origin when v2 catalog returns 404/501 or omits gpuTypes.
 function M.list_gpu_types(conn: any, count: number?, include_availability: boolean?, deadline: string?): (any?, error?)
     local params: { [string]: string? } = {}
-    if type(count) == "number" and count >= 1 then
+    if type(count) == "number" and count == count and count >= 1 and count < math.huge then
         params.count = tostring(math.floor(count))
     end
     if include_availability ~= false then

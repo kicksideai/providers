@@ -237,6 +237,7 @@ entries:
       actor: { id: "6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e33" }
       policies: [app:user]
     modules:
+      - contract
       - funcs
       - json
       - registry
@@ -245,12 +246,16 @@ entries:
     imports:
       test: wippy.test:test
       component: kickside.component:component
+      create_policy: kickside.connection.api:create_policy
       handlers: kickside.kubernetes.api:test_connection_logic
+      update_handler: kickside.kubernetes.api:update_connection_logic
 
   - name: allow_probe_call
     kind: security.policy
     policy:
-      resources: [app:test_connection_probe]
+      resources:
+        - app:test_connection_probe
+        - app:update_connection_probe
       actions: [funcs.call]
       effect: allow
 
@@ -261,6 +266,7 @@ entries:
     source: file://tool_auth_test.lua
     method: probe_test_connection
     modules:
+      - contract
       - funcs
       - json
       - registry
@@ -269,4 +275,26 @@ entries:
     imports:
       test: wippy.test:test
       component: kickside.component:component
+      create_policy: kickside.connection.api:create_policy
       handlers: kickside.kubernetes.api:test_connection_logic
+      update_handler: kickside.kubernetes.api:update_connection_logic
+
+  - name: update_connection_probe
+    kind: function.lua
+    meta:
+      type: test_helper
+    source: file://tool_auth_test.lua
+    method: probe_update_connection
+    modules:
+      - contract
+      - funcs
+      - json
+      - registry
+      - security
+      - uuid
+    imports:
+      test: wippy.test:test
+      component: kickside.component:component
+      create_policy: kickside.connection.api:create_policy
+      handlers: kickside.kubernetes.api:test_connection_logic
+      update_handler: kickside.kubernetes.api:update_connection_logic

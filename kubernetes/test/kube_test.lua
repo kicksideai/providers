@@ -22,13 +22,15 @@ end
 
 local function define_tests()
     test.describe("kubernetes client", function()
-        test.it("runs test_connection, passes TLS CA/skip flags, and handles namespace 403 gracefully", function()
+        test.it("verifies authentication via SelfSubjectAccessReview in test_connection, passes TLS flags, and rejects invalid tokens on anonymous /version clusters", function()
             local calls: { any } = {}
             local orig = kube._http
             kube._http = {
                 request = function(method: string, url: string, opts: any)
                     calls[#calls + 1] = { method = method, url = url, opts = opts }
-                    if url:find("/version", 1, true) then
+                    if method == "POST" and url:find("/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", 1, true) then
+                        return { status_code = 201, body = json.encode({ status = { allowed = true } }) }, nil
+                    elseif url:find("/version", 1, true) then
                         return { status_code = 200, body = json.encode({ gitVersion = "v1.31.4+k3s1" }) }, nil
                     end
                     return { status_code = 403, body = json.encode({ message = "forbidden" }) }, nil
@@ -38,20 +40,69 @@ local function define_tests()
                 ca = "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----",
                 insecure_skip_verify = true,
             }))
-            kube._http = orig
             test.is_true(ok, tostring(res))
             test.is_nil(err)
             test.is_true(res.success)
             test.eq(res.version, "v1.31.4+k3s1")
             test.eq(res.namespace_count, 0)
-            test.eq(#calls, 2)
-            test.eq(calls[1].method, "GET")
+            test.eq(#calls, 3)
+            test.eq(calls[1].method, "POST")
+            test.is_true(calls[1].url:find("/selfsubjectaccessreviews", 1, true) ~= nil)
             test.eq(calls[1].opts.tls.insecure_skip_verify, true)
             test.is_true(calls[1].opts.tls.ca:find("BEGIN CERTIFICATE", 1, true) ~= nil)
             test.eq(calls[1].opts.timeout, "30s")
+
+            -- Anonymous /version returns 200, but invalid token gets 401 on SelfSubjectAccessReview -> MUST FAIL
+            kube._http = {
+                request = function(method: string, url: string)
+                    if url:find("/version", 1, true) then
+                        return { status_code = 200, body = json.encode({ gitVersion = "v1.31.4" }) }, nil
+                    elseif method == "POST" and url:find("/selfsubjectaccessreviews", 1, true) then
+                        return { status_code = 401, body = json.encode({ message = "Unauthorized" }) }, nil
+                    end
+                    return { status_code = 401, body = json.encode({ message = "Unauthorized" }) }, nil
+                end,
+            }
+            local r_bad, e_bad = kube.test_connection(make_conn({ token = "expired-token" }))
+            test.is_nil(r_bad)
+            test.not_nil(e_bad)
+            test.is_true(errors.is(e_bad, errors.PERMISSION_DENIED))
+
+            -- Anonymous fallback (403 on SelfSubjectAccessReview) -> MUST FAIL
+            kube._http = {
+                request = function(method: string, url: string)
+                    if url:find("/version", 1, true) then
+                        return { status_code = 200, body = json.encode({ gitVersion = "v1.31.4" }) }, nil
+                    elseif method == "POST" and url:find("/selfsubjectaccessreviews", 1, true) then
+                        return { status_code = 403, body = json.encode({ message = "system:anonymous forbidden" }) }, nil
+                    end
+                    return { status_code = 403, body = "{}" }, nil
+                end,
+            }
+            local r_anon, e_anon = kube.test_connection(make_conn({ token = "anon-fallback" }))
+            test.is_nil(r_anon)
+            test.not_nil(e_anon)
+            test.is_true(errors.is(e_anon, errors.PERMISSION_DENIED))
+
+            -- 500 on list_namespaces MUST NOT be silently swallowed as namespace_count=0
+            kube._http = {
+                request = function(method: string, url: string)
+                    if method == "POST" and url:find("/selfsubjectaccessreviews", 1, true) then
+                        return { status_code = 201, body = json.encode({ status = { allowed = true } }) }, nil
+                    elseif url:find("/version", 1, true) then
+                        return { status_code = 200, body = json.encode({ gitVersion = "v1.31.4" }) }, nil
+                    end
+                    return { status_code = 500, body = json.encode({ message = "etcd unavailable" }) }, nil
+                end,
+            }
+            local r_500, e_500 = kube.test_connection(make_conn())
+            kube._http = orig
+            test.is_nil(r_500)
+            test.not_nil(e_500)
+            test.is_true(errors.is(e_500, errors.UNAVAILABLE))
         end)
 
-        test.it("filters list_namespaces and blocks out-of-scope namespaces", function()
+        test.it("filters list_namespaces, blocks out-of-scope namespaces, and fails closed on whitespace-only allowed_namespaces", function()
             local orig = kube._http
             kube._http = {
                 request = function(_method: string, _url: string, _opts: any)
@@ -70,13 +121,23 @@ local function define_tests()
             local conn = make_conn({ allowed_namespaces = "prod, default" })
             local res, err = kube.list_namespaces(conn)
             local _, deny_err = kube.list_pods(conn, { namespace = "kube-system" })
+
+            local bad_conn = make_conn({ allowed_namespaces = " , " })
+            local _, bad_ns_err = kube.list_namespaces(bad_conn)
+            local _, bad_pod_err = kube.list_pods(bad_conn, { namespace = "default" })
             kube._http = orig
+
             test.is_nil(err)
             test.eq(#res.namespaces, 2)
             test.eq(res.namespaces[1].name, "default")
             test.eq(res.namespaces[2].name, "prod")
             test.not_nil(deny_err)
             test.is_true(errors.is(deny_err, errors.PERMISSION_DENIED))
+
+            test.not_nil(bad_ns_err)
+            test.eq(bad_ns_err:kind(), errors.INVALID)
+            test.not_nil(bad_pod_err)
+            test.eq(bad_pod_err:kind(), errors.INVALID)
         end)
 
         test.it("lists pods, deployments, services, events, and fetches bounded pod logs", function()
@@ -103,7 +164,7 @@ local function define_tests()
                             }),
                         }, nil
                     elseif url:find("/log", 1, true) then
-                        return { status_code = 200, body = string.rep("x", kube.MAX_LOG_BYTES + 25) }, nil
+                        return { status_code = 200, body = string.rep("x", kube.MAX_LOG_BYTES) .. "NEWEST_CRASH_LINE\n" }, nil
                     elseif url:find("/deployments", 1, true) then
                         return {
                             status_code = 200,
@@ -158,6 +219,8 @@ local function define_tests()
             test.is_nil(l_err)
             test.is_true(logs.truncated)
             test.eq(#logs.logs, kube.MAX_LOG_BYTES)
+            test.is_true(logs.logs:sub(-18) == "NEWEST_CRASH_LINE\n", "newest crash line must be preserved when truncating")
+            test.is_true(seen[2].url:find("limitBytes=", 1, true) == nil, "must not pass limitBytes alongside tailLines")
             test.is_true(seen[2].url:find("container=app", 1, true) ~= nil)
             test.is_true(seen[2].url:find("previous=true", 1, true) ~= nil)
 
@@ -233,7 +296,100 @@ local function define_tests()
             test.is_true(tostring(err):find("[REDACTED]", 1, true) ~= nil)
         end)
 
-        test.it("rejects HTTP 3xx and cross-origin redirected responses from Kubernetes API", function()
+        test.it("rejects missing, negative, or NaN replicas in scale_deployment, paginates continue tokens, and sanitizes describe_resource", function()
+            local orig = kube._http
+            local patch_called = false
+            kube._http = {
+                request = function(method: string, url: string, opts: any)
+                    if method == "PATCH" then
+                        patch_called = true
+                        return { status_code = 200, body = json.encode({ status = { replicas = 0 } }) }, nil
+                    elseif url:find("/pods?", 1, true) then
+                        if url:find("continue=tok2", 1, true) then
+                            return {
+                                status_code = 200,
+                                body = json.encode({
+                                    items = { { metadata = { name = "pod-2" }, status = { phase = "Running" } } },
+                                }),
+                            }, nil
+                        end
+                        return {
+                            status_code = 200,
+                            body = json.encode({
+                                metadata = { ["continue"] = "tok2" },
+                                items = { { metadata = { name = "pod-1" }, status = { phase = "Running" } } },
+                            }),
+                        }, nil
+                    elseif url:find("/deployments/web", 1, true) then
+                        test.eq(opts.timeout, "30s")
+                        return {
+                            status_code = 200,
+                            body = json.encode({
+                                metadata = {
+                                    name = "web",
+                                    namespace = "default",
+                                    annotations = {
+                                        ["kubectl.kubernetes.io/last-applied-configuration"] = "{\"secret\":\"leak\"}",
+                                        ["app.kubernetes.io/part-of"] = "platform",
+                                    },
+                                },
+                                spec = {
+                                    template = {
+                                        spec = {
+                                            containers = {
+                                                {
+                                                    name = "app",
+                                                    env = {
+                                                        { name = "DB_PASSWORD", value = "super-secret-pw" },
+                                                        { name = "LOG_LEVEL", value = "info" },
+                                                    },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            }),
+                        }, nil
+                    end
+                    return { status_code = 404, body = "{}" }, nil
+                end,
+            }
+
+            local conn = make_conn({ timeout_seconds = 0 / 0 })
+            -- Missing, negative, NaN, and out-of-range replicas must fail with INVALID before any PATCH
+            for _, bad_rep in ipairs({ nil, -1, 0 / 0, 101 }) do
+                local r, e = kube.scale_deployment(conn, { name = "web", replicas = bad_rep })
+                test.is_nil(r)
+                test.not_nil(e)
+                test.eq(e:kind(), errors.INVALID)
+            end
+            test.is_false(patch_called)
+
+            -- replicas = 0 is valid
+            local r0, e0 = kube.scale_deployment(conn, { name = "web", replicas = 0 })
+            test.is_nil(e0)
+            test.eq(r0.replicas, 0)
+            test.is_true(patch_called)
+
+            -- Pagination follows metadata.continue across pages
+            local pods, p_err = kube.list_pods(conn, { namespace = "default" })
+            test.is_nil(p_err)
+            test.eq(#pods.pods, 2)
+            test.eq(pods.pods[1].name, "pod-1")
+            test.eq(pods.pods[2].name, "pod-2")
+
+            -- describe_resource strips last-applied-configuration and redacts sensitive env values
+            local desc, d_err = kube.describe_resource(conn, { kind = "deployment", name = "web" })
+            kube._http = orig
+            test.is_nil(d_err)
+            test.is_nil(desc.metadata.annotations["kubectl.kubernetes.io/last-applied-configuration"])
+            test.eq(desc.metadata.annotations["app.kubernetes.io/part-of"], "platform")
+            local env_list = desc.spec.template.spec.containers[1].env
+            test.eq(env_list[1].value, "[REDACTED]")
+            test.eq(env_list[2].value, "info")
+        end)
+
+        test.it("rejects HTTP 3xx, cross-origin redirects, and preserves policy PERMISSION_DENIED errors", function()
             local orig = kube._http
             local conn = { api_url = "https://10.0.0.1:6443", token = "k8s-test-token" }
             kube._http = {
@@ -252,10 +408,20 @@ local function define_tests()
                 end,
             }
             local r2, e2 = kube.test_connection(conn)
-            kube._http = orig
             test.is_nil(r2)
             test.not_nil(e2)
             test.is_true(errors.is(e2, errors.PERMISSION_DENIED))
+
+            kube._http = {
+                request = function()
+                    return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "blocked by deny_metadata_ip" })
+                end,
+            }
+            local r3, e3 = kube.test_connection(conn)
+            kube._http = orig
+            test.is_nil(r3)
+            test.not_nil(e3)
+            test.is_true(errors.is(e3, errors.PERMISSION_DENIED))
         end)
     end)
 end

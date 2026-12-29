@@ -18,8 +18,6 @@ entries:
         - kickside.kubernetes.connection:test_connection
         - kickside.kubernetes.connection:discover_resources
         - kickside.kubernetes.connection:delete
-        - kickside.kubernetes.api:update_connection
-        - kickside.kubernetes.api:update_connection.endpoint
         - kickside.kubernetes.traits:k8s_reader
         - kickside.kubernetes.traits:k8s_operator
         - kickside.kubernetes.traits:list_namespaces_tool
@@ -58,7 +56,6 @@ entries:
         - kickside.kubernetes.connection:test_connection
         - kickside.kubernetes.connection:discover_resources
         - kickside.kubernetes.connection:delete
-        - kickside.kubernetes.api:update_connection
         - kickside.kubernetes.traits:list_namespaces_tool
         - kickside.kubernetes.traits:list_pods_tool
         - kickside.kubernetes.traits:get_pod_logs_tool
@@ -117,10 +114,26 @@ entries:
       actions: http_client.request
       resources:
         - 'https://169.254.*'
+        - 'https://100.100.100.200*'
+        - 'https://0.0.0.0*'
         - 'https://[fd00:ec2::254]*'
-        - 'https://[fe80:*'
+        - 'https://[FD00:EC2::254]*'
+        - 'https://[fd00:0ec2:*'
+        - 'https://[FD00:0EC2:*'
+        - 'https://[fe8*'
+        - 'https://[fe9*'
+        - 'https://[fea*'
+        - 'https://[feb*'
+        - 'https://[FE8*'
+        - 'https://[FE9*'
+        - 'https://[FEA*'
+        - 'https://[FEB*'
+        - 'https://[::]*'
+        - 'https://[::]:*'
         - 'https://[::ffff:169.254.*'
         - 'https://[::ffff:a9fe:*'
+        - 'https://[::ffff:100.100.100.200*'
+        - 'https://[::ffff:0.0.0.0*'
         - 'https://[::169.254.*'
         - 'https://[::a9fe:*'
         - 'https://[64:ff9b::169.254.*'
@@ -130,12 +143,31 @@ entries:
         - 'https://metadata.google.internal*'
         - 'https://metadata.azure.internal*'
         - 'https://metadata.goog*'
+        - 'https://metadata.tencentyun.com*'
+        - 'https://metadata.packet.net*'
+        - 'https://metadata.platformequinix.com*'
         - 'https://instance-data*'
         - 'http://169.254.*'
+        - 'http://100.100.100.200*'
+        - 'http://0.0.0.0*'
         - 'http://[fd00:ec2::254]*'
-        - 'http://[fe80:*'
+        - 'http://[FD00:EC2::254]*'
+        - 'http://[fd00:0ec2:*'
+        - 'http://[FD00:0EC2:*'
+        - 'http://[fe8*'
+        - 'http://[fe9*'
+        - 'http://[fea*'
+        - 'http://[feb*'
+        - 'http://[FE8*'
+        - 'http://[FE9*'
+        - 'http://[FEA*'
+        - 'http://[FEB*'
+        - 'http://[::]*'
+        - 'http://[::]:*'
         - 'http://[::ffff:169.254.*'
         - 'http://[::ffff:a9fe:*'
+        - 'http://[::ffff:100.100.100.200*'
+        - 'http://[::ffff:0.0.0.0*'
         - 'http://[::169.254.*'
         - 'http://[::a9fe:*'
         - 'http://[64:ff9b::169.254.*'
@@ -145,7 +177,44 @@ entries:
         - 'http://metadata.google.internal*'
         - 'http://metadata.azure.internal*'
         - 'http://metadata.goog*'
+        - 'http://metadata.tencentyun.com*'
+        - 'http://metadata.packet.net*'
+        - 'http://metadata.platformequinix.com*'
         - 'http://instance-data*'
+      effect: deny
+
+  # Resolved-IP metadata and link-local deny policy evaluated at dial time
+  # (after DNS resolution), closing DNS-rebind / hostname-to-IMDS SSRF bypasses
+  # even when allow_cluster_private_http is attached.
+  - name: deny_metadata_ip
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources:
+        - '169.254.*'
+        - '169.254.169.254'
+        - '169.254.170.2'
+        - '169.254.169.253'
+        - '0.0.0.0'
+        - '0.*'
+        - '100.100.100.200'
+        - 'fd00:ec2::254'
+        - 'fe80:*'
+        - 'fe8*'
+        - 'fe9*'
+        - 'fea*'
+        - 'feb*'
+        - '::'
+        - '::ffff:169.254.*'
+        - '::ffff:a9fe:*'
+        - '::ffff:0.0.0.0'
+        - '::ffff:100.100.100.200'
+        - '::169.254.*'
+        - '::a9fe:*'
+        - '64:ff9b::169.254.*'
+        - '64:ff9b::a9fe:*'
+        - '64:ff9b:1:*'
       effect: deny
 
   # Private cluster API endpoints (e.g. 10.0.0.1:6443, 192.168.1.10:6443) are

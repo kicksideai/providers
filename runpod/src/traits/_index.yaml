@@ -335,8 +335,7 @@ entries:
             "cloud_type": { "type": "string", "enum": ["SECURE", "COMMUNITY"], "description": "Override connection default_cloud_type." },
             "datacenter_id": { "type": "string", "description": "Override connection default_datacenter_id." },
             "ports": { "type": "array", "items": { "type": "string" }, "description": "Exposed ports as <port>/<proto> (e.g. 8888/http)." },
-            "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional environment variables." },
-            "hourly_rate_usd": { "type": "number", "exclusiveMinimum": 0, "description": "Optional known unit hourly rate (USD/hr) checked against max_hourly_usd." }
+            "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional environment variables." }
           }
         }
     source: file://tools.lua

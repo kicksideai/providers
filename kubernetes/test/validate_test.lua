@@ -32,13 +32,19 @@ local function define_tests()
                 "ftp://10.0.0.1:6443",
                 "https://169.254.169.254",
                 "https://169.254.170.2:6443",
+                "https://100.100.100.200",
+                "https://0.1.2.3:6443",
                 "https://metadata.google.internal",
                 "https://metadata.azure.internal",
+                "https://metadata.tencentyun.com",
+                "https://[::]:6443",
                 "https://[fe80::1]:6443",
                 "https://[febf::1]:6443",
                 "https://[::ffff:169.254.169.254]",
                 "https://[::ffff:169.254.169.254]:443",
                 "https://[::ffff:a9fe:a9fe]",
+                "https://[::ffff:0.0.0.1]",
+                "https://[::ffff:100.100.100.200]",
                 "https://[0:0:0:0:0:ffff:a9fe:a9fe]:6443",
                 "https://[::169.254.169.254]",
                 "https://[::a9fe:a9fe]",
@@ -124,15 +130,26 @@ local function define_tests()
             test.is_true(errors.is(u_err, errors.INVALID))
         end)
 
-        test.it("enforces allowed_namespaces, int clamping, and credential redaction", function()
-            local allow = validate.parse_allowed_namespaces("default, staging , prod")
+        test.it("enforces allowed_namespaces (failing closed on comma/whitespace-only), int clamping (NaN/Inf), private_context sanitization, and credential redaction", function()
+            local allow, allow_err = validate.parse_allowed_namespaces("default, staging , prod")
+            test.is_nil(allow_err)
             test.not_nil(allow)
             test.is_nil(validate.check_namespace_allowed("staging", allow))
             local denied = validate.check_namespace_allowed("kube-system", allow)
             test.not_nil(denied)
             test.is_true(errors.is(denied, errors.PERMISSION_DENIED))
 
-            test.is_nil(validate.parse_allowed_namespaces("  "))
+            local empty_allow, empty_err = validate.parse_allowed_namespaces("  ")
+            test.is_nil(empty_allow)
+            test.is_nil(empty_err)
+
+            -- Comma/whitespace-only or invalid entries MUST fail closed, never return nil (unrestricted)
+            for _, bad_allow in ipairs({ " , ", ",", " , , ", "default, ../kube-system", "default, UPPER" }) do
+                local res, b_err = validate.parse_allowed_namespaces(bad_allow)
+                test.is_nil(res, "expected nil set for " .. bad_allow)
+                test.not_nil(b_err, "expected error for " .. bad_allow)
+                test.eq(b_err:kind(), errors.INVALID)
+            end
 
             local v, ve = validate.clamp_int(nil, 200, 1, 2000, "tail_lines")
             test.is_nil(ve)
@@ -141,10 +158,53 @@ local function define_tests()
             test.not_nil(bad1)
             local _, bad2 = validate.clamp_int(1.5, 200, 1, 2000, "tail_lines")
             test.not_nil(bad2)
+            local _, bad_nan = validate.clamp_int(0 / 0, 200, 1, 2000, "tail_lines")
+            test.not_nil(bad_nan)
+            local _, bad_inf = validate.clamp_int(math.huge, 200, 1, 2000, "tail_lines")
+            test.not_nil(bad_inf)
+
+            -- Canonical IPv6 origin comparison
+            test.eq(
+                validate.origin_of("https://[FD00:0000:0000:0000:0000:0000:0000:0001]:6443/api"),
+                validate.origin_of("https://[fd00::1]:6443/version")
+            )
+
+            -- sanitize_private_context validates allowlist, types, URL normalization, and allowed_namespaces
+            local clean, c_err = validate.sanitize_private_context({
+                api_url = "https://10.0.0.10:6443/",
+                token = "  sa-tok-123  ",
+                namespace = "apps",
+                allowed_namespaces = "prod, apps",
+                timeout_seconds = "45",
+                default_tail_lines = "300",
+                insecure_skip_verify = false,
+            })
+            test.is_nil(c_err)
+            test.eq(clean.api_url, "https://10.0.0.10:6443")
+            test.eq(clean.token, "sa-tok-123")
+            test.eq(clean.allowed_namespaces, "apps, prod")
+            test.eq(clean.timeout_seconds, "45")
+            test.eq(clean.default_tail_lines, "300")
+
+            for _, bad_ctx in ipairs({
+                { api_url = "https://10.0.0.10:6443", token = "t", extra_evil = "1" },
+                { api_url = "https://10.0.0.10:6443", token = "t", allowed_namespaces = " , " },
+                { api_url = "https://10.0.0.10:6443", token = "t", timeout_seconds = 30 },
+                { api_url = "https://10.0.0.10:6443", token = "t", timeout_seconds = "999" },
+                { api_url = "https://10.0.0.10:6443", token = "t", default_tail_lines = "0" },
+                { api_url = "http://10.0.0.10:6443", token = "t" },
+                { api_url = "https://169.254.169.254", token = "t" },
+            }) do
+                local out, s_err = validate.sanitize_private_context(bad_ctx)
+                test.is_nil(out)
+                test.not_nil(s_err)
+                test.eq(s_err:kind(), errors.INVALID)
+            end
 
             local tok = "k8s-sa-sample-val"
-            local redacted = validate.redact("Authorization failed for " .. tok .. " end", { tok })
+            local redacted = validate.redact("Authorization: Bearer " .. tok .. " and BEARER other+tok/1== end", { tok })
             test.is_true(redacted:find(tok, 1, true) == nil)
+            test.is_true(redacted:find("other+tok/1==", 1, true) == nil)
             test.is_true(redacted:find("[REDACTED]", 1, true) ~= nil)
         end)
     end)
