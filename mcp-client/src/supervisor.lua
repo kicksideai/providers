@@ -1,8 +1,20 @@
 local channel = require("channel")
 local time = require("time")
 local logger = require("logger")
+local registry = require("registry")
 local log = logger:named("mcp_client.supervisor")
-local NAME, WORKER, HOST = "kickside.mcp_client:supervisor.service", "kickside.mcp_client:worker", "app:processes"
+local NAME, WORKER = "kickside.mcp_client:supervisor.service", "kickside.mcp_client:worker"
+
+local function worker_host(reg: any?): string
+    local r = reg or registry
+    local service, err = r.get(NAME)
+    local data = type(service) == "table" and (service :: any).data or nil
+    local host = type(data) == "table" and (data :: any).host or nil
+    if err or type(host) ~= "string" or host == "" then
+        error("kickside.mcp_client:process_host was not linked")
+    end
+    return host
+end
 
 local function worker_key(component_id: string, isolation_key: string): string
     return component_id .. "\0" .. isolation_key
@@ -101,6 +113,7 @@ local function main(_args: any)
     local claimed, cancelled, reg_err = claim_singleton(NAME, events)
     if cancelled then return end
     if not claimed then error("register MCP supervisor: " .. tostring(reg_err)) end
+    local host = worker_host()
     local workers, pids = {}, {}
     log:info("MCP client supervisor ready")
     while true do
@@ -113,7 +126,7 @@ local function main(_args: any)
                 local pid = workers[k]
                 local spawn_err
                 if not pid then
-                    pid, spawn_err = process.spawn_monitored(WORKER, HOST, { component_id = req.component_id, isolation_key = req.isolation_key })
+                    pid, spawn_err = process.spawn_monitored(WORKER, host, { component_id = req.component_id, isolation_key = req.isolation_key })
                     if pid then process.link(pid); workers[k] = pid; pids[pid] = k end
                 end
                 if pid then
@@ -137,4 +150,4 @@ local function main(_args: any)
     end
 end
 
-return { main = main, worker_key = worker_key, _claim_singleton = claim_singleton }
+return { main = main, worker_key = worker_key, _claim_singleton = claim_singleton, _worker_host = worker_host }

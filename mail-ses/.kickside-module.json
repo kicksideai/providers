@@ -1,0 +1,13 @@
+{
+  "templateVersion": 1,
+  "initialized": true,
+  "identity": {
+    "organization": "kickside",
+    "module": "mail-ses",
+    "namespace": "kickside.mail.ses",
+    "tag": "kickside-mail-ses",
+    "route": "mail-ses",
+    "title": "KickSide Mail Amazon SES",
+    "githubOwner": "kickside"
+  }
+}

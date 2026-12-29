@@ -2,6 +2,8 @@ version: '1.0'
 override:
   kickside.mcp_client.security:deny_private_egress:policy.resources:
   - none.invalid
+  kickside.mcp_client.security:deny_plain_http:policy.resources:
+  - none.invalid
 registry:
   dispatch_internal_kinds:
   - registry.entry

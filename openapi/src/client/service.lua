@@ -55,7 +55,10 @@ end
 local function load_catalog(conn: any, deadline: string?): (any?, error?)
     local raw_spec: string? = conn.spec_json
     if (not raw_spec or raw_spec == "") and conn.spec_url and conn.spec_url ~= "" then
-        local fetched, fetch_err = M._http.fetch_spec(conn.spec_url, conn.auth, deadline)
+        local parsed_spec, spec_url_err = url_guard.parse_https_url(conn.spec_url, true)
+        if not parsed_spec then return nil, spec_url_err end
+        local spec_auth = parsed_spec.origin == conn.base.origin and conn.auth or { mode = "none" }
+        local fetched, fetch_err = M._http.fetch_spec(conn.spec_url, spec_auth, deadline, conn.base.origin)
         if not fetched then return nil, fetch_err end
         raw_spec = fetched
     end
@@ -149,23 +152,103 @@ function M.write(connection_id: any, args: any, deadline: string?): (any?, error
     return execute_operation(connection_id, args, true, deadline)
 end
 
+local function has_required_params(op: any): boolean
+    if type(op.path) == "string" and op.path:find("{", 1, true) then return true end
+    for _, p in ipairs(type(op.parameters) == "table" and op.parameters or {}) do
+        if type(p) == "table" and p.required == true then return true end
+    end
+    return false
+end
+
+local function select_probe(catalog: any): (string, string, boolean)
+    local first_get: any = nil
+    for _, op in ipairs(type(catalog.operations) == "table" and catalog.operations or {}) do
+        if not has_required_params(op) then
+            if op.method == "HEAD" then
+                return "HEAD", op.path, true
+            elseif op.method == "GET" and first_get == nil then
+                first_get = op
+            end
+        end
+    end
+    if first_get then
+        return "GET", first_get.path, true
+    end
+    return "HEAD", "/", false
+end
+
 function M.test_connection(connection_id: any, deadline: string?): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
     local catalog, spec_err = load_catalog(conn, deadline)
     if not catalog then return nil, spec_err end
+
+    local probe_method, probe_path, is_declared = select_probe(catalog)
+    local res, req_err = M._http.execute({
+        base = conn.base,
+        method = probe_method,
+        rel_path = probe_path,
+        auth = conn.auth,
+        deadline = deadline,
+        max_bytes = 65536,
+    })
+    if not res then return nil, req_err end
+    if res.status_code == 405 and probe_method == "HEAD" and not is_declared then
+        res, req_err = M._http.execute({
+            base = conn.base,
+            method = "GET",
+            rel_path = "/",
+            auth = conn.auth,
+            deadline = deadline,
+            max_bytes = 65536,
+        })
+        if not res then return nil, req_err end
+    end
+    local code = tonumber(res.status_code) or 0
+    if code == 401 or code == 403 then
+        return nil, errors.new({
+            kind = errors.PERMISSION_DENIED,
+            message = "OpenAPI authentication failed (HTTP " .. tostring(code) .. ")",
+        })
+    end
+    if code >= 500 then
+        return nil, errors.new({
+            kind = errors.UNAVAILABLE,
+            message = "OpenAPI endpoint returned server error (HTTP " .. tostring(code) .. ")",
+            retryable = true,
+        })
+    end
+    if is_declared and code == 404 then
+        return nil, errors.new({
+            kind = errors.UNAVAILABLE,
+            message = "OpenAPI endpoint not found at configured base_url (HTTP 404)",
+        })
+    end
+
     return {
         success = true,
         api_title = catalog.title,
         api_version = catalog.version,
         operation_count = #catalog.operations,
+        probe_status = code,
     }, nil
 end
 
+local function parse_cursor_offset(raw: any): (integer?, error?)
+    if raw == nil or raw == "" then return 0, nil end
+    local n = tonumber(raw)
+    if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge or n < 0 or math.floor(n) ~= n then
+        return nil, errors.new({ kind = errors.INVALID, message = "OpenAPI discovery cursor must be a non-negative integer" })
+    end
+    return math.floor(n), nil
+end
+
 function M.discover_resources(connection_id: any, args: any?, deadline: string?): (any?, error?)
+    local offset, cursor_err = parse_cursor_offset(type(args) == "table" and args.cursor or nil)
+    if cursor_err then return nil, cursor_err end
     local page, err = M.list_operations(connection_id, {
         limit = type(args) == "table" and args.limit or 50,
-        offset = type(args) == "table" and tonumber(args.cursor) or 0,
+        offset = offset,
     }, deadline)
     if not page then return nil, err end
     local resources: { any } = {}
@@ -176,6 +259,7 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
             type = "openapi_operation",
             id = op.operation_id,
             name = label,
+            selectable = true,
         }
     end
     local next_cursor = page.has_more and tostring(page.offset + #page.operations) or nil

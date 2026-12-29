@@ -13,10 +13,10 @@ local function define()
     test.describe("MCP complete catalog discovery", function()
         test.it("stops an A-B-A cursor cycle before requesting another page", function()
             local calls = 0
-            client._set_http_client_for_test({request = function(_, _, options)
+            client._set_http_client_for_test({request = function(_, url, options)
                 local payload = json.decode(options.body)
                 if payload.method == "notifications/initialized" then
-                    return {status_code = 202, headers = {}, body = ""}
+                    return {status_code = 202, url = url, headers = {}, body = ""}
                 end
                 local result
                 if payload.method == "initialize" then
@@ -28,7 +28,7 @@ local function define()
                     end
                     result = {tools = {}, nextCursor = payload.params.cursor == "a" and "b" or "a"}
                 end
-                return {status_code = 200, headers = {}, body = json.encode({jsonrpc = "2.0", id = payload.id, result = result})}
+                return {status_code = 200, url = url, headers = {}, body = json.encode({jsonrpc = "2.0", id = payload.id, result = result})}
             end})
             local session = assert(client.new({endpoint_url = "https://fixture.example/mcp"}))
             local old_id, old_request = base.component_id, broker.request

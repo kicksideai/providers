@@ -40,6 +40,18 @@ local function handle()
     if status then
         return refuse(res, assert(tonumber(status)), error_type, message ~= "" and message or "Fixture refusal")
     end
+    if subject == "Non-string error message" then
+        res:set_status(400)
+        res:set_header("x-amzn-ErrorType", "BadRequestException:http://internal.amazon.com/coral/com.amazonaws.sesv2/")
+        res:write_json({message = {nested = "detail"}, Message = 12345})
+        return
+    end
+    if subject == "Non-string error fallback" then
+        res:set_status(400)
+        res:set_header("x-amzn-ErrorType", "MessageRejected:http://internal.amazon.com/coral/com.amazonaws.sesv2/")
+        res:write_json({message = {nested = "detail"}, Message = "Email address is not verified."})
+        return
+    end
     if subject == "Accepted without ID" then
         res:write_json({})
         return

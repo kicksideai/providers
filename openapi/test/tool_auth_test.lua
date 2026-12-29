@@ -47,6 +47,31 @@ local function define_tests()
             test.eq(assert(registry.get("kickside.openapi.traits:preset.operator")).meta.type, "mcp.preset")
         end)
 
+        test.it("attaches deny_private_http, deny_plain_http, and deny_metadata_http to all outbound HTTP entries", function()
+            local required = {
+                ["kickside.openapi.security:deny_private_http"] = true,
+                ["kickside.openapi.security:deny_plain_http"] = true,
+                ["kickside.openapi.security:deny_metadata_http"] = true,
+            }
+            for _, id in ipairs({
+                "kickside.openapi.connection:test_connection",
+                "kickside.openapi.connection:discover_resources",
+                "kickside.openapi.traits:list_operations_tool",
+                "kickside.openapi.traits:describe_operation_tool",
+                "kickside.openapi.traits:read_tool",
+                "kickside.openapi.traits:write_tool",
+            }) do
+                local entry = assert(registry.get(id), id)
+                local attached = {}
+                for _, p in ipairs((entry.data and entry.data.security and entry.data.security.policies) or {}) do
+                    attached[p] = true
+                end
+                for req_pol in pairs(required) do
+                    test.is_true(attached[req_pol] == true, id .. " missing " .. req_pol)
+                end
+            end
+        end)
+
         test.it("uses exact entry IDs (no namespace wildcards) in module_access policy", function()
             local pol = assert(registry.get("kickside.openapi.security:module_access"))
             test.eq(pol.meta.intent, "module_access")

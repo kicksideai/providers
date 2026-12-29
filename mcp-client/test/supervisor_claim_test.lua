@@ -96,6 +96,22 @@ local function define_tests()
             test.is_true(cancelled)
             test.is_nil(err)
         end)
+
+        test.it("resolves worker process host from linked process_host requirement instead of hardcoded app:processes", function()
+            local custom = supervisor._worker_host({
+                get = function(id: string)
+                    test.eq(id, "kickside.mcp_client:supervisor.service")
+                    return { data = { host = "custom:workers" } }, nil
+                end,
+            })
+            test.eq(custom, "custom:workers")
+
+            local ok, unlinked_err = pcall(supervisor._worker_host, {
+                get = function() return { data = { host = "" } }, nil end,
+            })
+            test.is_false(ok)
+            test.contains(tostring(unlinked_err), "process_host")
+        end)
     end)
 end
 

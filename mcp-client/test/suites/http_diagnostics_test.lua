@@ -4,10 +4,10 @@ local client = require("client")
 local protocol = require("protocol")
 
 local function call(result: any, rpc_error: any?): (any?, any?)
-    client._set_http_client_for_test({ request = function(_, _, options)
+    client._set_http_client_for_test({ request = function(_, url, options)
         local request = json.decode(options.body)
-        if request.method == "notifications/initialized" then return { status_code = 202, body = "" } end
-        return { status_code = 200, body = json.encode({ jsonrpc = "2.0", id = request.id,
+        if request.method == "notifications/initialized" then return { status_code = 202, url = url, body = "" } end
+        return { status_code = 200, url = url, body = json.encode({ jsonrpc = "2.0", id = request.id,
             error = request.method ~= "initialize" and rpc_error or nil,
             result = request.method == "initialize" and { protocolVersion = protocol.DEFAULT_VERSION } or result }) }
     end })
@@ -46,10 +46,14 @@ return { run = test.run_cases(function()
             test.eq(tostring(rpc_err), "Dispatch disabled for [redacted]")
 
             local config = {endpoint_url = "https://example.test/mcp", auth_type = "bearer", bearer_token = "fixture/key"}
-            client._set_http_client_for_test({request = function()
-                return {status_code = 403, body = '{"message":"Scope is missing for fixture/key"}'}
+            client._set_http_client_for_test({request = function(_, url)
+                return {status_code = 403, url = url, body = '{"message":"Scope is missing for fixture/key"}'}
             end})
             local _, rejected = client.new(config)
+            client._set_http_client_for_test({request = function(_, url)
+                return {status_code = 502, url = url, body = "<html>upstream secret internal stack trace</html>"}
+            end})
+            local _, server_err = client.new(config)
             client._set_http_client_for_test({request = function(_, url)
                 return nil, errors.new({kind = errors.TIMEOUT, retryable = true, message = "dial " .. url .. "?key=fixture%2Fkey"})
             end})
@@ -57,6 +61,9 @@ return { run = test.run_cases(function()
             client._set_http_client_for_test(nil)
             test.eq(rejected:details().status_code, 403)
             test.eq(tostring(rejected), "MCP HTTP 403: Scope is missing for [redacted]")
+            test.eq(server_err:details().status_code, 502)
+            test.eq(tostring(server_err), "MCP HTTP 502")
+            test.is_nil((tostring(server_err):find("stack trace", 1, true)))
             test.is_true(errors.is(transport_err, errors.TIMEOUT))
             test.is_true(transport_err:retryable())
             test.eq(tostring(transport_err), "dial https://example.test/mcp?key=[redacted]")

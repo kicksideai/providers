@@ -175,12 +175,13 @@ local function define_tests()
             test.eq(registered.meta.catalog_id, "deepwiki")
             test.eq(#deleted, 0)
 
-            -- Failed probe deletes the newly registered component.
-            probe_error = errors.new({ kind = errors.UNAVAILABLE, message = "remote handshake failed" })
+            -- Failed probe deletes the newly registered component and does not reflect raw 5xx details.
+            probe_error = errors.new({ kind = errors.UNAVAILABLE, message = "MCP HTTP 500: secret upstream crash" })
             local fail_res, fail_err, fail_status = catalog_connect.create_from_preset(fake_component, client, catalog, "deepwiki", {})
             test.is_nil(fail_res)
             test.not_nil(fail_err)
             test.eq(fail_status, 400)
+            test.is_nil(tostring(fail_err):find("secret upstream crash", 1, true))
             test.eq(#deleted, 1)
             test.eq(deleted[1], "comp-catalog-1")
         end)

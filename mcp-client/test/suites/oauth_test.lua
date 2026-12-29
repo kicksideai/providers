@@ -7,15 +7,15 @@ local function fixture(options, fn)
     oauth._http = {request = function(method, url, request)
         calls[#calls + 1] = {method = method, url = url, request = request}
         local data, status
-        if url == "https://mcp.example/mcp" then return {status_code = 401, headers = {['WWW-Authenticate'] = 'Bearer resource_metadata="https://mcp.example/resource", scope="tools:read"'}, body = "{}"} end
+        if url == "https://mcp.example/mcp" then return {status_code = 401, url = options.probe_url or url, headers = {['WWW-Authenticate'] = 'Bearer resource_metadata="' .. (options.resource_metadata or "https://mcp.example/resource") .. '", scope="tools:read"'}, body = "{}"} end
         if url == "https://mcp.example/resource" then data = {resource = options.mismatched and "https://different.example/mcp" or url:gsub("/resource$", "/mcp"), authorization_servers = {"https://issuer.example/tenant"}}
         elseif url:find("/.well-known/", 1, true) then
-            if options.oidc and url:find("oauth-authorization-server", 1, true) then return {status_code = 404, body = "{}"} end
-            data = {issuer = "https://issuer.example/tenant", authorization_endpoint = "https://issuer.example/authorize", token_endpoint = "https://issuer.example/token", registration_endpoint = "https://issuer.example/register", client_id_metadata_document_supported = options.cimd, code_challenge_methods_supported = options.no_pkce and {"plain"} or {"S256"}}
+            if options.oidc and url:find("oauth-authorization-server", 1, true) then return {status_code = 404, url = url, body = "{}"} end
+            data = {issuer = "https://issuer.example/tenant", authorization_endpoint = "https://issuer.example/authorize", token_endpoint = options.token_endpoint or "https://issuer.example/token", registration_endpoint = options.registration_endpoint or "https://issuer.example/register", client_id_metadata_document_supported = options.cimd, code_challenge_methods_supported = options.no_pkce and {"plain"} or {"S256"}}
         elseif url == "https://issuer.example/register" then data = {client_id = "registered-client", token_endpoint_auth_method = "none"}
         elseif url == "https://issuer.example/token" then data, status = options.token or {access_token = "fixture-token", token_type = "Bearer", expires_in = 3600}, options.status
         else error("Unexpected OAuth URL: " .. url) end
-        return {status_code = status or 200, headers = {}, body = json.encode(data)}
+        return {status_code = status or 200, url = options.response_url ~= nil and options.response_url or url, headers = {}, body = json.encode(data)}
     end}
     local ok, err = pcall(fn, calls)
     oauth._http = previous
@@ -106,6 +106,62 @@ local function define_tests()
                 end)
             end
         end)
+        test.it("rejects SSRF/private/metadata/plain-HTTP URLs in resource_metadata, registration_endpoint, token_endpoint, and cross-origin redirects", function()
+            for _, bad_url in ipairs({
+                "http://evil.example/meta",
+                "https://169.254.169.254/latest/meta-data",
+                "https://10.0.0.1/meta",
+                "https://192.168.1.5/meta",
+                "https://172.16.0.5/meta",
+                "https://metadata.google.internal/computeMetadata/v1",
+                "https://user:pass@issuer.example/token",
+                "https://issuer.example/token#frag",
+                "https://[::1]/token",
+                "https://2130706433/token",
+            }) do
+                test.is_nil(oauth.url(bad_url), bad_url)
+            end
+
+            -- Attacker-controlled resource_metadata pointing to metadata/private IP must be rejected before fetching.
+            fixture({resource_metadata = "https://169.254.169.254/latest/meta-data"}, function(calls)
+                local res = init()
+                test.is_false(res.success)
+                test.eq(#calls, 1)
+            end)
+
+            -- Malicious registration_endpoint must be rejected before posting.
+            fixture({registration_endpoint = "http://attacker.example/register"}, function(calls)
+                local res = init()
+                test.is_false(res.success)
+                for _, c in ipairs(calls) do test.is_true(c.url ~= "http://attacker.example/register") end
+            end)
+
+            -- Cross-origin redirect on OAuth request or probe must fail closed.
+            fixture({probe_url = "https://attacker.example/mcp"}, function(calls)
+                local res = init()
+                test.is_false(res.success)
+                test.eq(#calls, 1)
+            end)
+
+            fixture({response_url = "https://attacker.example/token"}, function()
+                local res = oauth.refresh_token({
+                    refresh_token = "r",
+                    provider_specific = {endpoint_url = "https://mcp.example/mcp", token_endpoint = "https://issuer.example/token"},
+                    client_credentials = {client_id = "client"},
+                })
+                test.is_false(res.success)
+            end)
+
+            fixture({response_url = ""}, function()
+                local res = oauth.refresh_token({
+                    refresh_token = "r",
+                    provider_specific = {endpoint_url = "https://mcp.example/mcp", token_endpoint = "https://issuer.example/token"},
+                    client_credentials = {client_id = "client"},
+                })
+                test.is_false(res.success)
+            end)
+        end)
+
         test.it("rejects malformed provider options and scopes without throwing", function()
             for _, options in ipairs({"invalid", {endpoint_url = {}}, {client_id = 1}}) do
                 local result = oauth.init_oauth({provider_options = options})

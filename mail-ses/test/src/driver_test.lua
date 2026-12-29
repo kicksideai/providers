@@ -199,14 +199,30 @@ return { run = test.run_cases(function()
                 only_request(input.idempotency_key).payload.FromEmailAddress)
         end)
 
-        test.it("omits an over-long content type and keeps the attachment", function()
+        test.it("refuses an over-long content type before egress", function()
             local input = fixture_message("Long content type")
             input.attachments = {{filename = "data.bin", content_type = "application/" .. string.rep("x", 80),
                 content = "bytes", disposition = "attachment"}}
-            assert(transport(input))
-            local attachment = only_request(input.idempotency_key).payload.Content.Simple.Attachments[1]
-            test.is_nil(attachment.ContentType)
-            test.eq("Ynl0ZXM=", attachment.RawContent)
+            local result, err = transport(input)
+            test.is_nil(result)
+            test.not_nil(err)
+            test.eq(errors.INVALID, err:kind())
+            test.eq("invalid_attachment", err:details().code)
+            test.eq(0, #requests(input.idempotency_key))
+        end)
+
+        test.it("handles non-string error message fields without crashing", function()
+            local r1, err1 = transport(fixture_message("Non-string error message"))
+            test.is_nil(r1)
+            test.not_nil(err1)
+            test.eq(errors.INVALID, err1:kind())
+            test.eq("request_rejected", err1:details().code)
+
+            local r2, err2 = transport(fixture_message("Non-string error fallback"))
+            test.is_nil(r2)
+            test.not_nil(err2)
+            test.eq(errors.PERMISSION_DENIED, err2:kind())
+            test.eq("sender_or_recipient_not_allowed", err2:details().code)
         end)
 
         for _, invalid in ipairs({
@@ -219,6 +235,12 @@ return { run = test.run_cases(function()
                 {filename = "a.png", content_type = "image/png", content = "a", disposition = "inline", content_id = string.rep("c", 79)}}},
             {name = "long filename", code = "invalid_attachment", attachments = {
                 {filename = string.rep("f", 256), content_type = "text/plain", content = "a", disposition = "attachment"}}},
+            {name = "CRLF in filename", code = "invalid_attachment", attachments = {
+                {filename = "a.txt\r\nX-Injected: 1", content_type = "text/plain", content = "a", disposition = "attachment"}}},
+            {name = "invalid disposition", code = "invalid_attachment", attachments = {
+                {filename = "a.txt", content_type = "text/plain", content = "a", disposition = "custom"}}},
+            {name = "control char in content_type", code = "invalid_attachment", attachments = {
+                {filename = "a.txt", content_type = "text/plain\r\n", content = "a", disposition = "attachment"}}},
         }) do
             test.it("refuses an attachment before egress (" .. invalid.name .. ")", function()
                 local input = fixture_message("Invalid attachment")

@@ -96,22 +96,33 @@ local function multipart(input: mail.TransportRequest, from: string): (string?, 
 
     local content_ids = {}
     for _, attachment in ipairs(input.attachments or {}) do
+        local disposition = attachment.disposition
+        if disposition == nil then disposition = "attachment" end
+        if disposition ~= "inline" and disposition ~= "attachment" then
+            return nil, nil, delivery.failure(errors.INVALID, "invalid_attachment", "Mail attachment disposition must be inline or attachment", false)
+        end
         local filename = attachment.filename
-        if attachment.disposition == "inline" then
+        if disposition == "inline" then
             -- Mailgun uses the part's filename as the Content-ID.
             filename = attachment.content_id
             if type(filename) ~= "string" or not filename:match("^[%w._@+%-]+$") or content_ids[filename:lower()] then
                 return nil, nil, delivery.failure(errors.INVALID, "invalid_content_id", "Mail requires distinct and valid inline content IDs", false)
             end
             content_ids[filename:lower()] = true
+        else
+            if type(filename) ~= "string" or filename == "" or filename:find("%c") then
+                return nil, nil, delivery.failure(errors.INVALID, "invalid_attachment", "Mail attachment filename is invalid", false)
+            end
         end
         local content_type = attachment.content_type
-        local media, parameters = content_type:match("^(" .. MIME_TOKEN .. "/" .. MIME_TOKEN .. ")(.*)$")
-        if content_type:find("%c")
-            or not media or (parameters ~= "" and not parameters:match("^ *;")) then
+        if type(content_type) ~= "string" or content_type:find("%c") then
             return nil, nil, delivery.failure(errors.INVALID, "invalid_attachment", "Mail attachment media type is invalid", false)
         end
-        part(attachment.disposition, attachment.content, filename, content_type)
+        local media, parameters = content_type:match("^(" .. MIME_TOKEN .. "/" .. MIME_TOKEN .. ")(.*)$")
+        if not media or (parameters ~= "" and not parameters:match("^ *;")) then
+            return nil, nil, delivery.failure(errors.INVALID, "invalid_attachment", "Mail attachment media type is invalid", false)
+        end
+        part(disposition, attachment.content, filename, content_type)
     end
     chunks[#chunks + 1] = "--" .. boundary .. "--\r\n"
     return table.concat(chunks), "multipart/form-data; boundary=" .. boundary, nil
