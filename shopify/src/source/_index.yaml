@@ -1,0 +1,244 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.shopify.source
+
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared pull implementation conforming to kickside.data:pullable and reconcile.pull_keys for all 4 Shopify automation sources.
+    source: file://pull_core.lua
+    modules: [ctx]
+    imports:
+      service: kickside.shopify.client:service
+
+  - name: pull_orders
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.shopify.security:secret_context_dispatch
+        - kickside.shopify.security:secret_context_read
+        - kickside.shopify.security:provider_http_egress_policy
+        - kickside.shopify.security:deny_private_http
+        - kickside.shopify.security:deny_plain_http
+        - kickside.shopify.security:deny_metadata_http
+    source: file://pull.lua
+    method: orders
+    imports: &pull_imports
+      pull_core: kickside.shopify.source:pull_core
+
+  - { name: pull_products, kind: function.lua, security: *source_security, source: file://pull.lua, method: products, imports: *pull_imports }
+  - { name: pull_inventory_levels, kind: function.lua, security: *source_security, source: file://pull.lua, method: inventory_levels, imports: *pull_imports }
+  - { name: pull_sales_summary, kind: function.lua, security: *source_security, source: file://pull.lua, method: sales_summary, imports: *pull_imports }
+
+  - { name: pull_orders_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: orders_keys, imports: *pull_imports }
+  - { name: pull_products_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: products_keys, imports: *pull_imports }
+  - { name: pull_inventory_levels_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: inventory_levels_keys, imports: *pull_imports }
+  - { name: pull_sales_summary_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: sales_summary_keys, imports: *pull_imports }
+
+  - name: orders_source
+    kind: contract.binding
+    meta:
+      title: Shopify Orders
+      icon: tabler:receipt
+      comment: Pull Shopify orders for Dashboards, CRM, and fulfillment workflows.
+      provider: shopify
+      group: Commerce
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.shopify.source:pull_orders
+
+  - name: products_source
+    kind: contract.binding
+    meta:
+      title: Shopify Products
+      icon: tabler:package
+      comment: Pull Shopify catalog products and variants for PIM and Dashboards.
+      provider: shopify
+      group: Commerce
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.shopify.source:pull_products
+
+  - name: inventory_levels_source
+    kind: contract.binding
+    meta:
+      title: Shopify Inventory Levels
+      icon: tabler:building-warehouse
+      comment: Pull Shopify per-location inventory levels for replenishment workflows.
+      provider: shopify
+      group: Commerce
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.shopify.source:pull_inventory_levels
+
+  - name: sales_summary_source
+    kind: contract.binding
+    meta:
+      title: Shopify Sales Summary
+      icon: tabler:chart-bar
+      comment: Snapshot per-currency Shopify gross, discounts, tax, refunds, net sales, and AOV.
+      provider: shopify
+      group: Commerce
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.shopify.source:pull_sales_summary
+
+  - name: orders
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Shopify Orders
+      comment: Pull orders from a connected Shopify store.
+      icon: tabler:receipt
+    binding: kickside.shopify.source:orders_source
+    reconcile:
+      pull_keys: kickside.shopify.source:pull_orders_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: shopify
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Order Status
+        description: Order status filter (default any).
+        enum: [any, open, closed, cancelled]
+      financial_status:
+        picker: wc-schema-form
+        required: false
+        title: Financial Status
+        description: Optional Shopify financial_status filter (e.g. paid, refunded, pending).
+      fulfillment_status:
+        picker: wc-schema-form
+        required: false
+        title: Fulfillment Status
+        description: Optional Shopify fulfillment_status filter (e.g. unshipped, partial, shipped).
+      updated_at_min:
+        picker: wc-schema-form
+        required: false
+        title: Updated Since (ISO 8601)
+        description: Optional minimum updated_at timestamp filter.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"shopify"},"resource":{"type":"string","const":"orders"},"id":{"type":"string"},"name":{"type":["string","null"]},"order_number":{"type":["integer","null"]},"email":{"type":["string","null"]},"currency":{"type":["string","null"]},"total_price":{"type":["string","null"]},"subtotal_price":{"type":["string","null"]},"total_discounts":{"type":["string","null"]},"total_tax":{"type":["string","null"]},"financial_status":{"type":["string","null"]},"fulfillment_status":{"type":["string","null"]},"note":{"type":["string","null"]},"tags":{"type":"string"},"customer_id":{"type":["string","null"]},"line_items":{"type":"array"},"fulfillments":{"type":"array"},"refunds":{"type":"array"},"cancelled_at":{"type":["string","null"]},"cancel_reason":{"type":["string","null"]},"created_at":{"type":["string","null"]},"updated_at":{"type":["string","null"]}},"required":["provider","resource","id"]}'
+
+  - name: products
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Shopify Products
+      comment: Pull catalog products from a connected Shopify store.
+      icon: tabler:package
+    binding: kickside.shopify.source:products_source
+    reconcile:
+      pull_keys: kickside.shopify.source:pull_products_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: shopify
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Product Status
+        description: Optional product publication status filter.
+        enum: [active, archived, draft]
+      vendor:
+        picker: wc-schema-form
+        required: false
+        title: Vendor
+        description: Optional product vendor filter.
+      product_type:
+        picker: wc-schema-form
+        required: false
+        title: Product Type
+        description: Optional product category/type filter.
+      updated_at_min:
+        picker: wc-schema-form
+        required: false
+        title: Updated Since (ISO 8601)
+        description: Optional minimum updated_at timestamp filter.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"shopify"},"resource":{"type":"string","const":"products"},"id":{"type":"string"},"title":{"type":"string"},"handle":{"type":["string","null"]},"body_html":{"type":["string","null"]},"vendor":{"type":["string","null"]},"product_type":{"type":["string","null"]},"status":{"type":["string","null"]},"tags":{"type":"string"},"variants":{"type":"array"},"created_at":{"type":["string","null"]},"updated_at":{"type":["string","null"]}},"required":["provider","resource","id","title"]}'
+
+  - name: inventory_levels
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Shopify Inventory Levels
+      comment: Pull per-location inventory levels from a connected Shopify store.
+      icon: tabler:building-warehouse
+    binding: kickside.shopify.source:inventory_levels_source
+    reconcile:
+      pull_keys: kickside.shopify.source:pull_inventory_levels_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: shopify
+      location_ids:
+        picker: wc-schema-form
+        required: false
+        title: Location IDs
+        description: Optional comma-separated numeric Shopify location IDs (defaults to all store locations).
+      inventory_item_ids:
+        picker: wc-schema-form
+        required: false
+        title: Inventory Item IDs
+        description: Optional comma-separated numeric Shopify inventory item IDs.
+      updated_at_min:
+        picker: wc-schema-form
+        required: false
+        title: Updated Since (ISO 8601)
+        description: Optional minimum updated_at timestamp filter.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"shopify"},"resource":{"type":"string","const":"inventory_levels"},"id":{"type":"string"},"inventory_item_id":{"type":"string"},"location_id":{"type":"string"},"available":{"type":["integer","null"]},"updated_at":{"type":["string","null"]}},"required":["provider","resource","id","inventory_item_id","location_id"]}'
+
+  - name: sales_summary
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Shopify Sales Summary
+      comment: Per-currency Shopify gross, discounts, tax, refunds, net sales, and AOV.
+      icon: tabler:chart-bar
+    binding: kickside.shopify.source:sales_summary_source
+    reconcile:
+      pull_keys: kickside.shopify.source:pull_sales_summary_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: shopify
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Order Status
+        description: Order status included in the sales summary (default any).
+        enum: [any, open, closed, cancelled]
+      created_at_min:
+        picker: wc-schema-form
+        required: false
+        title: Created Since (ISO 8601)
+        description: Optional start timestamp for the sales window.
+      created_at_max:
+        picker: wc-schema-form
+        required: false
+        title: Created Until (ISO 8601)
+        description: Optional end timestamp for the sales window.
+      max_pages:
+        picker: wc-schema-form
+        type: integer
+        required: false
+        title: Max Order Pages
+        description: Maximum 250-order pages to scan per summary snapshot (1-10, default 4).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"shopify"},"resource":{"type":"string","const":"sales_summary"},"id":{"type":"string"},"currency":{"type":"string"},"order_count":{"type":"integer"},"paid_order_count":{"type":"integer"},"cancelled_order_count":{"type":"integer"},"gross_sales":{"type":"number"},"discounts_total":{"type":"number"},"tax_total":{"type":"number"},"refunded_total":{"type":"number"},"net_sales":{"type":"number"},"average_order_value":{"type":"number"},"units_sold":{"type":"integer"},"truncated":{"type":"boolean"}},"required":["provider","resource","id","currency","gross_sales","refunded_total","net_sales","truncated"]}'

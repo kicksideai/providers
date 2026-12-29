@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.shopify.docs
+
+entries:
+  - name: setup_and_scopes
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/shopify/setup-and-scopes.md
+      title: Shopify Custom App Setup and Scopes
+      document_kind: guide
+      status: stable
+      content: file://setup-and-scopes.md
+
+  - name: refund_safety_guardrails
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/shopify/refund-safety-guardrails.md
+      title: Shopify Refund and Order Cancellation Guardrails
+      document_kind: guide
+      status: stable
+      content: file://refund-safety-guardrails.md
+
+  - name: automation_recipes
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/shopify/automation-recipes.md
+      title: Shopify PIM, CRM, Inbox, and Dashboard Recipes
+      document_kind: guide
+      status: stable
+      content: file://automation-recipes.md

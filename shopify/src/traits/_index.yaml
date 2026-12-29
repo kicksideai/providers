@@ -1,0 +1,494 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.shopify.traits
+
+entries:
+  # ─── Public Agent Traits ─────────────────────────────────────────────
+  - name: shopify_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Shopify Reader
+      icon: tabler:shopping-bag
+      comment: Read-only access to Shopify store info, products, inventory levels, orders, customers, and per-currency sales summaries.
+      tags: [shopify, commerce, ecommerce, reporting, read-only]
+      provider: shopify
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Shopify connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      You can inspect connected Shopify stores using strictly read-only tools:
+        - ShopifyGetShop (store profile, currency, plan, timezone)
+        - ShopifyListProducts / ShopifyGetProduct (catalog, variants, SKUs, inventory item IDs)
+        - ShopifyListInventoryLevels (per-location stock availability)
+        - ShopifyListOrders / ShopifyGetOrder (order status, line items, fulfillments, refunds)
+        - ShopifyListCustomers / ShopifyGetCustomer (customer directory & search)
+        - ShopifyGetSalesSummary (per-currency gross sales, discounts, tax, refunds, net sales, and AOV — never sum different currencies together)
+      Use exact 64-bit numeric Shopify IDs as strings (e.g. "820982911946154508") and pass next_page_info for cursor pagination. None of these tools modify store data.
+    tools:
+      - kickside.shopify.traits:get_shop_tool
+      - kickside.shopify.traits:list_products_tool
+      - kickside.shopify.traits:get_product_tool
+      - kickside.shopify.traits:list_inventory_levels_tool
+      - kickside.shopify.traits:list_orders_tool
+      - kickside.shopify.traits:get_order_tool
+      - kickside.shopify.traits:list_customers_tool
+      - kickside.shopify.traits:get_customer_tool
+      - kickside.shopify.traits:get_sales_summary_tool
+
+  - name: shopify_catalog
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Shopify Catalog
+      icon: tabler:shopping-bag
+      comment: Inspect Shopify products and inventory levels and propose approval-gated catalog updates and inventory adjustments (pairs with KickSide PIM).
+      tags: [shopify, commerce, catalog, pim, inventory]
+      provider: shopify
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Shopify connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      You manage Shopify product catalog and stock levels alongside KickSide PIM:
+        - Always inspect current state with ShopifyGetProduct and ShopifyListInventoryLevels before proposing mutations.
+        - ShopifyUpdateProduct updates product title, description HTML, vendor, product_type, status, tags, or variants.
+        - ShopifyAdjustInventory adjusts stock using a signed integer delta (available_adjustment) for an exact location_id and inventory_item_id, and requires explicit confirm = true.
+      Every mutation requires human approval in Inbox and a connection configured with access_mode = read_write.
+    tools:
+      - kickside.shopify.traits:get_shop_tool
+      - kickside.shopify.traits:list_products_tool
+      - kickside.shopify.traits:get_product_tool
+      - kickside.shopify.traits:list_inventory_levels_tool
+      - kickside.shopify.traits:update_product_tool
+      - kickside.shopify.traits:adjust_inventory_tool
+
+  - name: shopify_fulfillment
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Shopify Fulfillment
+      icon: tabler:shopping-bag
+      comment: Inspect Shopify orders and customers and execute approval-gated fulfillments and order note/tag updates.
+      tags: [shopify, commerce, orders, fulfillment, operations]
+      provider: shopify
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Shopify connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      You coordinate Shopify order triage and shipping fulfillment:
+        - Always read the order first with ShopifyGetOrder to verify financial_status, fulfillment_status, and existing tags.
+        - ShopifyCreateFulfillment creates a fulfillment with optional tracking_number, tracking_company, tracking_url, and notify_customer.
+        - ShopifyAddOrderNoteTags appends tags by default (preserving existing tags unless replace_tags = true) and sets or appends order notes.
+      Every mutation requires human approval in Inbox and a connection configured with access_mode = read_write.
+    tools:
+      - kickside.shopify.traits:get_shop_tool
+      - kickside.shopify.traits:list_orders_tool
+      - kickside.shopify.traits:get_order_tool
+      - kickside.shopify.traits:list_customers_tool
+      - kickside.shopify.traits:get_customer_tool
+      - kickside.shopify.traits:create_fulfillment_tool
+      - kickside.shopify.traits:add_order_note_tags_tool
+
+  - name: shopify_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Shopify Operator
+      icon: tabler:shopping-bag
+      comment: Full Shopify store inspection plus approval-gated catalog, inventory, fulfillment, order cancellation, and refund operations.
+      tags: [shopify, commerce, ecommerce, refunds, operator, write]
+      provider: shopify
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Shopify connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      You have full read and approval-gated write access to connected Shopify stores:
+        - Always inspect the target order, product, or inventory level before proposing any mutation.
+        - All 6 mutating tools require human approval in Inbox and access_mode = read_write.
+        - ShopifyAdjustInventory requires confirm = true.
+        - Always pass 64-bit Shopify resource IDs as decimal strings to avoid float64 precision loss.
+        - High-risk financial actions (ShopifyCancelOrder, ShopifyCreateRefund) additionally require confirm = true and a unique idempotency_key (8-255 chars). Note that Shopify Admin REST does not enforce HTTP Idempotency-Key headers natively; this connector performs pre-flight deduplication (via [idempotency:<key>] note lookup on refunds and cancelled_at check on cancellations) to protect sequential retries, while concurrent in-flight races still require operator care.
+        - ShopifyCreateRefund verifies currency parity with order.currency and enforces the connection's max_refund_amount ceiling server-side (default 500 in shop currency). Confirm exact amounts, currencies, and order IDs with the user first.
+    tools:
+      - kickside.shopify.traits:get_shop_tool
+      - kickside.shopify.traits:list_products_tool
+      - kickside.shopify.traits:get_product_tool
+      - kickside.shopify.traits:list_inventory_levels_tool
+      - kickside.shopify.traits:list_orders_tool
+      - kickside.shopify.traits:get_order_tool
+      - kickside.shopify.traits:list_customers_tool
+      - kickside.shopify.traits:get_customer_tool
+      - kickside.shopify.traits:get_sales_summary_tool
+      - kickside.shopify.traits:update_product_tool
+      - kickside.shopify.traits:adjust_inventory_tool
+      - kickside.shopify.traits:create_fulfillment_tool
+      - kickside.shopify.traits:add_order_note_tags_tool
+      - kickside.shopify.traits:cancel_order_tool
+      - kickside.shopify.traits:create_refund_tool
+
+  # ─── MCP Presets ─────────────────────────────────────────────────────
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Shopify Reader
+      comment: Read-only access to Shopify store info, products, inventory levels, orders, customers, and per-currency sales summaries.
+      tool_ids:
+        - kickside.shopify.traits:get_shop_tool
+        - kickside.shopify.traits:list_products_tool
+        - kickside.shopify.traits:get_product_tool
+        - kickside.shopify.traits:list_inventory_levels_tool
+        - kickside.shopify.traits:list_orders_tool
+        - kickside.shopify.traits:get_order_tool
+        - kickside.shopify.traits:list_customers_tool
+        - kickside.shopify.traits:get_customer_tool
+        - kickside.shopify.traits:get_sales_summary_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Shopify Operator
+      comment: Full Shopify read access plus approval-gated catalog, inventory, fulfillment, cancellation, and refund tools.
+      tool_ids:
+        - kickside.shopify.traits:get_shop_tool
+        - kickside.shopify.traits:list_products_tool
+        - kickside.shopify.traits:get_product_tool
+        - kickside.shopify.traits:list_inventory_levels_tool
+        - kickside.shopify.traits:list_orders_tool
+        - kickside.shopify.traits:get_order_tool
+        - kickside.shopify.traits:list_customers_tool
+        - kickside.shopify.traits:get_customer_tool
+        - kickside.shopify.traits:get_sales_summary_tool
+        - kickside.shopify.traits:update_product_tool
+        - kickside.shopify.traits:adjust_inventory_tool
+        - kickside.shopify.traits:create_fulfillment_tool
+        - kickside.shopify.traits:add_order_note_tags_tool
+        - kickside.shopify.traits:cancel_order_tool
+        - kickside.shopify.traits:create_refund_tool
+
+  # ─── Read Tools (state.read, meta.public: true) ──────────────────────
+  - name: get_shop_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.shopify.security:secret_context_dispatch
+        - kickside.shopify.security:secret_context_read
+        - kickside.shopify.security:provider_http_egress_policy
+        - kickside.shopify.security:deny_private_http
+        - kickside.shopify.security:deny_plain_http
+        - kickside.shopify.security:deny_metadata_http
+    source: file://tools.lua
+    method: get_shop
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.shopify.client:service
+      tool_result: kickside.contract:tool_result
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: Get Shopify Shop
+      tags: [shopify, commerce, store, read-only]
+      llm_alias: ShopifyGetShop
+      llm_description: Fetch store profile, domain, currency, plan, and timezone for a connected Shopify store. Read-only.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string","description":"Optional when bound on the trait."}},"additionalProperties":false}
+
+  - name: list_products_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: list_products
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: List Shopify Products
+      tags: [shopify, products, catalog, read-only]
+      llm_alias: ShopifyListProducts
+      llm_description: List products from a connected Shopify store with optional status, vendor, product_type, collection_id, updated_at_min, and page_info cursor pagination. Read-only.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":250},"status":{"type":"string","enum":["active","archived","draft"]},"vendor":{"type":"string"},"product_type":{"type":"string"},"collection_id":{"type":"string"},"updated_at_min":{"type":"string"},"page_info":{"type":"string"}},"additionalProperties":false}
+
+  - name: get_product_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: get_product
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: Get Shopify Product
+      tags: [shopify, products, catalog, read-only]
+      llm_alias: ShopifyGetProduct
+      llm_description: Read full Shopify product details including variants, SKUs, prices, and inventory_item_ids by numeric product_id. Read-only.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"product_id":{"type":"string","description":"Numeric Shopify product ID."}},"required":["product_id"],"additionalProperties":false}
+
+  - name: list_inventory_levels_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: list_inventory_levels
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: List Shopify Inventory Levels
+      tags: [shopify, inventory, warehouse, read-only]
+      llm_alias: ShopifyListInventoryLevels
+      llm_description: List per-location Shopify inventory levels. Filter by location_ids or inventory_item_ids (defaults to all store locations when omitted). Read-only.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"location_ids":{"type":"array","items":{"type":"string"}},"inventory_item_ids":{"type":"array","items":{"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":250},"updated_at_min":{"type":"string"},"page_info":{"type":"string"}},"additionalProperties":false}
+
+  - name: list_orders_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: list_orders
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: List Shopify Orders
+      tags: [shopify, orders, commerce, read-only]
+      llm_alias: ShopifyListOrders
+      llm_description: List orders from a connected Shopify store with optional status, financial_status, fulfillment_status, date range, and page_info cursor pagination. Read-only.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":250},"status":{"type":"string","enum":["any","open","closed","cancelled"]},"financial_status":{"type":"string"},"fulfillment_status":{"type":"string"},"created_at_min":{"type":"string"},"created_at_max":{"type":"string"},"updated_at_min":{"type":"string"},"page_info":{"type":"string"}},"additionalProperties":false}
+
+  - name: get_order_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: get_order
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: Get Shopify Order
+      tags: [shopify, orders, commerce, read-only]
+      llm_alias: ShopifyGetOrder
+      llm_description: Read full details for a single Shopify order by numeric order_id including line items, fulfillments, refunds, note, and tags. Read-only.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"order_id":{"type":"string","description":"Numeric Shopify order ID."}},"required":["order_id"],"additionalProperties":false}
+
+  - name: list_customers_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: list_customers
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: List Shopify Customers
+      tags: [shopify, customers, crm, read-only]
+      llm_alias: ShopifyListCustomers
+      llm_description: List or search Shopify customers (provide query to search by email, name, or tag). Read-only.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":250},"query":{"type":"string"},"updated_at_min":{"type":"string"},"page_info":{"type":"string"}},"additionalProperties":false}
+
+  - name: get_customer_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: get_customer
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: Get Shopify Customer
+      tags: [shopify, customers, crm, read-only]
+      llm_alias: ShopifyGetCustomer
+      llm_description: Fetch a single Shopify customer profile by numeric customer_id. Read-only.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"customer_id":{"type":"string","description":"Numeric Shopify customer ID."}},"required":["customer_id"],"additionalProperties":false}
+
+  - name: get_sales_summary_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: get_sales_summary
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      mcp:
+        required_scopes: [state.read]
+      title: Get Shopify Sales Summary
+      tags: [shopify, sales, finance, analytics, read-only]
+      llm_alias: ShopifyGetSalesSummary
+      llm_description: Compute per-currency Shopify gross sales, discounts, tax, refunds, net sales, order counts, AOV, and units sold. Currencies are strictly partitioned and never summed together. Read-only.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"status":{"type":"string","enum":["any","open","closed","cancelled"]},"created_at_min":{"type":"string"},"created_at_max":{"type":"string"},"max_pages":{"type":"integer","minimum":1,"maximum":10}},"additionalProperties":false}
+
+  # ─── Approval-Gated Write Tools (state.read + state.write) ───────────
+  - name: update_product_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: update_product
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      mcp:
+        required_scopes: [state.read, state.write]
+      title: Update Shopify Product
+      tags: [shopify, products, catalog, pim, write]
+      llm_alias: ShopifyUpdateProduct
+      llm_description: Update a Shopify product's title, body_html, vendor, product_type, status, tags, or variants. Requires human approval, WRITE access, and read_write access_mode.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"product_id":{"type":"string"},"title":{"type":"string"},"body_html":{"type":"string"},"vendor":{"type":"string"},"product_type":{"type":"string"},"status":{"type":"string","enum":["active","archived","draft"]},"tags":{"type":"string"},"variants":{"type":"array"}},"required":["product_id"],"additionalProperties":false}
+
+  - name: adjust_inventory_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: adjust_inventory
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      mcp:
+        required_scopes: [state.read, state.write]
+      title: Adjust Shopify Inventory
+      tags: [shopify, inventory, warehouse, write]
+      llm_alias: ShopifyAdjustInventory
+      llm_description: Adjust available inventory for an inventory_item_id at a location_id by a signed integer delta. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"location_id":{"type":"string"},"inventory_item_id":{"type":"string"},"available_adjustment":{"type":"integer","minimum":-100000,"maximum":100000},"confirm":{"type":"boolean","const":true}},"required":["location_id","inventory_item_id","available_adjustment","confirm"],"additionalProperties":false}
+
+  - name: create_fulfillment_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: create_fulfillment
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      mcp:
+        required_scopes: [state.read, state.write]
+      title: Create Shopify Fulfillment
+      tags: [shopify, orders, fulfillment, shipping, write]
+      llm_alias: ShopifyCreateFulfillment
+      llm_description: Create a Shopify order fulfillment with optional tracking info and customer notification (supply fulfillment_order_id or order_id). Requires human approval, WRITE access, and read_write access_mode.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"fulfillment_order_id":{"type":"string"},"order_id":{"type":"string"},"fulfillment_order_line_items":{"type":"array"},"tracking_number":{"type":"string"},"tracking_company":{"type":"string"},"tracking_url":{"type":"string"},"notify_customer":{"type":"boolean"},"message":{"type":"string"}},"additionalProperties":false}
+
+  - name: add_order_note_tags_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: add_order_note_tags
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      mcp:
+        required_scopes: [state.read, state.write]
+      title: Add Shopify Order Note or Tags
+      tags: [shopify, orders, fulfillment, crm, write]
+      llm_alias: ShopifyAddOrderNoteTags
+      llm_description: Add or update notes and tags on a Shopify order (appends tags by default to avoid clobbering existing tags). Requires human approval, WRITE access, and read_write access_mode.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"order_id":{"type":"string"},"note":{"type":"string"},"append_note":{"type":"boolean"},"tags":{"oneOf":[{"type":"string"},{"type":"array","items":{"type":"string"}}]},"replace_tags":{"type":"boolean"}},"required":["order_id"],"additionalProperties":false}
+
+  - name: cancel_order_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: cancel_order
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      mcp:
+        required_scopes: [state.read, state.write]
+      title: Cancel Shopify Order
+      tags: [shopify, orders, refunds, write]
+      llm_alias: ShopifyCancelOrder
+      llm_description: Cancel a Shopify order. Pre-fetches the order and returns an already-cancelled idempotent result without a duplicate POST if cancelled_at is already set (Shopify Admin REST does not enforce HTTP Idempotency-Key natively). Requires human approval, read_write access_mode, explicit confirm=true, and idempotency_key (8-255 chars). Pass 64-bit order_id as a string. Any refund amount is checked against max_refund_amount and order.currency.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"order_id":{"type":"string"},"reason":{"type":"string","enum":["customer","fraud","inventory","declined","staff","other"]},"email":{"type":"boolean"},"restock":{"type":"boolean"},"amount":{"type":"number","exclusiveMinimum":0},"currency":{"type":"string"},"confirm":{"type":"boolean","const":true},"idempotency_key":{"type":"string","minLength":8,"maxLength":255}},"required":["order_id","confirm","idempotency_key"],"additionalProperties":false}
+
+  - name: create_refund_tool
+    kind: function.lua
+    security: *tool_security
+    source: file://tools.lua
+    method: create_refund
+    modules: [ctx]
+    imports: *tool_imports
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      mcp:
+        required_scopes: [state.read, state.write]
+      title: Create Shopify Refund
+      tags: [shopify, orders, refunds, payments, write]
+      llm_alias: ShopifyCreateRefund
+      llm_description: Issue a full or partial refund for a Shopify order. Performs REST pre-flight deduplication via [idempotency:<key>] note lookup on GET /orders/{id}/refunds.json (Shopify Admin REST ignores HTTP Idempotency-Key headers; avoid concurrent in-flight calls), verifies currency parity with order.currency, and enforces max_refund_amount server-side. Requires human approval, read_write access_mode, explicit confirm=true, and idempotency_key (8-255 chars). Pass 64-bit IDs as strings.
+      input_schema: |
+        {"type":"object","properties":{"connection_id":{"type":"string"},"order_id":{"type":"string"},"amount":{"type":"number","exclusiveMinimum":0},"currency":{"type":"string"},"parent_id":{"type":"string"},"gateway":{"type":"string"},"note":{"type":"string"},"notify":{"type":"boolean"},"shipping":{"type":"object"},"refund_line_items":{"type":"array"},"transactions":{"type":"array"},"confirm":{"type":"boolean","const":true},"idempotency_key":{"type":"string","minLength":8,"maxLength":255}},"required":["order_id","confirm","idempotency_key"],"additionalProperties":false}

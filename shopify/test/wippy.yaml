@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: shopify-test
+type: application
+description: Standalone Shopify Admin REST API contract, SSRF, refund guardrail, HMAC, source/sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

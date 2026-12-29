@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.shopify.client
+
+entries:
+  - name: url_guard
+    kind: library.lua
+    meta:
+      comment: Strict shop_domain validation, HTTPS:443 *.myshopify.com allowlist, numeric ID validation, and X-Shopify-Access-Token / secret redaction.
+    source: file://url_guard.lua
+    imports:
+      endpoints: kickside.connection:endpoints
+
+  - name: sales
+    kind: library.lua
+    meta:
+      comment: Pure per-currency Shopify sales aggregation (gross, discounts, tax, refunds, net, order counts, AOV, units sold).
+    source: file://sales.lua
+
+  - name: api
+    kind: library.lua
+    meta:
+      comment: Shopify Admin REST API (2025-01) HTTP transport with exact 64-bit integer JSON serialization, fail-closed 2xx validation, Link pagination parsing, and 5xx body + secret redaction.
+    source: file://api.lua
+    modules:
+      - http_client
+      - json
+      - time
+    imports:
+      url_guard: kickside.shopify.client:url_guard
+
+  - name: service
+    kind: library.lua
+    meta:
+      comment: Connection-scoped Shopify service enforcing actor ACLs, NOT_FOUND hiding, read_only enforcement, confirm + idempotency_key, max_refund_amount ceiling, and constant-time Base64 HMAC-SHA256 webhook verification.
+    source: file://service.lua
+    modules:
+      - security
+      - json
+      - hash
+      - base64
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.shopify.client:url_guard
+      api: kickside.shopify.client:api
+      sales: kickside.shopify.client:sales
