@@ -1,6 +1,7 @@
 local test = require("test")
 local sink = require("sink")
 local real_gmail = require("gmail")
+local failure_classification = require("failure_classification")
 local registry = require("registry")
 local json = require("json")
 
@@ -158,7 +159,7 @@ local function define()
     test.eq(r.error.scope,case.scope)
    end
   end)
-  test.it("preserves capacity scope and retry metadata on connection_capacity_wait errors", function()
+  test.it("passes through capacity-scoped RATE_LIMITED errors without details.code shadowing", function()
    local cap_err = errors.new({
     kind = errors.RATE_LIMITED,
     retryable = true,
@@ -171,26 +172,59 @@ local function define()
      retry_after_ms = 4200,
     },
    })
+   local function assert_capacity_passthrough(res: any, err: any, expected_code: string)
+    test.is_nil(res)
+    test.not_nil(err)
+    test.is_true(errors.is(err, errors.RATE_LIMITED))
+    local details = err:details()
+    test.eq(details.scope, "capacity")
+    test.eq(details.code, expected_code)
+    test.eq(details.retry_at_ms, 1893456000123)
+    test.eq(details.retry_after_ms, 4200)
+    local classified = failure_classification.classify(err)
+    test.eq(classified.kind, errors.RATE_LIMITED)
+    test.eq(classified.scope, "capacity")
+    test.eq(classified.retriable, true)
+    test.eq(classified.retry_after_ms, 4200)
+    test.eq(failure_classification.capacity_floor(err), 1893456000123)
+   end
+
+   -- 1. call_err on write path
    local f = fake(); local d = deps(f)
    function d.gmail.create_draft() return nil, cap_err end
-   local r = sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},d)
-   assert_schema(r)
-   test.eq(r.success, false)
-   test.eq(r.error.code, "rate_limited")
-   test.eq(r.error.retriable, true)
-   test.eq(r.error.scope, "capacity")
-   test.eq(r.retry_after_ms, 4200)
-   test.eq(r.error.retry_after_ms, 4200)
-   test.eq(r.error.details.code, "connection_capacity_wait")
-   test.eq(r.error.details.retry_at_ms, 1893456000123)
+   local r, err = sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},d)
+   assert_capacity_passthrough(r, err, "connection_capacity_wait")
 
+   -- 2. call_err on recovery path
    local rf = fake(); local rd = deps(rf)
    function rd.gmail.find_draft_by_message_id() return nil, cap_err end
-   local rr = sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},rd)
-   assert_schema(rr)
-   test.eq(rr.error.scope, "capacity")
-   test.eq(rr.error.details.retry_at_ms, 1893456000123)
-   test.eq(rr.retry_after_ms, 4200)
+   local rr, rerr = sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},rd)
+   assert_capacity_passthrough(rr, rerr, "connection_capacity_wait")
+
+   -- 3. connect() capacity error
+   local cf = fake(); function cf.connect() return nil, cap_err end
+   local cr, cerr = sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},deps(cf))
+   assert_capacity_passthrough(cr, cerr, "connection_capacity_wait")
+
+   -- 4. from_result with capacity details (e.g. provider_capacity)
+   local pf = fake(); local pd = deps(pf)
+   function pd.gmail.create_draft()
+    return {
+     success = false,
+     status_code = 429,
+     error = "provider capacity",
+     error_kind = "rate_limited",
+     retry_after_ms = 4200,
+     details = {
+      code = "provider_capacity",
+      scope = "capacity",
+      retry_at_ms = 1893456000123,
+      retry_after_ms = 4200,
+     },
+    }
+   end
+   local pr, perr = sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},pd)
+   assert_capacity_passthrough(pr, perr, "provider_capacity")
   end)
   test.it("classifies invalid draft_id on delete as permanent invalid_request", function()
    local f=fake()

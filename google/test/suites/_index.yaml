@@ -120,6 +120,7 @@ entries:
     imports:
       sink: kickside.google.sink:gmail_draft_lib
       gmail: kickside.google.client:gmail
+      failure_classification: kickside.automation:failure_classification
       test: wippy.test:test
 
   - name: drive_attachment_test
