@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.s3.client
+entries:
+  - name: url_guard
+    kind: library.lua
+    source: file://url_guard.lua
+    modules:
+      - registry
+
+  - name: sigv4
+    kind: library.lua
+    source: file://sigv4.lua
+    modules:
+      - hash
+
+  - name: xml
+    kind: library.lua
+    source: file://xml.lua
+
+  - name: api
+    kind: library.lua
+    source: file://api.lua
+    modules:
+      - http_client
+      - time
+    imports:
+      url_guard: kickside.s3.client:url_guard
+      sigv4: kickside.s3.client:sigv4
+      xml: kickside.s3.client:xml
+
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    modules:
+      - security
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.s3.client:url_guard
+      api: kickside.s3.client:api
+      projection: kickside.s3.projection:storage_projection

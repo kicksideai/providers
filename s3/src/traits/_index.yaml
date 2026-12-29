@@ -1,0 +1,406 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.s3.traits
+entries:
+  - name: s3_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: S3 Reader
+      icon: tabler:bucket
+      comment: Browse allowed buckets and prefixes, inspect object metadata, read bounded text objects, and generate time-limited presigned GET URLs (read-only).
+      tags: [s3, r2, object-storage, cloudflare, aws, minio, read-only]
+      provider: s3
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use S3ListBuckets, S3ListObjects, S3HeadObject, S3GetObjectText, and
+      S3PresignGetUrl to inspect and read objects from Cloudflare R2, Amazon S3,
+      MinIO, or other S3-compatible object storage. Always respect the connection's
+      allowed_buckets and allowed_prefix guardrails. Check object size with
+      S3HeadObject before calling S3GetObjectText, and prefer S3PresignGetUrl for
+      binary files or objects larger than max_object_bytes. Never guess bucket
+      names outside the allowlist.
+    tools:
+      - kickside.s3.traits:list_buckets_tool
+      - kickside.s3.traits:list_objects_tool
+      - kickside.s3.traits:head_object_tool
+      - kickside.s3.traits:get_object_text_tool
+      - kickside.s3.traits:presign_get_url_tool
+
+  - name: s3_publisher
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: S3 Publisher
+      icon: tabler:bucket
+      comment: Read objects plus approval-gated text uploads, presigned PUT URLs, and object copies with zero delete capability.
+      tags: [s3, r2, object-storage, staging, publish, infrastructure]
+      provider: s3
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use the S3 read tools to verify existing prefixes and keys before publishing.
+      S3PutObjectText, S3PresignPutUrl, and S3CopyObject require explicit human
+      approval, WRITE access, and a connection configured with access_mode = read_write.
+      This capability intentionally excludes object deletion — use S3PresignPutUrl
+      with short TTLs to stage large artifacts from external workers or RunPod pods.
+    tools:
+      - kickside.s3.traits:list_buckets_tool
+      - kickside.s3.traits:list_objects_tool
+      - kickside.s3.traits:head_object_tool
+      - kickside.s3.traits:get_object_text_tool
+      - kickside.s3.traits:presign_get_url_tool
+      - kickside.s3.traits:put_object_text_tool
+      - kickside.s3.traits:presign_put_url_tool
+      - kickside.s3.traits:copy_object_tool
+
+  - name: s3_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: S3 Operator
+      icon: tabler:bucket
+      comment: Full S3/R2 read access plus all approval-gated mutations including single-key object deletion with confirm=true.
+      tags: [s3, r2, object-storage, cloudflare, aws, minio, automation]
+      provider: s3
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use S3ListBuckets, S3ListObjects, and S3HeadObject to inspect targets before
+      proposing any mutation. All write tools (S3PutObjectText, S3PresignPutUrl,
+      S3CopyObject, S3DeleteObject) require explicit human approval, WRITE access,
+      and access_mode = read_write. S3DeleteObject deletes a single object key only
+      and requires confirm = true — inspect with S3HeadObject before deleting.
+    tools:
+      - kickside.s3.traits:list_buckets_tool
+      - kickside.s3.traits:list_objects_tool
+      - kickside.s3.traits:head_object_tool
+      - kickside.s3.traits:get_object_text_tool
+      - kickside.s3.traits:presign_get_url_tool
+      - kickside.s3.traits:put_object_text_tool
+      - kickside.s3.traits:presign_put_url_tool
+      - kickside.s3.traits:copy_object_tool
+      - kickside.s3.traits:delete_object_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: S3 Reader
+      comment: Read-only S3/R2 bucket listing, object listing, metadata inspection, text read, and presigned GET URLs.
+      tool_ids:
+        - kickside.s3.traits:list_buckets_tool
+        - kickside.s3.traits:list_objects_tool
+        - kickside.s3.traits:head_object_tool
+        - kickside.s3.traits:get_object_text_tool
+        - kickside.s3.traits:presign_get_url_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: S3 Operator
+      comment: Read access plus approval-gated S3/R2 put, presigned PUT, copy, and single-key delete operations.
+      tool_ids:
+        - kickside.s3.traits:list_buckets_tool
+        - kickside.s3.traits:list_objects_tool
+        - kickside.s3.traits:head_object_tool
+        - kickside.s3.traits:get_object_text_tool
+        - kickside.s3.traits:presign_get_url_tool
+        - kickside.s3.traits:put_object_text_tool
+        - kickside.s3.traits:presign_put_url_tool
+        - kickside.s3.traits:copy_object_tool
+        - kickside.s3.traits:delete_object_tool
+
+  - name: list_buckets_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.s3.security:secret_context_dispatch
+        - kickside.s3.security:secret_context_read
+        - kickside.s3.security:deny_private_http
+        - kickside.s3.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: List S3 Buckets
+      llm_alias: S3ListBuckets
+      llm_description: List S3/R2 buckets permitted by the connection's allowed_buckets guardrail. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: list_buckets
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.s3.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_objects_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List S3 Objects
+      llm_alias: S3ListObjects
+      llm_description: List objects (ListObjectsV2) in an allowed S3/R2 bucket under an optional prefix with pagination and common prefixes. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Optional bucket name (defaults to connection default_bucket; must be in allowed_buckets)." },
+            "prefix": { "type": "string", "description": "Optional key prefix filter (must start with allowed_prefix when configured)." },
+            "delimiter": { "type": "string", "description": "Optional hierarchy delimiter such as '/'." },
+            "max_keys": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum keys per page (1-1000, default 100)." },
+            "continuation_token": { "type": "string", "description": "Pagination token from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_objects
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: head_object_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Head S3 Object
+      llm_alias: S3HeadObject
+      llm_description: Read S3/R2 object metadata (size, ETag, Content-Type, Last-Modified) without downloading the object body. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Optional bucket name (defaults to default_bucket)." },
+            "key": { "type": "string", "description": "Object key relative to bucket root (no leading / or traversal)." }
+          }
+        }
+    source: file://tools.lua
+    method: head_object
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_object_text_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get S3 Object Text
+      llm_alias: S3GetObjectText
+      llm_description: Download a text/JSON/YAML/Markdown/CSV object from S3/R2 bounded by the connection's max_object_bytes limit. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Optional bucket name (defaults to default_bucket)." },
+            "key": { "type": "string", "description": "Object key relative to bucket root (no leading / or traversal)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_object_text
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: presign_get_url_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Presign S3 GET URL
+      llm_alias: S3PresignGetUrl
+      llm_description: Generate a time-limited AWS SigV4 presigned GET URL for downloading an S3/R2 object (bounded by max_presign_seconds). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Optional bucket name (defaults to default_bucket)." },
+            "key": { "type": "string", "description": "Object key to presign for download." },
+            "expires_in": { "type": "integer", "minimum": 1, "maximum": 86400, "description": "URL lifetime in seconds (bounded by connection max_presign_seconds)." }
+          }
+        }
+    source: file://tools.lua
+    method: presign_get_url
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: put_object_text_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Put S3 Object Text
+      llm_alias: S3PutObjectText
+      llm_description: Upload text content to an S3/R2 object key bounded by max_object_bytes. Requires human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "content"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Optional bucket name (defaults to default_bucket)." },
+            "key": { "type": "string", "description": "Destination object key (must satisfy allowed_prefix when set)." },
+            "content": { "type": "string", "description": "UTF-8 text content to upload (bounded by max_object_bytes)." },
+            "content_type": { "type": "string", "description": "Optional MIME Content-Type (default text/plain; charset=utf-8)." }
+          }
+        }
+    source: file://tools.lua
+    method: put_object_text
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: presign_put_url_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Presign S3 PUT URL
+      llm_alias: S3PresignPutUrl
+      llm_description: Generate a time-limited AWS SigV4 presigned PUT URL for uploading an object directly from external workers or RunPod pods. Requires human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Optional bucket name (defaults to default_bucket)." },
+            "key": { "type": "string", "description": "Destination object key to presign for upload." },
+            "expires_in": { "type": "integer", "minimum": 1, "maximum": 86400, "description": "URL lifetime in seconds (bounded by connection max_presign_seconds)." }
+          }
+        }
+    source: file://tools.lua
+    method: presign_put_url
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: copy_object_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Copy S3 Object
+      llm_alias: S3CopyObject
+      llm_description: Copy an S3/R2 object server-side between allowed buckets and prefixes. Requires human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source_key", "dest_key"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Optional default bucket when source_bucket or dest_bucket is omitted." },
+            "source_bucket": { "type": "string", "description": "Source bucket (defaults to bucket or default_bucket; must be in allowed_buckets)." },
+            "source_key": { "type": "string", "description": "Source object key (must satisfy allowed_prefix when set)." },
+            "dest_bucket": { "type": "string", "description": "Destination bucket (defaults to bucket or default_bucket; must be in allowed_buckets)." },
+            "dest_key": { "type": "string", "description": "Destination object key (must satisfy allowed_prefix when set)." }
+          }
+        }
+    source: file://tools.lua
+    method: copy_object
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: delete_object_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Delete S3 Object
+      llm_alias: S3DeleteObject
+      llm_description: Permanently delete a single S3/R2 object key (no bulk or prefix deletes). Requires confirm=true, human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Optional bucket name (defaults to default_bucket)." },
+            "key": { "type": "string", "description": "Single object key to permanently delete." },
+            "confirm": { "type": "boolean", "const": true, "description": "Must be true to confirm permanent single-object deletion." }
+          }
+        }
+    source: file://tools.lua
+    method: delete_object
+    modules: [ctx]
+    imports: *tool_imports

@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.s3.projection
+
+entries:
+  - name: secret_store
+    kind: env.storage.memory
+    meta:
+      private: true
+      comment: Volatile RAM-only environment storage holding projected S3/R2 credentials referenced via ${env:KICKSIDE_S3_<HASH>_*} in projected config.aws entries. Never persisted to disk or registry history.
+
+  - name: storage_projection
+    kind: library.lua
+    meta:
+      comment: Projects opted-in kickside/s3 connections into RAM-backed env.variable pairs plus config.aws (${env:...} indirection, zero plaintext secrets in registry) and cloudstorage.s3 entries under kickside.s3.projected:*. All node-local mutations are serialized through the LOCAL reconciler actor.
+    source: file://storage_projection.lua
+    modules:
+      - channel
+      - env
+      - funcs
+      - hash
+      - logger
+      - process
+      - registry
+      - time
+      - uuid
+    imports:
+      url_guard: kickside.s3.client:url_guard
+
+  - name: dispatch_request
+    kind: function.lua
+    meta:
+      private: true
+      comment: Delivers serialized sync/remove/reconcile RPC requests to the node-local single-writer S3 projection reconciler actor.
+    security:
+      policies:
+        - kickside.s3.security:projection_wake_local
+        - kickside.s3.security:projection_wake_send
+    source: file://dispatch_request.lua
+    method: deliver
+    modules:
+      - process
+      - time
+
+  - name: wake_reconcilers
+    kind: function.lua
+    meta:
+      private: true
+      type: projection.worker
+      title: S3 Storage Projection Reconciler Wake
+      comment: Publishes kickside.s3.projection reconcile event and directly signals any locally registered S3 projection reconciler hub.
+    security:
+      policies:
+        - kickside.s3.security:projection_wake
+        - kickside.s3.security:projection_wake_local
+        - kickside.s3.security:projection_wake_send
+    source: file://wake_reconcilers.lua
+    method: wake_reconcilers
+    modules:
+      - events
+      - logger
+      - process
+
+  - name: reconciler
+    kind: process.lua
+    meta:
+      comment: Node-local lifecycle-waking and periodic reconciler projecting opted-in S3/R2 connections into kickside.s3.projected:* and pruning orphaned or invalid entries.
+    source: file://reconciler.lua
+    modules:
+      - channel
+      - events
+      - logger
+      - process
+      - time
+    imports:
+      component: kickside.component:component
+      storage_projection: kickside.s3.projection:storage_projection
+
+  - name: process_host
+    kind: ns.requirement
+    default: app:processes
+    meta:
+      value_kind: process.host
+      comment: Process host for the S3 projected-storage reconciler service.
+      description: Process host for the S3 projected-storage reconciler service.
+    targets:
+      - entry: kickside.s3.projection:reconciler.service
+        path: .host
+
+  - name: target_db
+    kind: ns.requirement
+    default: app:db
+    meta:
+      value_kind: db.sql
+      comment: Component database resource the S3 projection reconciler waits for and reads via component.list_runtime_context.
+      description: Component database resource the S3 projection reconciler waits for and reads via component.list_runtime_context.
+    targets:
+      - entry: kickside.s3.projection:reconciler.service
+        path: ".lifecycle.depends_on +="
+      - entry: kickside.s3.security:projection_writer_db
+        path: ".policy.resources +="
+
+  - name: reconciler.service
+    kind: process.service
+    meta:
+      comment: Supervised reconciler projecting opted-in S3 connections into kickside.s3.projected:* registry entries.
+    process: kickside.s3.projection:reconciler
+    host: ""
+    lifecycle:
+      depends_on: [wippy.bootloader:bootloader.service]
+      auto_start: true
+      restart:
+        initial_delay: 2s
+        max_delay: 60s
+        max_attempts: 0
+      security:
+        groups:
+          - kickside.s3.security:projection_writer

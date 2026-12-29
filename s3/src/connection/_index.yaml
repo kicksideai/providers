@@ -1,0 +1,319 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.s3.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [access_key_id], type: string }
+        - { path: [secret_access_key], type: string }
+        - { path: [session_token], type: string }
+      title: S3 Object Storage
+      comment: Connect Cloudflare R2, Amazon S3, MinIO, Backblaze B2, DigitalOcean Spaces, or Wasabi via AWS SigV4 for bucket/prefix-guarded object access, presigned URLs, and pullable object feeds.
+      icon: tabler:bucket
+      provider: s3
+      group: Infrastructure
+      tags: [s3, r2, cloudflare, aws, minio, b2, spaces, wasabi, object-storage, storage, infrastructure]
+      class:
+        - connection
+      projections:
+        - kind: s3.storage.lifecycle
+          on: lifecycle
+          worker_ref: func://kickside.s3.projection:wake_reconcilers
+          worker_config:
+            hub_name: kickside.s3.projection.reconciler
+          events:
+            input:
+              - type: kickside.component.events:created
+              - type: kickside.component.events:updated
+              - type: kickside.component.events:deleted
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: provider_preset
+            label: Provider preset
+            type: select
+            required: false
+            default: cloudflare_r2
+            options:
+              - { value: cloudflare_r2, label: Cloudflare R2 }
+              - { value: aws_s3, label: Amazon S3 }
+              - { value: minio_custom, label: MinIO / S3-Compatible }
+            help: Selects recommended defaults. Cloudflare R2 uses region "auto" and path-style endpoints.
+          - key: endpoint_url
+            label: Endpoint URL
+            type: url
+            required: true
+            placeholder: https://<account_id>.r2.cloudflarestorage.com
+            help: Public HTTPS S3 API endpoint (e.g. https://<account_id>.r2.cloudflarestorage.com or https://s3.us-east-1.amazonaws.com).
+          - key: region
+            label: Region
+            type: text
+            required: true
+            default: auto
+            placeholder: auto
+            help: Use "auto" for Cloudflare R2, or the AWS/provider region (e.g. us-east-1).
+          - key: default_bucket
+            label: Default bucket
+            type: text
+            required: true
+            placeholder: my-artifacts
+            help: Primary bucket name used for connection tests and when no bucket is specified.
+          - key: access_key_id
+            label: Access key ID
+            type: password
+            required: true
+            placeholder: AKIA... or R2 access key ID
+            help: Stored encrypted in private component context; never returned to callers.
+          - key: secret_access_key
+            label: Secret access key
+            type: password
+            required: true
+            placeholder: Secret access key
+            help: Stored encrypted in private component context; used only for SigV4 signing.
+          - key: session_token
+            label: Session token
+            type: password
+            required: false
+            advanced: true
+            placeholder: Optional AWS STS temporary session token
+            help: Optional temporary STS session token sent as X-Amz-Security-Token.
+          - key: path_style
+            label: Use path-style URLs
+            type: checkbox
+            required: false
+            default: true
+            help: Uses https://<endpoint>/<bucket>/<key> (recommended for Cloudflare R2, MinIO, and custom endpoints).
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for browsing, reading & presigned GET)" }
+              - { value: read_write, label: "Read & write (allows approval-gated put, presign PUT, copy & delete)" }
+            help: Server-side guardrail controlling whether any mutating object operation is permitted.
+          - key: allowed_buckets
+            label: Allowed buckets
+            type: text
+            required: false
+            placeholder: bucket-a, bucket-b
+            help: Optional comma-separated bucket allowlist. Defaults strictly to [default_bucket] when left empty.
+          - key: allowed_prefix
+            label: Allowed key prefix
+            type: text
+            required: false
+            placeholder: staging/
+            help: Optional key prefix guardrail. When set, every list, head, read, presign, write, copy, and delete key must start with this prefix.
+          - key: project_storage_entry
+            label: Project native storage registry entry
+            type: checkbox
+            required: false
+            advanced: true
+            default: false
+            help: "Opt-in: projects a native Wippy cloudstorage.s3 entry (kickside.s3.projected:<name>) so KickSide Uploads (storage_s3) and Storage S3 can bind to this connection. Requires permanent keys (no STS session_token) and path_style = true."
+          - key: projected_entry_name
+            label: Projected entry name
+            type: text
+            required: false
+            advanced: true
+            placeholder: r2-uploads
+            help: Optional slug matching ^[a-z0-9][a-z0-9_-]{1,62}$ for kickside.s3.projected:<name>. Defaults to a sanitized slug derived from the connection ID.
+          - key: max_object_bytes
+            label: Max object size (bytes)
+            type: text
+            required: false
+            advanced: true
+            default: '10485760'
+            help: Maximum size in bytes for inline text reads and writes (default 10485760 = 10 MB; use presigned URLs for larger blobs).
+          - key: max_presign_seconds
+            label: Max presign TTL (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: '3600'
+            help: Maximum lifetime in seconds for generated presigned GET/PUT URLs (60–86400, default 3600).
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: '20'
+            help: HTTP request timeout in seconds (3–120, default 20).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.s3.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.s3.connection:get_status
+          test_connection: kickside.s3.connection:test_connection
+          discover_resources: kickside.s3.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.s3.connection:delete
+      - contract: kickside.s3:client
+        context_required:
+          - component_id
+        methods:
+          list_buckets: kickside.s3.connection:list_buckets
+          list_objects: kickside.s3.connection:list_objects
+          head_object: kickside.s3.connection:head_object
+          get_object_text: kickside.s3.connection:get_object_text
+          presign_get_url: kickside.s3.connection:presign_get_url
+          put_object_text: kickside.s3.connection:put_object_text
+          presign_put_url: kickside.s3.connection:presign_put_url
+          copy_object: kickside.s3.connection:copy_object
+          delete_object: kickside.s3.connection:delete_object
+          sync_projected_storage: kickside.s3.connection:sync_projected_storage
+          get_projected_entry: kickside.s3.connection:get_projected_entry
+
+  - name: get_status
+    kind: function.lua
+    source: file://connection.lua
+    method: get_status
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.s3.client:service
+
+  - name: test_connection
+    kind: function.lua
+    security: &outbound_security
+      policies:
+        - kickside.s3.security:secret_context_dispatch
+        - kickside.s3.security:secret_context_read
+        - kickside.s3.security:deny_private_http
+        - kickside.s3.security:deny_plain_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: discover_resources
+    kind: function.lua
+    security: *outbound_security
+    source: file://connection.lua
+    method: discover_resources
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: delete
+    kind: function.lua
+    security:
+      policies:
+        - kickside.s3.security:secret_context_dispatch
+        - kickside.s3.security:secret_context_read
+        - kickside.s3.security:projection_dispatch
+        - kickside.s3.security:projection_monitor
+    source: file://connection.lua
+    method: delete
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_buckets
+    kind: function.lua
+    security: *outbound_security
+    source: file://connection.lua
+    method: list_buckets
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_objects
+    kind: function.lua
+    security: *outbound_security
+    source: file://connection.lua
+    method: list_objects
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: head_object
+    kind: function.lua
+    security: *outbound_security
+    source: file://connection.lua
+    method: head_object
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_object_text
+    kind: function.lua
+    security: *outbound_security
+    source: file://connection.lua
+    method: get_object_text
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: presign_get_url
+    kind: function.lua
+    security: *outbound_security
+    source: file://connection.lua
+    method: presign_get_url
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: put_object_text
+    kind: function.lua
+    security: *outbound_security
+    source: file://connection.lua
+    method: put_object_text
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: presign_put_url
+    kind: function.lua
+    security: *outbound_security
+    source: file://connection.lua
+    method: presign_put_url
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: copy_object
+    kind: function.lua
+    security: *outbound_security
+    source: file://connection.lua
+    method: copy_object
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: delete_object
+    kind: function.lua
+    security: *outbound_security
+    source: file://connection.lua
+    method: delete_object
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: sync_projected_storage
+    kind: function.lua
+    security:
+      policies:
+        - kickside.s3.security:secret_context_dispatch
+        - kickside.s3.security:secret_context_read
+        - kickside.s3.security:projection_dispatch
+        - kickside.s3.security:projection_monitor
+    source: file://connection.lua
+    method: sync_projected_storage
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_projected_entry
+    kind: function.lua
+    security:
+      policies:
+        - kickside.s3.security:secret_context_dispatch
+        - kickside.s3.security:secret_context_read
+        - kickside.s3.security:projection_registry_read
+        - kickside.s3.security:projection_endpoints_read
+    source: file://connection.lua
+    method: get_projected_entry
+    modules: [ctx]
+    imports: *conn_imports

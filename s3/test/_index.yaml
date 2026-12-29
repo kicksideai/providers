@@ -1,0 +1,441 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: app
+entries:
+  - name: dep.wippy.test
+    kind: ns.dependency
+    component: wippy/test
+    version: '*'
+  - name: dep.kickside.security
+    kind: ns.dependency
+    version: '*'
+    component: kickside/security
+    parameters:
+      - name: api_router
+        value: app:api
+      - name: ui_server
+        value: app:gateway
+      - name: target_db
+        value: app:db
+      - name: process_host
+        value: app:processes
+  - name: db
+    kind: db.sql.sqlite
+    foreign_keys: true
+    file: ':memory:'
+  - name: env_storage
+    kind: env.storage.file
+    meta:
+      type: envstorage
+    file_path: ./.wippy/test.env
+    auto_create: true
+  - name: temp_fs
+    kind: fs.directory
+    directory: ./.wippy
+  - name: gateway
+    kind: http.service
+    addr: :19149
+    lifecycle:
+      auto_start: false
+  - name: api
+    kind: http.router
+    meta:
+      server: gateway
+    prefix: /api
+  - name: api_public
+    kind: http.router
+    meta:
+      server: gateway
+    prefix: /public
+  - name: processes
+    kind: process.host
+    lifecycle:
+      auto_start: false
+  - name: user
+    kind: security.policy
+    groups:
+      - s3_test
+    policy:
+      resources: '*'
+      actions: '*'
+      effect: allow
+  - name: admin
+    kind: security.policy
+    groups:
+      - s3_test_admin
+    policy:
+      resources: '*'
+      actions: '*'
+      effect: allow
+  - name: session_delegate_stub
+    kind: function.lua
+    source: file://session_delegate_stub.lua
+    method: handler
+  - name: dep.kickside.users
+    kind: ns.dependency
+    component: kickside/users
+    version: '*'
+    parameters:
+      - name: kickside.users:public_router
+        value: app:api_public
+      - name: kickside.users:api_router
+        value: app:api
+      - name: kickside.users:target_db
+        value: app:db
+      - name: kickside.users:user_security_scope
+        value: app:user
+      - name: kickside.users:admin_security_scope
+        value: app:admin
+      - name: kickside.users:login_role_resource
+        value: app:*
+      - name: kickside.users:ui_server
+        value: app:gateway
+  - name: dep.kickside.s3
+    kind: ns.dependency
+    component: kickside/s3
+    version: '*'
+    parameters:
+      - name: kickside.s3.projection:process_host
+        value: app:processes
+      - name: kickside.s3.projection:target_db
+        value: app:db
+      - name: kickside.settings:target_db
+        value: app:db
+      - name: kickside.settings:api_router
+        value: app:api
+      - name: kickside.settings:ui_server
+        value: app:gateway
+      - name: kickside.component:target_db
+        value: app:db
+      - name: kickside.component:api_router
+        value: app:api
+      - name: kickside.component:lifecycle_impl
+        value: kickside.core.lifecycle:component_lifecycle_impl
+      - name: kickside.connection:api_router
+        value: app:api
+      - name: kickside.connection:ui_server
+        value: app:gateway
+      - name: kickside.uploads.security:user_security_scope
+        value: app:user
+      - name: kickside.core.retention:user_security_scope
+        value: app:user
+      - name: kickside.core.threads:user_security_scope
+        value: app:user
+      - name: kickside.core.threads.hydration:user_security_scope
+        value: app:user
+      - name: kickside.core:target_db
+        value: app:db
+      - name: kickside.core.lifecycle:process_host
+        value: app:processes
+      - name: kickside.core.lifecycle:user_lifecycle_grant
+        value:
+          subject_id: app:user
+          subject_type: group
+          access_mask: 2
+      - name: kickside.core.lifecycle:admin_lifecycle_grant
+        value:
+          subject_id: app:admin
+          subject_type: group
+          access_mask: 3
+      - name: kickside.core.retention:process_host
+        value: app:processes
+      - name: kickside.core.threads:process_host
+        value: app:processes
+      - name: kickside.core.projections:process_host
+        value: app:processes
+      - name: kickside.core.retention:api_router
+        value: app:api
+      - name: kickside.core.threads:api_router
+        value: app:api
+      - name: kickside.core.threads.hydration:api_router
+        value: app:api
+      - name: kickside.core.projections:api_router
+        value: app:api
+      - name: kickside.core.retention:env_storage
+        value: app:env_storage
+      - name: kickside.core.projections:env_storage
+        value: app:env_storage
+      - name: kickside.core.jobs:target_db
+        value: app:db
+      - name: kickside.core.jobs:temp_fs
+        value: app:temp_fs
+      - name: kickside.core.jobs:process_host
+        value: app:processes
+      - name: kickside.core.jobs:api_router
+        value: app:api
+      - name: kickside.core.scheduler:process_host
+        value: app:processes
+      - name: kickside.core.scheduler:env_storage
+        value: app:env_storage
+      - name: kickside.uploads:database_resource
+        value: app:db
+      - name: kickside.uploads:env_storage
+        value: app:env_storage
+      - name: kickside.uploads:api_router
+        value: app:api
+      - name: kickside.uploads:storage_id
+        value: app:temp_fs
+      - name: kickside.uploads:ui_server
+        value: app:gateway
+      - name: wippy.bootloader:application_host
+        value: app:processes
+      - name: wippy.bootloader:env_storage
+        value: app:env_storage
+      - name: wippy.llm:process_host
+        value: app:processes
+      - name: wippy.llm:env_storage
+        value: app:env_storage
+      - name: wippy.migration:app_db
+        value: app:db
+      - name: wippy.session:api_router
+        value: app:api
+      - name: wippy.session:database_resource
+        value: app:db
+      - name: wippy.session:default_host
+        value: app:processes
+      - name: wippy.session:delegation_func_id
+        value: app:session_delegate_stub
+      - name: wippy.session:env_storage
+        value: app:env_storage
+      - name: wippy.views:api_router
+        value: app:api_public
+      - name: wippy.views:env_storage
+        value: app:env_storage
+
+  - name: url_guard_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: s3
+    source: file://url_guard_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      url_guard: kickside.s3.client:url_guard
+
+  - name: sigv4_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: s3
+    source: file://sigv4_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      sigv4: kickside.s3.client:sigv4
+
+  - name: s3_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: s3
+    source: file://s3_test.lua
+    method: run
+    security:
+      actor: { id: "6b2e9b52-4f0e-4c41-9a43-3f1b8a2c7e11" }
+      policies: [app:user]
+    modules:
+      - security
+    imports:
+      test: wippy.test:test
+      api: kickside.s3.client:api
+      service: kickside.s3.client:service
+      xml: kickside.s3.client:xml
+
+  - name: tool_auth_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: s3
+    source: file://tool_auth_test.lua
+    method: run
+    security:
+      actor: { id: "8c3f9b52-4f0e-4c41-9a43-3f1b8a2c7e22" }
+      policies: [app:user]
+    modules:
+      - contract
+      - funcs
+      - json
+      - registry
+      - security
+      - uuid
+    imports:
+      test: wippy.test:test
+      component: kickside.component:component
+
+  - name: source_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: s3
+    source: file://source_test.lua
+    method: run
+    security:
+      actor: { id: "9d4f9b52-4f0e-4c41-9a43-3f1b8a2c7e33" }
+      policies: [app:user]
+    modules:
+      - funcs
+      - contract
+      - registry
+      - security
+    imports:
+      test: wippy.test:test
+      pull_core: kickside.s3.source:pull_core
+
+  - name: projection_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: s3
+    source: file://projection_test.lua
+    method: run
+    security:
+      actor: { id: "af5f9b52-4f0e-4c41-9a43-3f1b8a2c7e44" }
+      policies: [app:user]
+    modules:
+      - channel
+      - cloudstorage
+      - contract
+      - env
+      - funcs
+      - json
+      - process
+      - registry
+      - security
+      - time
+      - uuid
+    imports:
+      test: wippy.test:test
+      component: kickside.component:component
+      projection: kickside.s3.projection:storage_projection
+      reconciler: kickside.s3.projection:reconciler
+      service: kickside.s3.client:service
+      api: kickside.s3.client:api
+
+  - name: allow_lp_probe
+    kind: security.policy
+    policy:
+      resources:
+        - app:least_priv_reconcile_probe
+      actions:
+        - funcs.call
+      effect: allow
+
+  - name: allow_wake_reconcilers
+    kind: security.policy
+    policy:
+      resources:
+        - kickside.s3.projection:wake_reconcilers
+      actions:
+        - funcs.call
+      effect: allow
+
+  - name: test_host_component_config
+    kind: security.policy
+    meta:
+      comment: Test-only host component DB config read policy (models host platform policy without borrowing service_only projection_writer_* policies).
+    policy:
+      resources:
+        - kickside.component:db_config
+      actions:
+        - registry.get
+      effect: allow
+
+  - name: test_host_component_db
+    kind: security.policy
+    meta:
+      comment: Test-only host component DB read policy (models host platform policy without borrowing service_only projection_writer_* policies).
+    policy:
+      resources:
+        - app:db
+      actions:
+        - db.get
+      effect: allow
+
+  - name: nil_actor_teardown_reg
+    kind: security.policy
+    groups:
+      - app:nil_actor_teardown_group
+    policy:
+      resources:
+        - app.s3.test.nil_actor_teardown
+      actions:
+        - process.registry.register
+        - process.registry.unregister
+      effect: allow
+
+  - name: nil_actor_teardown_helper
+    kind: security.policy
+    groups:
+      - app:nil_actor_teardown_group
+    policy:
+      resources:
+        - '*'
+      actions:
+        - process.send
+      effect: allow
+
+  - name: nil_actor_teardown_policy_read
+    kind: security.policy
+    groups:
+      - app:nil_actor_teardown_group
+    policy:
+      resources:
+        - kickside.s3.security:module_access
+        - kickside.s3.security:module_runtime
+        - kickside.contract:deletable
+        - kickside.s3.connection:connection
+        - custom
+        - security
+        - delete
+      actions:
+        - contract.call
+        - contract.get
+        - contract.open
+        - contract.security
+        - registry.get
+        - security.policy.get
+        - security.scope.create
+      effect: allow
+
+  - name: nil_actor_teardown_worker
+    kind: process.lua
+    meta:
+      type: test_helper
+    source: file://nil_actor_teardown_worker.lua
+    method: main
+    modules:
+      - channel
+      - contract
+      - process
+      - security
+
+  - name: nil_actor_teardown_service
+    kind: process.service
+    process: app:nil_actor_teardown_worker
+    host: app:processes
+    lifecycle:
+      auto_start: true
+      depends_on:
+        - wippy.bootloader:bootloader.service
+      restart:
+        initial_delay: 100ms
+        max_delay: 1s
+        max_attempts: 3
+      security:
+        groups:
+          - app:nil_actor_teardown_group
+
+  - name: least_priv_reconcile_probe
+    kind: function.lua
+    meta:
+      type: test_helper
+    source: file://least_priv_reconcile_probe.lua
+    method: run
+    modules:
+      - events
+      - process
+      - registry
+    imports:
+      reconciler: kickside.s3.projection:reconciler
+      projection: kickside.s3.projection:storage_projection

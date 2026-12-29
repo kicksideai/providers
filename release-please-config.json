@@ -439,6 +439,16 @@
         "datadog/.wippy",
         "datadog/wippy.lock"
       ]
+    },
+    "s3": {
+      "component": "s3",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "s3/test",
+        "s3/.wippy",
+        "s3/wippy.lock"
+      ]
     }
   }
 }

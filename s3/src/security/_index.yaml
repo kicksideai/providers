@@ -1,0 +1,427 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.s3.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: S3 Object Storage
+      surface: kickside.s3
+      intent: module_access
+      includes:
+        - kickside.s3.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.s3:client
+        - kickside.s3:endpoints
+        - kickside.s3.connection:connection
+        - kickside.s3.connection:get_status
+        - kickside.s3.connection:test_connection
+        - kickside.s3.connection:discover_resources
+        - kickside.s3.connection:delete
+        - kickside.s3.connection:list_buckets
+        - kickside.s3.connection:list_objects
+        - kickside.s3.connection:head_object
+        - kickside.s3.connection:get_object_text
+        - kickside.s3.connection:presign_get_url
+        - kickside.s3.connection:put_object_text
+        - kickside.s3.connection:presign_put_url
+        - kickside.s3.connection:copy_object
+        - kickside.s3.connection:delete_object
+        - kickside.s3.connection:get_projected_entry
+        - kickside.s3.source:pull_objects
+        - kickside.s3.source:pull_objects_keys
+        - kickside.s3.source:s3_objects_source
+        - kickside.s3.source:s3_objects
+        - kickside.s3.docs:pages.connectors.s3.cloudflare-r2
+        - kickside.s3.docs:pages.connectors.s3.aws-s3-iam
+        - kickside.s3.docs:pages.connectors.s3.presigned-staging
+        - kickside.s3.docs:pages.connectors.s3.kb10-and-workflows
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.s3:client
+        - kickside.s3:endpoints
+        - kickside.s3.connection:connection
+        - kickside.s3.connection:get_status
+        - kickside.s3.connection:test_connection
+        - kickside.s3.connection:discover_resources
+        - kickside.s3.connection:delete
+        - kickside.s3.connection:list_buckets
+        - kickside.s3.connection:list_objects
+        - kickside.s3.connection:head_object
+        - kickside.s3.connection:get_object_text
+        - kickside.s3.connection:presign_get_url
+        - kickside.s3.connection:put_object_text
+        - kickside.s3.connection:presign_put_url
+        - kickside.s3.connection:copy_object
+        - kickside.s3.connection:delete_object
+        - kickside.s3.connection:get_projected_entry
+        - kickside.s3.source:pull_objects
+        - kickside.s3.source:pull_objects_keys
+        - kickside.s3.source:s3_objects_source
+        - kickside.s3.source:s3_objects
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: projection_admin
+    kind: security.policy
+    meta:
+      title: S3 Storage Projection Admin
+      surface: kickside.s3
+      intent: module_access
+      comment: Grants explicit administrative authorization (additive to module_access) to project S3/R2 connections into global kickside.s3.projected:* cloudstorage.s3 registry entries. Assign only to host/storage administrators.
+    groups: []
+    policy:
+      resources:
+        - kickside.s3:client
+        - kickside.s3.connection:connection
+        - kickside.s3.connection:sync_projected_storage
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: S3 Reader
+      surface: kickside.s3
+      intent: tool_access
+      comment: Read-only S3/R2 bucket listing, object listing, metadata inspection, bounded text download, and presigned GET URL generation.
+    groups: []
+    policy:
+      actions:
+        - registry.get
+        - registry.find
+        - funcs.call
+        - funcs.security
+      resources:
+        - kickside.s3.traits:s3_reader
+        - kickside.s3.traits:preset.reader
+        - kickside.s3.traits:list_buckets_tool
+        - kickside.s3.traits:list_objects_tool
+        - kickside.s3.traits:head_object_tool
+        - kickside.s3.traits:get_object_text_tool
+        - kickside.s3.traits:presign_get_url_tool
+      effect: allow
+
+  - name: publisher_tools
+    kind: security.policy
+    meta:
+      title: S3 Publisher
+      surface: kickside.s3
+      intent: tool_access
+      comment: Read access plus approval-gated object text upload, presigned PUT URL generation, and object copy (zero delete).
+    groups: []
+    policy:
+      actions:
+        - registry.get
+        - registry.find
+        - funcs.call
+        - funcs.security
+      resources:
+        - kickside.s3.traits:s3_publisher
+        - kickside.s3.traits:list_buckets_tool
+        - kickside.s3.traits:list_objects_tool
+        - kickside.s3.traits:head_object_tool
+        - kickside.s3.traits:get_object_text_tool
+        - kickside.s3.traits:presign_get_url_tool
+        - kickside.s3.traits:put_object_text_tool
+        - kickside.s3.traits:presign_put_url_tool
+        - kickside.s3.traits:copy_object_tool
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: S3 Operator
+      surface: kickside.s3
+      intent: tool_access
+      comment: Full S3/R2 read access plus all approval-gated write operations including single-key object deletion.
+    groups: []
+    policy:
+      actions:
+        - registry.get
+        - registry.find
+        - funcs.call
+        - funcs.security
+      resources:
+        - kickside.s3.traits:s3_operator
+        - kickside.s3.traits:preset.operator
+        - kickside.s3.traits:list_buckets_tool
+        - kickside.s3.traits:list_objects_tool
+        - kickside.s3.traits:head_object_tool
+        - kickside.s3.traits:get_object_text_tool
+        - kickside.s3.traits:presign_get_url_tool
+        - kickside.s3.traits:put_object_text_tool
+        - kickside.s3.traits:presign_put_url_tool
+        - kickside.s3.traits:copy_object_tool
+        - kickside.s3.traits:delete_object_tool
+      effect: allow
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.s3.connection:connection
+      effect: allow
+
+  - name: projection_registry_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - registry.overlay.get
+      resources:
+        - kickside.s3:projection
+      effect: allow
+
+  - name: projection_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - funcs.call
+      resources:
+        - kickside.s3.projection:dispatch_request
+      effect: allow
+
+  - name: projection_monitor
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - process.monitor
+        - process.unmonitor
+      resources: '*'
+      effect: allow
+
+  - name: projection_endpoints_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - registry.get
+      resources:
+        - kickside.s3:endpoints
+      effect: allow
+
+  - name: projection_wake
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - events.send
+      resources:
+        - kickside.s3.projection
+      effect: allow
+
+  - name: projection_wake_local
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - process.registry.lookup
+      resources:
+        - kickside.s3.projection.reconciler
+      effect: allow
+
+  - name: projection_wake_send
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - process.send
+      resources: '*'
+      effect: allow
+
+  - name: projection_writer_overlay
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups:
+      - kickside.s3.security:projection_writer
+    policy:
+      actions:
+        - registry.overlay.get
+        - registry.overlay.apply
+      resources:
+        - kickside.s3:projection
+      effect: allow
+
+  - name: projection_writer_entries
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups:
+      - kickside.s3.security:projection_writer
+    policy:
+      actions:
+        - registry.overlay.create.env.variable
+        - registry.overlay.update.env.variable
+        - registry.overlay.delete.env.variable
+        - registry.overlay.create.config.aws
+        - registry.overlay.update.config.aws
+        - registry.overlay.delete.config.aws
+        - registry.overlay.create.cloudstorage.s3
+        - registry.overlay.update.cloudstorage.s3
+        - registry.overlay.delete.cloudstorage.s3
+      resources:
+        - kickside.s3.projected:*
+      effect: allow
+
+  - name: projection_writer_endpoints
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups:
+      - kickside.s3.security:projection_writer
+    policy:
+      actions:
+        - registry.get
+        - registry.find
+      resources:
+        - kickside.s3.projected:*
+        - kickside.s3:endpoints
+        - kickside.component:db_config
+      effect: allow
+
+  - name: projection_writer_db
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups:
+      - kickside.s3.security:projection_writer
+    policy:
+      actions:
+        - db.get
+      resources: []
+      effect: allow
+
+  - name: projection_writer_env
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups:
+      - kickside.s3.security:projection_writer
+    policy:
+      actions:
+        - env.set
+      resources:
+        - KICKSIDE_S3_*
+      effect: allow
+
+  - name: projection_writer_hub
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups:
+      - kickside.s3.security:projection_writer
+    policy:
+      actions:
+        - process.registry.register
+        - process.registry.unregister
+        - process.registry.lookup
+      resources:
+        - kickside.s3.projection.reconciler
+      effect: allow
+
+  - name: projection_writer_events
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups:
+      - kickside.s3.security:projection_writer
+    policy:
+      actions:
+        - events.subscribe
+      resources:
+        - registry
+        - kickside.s3.projection
+      effect: allow
+
+  - name: projection_writer_reply
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups:
+      - kickside.s3.security:projection_writer
+    policy:
+      actions:
+        - process.send
+      resources: '*'
+      effect: allow
+
+  - name: projection_writer_component
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups:
+      - kickside.s3.security:projection_writer
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:list_runtime_context
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: projection_writer_secrets
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups:
+      - kickside.s3.security:projection_writer
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.s3.connection:connection
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
