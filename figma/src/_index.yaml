@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.figma
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Figma
+      comment: Figma REST API v1 connector with canonical kickside/oauth persistence and token refresh, Personal Access Token (X-Figma-Token) support, typed kickside.figma:client contract, read-only default, allowed_file_keys scoping, approval-gated comment & reaction tools, 3 pullable design sources with reconcile, an at_most_once writable comment sink, and secret-isolated Webhooks v2 passcode verification.
+
+  - name: env_storage
+    kind: ns.requirement
+    meta:
+      value_kind: env.storage
+      comment: Host env storage for Figma OAuth 2.0 application credentials.
+      description: Host env storage for Figma OAuth 2.0 application credentials.
+    targets:
+      - entry: kickside.figma.oauth:client_id
+        path: .storage
+      - entry: kickside.figma.oauth:client_secret
+        path: .storage
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: dep.kickside.oauth
+    kind: ns.dependency
+    component: kickside/oauth
+    version: '>=0.1.54'
+
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '>=0.3.30'
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Figma REST API v1 client contract bound to a Figma connection component so downstream modules inspect files, nodes, comments, versions, components, and image renders or post review comments without reading raw credentials.
+    methods:
+      - name: get_me
+        description: Fetch the authenticated Figma user profile (GET /v1/me).
+      - name: list_team_projects
+        description: List projects in a Figma team (GET /v1/teams/{team_id}/projects).
+      - name: list_project_files
+        description: List files in a Figma project (GET /v1/projects/{project_id}/files), filtered by allowed_file_keys when configured.
+      - name: get_file
+        description: Fetch a Figma file document tree with bounded depth (default 2) (GET /v1/files/{file_key}).
+      - name: get_file_nodes
+        description: Fetch specific Figma nodes/frames by node IDs with bounded depth (GET /v1/files/{file_key}/nodes).
+      - name: get_file_metadata
+        description: Fetch lightweight Figma file metadata without loading the full document tree (GET /v1/files/{file_key}/meta).
+      - name: list_file_comments
+        description: List review comments on a Figma file (GET /v1/files/{file_key}/comments).
+      - name: list_file_versions
+        description: List version history snapshots for a Figma file (GET /v1/files/{file_key}/versions).
+      - name: list_team_components
+        description: List published library components for a Figma team with cursor pagination (GET /v1/teams/{team_id}/components).
+      - name: get_file_images
+        description: Render export URLs (PNG, JPG, SVG, PDF) for specific Figma node IDs (GET /v1/images/{file_key}).
+      - name: post_comment
+        description: Post a comment or threaded reply on a Figma file (requires WRITE access, read_write access_mode, allowed_file_keys compliance, and confirm=true).
+      - name: delete_comment
+        description: Delete an authored comment from a Figma file (requires WRITE access, read_write access_mode, allowed_file_keys compliance, and confirm=true).
+      - name: add_comment_reaction
+        description: Add an emoji reaction to a Figma file comment (requires WRITE access, read_write access_mode, allowed_file_keys compliance, and confirm=true).
+      - name: verify_webhook_passcode
+        description: Verify a Figma Webhooks v2 payload passcode in constant time against the connection or workspace webhook_passcode (zero outbound HTTP).
+      - name: normalize_webhook_payload
+        description: Normalize a Figma Webhooks v2 event payload into safe, passcode-stripped metadata (pure function, zero policies).

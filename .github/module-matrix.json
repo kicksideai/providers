@@ -545,6 +545,16 @@
       "module": "asana",
       "engine": "postgres",
       "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C asana lockrefresh\ncd asana/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_asana\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 --ns 'kickside.asana' --ns 'kickside.asana.*' --ns 'app' --ns 'app.*'\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path asana '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config asana --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "figma",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C figma lockrefresh\ncd figma/test\nwippy lint --ns 'kickside.figma' --ns 'kickside.figma.*' --ns 'app' --ns 'app.*'\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path figma '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config figma --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "figma",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C figma lockrefresh\ncd figma/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_figma\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 --ns 'kickside.figma' --ns 'kickside.figma.*' --ns 'app' --ns 'app.*'\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path figma '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config figma --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
     }
   ]
 }

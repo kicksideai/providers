@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.figma.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [access_token], type: string }
+        - { path: [webhook_passcode], type: string }
+      title: Figma (Personal Access Token)
+      comment: Connect Figma with a Personal Access Token (sent via X-Figma-Token header) for design inspection, file/node reading, review comments, and component syncs. For team OAuth 2.0 with automatic token refresh, authorize via Figma OAuth 2.0 (kickside.figma.oauth:provider).
+      icon: tabler:brand-figma
+      provider: figma
+      group: Design
+      tags: [figma, design, design-review, components, handoff, webhooks]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: access_token
+            label: Personal Access Token
+            type: password
+            required: true
+            placeholder: figd_...
+            help: Generate a Personal Access Token in Figma Account Settings -> Security. Sent exclusively via the X-Figma-Token header and stored encrypted in private component context.
+          - key: default_team_id
+            label: Default Team ID
+            type: text
+            required: false
+            placeholder: "1234567890123456789"
+            help: Optional numeric Figma Team ID used for project discovery, published library component listing, and team sources.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for design inspection, image exports, and sync sources)" }
+              - { value: read_write, label: "Read & write (allows approval-gated comments, reactions, comment deletion, and comment sink writes)" }
+            help: Controls whether mutating Figma comment and reaction operations are permitted on this connection.
+          - key: allowed_file_keys
+            label: Allowed file keys
+            type: text
+            required: false
+            placeholder: abc123XYZ, def456UVW
+            help: Optional comma-separated list of Figma file keys. When set, file reads, image exports, comments, sources, and sink writes are strictly scoped to these files.
+          - key: webhook_passcode
+            label: Webhook passcode
+            type: password
+            required: false
+            advanced: true
+            placeholder: Optional Figma Webhooks v2 passcode (max 100 chars)
+            help: Optional Figma Webhooks v2 passcode verified in constant time by verify_webhook_passcode.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: "30"
+            placeholder: "30"
+            help: HTTP request timeout in seconds (5-120, parsed as integer string).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.figma.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.figma.connection:get_status
+          test_connection: kickside.figma.connection:test_connection
+          discover_resources: kickside.figma.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.figma.connection:delete
+      - contract: kickside.figma:client
+        context_required:
+          - component_id
+        methods:
+          get_me: kickside.figma.connection:get_me
+          list_team_projects: kickside.figma.connection:list_team_projects
+          list_project_files: kickside.figma.connection:list_project_files
+          get_file: kickside.figma.connection:get_file
+          get_file_nodes: kickside.figma.connection:get_file_nodes
+          get_file_metadata: kickside.figma.connection:get_file_metadata
+          list_file_comments: kickside.figma.connection:list_file_comments
+          list_file_versions: kickside.figma.connection:list_file_versions
+          list_team_components: kickside.figma.connection:list_team_components
+          get_file_images: kickside.figma.connection:get_file_images
+          post_comment: kickside.figma.connection:post_comment
+          delete_comment: kickside.figma.connection:delete_comment
+          add_comment_reaction: kickside.figma.connection:add_comment_reaction
+          verify_webhook_passcode: kickside.figma.connection:verify_webhook_passcode
+          normalize_webhook_payload: kickside.figma.connection:normalize_webhook_payload
+
+  - name: get_status
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: get_status
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: delete
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: delete
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: test_connection
+    kind: function.lua
+    security: &conn_http_security
+      policies:
+        - kickside.figma.security:secret_context_dispatch
+        - kickside.figma.security:secret_context_read
+        - kickside.figma.security:component_oauth_read
+        - kickside.figma.security:settings_read
+        - kickside.figma.security:provider_http_egress_policy
+        - kickside.figma.security:deny_private_http
+        - kickside.figma.security:deny_plain_http
+        - kickside.figma.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.figma.client:service
+
+  - { name: discover_resources, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: discover_resources, modules: [ctx], imports: *conn_imports }
+  - { name: get_me, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_me, modules: [ctx], imports: *conn_imports }
+  - { name: list_team_projects, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_team_projects, modules: [ctx], imports: *conn_imports }
+  - { name: list_project_files, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_project_files, modules: [ctx], imports: *conn_imports }
+  - { name: get_file, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_file, modules: [ctx], imports: *conn_imports }
+  - { name: get_file_nodes, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_file_nodes, modules: [ctx], imports: *conn_imports }
+  - { name: get_file_metadata, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_file_metadata, modules: [ctx], imports: *conn_imports }
+  - { name: list_file_comments, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_file_comments, modules: [ctx], imports: *conn_imports }
+  - { name: list_file_versions, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_file_versions, modules: [ctx], imports: *conn_imports }
+  - { name: list_team_components, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_team_components, modules: [ctx], imports: *conn_imports }
+  - { name: get_file_images, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_file_images, modules: [ctx], imports: *conn_imports }
+  - { name: post_comment, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: post_comment, modules: [ctx], imports: *conn_imports }
+  - { name: delete_comment, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: delete_comment, modules: [ctx], imports: *conn_imports }
+  - { name: add_comment_reaction, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: add_comment_reaction, modules: [ctx], imports: *conn_imports }
+
+  # Secret-isolated Webhooks v2 passcode verification: ZERO HTTP egress policies;
+  # settings_admin_read attached EXCLUSIVELY here (never on tools/sources/sink/HTTP).
+  - name: verify_webhook_passcode
+    kind: function.lua
+    meta:
+      comment: Secret-isolated constant-time Figma Webhooks v2 passcode verification (zero HTTP egress).
+    security:
+      policies:
+        - kickside.figma.security:secret_context_dispatch
+        - kickside.figma.security:secret_context_read
+        - kickside.figma.security:component_oauth_read
+        - kickside.figma.security:settings_read
+        - kickside.figma.security:settings_admin_read
+    source: file://webhook.lua
+    method: verify_webhook_passcode
+    modules: [ctx, crypto, contract, json, security]
+    imports:
+      base: kickside.connection:base_connection
+      component: kickside.component:component
+      url_guard: kickside.figma.client:url_guard
+
+  # Pure metadata-only Webhooks v2 payload normalizer: ZERO policies, ZERO service import.
+  - name: normalize_webhook_payload
+    kind: function.lua
+    meta:
+      comment: Pure metadata-only Figma Webhooks v2 payload normalizer (strips passcode and redacts tokens; zero policies).
+    source: file://webhook_normalize.lua
+    method: normalize_webhook_payload
+    modules: [json]
+    imports:
+      url_guard: kickside.figma.client:url_guard

@@ -1,0 +1,604 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.figma.traits
+entries:
+  - name: figma_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Figma Reader
+      icon: tabler:brand-figma
+      comment: Inspect Figma user profile, team projects, project files, bounded file trees, specific frames/nodes, metadata, review comments, version history, published team components, and rendered image URLs (strictly read-only).
+      tags: [figma, design, design-review, components, handoff, read-only]
+      provider: figma
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Figma connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use figma_get_me, figma_list_team_projects, figma_list_project_files,
+      figma_get_file_metadata, figma_get_file, figma_get_file_nodes,
+      figma_list_file_comments, figma_list_file_versions, figma_list_team_components,
+      and figma_get_file_images to inspect Figma files, frames, design-system
+      components, comments, and rendered assets. Prefer figma_get_file_metadata or
+      figma_get_file with bounded depth (default 2) before drilling into specific
+      frames with figma_get_file_nodes. All tools in this capability are strictly
+      read-only and enforce any configured allowed_file_keys allowlist.
+    tools:
+      - kickside.figma.traits:get_me_tool
+      - kickside.figma.traits:list_team_projects_tool
+      - kickside.figma.traits:list_project_files_tool
+      - kickside.figma.traits:get_file_tool
+      - kickside.figma.traits:get_file_nodes_tool
+      - kickside.figma.traits:get_file_metadata_tool
+      - kickside.figma.traits:list_file_comments_tool
+      - kickside.figma.traits:list_file_versions_tool
+      - kickside.figma.traits:list_team_components_tool
+      - kickside.figma.traits:get_file_images_tool
+
+  - name: figma_reviewer
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Figma Reviewer
+      icon: tabler:message-circle
+      comment: Figma read inspection plus approval-gated review comment posting and emoji reactions (excludes deleting comments).
+      tags: [figma, design, design-review, comments, collaboration]
+      provider: figma
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Figma connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Always inspect existing file metadata, target frames, and comment threads
+      before posting review feedback. figma_post_comment and
+      figma_add_comment_reaction require explicit human approval, WRITE access,
+      access_mode = read_write, allowed_file_keys compliance, and confirm = true.
+    tools:
+      - kickside.figma.traits:get_me_tool
+      - kickside.figma.traits:list_team_projects_tool
+      - kickside.figma.traits:list_project_files_tool
+      - kickside.figma.traits:get_file_tool
+      - kickside.figma.traits:get_file_nodes_tool
+      - kickside.figma.traits:get_file_metadata_tool
+      - kickside.figma.traits:list_file_comments_tool
+      - kickside.figma.traits:list_file_versions_tool
+      - kickside.figma.traits:list_team_components_tool
+      - kickside.figma.traits:get_file_images_tool
+      - kickside.figma.traits:post_comment_tool
+      - kickside.figma.traits:add_comment_reaction_tool
+
+  - name: figma_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Figma Operator
+      icon: tabler:brand-figma
+      comment: Full Figma read inspection plus approval-gated comment posting, emoji reactions, and comment deletion.
+      tags: [figma, design, design-review, comments, operations]
+      provider: figma
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Figma connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect file structure and existing comment threads before proposing any
+      Figma mutation. All write tools (figma_post_comment,
+      figma_add_comment_reaction, figma_delete_comment) require explicit human
+      approval, WRITE access, access_mode = read_write, allowed_file_keys
+      compliance, and confirm = true.
+    tools:
+      - kickside.figma.traits:get_me_tool
+      - kickside.figma.traits:list_team_projects_tool
+      - kickside.figma.traits:list_project_files_tool
+      - kickside.figma.traits:get_file_tool
+      - kickside.figma.traits:get_file_nodes_tool
+      - kickside.figma.traits:get_file_metadata_tool
+      - kickside.figma.traits:list_file_comments_tool
+      - kickside.figma.traits:list_file_versions_tool
+      - kickside.figma.traits:list_team_components_tool
+      - kickside.figma.traits:get_file_images_tool
+      - kickside.figma.traits:post_comment_tool
+      - kickside.figma.traits:add_comment_reaction_tool
+      - kickside.figma.traits:delete_comment_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Figma Reader
+      comment: Read-only MCP access to Figma profile, team projects, project files, bounded file trees, nodes, metadata, comments, versions, team components, and image renders.
+      tool_ids:
+        - kickside.figma.traits:get_me_tool
+        - kickside.figma.traits:list_team_projects_tool
+        - kickside.figma.traits:list_project_files_tool
+        - kickside.figma.traits:get_file_tool
+        - kickside.figma.traits:get_file_nodes_tool
+        - kickside.figma.traits:get_file_metadata_tool
+        - kickside.figma.traits:list_file_comments_tool
+        - kickside.figma.traits:list_file_versions_tool
+        - kickside.figma.traits:list_team_components_tool
+        - kickside.figma.traits:get_file_images_tool
+
+  - name: preset.reviewer
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Figma Reviewer
+      comment: Figma read inspection plus approval-gated comment posting and emoji reactions.
+      tool_ids:
+        - kickside.figma.traits:get_me_tool
+        - kickside.figma.traits:list_team_projects_tool
+        - kickside.figma.traits:list_project_files_tool
+        - kickside.figma.traits:get_file_tool
+        - kickside.figma.traits:get_file_nodes_tool
+        - kickside.figma.traits:get_file_metadata_tool
+        - kickside.figma.traits:list_file_comments_tool
+        - kickside.figma.traits:list_file_versions_tool
+        - kickside.figma.traits:list_team_components_tool
+        - kickside.figma.traits:get_file_images_tool
+        - kickside.figma.traits:post_comment_tool
+        - kickside.figma.traits:add_comment_reaction_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Figma Operator
+      comment: Full Figma read inspection plus approval-gated comment posting, emoji reactions, and comment deletion.
+      tool_ids:
+        - kickside.figma.traits:get_me_tool
+        - kickside.figma.traits:list_team_projects_tool
+        - kickside.figma.traits:list_project_files_tool
+        - kickside.figma.traits:get_file_tool
+        - kickside.figma.traits:get_file_nodes_tool
+        - kickside.figma.traits:get_file_metadata_tool
+        - kickside.figma.traits:list_file_comments_tool
+        - kickside.figma.traits:list_file_versions_tool
+        - kickside.figma.traits:list_team_components_tool
+        - kickside.figma.traits:get_file_images_tool
+        - kickside.figma.traits:post_comment_tool
+        - kickside.figma.traits:add_comment_reaction_tool
+        - kickside.figma.traits:delete_comment_tool
+
+  # ─── Read-only tools (state.read) ───────────────────────────────────
+  - name: tools_lib
+    kind: library.lua
+    meta:
+      private: true
+      comment: Internal tool handler library for kickside/figma.
+    source: file://tools.lua
+    modules: [ctx]
+    imports:
+      service: kickside.figma.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: get_me_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.figma.security:secret_context_dispatch
+        - kickside.figma.security:secret_context_read
+        - kickside.figma.security:component_oauth_read
+        - kickside.figma.security:settings_read
+        - kickside.figma.security:provider_http_egress_policy
+        - kickside.figma.security:deny_private_http
+        - kickside.figma.security:deny_plain_http
+        - kickside.figma.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get Figma User Profile
+      llm_alias: figma_get_me
+      llm_description: Fetch the authenticated Figma user profile (id, handle, email, img_url) via GET /v1/me. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_me
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.figma.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_team_projects_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Figma Team Projects
+      llm_alias: figma_list_team_projects
+      llm_description: List projects belonging to a Figma team (defaults to connection default_team_id when team_id is omitted). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "team_id": { "type": "string", "description": "Numeric Figma Team ID (optional if default_team_id is configured)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_team_projects
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_project_files_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Figma Project Files
+      llm_alias: figma_list_project_files
+      llm_description: List Figma files inside a project, respecting any configured allowed_file_keys allowlist. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project_id": { "type": "string", "description": "Numeric Figma Project ID." },
+            "branch_data": { "type": "boolean", "description": "Include branch metadata for files." }
+          }
+        }
+    source: file://tools.lua
+    method: list_project_files
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_file_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Figma File
+      llm_alias: figma_get_file
+      llm_description: Fetch a Figma file document tree, components, and styles with bounded depth (default 2, max 6) so large files stay within size limits. Enforces allowed_file_keys. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file_key"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "file_key": { "type": "string", "description": "Figma file key." },
+            "depth": { "type": "integer", "minimum": 1, "maximum": 6, "description": "Tree traversal depth (default 2, max 6)." },
+            "node_ids": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": { "type": "string" },
+              "description": "Optional subset of node IDs to inspect."
+            },
+            "version": { "type": "string", "description": "Optional historical file version ID." },
+            "geometry": { "type": "string", "enum": ["paths"], "description": "Optional vector geometry flag ('paths')." },
+            "branch_data": { "type": "boolean", "description": "Include branch metadata." }
+          }
+        }
+    source: file://tools.lua
+    method: get_file
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_file_nodes_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Figma File Nodes
+      llm_alias: figma_get_file_nodes
+      llm_description: Fetch specific Figma frames or nodes by node IDs with bounded depth (default 2, max 6). Enforces allowed_file_keys. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file_key", "node_ids"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "file_key": { "type": "string", "description": "Figma file key." },
+            "node_ids": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": { "type": "string" },
+              "description": "List of Figma node IDs (e.g. ['0:1', '12:345'])."
+            },
+            "depth": { "type": "integer", "minimum": 1, "maximum": 6, "description": "Subtree traversal depth (default 2, max 6)." },
+            "version": { "type": "string", "description": "Optional historical file version ID." },
+            "geometry": { "type": "string", "enum": ["paths"], "description": "Optional vector geometry flag ('paths')." }
+          }
+        }
+    source: file://tools.lua
+    method: get_file_nodes
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_file_metadata_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Figma File Metadata
+      llm_alias: figma_get_file_metadata
+      llm_description: Fetch lightweight Figma file metadata (name, folder, last_touched_at, creator, version) without loading the full document tree. Enforces allowed_file_keys. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file_key"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "file_key": { "type": "string", "description": "Figma file key." }
+          }
+        }
+    source: file://tools.lua
+    method: get_file_metadata
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_file_comments_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Figma File Comments
+      llm_alias: figma_list_file_comments
+      llm_description: List review comments and replies on a Figma file. Enforces allowed_file_keys. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file_key"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "file_key": { "type": "string", "description": "Figma file key." },
+            "as_md": { "type": "boolean", "description": "Return comment text formatted as Markdown." }
+          }
+        }
+    source: file://tools.lua
+    method: list_file_comments
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_file_versions_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Figma File Versions
+      llm_alias: figma_list_file_versions
+      llm_description: List saved version history snapshots for a Figma file. Enforces allowed_file_keys. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file_key"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "file_key": { "type": "string", "description": "Figma file key." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Versions per page (1-50)." },
+            "after": { "type": "string", "description": "Numeric pagination cursor for newer versions (mutually exclusive with before)." },
+            "before": { "type": "string", "description": "Numeric pagination cursor for older versions (mutually exclusive with after)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_file_versions
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_team_components_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Figma Team Components
+      llm_alias: figma_list_team_components
+      llm_description: List published design-system components in a Figma team library with cursor pagination (defaults to connection default_team_id). Filters by allowed_file_keys when configured. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "team_id": { "type": "string", "description": "Numeric Figma Team ID (optional if default_team_id is configured)." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Components per page (default 100, max 1000)." },
+            "after": { "type": "string", "description": "Numeric cursor returned by a previous page." },
+            "before": { "type": "string", "description": "Numeric cursor for reverse pagination." }
+          }
+        }
+    source: file://tools.lua
+    method: list_team_components
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_file_images_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Export Figma Node Images
+      llm_alias: figma_get_file_images
+      llm_description: Generate temporary rendered image URLs (PNG, JPG, SVG, PDF) for specific Figma node IDs. Enforces allowed_file_keys. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file_key", "node_ids"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "file_key": { "type": "string", "description": "Figma file key." },
+            "node_ids": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": { "type": "string" },
+              "description": "Node IDs to render."
+            },
+            "format": { "type": "string", "enum": ["png", "jpg", "svg", "pdf"], "description": "Export image format (default png)." },
+            "scale": { "type": "number", "minimum": 0.01, "maximum": 4, "description": "Image scale factor between 0.01 and 4 (default 1)." },
+            "version": { "type": "string", "description": "Optional historical file version ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_file_images
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Approval-gated write tools (state.read + state.write) ──────────
+  - name: post_comment_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Post Figma Comment
+      llm_alias: figma_post_comment
+      llm_description: Post a review comment or threaded reply on a Figma file. Requires human approval, WRITE access, read_write access_mode, allowed_file_keys compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file_key", "message", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "file_key": { "type": "string", "description": "Target Figma file key." },
+            "message": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Comment message body." },
+            "comment_id": { "type": "string", "description": "Optional parent comment ID to reply in-thread." },
+            "client_meta": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Optional pin coordinates { x, y } or frame anchor { node_id, node_offset?: { x, y } }.",
+              "properties": {
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "node_id": { "type": "string" },
+                "node_offset": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["x", "y"],
+                  "properties": {
+                    "x": { "type": "number" },
+                    "y": { "type": "number" }
+                  }
+                }
+              }
+            },
+            "confirm": { "type": "boolean", "description": "Must be true to post the comment." }
+          }
+        }
+    source: file://tools.lua
+    method: post_comment
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: delete_comment_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Delete Figma Comment
+      llm_alias: figma_delete_comment
+      llm_description: Delete an authored review comment from a Figma file. Requires human approval, WRITE access, read_write access_mode, allowed_file_keys compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file_key", "comment_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "file_key": { "type": "string", "description": "Target Figma file key." },
+            "comment_id": { "type": "string", "description": "Figma comment ID to delete." },
+            "confirm": { "type": "boolean", "description": "Must be true to delete the comment." }
+          }
+        }
+    source: file://tools.lua
+    method: delete_comment
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: add_comment_reaction_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Add Figma Comment Reaction
+      llm_alias: figma_add_comment_reaction
+      llm_description: Add an emoji reaction to a Figma file comment. Requires human approval, WRITE access, read_write access_mode, allowed_file_keys compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file_key", "comment_id", "emoji", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "file_key": { "type": "string", "description": "Target Figma file key." },
+            "comment_id": { "type": "string", "description": "Target Figma comment ID." },
+            "emoji": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Figma emoji shortcode (e.g. ':heart:', ':+1:', ':+1::skin-tone-2:')." },
+            "confirm": { "type": "boolean", "description": "Must be true to add the reaction." }
+          }
+        }
+    source: file://tools.lua
+    method: add_comment_reaction
+    modules: [ctx]
+    imports: *tool_imports

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: figma-test
+type: application
+description: Standalone Figma REST API v1, OAuth2 & PAT dual-auth, SSRF/URL guard, allowed_file_keys scoping, Webhooks v2 constant-time verification, 3 pullable sources with reconcile, at_most_once writable comment sink, and narrow-scope auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

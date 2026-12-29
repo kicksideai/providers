@@ -1228,6 +1228,30 @@
       ],
       "pg_database": "kickside_test_asana",
       "extra_tests": []
+    },
+    "figma": {
+      "path": "figma",
+      "organization": "kickside",
+      "module": "figma",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_figma",
+      "extra_tests": []
     }
   }
 }

@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.figma.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/figma/setup.md
+      title: Figma Setup, OAuth 2.0 Scopes, and Personal Access Tokens
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/figma/safety-model.md
+      title: Figma Safety Model, File Allowlists, and Transport Hardening
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.design_review_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/figma/design-review-and-webhooks.md
+      title: Figma Design Review Syncs, Comment Sink, and Webhooks v2 Verification
+      document_kind: guide
+      status: stable
+      content: file://design-review-and-webhooks.md

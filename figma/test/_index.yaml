@@ -1,0 +1,337 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: app
+entries:
+  - name: dep.wippy.test
+    kind: ns.dependency
+    component: wippy/test
+    version: '*'
+  - name: dep.kickside.security
+    kind: ns.dependency
+    version: '*'
+    component: kickside/security
+    parameters:
+      - name: api_router
+        value: app:api
+      - name: ui_server
+        value: app:gateway
+      - name: target_db
+        value: app:db
+      - name: process_host
+        value: app:processes
+  - name: db
+    kind: db.sql.sqlite
+    foreign_keys: true
+    file: ':memory:'
+  - name: env_storage
+    kind: env.storage.file
+    meta:
+      type: envstorage
+    file_path: ./.wippy/test.env
+    auto_create: true
+  - name: temp_fs
+    kind: fs.directory
+    directory: ./.wippy
+  - name: gateway
+    kind: http.service
+    addr: :19161
+    lifecycle:
+      auto_start: false
+  - name: api
+    kind: http.router
+    meta:
+      server: gateway
+    prefix: /api
+  - name: api_public
+    kind: http.router
+    meta:
+      server: gateway
+    prefix: /public
+  - name: processes
+    kind: process.host
+    lifecycle:
+      auto_start: false
+  - name: user
+    kind: security.policy
+    groups:
+      - figma_test
+    policy:
+      resources: '*'
+      actions: '*'
+      effect: allow
+  - name: component_runtime_db
+    kind: security.policy
+    groups:
+      - app:user
+    policy:
+      resources:
+        - kickside.component:db_config
+        - app:db
+      actions:
+        - registry.get
+        - db.get
+      effect: allow
+  - name: admin
+    kind: security.policy
+    groups:
+      - figma_test_admin
+    policy:
+      resources: '*'
+      actions: '*'
+      effect: allow
+  - name: db_only
+    kind: security.policy
+    policy:
+      resources:
+        - kickside.component:db_config
+        - app:db
+      actions:
+        - registry.get
+        - db.get
+      effect: allow
+  - name: capacity_probe_policy
+    kind: security.policy
+    policy:
+      resources:
+        - app:capacity_probe_stub
+      actions:
+        - funcs.call
+      effect: allow
+  - name: session_delegate_stub
+    kind: function.lua
+    source: file://session_delegate_stub.lua
+    method: handler
+  - name: scope_dispatch_stub
+    kind: function.lua
+    source: file://scope_dispatch_stub.lua
+    method: dispatch
+    modules: [funcs]
+  - name: capacity_probe_stub
+    kind: function.lua
+    source: file://capacity_probe_stub.lua
+    method: probe
+    imports:
+      capacity_http: kickside.connection:capacity_http
+  - name: dep.kickside.users
+    kind: ns.dependency
+    component: kickside/users
+    version: '*'
+    parameters:
+      - name: kickside.users:public_router
+        value: app:api_public
+      - name: kickside.users:api_router
+        value: app:api
+      - name: kickside.users:target_db
+        value: app:db
+      - name: kickside.users:user_security_scope
+        value: app:user
+      - name: kickside.users:admin_security_scope
+        value: app:admin
+      - name: kickside.users:login_role_resource
+        value: app:*
+      - name: kickside.users:ui_server
+        value: app:gateway
+  - name: dep.kickside.figma
+    kind: ns.dependency
+    component: kickside/figma
+    version: '*'
+    parameters:
+      - name: kickside.figma.security:user_security_scope
+        value: app:user
+      - name: kickside.figma:env_storage
+        value: app:env_storage
+      - name: kickside.oauth:target_db
+        value: app:db
+      - name: kickside.oauth:api_router
+        value: app:api
+      - name: kickside.oauth:public_api_router
+        value: app:api_public
+      - name: kickside.oauth:process_host
+        value: app:processes
+      - name: kickside.oauth:env_storage
+        value: app:env_storage
+      - name: kickside.settings:target_db
+        value: app:db
+      - name: kickside.settings:api_router
+        value: app:api
+      - name: kickside.settings:ui_server
+        value: app:gateway
+      - name: kickside.component:target_db
+        value: app:db
+      - name: kickside.component:api_router
+        value: app:api
+      - name: kickside.component:lifecycle_impl
+        value: kickside.core.lifecycle:component_lifecycle_impl
+      - name: kickside.connection:api_router
+        value: app:api
+      - name: kickside.connection:ui_server
+        value: app:gateway
+      - name: kickside.uploads.security:user_security_scope
+        value: app:user
+      - name: kickside.core.retention:user_security_scope
+        value: app:user
+      - name: kickside.core.threads:user_security_scope
+        value: app:user
+      - name: kickside.core.threads.hydration:user_security_scope
+        value: app:user
+      - name: kickside.core:target_db
+        value: app:db
+      - name: kickside.core.lifecycle:process_host
+        value: app:processes
+      - name: kickside.core.lifecycle:user_lifecycle_grant
+        value:
+          subject_id: app:user
+          subject_type: group
+          access_mask: 2
+      - name: kickside.core.lifecycle:admin_lifecycle_grant
+        value:
+          subject_id: app:admin
+          subject_type: group
+          access_mask: 3
+      - name: kickside.core.retention:process_host
+        value: app:processes
+      - name: kickside.core.threads:process_host
+        value: app:processes
+      - name: kickside.core.projections:process_host
+        value: app:processes
+      - name: kickside.core.retention:api_router
+        value: app:api
+      - name: kickside.core.threads:api_router
+        value: app:api
+      - name: kickside.core.threads.hydration:api_router
+        value: app:api
+      - name: kickside.core.projections:api_router
+        value: app:api
+      - name: kickside.core.retention:env_storage
+        value: app:env_storage
+      - name: kickside.core.projections:env_storage
+        value: app:env_storage
+      - name: kickside.core.jobs:target_db
+        value: app:db
+      - name: kickside.core.jobs:temp_fs
+        value: app:temp_fs
+      - name: kickside.core.jobs:process_host
+        value: app:processes
+      - name: kickside.core.jobs:api_router
+        value: app:api
+      - name: kickside.core.scheduler:process_host
+        value: app:processes
+      - name: kickside.core.scheduler:env_storage
+        value: app:env_storage
+      - name: kickside.uploads:database_resource
+        value: app:db
+      - name: kickside.uploads:env_storage
+        value: app:env_storage
+      - name: kickside.uploads:api_router
+        value: app:api
+      - name: kickside.uploads:storage_id
+        value: app:temp_fs
+      - name: kickside.uploads:ui_server
+        value: app:gateway
+      - name: wippy.bootloader:application_host
+        value: app:processes
+      - name: wippy.bootloader:env_storage
+        value: app:env_storage
+      - name: wippy.llm:process_host
+        value: app:processes
+      - name: wippy.llm:env_storage
+        value: app:env_storage
+      - name: wippy.migration:app_db
+        value: app:db
+      - name: wippy.session:api_router
+        value: app:api
+      - name: wippy.session:database_resource
+        value: app:db
+      - name: wippy.session:default_host
+        value: app:processes
+      - name: wippy.session:delegation_func_id
+        value: app:session_delegate_stub
+      - name: wippy.session:env_storage
+        value: app:env_storage
+      - name: wippy.views:api_router
+        value: app:api_public
+      - name: wippy.views:env_storage
+        value: app:env_storage
+
+  - name: url_guard_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: figma
+    source: file://url_guard_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      url_guard: kickside.figma.client:url_guard
+
+  - name: figma_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: figma
+    source: file://figma_test.lua
+    method: run
+    security:
+      actor: { id: "8a1e9b52-4f0e-4c41-9a43-3f1b8a2c7f11" }
+      policies: [app:user]
+    modules:
+      - contract
+      - funcs
+      - json
+      - security
+      - time
+      - uuid
+    imports:
+      test: wippy.test:test
+      api: kickside.figma.client:api
+      service: kickside.figma.client:service
+      url_guard: kickside.figma.client:url_guard
+      component: kickside.component:component
+      capacity_http: kickside.connection:capacity_http
+      tools: kickside.figma.traits:tools_lib
+
+  - name: tool_auth_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: figma
+    source: file://tool_auth_test.lua
+    method: run
+    security:
+      actor: { id: "9b2f9b52-4f0e-4c41-9a43-3f1b8a2c7f22" }
+      policies: [app:user]
+    modules:
+      - contract
+      - funcs
+      - json
+      - registry
+      - security
+      - sql
+      - uuid
+    imports:
+      test: wippy.test:test
+      component: kickside.component:component
+      create_policy: kickside.connection.api:create_policy
+
+  - name: source_and_sink_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: figma
+    source: file://source_and_sink_test.lua
+    method: run
+    security:
+      actor: { id: "ac3a9b52-4f0e-4c41-9a43-3f1b8a2c7f33" }
+      policies: [app:user]
+    modules:
+      - funcs
+      - json
+      - registry
+    imports:
+      test: wippy.test:test
+      pull_core: kickside.figma.source:pull_core
+      comment_sink: kickside.figma.sink:comment_sink_lib
+      service: kickside.figma.client:service
+      api: kickside.figma.client:api
+      url_guard: kickside.figma.client:url_guard
+      capacity_http: kickside.connection:capacity_http
