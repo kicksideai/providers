@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: twilio-test
+type: application
+description: Standalone Twilio REST, Verify v2, X-Twilio-Signature HMAC-SHA1, SSRF/URL guard, E.164 allowlist, read-only enforcement, pullable message/call sources, writable SMS sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

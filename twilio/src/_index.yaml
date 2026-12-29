@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.twilio
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Twilio
+      comment: Twilio Programmable Messaging, Voice, Incoming Phone Numbers, and Verify v2 connector with typed kickside.twilio:client contract, read-only default, E.164 recipient prefix allowlists, constant-time X-Twilio-Signature HMAC-SHA1 verification, approval-gated messaging & operator tools, incremental pullable message/call sources, and at-most-once writable SMS sink.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance Twilio API and Verify v2 endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.twilio.com
+      verify: https://verify.twilio.com
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance Twilio REST API origin override for controlled environments. Production egress remains strictly pinned to api.twilio.com via provider_http_egress_policy, and overrides must be public HTTPS origins.
+      description: Instance Twilio REST API origin override (must be a public HTTPS origin; production egress stays pinned to api.twilio.com via provider_http_egress_policy).
+    default: https://api.twilio.com
+    targets:
+      - entry: kickside.twilio:endpoints
+        path: .endpoints.api
+
+  - name: endpoint_verify
+    kind: ns.requirement
+    meta:
+      comment: Instance Twilio Verify v2 API origin override for controlled environments. Production egress remains strictly pinned to verify.twilio.com via provider_http_egress_policy, and overrides must be public HTTPS origins.
+      description: Instance Twilio Verify v2 API origin override (must be a public HTTPS origin; production egress stays pinned to verify.twilio.com via provider_http_egress_policy).
+    default: https://verify.twilio.com
+    targets:
+      - entry: kickside.twilio:endpoints
+        path: .endpoints.verify
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Twilio client contract bound to a Twilio connection component so downstream modules inspect account, messages, calls, phone numbers, and Verify services or perform allowlisted writes without ever reading raw credentials.
+    methods:
+      - name: get_account
+        description: Fetch Twilio account metadata and status for the connected Account SID.
+      - name: list_messages
+        description: List SMS/MMS messages with optional to, from, date_sent_after, date_sent_before, page_size, and pinned next_page_uri filters.
+      - name: get_message
+        description: Fetch a single SMS/MMS message record by SID (SM... or MM...).
+      - name: list_calls
+        description: List voice calls with optional to, from, status, start_time_after, start_time_before, page_size, and pinned next_page_uri filters.
+      - name: get_call
+        description: Fetch a single voice call record by SID (CA...).
+      - name: list_phone_numbers
+        description: List Incoming Phone Numbers and SMS/MMS/Voice capabilities on the connected account.
+      - name: list_verify_services
+        description: List Twilio Verify v2 services configured on the account.
+      - name: send_sms
+        description: Send an outbound SMS via Programmable Messaging (requires WRITE access, read_write access_mode, E.164 recipient allowlist match, and confirm=true).
+      - name: start_verification
+        description: Start a Twilio Verify v2 verification via sms, call, or email channel (requires WRITE access, read_write access_mode, recipient allowlist match, and confirm=true).
+      - name: check_verification
+        description: Verify a Twilio Verify v2 code with OTP redaction from logs and errors (requires WRITE access, read_write access_mode, recipient allowlist match, and confirm=true).
+      - name: cancel_call
+        description: Update a queued, ringing, or in-progress call to canceled or completed (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: verify_webhook_signature
+        description: Verify an inbound X-Twilio-Signature HMAC-SHA1 header in constant time using the connection's Account Auth Token without ever exposing the raw secret (requires READ access).

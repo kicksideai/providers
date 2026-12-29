@@ -399,6 +399,16 @@
         "whatsapp/.wippy",
         "whatsapp/wippy.lock"
       ]
+    },
+    "twilio": {
+      "component": "twilio",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "twilio/test",
+        "twilio/.wippy",
+        "twilio/wippy.lock"
+      ]
     }
   }
 }

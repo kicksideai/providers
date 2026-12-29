@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.twilio.sink
+
+entries:
+  - name: sms_sink_lib
+    kind: library.lua
+    meta:
+      comment: At-most-once Twilio writable SMS sink enforcing writable_sink.origin, ACCESS.WRITE, read_write access_mode, E.164 recipient allowlists, and strict kickside.data:writable output conformance.
+    source: file://sms_sink.lua
+    modules: [ctx]
+    imports:
+      service: kickside.twilio.client:service
+      url_guard: kickside.twilio.client:url_guard
+      writable: kickside.data:writable_sink
+
+  - name: write_sms
+    kind: function.lua
+    security:
+      policies:
+        - kickside.twilio.security:secret_context_dispatch
+        - kickside.twilio.security:secret_context_read
+        - kickside.twilio.security:provider_http_egress_policy
+        - kickside.twilio.security:deny_private_http
+        - kickside.twilio.security:deny_plain_http
+        - kickside.twilio.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for at-most-once outbound SMS delivery via Twilio Programmable Messaging.
+    source: file://write_sms.lua
+    method: write
+    modules: [ctx]
+    imports:
+      implementation: kickside.twilio.sink:sms_sink_lib
+
+  - name: twilio_sms_sink
+    kind: contract.binding
+    meta:
+      title: Twilio SMS Sink
+      icon: tabler:message-forward
+      comment: Send outbound SMS messages via Twilio Programmable Messaging with at_most_once delivery semantics, read_write gating, and E.164 recipient allowlist enforcement.
+      provider: twilio
+      group: Messaging
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.twilio.sink:write_sms
+
+  - name: twilio_sms
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Twilio SMS Sink
+      comment: Deliver SMS alerts and notifications from KickSide automations via Twilio (at_most_once delivery, requires read_write mode and allowed_recipient_prefixes compliance).
+      icon: tabler:message-forward
+    binding: kickside.twilio.sink:twilio_sms_sink
+    operations:
+      upsert: {}
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: twilio
+        title: Twilio connection
+        description: Twilio connection configured with access_mode = read_write.
+      from:
+        picker: wc-schema-form
+        required: false
+        title: From number (E.164)
+        description: Optional E.164 sender override (defaults to connection from_number).
+      messaging_service_sid:
+        picker: wc-schema-form
+        required: false
+        title: Messaging Service SID
+        description: Optional Twilio Messaging Service SID (MG...) used instead of from.
+      status_callback:
+        picker: wc-schema-form
+        required: false
+        title: Status callback URL
+        description: Optional public HTTPS webhook URL for Twilio delivery status callbacks.
+    input_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["to", "body"],
+        "properties": {
+          "to": { "type": "string", "description": "Destination E.164 phone number (must match connection allowed_recipient_prefixes)." },
+          "body": { "type": "string", "minLength": 1, "maxLength": 1600, "description": "SMS body text (1–1600 characters)." },
+          "from": { "type": "string", "description": "Optional E.164 sender phone number override." },
+          "messaging_service_sid": { "type": "string", "description": "Optional Messaging Service SID (MG...) override." },
+          "status_callback": { "type": "string", "description": "Optional public HTTPS status callback URL override." }
+        }
+      }
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "deleted", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "account_sid": { "type": "string" },
+              "message_sid": { "type": "string" },
+              "to": { "type": "string" },
+              "from": { "type": ["string", "null"] }
+            },
+            "required": ["account_sid", "message_sid", "to"]
+          },
+          "dest_version": { "type": "string", "description": "Optional Twilio message status or timestamp." },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "auth_expired",
+                  "rate_limited",
+                  "invalid_config",
+                  "invalid_request",
+                  "not_found",
+                  "conflict",
+                  "permission_denied",
+                  "provider_unavailable",
+                  "provider_error",
+                  "cursor_expired",
+                  "history_unavailable",
+                  "stalled",
+                  "dependency_missing",
+                  "effect_pending",
+                  "idempotency_conflict",
+                  "unknown"
+                ]
+              },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": {
+                "type": "string",
+                "enum": ["item", "flow", "connection", "provider", "capacity", "identity"]
+              },
+              "provider_code": { "type": "string" },
+              "details": { "type": "object" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }

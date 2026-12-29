@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.twilio.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [auth_token], type: string }
+        - { path: [api_key_secret], type: string }
+      title: Twilio
+      comment: Connect a Twilio account for Programmable Messaging, Voice, Incoming Phone Numbers, and Verify v2 with read-only default mode, E.164 recipient prefix allowlists, pullable message/call sources, and an at-most-once writable SMS sink.
+      icon: tabler:phone
+      provider: twilio
+      group: Messaging
+      tags: [twilio, sms, voice, verify, messaging, telephony]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: account_sid
+            label: Account SID
+            type: text
+            required: true
+            placeholder: ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+            help: Twilio Account SID starting with AC followed by 32 hex characters.
+          - key: auth_token
+            label: Auth Token
+            type: password
+            required: false
+            placeholder: Twilio Auth Token (optional when using API Key SID + Secret)
+            help: Account Auth Token stored encrypted in private context. Leave blank if authenticating with a scoped API Key SID and Secret.
+          - key: api_key_sid
+            label: API Key SID
+            type: text
+            required: false
+            placeholder: SKxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+            help: Optional scoped Twilio API Key SID (SK...) used with API Key Secret instead of the master Auth Token.
+          - key: api_key_secret
+            label: API Key Secret
+            type: password
+            required: false
+            placeholder: Twilio API Key Secret
+            help: Secret paired with API Key SID, stored encrypted in private context and sent strictly via HTTP Basic Auth.
+          - key: from_number
+            label: Default From phone number
+            type: text
+            required: false
+            placeholder: "+14155552671"
+            help: Optional default E.164 Twilio sender phone number for outbound SMS.
+          - key: messaging_service_sid
+            label: Default Messaging Service SID
+            type: text
+            required: false
+            placeholder: MGxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+            help: Optional Twilio Messaging Service SID (MG...) used when from_number is not set.
+          - key: verify_service_sid
+            label: Default Verify Service SID
+            type: text
+            required: false
+            placeholder: VAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+            help: Optional Twilio Verify v2 Service SID (VA...) used by verification tools.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for inspecting messages, calls, phone numbers, and syncing logs)" }
+              - { value: read_write, label: "Read & write (allows approval-gated SMS, Verify, call cancellation, and SMS sink writes)" }
+            help: Controls whether outbound messaging, Verify mutations, and call cancellations are permitted on this connection.
+          - key: allowed_recipient_prefixes
+            label: Allowed recipient E.164 prefixes
+            type: text
+            required: false
+            placeholder: "+1415, +4420, +15551234567"
+            help: Optional comma-separated allowlist of E.164 country or number prefixes (e.g. +1415, +4420). Enforced across all outbound SMS, Verify start/check calls, and writable SMS sink deliveries. Leave empty to allow any valid E.164 recipient.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: "30"
+            placeholder: "30"
+            help: HTTP request timeout in seconds (5–120, parsed as integer, default 30).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.twilio.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.twilio.connection:get_status
+          test_connection: kickside.twilio.connection:test_connection
+          discover_resources: kickside.twilio.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.twilio.connection:delete
+      - contract: kickside.twilio:client
+        context_required:
+          - component_id
+        methods:
+          get_account: kickside.twilio.connection:get_account
+          list_messages: kickside.twilio.connection:list_messages
+          get_message: kickside.twilio.connection:get_message
+          list_calls: kickside.twilio.connection:list_calls
+          get_call: kickside.twilio.connection:get_call
+          list_phone_numbers: kickside.twilio.connection:list_phone_numbers
+          list_verify_services: kickside.twilio.connection:list_verify_services
+          send_sms: kickside.twilio.connection:send_sms
+          start_verification: kickside.twilio.connection:start_verification
+          check_verification: kickside.twilio.connection:check_verification
+          cancel_call: kickside.twilio.connection:cancel_call
+          verify_webhook_signature: kickside.twilio.connection:verify_webhook_signature
+
+  - name: get_status
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: get_status
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: delete
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: delete
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: test_connection
+    kind: function.lua
+    security: &conn_http_security
+      policies:
+        - kickside.twilio.security:secret_context_dispatch
+        - kickside.twilio.security:secret_context_read
+        - kickside.twilio.security:provider_http_egress_policy
+        - kickside.twilio.security:deny_private_http
+        - kickside.twilio.security:deny_plain_http
+        - kickside.twilio.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.twilio.client:service
+
+  - { name: discover_resources, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: discover_resources, modules: [ctx], imports: *conn_imports }
+  - { name: get_account, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_account, modules: [ctx], imports: *conn_imports }
+  - { name: list_messages, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_messages, modules: [ctx], imports: *conn_imports }
+  - { name: get_message, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_message, modules: [ctx], imports: *conn_imports }
+  - { name: list_calls, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_calls, modules: [ctx], imports: *conn_imports }
+  - { name: get_call, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_call, modules: [ctx], imports: *conn_imports }
+  - { name: list_phone_numbers, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_phone_numbers, modules: [ctx], imports: *conn_imports }
+  - { name: list_verify_services, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_verify_services, modules: [ctx], imports: *conn_imports }
+  - { name: send_sms, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: send_sms, modules: [ctx], imports: *conn_imports }
+  - { name: start_verification, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: start_verification, modules: [ctx], imports: *conn_imports }
+  - { name: check_verification, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: check_verification, modules: [ctx], imports: *conn_imports }
+  - { name: cancel_call, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: cancel_call, modules: [ctx], imports: *conn_imports }
+  - name: verify_webhook_signature
+    kind: function.lua
+    security:
+      policies:
+        - kickside.twilio.security:secret_context_dispatch
+        - kickside.twilio.security:secret_context_read
+    source: file://connection.lua
+    method: verify_webhook_signature
+    modules: [ctx]
+    imports: *conn_imports

@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.twilio.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Twilio messages and calls with DateSent/StartTime-descending scanning (omitting DateSent>/StartTime> filters so date_sent=null / start_time=null queued records are captured), wm_ts = max(date_sent|start_time, date_created) watermarks, immutable date_created occurred_at, deterministic seen_at_wm deduplication (MAX_SEEN_AT_WM=200), bounded pending non-terminal tracking (MAX_PENDING=50) with outage short-circuiting, fixed-width RFC3339NANO source_version, pinned next_page_uri validation, and capacity RATE_LIMITED pass-through.
+    source: file://pull_core.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.twilio.client:service
+      url_guard: kickside.twilio.client:url_guard
+
+  - name: pull_messages
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.twilio.security:secret_context_dispatch
+        - kickside.twilio.security:secret_context_read
+        - kickside.twilio.security:provider_http_egress_policy
+        - kickside.twilio.security:deny_private_http
+        - kickside.twilio.security:deny_plain_http
+        - kickside.twilio.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for Twilio SMS/MMS messages using DateSent-descending scanning (omitting DateSent> so queued messages with date_sent=null are captured), wm_ts = max(date_sent, date_created) watermarks, immutable date_created occurred_at, seen_at_wm deduplication, and pending non-terminal tracking.
+    source: file://pull.lua
+    method: pull_messages
+    imports:
+      pull_core: kickside.twilio.source:pull_core
+
+  - name: pull_calls
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for Twilio voice calls using StartTime-descending scanning (omitting StartTime> so queued/ringing calls with start_time=null are captured), wm_ts = max(start_time, date_created) watermarks, immutable date_created occurred_at, seen_at_wm deduplication, and pending non-terminal tracking.
+    source: file://pull.lua
+    method: pull_calls
+    imports:
+      pull_core: kickside.twilio.source:pull_core
+
+  - name: twilio_messages_source
+    kind: contract.binding
+    meta:
+      title: Twilio Messages
+      icon: tabler:message
+      comment: Pull Twilio SMS/MMS messages incrementally via DateSent-descending scanning (capturing date_sent=null queued messages), wm_ts = max(date_sent, date_created) watermarks, immutable date_created occurred_at, seen_at_wm deduplication, pending status tracking, and fixed-width RFC3339NANO source_version.
+      provider: twilio
+      group: Messaging
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.twilio.source:pull_messages
+
+  - name: twilio_messages
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Twilio Messages
+      comment: Stream SMS/MMS messages from a Twilio account into KickSide syncs, Dashboards, or downstream sinks with incremental watermark, same-second SID deduplication, and pending non-terminal status tracking.
+      icon: tabler:message
+    binding: kickside.twilio.source:twilio_messages_source
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: twilio
+        title: Twilio connection
+      to:
+        picker: wc-schema-form
+        required: false
+        title: To filter (E.164)
+        description: Optional E.164 recipient phone number filter.
+      from:
+        picker: wc-schema-form
+        required: false
+        title: From filter (E.164)
+        description: Optional E.164 sender phone number filter.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional strict RFC3339 timestamp or YYYY-MM-DD date. Only messages at or after this watermark are emitted.
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "const": "twilio" },
+          "resource": { "type": "string", "const": "message" },
+          "account_sid": { "type": "string" },
+          "sid": { "type": "string" },
+          "to": { "type": ["string", "null"] },
+          "from": { "type": ["string", "null"] },
+          "messaging_service_sid": { "type": ["string", "null"] },
+          "body": { "type": ["string", "null"] },
+          "status": { "type": ["string", "null"] },
+          "direction": { "type": ["string", "null"] },
+          "num_segments": { "type": ["string", "null"] },
+          "num_media": { "type": ["string", "null"] },
+          "price": { "type": ["string", "null"] },
+          "price_unit": { "type": ["string", "null"] },
+          "error_code": { "type": ["integer", "null"] },
+          "error_message": { "type": ["string", "null"] },
+          "date_created": { "type": ["string", "null"] },
+          "date_updated": { "type": ["string", "null"] },
+          "date_sent": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "resource", "account_sid", "sid"]
+      }
+
+  - name: twilio_calls_source
+    kind: contract.binding
+    meta:
+      title: Twilio Calls
+      icon: tabler:phone-call
+      comment: Pull Twilio voice calls incrementally via StartTime-descending scanning (capturing start_time=null queued/ringing calls), wm_ts = max(start_time, date_created) watermarks, immutable date_created occurred_at, seen_at_wm deduplication, pending status tracking, and fixed-width RFC3339NANO source_version.
+      provider: twilio
+      group: Messaging
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.twilio.source:pull_calls
+
+  - name: twilio_calls
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Twilio Calls
+      comment: Stream voice call logs from a Twilio account into KickSide syncs, Dashboards, or downstream sinks with incremental watermark, same-second SID deduplication, and pending non-terminal status tracking.
+      icon: tabler:phone-call
+    binding: kickside.twilio.source:twilio_calls_source
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: twilio
+        title: Twilio connection
+      to:
+        picker: wc-schema-form
+        required: false
+        title: To filter (E.164)
+        description: Optional E.164 destination phone number filter.
+      from:
+        picker: wc-schema-form
+        required: false
+        title: From filter (E.164)
+        description: Optional E.164 caller phone number filter.
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Status filter
+        description: Optional call status filter (queued, ringing, in-progress, canceled, completed, failed, busy, no-answer).
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional strict RFC3339 timestamp or YYYY-MM-DD date. Only calls at or after this watermark are emitted.
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "const": "twilio" },
+          "resource": { "type": "string", "const": "call" },
+          "account_sid": { "type": "string" },
+          "sid": { "type": "string" },
+          "parent_call_sid": { "type": ["string", "null"] },
+          "to": { "type": ["string", "null"] },
+          "from": { "type": ["string", "null"] },
+          "status": { "type": ["string", "null"] },
+          "direction": { "type": ["string", "null"] },
+          "duration": { "type": ["string", "null"] },
+          "price": { "type": ["string", "null"] },
+          "price_unit": { "type": ["string", "null"] },
+          "answered_by": { "type": ["string", "null"] },
+          "start_time": { "type": ["string", "null"] },
+          "end_time": { "type": ["string", "null"] },
+          "date_created": { "type": ["string", "null"] },
+          "date_updated": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "resource", "account_sid", "sid"]
+      }
