@@ -59,6 +59,12 @@ end
 local function parse_ipv4(host: string): (integer?, integer?, integer?, integer?)
     local a, b, c, d = host:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
     if not a then return nil, nil, nil, nil end
+    if (#a > 1 and a:sub(1, 1) == "0")
+        or (#b > 1 and b:sub(1, 1) == "0")
+        or (#c > 1 and c:sub(1, 1) == "0")
+        or (#d > 1 and d:sub(1, 1) == "0") then
+        return nil, nil, nil, nil
+    end
     local n1, n2, n3, n4 = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
     if not n1 or not n2 or not n3 or not n4 then return nil, nil, nil, nil end
     if n1 > 255 or n2 > 255 or n3 > 255 or n4 > 255 then return nil, nil, nil, nil end
@@ -68,13 +74,16 @@ end
 local function is_obfuscated_ip(host: string): boolean
     if host:match("^%d+$") or host:match("^0x[%da-f]+$") then return true end
     local all_num = true
+    local last_part = ""
     for part in host:gmatch("[^%.]+") do
+        last_part = part
         if not (part:match("^%d+$") or part:match("^0x[%da-f]+$")) then
             all_num = false
-            break
         end
     end
-    return all_num
+    if all_num then return true end
+    if last_part:match("^%d+$") or last_part:match("^0x[%da-f]+$") then return true end
+    return false
 end
 
 local function is_blocked_ipv4(a: integer, b: integer): boolean
@@ -92,12 +101,16 @@ local function is_blocked_ipv4(a: integer, b: integer): boolean
 end
 
 local function is_private_or_local_host(host: string): boolean
+    if host:sub(-1) == "." then return true end
     if host == "localhost"
         or host:sub(-10) == ".localhost"
         or host:sub(-6) == ".local"
         or host:sub(-9) == ".internal"
         or host:sub(-5) == ".arpa"
-        or host == "metadata.google.internal" then
+        or host == "metadata.google.internal"
+        or host == "metadata.azure.internal"
+        or host == "metadata.goog"
+        or host == "instance-data" then
         return true
     end
     if not host:find(".", 1, true) then return true end
@@ -107,6 +120,17 @@ local function is_private_or_local_host(host: string): boolean
     end
     if is_obfuscated_ip(host) then return true end
     return false
+end
+
+local function canonical_origin(raw_url: any): string?
+    if type(raw_url) ~= "string" or raw_url == "" then return nil end
+    local scheme, authority = (raw_url :: string):match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://([^/%?#]+)")
+    if not scheme or not authority then return nil end
+    local s = (scheme :: string):lower()
+    local a = (authority :: string):lower()
+    if s == "https" and a:sub(-4) == ":443" then a = a:sub(1, -5)
+    elseif s == "http" and a:sub(-3) == ":80" then a = a:sub(1, -4) end
+    return s .. "://" .. a
 end
 
 local function has_traversal(path: string): boolean
@@ -323,13 +347,28 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
         request_headers["Content-Type"] = "application/json"
     end
     local redact = redaction.new(conn.token)
-    local response, err = M._http.request(method, M.build_url(conn, path, query), options)
+    local target_url = M.build_url(conn, path, query)
+    local response, err = M._http.request(method, target_url, options)
     if err then return nil, redact.wrap(err, "GitLab " .. method .. " " .. path .. " request failed") end
     if not response or type(response.status_code) ~= "number" then
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "GitLab request returned no response" })
     end
     local safe_headers = sanitize_headers(response.headers, redact)
     local status_code = tonumber(response.status_code) or 0
+    local final_url = (response :: any).url
+    if type(final_url) == "string" and final_url ~= "" then
+        local expected_origin = canonical_origin(target_url)
+        local actual_origin = canonical_origin(final_url)
+        if not expected_origin or actual_origin ~= expected_origin then
+            return ({
+                success = false,
+                error = "GitLab API redirected to a different origin",
+                status_code = status_code,
+                error_kind = types.ERROR_REQUEST_FAILED,
+                headers = safe_headers,
+            } :: types.Result)
+        end
+    end
     if status_code >= 200 and status_code < 300 then
         local data: any = nil
         if response.body and response.body ~= "" then

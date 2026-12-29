@@ -30,7 +30,7 @@ entries:
   - name: read_tool
     kind: function.lua
     security:
-      policies: [kickside.linear.security:secret_context_dispatch, kickside.linear.security:secret_context_read]
+      policies: [kickside.linear.security:secret_context_dispatch, kickside.linear.security:secret_context_read, kickside.linear.security:deny_private_http, kickside.linear.security:deny_plain_http, kickside.linear.security:deny_metadata_http]
     meta:
       type: tool
       title: Linear Read
@@ -770,7 +770,7 @@ entries:
   - name: write_tool
     kind: function.lua
     security:
-      policies: [kickside.linear.security:secret_context_dispatch, kickside.linear.security:secret_context_read]
+      policies: [kickside.linear.security:secret_context_dispatch, kickside.linear.security:secret_context_read, kickside.linear.security:deny_private_http, kickside.linear.security:deny_plain_http, kickside.linear.security:deny_metadata_http]
     meta:
       type: tool
       approval: { required: true, approve_all: true }

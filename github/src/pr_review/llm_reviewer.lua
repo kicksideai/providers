@@ -64,6 +64,12 @@ end
 local function parse_ipv4(host: string): (integer?, integer?, integer?, integer?)
     local a, b, c, d = host:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
     if not a then return nil, nil, nil, nil end
+    if (#a > 1 and a:sub(1, 1) == "0")
+        or (#b > 1 and b:sub(1, 1) == "0")
+        or (#c > 1 and c:sub(1, 1) == "0")
+        or (#d > 1 and d:sub(1, 1) == "0") then
+        return nil, nil, nil, nil
+    end
     local n1, n2, n3, n4 = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
     if not n1 or not n2 or not n3 or not n4 then return nil, nil, nil, nil end
     if n1 > 255 or n2 > 255 or n3 > 255 or n4 > 255 then return nil, nil, nil, nil end
@@ -73,13 +79,16 @@ end
 local function is_obfuscated_ip(host: string): boolean
     if host:match("^%d+$") or host:match("^0x[%da-f]+$") then return true end
     local all_num = true
+    local last_part = ""
     for part in host:gmatch("[^%.]+") do
+        last_part = part
         if not (part:match("^%d+$") or part:match("^0x[%da-f]+$")) then
             all_num = false
-            break
         end
     end
-    return all_num
+    if all_num then return true end
+    if last_part:match("^%d+$") or last_part:match("^0x[%da-f]+$") then return true end
+    return false
 end
 
 local function is_blocked_ipv4(a: integer, b: integer): boolean
@@ -109,8 +118,14 @@ local function validate_host(raw_host: string): (string?, string?)
         or host:sub(-6) == ".local"
         or host:sub(-9) == ".internal"
         or host:sub(-5) == ".arpa"
-        or host == "metadata.google.internal" then
+        or host == "metadata.google.internal"
+        or host == "metadata.azure.internal"
+        or host == "metadata.goog"
+        or host == "instance-data" then
         return nil, "private or local llm_endpoint host is not permitted"
+    end
+    if host:sub(-1) == "." then
+        return nil, "trailing-dot hostnames are not permitted for llm_endpoint"
     end
     if not host:find(".", 1, true) then
         return nil, "single-label hostnames are not permitted for llm_endpoint"
@@ -415,7 +430,18 @@ local function extract_openai_content(body: any): (string?, string?)
     return (msg :: { [string]: any }).content :: string, nil
 end
 
--- Executes a zero-tool semantic review against the local cluster LLM endpoint
+local function canonical_origin(raw_url: any): string?
+    if type(raw_url) ~= "string" or raw_url == "" then return nil end
+    local scheme, authority = (raw_url :: string):match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://([^/%?#]+)")
+    if not scheme or not authority then return nil end
+    local s = (scheme :: string):lower()
+    local a = (authority :: string):lower()
+    if s == "https" and a:sub(-4) == ":443" then a = a:sub(1, -5)
+    elseif s == "http" and a:sub(-3) == ":80" then a = a:sub(1, -4) end
+    return s .. "://" .. a
+end
+
+-- Executes a zero-tool semantic review against the HTTPS LLM endpoint
 -- (or an injected complete(request_body, config) seam for tests/host integrations).
 function M.review(bundle: { [string]: any }, static_report: { [string]: any }?, config: { [string]: any }?, opts: { [string]: any }?): LLMReviewResult
     local cfg = type(config) == "table" and config or {}
@@ -534,11 +560,28 @@ function M.review(bundle: { [string]: any }, static_report: { [string]: any }?, 
             model = model,
             risk_level = nil,
             prompt_injection_detected = false,
-            summary = "Local LLM returned a redirect (HTTP " .. tostring(status_code) .. "); manual review required.",
+            summary = "LLM returned a redirect (HTTP " .. tostring(status_code) .. "); manual review required.",
             findings = {},
             error_code = "llm_redirect_blocked",
-            error_message = "local LLM redirects are not permitted",
+            error_message = "LLM redirects are not permitted",
         }
+    end
+    local final_url = type(resp) == "table" and (resp :: any).url or nil
+    if type(final_url) == "string" and final_url ~= "" then
+        local expected_origin = canonical_origin(validated_url)
+        local actual_origin = canonical_origin(final_url)
+        if not expected_origin or actual_origin ~= expected_origin then
+            return {
+                status = "error",
+                model = model,
+                risk_level = nil,
+                prompt_injection_detected = false,
+                summary = "LLM request redirected to a different origin; manual review required.",
+                findings = {},
+                error_code = "llm_redirect_blocked",
+                error_message = "LLM request redirected to a different origin",
+            }
+        end
     end
     if status_code < 200 or status_code >= 300 then
         return {

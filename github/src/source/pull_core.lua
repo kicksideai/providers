@@ -84,8 +84,12 @@ local function config_value(config: any, key: string): string
     return trim(type(config) == "table" and (config :: any)[key] or nil)
 end
 
-local function row_version(row: any): string
-    return tostring(row.updated_at or row.created_at or row.id or row.node_id or row.number or "")
+local function row_timestamp(row: any): string?
+    local ts = row.updated_at or row.created_at
+    if type(ts) == "string" and (ts :: string):match("^%d%d%d%d%-%d%d%-%d%dT") then
+        return ts :: string
+    end
+    return nil
 end
 
 local function page_has_more(tp: any, result: any, row_count: integer, limit: number): boolean
@@ -171,12 +175,11 @@ local function pull_page(req: any, deps: any?, keys_only: boolean): (any?, error
     end
     for _, row in ipairs(rows) do
         if type(row) == "table" then
-            local rv = row_version(row)
-            if rv > max_seen then max_seen = rv end
+            local ts = row_timestamp(row)
+            if ts ~= nil and ts > max_seen then max_seen = ts end
             if wanted(row, item_type) then
                 local item = M.item_from(row, owner, repo)
                 items[#items + 1] = item
-                if type(item.source_version) == "string" and item.source_version > max_seen then max_seen = item.source_version end
             end
         end
     end

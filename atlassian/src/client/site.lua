@@ -14,6 +14,12 @@ end
 local function parse_ipv4(host: string): (integer?, integer?, integer?, integer?)
     local a, b, c, d = host:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
     if not a then return nil, nil, nil, nil end
+    if (#a > 1 and a:sub(1, 1) == "0")
+        or (#b > 1 and b:sub(1, 1) == "0")
+        or (#c > 1 and c:sub(1, 1) == "0")
+        or (#d > 1 and d:sub(1, 1) == "0") then
+        return nil, nil, nil, nil
+    end
     local n1, n2, n3, n4 = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
     if not n1 or not n2 or not n3 or not n4 then return nil, nil, nil, nil end
     if n1 > 255 or n2 > 255 or n3 > 255 or n4 > 255 then return nil, nil, nil, nil end
@@ -23,13 +29,16 @@ end
 local function is_obfuscated_ip(host: string): boolean
     if host:match("^%d+$") or host:match("^0x[%da-f]+$") then return true end
     local all_num = true
+    local last_part = ""
     for part in host:gmatch("[^%.]+") do
+        last_part = part
         if not (part:match("^%d+$") or part:match("^0x[%da-f]+$")) then
             all_num = false
-            break
         end
     end
-    return all_num
+    if all_num then return true end
+    if last_part:match("^%d+$") or last_part:match("^0x[%da-f]+$") then return true end
+    return false
 end
 
 local function is_blocked_ipv4(a: integer, b: integer): boolean
@@ -47,12 +56,16 @@ local function is_blocked_ipv4(a: integer, b: integer): boolean
 end
 
 local function is_private_or_local_host(host: string): boolean
+    if host:sub(-1) == "." then return true end
     if host == "localhost"
         or host:sub(-10) == ".localhost"
         or host:sub(-6) == ".local"
         or host:sub(-9) == ".internal"
         or host:sub(-5) == ".arpa"
-        or host == "metadata.google.internal" then
+        or host == "metadata.google.internal"
+        or host == "metadata.azure.internal"
+        or host == "metadata.goog"
+        or host == "instance-data" then
         return true
     end
     if not host:find(".", 1, true) then return true end
@@ -168,7 +181,9 @@ local function jira_base(deployment: string, site_url: string?, cloud_id: string
         if id_err or not valid_id then error(id_err or errors.new({ kind = errors.INVALID, message = "invalid Atlassian cloud_id" })) end
         return endpoints.get("kickside.atlassian:endpoints", "gateway") .. "/ex/jira/" .. (valid_id :: string) .. "/rest/api/3"
     end
-    local base = normalize_url(site_url)
+    local base, url_err = normalize_url(site_url)
+    if url_err then error(url_err) end
+    if base == "" then error(errors.new({ kind = errors.INVALID, message = "Atlassian site_url is required" })) end
     if deployment == "server" then
         return base .. "/rest/api/2"
     end
@@ -185,7 +200,9 @@ local function confluence_base(deployment: string, site_url: string?, cloud_id: 
         if id_err or not valid_id then error(id_err or errors.new({ kind = errors.INVALID, message = "invalid Atlassian cloud_id" })) end
         return endpoints.get("kickside.atlassian:endpoints", "gateway") .. "/ex/confluence/" .. (valid_id :: string) .. "/wiki/rest/api"
     end
-    local base = normalize_url(site_url)
+    local base, url_err = normalize_url(site_url)
+    if url_err then error(url_err) end
+    if base == "" then error(errors.new({ kind = errors.INVALID, message = "Atlassian site_url is required" })) end
     if deployment == "server" then
         return base .. "/rest/api"
     end

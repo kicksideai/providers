@@ -102,6 +102,16 @@ local function define_tests()
                 "https://[::1]",
                 "https://2130706433",
                 "https://0x7f000001",
+                "https://0177.0.0.1",
+                "https://012.0.0.1",
+                "https://0144.0100.0.1",
+                "https://127.1",
+                "https://0x7f.0.0.1",
+                "https://169.254.43518",
+                "https://localhost.",
+                "https://metadata.goog",
+                "https://metadata.goog.",
+                "https://metadata.azure.internal",
                 "https://gitlab.example.com/../secret",
             }) do
                 rejected(target)
@@ -250,7 +260,7 @@ local function define_tests()
                 local result = api.current_user(CONN)
                 test.eq(result.status_code, 502)
                 test.eq(result.error, "GitLab server error (HTTP 502)")
-                test.is_nil(result.error:find("Bad Gateway", 1, true))
+                test.is_nil((result.error:find("Bad Gateway", 1, true)))
                 test.is_nil(result.data)
             end)
 
@@ -266,6 +276,7 @@ local function define_tests()
                 seen_opts = opts
                 return {
                     status_code = 200,
+                    url = "https://gitlab.example.com:443/api/v4/user",
                     body = '{"id":1}',
                     headers = {
                         ["Set-Cookie"] = "session=abc",
@@ -292,6 +303,15 @@ local function define_tests()
                 test.is_false(result.success)
                 test.eq(result.status_code, 302)
                 test.contains(result.error, "redirects are not permitted")
+            end)
+
+            -- Post-response cross-origin followed redirect (HTTP 200 with foreign response.url) is rejected.
+            with_http(function(): (any, any)
+                return { status_code = 200, url = "https://evil.example/api/v4/user", body = '{"id":1}', headers = {} }, nil
+            end, function()
+                local result = api.current_user(CONN)
+                test.is_false(result.success)
+                test.contains(result.error, "different origin")
             end)
 
             -- Encodes query keys as well as values.

@@ -18,7 +18,7 @@ entries:
   - name: pull_content
     kind: function.lua
     security:
-      policies: [kickside.atlassian.security:secret_context_dispatch, kickside.atlassian.security:secret_context_read]
+      policies: [kickside.atlassian.security:secret_context_dispatch, kickside.atlassian.security:secret_context_read, kickside.atlassian.security:deny_private_http, kickside.atlassian.security:deny_plain_http, kickside.atlassian.security:deny_metadata_http]
     meta:
       comment: kickside.data:pullable.pull for Confluence content selected by space and content_type.
     source: file://pull_content.lua
@@ -34,7 +34,7 @@ entries:
   - name: pull_content_keys
     kind: function.lua
     security:
-      policies: [kickside.atlassian.security:secret_context_dispatch, kickside.atlassian.security:secret_context_read]
+      policies: [kickside.atlassian.security:secret_context_dispatch, kickside.atlassian.security:secret_context_read, kickside.atlassian.security:deny_private_http, kickside.atlassian.security:deny_plain_http, kickside.atlassian.security:deny_metadata_http]
     meta:
       comment: Keys-only Confluence content listing used by Data Sync reconcile.
     source: file://pull_content_keys.lua

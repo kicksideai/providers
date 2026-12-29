@@ -112,11 +112,16 @@ local function define_tests()
             end
         end)
 
-        test.it("keeps connection selection out of model-facing schemas", function()
+        test.it("keeps connection selection out of model-facing schemas and attaches outbound HTTP deny policies", function()
             for _, id in ipairs({ READ_TOOL, WRITE_TOOL, REPO_READ_TOOL, REPO_WRITE_TOOL }) do
-                local schema_text = tostring(get_entry(id).meta.input_schema or "")
-                test.is_nil(schema_text:find("component_id", 1, true), id .. " exposes component_id")
-                test.is_nil(schema_text:find("connection_id", 1, true), id .. " exposes connection_id")
+                local entry = get_entry(id)
+                local schema_text = tostring(entry.meta.input_schema or "")
+                test.is_nil((schema_text:find("component_id", 1, true)), id .. " exposes component_id")
+                test.is_nil((schema_text:find("connection_id", 1, true)), id .. " exposes connection_id")
+                local policies = entry.data.security.policies or {}
+                test.is_true(enum_contains(policies, "kickside.github.security:deny_private_http"), id .. " missing deny_private_http")
+                test.is_true(enum_contains(policies, "kickside.github.security:deny_plain_http"), id .. " missing deny_plain_http")
+                test.is_true(enum_contains(policies, "kickside.github.security:deny_metadata_http"), id .. " missing deny_metadata_http")
             end
         end)
 

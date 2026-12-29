@@ -30,8 +30,8 @@ function M.discover_resources(args: types.Object?): (types.Object?, error?)
     local result, err = run(action, params)
     if not result then return nil, err end
     if not result.success then return result :: types.Object end
-    local data = (result.data or {}) :: types.Object
-    local rows = (data.nodes or {}) :: {types.Object}
+    local data: types.Object = type(result.data) == "table" and (result.data :: types.Object) or {}
+    local rows: {types.Object} = type(data.nodes) == "table" and (data.nodes :: {types.Object}) or {}
     local resources: {types.Object} = {}
     for _, row in ipairs(rows) do
         if type(row) == "table" then

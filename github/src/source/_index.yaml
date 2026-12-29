@@ -16,7 +16,7 @@ entries:
   - name: pull_items
     kind: function.lua
     security:
-      policies: [kickside.github.security:secret_context_dispatch, kickside.github.security:secret_context_read]
+      policies: [kickside.github.security:secret_context_dispatch, kickside.github.security:secret_context_read, kickside.github.security:deny_private_http, kickside.github.security:deny_plain_http, kickside.github.security:deny_metadata_http]
     meta:
       comment: kickside.data:pullable.pull for GitHub repository issues / pull requests.
     source: file://pull_items.lua
@@ -30,7 +30,7 @@ entries:
   - name: pull_keys
     kind: function.lua
     security:
-      policies: [kickside.github.security:secret_context_dispatch, kickside.github.security:secret_context_read]
+      policies: [kickside.github.security:secret_context_dispatch, kickside.github.security:secret_context_read, kickside.github.security:deny_private_http, kickside.github.security:deny_plain_http, kickside.github.security:deny_metadata_http]
     meta:
       comment: Keys-only GitHub repository issue / pull request listing used by Data Sync reconcile.
     source: file://pull_keys.lua

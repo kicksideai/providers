@@ -114,6 +114,22 @@ local function cases()
             test.is_true(res.resources[2].selectable)
             test.eq(res.next_cursor, "cur-2")
             test.is_true(res.has_more)
+
+            -- Guards non-table result.data / non-table data.nodes without crashing.
+            connection._base = { component_id = function(): (string, any?) return "lin-conn-1", nil end }
+            connection._service = {
+                config = service.config,
+                new = function(): any
+                    return {
+                        run = function(): (any, any?) return { success = true, data = "not-a-table" }, nil end,
+                    }
+                end,
+            }
+            local ok2, res2 = pcall(connection.discover_resources, {})
+            connection._base, connection._service = prev_base, prev_service
+            test.is_true(ok2, tostring(res2))
+            test.is_true(res2.success)
+            test.eq(#res2.resources, 0)
         end)
         test.it("publishes exact-ID module_access without wildcards or secret policy grants", function()
             local decl = assert(registry.get("kickside.linear.security:module_access"))
@@ -121,13 +137,16 @@ local function cases()
             test.is_true(#decl.data.policy.resources > 0)
             test.eq(#decl.data.policy.resources, #rt.data.policy.resources)
             for _, resource in ipairs(decl.data.policy.resources) do
-                test.is_nil(tostring(resource):find("*", 1, true), "wildcard resource forbidden: " .. tostring(resource))
+                test.is_nil((tostring(resource):find("*", 1, true)), "wildcard resource forbidden: " .. tostring(resource))
             end
             local policy = assert(security.policy("kickside.linear.security:module_access"))
             local actor = security.new_actor("linear-member", {})
             test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.connection:connection"), "allow")
             test.eq(policy:evaluate(actor, "funcs.call", "kickside.linear.traits:read_tool"), "allow")
             test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.security:secret_context_read"), "undefined")
+            test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.security:deny_private_http"), "undefined")
+            test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.security:deny_plain_http"), "undefined")
+            test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.security:deny_metadata_http"), "undefined")
             test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.oauth:client_secret"), "undefined")
         end)
     end)

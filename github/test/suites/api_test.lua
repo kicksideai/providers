@@ -367,8 +367,8 @@ local function define_tests()
             test.is_false(r502.success)
             test.eq(r502.status_code, 502)
             test.eq(r502.error_kind, "server_error")
-            test.is_nil(r502.error:find("Internal Proxy Error", 1, true))
-            test.is_nil(r502.error:find(secret, 1, true))
+            test.is_nil((r502.error:find("Internal Proxy Error", 1, true)))
+            test.is_nil((r502.error:find(secret, 1, true)))
             test.is_nil(r502.data)
             test.eq(r502.headers["Set-Cookie"], "[redacted]")
             test.eq(r502.headers["X-Echo"], "[redacted]")
@@ -377,6 +377,7 @@ local function define_tests()
                 request = function(): (any, any)
                     return {
                         status_code = 200,
+                        url = "https://api.github.com:443/user",
                         body = '{"login":"octo"}',
                         headers = {
                             ["Set-Cookie"] = "session=xyz",
@@ -412,10 +413,32 @@ local function define_tests()
                 end,
             }
             local r302 = api.viewer({ mode = "credential", token = secret })
-            api._http = old_http
             test.is_false(r302.success)
             test.eq(r302.status_code, 302)
             test.contains(r302.error, "redirects are not permitted")
+
+            -- Post-response cross-origin followed redirect (HTTP 200 with foreign response.url) is rejected.
+            api._http = {
+                request = function(): (any, any)
+                    return { status_code = 200, url = "https://evil.example/user", body = '{"login":"spoof"}', headers = {} }, nil
+                end,
+            }
+            local r_cross = api.viewer({ mode = "credential", token = secret })
+            test.is_false(r_cross.success)
+            test.contains(r_cross.error, "different origin")
+
+            api._http = {
+                request = function(): (any, any)
+                    return { status_code = 200, url = "http://api.github.com/user", body = '{"login":"downgrade"}', headers = {} }, nil
+                end,
+            }
+            local r_down = api.viewer({ mode = "credential", token = secret })
+            api._http = old_http
+            test.is_false(r_down.success)
+            test.contains(r_down.error, "different origin")
+
+            -- Encodes query keys as well as values.
+            test.contains(api.build_url("/repos/o/r/issues", { ["a&b"] = "c=d" }), "a%26b=c%3Dd")
         end)
     end)
 end

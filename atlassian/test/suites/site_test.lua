@@ -35,6 +35,16 @@ local function define_tests()
                 "https://metadata.google.internal",
                 "https://[::1]",
                 "https://2130706433",
+                "https://0177.0.0.1",
+                "https://012.0.0.1",
+                "https://0144.0100.0.1",
+                "https://127.1",
+                "https://0x7f.0.0.1",
+                "https://169.254.43518",
+                "https://localhost.",
+                "https://metadata.goog",
+                "https://metadata.goog.",
+                "https://metadata.azure.internal",
                 "https://acme.atlassian.net/../admin",
             }) do
                 local out, err = site.normalize_url(bad)
@@ -53,6 +63,13 @@ local function define_tests()
                 test.not_nil(id_err, bad_id)
                 local ok = pcall(site.jira_base, "cloud", nil, bad_id)
                 test.is_false(ok, bad_id)
+            end
+            -- Invalid or empty site_url errors instead of silently returning "/rest/api/3".
+            for _, bad_site in ipairs({ "", "http://acme.atlassian.net", "https://0177.0.0.1" }) do
+                local ok_j = pcall(site.jira_base, "cloud", bad_site, nil)
+                local ok_c = pcall(site.confluence_base, "server", bad_site, nil)
+                test.is_false(ok_j, "jira_base must reject " .. bad_site)
+                test.is_false(ok_c, "confluence_base must reject " .. bad_site)
             end
         end)
 

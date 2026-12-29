@@ -118,6 +118,18 @@ local function define_tests()
             test.is_true(page2.success)
             test.is_false(page2.has_more)
             test.eq(page2.next_cursor.since, "2026-01-05T00:00:00Z")
+
+            -- A row missing timestamps with a large numeric ID must never poison cursor.since.
+            local mixed_rows = {
+                { id = 9999999, number = 99, title = "No timestamp", state = "open", html_url = "https://github.com/o/r/issues/99" },
+                { id = 10, number = 10, title = "Valid", state = "open", updated_at = "2026-01-05T00:00:00Z", html_url = "https://github.com/o/r/issues/10" },
+            }
+            local page3 = pull_core.pull({
+                config = { owner = "o", repo = "r", item_type = "all", backfill_since = "2026-01-01T00:00:00Z" },
+                limit = 50,
+            }, nil, { transport = fake_transport(mixed_rows), component_id = "conn" })
+            test.is_true(page3.success)
+            test.eq(page3.next_cursor.since, "2026-01-05T00:00:00Z")
         end)
 
         test.it("passes typed list failures through pull and reconcile keys", function()

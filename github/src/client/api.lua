@@ -83,13 +83,24 @@ local function build_url(path: string, query: { [string]: any }?): string
     if query and next(query :: { [string]: any }) then
         local params: { string } = {}
         for key, value in pairs(query :: { [string]: any }) do
-            if value ~= nil then params[#params + 1] = tostring(key) .. "=" .. encode_query(tostring(value)) end
+            if value ~= nil then params[#params + 1] = encode_query(tostring(key)) .. "=" .. encode_query(tostring(value)) end
         end
         if #params > 0 then url = url .. "?" .. table.concat(params, "&") end
     end
     return url
 end
 M.build_url = build_url
+
+local function canonical_origin(raw_url: any): string?
+    if type(raw_url) ~= "string" or raw_url == "" then return nil end
+    local scheme, authority = (raw_url :: string):match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://([^/%?#]+)")
+    if not scheme or not authority then return nil end
+    local s = (scheme :: string):lower()
+    local a = (authority :: string):lower()
+    if s == "https" and a:sub(-4) == ":443" then a = a:sub(1, -5)
+    elseif s == "http" and a:sub(-3) == ":80" then a = a:sub(1, -4) end
+    return s .. "://" .. a
+end
 
 -- header_value reads one response header case-insensitively; a repeated
 -- header is joined with ", ".
@@ -250,7 +261,8 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
     end
 
     local redact = redaction.authorization(auth)
-    local response, err = M._http.request(method, build_url(path, query), opts)
+    local target_url = build_url(path, query)
+    local response, err = M._http.request(method, target_url, opts)
     if err then return nil, redact.wrap(err, "GitHub " .. method .. " " .. path .. " request failed") end
     if not response or type(response.status_code) ~= "number" then
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "GitHub request returned no valid response" })
@@ -258,6 +270,20 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
     local response_headers = response.headers
     local safe_headers = sanitize_headers(response_headers, redact)
     local status_code = response.status_code :: integer
+    local final_url = (response :: any).url
+    if type(final_url) == "string" and final_url ~= "" then
+        local expected_origin = canonical_origin(target_url)
+        local actual_origin = canonical_origin(final_url)
+        if not expected_origin or actual_origin ~= expected_origin then
+            return ({
+                success = false,
+                error = "GitHub API redirected to a different origin",
+                status_code = status_code,
+                error_kind = types.ERROR_REQUEST_FAILED,
+                headers = safe_headers,
+            } :: types.Result)
+        end
+    end
     if status_code >= 200 and status_code < 300 then
         local data: any = nil
         if response.body and response.body ~= "" then

@@ -91,9 +91,36 @@ local function define_tests()
             local actor = security.new_actor("module-member", {})
             test.eq(scope:evaluate(actor, "registry.get", "kickside.atlassian:setting_client_id"), "allow")
             test.eq(scope:evaluate(actor, "registry.get", "kickside.atlassian.security:secret_context_read"), "undefined")
+            test.eq(scope:evaluate(actor, "registry.get", "kickside.atlassian.security:deny_private_http"), "undefined")
+            test.eq(scope:evaluate(actor, "registry.get", "kickside.atlassian.security:deny_plain_http"), "undefined")
+            test.eq(scope:evaluate(actor, "registry.get", "kickside.atlassian.security:deny_metadata_http"), "undefined")
             test.eq(scope:evaluate(actor, "registry.get", "kickside.atlassian:client_secret"), "undefined")
             for _, resource in ipairs(declaration.data.policy.resources) do
-                test.is_nil(tostring(resource):find("*", 1, true), "wildcard resource forbidden: " .. tostring(resource))
+                test.is_nil((tostring(resource):find("*", 1, true)), "wildcard resource forbidden: " .. tostring(resource))
+            end
+            for _, fn_id in ipairs({
+                "kickside.atlassian.connection:test_connection",
+                "kickside.atlassian.connection:discover_resources",
+                "kickside.atlassian.jira.traits:jira_get",
+                "kickside.atlassian.jira.traits:jira_write",
+                "kickside.atlassian.confluence.traits:confluence_get",
+                "kickside.atlassian.confluence.traits:confluence_write",
+                "kickside.atlassian.jira.source:pull_issues",
+                "kickside.atlassian.confluence.source:pull_content",
+                "kickside.atlassian.jira.sink:write_issues",
+                "kickside.atlassian.confluence.sink:write_content",
+            }) do
+                local fn = assert(registry.get(fn_id))
+                local pols = fn.data.security.policies or {}
+                local has_priv, has_plain, has_meta = false, false, false
+                for _, p in ipairs(pols) do
+                    if p == "kickside.atlassian.security:deny_private_http" then has_priv = true end
+                    if p == "kickside.atlassian.security:deny_plain_http" then has_plain = true end
+                    if p == "kickside.atlassian.security:deny_metadata_http" then has_meta = true end
+                end
+                test.is_true(has_priv, fn_id .. " missing deny_private_http")
+                test.is_true(has_plain, fn_id .. " missing deny_plain_http")
+                test.is_true(has_meta, fn_id .. " missing deny_metadata_http")
             end
             for _, action in ipairs({ "access", "registry.get", "funcs.call" }) do
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
