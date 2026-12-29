@@ -118,6 +118,8 @@ local function define_tests()
                 "https://issuer.example/token#frag",
                 "https://[::1]/token",
                 "https://2130706433/token",
+                "https://0177.0.0.1/token",
+                "https://012.0.0.1/token",
             }) do
                 test.is_nil(oauth.url(bad_url), bad_url)
             end

@@ -12,6 +12,7 @@ local base = require("base")
 local broker = require("broker")
 local worker = require("worker")
 local component = require("component")
+local security = require("security")
 
 local SUPERVISOR = "kickside.mcp_client:supervisor.service"
 
@@ -267,6 +268,17 @@ local function run()
             local blocked, blocked_err = client.validate_config({ endpoint_url = "https://example.test/mcp", auth_type = "header", header_name = "Mcp-Session-Id", header_value = "evil" })
             test.is_nil(blocked)
             test.not_nil(blocked_err)
+            for _, forbidden_hdr in ipairs({ "Cookie", "cookie", "Proxy-Authorization", "proxy-authorization", "Authorization", "Host" }) do
+                local bad_hdr, bad_hdr_err = client.validate_config({
+                    endpoint_url = "https://example.test/mcp",
+                    auth_type = "header",
+                    header_name = forbidden_hdr,
+                    header_value = "secret",
+                })
+                test.is_nil(bad_hdr, forbidden_hdr)
+                test.not_nil(bad_hdr_err, forbidden_hdr)
+                test.is_true(errors.is(bad_hdr_err, errors.INVALID), forbidden_hdr)
+            end
             local plain, plain_err = client.validate_config({ endpoint_url = "http://example.test/mcp", auth_type = "bearer", bearer_token = "token" })
             test.is_nil(plain)
             test.not_nil(plain_err)
@@ -637,6 +649,9 @@ local function run()
                 "https://metadata.google.internal/mcp",
                 "https://[::1]/mcp",
                 "https://2130706433/mcp",
+                "https://0177.0.0.1/mcp",
+                "https://012.0.0.1/mcp",
+                "http://0177.0.0.1/mcp",
             }) do
                 local cfg, err = client.validate_config({ endpoint_url = bad_url, auth_type = "none" })
                 test.is_nil(cfg, bad_url)
@@ -717,6 +732,35 @@ local function run()
                     test.is_true(attached[req_pol] == true, id .. " missing " .. req_pol)
                 end
             end
+
+            -- Directly evaluate production deny_plain_http and deny_metadata_http policies.
+            local actor = security.new_actor("policy-check-actor", {})
+            local meta_pol, meta_err = security.policy("kickside.mcp_client.security:deny_metadata_http")
+            test.is_nil(meta_err)
+            test.not_nil(meta_pol)
+            test.eq(meta_pol:evaluate(actor, "http_client.request", "https://169.254.169.254/latest/meta-data"), "deny")
+            test.eq(meta_pol:evaluate(actor, "http_client.request", "https://example.com/mcp"), "undefined")
+
+            local plain_id = "kickside.mcp_client.security:deny_plain_http"
+            local orig_plain = assert(registry.get(plain_id))
+            local prod_plain = assert(registry.get(plain_id))
+            prod_plain.data.policy.resources = "http://*"
+            local apply_prod = assert(registry.snapshot()):changes()
+            assert(apply_prod:update(prod_plain))
+            local _, upd_err = apply_prod:apply()
+            test.is_nil(upd_err, tostring(upd_err))
+            local ok_eval, eval_err = pcall(function()
+                local plain_pol, p_err = security.policy(plain_id)
+                test.is_nil(p_err)
+                test.not_nil(plain_pol)
+                test.eq(plain_pol:evaluate(actor, "http_client.request", "http://example.com/mcp"), "deny")
+                test.eq(plain_pol:evaluate(actor, "http_client.request", "https://example.com/mcp"), "undefined")
+            end)
+            local restore_plain = assert(registry.snapshot()):changes()
+            assert(restore_plain:update(orig_plain))
+            local _, rest_err = restore_plain:apply()
+            test.is_nil(rest_err, tostring(rest_err))
+            test.is_true(ok_eval, tostring(eval_err))
         end)
 
         test.it("requires component WRITE access for call_tool in broker while keeping list_tools at READ", function()

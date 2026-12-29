@@ -25,7 +25,10 @@ end
 
 local function parse_ipv4(host: string): (integer?, integer?, integer?, integer?)
     local a, b, c, d = host:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
-    if not a then return nil, nil, nil, nil end
+    if not a or not b or not c or not d then return nil, nil, nil, nil end
+    for _, seg in ipairs({ a, b, c, d }) do
+        if #seg > 1 and seg:sub(1, 1) == "0" then return nil, nil, nil, nil end
+    end
     local n1, n2, n3, n4 = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
     if not n1 or not n2 or not n3 or not n4 then return nil, nil, nil, nil end
     if n1 > 255 or n2 > 255 or n3 > 255 or n4 > 255 then return nil, nil, nil, nil end
@@ -57,8 +60,10 @@ local function is_blocked_non_loopback_ipv4(a: integer, b: integer): boolean
     return false
 end
 
--- Plain HTTP is reserved for loopback development. Reject userinfo, URL
--- fragments, control characters, private/non-loopback IPs, and metadata hosts.
+-- Plain HTTP is reserved for loopback development (requiring explicit host/test
+-- overrides when deny_plain_http and deny_private_egress policies are attached).
+-- Reject userinfo, URL fragments, control characters, private/non-loopback IPs,
+-- octal/obfuscated IPs, and cloud metadata hosts.
 function M.url(value: any): (string?, string?, string?)
     if type(value) ~= "string" or value == "" or #value > 2048 or value:find("[%c%s@#?\\]") then return nil, nil, nil end
     local scheme, authority, path = value:match("^([Hh][Tt][Tt][Pp][Ss]?)://([^/]+)(.*)$")

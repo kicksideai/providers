@@ -347,7 +347,7 @@ entries:
     kind: function.lua
     source: file://build_tools.lua
     method: execute
-    modules: [ctx]
+    modules: [ctx, registry]
     imports:
       component: kickside.component:component
       surface: kickside.mcp_client:surface

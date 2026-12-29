@@ -46,7 +46,10 @@ end
 -- octal, hex, or shorthand dotted form), regardless of range.
 local function parse_ipv4(host: string): (integer?, integer?, integer?, integer?)
     local a, b, c, d = host:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
-    if not a then return nil, nil, nil, nil end
+    if not a or not b or not c or not d then return nil, nil, nil, nil end
+    for _, seg in ipairs({ a, b, c, d }) do
+        if #seg > 1 and seg:sub(1, 1) == "0" then return nil, nil, nil, nil end
+    end
     local n1, n2, n3, n4 = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
     if not n1 or not n2 or not n3 or not n4 then return nil, nil, nil, nil end
     if n1 > 255 or n2 > 255 or n3 > 255 or n4 > 255 then return nil, nil, nil, nil end

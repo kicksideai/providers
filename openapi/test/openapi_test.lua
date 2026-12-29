@@ -245,6 +245,19 @@ local function define_tests()
                 end
             end)
 
+            -- Caller-supplied header matching api_key_header (case-insensitively) must be blocked.
+            local ak_cfg = { base_url = "https://api.store.example", auth_mode = "api_key_header", api_key_name = "X-Api-Key", auth_secret = "tok-real-key", spec_json = SPEC }
+            with_mocks(ak_cfg, function()
+                return { status_code = 200, headers = {}, body = "{}" }, nil
+            end, function()
+                for _, spoof_name in ipairs({ "x-api-key", "X-API-KEY", "X-Api-Key" }) do
+                    local ak_res, ak_err = service.read("conn-1", { operation_id = "listOrders", headers = { [spoof_name] = "spoof" } })
+                    test.is_nil(ak_res, spoof_name)
+                    test.not_nil(ak_err, spoof_name)
+                    test.eq(ak_err:kind(), errors.INVALID, spoof_name)
+                end
+            end)
+
             -- Fail closed when response.url indicates cross-origin redirect or is omitted.
             with_mocks(cfg, function()
                 return { status_code = 200, url = "https://evil.example/orders", headers = {}, body = "{}" }, nil

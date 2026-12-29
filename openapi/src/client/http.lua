@@ -134,17 +134,23 @@ local function resolve_timeout(deadline: string?): string?
     return tostring(math.max(1, math.min(30, math.floor(rem)))) .. "s"
 end
 
-function M.merge_custom_headers(target: { [string]: string }, custom: any, owns_auth: boolean): error?
+function M.merge_custom_headers(target: { [string]: string }, custom: any, owns_auth: boolean, auth_header_name: string?): error?
     if custom == nil then return nil end
     if type(custom) ~= "table" then
         return errors.new({ kind = errors.INVALID, message = "headers must be an object" })
+    end
+    local blocked_auth_header: string? = nil
+    if type(auth_header_name) == "string" and auth_header_name ~= "" then
+        blocked_auth_header = auth_header_name:lower()
     end
     for k, v in pairs(custom :: { [string]: any }) do
         if type(k) ~= "string" or k == "" or k:find("[%c%s:]") then
             return errors.new({ kind = errors.INVALID, message = "Invalid request header name" })
         end
         local lk = k:lower()
-        if FORBIDDEN_CUSTOM_HEADERS[lk] or (owns_auth and lk == "authorization") then
+        if FORBIDDEN_CUSTOM_HEADERS[lk]
+            or (owns_auth and lk == "authorization")
+            or (blocked_auth_header ~= nil and lk == blocked_auth_header) then
             return errors.new({ kind = errors.INVALID, message = "Header override not permitted: " .. k })
         end
         local sv = tostring(v)
@@ -174,7 +180,11 @@ function M.execute(params: {
         ["User-Agent"] = "kickside-openapi-provider",
     }
     local owns_auth = auth.mode ~= "none" and auth.mode ~= nil
-    local h_err = M.merge_custom_headers(req_headers, params.headers, owns_auth)
+    local auth_header_name: string? = nil
+    if auth.mode == "api_key_header" and type(auth.api_key_name) == "string" and auth.api_key_name ~= "" then
+        auth_header_name = auth.api_key_name :: string
+    end
+    local h_err = M.merge_custom_headers(req_headers, params.headers, owns_auth, auth_header_name)
     if h_err then return nil, h_err end
 
     local req_query: { [string]: any } = {}
