@@ -143,6 +143,15 @@ local function define_tests()
                     test.is_true(encoded:find(s, 1, true) == nil, "secret leaked in list_env_vars output: " .. s)
                 end
 
+                -- git_branch with non-preview target in list_env_vars must be rejected with INVALID
+                local bad_lb, bad_lb_err = service.list_env_vars("conn-1", {
+                    project_id = "prj_web",
+                    target = "production",
+                    git_branch = "feat/demo",
+                })
+                test.is_nil(bad_lb)
+                test.eq(bad_lb_err:kind(), errors.INVALID)
+
                 -- Client-side target="production" filter excludes preview-only and development-only vars
                 local prod_res, prod_err = service.list_env_vars("conn-1", { project_id = "prj_web", target = "production" })
                 test.is_nil(prod_err)
@@ -237,6 +246,9 @@ local function define_tests()
                 test.is_nil(l_err)
                 test.eq(#deps.deployments, 1)
                 test.eq(deps.deployments[1].id, "dpl_ok1")
+                -- Public list_deployments must NEVER expose unfiltered raw_count or raw_max_created_ms
+                test.is_nil(deps.raw_count)
+                test.is_nil(deps.raw_max_created_ms)
 
                 local denied_dep, dd_err = service.get_deployment("conn-1", { deployment_id = "dpl_other" })
                 test.is_nil(denied_dep)
@@ -421,6 +433,18 @@ local function define_tests()
                 test.is_nil(dep_sec)
                 test.eq(dep_sec_err:kind(), errors.INVALID)
 
+                -- Explicit empty target={} array must be rejected with INVALID (not defaulted to preview)
+                local empty_t, empty_t_err = service.upsert_env_var("conn-1", {
+                    project_id = "prj_web",
+                    key = "EMPTY_TARGET_KEY",
+                    value = env_secret_val,
+                    type = "encrypted",
+                    target = {},
+                    confirm = true,
+                })
+                test.is_nil(empty_t)
+                test.eq(empty_t_err:kind(), errors.INVALID)
+
                 -- git_branch without "preview" target must be rejected with INVALID
                 local bad_br, bad_br_err = service.upsert_env_var("conn-1", {
                     project_id = "prj_web",
@@ -528,6 +552,65 @@ local function define_tests()
                 test.is_nil(rx)
                 test.eq(ex:kind(), errors.PERMISSION_DENIED)
             end)
+        end)
+
+        test.it("fails closed on malformed 2xx JSON and propagates non-404 get_project failures (429/503) under name allowlists", function()
+            -- Malformed 200 HTML/proxy body must return invalid_response failure (never success=true, data=nil)
+            with_mocks({ token = stub_token, access_mode = "read_only" }, function()
+                return { status_code = 200, body = "<html>502 proxy html masquerading as 200</html>" }, nil
+            end, function()
+                local bad, err = service.list_deployments("conn-1", {})
+                test.is_nil(err)
+                test.is_false(bad.success)
+                test.eq(bad.error_code, "invalid_response")
+                test.is_true(bad.retryable)
+            end)
+
+            -- Non-404 get_project failure (429 and 503) under name-based allowed_project_ids must propagate cleanly
+            for _, tc in ipairs({
+                { status = 429, kind = "rate_limited", body = '{"error":{"code":"rate_limited","message":"Too many requests"}}' },
+                { status = 503, kind = "server_error", body = "service unavailable" },
+            }) do
+                local cfg = { token = stub_token, access_mode = "read_only", allowed_project_ids = "web-prod" }
+                with_mocks(cfg, function(_method, url)
+                    if url:find("/v6/deployments", 1, true) then
+                        return {
+                            status_code = 200,
+                            body = json.encode({
+                                deployments = {
+                                    { uid = "dpl_1", name = "web-prod", projectId = "prj_web", readyState = "READY", createdAt = 1730000100000 },
+                                },
+                            }),
+                        }, nil
+                    elseif url:find("/v9/projects/prj_web", 1, true) then
+                        return { status_code = tc.status, headers = { ["Retry-After"] = "4" }, body = tc.body }, nil
+                    elseif url:find("/v13/deployments/dpl_1", 1, true) then
+                        return {
+                            status_code = 200,
+                            body = json.encode({ id = "dpl_1", name = "web-prod", projectId = "prj_web", readyState = "READY" }),
+                        }, nil
+                    end
+                    return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
+                end, function()
+                    local gp, gp_err = service.get_project("conn-1", { project_id = "prj_web" })
+                    test.is_nil(gp_err)
+                    test.is_false(gp.success)
+                    test.eq(gp.status_code, tc.status)
+                    test.eq(gp.error_kind, tc.kind)
+
+                    local ld, ld_err = service.list_deployments("conn-1", {})
+                    test.is_nil(ld_err)
+                    test.is_false(ld.success)
+                    test.eq(ld.status_code, tc.status)
+                    test.eq(ld.error_kind, tc.kind)
+
+                    local gd, gd_err = service.get_deployment("conn-1", { deployment_id = "dpl_1" })
+                    test.is_nil(gd_err)
+                    test.is_false(gd.success)
+                    test.eq(gd.status_code, tc.status)
+                    test.eq(gd.error_kind, tc.kind)
+                end)
+            end
         end)
 
         test.it("verifies Vercel webhook x-vercel-signature with constant-time HMAC-SHA1", function()

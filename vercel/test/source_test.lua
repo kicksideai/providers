@@ -241,8 +241,8 @@ local function define_tests()
                         }),
                     }, nil
                 elseif poll_round == 2 and url:find("/v6/deployments", 1, true) then
-                    -- Vercel since= filters by createdAt, so only the newer deployment appears here
-                    test.is_true(url:find("since=1730000100000", 1, true) ~= nil)
+                    -- Vercel since= uses high_water - 1 so same-millisecond deployments are never skipped
+                    test.is_true(url:find("since=1730000099999", 1, true) ~= nil)
                     return {
                         status_code = 200,
                         body = json.encode({
@@ -597,7 +597,7 @@ local function define_tests()
                         body = json.encode({ id = "dpl_a", name = "web-prod", projectId = "prj_web", readyState = "ERROR", target = "production", createdAt = 1730000100000, errorCode = "BUILD_ERR_A" }),
                     }, nil
                 elseif poll_round == 3 and url:find("/v6/deployments", 1, true) then
-                    test.is_true(url:find("since=1730000102000", 1, true) ~= nil)
+                    test.is_true(url:find("since=1730000101999", 1, true) ~= nil)
                     return {
                         status_code = 200,
                         body = json.encode({ deployments = {}, pagination = { count = 0, next = nil } }),
@@ -646,6 +646,92 @@ local function define_tests()
                 test.eq(p3.items[1].payload.state, "ERROR")
                 test.eq(p3.items[1].payload.error_code, "BUILD_ERR_A")
                 test.is_nil(p3.next_cursor.pending)
+            end)
+        end)
+
+        test.it("enforces monotonic source_version, config.project_id on prev_pending, req.component_id fallback, malformed 2xx fail-closed, and get_project 429/503 propagation", function()
+            -- Strictly monotonic source_version across BUILDING(building_at=105) -> CANCELED(created_at=100, ready_at=0) -> ERROR -> READY
+            local v_building = pull_core.item_from({ id = "dpl_m", name = "web", state = "BUILDING", created_at = 100, building_at = 105 }).source_version
+            local v_canceled = pull_core.item_from({ id = "dpl_m", name = "web", state = "CANCELED", created_at = 100, ready_at = 0 }).source_version
+            local v_error = pull_core.item_from({ id = "dpl_m", name = "web", state = "ERROR", created_at = 100 }).source_version
+            local v_ready = pull_core.item_from({ id = "dpl_m", name = "web", state = "READY", created_at = 100, ready_at = 120 }).source_version
+            test.is_true(v_canceled > v_building, "CANCELED must sort after BUILDING: " .. v_canceled .. " vs " .. v_building)
+            test.is_true(v_error > v_canceled)
+            test.is_true(v_ready > v_error)
+
+            -- Malformed 200 HTML response fails closed with retriable provider_unavailable (never empty reconcile keys!)
+            with_mocks({ token = stub_token, access_mode = "read_only" }, function()
+                return { status_code = 200, body = "<html>proxy error</html>" }, nil
+            end, function()
+                local kp, ke = pull_core.pull_keys({ cursor = nil, limit = 10, config = { connection_id = "conn-1" } })
+                test.is_nil(ke)
+                test.is_false(kp.success)
+                test.eq(kp.error.code, "provider_unavailable")
+                test.is_true(kp.error.retriable)
+            end)
+
+            -- get_project 429/503 under name-based allowed_project_ids propagates rate_limited / provider_unavailable (never drops pending or wipes keys)
+            for _, tc in ipairs({
+                { status = 429, expected_code = "rate_limited", body = '{"error":{"code":"rate_limited","message":"Slow down"}}' },
+                { status = 503, expected_code = "provider_unavailable", body = "outage" },
+            }) do
+                with_mocks({ token = stub_token, access_mode = "read_only", allowed_project_ids = "web-prod" }, function(_method, url)
+                    if url:find("/v6/deployments", 1, true) then
+                        return {
+                            status_code = 200,
+                            body = json.encode({
+                                deployments = {
+                                    { uid = "dpl_1", name = "web-prod", projectId = "prj_web", readyState = "READY", createdAt = 1730000100000 },
+                                },
+                            }),
+                        }, nil
+                    elseif url:find("/v9/projects/prj_web", 1, true) then
+                        return { status_code = tc.status, headers = { ["Retry-After"] = "3" }, body = tc.body }, nil
+                    end
+                    return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
+                end, function()
+                    local res, err = pull_core.pull_keys({ cursor = nil, limit = 10, config = { connection_id = "conn-1" } })
+                    test.is_nil(err)
+                    test.is_false(res.success)
+                    test.eq(res.error.code, tc.expected_code)
+                    test.is_true(res.error.retriable)
+                end)
+            end
+
+            -- config.project_id filter applied to prev_pending re-polls (drops non-matching deployments from pending & items)
+            with_mocks({ token = stub_token, access_mode = "read_only" }, function(_method, url)
+                if url:find("/v13/deployments/dpl_foreign_proj", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({ id = "dpl_foreign_proj", name = "other-app", projectId = "prj_other", readyState = "READY", createdAt = 1730000100000 }),
+                    }, nil
+                elseif url:find("/v13/deployments/dpl_keep_proj", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({ id = "dpl_keep_proj", name = "web-prod", projectId = "prj_web", readyState = "READY", createdAt = 1730000100000 }),
+                    }, nil
+                elseif url:find("/v6/deployments", 1, true) then
+                    return { status_code = 200, body = json.encode({ deployments = {}, pagination = { count = 0, next = nil } }) }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
+            end, function()
+                local res, err = pull_core.pull({
+                    cursor = {
+                        high_water_ms = 1730000100000,
+                        pending = {
+                            { id = "dpl_foreign_proj", state = "BUILDING" },
+                            { id = "dpl_keep_proj", state = "BUILDING" },
+                        },
+                    },
+                    limit = 10,
+                    component_id = "conn-from-req",
+                    config = { project_id = "prj_web" },
+                })
+                test.is_nil(err)
+                test.is_true(res.success)
+                test.eq(#res.items, 1)
+                test.eq(res.items[1].payload.id, "dpl_keep_proj")
+                test.is_nil(res.next_cursor.pending)
             end)
         end)
     end)

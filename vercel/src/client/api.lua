@@ -199,14 +199,28 @@ local function send_request(
     end
 
     local parsed: any = nil
+    local decode_err: any = nil
     if raw ~= "" then
         local decoded, d_err = json.decode(raw)
-        if not d_err then
+        if d_err then
+            decode_err = d_err
+        else
             parsed = decoded
         end
     end
 
     if status >= 200 and status < 300 then
+        if decode_err then
+            return {
+                success = false,
+                status_code = status,
+                error_code = "invalid_response",
+                error_kind = "invalid_response",
+                error = "Vercel returned malformed JSON response",
+                message = "Vercel returned malformed JSON response",
+                retryable = true,
+            }, nil
+        end
         return { success = true, status_code = status, data = parsed }, nil
     end
 

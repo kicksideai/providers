@@ -40,13 +40,42 @@ local STATE_RANK: { [string]: number } = {
     INITIALIZING = 2,
     BUILDING = 3,
     CANCELED = 4,
-    ERROR = 4,
-    READY = 5,
+    ERROR = 5,
+    READY = 6,
 }
 
 local function trim(v: any): string
     if type(v) ~= "string" then return "" end
     return (v:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function nonempty(a: any, b: any): string
+    if type(a) == "string" and a ~= "" then return a end
+    if type(b) == "string" and b ~= "" then return b end
+    return ""
+end
+
+local function max_positive_ts(a: any, b: any, c: any): number
+    local best = 0
+    for _, v in ipairs({ a, b, c }) do
+        local n = tonumber(v)
+        if n and n == n and n > best then
+            best = n
+        end
+    end
+    return math.floor(best)
+end
+
+local function matches_project_filter(dep: { [string]: any }, project_filter: string?): boolean
+    if not project_filter or project_filter == "" then return true end
+    local want = project_filter:lower()
+    local dep_pid = trim(dep.project_id):lower()
+    if dep_pid ~= "" and dep_pid == want then return true end
+    if want:sub(1, 4) ~= "prj_" then
+        local dep_name = trim(dep.name):lower()
+        if dep_name ~= "" and dep_name == want then return true end
+    end
+    return false
 end
 
 local function data_failure(code: string, message: string, retriable: boolean, scope: string, retry_after_ms: number?): { [string]: any }
@@ -81,6 +110,9 @@ local function failure_from_result(result: any, action: string): { [string]: any
     end
     if status == 404 then
         return data_failure("not_found", msg, false, "flow")
+    end
+    if r.error_code == "invalid_response" or r.error_kind == "invalid_response" then
+        return data_failure("provider_unavailable", msg, true, "provider")
     end
     if status >= 500 or status == 0 then
         return data_failure("provider_unavailable", msg, true, "provider")
@@ -126,15 +158,15 @@ local function ms_to_rfc3339(ms: any): string?
 end
 
 function M.item_from(dep: { [string]: any }): { [string]: any }
-    local id = tostring(dep.id or dep.uid or "")
+    local id = nonempty(dep.id, dep.uid)
     local state = tostring(dep.state or "UNKNOWN")
     local rank = STATE_RANK[state] or 0
-    local version_ts = tonumber(dep.ready_at) or tonumber(dep.building_at) or tonumber(dep.created_at) or 0
-    local version_int = math.floor(version_ts)
+    local version_int = max_positive_ts(dep.ready_at, dep.building_at, dep.created_at)
     local occurred_at = ms_to_rfc3339(dep.created_at)
     local key = "vercel:deployment:" .. id
-    -- Bytewise-monotonic across both timestamp growth and lifecycle state progression
-    local source_version = string.format("%013d:%d:%s", version_int, rank, state)
+    -- Strictly bytewise-monotonic across lifecycle rank transitions (rank first)
+    -- even if ready_at == 0 or building_at is omitted on CANCELED/ERROR.
+    local source_version = string.format("%d:%013d:%s", rank, version_int, state)
     return {
         item_key = key,
         dedup_key = key .. ":" .. state .. ":" .. tostring(version_int),
@@ -144,7 +176,7 @@ function M.item_from(dep: { [string]: any }): { [string]: any }
         payload = {
             provider = "vercel",
             id = id,
-            uid = tostring(dep.uid or id),
+            uid = nonempty(dep.uid, id),
             name = tostring(dep.name or ""),
             project_id = dep.project_id,
             url = dep.url,
@@ -216,6 +248,7 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
 
     local component_id = trim(d.component_id)
     if component_id == "" then component_id = trim(ctx.get("component_id")) end
+    if component_id == "" then component_id = trim(r.component_id) end
     if component_id == "" then component_id = trim(config.connection_id) end
     if component_id == "" then
         return data_failure("invalid_config", "Vercel connection_id is required", false, "flow"), nil
@@ -244,7 +277,9 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
     if initial_until then
         since_ts = tonumber(cursor.since_ts)
     elseif high_water > 0 then
-        since_ts = high_water
+        -- Subtract 1ms so strict `>` vs `>=` on Vercel `since` never skips
+        -- same-millisecond deployments (deduped cleanly via dedup_key).
+        since_ts = math.max(0, high_water - 1)
     elseif backfill_ms then
         since_ts = backfill_ms
     end
@@ -295,17 +330,19 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
                 end
             elseif type(dep_res) == "table" and dep_res.success == true and type(dep_res.deployment) == "table" then
                 local dep = dep_res.deployment :: { [string]: any }
-                local new_state = tostring(dep.state or "UNKNOWN")
-                if new_state ~= entry.state then
-                    local matches_state = (not state_filter) or (new_state == state_filter)
-                    local matches_target = (not target_filter) or (tostring(dep.target or ""):lower() == target_filter)
-                    if matches_state and matches_target then
-                        items[#items + 1] = M.item_from(dep)
-                        emitted_ids[entry.id] = true
+                if matches_project_filter(dep, project_filter) then
+                    local new_state = tostring(dep.state or "UNKNOWN")
+                    if new_state ~= entry.state then
+                        local matches_state = (not state_filter) or (new_state == state_filter)
+                        local matches_target = (not target_filter) or (tostring(dep.target or ""):lower() == target_filter)
+                        if matches_state and matches_target then
+                            items[#items + 1] = M.item_from(dep)
+                            emitted_ids[entry.id] = true
+                        end
                     end
-                end
-                if not TERMINAL_STATES[new_state] then
-                    track_pending(entry.id, new_state, false)
+                    if not TERMINAL_STATES[new_state] then
+                        track_pending(entry.id, new_state, false)
+                    end
                 end
             elseif type(dep_res) == "table" then
                 local st = tonumber(dep_res.status_code) or 0
@@ -348,7 +385,7 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
             limit = limit,
             until_ts = cur_until,
             since_ts = since_ts,
-        }, deadline)
+        }, deadline, { include_cursor_meta = true })
 
         if s_err then
             if errors.is(s_err, errors.PERMISSION_DENIED) then
@@ -378,7 +415,7 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
         for _, raw in ipairs(deployments) do
             if type(raw) == "table" then
                 local dep = raw :: { [string]: any }
-                local dep_id = tostring(dep.id or dep.uid or "")
+                local dep_id = nonempty(dep.id, dep.uid)
                 local created_ms = tonumber(dep.created_at) or 0
                 if not backfill_ms or created_ms == 0 or created_ms >= backfill_ms then
                     page_all_before_backfill = false

@@ -50,6 +50,12 @@ local function trim(v: any): string
     return (v:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local function nonempty(a: any, b: any): string
+    if type(a) == "string" and a ~= "" then return a end
+    if type(b) == "string" and b ~= "" then return b end
+    return ""
+end
+
 local function clamp_int(v: any, default_val: number, min_val: number, max_val: number): number
     local n = tonumber(v)
     if not n or n ~= n then return default_val end
@@ -157,7 +163,7 @@ local function normalize_deployment(row: any): { [string]: any }
     local rt = type(row) == "table" and (row :: { [string]: any }) or {}
     local meta = type(rt.meta) == "table" and (rt.meta :: { [string]: any }) or {}
     local creator = type(rt.creator) == "table" and (rt.creator :: { [string]: any }) or {}
-    local uid = tostring(rt.uid or rt.id or "")
+    local uid = nonempty(rt.uid, rt.id)
     return {
         id = uid,
         uid = uid,
@@ -233,7 +239,9 @@ local function normalize_event(row: any, secrets: { string }): { [string]: any }
 end
 
 -- Resolves and validates a project reference (ID or name) against allowed_project_ids.
--- Returns (canonical_project_id_or_ref, project_table_or_nil, err).
+-- Returns (canonical_project_id_or_ref, project_or_upstream_fail, err).
+-- Non-404 upstream failures (401/403/429/5xx) are propagated cleanly rather than
+-- masked as project_not_allowed.
 local function check_project_ref_allowed(conn: any, project_ref: string, deadline: string?): (string?, any?, error?)
     local allowed = conn.allowed_projects
     if not allowed then
@@ -252,7 +260,10 @@ local function check_project_ref_allowed(conn: any, project_ref: string, deadlin
     local pres, perr = M._api.get_project(conn, project_ref, deadline)
     if not pres then return nil, nil, perr end
     if not pres.success then
-        return nil, nil, project_not_allowed_error()
+        if tonumber(pres.status_code) == 404 then
+            return nil, nil, project_not_allowed_error()
+        end
+        return nil, pres, nil
     end
     local proj = normalize_project(pres.data)
     if not url_guard.project_allowed(proj.id, proj.name, allowed) then
@@ -263,36 +274,43 @@ end
 
 -- Authoritatively checks whether a deployment's project_id is permitted by
 -- connection allowed_project_ids (never trusts mutable deployment.name alone).
+-- Returns (allowed_ok, upstream_fail, err). Non-404 upstream errors are
+-- propagated and never cached as false.
 local function deployment_project_allowed(
     conn: any,
     dep_project_id: string?,
     deadline: string?,
     cache: { [string]: boolean }?
-): (boolean, error?)
+): (boolean, any?, error?)
     local allowed = conn.allowed_projects
-    if not allowed then return true, nil end
+    if not allowed then return true, nil, nil end
     if type(dep_project_id) ~= "string" or dep_project_id == "" then
-        return false, nil
+        return false, nil, nil
     end
     if url_guard.deployment_project_id_allowed(dep_project_id, allowed) then
-        return true, nil
+        return true, nil, nil
     end
     if not url_guard.has_non_id_entries(allowed) then
-        return false, nil
+        return false, nil, nil
     end
     local key = dep_project_id:lower()
     if cache and cache[key] ~= nil then
-        return cache[key], nil
+        return cache[key], nil, nil
     end
     local pres, perr = M._api.get_project(conn, dep_project_id, deadline)
-    if perr then return false, perr end
-    local ok = false
-    if pres and pres.success then
-        local proj = normalize_project(pres.data)
-        ok = proj.id == dep_project_id and url_guard.project_allowed(proj.id, proj.name, allowed)
+    if perr then return false, nil, perr end
+    if not pres then return false, nil, nil end
+    if not pres.success then
+        if tonumber(pres.status_code) == 404 then
+            if cache then cache[key] = false end
+            return false, nil, nil
+        end
+        return false, pres, nil
     end
+    local proj = normalize_project(pres.data)
+    local ok = proj.id == dep_project_id and url_guard.project_allowed(proj.id, proj.name, allowed)
     if cache then cache[key] = ok end
-    return ok, nil
+    return ok, nil, nil
 end
 
 -- Fetches a deployment and verifies it belongs to an allowed project when
@@ -303,8 +321,9 @@ local function verify_deployment_in_allowlist(conn: any, deployment_ref: string,
     if not res.success then return res, nil end
     local dep = normalize_deployment(res.data)
     if conn.allowed_projects then
-        local allowed_ok, a_err = deployment_project_allowed(conn, dep.project_id, deadline, nil)
+        local allowed_ok, upstream_fail, a_err = deployment_project_allowed(conn, dep.project_id, deadline, nil)
         if a_err then return nil, a_err end
+        if upstream_fail then return upstream_fail, nil end
         if not allowed_ok then
             return nil, project_not_allowed_error("Deployment project is not permitted by connection allowed_project_ids")
         end
@@ -321,8 +340,10 @@ local function verify_deployment_belongs_to_project(
     dep_id: string,
     deadline: string?
 ): (string?, any?, error?)
-    local canonical_ref, cached_proj, p_err = check_project_ref_allowed(conn, project_ref, deadline)
-    if not canonical_ref then return nil, nil, p_err end
+    local canonical_ref, cached_proj_or_fail, p_err = check_project_ref_allowed(conn, project_ref, deadline)
+    if p_err then return nil, nil, p_err end
+    if not canonical_ref then return nil, cached_proj_or_fail, nil end
+    local cached_proj = cached_proj_or_fail
 
     local dep_check, d_err = verify_deployment_in_allowlist(conn, dep_id, deadline)
     if not dep_check then return nil, nil, d_err end
@@ -343,13 +364,13 @@ local function verify_deployment_belongs_to_project(
         if not cached_proj then
             local pres, pr_err = M._api.get_project(conn, project_ref, deadline)
             if pr_err then return nil, nil, pr_err end
+            if pres and not pres.success and tonumber(pres.status_code) ~= 404 then
+                return nil, pres, nil
+            end
             if pres and pres.success then
                 local proj = normalize_project(pres.data)
                 if conn.allowed_projects and not url_guard.project_allowed(proj.id, proj.name, conn.allowed_projects) then
-                    return nil, nil, errors.new({
-                        kind = errors.PERMISSION_DENIED,
-                        message = "Project is not permitted by connection allowed_project_ids",
-                    })
+                    return nil, nil, project_not_allowed_error()
                 end
                 if proj.id ~= "" then
                     target_project_id = proj.id
@@ -470,10 +491,11 @@ function M.get_project(connection_id: any, args: any, deadline: string?): (any?,
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     local project_ref, id_err = url_guard.validate_project_ref(a.project_id or a.id_or_name, "project_id")
     if not project_ref then return nil, id_err end
-    local canonical_ref, cached_proj, pre_err = check_project_ref_allowed(conn, project_ref :: string, deadline)
-    if not canonical_ref then return nil, pre_err end
-    if cached_proj then
-        return { success = true, project = cached_proj }, nil
+    local canonical_ref, proj_or_fail, pre_err = check_project_ref_allowed(conn, project_ref :: string, deadline)
+    if pre_err then return nil, pre_err end
+    if not canonical_ref then return proj_or_fail, nil end
+    if proj_or_fail then
+        return { success = true, project = proj_or_fail }, nil
     end
 
     local res, r_err = M._api.get_project(conn, project_ref :: string, deadline)
@@ -485,7 +507,12 @@ function M.get_project(connection_id: any, args: any, deadline: string?): (any?,
     return { success = true, project = proj }, nil
 end
 
-function M.list_deployments(connection_id: any, args: any?, deadline: string?): (any?, error?)
+function M.list_deployments(
+    connection_id: any,
+    args: any?,
+    deadline: string?,
+    internal_opts: { include_cursor_meta?: boolean }?
+): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
@@ -494,8 +521,9 @@ function M.list_deployments(connection_id: any, args: any?, deadline: string?): 
     if type(a.project_id) == "string" and trim(a.project_id) ~= "" then
         local ref, ref_err = url_guard.validate_project_ref(a.project_id, "project_id")
         if not ref then return nil, ref_err end
-        local canonical_ref, _, allow_err = check_project_ref_allowed(conn, ref :: string, deadline)
-        if not canonical_ref then return nil, allow_err end
+        local canonical_ref, upstream_fail, allow_err = check_project_ref_allowed(conn, ref :: string, deadline)
+        if allow_err then return nil, allow_err end
+        if not canonical_ref then return upstream_fail, nil end
         project_id = canonical_ref
     end
 
@@ -541,20 +569,25 @@ function M.list_deployments(connection_id: any, args: any?, deadline: string?): 
             if created_ms > raw_max_created_ms then
                 raw_max_created_ms = created_ms
             end
-            local ok, a_err = deployment_project_allowed(conn, d.project_id, deadline, proj_cache)
+            local ok, upstream_fail, a_err = deployment_project_allowed(conn, d.project_id, deadline, proj_cache)
             if a_err then return nil, a_err end
+            if upstream_fail then return upstream_fail, nil end
             if ok then
                 out[#out + 1] = d
             end
         end
     end
-    return {
+    local reply: { [string]: any } = {
         success = true,
         deployments = out,
-        raw_count = #rows,
-        raw_max_created_ms = raw_max_created_ms > 0 and raw_max_created_ms or nil,
         next_until = extract_pagination_next(res.data),
-    }, nil
+    }
+    -- Keep unfiltered cursor metadata internal to pull_core (never exposed via public contract/tools).
+    if type(internal_opts) == "table" and internal_opts.include_cursor_meta == true then
+        reply.raw_count = #rows
+        reply.raw_max_created_ms = raw_max_created_ms > 0 and raw_max_created_ms or nil
+    end
+    return reply, nil
 end
 
 function M.get_deployment(connection_id: any, args: any, deadline: string?): (any?, error?)
@@ -620,8 +653,9 @@ function M.list_domains(connection_id: any, args: any?, deadline: string?): (any
     if type(a.project_id) == "string" and trim(a.project_id) ~= "" then
         local ref, ref_err = url_guard.validate_project_ref(a.project_id, "project_id")
         if not ref then return nil, ref_err end
-        local canonical_ref, _, allow_err = check_project_ref_allowed(conn, ref :: string, deadline)
-        if not canonical_ref then return nil, allow_err end
+        local canonical_ref, upstream_fail, allow_err = check_project_ref_allowed(conn, ref :: string, deadline)
+        if allow_err then return nil, allow_err end
+        if not canonical_ref then return upstream_fail, nil end
         project_id = canonical_ref
     elseif conn.allowed_projects then
         return nil, errors.new({
@@ -666,8 +700,9 @@ function M.list_env_vars(connection_id: any, args: any, deadline: string?): (any
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     local project_ref, ref_err = url_guard.validate_project_ref(a.project_id, "project_id")
     if not project_ref then return nil, ref_err end
-    local canonical_ref, _, allow_err = check_project_ref_allowed(conn, project_ref :: string, deadline)
-    if not canonical_ref then return nil, allow_err end
+    local canonical_ref, upstream_fail, allow_err = check_project_ref_allowed(conn, project_ref :: string, deadline)
+    if allow_err then return nil, allow_err end
+    if not canonical_ref then return upstream_fail, nil end
 
     local target: string? = nil
     if type(a.target) == "string" and trim(a.target) ~= "" then
@@ -678,8 +713,19 @@ function M.list_env_vars(connection_id: any, args: any, deadline: string?): (any
         target = t
     end
 
+    local git_branch: string? = nil
+    if type(a.git_branch) == "string" and trim(a.git_branch) ~= "" then
+        if target ~= nil and target ~= "preview" then
+            return nil, errors.new({
+                kind = errors.INVALID,
+                message = "git_branch is only valid when target is preview",
+            })
+        end
+        git_branch = trim(a.git_branch)
+    end
+
     local res, r_err = M._api.list_env_vars(conn, canonical_ref :: string, {
-        git_branch = a.git_branch,
+        git_branch = git_branch,
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
@@ -891,8 +937,9 @@ function M.upsert_env_var(connection_id: any, args: any, deadline: string?): (an
     end
     local project_ref, p_err = url_guard.validate_project_ref(a.project_id, "project_id")
     if not project_ref then return nil, p_err end
-    local canonical_ref, _, allow_err = check_project_ref_allowed(conn, project_ref :: string, deadline)
-    if not canonical_ref then return nil, allow_err end
+    local canonical_ref, upstream_fail, allow_err = check_project_ref_allowed(conn, project_ref :: string, deadline)
+    if allow_err then return nil, allow_err end
+    if not canonical_ref then return upstream_fail, nil end
     project_ref = canonical_ref
 
     local key, k_err = url_guard.validate_env_key(a.key)
@@ -907,7 +954,10 @@ function M.upsert_env_var(connection_id: any, args: any, deadline: string?): (an
     end
 
     local targets: { string } = {}
-    if type(a.target) == "table" and #(a.target :: { any }) > 0 then
+    if type(a.target) == "table" then
+        if #(a.target :: { any }) == 0 then
+            return nil, errors.new({ kind = errors.INVALID, message = "target array must not be empty" })
+        end
         for _, raw_t in ipairs(a.target :: { any }) do
             local t = trim(raw_t):lower()
             if not VALID_ENV_TARGETS[t] then
@@ -921,8 +971,10 @@ function M.upsert_env_var(connection_id: any, args: any, deadline: string?): (an
             return nil, errors.new({ kind = errors.INVALID, message = "target must be production, preview, or development" })
         end
         targets[#targets + 1] = t
-    else
+    elseif a.target == nil then
         targets = { "preview" }
+    else
+        return nil, errors.new({ kind = errors.INVALID, message = "target must be production, preview, or development" })
     end
 
     local payload: { [string]: any } = {
