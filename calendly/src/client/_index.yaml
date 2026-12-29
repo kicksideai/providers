@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.calendly.client
+entries:
+  - name: url_guard
+    kind: library.lua
+    source: file://url_guard.lua
+    modules:
+      - time
+
+  - name: api
+    kind: library.lua
+    source: file://api.lua
+    modules:
+      - http_client
+      - json
+      - time
+    imports:
+      url_guard: kickside.calendly.client:url_guard
+      capacity_http: kickside.connection:capacity_http
+
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    modules:
+      - contract
+      - security
+      - time
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.calendly.client:url_guard
+      api: kickside.calendly.client:api

@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.calendly.sink
+
+entries:
+  - name: scheduling_link_sink_lib
+    kind: library.lua
+    meta:
+      comment: At-most-once Calendly single-use scheduling link writable sink enforcing writable_sink.origin, ACCESS.WRITE, read_write mode, allowed_invitee_domains, dest_ref parity noop, and contract-valid provider_unavailable on ambiguous 2xx responses without booking_url.
+    source: file://scheduling_link_sink.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.calendly.client:service
+      url_guard: kickside.calendly.client:url_guard
+      writable: kickside.data:writable_sink
+
+  - name: write_scheduling_link
+    kind: function.lua
+    security:
+      policies:
+        - kickside.calendly.security:secret_context_dispatch
+        - kickside.calendly.security:secret_context_read
+        - kickside.calendly.security:component_oauth_read
+        - kickside.calendly.security:settings_read
+        - kickside.calendly.security:provider_http_egress_policy
+        - kickside.calendly.security:deny_private_http
+        - kickside.calendly.security:deny_plain_http
+        - kickside.calendly.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for creating single-use Calendly scheduling links (at_most_once, requires read_write mode).
+    source: file://write_scheduling_link.lua
+    method: write
+    modules: [ctx]
+    imports:
+      implementation: kickside.calendly.sink:scheduling_link_sink_lib
+
+  - name: calendly_scheduling_link_sink
+    kind: contract.binding
+    meta:
+      title: Calendly Scheduling Link Sink
+      icon: tabler:link
+      comment: Create single-use Calendly booking links for lead qualification and outreach automations (at_most_once, requires read_write connection mode).
+      provider: calendly
+      group: Scheduling
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.calendly.sink:write_scheduling_link
+
+  - name: calendly_scheduling_link
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Calendly Scheduling Link Sink
+      comment: Generate single-use Calendly scheduling links for qualified leads with dest_ref parity noop and at-most-once delivery guarantees (requires read_write mode).
+      icon: tabler:link
+    binding: kickside.calendly.sink:calendly_scheduling_link_sink
+    operations:
+      upsert: {}
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: calendly
+        title: Calendly connection
+        description: Calendly connection configured with access_mode = read_write.
+    input_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "description": "Single-use Calendly scheduling link request (flat fields or nested under record).",
+        "properties": {
+          "event_type": { "type": "string", "minLength": 1, "description": "Calendly event type UUID or full https://api.calendly.com/event_types/<uuid> URI." },
+          "owner": { "type": "string", "minLength": 1, "description": "Alias for event_type URI." },
+          "invitee_email": { "type": "string", "description": "Lead email address for allowed_invitee_domains enforcement." },
+          "max_event_count": { "type": "integer", "enum": [1], "description": "Single-use booking limit (must be 1)." },
+          "record": { "type": "object", "description": "Optional nested lead/scheduling record object." }
+        }
+      }
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "deleted", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "booking_url": { "type": "string" },
+              "owner": { "type": "string" },
+              "owner_type": { "type": "string", "const": "EventType" }
+            },
+            "required": ["booking_url", "owner", "owner_type"]
+          },
+          "dest_version": { "type": "string", "description": "UTC RFC3339NANO creation timestamp for the scheduling link." },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "auth_expired",
+                  "rate_limited",
+                  "invalid_config",
+                  "invalid_request",
+                  "not_found",
+                  "conflict",
+                  "permission_denied",
+                  "provider_unavailable",
+                  "provider_error",
+                  "cursor_expired",
+                  "history_unavailable",
+                  "stalled",
+                  "dependency_missing",
+                  "effect_pending",
+                  "idempotency_conflict",
+                  "unknown"
+                ]
+              },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": {
+                "type": "string",
+                "enum": ["item", "flow", "connection", "provider", "capacity", "identity"]
+              },
+              "provider_code": { "type": "string" },
+              "details": { "type": "object" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }

@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.calendly.source
+
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable and reconcile.pull_keys implementation for all 3 Calendly scheduling sources (calendly_scheduled_events, calendly_event_types, calendly_invitees).
+    source: file://pull_core.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.calendly.client:service
+      url_guard: kickside.calendly.client:url_guard
+
+  - name: pull_scheduled_events
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.calendly.security:secret_context_dispatch
+        - kickside.calendly.security:secret_context_read
+        - kickside.calendly.security:component_oauth_read
+        - kickside.calendly.security:settings_read
+        - kickside.calendly.security:provider_http_egress_policy
+        - kickside.calendly.security:deny_private_http
+        - kickside.calendly.security:deny_plain_http
+        - kickside.calendly.security:deny_metadata_http
+    source: file://pull.lua
+    method: scheduled_events
+    imports: &pull_imports
+      pull_core: kickside.calendly.source:pull_core
+
+  - { name: pull_event_types, kind: function.lua, security: *source_security, source: file://pull.lua, method: event_types, imports: *pull_imports }
+  - { name: pull_invitees, kind: function.lua, security: *source_security, source: file://pull.lua, method: invitees, imports: *pull_imports }
+
+  - { name: pull_scheduled_events_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: scheduled_events_keys, imports: *pull_imports }
+  - { name: pull_event_types_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: event_types_keys, imports: *pull_imports }
+  - { name: pull_invitees_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: invitees_keys, imports: *pull_imports }
+
+  - name: calendly_scheduled_events_source
+    kind: contract.binding
+    meta:
+      title: Calendly Scheduled Events
+      icon: tabler:calendar-event
+      comment: Pull scheduled Calendly events in a non-lossy complete pass over the configured or default bounded time window with page_token pagination, fixed-width UTC RFC3339NANO versions, and reconcile.pull_keys.
+      provider: calendly
+      group: Scheduling
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.calendly.source:pull_scheduled_events
+
+  - name: calendly_event_types_source
+    kind: contract.binding
+    meta:
+      title: Calendly Event Types
+      icon: tabler:calendar-time
+      comment: Pull Calendly event types in a paginated complete pass with reconcile.pull_keys.
+      provider: calendly
+      group: Scheduling
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.calendly.source:pull_event_types
+
+  - name: calendly_invitees_source
+    kind: contract.binding
+    meta:
+      title: Calendly Invitees
+      icon: tabler:users
+      comment: Pull Calendly invitees across scheduled events in a non-lossy complete pass (skipping zero-invitee events) with status/no-show versions and reconcile.pull_keys.
+      provider: calendly
+      group: Scheduling
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.calendly.source:pull_invitees
+
+  - name: calendly_scheduled_events
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Calendly Scheduled Events
+      comment: Stream scheduled Calendly events in a non-lossy complete pass over min_start_time/max_start_time (default 90-day lookback to 365-day lookahead) with key reconciliation.
+      icon: tabler:calendar-event
+    binding: kickside.calendly.source:calendly_scheduled_events_source
+    reconcile:
+      pull_keys: kickside.calendly.source:pull_scheduled_events_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: calendly
+      organization:
+        picker: wc-schema-form
+        required: false
+        title: Organization URI
+        description: Optional Calendly organization URI (defaults to connection setting or /users/me current_organization).
+      user:
+        picker: wc-schema-form
+        required: false
+        title: User URI
+        description: Optional Calendly user URI (https://api.calendly.com/users/<uuid>) to scope sync to one user instead of an organization.
+      min_start_time:
+        picker: wc-schema-form
+        required: false
+        title: Min Start Time (RFC3339)
+        description: Optional start_time lower bound (defaults to 90 days before pass start).
+      max_start_time:
+        picker: wc-schema-form
+        required: false
+        title: Max Start Time (RFC3339)
+        description: Optional start_time upper bound (defaults to 365 days after pass start).
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Status
+        description: Optional event status filter (active or canceled).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"calendly"},"resource":{"type":"string","const":"calendly_scheduled_events"},"uri":{"type":"string"},"uuid":{"type":"string"},"name":{"type":["string","null"]},"status":{"type":["string","null"]},"start_time":{"type":["string","null"]},"end_time":{"type":["string","null"]},"event_type":{"type":["string","null"]},"location_type":{"type":["string","null"]},"location":{"type":["string","null"]},"join_url":{"type":["string","null"]},"invitees_total":{"type":["integer","null"]},"invitees_active":{"type":["integer","null"]},"invitees_limit":{"type":["integer","null"]},"canceled_by":{"type":["string","null"]},"cancel_reason":{"type":["string","null"]},"created_at":{"type":["string","null"]},"updated_at":{"type":["string","null"]}},"required":["provider","resource","uri","uuid"]}'
+
+  - name: calendly_event_types
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Calendly Event Types
+      comment: Stream Calendly event types in a paginated complete pass with key reconciliation.
+      icon: tabler:calendar-time
+    binding: kickside.calendly.source:calendly_event_types_source
+    reconcile:
+      pull_keys: kickside.calendly.source:pull_event_types_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: calendly
+      organization:
+        picker: wc-schema-form
+        required: false
+        title: Organization URI
+        description: Optional Calendly organization URI.
+      user:
+        picker: wc-schema-form
+        required: false
+        title: User URI
+        description: Optional Calendly user URI (https://api.calendly.com/users/<uuid>).
+      active:
+        picker: wc-schema-form
+        required: false
+        title: Active Only
+        description: Optional boolean filter to pull only active or inactive event types.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"calendly"},"resource":{"type":"string","const":"calendly_event_types"},"uri":{"type":"string"},"uuid":{"type":"string"},"name":{"type":["string","null"]},"active":{"type":"boolean"},"slug":{"type":["string","null"]},"scheduling_url":{"type":["string","null"]},"duration":{"type":["integer","null"]},"kind":{"type":["string","null"]},"type":{"type":["string","null"]},"pooling_type":{"type":["string","null"]},"booking_method":{"type":["string","null"]},"secret":{"type":"boolean"},"admin_managed":{"type":"boolean"},"created_at":{"type":["string","null"]},"updated_at":{"type":["string","null"]}},"required":["provider","resource","uri","uuid"]}'
+
+  - name: calendly_invitees
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Calendly Invitees
+      comment: Stream Calendly invitees across scheduled events in a non-lossy complete pass (skipping zero-invitee events) with status/no-show versioning and key reconciliation.
+      icon: tabler:users
+    binding: kickside.calendly.source:calendly_invitees_source
+    reconcile:
+      pull_keys: kickside.calendly.source:pull_invitees_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: calendly
+      organization:
+        picker: wc-schema-form
+        required: false
+        title: Organization URI
+        description: Optional Calendly organization URI.
+      user:
+        picker: wc-schema-form
+        required: false
+        title: User URI
+        description: Optional Calendly user URI (https://api.calendly.com/users/<uuid>).
+      min_start_time:
+        picker: wc-schema-form
+        required: false
+        title: Event Min Start Time (RFC3339)
+        description: Optional lower bound for scheduled events scanned for invitees.
+      max_start_time:
+        picker: wc-schema-form
+        required: false
+        title: Event Max Start Time (RFC3339)
+        description: Optional upper bound for scheduled events scanned for invitees.
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Event Status
+        description: Optional scheduled event status filter (active or canceled).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"calendly"},"resource":{"type":"string","const":"calendly_invitees"},"uri":{"type":"string"},"uuid":{"type":"string"},"event_uri":{"type":"string"},"event_uuid":{"type":"string"},"email":{"type":["string","null"]},"name":{"type":["string","null"]},"first_name":{"type":["string","null"]},"last_name":{"type":["string","null"]},"status":{"type":["string","null"]},"timezone":{"type":["string","null"]},"rescheduled":{"type":"boolean"},"no_show":{"type":"boolean"},"no_show_uri":{"type":["string","null"]},"canceled_by":{"type":["string","null"]},"cancel_reason":{"type":["string","null"]},"questions_and_answers":{"type":"array"},"tracking":{"type":["object","null"]},"created_at":{"type":["string","null"]},"updated_at":{"type":["string","null"]}},"required":["provider","resource","uri","uuid","event_uri","event_uuid"]}'

@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.calendly.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/calendly/setup.md
+      title: Calendly Setup, OAuth 2.0 PKCE, and Personal Access Tokens
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/calendly/safety-model.md
+      title: Calendly Safety Model, URI Guards, and Invitee Domain Controls
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.scheduling_sync_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/calendly/scheduling-sync-and-webhooks.md
+      title: Calendly Scheduling Sync, Single-Use Link Sink, and Webhook Verification
+      document_kind: guide
+      status: stable
+      content: file://scheduling-sync-and-webhooks.md

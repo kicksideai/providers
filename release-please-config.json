@@ -339,6 +339,16 @@
         "zoom/.wippy",
         "zoom/wippy.lock"
       ]
+    },
+    "calendly": {
+      "component": "calendly",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "calendly/test",
+        "calendly/.wippy",
+        "calendly/wippy.lock"
+      ]
     }
   }
 }
