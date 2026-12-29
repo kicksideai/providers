@@ -149,8 +149,15 @@ function M.conversation_history(conn: types.Conn, channel: string, opts: any): (
     return M.request(conn, "conversations.history", params)
 end
 
-function M.conversation_message(conn: types.Conn, channel: string, ts: string): (types.Result?, error?)
-    return M.request(conn, "conversations.history", {channel = channel, oldest = ts, latest = ts, inclusive = "true", limit = "1"})
+-- Fetch a single message by channel + ts. When thread_ts is supplied (and differs
+-- from ts), queries conversations.replies so thread replies are retrievable too.
+function M.conversation_message(conn: types.Conn, channel: string, ts: string, thread_ts: string?): (types.Result?, error?)
+    if type(thread_ts) == "string" and thread_ts ~= "" and thread_ts ~= ts then
+        return M.request(conn, "conversations.replies", {
+            channel = channel, ts = thread_ts, oldest = ts, latest = ts, inclusive = "true", limit = "1",
+        })
+    end
+    return M.request(conn, "conversations.history", { channel = channel, oldest = ts, latest = ts, inclusive = "true", limit = "1" })
 end
 
 -- Post a message. `payload.text` is the body; optional `payload.thread_ts` replies

@@ -230,7 +230,7 @@ function M.get_message(args: any): (any?, error?)
     if channel_id == "" or message_ts == "" then return { success = false, error = "channel_id and message_ts are required" } end
     local conn, err = open()
     if err then return nil, err end
-    local res, rerr = transport.conversation_message(conn :: types.Conn, channel_id, message_ts)
+    local res, rerr = transport.conversation_message(conn :: types.Conn, channel_id, message_ts, trim_text(args.thread_ts))
     if rerr then return nil, rerr end
     if not res.success then return slack_failure(res) end
     local list = type(res.data) == "table" and (res.data :: any).messages or nil
@@ -265,7 +265,8 @@ end
 function M.post_message(args: any): (any?, error?)
     args = type(args) == "table" and args or {}
     local channel_id = trim_text(args.channel_id)
-    local text = trim_text(args.content or args.text)
+    local raw_body = (type(args.content) == "string" and trim_text(args.content) ~= "") and args.content or args.text
+    local text = trim_text(raw_body)
     if channel_id == "" or text == "" then return { success = false, error = "channel_id and content are required" } end
     if #text > types.MESSAGE_MAX_LENGTH then
         return { success = false, error = "Slack message exceeds " .. tostring(types.MESSAGE_MAX_LENGTH) .. " characters" }

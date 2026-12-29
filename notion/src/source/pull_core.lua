@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Shared kickside.data:pullable implementation for Notion Automation Sources:
--- workspace pages (via POST /v1/search) and data-source rows (via POST /v1/data_sources/{id}/query).
+-- workspace pages (via POST /v1/search, descending last_edited_time with incremental watermark)
+-- and data-source rows (via POST /v1/data_sources/{id}/query).
 local ctx = require("ctx")
 local service = require("service")
 local types = require("types")
@@ -104,15 +105,15 @@ local function extract_title(row: { [string]: unknown }): string
     return tostring(row.id or "Untitled")
 end
 
+-- Ambient component_id wins over config.connection_id to match kickside.data:pullable.
 local function resolve_component_id(req: { [string]: unknown }, deps: Deps?): string?
     local config = type(req.config) == "table" and (req.config :: { [string]: unknown }) or {}
-    if deps and type(deps.component_id) == "string" and deps.component_id ~= "" then
-        return deps.component_id
-    end
+    local from_deps = trim(deps and deps.component_id)
+    if from_deps ~= "" then return from_deps end
+    local from_ctx = trim(ctx.get("component_id"))
+    if from_ctx ~= "" then return from_ctx end
     local from_cfg = trim(config.connection_id)
     if from_cfg ~= "" then return from_cfg end
-    local from_ctx = ctx.get("component_id")
-    if type(from_ctx) == "string" and trim(from_ctx) ~= "" then return trim(from_ctx) end
     return nil
 end
 
@@ -126,12 +127,15 @@ end
 local function to_page_item(prefix: string, row: { [string]: unknown }): { [string]: unknown }
     local id = tostring(row.id or "")
     local key = prefix .. id
-    local edited = type(row.last_edited_time) == "string" and (row.last_edited_time :: string) or nil
+    local edited = type(row.last_edited_time) == "string" and row.last_edited_time ~= "" and (row.last_edited_time :: string) or nil
+    local created = type(row.created_time) == "string" and row.created_time ~= "" and (row.created_time :: string) or nil
+    local version = edited or created or id
     local archived = row.archived == true or row.in_trash == true
     local item: { [string]: unknown } = {
         item_key = key,
-        dedup_key = key,
+        dedup_key = archived and (key .. ":delete:" .. version) or (key .. ":" .. version),
         op = archived and "delete" or "upsert",
+        source_version = version,
     }
     if not archived then
         item.payload = {
@@ -141,25 +145,33 @@ local function to_page_item(prefix: string, row: { [string]: unknown }): { [stri
             title = extract_title(row),
             url = row.url,
             parent = row.parent,
-            created_time = row.created_time,
+            created_time = created,
             last_edited_time = edited,
             archived = false,
             properties = row.properties,
         }
-    else
-        item.dedup_key = key .. ":delete"
     end
-    if edited and edited ~= "" then
-        item.occurred_at = edited
-        item.source_version = edited
-    end
+    if edited then item.occurred_at = edited elseif created then item.occurred_at = created end
     return item
 end
 
+local function iso_max(a: string, b: string): string
+    if a == "" then return b end
+    if b == "" then return a end
+    return a < b and b or a
+end
+
+-- Search results are ordered descending by last_edited_time.
+-- Cursor carries:
+--   since:         committed ISO watermark from completed passes (stops pagination once rows <= since)
+--   pending_since: highest last_edited_time observed so far in an active multi-page pass
+--   start_cursor:  Notion pagination cursor for the active pass
 local function pull_pages(req: { [string]: unknown }, deps: Deps?, keys_only: boolean): { [string]: unknown }
     local config = type(req.config) == "table" and (req.config :: { [string]: unknown }) or {}
     local raw_cursor = type(req.cursor) == "table" and (req.cursor :: { [string]: unknown }) or nil
     local start_cursor = raw_cursor and type(raw_cursor.start_cursor) == "string" and raw_cursor.start_cursor ~= "" and (raw_cursor.start_cursor :: string) or nil
+    local since = (not keys_only and raw_cursor and type(raw_cursor.since) == "string") and (raw_cursor.since :: string) or ""
+    local pending_since = (not keys_only and raw_cursor and type(raw_cursor.pending_since) == "string") and (raw_cursor.pending_since :: string) or ""
 
     local params: types.Object = {
         filter = { property = "object", value = "page" },
@@ -176,8 +188,7 @@ local function pull_pages(req: { [string]: unknown }, deps: Deps?, keys_only: bo
     end
     local data = type(res.data) == "table" and (res.data :: { [string]: unknown }) or {}
     local rows = type(data.results) == "table" and (data.results :: { { [string]: unknown } }) or {}
-    local has_more = res.has_more == true and type(res.next_cursor) == "string" and res.next_cursor ~= ""
-    local next_cursor: { [string]: unknown } = has_more and { start_cursor = res.next_cursor } or {}
+    local api_has_more = res.has_more == true and type(res.next_cursor) == "string" and res.next_cursor ~= ""
 
     if keys_only then
         local keys: { { item_key: string, dedup_key: string } } = {}
@@ -187,15 +198,38 @@ local function pull_pages(req: { [string]: unknown }, deps: Deps?, keys_only: bo
                 keys[#keys + 1] = { item_key = key, dedup_key = key }
             end
         end
-        return { success = true, keys = keys, next_cursor = next_cursor, has_more = has_more }
+        local next_cursor: { [string]: unknown } = api_has_more and { start_cursor = res.next_cursor } or {}
+        local out: { [string]: unknown } = { success = true, keys = keys, next_cursor = next_cursor, has_more = api_has_more }
+        if api_has_more and #keys == 0 then out.retry_after_ms = 0 end
+        return out
     end
 
     local items: { { [string]: unknown } } = {}
+    local high_edited = pending_since
+    local hit_watermark = false
     for _, row in ipairs(rows) do
         if type(row.id) == "string" and row.id ~= "" then
+            local edited = type(row.last_edited_time) == "string" and (row.last_edited_time :: string) or ""
+            if since ~= "" and edited ~= "" and edited <= since then
+                hit_watermark = true
+                break
+            end
+            if edited ~= "" then high_edited = iso_max(high_edited, edited) end
             items[#items + 1] = to_page_item("notion:page:", row)
         end
     end
+
+    local has_more = api_has_more and not hit_watermark
+    local next_cursor: { [string]: unknown } = {}
+    if has_more then
+        next_cursor.start_cursor = res.next_cursor
+        if since ~= "" then next_cursor.since = since end
+        if high_edited ~= "" then next_cursor.pending_since = high_edited end
+    else
+        local promoted = iso_max(since, high_edited)
+        if promoted ~= "" then next_cursor.since = promoted end
+    end
+
     local out: { [string]: unknown } = {
         success = true,
         items = items,
@@ -239,7 +273,9 @@ local function pull_data_source_items(req: { [string]: unknown }, deps: Deps?, k
                 keys[#keys + 1] = { item_key = key, dedup_key = key }
             end
         end
-        return { success = true, keys = keys, next_cursor = next_cursor, has_more = has_more }
+        local out: { [string]: unknown } = { success = true, keys = keys, next_cursor = next_cursor, has_more = has_more }
+        if has_more and #keys == 0 then out.retry_after_ms = 0 end
+        return out
     end
 
     local items: { { [string]: unknown } } = {}

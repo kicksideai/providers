@@ -10,8 +10,6 @@ entries:
       intent: module_access
       includes:
         - kickside.notion.security:module_runtime
-        - kickside.notion.security:deny_private_http
-        - kickside.notion.security:deny_plain_http
     groups: []
     policy:
       resources:

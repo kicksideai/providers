@@ -275,8 +275,15 @@ entries:
       suite: notion
     source: file://parity_test.lua
     method: run
+    security:
+      actor: { id: "6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15" }
+      policies: [app:user]
     modules:
+      - contract
+      - funcs
       - registry
+      - security
+      - uuid
     imports:
       test: wippy.test:test
       pull_core: kickside.notion.source:pull_core

@@ -72,11 +72,11 @@ end
 local function resolve_token(req: { [string]: unknown }, deps: Deps?): (string?, { [string]: unknown }?)
     local comp = (deps and deps.component) or component
     local config = type(req.config) == "table" and (req.config :: { [string]: unknown }) or {}
-    local cid = (deps and deps.component_id)
-        or (type(config.connection_id) == "string" and trim(config.connection_id) ~= "" and trim(config.connection_id))
-        or (type(ctx.get("component_id")) == "string" and trim(ctx.get("component_id")) ~= "" and trim(ctx.get("component_id")))
-        or nil
-    local _, token, cerr = service.resolve_connection(comp, cid :: string?, false)
+    -- Ambient component_id wins over config.connection_id to match kickside.data:pullable.
+    local cid = trim(deps and deps.component_id)
+    if cid == "" then cid = trim(ctx.get("component_id")) end
+    if cid == "" then cid = trim(config.connection_id) end
+    local _, token, cerr = service.resolve_connection(comp, cid ~= "" and cid or nil, false)
     if cerr or not token then
         return nil, classify_error(cerr or errors.new({ kind = errors.PERMISSION_DENIED, message = "no Microsoft 365 connection available" }), nil)
     end
@@ -108,6 +108,14 @@ local function sender_name(msg: { [string]: unknown }): string
         if type(ea) == "table" and type(ea.name) == "string" then return ea.name end
     end
     return ""
+end
+
+local function first_nonempty(...: unknown): string?
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        if type(v) == "string" and v ~= "" then return v end
+    end
+    return nil
 end
 
 local function pull_messages(req: { [string]: unknown }, token: string, opts: { [string]: unknown }, keys_only: boolean): { [string]: unknown }
@@ -144,25 +152,36 @@ local function pull_messages(req: { [string]: unknown }, token: string, opts: { 
                 keys[#keys + 1] = { item_key = key, dedup_key = key }
             end
         end
-        return { success = true, keys = keys, next_cursor = next_cursor, has_more = has_more }
+        local out: { [string]: unknown } = { success = true, keys = keys, next_cursor = next_cursor, has_more = has_more }
+        if has_more and #keys == 0 then out.retry_after_ms = 0 end
+        return out
     end
 
     local items: { { [string]: unknown } } = {}
     for _, row in ipairs(rows) do
         if type(row.id) == "string" and row.id ~= "" then
             local key = "microsoft:message:" .. row.id
+            local modified = first_nonempty(row.lastModifiedDateTime, row.receivedDateTime)
             if row["@removed"] ~= nil then
-                items[#items + 1] = {
+                local del_ver = first_nonempty(row.lastModifiedDateTime, cursor_url, delta_link, next_link)
+                local del_item: { [string]: unknown } = {
                     item_key = key,
-                    dedup_key = key .. ":delete",
+                    dedup_key = del_ver and (key .. ":delete:" .. del_ver) or (key .. ":delete"),
                     op = "delete",
                 }
+                if type(row.lastModifiedDateTime) == "string" and row.lastModifiedDateTime ~= "" then
+                    del_item.source_version = row.lastModifiedDateTime
+                    del_item.occurred_at = row.lastModifiedDateTime
+                end
+                items[#items + 1] = del_item
             else
-                local received = type(row.receivedDateTime) == "string" and (row.receivedDateTime :: string) or nil
+                local received = first_nonempty(row.receivedDateTime)
+                local version = modified or row.id
                 local item: { [string]: unknown } = {
                     item_key = key,
-                    dedup_key = key,
+                    dedup_key = key .. ":" .. version,
                     op = "upsert",
+                    source_version = version,
                     payload = {
                         provider = "microsoft",
                         id = row.id,
@@ -173,16 +192,15 @@ local function pull_messages(req: { [string]: unknown }, token: string, opts: { 
                         from_address = sender_address(row),
                         from_name = sender_name(row),
                         received_at = received,
+                        last_modified_at = first_nonempty(row.lastModifiedDateTime),
                         is_read = row.isRead == true,
                         is_draft = row.isDraft == true,
                         has_attachments = row.hasAttachments == true,
                         categories = type(row.categories) == "table" and row.categories or {},
                     },
                 }
-                if received and received ~= "" then
-                    item.occurred_at = received
-                    item.source_version = received
-                end
+                local occ = first_nonempty(row.lastModifiedDateTime, received)
+                if occ then item.occurred_at = occ end
                 items[#items + 1] = item
             end
         end
@@ -225,7 +243,9 @@ local function pull_events(req: { [string]: unknown }, token: string, opts: { [s
                 keys[#keys + 1] = { item_key = key, dedup_key = key }
             end
         end
-        return { success = true, keys = keys, next_cursor = next_cursor, has_more = has_more }
+        local out: { [string]: unknown } = { success = true, keys = keys, next_cursor = next_cursor, has_more = has_more }
+        if has_more and #keys == 0 then out.retry_after_ms = 0 end
+        return out
     end
 
     local items: { { [string]: unknown } } = {}
@@ -235,10 +255,13 @@ local function pull_events(req: { [string]: unknown }, token: string, opts: { [s
             local start_obj = type(row.start) == "table" and (row.start :: { dateTime: string?, timeZone: string? }) or nil
             local end_obj = type(row["end"]) == "table" and (row["end"] :: { dateTime: string?, timeZone: string? }) or nil
             local loc_obj = type(row.location) == "table" and (row.location :: { displayName: string? }) or nil
+            local modified = first_nonempty(row.lastModifiedDateTime)
+            local version = first_nonempty(modified, start_obj and start_obj.dateTime, row.id) :: string
             local item: { [string]: unknown } = {
                 item_key = key,
-                dedup_key = key,
+                dedup_key = key .. ":" .. version,
                 op = "upsert",
+                source_version = version,
                 payload = {
                     provider = "microsoft",
                     id = row.id,
@@ -251,8 +274,10 @@ local function pull_events(req: { [string]: unknown }, token: string, opts: { [s
                     is_all_day = row.isAllDay == true,
                     web_link = row.webLink,
                     body_preview = row.bodyPreview or "",
+                    last_modified_at = modified,
                 },
             }
+            if modified then item.occurred_at = modified end
             items[#items + 1] = item
         end
     end
@@ -293,19 +318,23 @@ local function pull_drive_items(req: { [string]: unknown }, token: string, opts:
                 keys[#keys + 1] = { item_key = key, dedup_key = key }
             end
         end
-        return { success = true, keys = keys, next_cursor = next_cursor, has_more = has_more }
+        local out: { [string]: unknown } = { success = true, keys = keys, next_cursor = next_cursor, has_more = has_more }
+        if has_more and #keys == 0 then out.retry_after_ms = 0 end
+        return out
     end
 
     local items: { { [string]: unknown } } = {}
     for _, row in ipairs(rows) do
         if type(row.id) == "string" and row.id ~= "" then
             local key = "microsoft:drive_item:" .. row.id
-            local modified = type(row.lastModifiedDateTime) == "string" and (row.lastModifiedDateTime :: string) or nil
+            local modified = first_nonempty(row.lastModifiedDateTime)
+            local version = first_nonempty(modified, row.id) :: string
             local file_obj = type(row.file) == "table" and (row.file :: { mimeType: string? }) or nil
             local item: { [string]: unknown } = {
                 item_key = key,
-                dedup_key = key,
+                dedup_key = key .. ":" .. version,
                 op = "upsert",
+                source_version = version,
                 payload = {
                     provider = "microsoft",
                     id = row.id,
@@ -317,10 +346,7 @@ local function pull_drive_items(req: { [string]: unknown }, token: string, opts:
                     last_modified_at = modified,
                 },
             }
-            if modified and modified ~= "" then
-                item.occurred_at = modified
-                item.source_version = modified
-            end
+            if modified then item.occurred_at = modified end
             items[#items + 1] = item
         end
     end

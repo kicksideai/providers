@@ -59,6 +59,8 @@ entries:
             "users": {"type": "array", "description": "Slack user objects (users.list).", "items": {"type": "object", "additionalProperties": true}},
             "channel_id": {"type": "string"},
             "messages": {"type": "array", "description": "Slack message objects (conversations.history) with files, blocks, reactions and thread fields.", "items": {"type": "object", "additionalProperties": true}},
+            "message": {"type": "object", "description": "Full Slack message record returned by get_message.", "additionalProperties": true},
+            "user": {"type": "object", "description": "Full Slack user record returned by get_user.", "additionalProperties": true},
             "next_cursor": {"type": "string"}
           }
         }

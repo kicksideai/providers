@@ -13,13 +13,52 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.slack:*
-    - kickside.slack.client:*
-    - kickside.slack.connection:*
-    - kickside.slack.inbound:*
-    - kickside.slack.security:*
-    - kickside.slack.socket:*
-    - kickside.slack.traits:*
+    - kickside.slack:endpoints
+    - kickside.slack:client
+    - kickside.slack.client:types
+    - kickside.slack.client:api
+    - kickside.slack.client:transport
+    - kickside.slack.connection:slack_connection
+    - kickside.slack.connection:get_status
+    - kickside.slack.connection:test_connection
+    - kickside.slack.connection:discover_resources
+    - kickside.slack.connection:send_reply
+    - kickside.slack.connection:update_reply
+    - kickside.slack.connection:send_status
+    - kickside.slack.connection:delete
+    - kickside.slack.connection:client_list_channels
+    - kickside.slack.connection:client_get_channel
+    - kickside.slack.connection:client_get_messages
+    - kickside.slack.connection:client_get_message
+    - kickside.slack.connection:client_list_users
+    - kickside.slack.connection:client_get_user
+    - kickside.slack.connection:client_post_message
+    - kickside.slack.connection:client_add_reaction
+    - kickside.slack.connection:connection_lib
+    - kickside.slack.inbound:inbound_implementation
+    - kickside.slack.inbound:normalize_message
+    - kickside.slack.inbound:receive_message
+    - kickside.slack.inbound:receive_channel_message
+    - kickside.slack.socket:consts
+    - kickside.slack.socket:protocol
+    - kickside.slack.socket:backoff
+    - kickside.slack.socket:socket_api
+    - kickside.slack.socket:channel_dispatch
+    - kickside.slack.socket:channel_dispatch_proc
+    - kickside.slack.socket:dm_dispatch
+    - kickside.slack.socket:dm_dispatch_proc
+    - kickside.slack.socket:worker
+    - kickside.slack.socket:hub
+    - kickside.slack.socket:socket.service
+    - kickside.slack.traits:slack_get
+    - kickside.slack.traits:slack_write
+    - kickside.slack.traits:slack_get_lib
+    - kickside.slack.traits:slack_write_lib
+    - kickside.slack.traits:slack_reader
+    - kickside.slack.traits:slack_operator
+    - kickside.slack.traits:slack_manager
+    - kickside.slack.traits:preset.reader
+    - kickside.slack.traits:preset.operator
     - kickside.slack.source:pull_core
     - kickside.slack.source:pull_messages
     - kickside.slack.source:pull_keys
@@ -44,13 +83,52 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.slack:*
-    - kickside.slack.client:*
-    - kickside.slack.connection:*
-    - kickside.slack.inbound:*
-    - kickside.slack.security:*
-    - kickside.slack.socket:*
-    - kickside.slack.traits:*
+    - kickside.slack:endpoints
+    - kickside.slack:client
+    - kickside.slack.client:types
+    - kickside.slack.client:api
+    - kickside.slack.client:transport
+    - kickside.slack.connection:slack_connection
+    - kickside.slack.connection:get_status
+    - kickside.slack.connection:test_connection
+    - kickside.slack.connection:discover_resources
+    - kickside.slack.connection:send_reply
+    - kickside.slack.connection:update_reply
+    - kickside.slack.connection:send_status
+    - kickside.slack.connection:delete
+    - kickside.slack.connection:client_list_channels
+    - kickside.slack.connection:client_get_channel
+    - kickside.slack.connection:client_get_messages
+    - kickside.slack.connection:client_get_message
+    - kickside.slack.connection:client_list_users
+    - kickside.slack.connection:client_get_user
+    - kickside.slack.connection:client_post_message
+    - kickside.slack.connection:client_add_reaction
+    - kickside.slack.connection:connection_lib
+    - kickside.slack.inbound:inbound_implementation
+    - kickside.slack.inbound:normalize_message
+    - kickside.slack.inbound:receive_message
+    - kickside.slack.inbound:receive_channel_message
+    - kickside.slack.socket:consts
+    - kickside.slack.socket:protocol
+    - kickside.slack.socket:backoff
+    - kickside.slack.socket:socket_api
+    - kickside.slack.socket:channel_dispatch
+    - kickside.slack.socket:channel_dispatch_proc
+    - kickside.slack.socket:dm_dispatch
+    - kickside.slack.socket:dm_dispatch_proc
+    - kickside.slack.socket:worker
+    - kickside.slack.socket:hub
+    - kickside.slack.socket:socket.service
+    - kickside.slack.traits:slack_get
+    - kickside.slack.traits:slack_write
+    - kickside.slack.traits:slack_get_lib
+    - kickside.slack.traits:slack_write_lib
+    - kickside.slack.traits:slack_reader
+    - kickside.slack.traits:slack_operator
+    - kickside.slack.traits:slack_manager
+    - kickside.slack.traits:preset.reader
+    - kickside.slack.traits:preset.operator
     - kickside.slack.source:pull_core
     - kickside.slack.source:pull_messages
     - kickside.slack.source:pull_keys

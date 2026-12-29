@@ -10,8 +10,6 @@ entries:
       intent: module_access
       includes:
         - kickside.microsoft.security:module_runtime
-        - kickside.microsoft.security:deny_private_http
-        - kickside.microsoft.security:deny_plain_http
     groups: []
     policy:
       resources:

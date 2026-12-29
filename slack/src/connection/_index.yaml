@@ -120,7 +120,13 @@ entries:
 
   - name: send_reply
     kind: function.lua
-    security: *slack_http_security
+    security: &slack_reply_security
+      policies:
+        - kickside.slack.security:secret_context_dispatch
+        - kickside.slack.security:secret_private_dispatch
+        - kickside.slack.security:secret_context_read
+        - kickside.slack.security:deny_private_http
+        - kickside.slack.security:deny_plain_http
     meta: { comment: "slack reply_provider - send_reply" }
     source: file://send_reply.lua
     method: send_reply
@@ -128,7 +134,7 @@ entries:
 
   - name: update_reply
     kind: function.lua
-    security: *slack_http_security
+    security: *slack_reply_security
     meta: { comment: "slack reply_provider - update_reply" }
     source: file://update_reply.lua
     method: update_reply

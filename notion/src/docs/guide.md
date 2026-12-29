@@ -17,13 +17,12 @@ Connect Notion workspaces (API version `2025-09-03`) to KickSide agents, MCP cli
 
 Attach the least-privilege trait via `kickside-connection-trait-picker`:
 
-| Trait ID | Title | Scope | Tools |
-|---|---|---|---|
-| `kickside.notion.traits:reader` | Notion Reader | Read-only across 17 operations (search, pages, Markdown, blocks, databases, data sources, comments, users, uploads) | `NotionRead` |
-| `kickside.notion.traits:writer` | Notion Writer | Approval-gated writes across 17 operations (pages, Markdown updates, blocks, databases, data sources, comments, uploads, move) | `NotionWrite` |
-| `kickside.notion.traits:manager` | Notion Manager | Combined read + approval-gated writes | `NotionRead`, `NotionWrite` |
+- **Notion Reader** (`kickside.notion.traits:reader`) — Read-only across 17 operations (search, pages, Markdown, blocks, databases, data sources, comments, users, uploads) via `NotionRead`.
+- **Notion Writer** (`kickside.notion.traits:writer`) — Approval-gated writes across 17 operations (pages, Markdown updates, blocks, databases, data sources, comments, uploads, move) via `NotionWrite`.
+- **Notion Manager** (`kickside.notion.traits:manager`) — Combined read (`NotionRead`) plus approval-gated writes (`NotionWrite`).
 
 External MCP credentials can mint directly against:
+
 - `kickside.notion.traits:preset.reader` — `NotionRead` (`state.read`)
 - `kickside.notion.traits:preset.operator` — `NotionRead` + `NotionWrite` (`state.read`, `state.write`)
 
@@ -41,10 +40,8 @@ Workflows and downstream modules open `kickside.notion:client` bound on `kicksid
 
 ### Automation Sources (`kickside.data:pullable`)
 
-| Port ID | Description | Sync Behavior |
-|---|---|---|
-| `kickside.notion.source:pages` | Notion Pages | Paginated search sorted by `last_edited_time`, emits archived/trashed pages as `op: "delete"`, reconciles via `pull_pages_keys` |
-| `kickside.notion.source:data_source_items` | Notion Data Source Items | Paginated `query_data_source` for a configured `data_source_id`, reconciles via `pull_data_source_items_keys` |
+- **Notion Pages** (`kickside.notion.source:pages`) — Paginated search sorted by `last_edited_time` with incremental watermark tracking (`since` / `pending_since`), versioned `dedup_key` for edits and archived/trashed `delete` tombstones, and reconcile via `pull_pages_keys`.
+- **Notion Data Source Items** (`kickside.notion.source:data_source_items`) — Paginated `query_data_source` for a configured `data_source_id`, versioned `dedup_key` by `last_edited_time`, and reconcile via `pull_data_source_items_keys`.
 
 ## KickSide Recipes
 

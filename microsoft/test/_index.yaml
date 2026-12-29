@@ -247,6 +247,7 @@ entries:
       actor: { id: "6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e16" }
       policies: [app:user]
     modules:
+      - contract
       - funcs
       - json
       - registry
@@ -266,6 +267,7 @@ entries:
       actor: { id: "6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e16" }
       policies: [app:user]
     modules:
+      - contract
       - funcs
       - json
       - registry

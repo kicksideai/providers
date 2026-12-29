@@ -17,13 +17,12 @@ Slack uses two encrypted credentials stored in `secret_fields` (`[bot_token]`, `
 
 Attach the least-privilege trait via `kickside-connection-trait-picker`:
 
-| Trait ID | Title | Scope | Tools |
-|---|---|---|---|
-| `kickside.slack.traits:slack_reader` | Slack Reader | Read-only (`list_channels`, `get_channel`, `get_messages`, `get_message`, `list_users`, `get_user`) | `SlackRead` |
-| `kickside.slack.traits:slack_operator` | Slack Operator | Approval-gated writes (`send_message`, `add_reaction`) | `SlackWrite` |
-| `kickside.slack.traits:slack_manager` | Slack Manager | Full read + approval-gated writes | `SlackRead`, `SlackWrite` |
+- **Slack Reader** (`kickside.slack.traits:slack_reader`) — Read-only access (`list_channels`, `get_channel`, `get_messages`, `get_message`, `list_users`, `get_user`) via `SlackRead`.
+- **Slack Operator** (`kickside.slack.traits:slack_operator`) — Approval-gated writes (`send_message`, `add_reaction`) via `SlackWrite`.
+- **Slack Manager** (`kickside.slack.traits:slack_manager`) — Full read (`SlackRead`) plus approval-gated writes (`SlackWrite`).
 
 External MCP credentials can mint directly against:
+
 - `kickside.slack.traits:preset.reader` — `SlackRead` (`state.read`)
 - `kickside.slack.traits:preset.operator` — `SlackRead` + `SlackWrite` (`state.read`, `state.write`)
 
@@ -32,6 +31,7 @@ External MCP credentials can mint directly against:
 - **Approval gating:** `kickside.slack.traits:slack_write` (`SlackWrite`) declares `meta.approval: { required: true, approve_all: true }`. Every message post and emoji reaction pauses for explicit human approval in KickSide Inbox and requires `WRITE` access on the Slack connection component.
 - **Reply proofs:** Live DM/channel replies through `kickside.connection:reply_provider` verify sealed turn proofs (`reply_authorization.reserve` / `complete`) before reading private bot credentials.
 - **Egress protection:** Outbound HTTP functions and the Socket Mode worker attach `deny_private_http` and `deny_plain_http`; tokens are scrubbed by `credential_redaction` on all error paths and worker logs.
+- **Exact-ID policies:** `module_access` and `module_runtime` enumerate exact entry IDs with zero wildcard grants.
 
 ## Larger-System Composability
 
@@ -41,7 +41,7 @@ Workflows and downstream modules open `kickside.slack:client` bound on `kickside
 
 ### Automation Source (`kickside.data:pullable`)
 
-- `kickside.slack.source:channel_messages` (`kickside.slack.source:messages_source`) pulls Slack channel messages incrementally by timestamp (`oldest`) and supports reconcile via `kickside.slack.source:pull_keys`.
+- **Slack Messages** (`kickside.slack.source:channel_messages`, binding `kickside.slack.source:messages_source`) — Pulls Slack channel messages incrementally with descending multi-page watermark promotion (`oldest` / `pending_oldest`), versions `dedup_key` by `edited.ts` (falling back to `ts`), and supports reconcile via `kickside.slack.source:pull_keys`.
 
 ## KickSide Recipes
 

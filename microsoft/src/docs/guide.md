@@ -24,14 +24,12 @@ Microsoft 365 supports two authentication modes — neither requires host binari
 
 Attach only the minimum capability an agent needs via `kickside-connection-trait-picker`:
 
-| Trait ID | Title | Scope | Tools |
-|---|---|---|---|
-| `kickside.microsoft.traits:reader` | Microsoft 365 Reader | Read-only across Mail, Calendar, OneDrive | `MicrosoftRead` |
-| `kickside.microsoft.traits:mail_reader` | Microsoft 365 Mail Reader | Read-only, strictly enforced to Mail actions | `MicrosoftMailRead` |
-| `kickside.microsoft.traits:calendar_reader` | Microsoft 365 Calendar Reader | Read-only, strictly enforced to Calendar actions | `MicrosoftCalendarRead` |
-| `kickside.microsoft.traits:files_reader` | Microsoft 365 OneDrive Reader | Read-only, strictly enforced to OneDrive actions | `MicrosoftFilesRead` |
-| `kickside.microsoft.traits:operator` | Microsoft 365 Operator | Approval-gated writes (Mail & Calendar) | `MicrosoftWrite` |
-| `kickside.microsoft.traits:manager` | Microsoft 365 Manager | Full read + approval-gated writes | `MicrosoftRead`, `MicrosoftWrite` |
+- **Microsoft 365 Reader** (`kickside.microsoft.traits:reader`) — Read-only across Mail, Calendar, and OneDrive via `MicrosoftRead`.
+- **Microsoft 365 Mail Reader** (`kickside.microsoft.traits:mail_reader`) — Read-only, strictly enforced to Mail actions via `MicrosoftMailRead`.
+- **Microsoft 365 Calendar Reader** (`kickside.microsoft.traits:calendar_reader`) — Read-only, strictly enforced to Calendar actions via `MicrosoftCalendarRead`.
+- **Microsoft 365 OneDrive Reader** (`kickside.microsoft.traits:files_reader`) — Read-only, strictly enforced to OneDrive actions via `MicrosoftFilesRead`.
+- **Microsoft 365 Operator** (`kickside.microsoft.traits:operator`) — Approval-gated Mail and Calendar writes via `MicrosoftWrite`.
+- **Microsoft 365 Manager** (`kickside.microsoft.traits:manager`) — Combined read (`MicrosoftRead`) plus approval-gated writes (`MicrosoftWrite`).
 
 ## MCP Presets
 
@@ -57,11 +55,9 @@ Workflows and downstream modules open `kickside.microsoft:client` against a conn
 
 ### Automation Sources (`kickside.data:pullable`)
 
-| Port ID | Description | Sync Behavior |
-|---|---|---|
-| `kickside.microsoft.source:messages` | Outlook Mail Messages | Graph delta links (`@odata.nextLink` / `@odata.deltaLink`), emits `@removed` tombstones as `op: "delete"` |
-| `kickside.microsoft.source:events` | Outlook Calendar Events | Cursor-paginated events with optional `calendar_id` and `$filter` |
-| `kickside.microsoft.source:drive_items` | OneDrive Files | Cursor-paginated items in root or a selected `folder_id` |
+- **Outlook Mail Messages** (`kickside.microsoft.source:messages`) — Uses Graph delta links (`@odata.nextLink` / `@odata.deltaLink`), versions `dedup_key` by `lastModifiedDateTime`, and emits `@removed` tombstones as `op: "delete"`.
+- **Outlook Calendar Events** (`kickside.microsoft.source:events`) — Cursor-paginated events with optional `calendar_id` and `$filter`, versioned by `lastModifiedDateTime`.
+- **OneDrive Files** (`kickside.microsoft.source:drive_items`) — Cursor-paginated items in root or a selected `folder_id`, versioned by `lastModifiedDateTime`.
 
 ## KickSide Recipes
 

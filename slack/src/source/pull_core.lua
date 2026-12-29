@@ -1,7 +1,15 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Shared kickside.data:pullable implementation for the Slack channel-messages source.
 -- Stateless: the engine owns cursor, schedule, dedup, and sink routing.
--- Cursor = { oldest = "<slack ts>" }: forward pagination over conversations.history.
+--
+-- conversations.history returns messages newest-first across pages:
+--   cursor.oldest         = committed lower-bound watermark from prior completed pass
+--   cursor.api_cursor     = Slack response_metadata.next_cursor while draining a pass
+--   cursor.pending_oldest = highest ts observed so far across pages of the active pass
+-- While has_more == true, oldest stays fixed so Slack paginates the same snapshot,
+-- and pending_oldest tracks max(pending_oldest, page max_ts). When has_more == false,
+-- oldest promotes to max(oldest, pending_oldest) so Page 1's newest ts is never lost
+-- even when trailing pages contain older messages or zero new messages.
 local ctx = require("ctx")
 local transport = require("transport")
 
@@ -62,6 +70,12 @@ local function ts_lt(a: string, b: string): boolean
 end
 M.ts_lt = ts_lt
 
+local function ts_max(a: string, b: string): string
+    if a == "" then return b end
+    if b == "" then return a end
+    return ts_lt(a, b) and b or a
+end
+
 local function ts_to_iso(ts: string): string?
     local sec = tonumber(ts:match("^(%d+)"))
     if not sec then return nil end
@@ -76,12 +90,13 @@ end
 local function to_item(channel_id: string, msg: any): { [string]: unknown }
     local ts = tostring(msg.ts or "")
     local key = message_key(channel_id, ts)
-    local edited_ts = type(msg.edited) == "table" and type(msg.edited.ts) == "string" and msg.edited.ts or nil
+    local edited_ts = type(msg.edited) == "table" and type(msg.edited.ts) == "string" and msg.edited.ts ~= "" and (msg.edited.ts :: string) or nil
+    local version = edited_ts or ts
     local item: { [string]: unknown } = {
         item_key = key,
-        dedup_key = key,
+        dedup_key = key .. ":" .. version,
         op = "upsert",
-        source_version = (edited_ts and edited_ts ~= "") and edited_ts or ts,
+        source_version = version,
         payload = {
             provider = "slack",
             id = ts,
@@ -110,6 +125,7 @@ local function prepare(req: any, deps: Deps?): (any?, { [string]: unknown }?)
     local raw_cursor = type(req.cursor) == "table" and req.cursor or nil
     local oldest = raw_cursor and trim(raw_cursor.oldest) or ""
     local api_cursor = raw_cursor and trim(raw_cursor.api_cursor) or ""
+    local pending_oldest = raw_cursor and trim(raw_cursor.pending_oldest) or ""
 
     local limit = tonumber(req.limit) or DEFAULT_LIMIT
     limit = math.floor(limit)
@@ -117,11 +133,11 @@ local function prepare(req: any, deps: Deps?): (any?, { [string]: unknown }?)
     if limit > MAX_LIMIT then limit = MAX_LIMIT end
 
     local tp = (deps and deps.transport) or transport
-    local cid = (deps and deps.component_id)
-        or (trim(config.connection_id) ~= "" and trim(config.connection_id))
-        or (type(ctx.get("component_id")) == "string" and trim(ctx.get("component_id")) ~= "" and trim(ctx.get("component_id")))
-        or nil
-    local conn, cerr = tp.connect(cid, false)
+    -- Ambient component_id wins over config.connection_id to match kickside.data:pullable.
+    local cid = trim(deps and deps.component_id)
+    if cid == "" then cid = trim(ctx.get("component_id")) end
+    if cid == "" then cid = trim(config.connection_id) end
+    local conn, cerr = tp.connect(cid ~= "" and cid or nil, false)
     if cerr and errors.is(cerr, errors.PERMISSION_DENIED) then
         return nil, data_error("permission_denied", tostring(cerr), false, "connection", nil)
     end
@@ -132,6 +148,7 @@ local function prepare(req: any, deps: Deps?): (any?, { [string]: unknown }?)
         channel_id = channel_id,
         oldest = oldest,
         api_cursor = api_cursor,
+        pending_oldest = pending_oldest,
         limit = limit,
         conn = conn,
         tp = tp,
@@ -170,6 +187,22 @@ local function fetch_page(r: any): ({ any }?, string?, { [string]: unknown }?)
     return list, next_api_cursor, nil
 end
 
+local function build_next_cursor(r: any, page_max_ts: string, next_api_cursor: string?): ({ [string]: unknown }, boolean)
+    local high_ts = ts_max(r.pending_oldest, page_max_ts)
+    local has_more = next_api_cursor ~= nil
+    local next_cursor: { [string]: unknown } = {}
+    if has_more then
+        -- Keep oldest pinned while draining pagination; carry pending_oldest forward.
+        if r.oldest ~= "" then next_cursor.oldest = r.oldest end
+        if high_ts ~= "" then next_cursor.pending_oldest = high_ts end
+        next_cursor.api_cursor = next_api_cursor
+    else
+        local promoted = ts_max(r.oldest, high_ts)
+        if promoted ~= "" then next_cursor.oldest = promoted end
+    end
+    return next_cursor, has_more
+end
+
 function M.pull(req: any, deps: Deps?): { [string]: unknown }
     req = type(req) == "table" and req or {}
     local r, perr = prepare(req, deps)
@@ -179,24 +212,13 @@ function M.pull(req: any, deps: Deps?): { [string]: unknown }
     if ferr or not list then return ferr :: { [string]: unknown } end
 
     local items: { { [string]: unknown } } = {}
-    local max_ts = r.oldest
+    local page_max_ts = ""
     for _, msg in ipairs(list) do
         items[#items + 1] = to_item(r.channel_id, msg)
-        if max_ts == "" or ts_lt(max_ts, tostring(msg.ts)) then
-            max_ts = tostring(msg.ts)
-        end
+        page_max_ts = ts_max(page_max_ts, tostring(msg.ts))
     end
 
-    local next_cursor: { [string]: unknown } = {}
-    local has_more = next_api_cursor ~= nil
-    if has_more then
-        -- Stay on the original oldest bound while draining pagination cursor.
-        if r.oldest ~= "" then next_cursor.oldest = r.oldest end
-        next_cursor.api_cursor = next_api_cursor
-    elseif max_ts ~= "" then
-        next_cursor.oldest = max_ts
-    end
-
+    local next_cursor, has_more = build_next_cursor(r, page_max_ts, next_api_cursor)
     local out: { [string]: unknown } = {
         success = true,
         items = items,
@@ -216,30 +238,23 @@ function M.pull_keys(req: any, deps: Deps?): { [string]: unknown }
     if ferr or not list then return ferr :: { [string]: unknown } end
 
     local keys: { { item_key: string, dedup_key: string } } = {}
-    local max_ts = r.oldest
+    local page_max_ts = ""
     for _, msg in ipairs(list) do
-        local key = message_key(r.channel_id, tostring(msg.ts))
+        local ts = tostring(msg.ts)
+        local key = message_key(r.channel_id, ts)
         keys[#keys + 1] = { item_key = key, dedup_key = key }
-        if max_ts == "" or ts_lt(max_ts, tostring(msg.ts)) then
-            max_ts = tostring(msg.ts)
-        end
+        page_max_ts = ts_max(page_max_ts, ts)
     end
 
-    local next_cursor: { [string]: unknown } = {}
-    local has_more = next_api_cursor ~= nil
-    if has_more then
-        if r.oldest ~= "" then next_cursor.oldest = r.oldest end
-        next_cursor.api_cursor = next_api_cursor
-    elseif max_ts ~= "" then
-        next_cursor.oldest = max_ts
-    end
-
-    return {
+    local next_cursor, has_more = build_next_cursor(r, page_max_ts, next_api_cursor)
+    local out: { [string]: unknown } = {
         success = true,
         keys = keys,
         next_cursor = next_cursor,
         has_more = has_more,
     }
+    if has_more and #keys == 0 then out.retry_after_ms = 0 end
+    return out
 end
 
 return M

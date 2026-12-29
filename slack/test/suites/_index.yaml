@@ -316,7 +316,7 @@ entries:
     meta: {type: test, suite: slack}
     source: file://parity_test.lua
     method: run
-    modules: [registry]
+    modules: [contract, funcs, registry, security, uuid]
     imports:
       test: wippy.test:test
       pull_core: kickside.slack.source:pull_core
