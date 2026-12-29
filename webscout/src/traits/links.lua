@@ -2,37 +2,56 @@ local text = require("text")
 local client = require("client")
 local tool_result = require("tool_result")
 
-local function extract_links(html_content, base_url, absolute_only)
-    local links = {}
-    local seen = {}
+local function trim(value: any): string
+    if type(value) ~= "string" then return "" end
+    return (value:gsub("^%s+", ""):gsub("%s+$", ""))
+end
 
-    local href_regex, _ = text.regexp.compile('<a[^>]+href="([^"]+)"')
-    local src_regex, _ = text.regexp.compile('<(?:img|script|link)[^>]+(?:src|href)="([^"]+)"')
+local function extract_links(html_content: string, base_url: string?, absolute_only: boolean): { string }
+    local links: { string } = {}
+    local seen: { [string]: boolean } = {}
 
-    local function process_matches(matches)
-        for _, match in ipairs(matches) do
-            if #match >= 2 then
-                local url = match[2]
+    local patterns = {
+        '(?i)<a[^>]+href="([^"]+)"',
+        "(?i)<a[^>]+href='([^']+)'",
+        '(?i)<(?:img|script|link)[^>]+(?:src|href)="([^"]+)"',
+        "(?i)<(?:img|script|link)[^>]+(?:src|href)='([^']+)'",
+    }
 
-                if url:sub(1, 1) == "#" or url:sub(1, 11) == "javascript:" or url:sub(1, 7) == "mailto:" then
+    local function process_matches(matches: any)
+        if type(matches) ~= "table" then return end
+        for _, match in ipairs(matches :: { any }) do
+            if type(match) == "table" and #match >= 2 then
+                local url = trim(match[2])
+                if url == "" or url:sub(1, 1) == "#" then
                     goto continue
                 end
 
-                if url:sub(1, 1) == "/" and base_url then
-                    url = base_url .. url
-                elseif url:sub(1, 4) ~= "http" and base_url then
-                    if url:sub(1, 2) ~= "//" then
-                        url = base_url .. "/" .. url
+                local scheme = url:match("^([A-Za-z][A-Za-z0-9%+%.%-]*):")
+                if scheme then
+                    local lscheme = (scheme :: string):lower()
+                    if lscheme ~= "http" and lscheme ~= "https" then
+                        goto continue
+                    end
+                    local rest = url:sub(#(scheme :: string) + 2)
+                    if rest:sub(1, 2) ~= "//" then
+                        goto continue
+                    end
+                    url = lscheme .. ":" .. rest
+                elseif url:sub(1, 2) == "//" then
+                    url = "https:" .. url
+                elseif absolute_only then
+                    if not base_url then
+                        goto continue
+                    end
+                    if url:sub(1, 1) == "/" then
+                        url = (base_url :: string) .. url
                     else
-                        url = "https:" .. url
+                        url = (base_url :: string) .. "/" .. url
                     end
                 end
 
                 if absolute_only and not url:match("^https?://") then
-                    goto continue
-                end
-
-                if not url:match("^https?://") then
                     goto continue
                 end
 
@@ -46,25 +65,25 @@ local function extract_links(html_content, base_url, absolute_only)
         end
     end
 
-    if href_regex then
-        local href_matches = href_regex:find_all_string_submatch(html_content)
-        process_matches(href_matches)
-    end
-
-    if src_regex then
-        local src_matches = src_regex:find_all_string_submatch(html_content)
-        process_matches(src_matches)
+    for _, pattern in ipairs(patterns) do
+        local compiled, _ = text.regexp.compile(pattern)
+        if compiled then
+            process_matches(compiled:find_all_string_submatch(html_content))
+        end
     end
 
     return links
 end
 
 local function get_base_url(url: string): string?
-    local domain_regex, _ = text.regexp.compile("^(https?://[^/]+)")
+    local domain_regex, _ = text.regexp.compile("(?i)^(https?://[^/]+)")
     if domain_regex then
         local matches = domain_regex:find_string_submatch(url)
         if matches and #matches >= 2 then
-            return tostring(matches[2])
+            local raw = tostring(matches[2])
+            return (raw:gsub("^[Hh][Tt][Tt][Pp]([Ss]?)://", function(s: string): string
+                return "http" .. s:lower() .. "://"
+            end))
         end
     end
     return nil

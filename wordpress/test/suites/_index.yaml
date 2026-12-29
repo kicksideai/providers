@@ -131,6 +131,19 @@ entries:
     imports:
       test: wippy.test:test
 
+  - name: hardening_test
+    kind: function.lua
+    meta: {type: test, suite: wordpress_hardening}
+    source: file://hardening_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      api: kickside.wordpress.client:api
+      transport: kickside.wordpress.client:transport
+      media: kickside.wordpress.media:service
+      users: kickside.wordpress.users:service
+      site: kickside.wordpress.site:service
+
   - name: call_delivery_tool
     kind: function.lua
     source: file://delivery_test.lua

@@ -35,6 +35,8 @@ end
 
 local function base_req(over: any): any
     local req: any = {
+        origin = "auto-1",
+        automation_ref = { kind = "automation", id = "auto-1", revision = 1 },
         config = { connection_id = "conn1", channel_id = CHANNEL },
         sink_op = "upsert",
         input = { content = "hello" },
@@ -75,11 +77,33 @@ local function define_tests()
             test.is_true(fake.sent[3].payload.nonce ~= fake.sent[1].payload.nonce)
         end)
 
-        test.it("requires delivery keys before connecting", function()
+        test.it("requires delivery keys and valid origin before connecting", function()
             local fake = new_fake()
             local res = write(fake, base_req({ identity_key = false }))
             test.eq(res.error.code, "invalid_request")
             test.eq(#fake.connect_ids, 0)
+
+            local no_origin = write(fake, base_req({ origin = "" }))
+            test.eq(no_origin.success, false)
+            test.eq(no_origin.error.code, "invalid_request")
+            test.eq(#fake.connect_ids, 0)
+
+            local mismatch = write(fake, base_req({ origin = "auto-1", automation_ref = { id = "auto-2" } }))
+            test.eq(mismatch.success, false)
+            test.eq(mismatch.error.code, "invalid_request")
+            test.eq(#fake.connect_ids, 0)
+        end)
+
+        test.it("rejects cross-channel dest_ref on edit without calling Discord", function()
+            local fake = new_fake()
+            local res = write(fake, base_req({
+                input = { content = "edited" },
+                dest_ref = { channel_id = "other-channel", message_id = "900" },
+            }))
+            test.eq(res.success, false)
+            test.eq(res.error.code, "invalid_request")
+            test.eq(#fake.edited, 0)
+            test.eq(#fake.sent, 0)
         end)
         test.it("posts a new message when no dest_ref exists and returns it as the dest_ref", function()
             local fake = new_fake()
@@ -145,17 +169,29 @@ local function define_tests()
     end)
 
     test.describe("Discord message sink delete", function()
-        test.it("deletes the dest_ref message, honoring the dest_ref channel", function()
+        test.it("deletes the dest_ref message in the configured channel", function()
+            local fake = new_fake()
+            local res = write(fake, base_req({
+                sink_op = "delete",
+                input = { item_key = "discord:message:src:1", dedup_key = "discord:message:src:1" },
+                dest_ref = { channel_id = CHANNEL, message_id = "900" },
+            }))
+            test.eq(res.success, true)
+            test.eq(res.result, "deleted")
+            test.eq(fake.deleted[1].channel_id, CHANNEL)
+            test.eq(fake.deleted[1].message_id, "900")
+        end)
+
+        test.it("rejects cross-channel dest_ref on delete without calling Discord", function()
             local fake = new_fake()
             local res = write(fake, base_req({
                 sink_op = "delete",
                 input = { item_key = "discord:message:src:1", dedup_key = "discord:message:src:1" },
                 dest_ref = { channel_id = "other-channel", message_id = "900" },
             }))
-            test.eq(res.success, true)
-            test.eq(res.result, "deleted")
-            test.eq(fake.deleted[1].channel_id, "other-channel")
-            test.eq(fake.deleted[1].message_id, "900")
+            test.eq(res.success, false)
+            test.eq(res.error.code, "invalid_request")
+            test.eq(#fake.deleted, 0)
         end)
 
         test.it("treats an already-removed message as deleted (idempotent)", function()

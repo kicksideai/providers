@@ -2,14 +2,27 @@ local html = require("html")
 local client = require("client")
 local tool_result = require("tool_result")
 
-local function clean_content(html_content)
-    local policy, err = html.sanitize.strict_policy()
-    if err then
-        return html_content
+local function clean_content(html_content: string, html_mod: any): (string?, any?)
+    local policy, err = html_mod.sanitize.strict_policy()
+    if err or not policy then
+        return nil, err or "HTML sanitizer unavailable"
     end
 
     local clean_text = policy:sanitize(html_content)
-    return clean_text:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    if type(clean_text) ~= "string" then
+        return nil, "HTML sanitizer returned invalid output"
+    end
+    return clean_text:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""), nil
+end
+
+local function find_header(headers: any, target_lower: string): string
+    if type(headers) ~= "table" then return "" end
+    for k, v in pairs(headers :: { [any]: any }) do
+        if type(k) == "string" and (k :: string):lower() == target_lower and type(v) == "string" then
+            return v :: string
+        end
+    end
+    return ""
 end
 
 -- Transport values the model no longer supplies: absent, the client applies the
@@ -73,15 +86,21 @@ local function handle(args: any, deps: any?)
     end
 
     local headers = response.headers or {}
-    local content_type = headers["content-type"] or headers["Content-Type"] or ""
+    local content_type = find_header(headers, "content-type")
+    local content_type_lower = content_type:lower()
     local content = response.body or ""
     if type(content) ~= "string" then
         return tool_result.fail(errors.INVALID, "Page response body is not text")
     end
 
-    if content_type:find("text/html") then
-        content = clean_content(content)
-    elseif not (content_type:find("application/json") or content_type:find("text/")) then
+    if content_type_lower:find("text/html", 1, true) then
+        local html_mod = (deps or {}).html or html
+        local cleaned, clean_err = clean_content(content, html_mod)
+        if clean_err or not cleaned then
+            return tool_result.fail(errors.INTERNAL, "Failed to sanitize HTML content")
+        end
+        content = cleaned
+    elseif not (content_type_lower:find("application/json", 1, true) or content_type_lower:find("text/", 1, true)) then
         return tool_result.fail(errors.INVALID, "Unsupported content type: " .. content_type)
     end
 

@@ -14,7 +14,7 @@ return {run = test.run_cases(function()
         writes = {
             {tool = "write", args = {action = "send_message", channel_id = "1", content = "hello"}},
             {tool = "write", args = {action = "add_reaction", channel_id = "1", message_id = "2", emoji = "ok"}},
-            {tool = "sink", sink = true, args = {sink_op = "delete", config = {channel_id = "1"}, dest_ref = {message_id = "2"}}},
+            {tool = "sink", sink = true, args = {origin = "auto-write-access", sink_op = "delete", config = {channel_id = "1"}, dest_ref = {message_id = "2"}}},
         },
     })
 end)}

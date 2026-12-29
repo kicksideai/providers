@@ -44,12 +44,21 @@ local function define_tests()
             test.not_nil(contracts)
             local has_connection = false
             local has_reply = false
+            local component_has_ctx = false
             for _, c in ipairs(contracts) do
                 if c.contract == "kickside.connection:connection" then has_connection = true end
                 if c.contract == "kickside.connection:reply_provider" then has_reply = true end
+                if c.contract == "kickside.contract:component" and type(c.context_required) == "table" and c.context_required[1] == "component_id" then
+                    component_has_ctx = true
+                end
             end
             test.eq(has_connection, true)
             test.eq(has_reply, true)
+            test.eq(component_has_ctx, true)
+
+            local get_status_entry = get("kickside.telegram.connection:get_status")
+            local sec = value(get_status_entry, "security")
+            test.is_nil(sec and sec.policies, "get_status must be config-only with no secret_context policies")
         end)
 
         test.it("declares a content writable port and requires references for delete", function()

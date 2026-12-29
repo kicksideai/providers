@@ -14,6 +14,7 @@ local tool_result = require("tool_result")
 -- what a guessed-low ceiling used to do to ordinary pages.
 local CONFIG = {
     DEFAULT_TIMEOUT = 30,
+    MAX_TIMEOUT = 120,
     MAX_RESPONSE_BODY = 10 * 1024 * 1024,
 }
 
@@ -30,7 +31,9 @@ local function validate_public_url(url_value: unknown): (string?, string?)
     if url == "" then return nil, "URL is required" end
     if #url > 8192 then return nil, "URL is too long" end
     if url:find("[%c%s]") then return nil, "URL must not contain whitespace or control characters" end
-    if not url:match("^https?://") then return nil, "URL must use http or https" end
+    local scheme, rest = url:match("^([Hh][Tt][Tt][Pp][Ss]?)://(.+)$")
+    if not scheme or not rest then return nil, "URL must use http or https" end
+    url = (scheme :: string):lower() .. "://" .. (rest :: string)
     local authority = url:match("^https?://([^/%?#]+)")
     if not authority or authority == "" then return nil, "URL host is required" end
     if authority:find("@", 1, true) then return nil, "URL must not contain credentials" end
@@ -85,14 +88,20 @@ local function merge_headers(custom_headers: {[string]: string}?): {[string]: st
     return headers
 end
 
--- apply_limits fills in whatever the caller did not state.
+-- apply_limits fills in defaults and clamps caller overrides to safe upper bounds.
 local function apply_limits(options: http_client.RequestOptions): http_client.RequestOptions
     options.headers = merge_headers(options.headers)
-    if type(options.timeout) ~= "number" or options.timeout <= 0 then
+    local timeout = options.timeout
+    if type(timeout) ~= "number" or not (timeout > 0 and timeout < math.huge) then
         options.timeout = CONFIG.DEFAULT_TIMEOUT
+    else
+        options.timeout = math.min(timeout, CONFIG.MAX_TIMEOUT)
     end
-    if type(options.max_response_body) ~= "number" or options.max_response_body < 1 then
+    local max_body = options.max_response_body
+    if type(max_body) ~= "number" or not (max_body >= 1 and max_body < math.huge) then
         options.max_response_body = CONFIG.MAX_RESPONSE_BODY
+    else
+        options.max_response_body = math.min(max_body, CONFIG.MAX_RESPONSE_BODY)
     end
     return options
 end
@@ -141,5 +150,6 @@ return {
     merge_headers = merge_headers,
     validate_public_url = validate_public_url,
     check_final_url = check_final_url,
+    apply_limits = apply_limits,
     response_error = response_error,
 }

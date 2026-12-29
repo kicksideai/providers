@@ -225,6 +225,36 @@ local function define_tests()
             local res = pull(fake, cursor, nil, 10)
             test.eq(#res.items, 0, "the first live tick does not replay the backfilled edit")
         end)
+
+        test.it("sweeps older messages beyond the newest limit window so old edits are never missed", function()
+            local messages = default_messages()
+            local fake = new_fake(messages)
+            -- Backfill with limit = 2 (smaller than 5-message channel).
+            local cursor = (drain(fake, nil, 2))
+            test.eq(cursor.after, M5)
+
+            -- Edit the oldest message (M1) AND the newest message (M5).
+            messages[1].edited_timestamp = "2026-06-06T09:00:00+00:00"
+            messages[1].content = "one (edited)"
+            messages[5].edited_timestamp = "2026-06-06T10:00:00+00:00"
+            messages[5].content = "five (edited)"
+
+            local seen: { [string]: string } = {}
+            for _ = 1, 5 do
+                local res = pull(fake, cursor, nil, 2)
+                test.is_true(res.success)
+                for _, item in ipairs(res.items) do
+                    seen[item.payload.id] = item.payload.content
+                end
+                cursor = res.next_cursor
+            end
+            test.eq(seen[M1], "one (edited)", "oldest message outside newest-2 window was detected")
+            test.eq(seen[M5], "five (edited)", "newest message was also detected in the same pass")
+            test.eq(cursor.edit_hw, "2026-06-06T10:00:00+00:00")
+
+            local after_sweep = pull(fake, cursor, nil, 2)
+            test.eq(#after_sweep.items, 0, "no duplicates after sweep completes")
+        end)
     end)
 
     test.describe("Discord pull_core reconcile keys", function()

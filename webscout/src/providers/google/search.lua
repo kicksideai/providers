@@ -82,9 +82,21 @@ function M.search(args: SearchArgs, deps: Deps?): (JsonMap?, error?)
     end
 
     if response.status_code ~= 200 then
-        local detail = redact.body(response.body)
-        local message = "Search API error: " .. tostring(response.status_code)
-        return client.response_error(response, detail ~= "" and (message .. ": " .. detail) or message)
+        local status = tonumber(response.status_code) or 0
+        local message = "Search API error: " .. tostring(status)
+        -- Suppress raw 5xx and non-JSON upstream error bodies; only surface
+        -- redacted structured JSON error.message on 4xx responses.
+        if status >= 400 and status < 500 and type(response.body) == "string" and response.body ~= "" then
+            local parsed = json.decode(response.body :: string)
+            if type(parsed) == "table" and type((parsed :: any).error) == "table"
+                and type(((parsed :: any).error :: any).message) == "string" then
+                local clean = redact.text(((parsed :: any).error :: any).message :: string):sub(1, 200)
+                if clean ~= "" then
+                    message = message .. ": " .. clean
+                end
+            end
+        end
+        return client.response_error(response, message)
     end
 
     if type(response.body or "") ~= "string" then

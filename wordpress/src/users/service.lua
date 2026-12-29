@@ -70,7 +70,7 @@ function M.update(args: shapes.UserMutation)
     local body = {name = args.name, description = args.description, first_name = args.first_name, last_name = args.last_name}
     if not id then return result.domain_error("A WordPress user ID is required") end
     if args.role ~= nil then
-        if not args.role:match("^[%w_%-]+$") then return result.domain_error("Invalid WordPress role") end
+        if type(args.role) ~= "string" or not args.role:match("^[%w_%-]+$") then return result.domain_error("Invalid WordPress role") end
         body.roles = {args.role}
     end
     if next(body) == nil then return result.domain_error("Provide user fields to update") end

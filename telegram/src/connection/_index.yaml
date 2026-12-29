@@ -51,6 +51,8 @@ entries:
             help: Optional chat id used by resource discovery. Telegram bots cannot enumerate all chats; use inbound updates or a known chat id.
     contracts:
       - contract: kickside.contract:component
+        context_required:
+          - component_id
         methods:
           get_status: kickside.telegram.connection:get_status
       - contract: kickside.connection:connection
@@ -75,8 +77,6 @@ entries:
 
   - name: get_status
     kind: function.lua
-    security:
-      policies: [kickside.telegram.security:secret_context_dispatch, kickside.telegram.security:secret_context_read]
     meta: { comment: "telegram connection - get_status" }
     source: file://get_status.lua
     method: get_status

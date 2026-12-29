@@ -35,10 +35,98 @@ local function dispatch(args: any, update: any): boolean
     return true
 end
 
+local function is_cancel(event: any): boolean
+    return type(event) == "table" and (event :: any).kind == process.event.CANCEL
+end
+
 local function wait_or_stop(events_ch: any, duration: string): boolean
     local timer = time.after(duration)
-    local r = channel.select({ events_ch:case_receive(), timer:case_receive() })
-    return r.channel == events_ch and type(r.value) == "table" and (r.value :: any).kind == process.event.CANCEL
+    while true do
+        local r = channel.select({ events_ch:case_receive(), timer:case_receive() })
+        if r.channel == timer then return false end
+        if is_cancel(r.value) then return true end
+    end
+end
+
+local function ensure_webhook_deleted(client: any, conn: any, events_ch: any, wait_fn: any): boolean
+    while true do
+        local res, err = client.delete_webhook(conn)
+        if err == nil and type(res) == "table" and (res :: any).success == true then
+            return true
+        end
+        local detail = err ~= nil and tostring(err)
+            or (type(res) == "table" and tostring((res :: any).error or "unknown") or "unknown")
+        log:warn("telegram deleteWebhook failed; retrying before polling", {
+            component_id = conn.component_id,
+            error = detail,
+        })
+        if wait_fn(events_ch, "5s") then return false end
+    end
+end
+
+function M._run_loop(conn: any, args: any, events_ch: any, deps: any?): number?
+    local d = type(deps) == "table" and deps or {}
+    local client = d.api or api
+    local dispatch_fn = d.dispatch or dispatch
+    local wait_fn = d.wait_or_stop or wait_or_stop
+    local offset: number? = d.initial_offset
+
+    if not ensure_webhook_deleted(client, conn, events_ch, wait_fn) then
+        return offset
+    end
+    log:info("telegram polling worker started", { component_id = conn.component_id })
+
+    while true do
+        local poll_ch = channel.new(1)
+        coroutine.spawn(function()
+            local res, err = client.get_updates(conn, { offset = offset, timeout = 25 })
+            poll_ch:send({ result = res, err = err })
+        end)
+
+        -- Wait until the in-flight getUpdates completes or CANCEL arrives.
+        -- Non-CANCEL events must NOT break out of this select and spawn a second
+        -- concurrent getUpdates call (which triggers Telegram 409 Conflict).
+        local payload: any = nil
+        local cancelled = false
+        while true do
+            local selected = channel.select({ events_ch:case_receive(), poll_ch:case_receive() })
+            if selected.channel == events_ch then
+                if is_cancel(selected.value) then
+                    cancelled = true
+                    break
+                end
+            else
+                payload = type(selected.value) == "table" and (selected.value :: any) or {}
+                break
+            end
+        end
+        if cancelled then break end
+
+        local result = payload.result
+        local poll_err = payload.err
+        if poll_err ~= nil or type(result) ~= "table" or result.success ~= true then
+            local status = type(result) == "table" and tonumber((result :: any).status_code) or nil
+            local detail = poll_err ~= nil and tostring(poll_err)
+                or (type(result) == "table" and tostring(result.error or "unknown") or "unknown")
+            log:warn("telegram getUpdates failed", { error = detail, status_code = status })
+            if wait_fn(events_ch, "5s") then break end
+            if status == 409 then
+                if not ensure_webhook_deleted(client, conn, events_ch, wait_fn) then break end
+            end
+        else
+            local updates = type(result.data) == "table" and result.data or {}
+            for _, update in ipairs(updates) do
+                if not dispatch_fn(args, update) then
+                    break
+                end
+                local update_id = type(update) == "table" and tonumber((update :: any).update_id) or nil
+                if update_id then offset = update_id + 1 end
+            end
+        end
+    end
+
+    log:info("telegram polling worker stopped", { component_id = conn.component_id })
+    return offset
 end
 
 function M.main(args: any)
@@ -52,44 +140,7 @@ function M.main(args: any)
     end
     local conn = { component_id = trim(args.component_id), bot_token = token }
     local events_ch = process.events()
-    local offset: any = nil
-
-    api.delete_webhook(conn)
-    log:info("telegram polling worker started", { component_id = conn.component_id })
-
-    while true do
-        local poll_ch = channel.new(1)
-        coroutine.spawn(function()
-            local res, err = api.get_updates(conn, { offset = offset, timeout = 25 })
-            poll_ch:send({ result = res, err = err })
-        end)
-
-        local selected = channel.select({ events_ch:case_receive(), poll_ch:case_receive() })
-        if selected.channel == events_ch then
-            if type(selected.value) == "table" and (selected.value :: any).kind == process.event.CANCEL then break end
-        else
-            local payload = type(selected.value) == "table" and (selected.value :: any) or {}
-            local result = payload.result
-            local poll_err = payload.err
-            if poll_err ~= nil or type(result) ~= "table" or result.success ~= true then
-                local detail = poll_err ~= nil and tostring(poll_err)
-                    or (type(result) == "table" and tostring(result.error or "unknown") or "unknown")
-                log:warn("telegram getUpdates failed", { error = detail })
-                if wait_or_stop(events_ch, "5s") then break end
-            else
-                local updates = type(result.data) == "table" and result.data or {}
-                for _, update in ipairs(updates) do
-                    if not dispatch(args, update) then
-                        break
-                    end
-                    local update_id = type(update) == "table" and tonumber((update :: any).update_id) or nil
-                    if update_id then offset = update_id + 1 end
-                end
-            end
-        end
-    end
-
-    log:info("telegram polling worker stopped", { component_id = conn.component_id })
+    M._run_loop(conn, args, events_ch)
 end
 
 M._chat_type = chat_type

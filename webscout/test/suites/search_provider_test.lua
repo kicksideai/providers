@@ -374,6 +374,26 @@ local function define_tests()
             test.is_nil(result)
             test.is_true(errors.is(err, errors.INVALID))
         end)
+
+        test.it("caps num to prevent unbounded paid-API paging loops", function()
+            local calls: any = {}
+            local res, err = dispatch.handle({ query = "expensive query", num = 51 }, {
+                config = config_of("google"),
+                providers = installed({ GOOGLE }),
+                call = caller({ ["kickside.webscout.providers.google:available"] = true }, calls),
+            })
+            test.is_nil(res)
+            test.is_true(errors.is(err, errors.INVALID))
+            test.eq(#calls, 1, "must reject oversized num before invoking provider search")
+
+            local nan_res, nan_err = dispatch.handle({ query = "nan query", num = 0 / 0 }, {
+                config = config_of("google"),
+                providers = installed({ GOOGLE }),
+                call = caller({ ["kickside.webscout.providers.google:available"] = true }, calls),
+            })
+            test.is_nil(nan_res)
+            test.is_true(errors.is(nan_err, errors.INVALID))
+        end)
     end)
 end
 

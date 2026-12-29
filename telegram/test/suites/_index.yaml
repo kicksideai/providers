@@ -238,3 +238,22 @@ entries:
     modules: [contract, security, registry, sql, uuid]
     imports:
       test: wippy.test:test
+
+  - name: polling_worker_source
+    kind: library.lua
+    source: file://src_link/polling/worker.lua
+    modules: [time, channel, logger, process]
+    imports:
+      text_trim: kickside.provider_text:trim
+      component: kickside.component:component
+      api: kickside.telegram.client:api
+
+  - name: polling_worker_test
+    kind: function.lua
+    meta: { type: test, suite: telegram }
+    source: file://polling_worker_test.lua
+    method: run
+    modules: [channel, process]
+    imports:
+      test: wippy.test:test
+      worker: app.suites:polling_worker_source

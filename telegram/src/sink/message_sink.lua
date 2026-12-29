@@ -42,7 +42,10 @@ function M.write(req: any, deps: any?): (any?, any?)
     local selected = type(refs[slot]) == "table" and refs[slot] or {}
     local ref = type(req.dest_ref) == "table" and req.dest_ref or selected.dest_ref
     local message_id = type(ref) == "table" and trim(ref.message_id) or ""
-    if type(ref) == "table" and trim(ref.chat_id) ~= "" then chat_id = trim(ref.chat_id) end
+    local ref_chat = type(ref) == "table" and trim(ref.chat_id) or ""
+    if ref_chat ~= "" and ref_chat ~= chat_id then
+        return writable.fail("dest_ref.chat_id does not match configured chat_id")
+    end
     if (op == "delete" or ref ~= nil) and message_id == "" then
         return writable.fail("dest_ref.message_id is required")
     end

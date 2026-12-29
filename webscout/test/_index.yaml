@@ -234,6 +234,15 @@ entries:
     imports:
       client: kickside.webscout.client:client
 
+  - name: native_metadata_fetch
+    kind: function.lua
+    source: file://native_fetch.lua
+    method: handler
+    security:
+      policies: [kickside.webscout.security:deny_metadata_egress]
+    imports:
+      client: kickside.webscout.client:client
+
   - name: request_scope
     kind: security.policy
     policy:
@@ -245,6 +254,13 @@ entries:
     kind: security.policy
     policy:
       resources: [127.0.0.1]
+      actions: [http_client.private_ip]
+      effect: allow
+
+  - name: private_all_scope
+    kind: security.policy
+    policy:
+      resources: '*'
       actions: [http_client.private_ip]
       effect: allow
 

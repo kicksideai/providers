@@ -38,6 +38,7 @@ entries:
       data_error: kickside.discord.client:data_error
       transport: kickside.discord.client:transport
       types: kickside.discord.client:types
+      writable: kickside.data:writable_sink
 
   # The message SINK. It implements kickside.data:writable; its published port (below)
   # makes it a sink the poller catalog offers. The write method IS the backing -- the

@@ -13,6 +13,8 @@ type JsonMap = { [string]: unknown }
 type Deps = { config: any, providers: any, call: any }
 
 local SETTING_KEY = "search_provider"
+local MAX_RESULTS = 50
+local MAX_PAGES = 10
 
 local function is_available(call: any, provider: any): (boolean, error?)
     local result, err = call(provider.available_func, {})
@@ -68,8 +70,8 @@ local function handle(args: any, deps: Deps?): (JsonMap?, error?)
     -- next_cursor continues where this call stops.
     local num = args.num
     if num == nil then num = provider.max_results end
-    if type(num) ~= "number" or num < 1 or num ~= math.floor(num) then
-        return tool_result.fail(errors.INVALID, "num must be a positive integer")
+    if type(num) ~= "number" or not (num >= 1 and num <= MAX_RESULTS) or num ~= math.floor(num) then
+        return tool_result.fail(errors.INVALID, "num must be an integer between 1 and " .. tostring(MAX_RESULTS))
     end
     local offset = 0
     if args.cursor ~= nil then
@@ -83,7 +85,9 @@ local function handle(args: any, deps: Deps?): (JsonMap?, error?)
     local results: {any} = {}
     local total_results: unknown = 0
     local has_more = false
-    while #results < num do
+    local pages = 0
+    while #results < num and pages < MAX_PAGES do
+        pages = pages + 1
         local page, search_err = call(provider.search_func, {
             query = args.query,
             num = math.min(num - #results, provider.max_results),

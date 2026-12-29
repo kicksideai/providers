@@ -41,13 +41,25 @@ local function define_tests()
             local d, calls = deps()
             local result = sink.write(request({ map_slot = "second", dest_refs = {
                 default = { dest_ref = { chat_id = "wrong", message_id = "1" } },
-                second = { dest_ref = { chat_id = "chat-2", message_id = "2" } },
+                second = { dest_ref = { chat_id = "chat-1", message_id = "2" } },
             } }), d)
             test.eq(result.result, "updated")
             test.eq(calls[1].method, "editMessageText")
-            test.eq(calls[1].params.chat_id, "chat-2")
+            test.eq(calls[1].params.chat_id, "chat-1")
             test.eq(calls[1].params.message_id, "2")
             test.eq(result.dest_refs.second.dest_ref.message_id, "2")
+        end)
+        test.it("rejects cross-chat dest_ref on edit and delete without calling Telegram", function()
+            for _, op in ipairs({ "upsert", "delete" }) do
+                local d, calls = deps()
+                local result = sink.write(request({
+                    sink_op = op,
+                    dest_ref = { chat_id = "other-chat", message_id = "2" },
+                }), d)
+                test.is_false(result.success)
+                test.eq(result.error.code, "invalid_request")
+                test.eq(#calls, 0)
+            end
         end)
         test.it("deletes the referenced message", function()
             local d, calls = deps()

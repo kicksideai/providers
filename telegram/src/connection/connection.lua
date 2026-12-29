@@ -38,9 +38,21 @@ local function bot_details(data: any): any
     }
 end
 
--- A failed Telegram answer: its description, HTTP status and response body.
+-- A failed Telegram answer: its description, HTTP status and safe 4xx metadata
+-- (never forwarding raw 5xx or arbitrary upstream bodies).
 local function telegram_failure(result: any, extra: any?): any
-    local out: any = { success = false, error = result.error, status_code = result.status_code, details = result.data }
+    local status = tonumber(type(result) == "table" and result.status_code or nil)
+    local details: any = nil
+    if status and status >= 400 and status < 500 and type(result.data) == "table" then
+        local safe: { [string]: any } = {}
+        if type(result.data.error_code) == "number" then safe.error_code = result.data.error_code end
+        if type(result.data.parameters) == "table" and type(result.data.parameters.retry_after) == "number" then
+            safe.parameters = { retry_after = result.data.parameters.retry_after }
+        end
+        if next(safe) ~= nil then details = safe end
+    end
+    local msg = status and status >= 500 and ("Telegram server error (HTTP " .. tostring(status) .. ")") or result.error
+    local out: any = { success = false, error = msg, status_code = result.status_code, details = details }
     for key, value in pairs(extra or {}) do out[key] = value end
     return out
 end
@@ -55,12 +67,7 @@ function M.test_connection(args: any): (SimpleResult?, error?)
 end
 
 function M.get_status(args: any): (StatusResult?, error?)
-    local conn, err = open()
-    if not conn then return nil, err end
-    local result, request_err = transport.test_connection(conn)
-    if not result then return nil, request_err end
-    if not result.success then return telegram_failure(result, { status = "error" }) end
-    return { success = true, status = "ok", details = bot_details(result.data) }
+    return base.get_status(args)
 end
 
 local function chat_resource(chat: any): ResourceRow?

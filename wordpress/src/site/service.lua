@@ -155,8 +155,12 @@ function M.navigation(args: shapes.SiteMutation)
     local names = NAVIGATION_FIELDS[args.collection]
     if not names then return result.domain_error("Choose menus, menu items or navigation") end
     local spec = READS[args.collection]
+    if args.payload ~= nil and type(args.payload) ~= "table" then
+        return result.domain_error("WordPress navigation payload must be an object")
+    end
+    local payload = type(args.payload) == "table" and (args.payload :: { [string]: any }) or nil
     local body = {}
-    for _, field in ipairs(names) do body[field] = args.payload and args.payload[field] end
+    for _, field in ipairs(names) do body[field] = payload and payload[field] end
     local function project(row)
         if type(row) == "table" and output.id(row.id) then return reader.shape(conn, row, spec.fields) end
         return nil

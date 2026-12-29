@@ -37,6 +37,10 @@ type Deps = {
 type Cursor = {
     after: string,
     edit_hw: string,
+    edit_floor: string?,
+    edit_after: string?,
+    edit_target: string?,
+    edit_pass_hw: string?,
 }
 
 local MAX_LIMIT = 100
@@ -170,20 +174,27 @@ local function prepare(req: any, deps: Deps): (Request?, any)
     if channel_id == "" then return nil, data_error.invalid_config("source config.channel_id is required") end
 
     local raw = type(req.cursor) == "table" and (req.cursor :: any) or nil
+    local floor_default = "0"
+    local since = trim((config :: any).backfill_since)
+    if since ~= "" then
+        local floor = snowflake_floor(since)
+        if not floor then return nil, data_error.invalid_config("backfill_since is not an ISO instant: " .. since) end
+        floor_default = floor :: string
+    end
     local cursor: Cursor
     if raw then
-        cursor = { after = tostring(raw.after or "0"), edit_hw = tostring(raw.edit_hw or "") }
+        cursor = {
+            after = tostring(raw.after or "0"),
+            edit_hw = tostring(raw.edit_hw or ""),
+            edit_floor = type(raw.edit_floor) == "string" and raw.edit_floor or floor_default,
+            edit_after = type(raw.edit_after) == "string" and raw.edit_after or nil,
+            edit_target = type(raw.edit_target) == "string" and raw.edit_target or nil,
+            edit_pass_hw = type(raw.edit_pass_hw) == "string" and raw.edit_pass_hw or nil,
+        }
     else
         -- New engine generation: backfill from the channel start, or from the
         -- flow's backfill_since boundary projected onto the snowflake timeline.
-        local after = "0"
-        local since = trim((config :: any).backfill_since)
-        if since ~= "" then
-            local floor = snowflake_floor(since)
-            if not floor then return nil, data_error.invalid_config("backfill_since is not an ISO instant: " .. since) end
-            after = floor :: string
-        end
-        cursor = { after = after, edit_hw = "" }
+        cursor = { after = floor_default, edit_hw = "", edit_floor = floor_default }
     end
 
     local limit = tonumber(req.limit) or DEFAULT_LIMIT
@@ -237,32 +248,84 @@ function M.pull(req: any, deps: Deps?): any
         if type(edited) == "string" and edited > next_hw then next_hw = edited end
     end
 
+    local edit_floor = rq.cursor.edit_floor or "0"
     if #(list :: { any }) >= rq.limit then
         -- Full page: still draining forward. The edit scan waits until the drain
         -- is caught up so backfill stays one request per page.
-        return { success = true, items = items, next_cursor = { after = after, edit_hw = next_hw }, has_more = true }
+        return {
+            success = true,
+            items = items,
+            next_cursor = {
+                after = after,
+                edit_hw = next_hw,
+                edit_floor = edit_floor,
+                edit_after = rq.cursor.edit_after,
+                edit_target = rq.cursor.edit_target,
+                edit_pass_hw = rq.cursor.edit_pass_hw,
+            },
+            has_more = true,
+        }
     end
 
-    -- Caught up: one newest-window scan converges edits. Messages at or below the
-    -- pre-drain anchor whose edited_timestamp moved past the high-water mark
-    -- re-emit as upserts with the new source_version; newer ids either shipped in
-    -- the drain above or stay for the next tick's anchor.
-    local scan = rq.tp.list_channel_messages(rq.conn, rq.channel_id, { limit = rq.limit })
+    -- Caught up: rolling edit sweep from edit_floor up to edit_target (the
+    -- pre-drain anchor) one page per tick, so edits to older messages beyond the
+    -- newest `limit` window are never permanently missed. Only commit the raised
+    -- edit_hw once the sweep reaches edit_target so earlier-page edits cannot
+    -- mask later-page edits in the same pass.
+    if rq.cursor.after == "0" then
+        return {
+            success = true,
+            items = items,
+            next_cursor = { after = after, edit_hw = next_hw, edit_floor = edit_floor },
+            has_more = false,
+        }
+    end
+
+    local sweep_after = rq.cursor.edit_after or edit_floor
+    local sweep_target = rq.cursor.edit_target or rq.cursor.after
+    local sweep_pass_hw = rq.cursor.edit_pass_hw or base_hw
+    if next_hw > sweep_pass_hw then sweep_pass_hw = next_hw end
+
+    local scan = rq.tp.list_channel_messages(rq.conn, rq.channel_id, { limit = rq.limit, after = sweep_after })
     if type(scan) ~= "table" or not (scan :: any).success then
         return data_error.from_result(scan, "scan messages")
     end
     local window = type((scan :: any).data) == "table" and ((scan :: any).data :: { any }) or {}
     sort_ascending(window)
+    local last_scanned = sweep_after
     for _, msg in ipairs(window) do
         local id = tostring((msg :: any).id)
+        if snowflake_lt(last_scanned, id) then last_scanned = id end
         local edited = (msg :: any).edited_timestamp
-        if not snowflake_lt(rq.cursor.after, id) and type(edited) == "string" and edited > base_hw then
+        if not snowflake_lt(sweep_target, id) and type(edited) == "string" and edited > base_hw then
             items[#items + 1] = to_item(rq.channel_id, msg)
-            if edited > next_hw then next_hw = edited end
+            if edited > sweep_pass_hw then sweep_pass_hw = edited end
         end
     end
 
-    return { success = true, items = items, next_cursor = { after = after, edit_hw = next_hw }, has_more = false }
+    local sweep_done = #window < rq.limit or not snowflake_lt(last_scanned, sweep_target)
+    if sweep_done then
+        return {
+            success = true,
+            items = items,
+            next_cursor = { after = after, edit_hw = sweep_pass_hw, edit_floor = edit_floor },
+            has_more = false,
+        }
+    end
+
+    return {
+        success = true,
+        items = items,
+        next_cursor = {
+            after = after,
+            edit_hw = base_hw,
+            edit_floor = edit_floor,
+            edit_after = last_scanned,
+            edit_target = sweep_target,
+            edit_pass_hw = sweep_pass_hw,
+        },
+        has_more = false,
+    }
 end
 
 -- Keys-only enumeration for Data Sync reconcile: the engine unions pages until

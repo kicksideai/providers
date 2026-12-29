@@ -10,6 +10,9 @@ local M = {
 }
 
 local MAX_RETRIES = 3
+local DEFAULT_TIMEOUT = "30s"
+local MAX_RESPONSE_BODY = 10 * 1024 * 1024
+local MAX_FILE_RESPONSE_BODY = 20 * 1024 * 1024
 
 function M.retry_after_ms(response: any): number
     local secs: number? = nil
@@ -51,12 +54,28 @@ function M.headers(): { [string]: string }
 end
 
 function M.extract_error(body: any, status_code: integer): string
+    if status_code >= 500 then return "request failed" end
     if type(body) == "table" and type((body :: any).description) == "string" and (body :: any).description ~= "" then
-        return (body :: any).description :: string
+        return ((body :: any).description :: string):sub(1, 200)
     end
     if status_code == 429 then return "rate limited" end
     if status_code == 401 or status_code == 403 then return "unauthorized" end
     return "request failed"
+end
+
+-- Allowlist only safe Telegram error diagnostics (error_code, retry_after) so
+-- raw upstream bodies and arbitrary fields are never forwarded to callers.
+local function safe_error_data(body: any, status_code: integer): any
+    if status_code >= 500 or type(body) ~= "table" then return nil end
+    local out: { [string]: any } = {}
+    if type((body :: any).error_code) == "number" then
+        out.error_code = (body :: any).error_code
+    end
+    if type((body :: any).parameters) == "table" and type(((body :: any).parameters :: any).retry_after) == "number" then
+        out.parameters = { retry_after = ((body :: any).parameters :: any).retry_after }
+    end
+    if next(out) == nil then return nil end
+    return out
 end
 
 local function method_url(conn: types.Conn, method_name: string): string
@@ -136,7 +155,7 @@ local function status_of(response: any): integer
     return (response and (response :: any).status_code or 0) :: integer
 end
 
-local function send(method: string, url: string, opts: { headers: { [string]: string }, body: string }, retries: integer): (any?, any?)
+local function send(method: string, url: string, opts: { headers: { [string]: string }, body: string, timeout: string, max_response_body: number }, retries: integer): (any?, any?)
     for attempt = 0, retries do
         local response, err = M._http_client.request(method, url, opts)
         if err then return nil, err end
@@ -146,6 +165,16 @@ local function send(method: string, url: string, opts: { headers: { [string]: st
     return nil, errors.new({ kind = errors.RATE_LIMITED, retryable = true, message = "rate limited" })
 end
 
+local function timeout_for(method_name: string, params: { [string]: any }?): string
+    if method_name == "getUpdates" and type(params) == "table" then
+        local poll_secs = tonumber((params :: any).timeout)
+        if poll_secs and poll_secs > 0 and poll_secs < math.huge then
+            return tostring(math.min(65, math.max(30, math.floor(poll_secs) + 10))) .. "s"
+        end
+    end
+    return DEFAULT_TIMEOUT
+end
+
 -- A request failure as a typed error whose message never carries the bot token
 -- (transport errors commonly quote the credential-bearing URL).
 local function redacted(conn: types.Conn, kind: string, err: any): error
@@ -153,17 +182,19 @@ local function redacted(conn: types.Conn, kind: string, err: any): error
 end
 
 -- A Telegram answer is a Result (a failed answer carries Telegram's description,
--- HTTP status and response body); a request that cannot be encoded or sent is a
--- typed error. request runs it under the connection's provider capacity.
+-- HTTP status and safe error metadata); a request that cannot be encoded or sent
+-- is a typed error. request runs it under the connection's provider capacity.
 function M.call(conn: types.Conn, method_name: string, params: { [string]: any }?, method: string?, retries: integer): (types.Result?, error?)
     if conn.component_id then retries = 0 end
     method = method or "POST"
     local url = method_url(conn, method_name)
     local body_json, encode_err = json.encode(params or {})
     if encode_err then return nil, redacted(conn, errors.INVALID, encode_err) end
-    local opts: { headers: { [string]: string }, body: string } = {
+    local opts: { headers: { [string]: string }, body: string, timeout: string, max_response_body: number } = {
         headers = M.headers(),
         body = body_json,
+        timeout = timeout_for(method_name, params),
+        max_response_body = MAX_RESPONSE_BODY,
     }
     if method == "GET" then
         local query = encode_query(params)
@@ -179,10 +210,15 @@ function M.call(conn: types.Conn, method_name: string, params: { [string]: any }
     if status >= 200 and status < 300 and type(body) == "table" and (body :: any).ok == true then
         return { success = true, data = (body :: any).result, status_code = status }
     end
-    local result: types.Result = { success = false, error = without_token(conn, M.extract_error(body, status)), status_code = status, data = without_token_data(conn, body) }
+    local result: types.Result = {
+        success = false,
+        error = without_token(conn, M.extract_error(body, status)),
+        status_code = status,
+        data = without_token_data(conn, safe_error_data(body, status)),
+    }
     if status == 429 then
-        local params = type(body) == "table" and type(body.parameters) == "table" and body.parameters or {}
-        local seconds = tonumber(params.retry_after)
+        local params_tbl = type(body) == "table" and type(body.parameters) == "table" and body.parameters or {}
+        local seconds = tonumber(params_tbl.retry_after)
         result.retry_after_ms = seconds ~= nil and math.max(0, math.floor(seconds * 1000)) or M.retry_after_ms(response)
     end
     return result
@@ -210,25 +246,43 @@ function M.get_file(conn: types.Conn, file_id: string): (types.Result?, error?)
 end
 
 -- The credential-bearing URL stays private to this module; callers receive
--- only the response bytes or a sanitized error from the shared send path.
-function M.download_file(conn: types.Conn, file_path: string): types.Result
+-- only the response bytes or a sanitized error from the shared capacity/bounded
+-- transport path.
+function M.download_file_call(conn: types.Conn, file_path: string): (types.Result?, error?)
     local path, path_err = encode_path(file_path)
-    if not path then return { success = false, error = path_err or "invalid file_path" } end
+    if not path then return { success = false, error = path_err or "invalid file_path" }, nil end
 
+    local retries = conn.component_id and 0 or MAX_RETRIES
     local url = types.file_base() .. "/file/bot" .. encode_component(conn.bot_token) .. "/" .. path
-    local response, err = send("GET", url, { headers = { ["Accept"] = "*/*" }, body = "" }, MAX_RETRIES)
-    if err ~= nil then return { success = false, error = without_token(conn, err) } end
+    local response, err = send("GET", url, {
+        headers = { ["Accept"] = "*/*" },
+        body = "",
+        timeout = DEFAULT_TIMEOUT,
+        max_response_body = MAX_FILE_RESPONSE_BODY,
+    }, retries)
+    if err ~= nil then return { success = false, error = without_token(conn, err) }, nil end
 
     local status = status_of(response)
     if status < 200 or status >= 300 then
-        return { success = false, error = without_token(conn, M.extract_error(decode_body(response), status)), status_code = status }
+        local res: types.Result = {
+            success = false,
+            error = without_token(conn, M.extract_error(decode_body(response), status)),
+            status_code = status,
+        }
+        if status == 429 then res.retry_after_ms = M.retry_after_ms(response) end
+        return res, nil
     end
 
     local bytes = response and (response :: any).body or nil
     if type(bytes) ~= "string" or (bytes :: string) == "" then
-        return { success = false, error = "download returned no bytes", status_code = status }
+        return { success = false, error = "download returned no bytes", status_code = status }, nil
     end
-    return { success = true, data = bytes, status_code = status }
+    return { success = true, data = bytes, status_code = status }, nil
+end
+
+local download_wrapped = capacity_http.wrap(M.download_file_call)
+function M.download_file(conn: types.Conn, file_path: string): (types.Result?, error?)
+    return download_wrapped(conn, file_path)
 end
 
 function M.get_updates(conn: types.Conn, opts: any): (types.Result?, error?)
