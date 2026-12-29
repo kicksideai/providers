@@ -1,0 +1,489 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.calendly.traits
+entries:
+  - name: calendly_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Calendly Reader
+      icon: tabler:calendar-event
+      comment: Inspect Calendly user profile, event types, scheduled events, invitees, real-time availability slots, and organization memberships (strictly read-only).
+      tags: [calendly, scheduling, calendar, availability, read-only]
+      provider: calendly
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Calendly connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use calendly_get_current_user, calendly_list_event_types, calendly_get_event_type,
+      calendly_list_scheduled_events, calendly_get_scheduled_event, calendly_list_event_invitees,
+      calendly_list_available_times, and calendly_list_organization_memberships to inspect
+      Calendly scheduling state and open availability windows.
+      Always pass valid Calendly UUIDs or https://api.calendly.com/... resource URIs and
+      RFC3339 timestamps. All tools in this capability are strictly read-only.
+    tools:
+      - kickside.calendly.traits:get_current_user_tool
+      - kickside.calendly.traits:list_event_types_tool
+      - kickside.calendly.traits:get_event_type_tool
+      - kickside.calendly.traits:list_scheduled_events_tool
+      - kickside.calendly.traits:get_scheduled_event_tool
+      - kickside.calendly.traits:list_event_invitees_tool
+      - kickside.calendly.traits:list_available_times_tool
+      - kickside.calendly.traits:list_organization_memberships_tool
+
+  - name: calendly_scheduler
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Calendly Scheduler
+      icon: tabler:calendar-plus
+      comment: Calendly read inspection plus approval-gated single-use scheduling link generation for lead qualification (excludes cancellations and no-show marking).
+      tags: [calendly, scheduling, lead-qualification, booking-links]
+      provider: calendly
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Calendly connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect active event types and available times before proposing a single-use booking link.
+      calendly_create_scheduling_link requires explicit human approval, WRITE access, a connection
+      configured with access_mode = read_write, allowed_invitee_domains compliance (when configured),
+      and confirm = true. This capability does not permit event cancellations or no-show marking.
+    tools:
+      - kickside.calendly.traits:get_current_user_tool
+      - kickside.calendly.traits:list_event_types_tool
+      - kickside.calendly.traits:get_event_type_tool
+      - kickside.calendly.traits:list_scheduled_events_tool
+      - kickside.calendly.traits:get_scheduled_event_tool
+      - kickside.calendly.traits:list_event_invitees_tool
+      - kickside.calendly.traits:list_available_times_tool
+      - kickside.calendly.traits:list_organization_memberships_tool
+      - kickside.calendly.traits:create_scheduling_link_tool
+
+  - name: calendly_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Calendly Operator
+      icon: tabler:calendar-stats
+      comment: Full Calendly read inspection plus all approval-gated scheduling mutations including single-use booking links, event cancellation, and invitee no-show marking.
+      tags: [calendly, scheduling, operations, cancellation, no-show]
+      provider: calendly
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Calendly connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect scheduled events and invitee details before proposing any Calendly mutation.
+      All write tools (calendly_create_scheduling_link, calendly_cancel_event,
+      calendly_mark_invitee_no_show) require explicit human approval, WRITE access,
+      access_mode = read_write, and confirm = true. When allowed_invitee_domains is set,
+      supply invitee_email on calendly_create_scheduling_link so domain guardrails can be verified.
+    tools:
+      - kickside.calendly.traits:get_current_user_tool
+      - kickside.calendly.traits:list_event_types_tool
+      - kickside.calendly.traits:get_event_type_tool
+      - kickside.calendly.traits:list_scheduled_events_tool
+      - kickside.calendly.traits:get_scheduled_event_tool
+      - kickside.calendly.traits:list_event_invitees_tool
+      - kickside.calendly.traits:list_available_times_tool
+      - kickside.calendly.traits:list_organization_memberships_tool
+      - kickside.calendly.traits:create_scheduling_link_tool
+      - kickside.calendly.traits:cancel_event_tool
+      - kickside.calendly.traits:mark_invitee_no_show_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Calendly Reader
+      comment: Read-only MCP access to Calendly user profile, event types, scheduled events, invitees, availability, and organization memberships.
+      tool_ids:
+        - kickside.calendly.traits:get_current_user_tool
+        - kickside.calendly.traits:list_event_types_tool
+        - kickside.calendly.traits:get_event_type_tool
+        - kickside.calendly.traits:list_scheduled_events_tool
+        - kickside.calendly.traits:get_scheduled_event_tool
+        - kickside.calendly.traits:list_event_invitees_tool
+        - kickside.calendly.traits:list_available_times_tool
+        - kickside.calendly.traits:list_organization_memberships_tool
+
+  - name: preset.scheduler
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Calendly Scheduler
+      comment: Calendly read inspection plus approval-gated single-use scheduling link generation for lead qualification.
+      tool_ids:
+        - kickside.calendly.traits:get_current_user_tool
+        - kickside.calendly.traits:list_event_types_tool
+        - kickside.calendly.traits:get_event_type_tool
+        - kickside.calendly.traits:list_scheduled_events_tool
+        - kickside.calendly.traits:get_scheduled_event_tool
+        - kickside.calendly.traits:list_event_invitees_tool
+        - kickside.calendly.traits:list_available_times_tool
+        - kickside.calendly.traits:list_organization_memberships_tool
+        - kickside.calendly.traits:create_scheduling_link_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Calendly Operator
+      comment: Full Calendly read inspection plus all approval-gated scheduling mutations (booking links, event cancellation, no-show marking).
+      tool_ids:
+        - kickside.calendly.traits:get_current_user_tool
+        - kickside.calendly.traits:list_event_types_tool
+        - kickside.calendly.traits:get_event_type_tool
+        - kickside.calendly.traits:list_scheduled_events_tool
+        - kickside.calendly.traits:get_scheduled_event_tool
+        - kickside.calendly.traits:list_event_invitees_tool
+        - kickside.calendly.traits:list_available_times_tool
+        - kickside.calendly.traits:list_organization_memberships_tool
+        - kickside.calendly.traits:create_scheduling_link_tool
+        - kickside.calendly.traits:cancel_event_tool
+        - kickside.calendly.traits:mark_invitee_no_show_tool
+
+  # ─── Read-only tools (state.read) ───────────────────────────────────
+  - name: get_current_user_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.calendly.security:secret_context_dispatch
+        - kickside.calendly.security:secret_context_read
+        - kickside.calendly.security:component_oauth_read
+        - kickside.calendly.security:settings_read
+        - kickside.calendly.security:provider_http_egress_policy
+        - kickside.calendly.security:deny_private_http
+        - kickside.calendly.security:deny_plain_http
+        - kickside.calendly.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get Calendly Current User
+      llm_alias: calendly_get_current_user
+      llm_description: Fetch the authenticated Calendly user profile including URI, email, slug, timezone, scheduling URL, and current_organization URI. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_current_user
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.calendly.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_event_types_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Calendly Event Types
+      llm_alias: calendly_list_event_types
+      llm_description: List Calendly event types for a user or organization URI with optional active, admin_managed, sort, count, and page_token filters. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "organization": { "type": "string", "description": "Optional Calendly organization URI (https://api.calendly.com/organizations/<uuid>)." },
+            "user": { "type": "string", "description": "Optional Calendly user URI (https://api.calendly.com/users/<uuid>)." },
+            "active": { "type": "boolean", "description": "Filter by active event types." },
+            "admin_managed": { "type": "boolean", "description": "Filter by admin-managed event types." },
+            "sort": { "type": "string", "enum": ["name:asc", "name:desc", "position:asc", "position:desc", "created_at:asc", "created_at:desc"], "description": "Sort order." },
+            "count": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum results per page (1-100, default 20)." },
+            "page_token": { "type": "string", "description": "Pagination token returned from a previous page." }
+          }
+        }
+    source: file://tools.lua
+    method: list_event_types
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_event_type_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Calendly Event Type
+      llm_alias: calendly_get_event_type
+      llm_description: Fetch a single Calendly event type by UUID or full https://api.calendly.com/event_types/<uuid> URI. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event_type"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "event_type": { "type": "string", "description": "Calendly event type UUID or full https://api.calendly.com/event_types/<uuid> URI." }
+          }
+        }
+    source: file://tools.lua
+    method: get_event_type
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_scheduled_events_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Calendly Scheduled Events
+      llm_alias: calendly_list_scheduled_events
+      llm_description: List scheduled Calendly events with optional organization/user URI, status (active/canceled), invitee_email, min_start_time, max_start_time, sort, count, and page_token filters. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "organization": { "type": "string", "description": "Optional Calendly organization URI." },
+            "user": { "type": "string", "description": "Optional Calendly user URI." },
+            "status": { "type": "string", "enum": ["active", "canceled"], "description": "Filter by event status." },
+            "invitee_email": { "type": "string", "description": "Filter by invitee email address." },
+            "min_start_time": { "type": "string", "description": "Minimum start_time (RFC3339 UTC timestamp)." },
+            "max_start_time": { "type": "string", "description": "Maximum start_time (RFC3339 UTC timestamp)." },
+            "sort": { "type": "string", "enum": ["start_time:asc", "start_time:desc"], "description": "Sort order." },
+            "count": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum results per page (1-100, default 20)." },
+            "page_token": { "type": "string", "description": "Pagination token returned from a previous page." }
+          }
+        }
+    source: file://tools.lua
+    method: list_scheduled_events
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_scheduled_event_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Calendly Scheduled Event
+      llm_alias: calendly_get_scheduled_event
+      llm_description: Fetch a single Calendly scheduled event by UUID or full https://api.calendly.com/scheduled_events/<uuid> URI. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "event": { "type": "string", "description": "Calendly scheduled event UUID or full https://api.calendly.com/scheduled_events/<uuid> URI." }
+          }
+        }
+    source: file://tools.lua
+    method: get_scheduled_event
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_event_invitees_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Calendly Event Invitees
+      llm_alias: calendly_list_event_invitees
+      llm_description: List invitees for a scheduled Calendly event including status, questions_and_answers, tracking UTMs, and no-show state. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "event": { "type": "string", "description": "Calendly scheduled event UUID or full URI." },
+            "email": { "type": "string", "description": "Optional invitee email filter." },
+            "status": { "type": "string", "enum": ["active", "canceled"], "description": "Optional invitee status filter." },
+            "sort": { "type": "string", "enum": ["created_at:asc", "created_at:desc"], "description": "Sort order." },
+            "count": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum results per page (1-100, default 20)." },
+            "page_token": { "type": "string", "description": "Pagination token." }
+          }
+        }
+    source: file://tools.lua
+    method: list_event_invitees
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_available_times_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Calendly Available Times
+      llm_alias: calendly_list_available_times
+      llm_description: List open booking time slots for a Calendly event type between start_time and end_time (RFC3339, up to 31 days). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event_type", "start_time", "end_time"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "event_type": { "type": "string", "description": "Calendly event type UUID or full https://api.calendly.com/event_types/<uuid> URI." },
+            "start_time": { "type": "string", "description": "Window start time (RFC3339 UTC)." },
+            "end_time": { "type": "string", "description": "Window end time (RFC3339 UTC, after start_time, max 31-day span)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_available_times
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_organization_memberships_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Calendly Organization Memberships
+      llm_alias: calendly_list_organization_memberships
+      llm_description: List Calendly organization memberships (roles and member profiles) for an organization or user URI. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "organization": { "type": "string", "description": "Optional Calendly organization URI." },
+            "user": { "type": "string", "description": "Optional Calendly user URI." },
+            "email": { "type": "string", "description": "Optional member email filter." },
+            "count": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum results per page (1-100, default 20)." },
+            "page_token": { "type": "string", "description": "Pagination token." }
+          }
+        }
+    source: file://tools.lua
+    method: list_organization_memberships
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Approval-gated write tools (state.read + state.write) ──────────
+  - name: create_scheduling_link_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Calendly Single-Use Scheduling Link
+      llm_alias: calendly_create_scheduling_link
+      llm_description: Create a single-use Calendly scheduling link (POST /scheduling_links) for a validated event_type. Requires human approval, WRITE access, read_write access_mode, caller-side pre-flight allowed_invitee_domains check (Calendly booking URLs are bearer links not email-bound by Calendly), and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event_type", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "event_type": { "type": "string", "description": "Calendly event type UUID or full https://api.calendly.com/event_types/<uuid> URI." },
+            "invitee_email": { "type": "string", "description": "Prospect email address for lead qualification (required when allowed_invitee_domains is configured)." },
+            "max_event_count": { "type": "integer", "enum": [1], "description": "Single-use booking limit (must be 1)." },
+            "confirm": { "type": "boolean", "description": "Must be true to create the single-use scheduling link." }
+          }
+        }
+    source: file://tools.lua
+    method: create_scheduling_link
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: cancel_event_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Cancel Calendly Scheduled Event
+      llm_alias: calendly_cancel_event
+      llm_description: Cancel an active scheduled Calendly event (POST /scheduled_events/{uuid}/cancellation) with an optional cancellation reason. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "event": { "type": "string", "description": "Calendly scheduled event UUID or full URI." },
+            "reason": { "type": "string", "maxLength": 1000, "description": "Optional cancellation reason sent to participants." },
+            "confirm": { "type": "boolean", "description": "Must be true to cancel the scheduled event." }
+          }
+        }
+    source: file://tools.lua
+    method: cancel_event
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: mark_invitee_no_show_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Mark Calendly Invitee No-Show
+      llm_alias: calendly_mark_invitee_no_show
+      llm_description: Mark a scheduled event invitee as a no-show (POST /invitee_no_shows) using a strict Calendly invitee URI. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["invitee", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "invitee": { "type": "string", "description": "Full Calendly invitee URI (https://api.calendly.com/scheduled_events/<uuid>/invitees/<uuid>)." },
+            "confirm": { "type": "boolean", "description": "Must be true to mark the invitee as a no-show." }
+          }
+        }
+    source: file://tools.lua
+    method: mark_invitee_no_show
+    modules: [ctx]
+    imports: *tool_imports

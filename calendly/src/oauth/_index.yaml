@@ -1,0 +1,246 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.calendly.oauth
+entries:
+  - name: client_id
+    kind: env.variable
+    variable: CALENDLY_CLIENT_ID
+    meta:
+      private: true
+      comment: Calendly OAuth 2.0 application Client ID.
+
+  - name: client_secret
+    kind: env.variable
+    variable: CALENDLY_CLIENT_SECRET
+    meta:
+      private: true
+      comment: Calendly OAuth 2.0 application Client Secret.
+
+  - name: validate_client_id
+    kind: function.lua
+    meta:
+      comment: Validates Calendly OAuth Client ID setting.
+    source: file://validators.lua
+    method: validate_client_id
+    imports:
+      url_guard: kickside.calendly.client:url_guard
+
+  - name: validate_client_secret
+    kind: function.lua
+    meta:
+      comment: Validates Calendly OAuth Client Secret setting.
+    source: file://validators.lua
+    method: validate_client_secret
+    imports:
+      url_guard: kickside.calendly.client:url_guard
+
+  - name: validate_webhook_signing_key
+    kind: function.lua
+    meta:
+      comment: Validates Calendly webhook signing key setting.
+    source: file://validators.lua
+    method: validate_webhook_signing_key
+    imports:
+      url_guard: kickside.calendly.client:url_guard
+
+  - name: validate_access_mode
+    kind: function.lua
+    meta:
+      comment: Validates Calendly access_mode setting as read_only or read_write.
+    source: file://validators.lua
+    method: validate_access_mode
+    imports:
+      url_guard: kickside.calendly.client:url_guard
+
+  - name: validate_default_organization_uri
+    kind: function.lua
+    meta:
+      comment: Validates optional Calendly default_organization_uri as a strict https://api.calendly.com/organizations/<uuid> URI.
+    source: file://validators.lua
+    method: validate_default_organization_uri
+    imports:
+      url_guard: kickside.calendly.client:url_guard
+
+  - name: validate_allowed_invitee_domains
+    kind: function.lua
+    meta:
+      comment: Validates optional comma-separated allowed_invitee_domains list for lead qualification.
+    source: file://validators.lua
+    method: validate_allowed_invitee_domains
+    imports:
+      url_guard: kickside.calendly.client:url_guard
+
+  - name: validate_timeout_seconds
+    kind: function.lua
+    meta:
+      comment: Validates Calendly timeout_seconds setting strictly as an integer string between 5 and 120.
+    source: file://validators.lua
+    method: validate_timeout_seconds
+    imports:
+      url_guard: kickside.calendly.client:url_guard
+
+  - name: setting_client_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.calendly.oauth:validate_client_id
+    namespace: kickside.calendly.oauth
+    key: client_id
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Client ID
+    order: 10
+    description: Calendly OAuth 2.0 application Client ID from the Calendly Developer Portal.
+    scope: global
+    editable: true
+
+  - name: setting_client_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.calendly.oauth:validate_client_secret
+    namespace: kickside.calendly.oauth
+    key: client_secret
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Client Secret
+    order: 20
+    description: Calendly OAuth 2.0 application Client Secret (used with HTTP Basic auth for token exchange and refresh).
+    scope: global
+    editable: true
+
+  - name: setting_webhook_signing_key
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.calendly.oauth:validate_webhook_signing_key
+    namespace: kickside.calendly.oauth
+    key: webhook_signing_key
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Webhook Signing Key
+    order: 30
+    description: Calendly webhook subscription signing key used strictly by verify_webhook_signature to validate Calendly-Webhook-Signature headers.
+    scope: global
+    editable: true
+
+  - name: setting_access_mode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.calendly.oauth:validate_access_mode
+    namespace: kickside.calendly.oauth
+    key: access_mode
+    value_type: string
+    default: read_only
+    title: Access Mode
+    order: 40
+    description: Controls whether mutating Calendly operations are permitted on OAuth 2.0 connections (read_only or read_write).
+    scope: global
+    editable: true
+
+  - name: setting_default_organization_uri
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.calendly.oauth:validate_default_organization_uri
+    namespace: kickside.calendly.oauth
+    key: default_organization_uri
+    value_type: string
+    default: ''
+    title: Default Organization URI
+    order: 50
+    description: Optional Calendly organization URI (https://api.calendly.com/organizations/<uuid>) used as the default scope for event types, scheduled events, and memberships.
+    scope: global
+    editable: true
+
+  - name: setting_allowed_invitee_domains
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.calendly.oauth:validate_allowed_invitee_domains
+    namespace: kickside.calendly.oauth
+    key: allowed_invitee_domains
+    value_type: string
+    default: ''
+    title: Allowed Invitee Domains
+    order: 60
+    description: Optional comma-separated list of lowercase domains (e.g. acme.com,partner.org) used as a caller-side pre-flight lead-qualification check before creating single-use scheduling links (Calendly booking URLs are bearer links not email-bound by Calendly).
+    scope: global
+    editable: true
+
+  - name: setting_timeout_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.calendly.oauth:validate_timeout_seconds
+    namespace: kickside.calendly.oauth
+    key: timeout_seconds
+    value_type: string
+    default: '30'
+    title: Request Timeout (seconds)
+    order: 70
+    description: HTTP request timeout in seconds (strictly 5-120, default 30).
+    scope: global
+    editable: true
+
+  - name: provider
+    kind: registry.entry
+    meta:
+      type: component
+      title: Calendly
+      comment: Authorize Calendly with OAuth 2.0 PKCE (S256) and persisted refresh-token rotation.
+      group: Scheduling
+      tags:
+        - calendly
+        - scheduling
+        - calendar
+        - availability
+        - oauth
+      class:
+        - connection
+        - oauth_connection
+      component:
+        icon: tabler:calendar-event
+      oauth_provider: calendly
+    description: Connect Calendly via OAuth 2.0 PKCE (S256) with persisted token rotation and automatic refresh.
+    component_contract_id: kickside.oauth:oauth_connection
+    connector_contract:
+      implementation_id: kickside.oauth:base_connector
+      context_values:
+        oauth_authorization_endpoint: https://auth.calendly.com/oauth/authorize
+        oauth_token_endpoint: https://auth.calendly.com/oauth/token
+        oauth_client_id_env: kickside.calendly.oauth:client_id
+        oauth_client_secret_env: kickside.calendly.oauth:client_secret
+        oauth_client_id_setting: kickside.calendly.oauth:client_id
+        oauth_client_secret_setting: kickside.calendly.oauth:client_secret
+        oauth_use_pkce: true
+        oauth_pkce_method: S256
+        oauth_token_auth_method: client_secret_basic
+        oauth_token_body_encoding: form
+        oauth_scope_separator: ' '
+        oauth_extra_auth_params: {}
+        oauth_error_texts:
+          invalid_grant: Calendly ended this OAuth 2.0 session. Reconnect Calendly to resume scheduling access.
+    default_scopes: []
+    available_scopes: []
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: calendly
+    title: Calendly
+    icon: tabler:calendar-event
+    group: Integrations
+    order: 49
+    namespace: kickside.calendly.oauth
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.calendly.oauth
+      title: Calendly
+      icon: tabler:calendar-event
+      help: Calendly OAuth 2.0 application credentials (PKCE S256), webhook signing key, and workspace policy defaults. Granular Calendly OAuth permissions are configured directly in the Calendly Developer Portal. Security guardrails (access_mode, default_organization_uri, allowed_invitee_domains, timeout_seconds) are read strictly from admin-protected private_context and these workspace settings — never from user-writable public_meta.

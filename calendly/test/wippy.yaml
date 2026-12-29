@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: calendly-test
+type: application
+description: Standalone Calendly REST API v2, OAuth 2.0 PKCE, strict URI/SSRF guard, capacity_http.wrap narrow-scope, Calendly-Webhook-Signature HMAC/replay verification, pure payload normalizer, 3 pullable sources with reconcile, at-most-once scheduling link sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

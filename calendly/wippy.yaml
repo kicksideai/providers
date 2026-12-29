@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: calendly
+type: plugin
+description: "Connect Calendly REST API v2 with OAuth 2.0 PKCE (S256) and Personal Access Token support, strict api.calendly.com URI/SSRF pinning, read-only default, allowed_invitee_domains lead-qualification guardrails, secret-isolated Calendly-Webhook-Signature verification, approval-gated scheduling tools, 3 pullable sources with reconcile, and an at-most-once writable scheduling link sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - calendly
+  - scheduling
+  - calendar
+  - availability
+  - lead-qualification
+  - webhooks
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

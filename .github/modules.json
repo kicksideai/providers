@@ -1180,6 +1180,30 @@
       ],
       "pg_database": "kickside_test_zoom",
       "extra_tests": []
+    },
+    "calendly": {
+      "path": "calendly",
+      "organization": "kickside",
+      "module": "calendly",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_calendly",
+      "extra_tests": []
     }
   }
 }

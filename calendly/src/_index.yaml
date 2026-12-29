@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.calendly
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Calendly
+      comment: Calendly REST API v2 connector with canonical kickside/oauth PKCE (S256) token rotation, Personal Access Token connections, strict api.calendly.com URI/SSRF pinning, read-only default, allowed_invitee_domains guardrails, secret-isolated webhook signature verification, approval-gated scheduling & operator tools, 3 pullable sources with reconcile, and an at-most-once writable scheduling link sink.
+
+  - name: env_storage
+    kind: ns.requirement
+    meta:
+      value_kind: env.storage
+      comment: Host env storage for Calendly OAuth application credentials.
+      description: Host env storage for Calendly OAuth application credentials.
+    targets:
+      - entry: kickside.calendly.oauth:client_id
+        path: .storage
+      - entry: kickside.calendly.oauth:client_secret
+        path: .storage
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: dep.kickside.oauth
+    kind: ns.dependency
+    component: kickside/oauth
+    version: '>=0.1.54'
+
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '>=0.3.30'
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Calendly REST API v2 client contract bound to a Calendly connection component so downstream modules invoke Calendly without reading raw OAuth or Personal Access Token credentials.
+    methods:
+      - name: get_current_user
+        description: Fetch the authenticated Calendly user profile (GET /users/me).
+      - name: list_event_types
+        description: List Calendly event types for a validated user or organization URI (GET /event_types).
+      - name: get_event_type
+        description: Fetch a single Calendly event type by validated UUID or URI (GET /event_types/{uuid}).
+      - name: list_scheduled_events
+        description: List scheduled Calendly events with optional time window, status, invitee_email, and sort filters (GET /scheduled_events).
+      - name: get_scheduled_event
+        description: Fetch a single scheduled Calendly event by validated UUID or URI (GET /scheduled_events/{uuid}).
+      - name: list_event_invitees
+        description: List invitees for a scheduled Calendly event (GET /scheduled_events/{uuid}/invitees).
+      - name: list_available_times
+        description: List open booking slots for a Calendly event type within a bounded RFC3339 time window (GET /event_type_available_times).
+      - name: list_organization_memberships
+        description: List organization memberships for a validated organization or user URI (GET /organization_memberships).
+      - name: create_scheduling_link
+        description: Create a single-use Calendly scheduling link for an event type (requires WRITE access, read_write access_mode, allowed_invitee_domains compliance, and confirm=true).
+      - name: cancel_event
+        description: Cancel an active scheduled Calendly event with an optional reason (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: mark_invitee_no_show
+        description: Mark a scheduled event invitee as a no-show (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: verify_webhook_signature
+        description: Verify a Calendly-Webhook-Signature header (t=<unix>,v1=<hmac_sha256_hex>) with replay-window protection and constant-time comparison (zero outbound HTTP).
+      - name: normalize_webhook_payload
+        description: Pure metadata-only normalizer for Calendly webhook event payloads with sensitive string redaction (zero policies, zero HTTP).
