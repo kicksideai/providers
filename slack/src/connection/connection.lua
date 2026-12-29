@@ -234,8 +234,14 @@ function M.get_message(args: any): (any?, error?)
     if rerr then return nil, rerr end
     if not res.success then return slack_failure(res) end
     local list = type(res.data) == "table" and (res.data :: any).messages or nil
-    if type(list) ~= "table" or #list == 0 then return { success = false, error = "message_not_found" } end
-    return { success = true, channel_id = channel_id, message = list[1] }
+    if type(list) == "table" then
+        for _, msg in ipairs(list :: { any }) do
+            if type(msg) == "table" and tostring((msg :: any).ts or "") == message_ts then
+                return { success = true, channel_id = channel_id, message = msg }
+            end
+        end
+    end
+    return { success = false, error = "message_not_found" }
 end
 
 function M.list_users(args: any): (any?, error?)

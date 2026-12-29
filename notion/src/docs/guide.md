@@ -36,7 +36,7 @@ External MCP credentials can mint directly against:
 
 ### Typed Client Contract (`kickside.notion:client`)
 
-Workflows and downstream modules open `kickside.notion:client` bound on `kickside.notion.connection:connection` (`context_required: [component_id]`) to invoke `search`, `get_page`, `get_page_markdown`, `query_data_source`, `list_block_children`, `create_page`, `update_page`, `update_page_markdown`, `append_block_children`, `create_comment`, `run_read`, or `run_write` without touching tokens.
+Workflows and downstream modules open `kickside.notion:client` against an access-token Notion connection component (`kickside.notion.connection:connection`, `context_required: [component_id]`) to invoke `search`, `get_page`, `get_page_markdown`, `query_data_source`, `list_block_children`, `create_page`, `update_page`, `update_page_markdown`, `append_block_children`, `create_comment`, `run_read`, or `run_write` without touching tokens. Note that OAuth-only connections (`kickside.notion.oauth:provider`) bind `kickside.oauth:oauth_connection` and are consumed via the agent traits, MCP presets, and pullable Automation Sources rather than direct `kickside.notion:client` contract opening.
 
 ### Automation Sources (`kickside.data:pullable`)
 

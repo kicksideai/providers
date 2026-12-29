@@ -24,6 +24,26 @@ local function define_tests()
             test.is_nil(p)
             test.ok(err:find("non-text", 1, true) ~= nil)
         end)
+
+        test.it("validates wss:// urls and rejects plain ws, userinfo, and private/loopback hosts", function()
+            local ok, err = socket_api.validate_wss_url("wss://wss-primary.slack.com/link/?ticket=abc")
+            test.is_nil(err)
+            test.not_nil(ok)
+            for _, bad in ipairs({
+                "ws://wss-primary.slack.com/link/",
+                "https://wss-primary.slack.com/link/",
+                "wss://user:pass@wss-primary.slack.com/link/",
+                "wss://127.0.0.1/link/",
+                "wss://169.254.169.254/latest",
+                "wss://localhost:8443/link/",
+                "wss://[::1]/link/",
+                "wss://10.0.0.1/link/",
+            }) do
+                local u, berr = socket_api.validate_wss_url(bad)
+                test.is_nil(u, "should reject " .. bad)
+                test.not_nil(berr, "expected error for " .. bad)
+            end
+        end)
     end)
 end
 

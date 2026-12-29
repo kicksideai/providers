@@ -41,7 +41,7 @@ Workflows and downstream modules open `kickside.slack:client` bound on `kickside
 
 ### Automation Source (`kickside.data:pullable`)
 
-- **Slack Messages** (`kickside.slack.source:channel_messages`, binding `kickside.slack.source:messages_source`) — Pulls Slack channel messages incrementally with descending multi-page watermark promotion (`oldest` / `pending_oldest`), versions `dedup_key` by `edited.ts` (falling back to `ts`), and supports reconcile via `kickside.slack.source:pull_keys`.
+- **Slack Messages** (`kickside.slack.source:channel_messages`, binding `kickside.slack.source:messages_source`) — Pulls Slack channel messages incrementally with descending multi-page watermark promotion (`oldest` / `pending_oldest`), and supports reconcile via `kickside.slack.source:pull_keys`. Because Slack's `conversations.history` filters by message creation timestamp (`ts`) rather than edit time, `edited.ts` versioning in `dedup_key` distinguishes edits observed during initial backfill or active passes rather than re-fetching messages older than the committed `oldest` watermark.
 
 ## KickSide Recipes
 

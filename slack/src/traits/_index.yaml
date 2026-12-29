@@ -30,6 +30,7 @@ entries:
           "type": "object",
           "properties": {
             "message_ts": {"type": "string", "description": "Message timestamp for get_message."},
+            "thread_ts": {"type": "string", "description": "Optional parent thread timestamp for get_message when fetching a thread reply."},
             "user_id": {"type": "string", "description": "User id for get_user."},
             "action": {
               "type": "string",

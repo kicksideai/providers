@@ -150,14 +150,49 @@ function M.conversation_history(conn: types.Conn, channel: string, opts: any): (
 end
 
 -- Fetch a single message by channel + ts. When thread_ts is supplied (and differs
--- from ts), queries conversations.replies so thread replies are retrievable too.
+-- from ts), queries conversations.replies without limit=1 (Slack returns the parent
+-- message first in replies) and matches the exact reply ts cleanly.
 function M.conversation_message(conn: types.Conn, channel: string, ts: string, thread_ts: string?): (types.Result?, error?)
     if type(thread_ts) == "string" and thread_ts ~= "" and thread_ts ~= ts then
-        return M.request(conn, "conversations.replies", {
-            channel = channel, ts = thread_ts, oldest = ts, latest = ts, inclusive = "true", limit = "1",
-        })
+        local cursor: string? = nil
+        for _ = 1, 10 do
+            local params: { [string]: any } = {
+                channel = channel,
+                ts = thread_ts,
+                oldest = ts,
+                latest = ts,
+                inclusive = "true",
+                limit = "100",
+            }
+            if cursor then params.cursor = cursor end
+            local res, err = M.request(conn, "conversations.replies", params)
+            if err or not res or res.success ~= true then return res, err end
+            local data = type(res.data) == "table" and (res.data :: any) or {}
+            local list = type(data.messages) == "table" and (data.messages :: { any }) or {}
+            for _, msg in ipairs(list) do
+                if type(msg) == "table" and tostring((msg :: any).ts or "") == ts then
+                    return { success = true, status_code = res.status_code, data = { ok = true, messages = { msg } } }, nil
+                end
+            end
+            local meta = type(data.response_metadata) == "table" and (data.response_metadata :: any) or nil
+            local next_cursor = type(meta) == "table" and type(meta.next_cursor) == "string" and meta.next_cursor ~= "" and (meta.next_cursor :: string) or nil
+            if not next_cursor then
+                return { success = true, status_code = res.status_code, data = { ok = true, messages = {} } }, nil
+            end
+            cursor = next_cursor
+        end
+        return { success = true, status_code = 200, data = { ok = true, messages = {} } }, nil
     end
-    return M.request(conn, "conversations.history", { channel = channel, oldest = ts, latest = ts, inclusive = "true", limit = "1" })
+    local res, err = M.request(conn, "conversations.history", { channel = channel, oldest = ts, latest = ts, inclusive = "true", limit = "1" })
+    if err or not res or res.success ~= true then return res, err end
+    local data = type(res.data) == "table" and (res.data :: any) or {}
+    local list = type(data.messages) == "table" and (data.messages :: { any }) or {}
+    for _, msg in ipairs(list) do
+        if type(msg) == "table" and tostring((msg :: any).ts or "") == ts then
+            return { success = true, status_code = res.status_code, data = { ok = true, messages = { msg } } }, nil
+        end
+    end
+    return { success = true, status_code = res.status_code, data = { ok = true, messages = {} } }, nil
 end
 
 -- Post a message. `payload.text` is the body; optional `payload.thread_ts` replies

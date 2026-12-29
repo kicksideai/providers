@@ -319,4 +319,6 @@ entries:
     modules: [contract, funcs, registry, security, uuid]
     imports:
       test: wippy.test:test
+      api: kickside.slack.client:api
+      component: kickside.component:component
       pull_core: kickside.slack.source:pull_core

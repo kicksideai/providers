@@ -11,14 +11,6 @@ entries:
       icon: tabler:brand-windows
       tool_ids:
         - kickside.microsoft.traits:read_tool
-    access_mode: traits
-    scopes:
-      - state.read
-    trait_filter:
-      include_ids:
-        - kickside.microsoft.traits:reader
-    default_active:
-      - kickside.microsoft.traits:reader
 
   - name: operator
     kind: registry.entry
@@ -30,17 +22,6 @@ entries:
       tool_ids:
         - kickside.microsoft.traits:read_tool
         - kickside.microsoft.traits:write_tool
-    access_mode: traits
-    scopes:
-      - state.read
-      - state.write
-    trait_filter:
-      include_ids:
-        - kickside.microsoft.traits:reader
-        - kickside.microsoft.traits:operator
-    default_active:
-      - kickside.microsoft.traits:reader
-      - kickside.microsoft.traits:operator
 
   - name: mail_reader
     kind: registry.entry
@@ -51,14 +32,6 @@ entries:
       icon: tabler:mail
       tool_ids:
         - kickside.microsoft.traits:mail_read_tool
-    access_mode: traits
-    scopes:
-      - state.read
-    trait_filter:
-      include_ids:
-        - kickside.microsoft.traits:mail_reader
-    default_active:
-      - kickside.microsoft.traits:mail_reader
 
   - name: calendar_reader
     kind: registry.entry
@@ -69,14 +42,6 @@ entries:
       icon: tabler:calendar
       tool_ids:
         - kickside.microsoft.traits:calendar_read_tool
-    access_mode: traits
-    scopes:
-      - state.read
-    trait_filter:
-      include_ids:
-        - kickside.microsoft.traits:calendar_reader
-    default_active:
-      - kickside.microsoft.traits:calendar_reader
 
   - name: files_reader
     kind: registry.entry
@@ -87,11 +52,3 @@ entries:
       icon: tabler:folder
       tool_ids:
         - kickside.microsoft.traits:files_read_tool
-    access_mode: traits
-    scopes:
-      - state.read
-    trait_filter:
-      include_ids:
-        - kickside.microsoft.traits:files_reader
-    default_active:
-      - kickside.microsoft.traits:files_reader

@@ -1,4 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local api = require("api")
+local component = require("component")
 local contract = require("contract")
 local funcs = require("funcs")
 local pull_core = require("pull_core")
@@ -183,6 +185,30 @@ local function define_tests()
             local bad_react = client:add_reaction({ channel_id = "C1", message_ts = "1.0" })
             test.is_false(bad_react.success)
             test.contains(bad_react.error, "emoji")
+
+            -- api.conversation_message on thread replies matches the reply ts (not parent!) even when Slack returns [parent, reply].
+            local prev_http = api._http
+            local seen_url: string? = nil
+            local seen_body: string? = nil
+            api._http = {
+                request = function(_method, url, opts)
+                    seen_url = url
+                    seen_body = opts.body
+                    return {
+                        status_code = 200,
+                        body = '{"ok":true,"messages":[{"ts":"1700000100.000100","text":"parent"},{"ts":"1700000200.000200","thread_ts":"1700000100.000100","text":"the reply"}]}',
+                    }, nil
+                end,
+            }
+            local rep_res, rep_err = api.conversation_message({ bot_token = "xoxb-test" }, "C1", "1700000200.000200", "1700000100.000100")
+            api._http = prev_http
+            test.is_nil(rep_err)
+            test.is_true(rep_res.success)
+            test.contains(tostring(seen_url), "conversations.replies")
+            test.is_nil(tostring(seen_body):find("limit=1&", 1, true), "must not pass limit=1 to conversations.replies")
+            test.eq(#rep_res.data.messages, 1)
+            test.eq(rep_res.data.messages[1].ts, "1700000200.000200")
+            test.eq(rep_res.data.messages[1].text, "the reply")
         end)
 
         test.it("handles multi-page descending conversations.history, empty final page, edited dedup_key, ambient component_id precedence, keys, and errors", function()
@@ -295,15 +321,61 @@ local function define_tests()
             assert_keys_page(empty_mid_keys, "slack_empty_mid_keys")
             test.eq(empty_mid_keys.retry_after_ms, 0)
 
-            -- Ambient ctx component_id precedence via funcs.call.
-            local ctx_res, ctx_err = funcs.new()
-                :with_actor(actor("slack-ctx"))
-                :with_scope(scope())
-                :with_context({ component_id = uuid.v4() })
-                :call(NS .. ".source:pull_messages", { cursor = nil, config = { connection_id = uuid.v4(), channel_id = "C123" } })
-            test.is_nil(ctx_err)
-            assert_pull_page(ctx_res, "slack_ctx_call")
-            test.is_false(ctx_res.success)
+            -- ts_lt fractional comparison pads right ("1.2" > "1.10").
+            test.is_true(pull_core.ts_lt("1700000000.10", "1700000000.2"))
+            test.is_false(pull_core.ts_lt("1700000000.2", "1700000000.10"))
+
+            -- Falsifying ambient ctx component_id precedence AND real kickside.data:pullable contract open.
+            local owner = actor("slack-ctx-owner")
+            local comp_svc = assert(contract.get("kickside.component:component_service"):with_actor(owner):with_scope(scope()):open())
+            local reg = comp_svc:register({
+                impl_id = NS .. ".connection:slack_connection",
+                meta = { class = "connection", provider = "slack", title = "Precedence Slack" },
+                private_context = { bot_token = "xoxb-valid-token", app_token = "xapp-valid-token" },
+            })
+            test.is_true(reg.success, tostring(reg.error))
+            local valid_cid = reg.component_id
+            local bogus_cid = uuid.v4()
+
+            -- Case A: ambient component_id is bogus, config.connection_id is valid -> ambient MUST win and fail with permission_denied/not_found (never resolve valid_cid).
+            local pullable_def = assert(contract.get("kickside.data:pullable"))
+            local bogus_src = assert(pullable_def:with_actor(owner):with_scope(scope()):open(
+                NS .. ".source:messages_source", { component_id = bogus_cid }
+            ))
+            local amb_bogus, amb_bogus_err = bogus_src:pull({ cursor = nil, config = { connection_id = valid_cid, channel_id = "C123" }, limit = 5 })
+            test.is_nil(amb_bogus_err)
+            assert_pull_page(amb_bogus, "slack_ambient_bogus")
+            test.is_false(amb_bogus.success)
+            test.eq(amb_bogus.error.scope, "connection")
+
+            -- Case B: ambient component_id is valid, config.connection_id is bogus -> ambient MUST win and pass connection auth
+            -- (proving it resolved valid_cid rather than failing on bogus_cid; note missing channel_id check happens earlier,
+            -- and with channel_id + valid token it proceeds past connection resolution).
+            local valid_src = assert(pullable_def:with_actor(owner):with_scope(scope()):open(
+                NS .. ".source:messages_source", { component_id = valid_cid }
+            ))
+            local missing_ch, missing_ch_err = valid_src:pull({ cursor = nil, config = { connection_id = bogus_cid }, limit = 5 })
+            test.is_nil(missing_ch_err)
+            assert_pull_page(missing_ch, "slack_pullable_open_invalid_cfg")
+            test.is_false(missing_ch.success)
+            test.eq(missing_ch.error.code, "invalid_config")
+
+            -- Also verify ambient ctx.get("component_id") wins inside pull_core even when deps.component_id is omitted and config.connection_id is spoofed.
+            local probe_cid: string? = nil
+            local probe_tp = {
+                connect = function(cid: any)
+                    probe_cid = tostring(cid or "")
+                    return { bot_token = "xoxb-ok" }, nil
+                end,
+                conversation_history = function() return { success = true, data = { messages = {} } }, nil end,
+            }
+            local fwd = pull_core.pull({ cursor = nil, config = { connection_id = bogus_cid, channel_id = "C123" } },
+                { transport = probe_tp, component_id = valid_cid })
+            assert_pull_page(fwd, "slack_ambient_valid")
+            test.is_true(fwd.success)
+            test.eq(probe_cid, valid_cid)
+
+            comp_svc:delete({ component_id = valid_cid })
 
             -- Rate-limit DataError conformance.
             local rate_tp = {

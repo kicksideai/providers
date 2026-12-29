@@ -86,11 +86,20 @@ function M.handler(args: any): (any?, error?)
         return { success = true, action = action, channel = r.data.channel }
 
     elseif action == "get_message" then
-        local r, err = M._api.conversation_message(conn, channel_id, trim(args.message_ts))
+        local target_ts = trim(args.message_ts)
+        local thread_ts = trim(args.thread_ts)
+        local r, err = M._api.conversation_message(conn, channel_id, target_ts, thread_ts ~= "" and thread_ts or nil)
         if err then return nil, err end
         if not r.success then return slack_error(r) end
-        if not r.data.messages or #r.data.messages == 0 then return tool_result.domain_error("message not found") end
-        return {success = true, action = action, message = r.data.messages[1]}
+        local list = type(r.data) == "table" and r.data.messages or nil
+        if type(list) == "table" then
+            for _, msg in ipairs(list) do
+                if type(msg) == "table" and tostring(msg.ts or "") == target_ts then
+                    return { success = true, action = action, message = msg }
+                end
+            end
+        end
+        return tool_result.domain_error("message not found")
 
     elseif action == "get_user" then
         local r, err = M._api.users_info(conn, trim(args.user_id))

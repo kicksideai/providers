@@ -286,4 +286,5 @@ entries:
       - uuid
     imports:
       test: wippy.test:test
+      component: kickside.component:component
       pull_core: kickside.notion.source:pull_core

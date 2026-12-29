@@ -210,7 +210,10 @@ local function pull_pages(req: { [string]: unknown }, deps: Deps?, keys_only: bo
     for _, row in ipairs(rows) do
         if type(row.id) == "string" and row.id ~= "" then
             local edited = type(row.last_edited_time) == "string" and (row.last_edited_time :: string) or ""
-            if since ~= "" and edited ~= "" and edited <= since then
+            -- Notion truncates last_edited_time to 1-minute precision; use strict `<`
+            -- so other pages edited within the same minute as `since` are never skipped
+            -- (already-delivered versions are deduplicated via dedup_key).
+            if since ~= "" and edited ~= "" and edited < since then
                 hit_watermark = true
                 break
             end

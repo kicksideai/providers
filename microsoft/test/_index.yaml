@@ -275,4 +275,5 @@ entries:
       - uuid
     imports:
       test: wippy.test:test
+      component: kickside.component:component
       pull_core: kickside.microsoft.source:pull_core

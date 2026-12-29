@@ -139,8 +139,6 @@ local function pull_messages(req: { [string]: unknown }, token: string, opts: { 
         next_cursor.url = next_link
     elseif delta_link then
         next_cursor.url = delta_link
-    elseif cursor_url then
-        next_cursor.url = cursor_url
     end
     local has_more = next_link ~= nil
 

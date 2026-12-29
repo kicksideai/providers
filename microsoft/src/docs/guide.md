@@ -51,7 +51,7 @@ External MCP credentials can be minted directly against these registry presets (
 
 ### Typed Client Contract (`kickside.microsoft:client`)
 
-Workflows and downstream modules open `kickside.microsoft:client` against a connection component (`context_required: [component_id]`) to invoke `get_profile`, `list_mail_folders`, `list_messages`, `get_message`, `list_calendars`, `list_events`, `get_event`, `list_drive_items`, `search_drive`, `get_drive_item`, `send_mail`, `create_draft`, `move_message`, `create_event`, `update_event`, `delete_event`, `run_read`, or `run_write` without ever handling tokens.
+Workflows and downstream modules open `kickside.microsoft:client` against an access-token Microsoft 365 connection component (`kickside.microsoft.connection:connection`, `context_required: [component_id]`) to invoke `get_profile`, `list_mail_folders`, `list_messages`, `get_message`, `list_calendars`, `list_events`, `get_event`, `list_drive_items`, `search_drive`, `get_drive_item`, `send_mail`, `create_draft`, `move_message`, `create_event`, `update_event`, `delete_event`, `run_read`, or `run_write` without ever handling tokens. Note that OAuth-only connections (`kickside.microsoft.oauth:provider`) bind `kickside.oauth:oauth_connection` and are consumed via the agent traits, MCP presets, mailbox driver, and pullable Automation Sources rather than direct `kickside.microsoft:client` contract opening.
 
 ### Automation Sources (`kickside.data:pullable`)
 

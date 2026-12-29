@@ -137,9 +137,16 @@ local function define_tests()
 
         test.it("gets the complete message and user selected from a list", function()
             local message = {ts = "123", text = "Full body", blocks = {{type = "rich_text"}}}
+            local parent = {ts = "100.000", text = "Parent"}
+            local reply = {ts = "100.555", thread_ts = "100.000", text = "Thread reply"}
             with(slack_get, {
-                conversation_message = function(_, channel, ts)
-                    test.eq(channel, "C1"); test.eq(ts, "123")
+                conversation_message = function(_, channel, ts, thread_ts)
+                    test.eq(channel, "C1")
+                    if thread_ts == "100.000" then
+                        test.eq(ts, "100.555")
+                        return {success = true, data = {messages = {parent, reply}}}
+                    end
+                    test.eq(ts, "123")
                     return {success = true, data = {messages = {message}}}
                 end,
                 users_info = function() return {success = true, data = {user = {id = "U1", profile = {email = "ada@example.test"}}}} end,
@@ -147,6 +154,10 @@ local function define_tests()
                 local got: any = slack_get.handler({action = "get_message", channel_id = "C1", message_ts = "123"})
                 test.eq(got.message.text, "Full body")
                 test.eq(got.message.blocks[1].type, "rich_text")
+                local got_reply: any = slack_get.handler({action = "get_message", channel_id = "C1", message_ts = "100.555", thread_ts = "100.000"})
+                test.is_true(got_reply.success)
+                test.eq(got_reply.message.ts, "100.555")
+                test.eq(got_reply.message.text, "Thread reply")
                 local user: any = slack_get.handler({action = "get_user", user_id = "U1"})
                 test.eq(user.user.profile.email, "ada@example.test")
             end)

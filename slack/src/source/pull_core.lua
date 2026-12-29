@@ -59,14 +59,19 @@ local function classify_slack_failure(res: any, context_label: string): { [strin
     return data_error("provider_error", err_code, false, "flow", { provider_code = err_code })
 end
 
--- Compare Slack decimal timestamp strings ("1700000000.000100") numerically.
+-- Compare Slack decimal timestamp strings ("1700000000.000100") numerically,
+-- padding fractional digits on the right so "1.2" > "1.10".
 local function ts_lt(a: string, b: string): boolean
     local a_sec, a_sub = a:match("^(%d+)%.?(%d*)$")
     local b_sec, b_sub = b:match("^(%d+)%.?(%d*)$")
     if not a_sec or not b_sec then return a < b end
     if #a_sec ~= #b_sec then return #a_sec < #b_sec end
     if a_sec ~= b_sec then return a_sec < b_sec end
-    return (a_sub or "") < (b_sub or "")
+    local fa, fb = a_sub or "", b_sub or ""
+    local n = math.max(#fa, #fb)
+    if #fa < n then fa = fa .. string.rep("0", n - #fa) end
+    if #fb < n then fb = fb .. string.rep("0", n - #fb) end
+    return fa < fb
 end
 M.ts_lt = ts_lt
 

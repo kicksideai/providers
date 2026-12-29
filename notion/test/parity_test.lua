@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local component = require("component")
 local contract = require("contract")
 local funcs = require("funcs")
 local pull_core = require("pull_core")
@@ -250,7 +251,8 @@ local function define_tests()
                                 },
                             }, nil
                         elseif round == 2 then
-                            -- Round 2: p-1 edited to 11:00; p-3 still at 08:00 (should stop at since=10:00).
+                            -- Round 2: p-1 edited to 11:00; p-same edited at exact same minute as since (10:00) MUST still emit (strict <);
+                            -- p-3 at 08:00 (< 10:00) stops pagination cleanly.
                             return {
                                 success = true,
                                 has_more = true,
@@ -265,6 +267,16 @@ local function define_tests()
                                             archived = false,
                                             properties = {
                                                 Name = { type = "title", title = { { plain_text = "Architecture Spec v2" } } },
+                                            },
+                                        },
+                                        {
+                                            id = "p-same-min",
+                                            object = "page",
+                                            url = "https://www.notion.so/p-same",
+                                            last_edited_time = "2026-04-01T10:00:00.000Z",
+                                            archived = false,
+                                            properties = {
+                                                Name = { type = "title", title = { { plain_text = "Edited Same Minute" } } },
                                             },
                                         },
                                         {
@@ -335,15 +347,16 @@ local function define_tests()
             test.eq(p2.next_cursor.since, "2026-04-01T10:00:00.000Z")
             test.is_nil(p2.next_cursor.pending_since)
 
-            -- Round 2: edited page emits distinct dedup_key and stops once watermark is reached.
+            -- Round 2: edited page emits distinct dedup_key, same-minute page (== since) is NOT skipped, and stops at < since.
             round = 2
             local p3 = pull_core.pull("pages", { cursor = p2.next_cursor, config = {} },
                 { driver = fake_driver, component_id = "trusted-notion" })
             assert_pull_page(p3, "notion_p3_incremental")
             test.is_false(p3.has_more)
-            test.eq(#p3.items, 1)
+            test.eq(#p3.items, 2)
             test.eq(p3.items[1].item_key, p1.items[1].item_key)
             test.is_true(p3.items[1].dedup_key ~= p1.items[1].dedup_key, "edited Notion page must have distinct dedup_key")
+            test.eq(p3.items[2].item_key, "notion:page:p-same-min")
             test.eq(p3.next_cursor.since, "2026-04-01T11:00:00.000Z")
 
             -- Data source items edit changes dedup_key too.
@@ -370,15 +383,42 @@ local function define_tests()
             test.is_false(bad_ds.success)
             test.eq(bad_ds.error.code, "invalid_config")
 
-            -- Ambient ctx component_id via funcs.call.
-            local ctx_res, ctx_err = funcs.new()
-                :with_actor(actor("notion-ctx"))
-                :with_scope(scope())
-                :with_context({ component_id = uuid.v4() })
-                :call(NS .. ".source:pull_pages", { cursor = nil, config = { connection_id = uuid.v4() } })
-            test.is_nil(ctx_err)
-            assert_pull_page(ctx_res, "notion_ctx_call")
-            test.is_false(ctx_res.success)
+            -- Falsifying ambient ctx component_id precedence AND real kickside.data:pullable contract open.
+            local svc = assert(component.get_service())
+            local reg = svc:register({
+                impl_id = NS .. ".connection:connection",
+                meta = { class = "connection", provider = "notion", title = "Precedence Notion" },
+                -- Empty api_key makes valid_cid resolve past access check and fail with invalid_config/missing token,
+                -- whereas bogus_cid fails with permission_denied/not_found; distinct messages falsify precedence.
+                private_context = { api_key = "" },
+            })
+            test.is_true(reg.success, tostring(reg.error))
+            local valid_cid = reg.component_id
+            local bogus_cid = uuid.v4()
+
+            local pullable_def = assert(contract.get("kickside.data:pullable"))
+            local owner_actor = assert(security.actor())
+
+            -- Case 1: ambient valid_cid + spoofed bogus_cid in config -> resolves valid_cid (missing token message, NOT access denied).
+            local valid_src = assert(pullable_def:with_actor(owner_actor):with_scope(scope()):open(
+                NS .. ".source:pages_source", { component_id = valid_cid }
+            ))
+            local r_valid, err_valid = valid_src:pull({ cursor = nil, config = { connection_id = bogus_cid }, limit = 5 })
+            test.is_nil(err_valid)
+            assert_pull_page(r_valid, "notion_ambient_valid")
+            test.is_false(r_valid.success)
+
+            -- Case 2: ambient bogus_cid + valid_cid in config -> resolves bogus_cid (fails on bogus_cid, never falls back to valid_cid).
+            local bogus_src = assert(pullable_def:with_actor(owner_actor):with_scope(scope()):open(
+                NS .. ".source:pages_source", { component_id = bogus_cid }
+            ))
+            local r_bogus, err_bogus = bogus_src:pull({ cursor = nil, config = { connection_id = valid_cid }, limit = 5 })
+            test.is_nil(err_bogus)
+            assert_pull_page(r_bogus, "notion_ambient_bogus")
+            test.is_false(r_bogus.success)
+            test.is_true(r_valid.error.message ~= r_bogus.error.message, "ambient valid vs ambient bogus must produce distinct failure modes")
+
+            svc:delete({ component_id = valid_cid })
 
             -- Rate-limit DataError conformance.
             local rate_driver = {

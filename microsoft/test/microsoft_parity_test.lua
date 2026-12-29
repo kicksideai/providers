@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local component = require("component")
 local contract = require("contract")
 local funcs = require("funcs")
 local json = require("json")
@@ -227,34 +228,43 @@ local function define_tests()
             test.not_nil(prof_err)
         end)
 
-        test.it("enforces ambient ctx component_id precedence over spoofed config.connection_id", function()
-            local trusted_id = uuid.v4()
-            local spoofed_id = uuid.v4()
-            local out, call_err = funcs.new()
-                :with_actor(actor("ms-ctx"))
-                :with_scope(scope())
-                :with_context({ component_id = trusted_id })
-                :call(NS .. ".source:pull_events", { cursor = nil, config = { connection_id = spoofed_id }, limit = 5 })
-            test.is_nil(call_err)
-            assert_pull_page(out, "ctx_precedence")
-            test.is_false(out.success)
-            -- Also directly verify via pull_core with mock_comp asserting expected_id == trusted_id.
-            local seen_id: string? = nil
-            local comp = {
-                ACCESS = { READ = 1, WRITE = 2 },
-                get_runtime_context = function(id: string)
-                    seen_id = id
-                    return { component_id = id, access_token = "tok" }, nil
-                end,
-            }
-            local res = pull_core.pull("events", { cursor = nil, config = { connection_id = spoofed_id } }, {
-                component = comp,
-                component_id = trusted_id,
-                http = { request = function() return { status_code = 200, body = json.encode({ value = {} }) } end },
+        test.it("enforces ambient ctx component_id precedence (falsifying) and opens kickside.data:pullable contract", function()
+            local svc = assert(component.get_service())
+            local reg = svc:register({
+                impl_id = NS .. ".connection:connection",
+                meta = { class = { "connection" }, provider = "microsoft", title = "Precedence M365" },
+                -- Empty access_token makes valid_cid resolve past component access check and fail with auth_expired (needs_reauth),
+                -- whereas bogus_cid fails with permission_denied (denied_by_provider). Distinct error codes falsify precedence!
+                private_context = { access_token = "" },
             })
-            assert_pull_page(res, "direct_precedence")
-            test.is_true(res.success)
-            test.eq(seen_id, trusted_id)
+            test.is_true(reg.success, tostring(reg.error))
+            local valid_cid = reg.component_id
+            local bogus_cid = uuid.v4()
+
+            local pullable_def = assert(contract.get("kickside.data:pullable"))
+            local owner_actor = assert(security.actor())
+
+            -- Case 1: ambient component_id is valid_cid, config.connection_id is bogus_cid -> resolves valid_cid -> auth_expired (not permission_denied).
+            local valid_src = assert(pullable_def:with_actor(owner_actor):with_scope(scope()):open(
+                NS .. ".source:events_source", { component_id = valid_cid }
+            ))
+            local r_valid, err_valid = valid_src:pull({ cursor = nil, config = { connection_id = bogus_cid }, limit = 5 })
+            test.is_nil(err_valid)
+            assert_pull_page(r_valid, "ms_ambient_valid_vs_bogus_cfg")
+            test.is_false(r_valid.success)
+            test.eq(r_valid.error.code, "auth_expired")
+
+            -- Case 2: ambient component_id is bogus_cid, config.connection_id is valid_cid -> resolves bogus_cid -> permission_denied (never falls back to valid_cid).
+            local bogus_src = assert(pullable_def:with_actor(owner_actor):with_scope(scope()):open(
+                NS .. ".source:events_source", { component_id = bogus_cid }
+            ))
+            local r_bogus, err_bogus = bogus_src:pull({ cursor = nil, config = { connection_id = valid_cid }, limit = 5 })
+            test.is_nil(err_bogus)
+            assert_pull_page(r_bogus, "ms_ambient_bogus_vs_valid_cfg")
+            test.is_false(r_bogus.success)
+            test.eq(r_bogus.error.code, "permission_denied")
+
+            svc:delete({ component_id = valid_cid })
         end)
 
         test.it("publishes pullable Automation Sources with conformance, versioned dedup_keys on edits, tombstones, empty-page retry_after_ms, and errors", function()
@@ -403,6 +413,24 @@ local function define_tests()
             test.is_true(empty_keys.has_more)
             test.eq(#empty_keys.keys, 0)
             test.eq(empty_keys.retry_after_ms, 0)
+
+            -- Verify next_cursor.url is cleared (never retains stale cursor_url) when Graph omits both nextLink and deltaLink.
+            local stale_deps = {
+                component = mock_comp("ms-tok-src", "ms-src-1"),
+                http = {
+                    request = function()
+                        return { status_code = 200, body = json.encode({ value = {} }) }
+                    end,
+                },
+            }
+            local cleared = pull_core.pull("messages", {
+                cursor = { url = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=stale" },
+                config = { connection_id = "ms-src-1" },
+            }, stale_deps)
+            assert_pull_page(cleared, "ms_cleared_cursor")
+            test.is_true(cleared.success)
+            test.is_false(cleared.has_more)
+            test.is_nil(cleared.next_cursor.url)
 
             -- Structured DataError on 429 rate limit.
             local rate_deps = {
