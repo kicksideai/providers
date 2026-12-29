@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pagerduty.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/pagerduty/setup.md
+      title: PagerDuty Setup and REST API v2 Credentials
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/pagerduty/safety-model.md
+      title: PagerDuty Safety Model, Service Allowlists, and Webhooks v3 HMAC
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.incident_workflows
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/pagerduty/incident-workflows.md
+      title: PagerDuty Incident Response Workflows and Automation
+      document_kind: guide
+      status: stable
+      content: file://incident-workflows.md

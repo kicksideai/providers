@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pagerduty
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide PagerDuty
+      comment: PagerDuty incident response and on-call connection provider (REST API v2) with typed kickside.pagerduty:client contract, read-only default, service ID allowlist, approval-gated incident & maintenance tools, pullable automation sources, and escalation/triage workflow block.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.pagerduty.com
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance PagerDuty API origin override for mock/local HTTP testing (production pins strictly to https://api.pagerduty.com).
+      description: Instance PagerDuty API origin override for mock/local HTTP testing.
+    default: https://api.pagerduty.com
+    targets:
+      - entry: kickside.pagerduty:endpoints
+        path: .endpoints.api
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed PagerDuty client contract bound to a PagerDuty connection component so downstream modules invoke PagerDuty without ever reading the raw API token or webhook secret.
+    methods:
+      - name: list_incidents
+        description: List PagerDuty incidents filtered by statuses, urgencies, service_ids, since, until, limit, and offset (enforcing allowed_service_ids).
+      - name: get_incident
+        description: Fetch a single PagerDuty incident by incident_id along with its notes and recent log entries summary (enforcing allowed_service_ids).
+      - name: list_incident_notes
+        description: List notes on a single PagerDuty incident (enforcing allowed_service_ids).
+      - name: list_oncalls
+        description: List active or upcoming PagerDuty on-call entries filtered by schedule_ids, escalation_policy_ids, since, until, and earliest.
+      - name: list_services
+        description: List PagerDuty services (enforcing allowed_service_ids).
+      - name: list_escalation_policies
+        description: List PagerDuty escalation policies.
+      - name: list_schedules
+        description: List PagerDuty on-call schedules.
+      - name: list_users
+        description: List PagerDuty users with optional query filter.
+      - name: trigger_incident
+        description: Trigger a new PagerDuty incident on an allowed service (requires WRITE access, read_write access_mode, and From email).
+      - name: acknowledge_incident
+        description: Acknowledge a PagerDuty incident (requires WRITE access, read_write access_mode, allowed_service_ids compliance, and From email).
+      - name: resolve_incident
+        description: Resolve a PagerDuty incident with optional resolution note (requires WRITE access, read_write access_mode, confirm=true, allowed_service_ids compliance, and From email).
+      - name: reassign_incident
+        description: Reassign a PagerDuty incident to assignees or an escalation policy/level (requires WRITE access, read_write access_mode, confirm=true, allowed_service_ids compliance, and From email).
+      - name: add_incident_note
+        description: Append a note to a PagerDuty incident (requires WRITE access, read_write access_mode, allowed_service_ids compliance, and From email).
+      - name: create_maintenance_window
+        description: Schedule a PagerDuty maintenance window across allowed services (requires WRITE access, read_write access_mode, confirm=true, and From email).
+      - name: verify_webhook_signature
+        description: Verify a PagerDuty Webhooks v3 X-PagerDuty-Signature header (comma-separated v1=<hex> values) against raw_body using constant-time HMAC-SHA256.

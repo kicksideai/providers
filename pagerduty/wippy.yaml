@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: pagerduty
+type: plugin
+description: "Connect PagerDuty incident response via REST API v2 with typed client contract, approval-gated incident & maintenance actions, pullable automation sources, escalation/triage workflow block, and Webhooks v3 HMAC verification."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - pagerduty
+  - incidents
+  - oncall
+  - alerting
+  - operations
+  - observability
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

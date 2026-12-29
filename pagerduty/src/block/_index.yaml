@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pagerduty.block
+entries:
+  - name: escalate_or_triage_incident
+    kind: library.lua
+    meta:
+      comment: Composable PagerDuty incident escalation and triage block fetching incident details, notes, and active on-call responders, routing to high_urgency, low_urgency, resolved, or failed ports.
+    source: file://escalate_or_triage_incident.lua
+    modules: [ctx]
+    imports:
+      service: kickside.pagerduty.client:service
+
+  - name: escalate_or_triage_incident_fn
+    kind: function.lua
+    security:
+      policies:
+        - kickside.pagerduty.security:secret_context_dispatch
+        - kickside.pagerduty.security:secret_context_read
+        - kickside.pagerduty.security:provider_http_egress_policy
+        - kickside.pagerduty.security:deny_private_http
+        - kickside.pagerduty.security:deny_plain_http
+        - kickside.pagerduty.security:deny_metadata_http
+    meta:
+      comment: Execution function for kickside.pagerduty.block:block.escalate_or_triage_incident.
+    source: file://escalate_or_triage_incident.lua
+    method: run
+    modules: [ctx]
+    imports:
+      service: kickside.pagerduty.client:service
+
+  - name: block.escalate_or_triage_incident
+    kind: registry.entry
+    meta:
+      type: kickside.block
+      public: true
+      title: PagerDuty Escalate or Triage Incident
+      description: Fetches a PagerDuty incident, its recent notes, and active on-call responders for its escalation policy, routing deterministically to high_urgency, low_urgency, resolved, or failed ports.
+    data:
+      block:
+        api_version: kickside.block/v1
+        input:
+          type: object
+          additionalProperties: false
+          required: [incident_id]
+          properties:
+            incident_id: { type: string, minLength: 1 }
+            connection_id: { type: string }
+        config:
+          type: object
+          additionalProperties: false
+          properties:
+            connection_id: { type: string, title: PagerDuty connection }
+            include_oncalls: { type: boolean, title: Fetch active on-call responders for the escalation policy, default: true }
+            max_notes: { type: integer, title: Maximum recent notes to include in brief, default: 10, minimum: 1, maximum: 50 }
+        output:
+          type: object
+          additionalProperties: false
+          required: [route, recommended_action, incident, oncall_responders, notes, enrichment_warnings, triage_markdown]
+          properties:
+            route: { type: string, enum: [high_urgency, low_urgency, resolved] }
+            recommended_action: { type: string, enum: [page_and_coordinate, triage_in_queue, close_or_postmortem] }
+            incident: { type: object, additionalProperties: true }
+            oncall_responders: { type: array, items: { type: object, additionalProperties: true } }
+            notes: { type: array, items: { type: object, additionalProperties: true } }
+            enrichment_warnings: { type: array, items: { type: string } }
+            triage_markdown: { type: string }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+        ports:
+          - { id: high_urgency, label: High urgency, direction: out, condition: "output.route == 'high_urgency'" }
+          - { id: low_urgency, label: Low urgency, direction: out, condition: "output.route == 'low_urgency'" }
+          - { id: resolved, label: Resolved, direction: out, condition: "output.route == 'resolved'" }
+          - { id: failed, label: Failed, direction: out }
+        presentation:
+          category: Operations
+          icon: tabler:bell-ringing
+          hue: orange
+          blurb: Enriches a PagerDuty incident with active on-call responders and notes, routing high_urgency, low_urgency, or resolved outcomes to Slack, Work, or Inbox Reviews.
+        execution:
+          kind: function
+          function_id: kickside.pagerduty.block:escalate_or_triage_incident_fn

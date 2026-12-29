@@ -1,0 +1,596 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pagerduty.traits
+entries:
+  - name: pagerduty_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: PagerDuty Reader
+      icon: tabler:bell-ringing
+      comment: Inspect PagerDuty incidents, incident notes, on-call schedules, services, escalation policies, schedules, and users (strictly read-only).
+      tags: [pagerduty, incidents, oncall, alerting, read-only]
+      provider: pagerduty
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: PagerDuty connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use pagerduty_list_incidents, pagerduty_get_incident, pagerduty_list_incident_notes,
+      pagerduty_list_oncalls, pagerduty_list_services, pagerduty_list_escalation_policies,
+      pagerduty_list_schedules, and pagerduty_list_users to investigate active production
+      incidents and identify current on-call responders.
+      Start with pagerduty_list_incidents (filtering by statuses=["triggered","acknowledged"])
+      and pagerduty_get_incident to read the service, urgency, escalation policy, notes,
+      and recent timeline log entries. Pair with pagerduty_list_oncalls to locate the
+      active responder before escalating. All tools in this capability are strictly read-only.
+    tools:
+      - kickside.pagerduty.traits:list_incidents_tool
+      - kickside.pagerduty.traits:get_incident_tool
+      - kickside.pagerduty.traits:list_incident_notes_tool
+      - kickside.pagerduty.traits:list_oncalls_tool
+      - kickside.pagerduty.traits:list_services_tool
+      - kickside.pagerduty.traits:list_escalation_policies_tool
+      - kickside.pagerduty.traits:list_schedules_tool
+      - kickside.pagerduty.traits:list_users_tool
+
+  - name: pagerduty_responder
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: PagerDuty Responder
+      icon: tabler:bell-ringing
+      comment: Inspect PagerDuty incidents and on-call schedules plus perform approval-gated incident response actions (acknowledge, add note, reassign).
+      tags: [pagerduty, incidents, oncall, incident-response, triage]
+      provider: pagerduty
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: PagerDuty connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Always inspect an incident with pagerduty_get_incident and check active responders
+      via pagerduty_list_oncalls before proposing any incident mutation. Every write tool
+      (pagerduty_acknowledge_incident, pagerduty_add_incident_note, pagerduty_reassign_incident)
+      requires explicit human approval, a connection configured with access_mode = read_write,
+      a valid From user email, and compliance with allowed_service_ids. Reassigning an
+      incident additionally requires confirm = true.
+    tools:
+      - kickside.pagerduty.traits:list_incidents_tool
+      - kickside.pagerduty.traits:get_incident_tool
+      - kickside.pagerduty.traits:list_incident_notes_tool
+      - kickside.pagerduty.traits:list_oncalls_tool
+      - kickside.pagerduty.traits:list_services_tool
+      - kickside.pagerduty.traits:list_escalation_policies_tool
+      - kickside.pagerduty.traits:list_schedules_tool
+      - kickside.pagerduty.traits:list_users_tool
+      - kickside.pagerduty.traits:acknowledge_incident_tool
+      - kickside.pagerduty.traits:add_incident_note_tool
+      - kickside.pagerduty.traits:reassign_incident_tool
+
+  - name: pagerduty_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: PagerDuty Operator
+      icon: tabler:bell-ringing
+      comment: Full PagerDuty read inspection plus approval-gated incident trigger, acknowledge, resolve, reassign, note, and maintenance window management.
+      tags: [pagerduty, incidents, oncall, operations, maintenance, automation]
+      provider: pagerduty
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: PagerDuty connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect services, active incidents, and on-call schedules before proposing any
+      PagerDuty write action. All write tools (pagerduty_trigger_incident,
+      pagerduty_acknowledge_incident, pagerduty_resolve_incident, pagerduty_reassign_incident,
+      pagerduty_add_incident_note, pagerduty_create_maintenance_window) require human
+      approval, WRITE access, access_mode = read_write, a valid From user email, and
+      compliance with allowed_service_ids. Always supply incident_key when triggering
+      automated incidents for native PagerDuty deduplication. Resolving, reassigning,
+      or scheduling maintenance windows additionally requires confirm = true.
+    tools:
+      - kickside.pagerduty.traits:list_incidents_tool
+      - kickside.pagerduty.traits:get_incident_tool
+      - kickside.pagerduty.traits:list_incident_notes_tool
+      - kickside.pagerduty.traits:list_oncalls_tool
+      - kickside.pagerduty.traits:list_services_tool
+      - kickside.pagerduty.traits:list_escalation_policies_tool
+      - kickside.pagerduty.traits:list_schedules_tool
+      - kickside.pagerduty.traits:list_users_tool
+      - kickside.pagerduty.traits:trigger_incident_tool
+      - kickside.pagerduty.traits:acknowledge_incident_tool
+      - kickside.pagerduty.traits:resolve_incident_tool
+      - kickside.pagerduty.traits:reassign_incident_tool
+      - kickside.pagerduty.traits:add_incident_note_tool
+      - kickside.pagerduty.traits:create_maintenance_window_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: PagerDuty Reader
+      comment: Read-only MCP access to PagerDuty incidents, incident notes, on-calls, services, escalation policies, schedules, and users.
+      tool_ids:
+        - kickside.pagerduty.traits:list_incidents_tool
+        - kickside.pagerduty.traits:get_incident_tool
+        - kickside.pagerduty.traits:list_incident_notes_tool
+        - kickside.pagerduty.traits:list_oncalls_tool
+        - kickside.pagerduty.traits:list_services_tool
+        - kickside.pagerduty.traits:list_escalation_policies_tool
+        - kickside.pagerduty.traits:list_schedules_tool
+        - kickside.pagerduty.traits:list_users_tool
+
+  - name: preset.responder
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: PagerDuty Responder
+      comment: PagerDuty read inspection plus approval-gated incident response actions (acknowledge, add note, reassign).
+      tool_ids:
+        - kickside.pagerduty.traits:list_incidents_tool
+        - kickside.pagerduty.traits:get_incident_tool
+        - kickside.pagerduty.traits:list_incident_notes_tool
+        - kickside.pagerduty.traits:list_oncalls_tool
+        - kickside.pagerduty.traits:list_services_tool
+        - kickside.pagerduty.traits:list_escalation_policies_tool
+        - kickside.pagerduty.traits:list_schedules_tool
+        - kickside.pagerduty.traits:list_users_tool
+        - kickside.pagerduty.traits:acknowledge_incident_tool
+        - kickside.pagerduty.traits:add_incident_note_tool
+        - kickside.pagerduty.traits:reassign_incident_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: PagerDuty Operator
+      comment: Full PagerDuty read inspection plus approval-gated incident trigger, acknowledge, resolve, reassign, note, and maintenance window actions.
+      tool_ids:
+        - kickside.pagerduty.traits:list_incidents_tool
+        - kickside.pagerduty.traits:get_incident_tool
+        - kickside.pagerduty.traits:list_incident_notes_tool
+        - kickside.pagerduty.traits:list_oncalls_tool
+        - kickside.pagerduty.traits:list_services_tool
+        - kickside.pagerduty.traits:list_escalation_policies_tool
+        - kickside.pagerduty.traits:list_schedules_tool
+        - kickside.pagerduty.traits:list_users_tool
+        - kickside.pagerduty.traits:trigger_incident_tool
+        - kickside.pagerduty.traits:acknowledge_incident_tool
+        - kickside.pagerduty.traits:resolve_incident_tool
+        - kickside.pagerduty.traits:reassign_incident_tool
+        - kickside.pagerduty.traits:add_incident_note_tool
+        - kickside.pagerduty.traits:create_maintenance_window_tool
+
+  # ─── Read-only tools (state.read) ───────────────────────────────────
+  - name: list_incidents_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.pagerduty.security:secret_context_dispatch
+        - kickside.pagerduty.security:secret_context_read
+        - kickside.pagerduty.security:provider_http_egress_policy
+        - kickside.pagerduty.security:deny_private_http
+        - kickside.pagerduty.security:deny_plain_http
+        - kickside.pagerduty.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: List PagerDuty Incidents
+      llm_alias: pagerduty_list_incidents
+      llm_description: List PagerDuty incidents filtered by statuses, urgencies, service_ids, since, until, limit, and offset. Enforces connection allowed_service_ids. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "statuses": { "type": "array", "items": { "type": "string", "enum": ["triggered", "acknowledged", "resolved"] }, "description": "Optional status filters." },
+            "urgencies": { "type": "array", "items": { "type": "string", "enum": ["high", "low"] }, "description": "Optional urgency filters." },
+            "service_ids": { "type": "array", "items": { "type": "string" }, "description": "Optional PagerDuty service IDs (must satisfy connection allowed_service_ids)." },
+            "since": { "type": "string", "description": "Optional RFC3339 start timestamp." },
+            "until": { "type": "string", "description": "Optional RFC3339 end timestamp." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum incidents to return (default 25)." },
+            "offset": { "type": "integer", "minimum": 0, "maximum": 9900, "description": "Pagination offset (default 0)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_incidents
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.pagerduty.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: get_incident_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get PagerDuty Incident
+      llm_alias: pagerduty_get_incident
+      llm_description: Fetch a single PagerDuty incident by incident_id along with its notes and recent log entries summary. Enforces allowed_service_ids. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["incident_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "incident_id": { "type": "string", "description": "PagerDuty incident ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_incident
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_incident_notes_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List PagerDuty Incident Notes
+      llm_alias: pagerduty_list_incident_notes
+      llm_description: List notes on a PagerDuty incident. Enforces allowed_service_ids. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["incident_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "incident_id": { "type": "string", "description": "PagerDuty incident ID." }
+          }
+        }
+    source: file://tools.lua
+    method: list_incident_notes
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_oncalls_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List PagerDuty On-Calls
+      llm_alias: pagerduty_list_oncalls
+      llm_description: List active or scheduled PagerDuty on-call entries filtered by schedule_ids, escalation_policy_ids, since, until, and earliest. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "schedule_ids": { "type": "array", "items": { "type": "string" }, "description": "Optional schedule IDs." },
+            "escalation_policy_ids": { "type": "array", "items": { "type": "string" }, "description": "Optional escalation policy IDs." },
+            "since": { "type": "string", "description": "Optional RFC3339 start timestamp." },
+            "until": { "type": "string", "description": "Optional RFC3339 end timestamp." },
+            "earliest": { "type": "boolean", "description": "Return only the earliest on-call per escalation policy/level." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum entries to return (default 25)." },
+            "offset": { "type": "integer", "minimum": 0, "maximum": 9900, "description": "Pagination offset (default 0)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_oncalls
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_services_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List PagerDuty Services
+      llm_alias: pagerduty_list_services
+      llm_description: List PagerDuty services (filtered by allowed_service_ids if configured). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "query": { "type": "string", "description": "Optional name substring filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum services to return (default 25)." },
+            "offset": { "type": "integer", "minimum": 0, "maximum": 9900, "description": "Pagination offset (default 0)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_services
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_escalation_policies_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List PagerDuty Escalation Policies
+      llm_alias: pagerduty_list_escalation_policies
+      llm_description: List PagerDuty escalation policies with optional query filter. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "query": { "type": "string", "description": "Optional name substring filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum escalation policies to return (default 25)." },
+            "offset": { "type": "integer", "minimum": 0, "maximum": 9900, "description": "Pagination offset (default 0)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_escalation_policies
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_schedules_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List PagerDuty Schedules
+      llm_alias: pagerduty_list_schedules
+      llm_description: List PagerDuty on-call schedules with optional query filter. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "query": { "type": "string", "description": "Optional name substring filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum schedules to return (default 25)." },
+            "offset": { "type": "integer", "minimum": 0, "maximum": 9900, "description": "Pagination offset (default 0)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_schedules
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_users_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List PagerDuty Users
+      llm_alias: pagerduty_list_users
+      llm_description: List PagerDuty users with optional name/email query filter. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "query": { "type": "string", "description": "Optional user name or email filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum users to return (default 25)." },
+            "offset": { "type": "integer", "minimum": 0, "maximum": 9900, "description": "Pagination offset (default 0)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_users
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Approval-gated write tools (state.read + state.write) ──────────
+  - name: trigger_incident_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Trigger PagerDuty Incident
+      llm_alias: pagerduty_trigger_incident
+      llm_description: Trigger a new PagerDuty incident on an allowed service with optional urgency, body, incident_key deduplication, escalation_policy_id, priority_id, and from_email. Requires human approval, WRITE access, read_write access_mode, and From email.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["service_id", "title"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "service_id": { "type": "string", "description": "Target PagerDuty service ID (must satisfy allowed_service_ids)." },
+            "title": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Concise incident title." },
+            "urgency": { "type": "string", "enum": ["high", "low"], "description": "Optional incident urgency." },
+            "body": { "type": "string", "maxLength": 16384, "description": "Optional detailed incident body text." },
+            "incident_key": { "type": "string", "maxLength": 255, "description": "Optional deduplication key." },
+            "escalation_policy_id": { "type": "string", "description": "Optional escalation policy ID override." },
+            "priority_id": { "type": "string", "description": "Optional PagerDuty priority ID." },
+            "from_email": { "type": "string", "description": "Optional PagerDuty user email for From header (falls back to connection default)." }
+          }
+        }
+    source: file://tools.lua
+    method: trigger_incident
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: acknowledge_incident_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Acknowledge PagerDuty Incident
+      llm_alias: pagerduty_acknowledge_incident
+      llm_description: Acknowledge a PagerDuty incident. Requires human approval, WRITE access, read_write access_mode, allowed_service_ids compliance, and From email.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["incident_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "incident_id": { "type": "string", "description": "PagerDuty incident ID." },
+            "from_email": { "type": "string", "description": "Optional PagerDuty user email for From header." }
+          }
+        }
+    source: file://tools.lua
+    method: acknowledge_incident
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: resolve_incident_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Resolve PagerDuty Incident
+      llm_alias: pagerduty_resolve_incident
+      llm_description: Resolve a PagerDuty incident with an optional resolution note. Requires human approval, WRITE access, read_write access_mode, explicit confirm=true, allowed_service_ids compliance, and From email.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["incident_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "incident_id": { "type": "string", "description": "PagerDuty incident ID." },
+            "confirm": { "type": "boolean", "description": "Must be true to resolve the incident." },
+            "resolution": { "type": "string", "maxLength": 4096, "description": "Optional resolution summary note." },
+            "from_email": { "type": "string", "description": "Optional PagerDuty user email for From header." }
+          }
+        }
+    source: file://tools.lua
+    method: resolve_incident
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: reassign_incident_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Reassign PagerDuty Incident
+      llm_alias: pagerduty_reassign_incident
+      llm_description: Reassign a PagerDuty incident to specific assignee_ids or an escalation_policy_id / escalation_level. Requires human approval, WRITE access, read_write access_mode, explicit confirm=true, allowed_service_ids compliance, and From email.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["incident_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "incident_id": { "type": "string", "description": "PagerDuty incident ID." },
+            "confirm": { "type": "boolean", "description": "Must be true to reassign the incident." },
+            "assignee_ids": { "type": "array", "items": { "type": "string" }, "description": "PagerDuty user IDs to assign the incident to (mutually exclusive with escalation_policy_id/escalation_level)." },
+            "escalation_policy_id": { "type": "string", "description": "Target escalation policy ID." },
+            "escalation_level": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Escalation level to escalate to." },
+            "from_email": { "type": "string", "description": "Optional PagerDuty user email for From header." }
+          }
+        }
+    source: file://tools.lua
+    method: reassign_incident
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: add_incident_note_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Add PagerDuty Incident Note
+      llm_alias: pagerduty_add_incident_note
+      llm_description: Append a triage or status note to a PagerDuty incident. Requires human approval, WRITE access, read_write access_mode, allowed_service_ids compliance, and From email.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["incident_id", "content"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "incident_id": { "type": "string", "description": "PagerDuty incident ID." },
+            "content": { "type": "string", "minLength": 1, "maxLength": 8192, "description": "Note text content." },
+            "from_email": { "type": "string", "description": "Optional PagerDuty user email for From header." }
+          }
+        }
+    source: file://tools.lua
+    method: add_incident_note
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: create_maintenance_window_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create PagerDuty Maintenance Window
+      llm_alias: pagerduty_create_maintenance_window
+      llm_description: Schedule a PagerDuty maintenance window across one or more allowed services. Requires human approval, WRITE access, read_write access_mode, explicit confirm=true, and From email.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["service_ids", "start_time", "end_time", "description", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "service_ids": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "PagerDuty service IDs covered by the maintenance window (all must satisfy allowed_service_ids)." },
+            "start_time": { "type": "string", "description": "RFC3339 maintenance start timestamp." },
+            "end_time": { "type": "string", "description": "RFC3339 maintenance end timestamp (must be strictly after start_time)." },
+            "description": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Maintenance reason and scope." },
+            "confirm": { "type": "boolean", "description": "Must be true to schedule the maintenance window." },
+            "from_email": { "type": "string", "description": "Optional PagerDuty user email for From header." }
+          }
+        }
+    source: file://tools.lua
+    method: create_maintenance_window
+    modules: [ctx]
+    imports: *tool_imports
