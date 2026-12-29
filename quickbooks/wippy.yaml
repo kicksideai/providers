@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: quickbooks
+type: plugin
+description: "Connect QuickBooks Online Accounting API v3 with injection-safe query builder, OAuth2 token refresh, read-only default, max_invoice_amount write caps, approval-gated bookkeeping & operator tools, 4 pullable accounting sources with reconcile, and an idempotent writable customer sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - quickbooks
+  - accounting
+  - finance
+  - invoices
+  - bookkeeping
+  - intuit
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

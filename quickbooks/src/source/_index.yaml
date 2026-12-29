@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.quickbooks.source
+
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable and reconcile.pull_keys implementation for all 4 QuickBooks Online accounting sources (qbo_invoices, qbo_customers, qbo_payments, qbo_bills).
+    source: file://pull_core.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.quickbooks.client:service
+
+  - name: pull_invoices
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.quickbooks.security:secret_context_dispatch
+        - kickside.quickbooks.security:secret_context_read
+        - kickside.quickbooks.security:component_oauth_read
+        - kickside.quickbooks.security:settings_read
+        - kickside.quickbooks.security:provider_http_egress_policy
+        - kickside.quickbooks.security:deny_private_http
+        - kickside.quickbooks.security:deny_plain_http
+        - kickside.quickbooks.security:deny_metadata_http
+    source: file://pull.lua
+    method: invoices
+    imports: &pull_imports
+      pull_core: kickside.quickbooks.source:pull_core
+
+  - { name: pull_customers, kind: function.lua, security: *source_security, source: file://pull.lua, method: customers, imports: *pull_imports }
+  - { name: pull_payments, kind: function.lua, security: *source_security, source: file://pull.lua, method: payments, imports: *pull_imports }
+  - { name: pull_bills, kind: function.lua, security: *source_security, source: file://pull.lua, method: bills, imports: *pull_imports }
+
+  - { name: pull_invoices_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: invoices_keys, imports: *pull_imports }
+  - { name: pull_customers_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: customers_keys, imports: *pull_imports }
+  - { name: pull_payments_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: payments_keys, imports: *pull_imports }
+  - { name: pull_bills_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: bills_keys, imports: *pull_imports }
+
+  - name: qbo_invoices_source
+    kind: contract.binding
+    meta:
+      title: QuickBooks Invoices
+      icon: tabler:file-invoice
+      comment: Pull QuickBooks Online invoices incrementally by MetaData.LastUpdatedTime and Id for AR dashboards and billing workflows.
+      provider: quickbooks
+      group: Finance
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.quickbooks.source:pull_invoices
+
+  - name: qbo_customers_source
+    kind: contract.binding
+    meta:
+      title: QuickBooks Customers
+      icon: tabler:users
+      comment: Pull QuickBooks Online customers incrementally by MetaData.LastUpdatedTime and Id for CRM and billing syncs.
+      provider: quickbooks
+      group: Finance
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.quickbooks.source:pull_customers
+
+  - name: qbo_payments_source
+    kind: contract.binding
+    meta:
+      title: QuickBooks Payments
+      icon: tabler:cash
+      comment: Pull QuickBooks Online customer payments incrementally by MetaData.LastUpdatedTime and Id for cash-flow and reconciliation workflows.
+      provider: quickbooks
+      group: Finance
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.quickbooks.source:pull_payments
+
+  - name: qbo_bills_source
+    kind: contract.binding
+    meta:
+      title: QuickBooks Bills
+      icon: tabler:receipt-2
+      comment: Pull QuickBooks Online vendor bills incrementally by MetaData.LastUpdatedTime and Id for AP tracking and expense workflows.
+      provider: quickbooks
+      group: Finance
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.quickbooks.source:pull_bills
+
+  - name: qbo_invoices
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: QuickBooks Invoices
+      comment: Stream invoices from a connected QuickBooks Online company with incremental composite (LastUpdatedTime, Id) ordering and key reconciliation.
+      icon: tabler:file-invoice
+    binding: kickside.quickbooks.source:qbo_invoices_source
+    reconcile:
+      pull_keys: kickside.quickbooks.source:pull_invoices_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: quickbooks
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill Since (RFC3339)
+        description: Optional initial MetaData.LastUpdatedTime lower bound (e.g. 2026-01-01T00:00:00Z).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"quickbooks"},"resource":{"type":"string","const":"qbo_invoices"},"realm_id":{"type":"string"},"id":{"type":"string"},"sync_token":{"type":["string","null"]},"doc_number":{"type":["string","null"]},"customer_id":{"type":["string","null"]},"customer_name":{"type":["string","null"]},"txn_date":{"type":["string","null"]},"due_date":{"type":["string","null"]},"total_amt":{"type":["number","null"]},"balance":{"type":["number","null"]},"currency":{"type":["string","null"]},"email_status":{"type":["string","null"]},"bill_email":{"type":["string","null"]},"lines":{"type":"array"},"created_at":{"type":["string","null"]},"updated_at":{"type":["string","null"]}},"required":["provider","resource","realm_id","id"]}'
+
+  - name: qbo_customers
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: QuickBooks Customers
+      comment: Stream customers from a connected QuickBooks Online company with incremental composite (LastUpdatedTime, Id) ordering and key reconciliation.
+      icon: tabler:users
+    binding: kickside.quickbooks.source:qbo_customers_source
+    reconcile:
+      pull_keys: kickside.quickbooks.source:pull_customers_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: quickbooks
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill Since (RFC3339)
+        description: Optional initial MetaData.LastUpdatedTime lower bound (e.g. 2026-01-01T00:00:00Z).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"quickbooks"},"resource":{"type":"string","const":"qbo_customers"},"realm_id":{"type":"string"},"id":{"type":"string"},"sync_token":{"type":["string","null"]},"display_name":{"type":["string","null"]},"company_name":{"type":["string","null"]},"given_name":{"type":["string","null"]},"family_name":{"type":["string","null"]},"email":{"type":["string","null"]},"phone":{"type":["string","null"]},"active":{"type":"boolean"},"balance":{"type":["number","null"]},"currency":{"type":["string","null"]},"created_at":{"type":["string","null"]},"updated_at":{"type":["string","null"]}},"required":["provider","resource","realm_id","id"]}'
+
+  - name: qbo_payments
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: QuickBooks Payments
+      comment: Stream customer payments from a connected QuickBooks Online company with incremental composite (LastUpdatedTime, Id) ordering and key reconciliation.
+      icon: tabler:cash
+    binding: kickside.quickbooks.source:qbo_payments_source
+    reconcile:
+      pull_keys: kickside.quickbooks.source:pull_payments_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: quickbooks
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill Since (RFC3339)
+        description: Optional initial MetaData.LastUpdatedTime lower bound (e.g. 2026-01-01T00:00:00Z).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"quickbooks"},"resource":{"type":"string","const":"qbo_payments"},"realm_id":{"type":"string"},"id":{"type":"string"},"sync_token":{"type":["string","null"]},"customer_id":{"type":["string","null"]},"customer_name":{"type":["string","null"]},"txn_date":{"type":["string","null"]},"total_amt":{"type":["number","null"]},"unapplied_amt":{"type":["number","null"]},"payment_ref_num":{"type":["string","null"]},"currency":{"type":["string","null"]},"lines":{"type":"array"},"created_at":{"type":["string","null"]},"updated_at":{"type":["string","null"]}},"required":["provider","resource","realm_id","id"]}'
+
+  - name: qbo_bills
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: QuickBooks Bills
+      comment: Stream vendor bills from a connected QuickBooks Online company with incremental composite (LastUpdatedTime, Id) ordering and key reconciliation.
+      icon: tabler:receipt-2
+    binding: kickside.quickbooks.source:qbo_bills_source
+    reconcile:
+      pull_keys: kickside.quickbooks.source:pull_bills_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: quickbooks
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill Since (RFC3339)
+        description: Optional initial MetaData.LastUpdatedTime lower bound (e.g. 2026-01-01T00:00:00Z).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"quickbooks"},"resource":{"type":"string","const":"qbo_bills"},"realm_id":{"type":"string"},"id":{"type":"string"},"sync_token":{"type":["string","null"]},"doc_number":{"type":["string","null"]},"vendor_id":{"type":["string","null"]},"vendor_name":{"type":["string","null"]},"txn_date":{"type":["string","null"]},"due_date":{"type":["string","null"]},"total_amt":{"type":["number","null"]},"balance":{"type":["number","null"]},"currency":{"type":["string","null"]},"lines":{"type":"array"},"created_at":{"type":["string","null"]},"updated_at":{"type":["string","null"]}},"required":["provider","resource","realm_id","id"]}'

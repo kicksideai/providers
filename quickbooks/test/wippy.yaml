@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: quickbooks-test
+type: application
+description: Standalone QuickBooks Online Accounting API v3, injection-safe QBO query builder, OAuth2 refresh, SSRF/URL guard, max_invoice_amount cap, SyncToken concurrency, 4 pullable accounting sources with reconcile, writable customer sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

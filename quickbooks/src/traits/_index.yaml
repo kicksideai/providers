@@ -1,0 +1,717 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.quickbooks.traits
+entries:
+  - name: quickbooks_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: QuickBooks Reader
+      icon: tabler:receipt-2
+      comment: Inspect QuickBooks Online company profile, customers, invoices, payments, bills, chart of accounts, items, and allowlisted financial reports (strictly read-only).
+      tags: [quickbooks, accounting, finance, reporting, read-only]
+      provider: quickbooks
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: QuickBooks Online connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use qbo_get_company_info, qbo_list_customers, qbo_get_customer, qbo_list_invoices,
+      qbo_get_invoice, qbo_list_payments, qbo_list_bills, qbo_list_accounts, qbo_list_items,
+      and qbo_get_report to inspect QuickBooks Online accounting data and financial reports.
+      Always use structured filter arguments (never raw SQL strings) and specify YYYY-MM-DD
+      date ranges and accounting_method (Accrual or Cash) when querying allowlisted financial
+      reports (ProfitAndLoss, BalanceSheet, CashFlow, AgedReceivables, AgedPayables).
+      All tools in this capability are strictly read-only.
+    tools:
+      - kickside.quickbooks.traits:get_company_info_tool
+      - kickside.quickbooks.traits:list_customers_tool
+      - kickside.quickbooks.traits:get_customer_tool
+      - kickside.quickbooks.traits:list_invoices_tool
+      - kickside.quickbooks.traits:get_invoice_tool
+      - kickside.quickbooks.traits:list_payments_tool
+      - kickside.quickbooks.traits:list_bills_tool
+      - kickside.quickbooks.traits:list_accounts_tool
+      - kickside.quickbooks.traits:list_items_tool
+      - kickside.quickbooks.traits:get_report_tool
+
+  - name: quickbooks_bookkeeper
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: QuickBooks Bookkeeper
+      icon: tabler:file-invoice
+      comment: QuickBooks Online read inspection plus approval-gated customer creation/updates, invoice creation/sending, and payment recording (excludes invoice voiding).
+      tags: [quickbooks, accounting, bookkeeping, invoices, payments]
+      provider: quickbooks
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: QuickBooks Online connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Always inspect existing customers, items, and invoices before proposing any QuickBooks
+      write operation. Every write tool (qbo_create_customer, qbo_update_customer,
+      qbo_create_invoice, qbo_send_invoice, qbo_record_payment) requires explicit human
+      approval, WRITE access, a connection configured with access_mode = read_write, and
+      confirm = true. Customer updates require the current SyncToken from qbo_get_customer.
+      Invoice creation and payment recording strictly enforce any configured max_invoice_amount cap.
+    tools:
+      - kickside.quickbooks.traits:get_company_info_tool
+      - kickside.quickbooks.traits:list_customers_tool
+      - kickside.quickbooks.traits:get_customer_tool
+      - kickside.quickbooks.traits:list_invoices_tool
+      - kickside.quickbooks.traits:get_invoice_tool
+      - kickside.quickbooks.traits:list_payments_tool
+      - kickside.quickbooks.traits:list_bills_tool
+      - kickside.quickbooks.traits:list_accounts_tool
+      - kickside.quickbooks.traits:list_items_tool
+      - kickside.quickbooks.traits:get_report_tool
+      - kickside.quickbooks.traits:create_customer_tool
+      - kickside.quickbooks.traits:update_customer_tool
+      - kickside.quickbooks.traits:create_invoice_tool
+      - kickside.quickbooks.traits:send_invoice_tool
+      - kickside.quickbooks.traits:record_payment_tool
+
+  - name: quickbooks_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: QuickBooks Operator
+      icon: tabler:building-bank
+      comment: Full QuickBooks Online read inspection plus all approval-gated bookkeeping mutations and invoice voiding.
+      tags: [quickbooks, accounting, finance, operations, void]
+      provider: quickbooks
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: QuickBooks Online connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect company, customer, invoice, and payment state before proposing any QuickBooks
+      mutation. All write tools (qbo_create_customer, qbo_update_customer, qbo_create_invoice,
+      qbo_send_invoice, qbo_record_payment, qbo_void_invoice) require explicit human approval,
+      WRITE access, access_mode = read_write, and confirm = true. Updating customers and
+      voiding invoices strictly require the current SyncToken. Invoice creation and payment
+      recording strictly enforce any configured max_invoice_amount guardrail.
+    tools:
+      - kickside.quickbooks.traits:get_company_info_tool
+      - kickside.quickbooks.traits:list_customers_tool
+      - kickside.quickbooks.traits:get_customer_tool
+      - kickside.quickbooks.traits:list_invoices_tool
+      - kickside.quickbooks.traits:get_invoice_tool
+      - kickside.quickbooks.traits:list_payments_tool
+      - kickside.quickbooks.traits:list_bills_tool
+      - kickside.quickbooks.traits:list_accounts_tool
+      - kickside.quickbooks.traits:list_items_tool
+      - kickside.quickbooks.traits:get_report_tool
+      - kickside.quickbooks.traits:create_customer_tool
+      - kickside.quickbooks.traits:update_customer_tool
+      - kickside.quickbooks.traits:create_invoice_tool
+      - kickside.quickbooks.traits:send_invoice_tool
+      - kickside.quickbooks.traits:record_payment_tool
+      - kickside.quickbooks.traits:void_invoice_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: QuickBooks Reader
+      comment: Read-only MCP access to QuickBooks Online company info, customers, invoices, payments, bills, chart of accounts, items, and allowlisted financial reports.
+      tool_ids:
+        - kickside.quickbooks.traits:get_company_info_tool
+        - kickside.quickbooks.traits:list_customers_tool
+        - kickside.quickbooks.traits:get_customer_tool
+        - kickside.quickbooks.traits:list_invoices_tool
+        - kickside.quickbooks.traits:get_invoice_tool
+        - kickside.quickbooks.traits:list_payments_tool
+        - kickside.quickbooks.traits:list_bills_tool
+        - kickside.quickbooks.traits:list_accounts_tool
+        - kickside.quickbooks.traits:list_items_tool
+        - kickside.quickbooks.traits:get_report_tool
+
+  - name: preset.bookkeeper
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: QuickBooks Bookkeeper
+      comment: QuickBooks Online read inspection plus approval-gated customer creation/updates, invoice creation/sending, and payment recording.
+      tool_ids:
+        - kickside.quickbooks.traits:get_company_info_tool
+        - kickside.quickbooks.traits:list_customers_tool
+        - kickside.quickbooks.traits:get_customer_tool
+        - kickside.quickbooks.traits:list_invoices_tool
+        - kickside.quickbooks.traits:get_invoice_tool
+        - kickside.quickbooks.traits:list_payments_tool
+        - kickside.quickbooks.traits:list_bills_tool
+        - kickside.quickbooks.traits:list_accounts_tool
+        - kickside.quickbooks.traits:list_items_tool
+        - kickside.quickbooks.traits:get_report_tool
+        - kickside.quickbooks.traits:create_customer_tool
+        - kickside.quickbooks.traits:update_customer_tool
+        - kickside.quickbooks.traits:create_invoice_tool
+        - kickside.quickbooks.traits:send_invoice_tool
+        - kickside.quickbooks.traits:record_payment_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: QuickBooks Operator
+      comment: Full QuickBooks Online read inspection plus all approval-gated bookkeeping writes and invoice voiding.
+      tool_ids:
+        - kickside.quickbooks.traits:get_company_info_tool
+        - kickside.quickbooks.traits:list_customers_tool
+        - kickside.quickbooks.traits:get_customer_tool
+        - kickside.quickbooks.traits:list_invoices_tool
+        - kickside.quickbooks.traits:get_invoice_tool
+        - kickside.quickbooks.traits:list_payments_tool
+        - kickside.quickbooks.traits:list_bills_tool
+        - kickside.quickbooks.traits:list_accounts_tool
+        - kickside.quickbooks.traits:list_items_tool
+        - kickside.quickbooks.traits:get_report_tool
+        - kickside.quickbooks.traits:create_customer_tool
+        - kickside.quickbooks.traits:update_customer_tool
+        - kickside.quickbooks.traits:create_invoice_tool
+        - kickside.quickbooks.traits:send_invoice_tool
+        - kickside.quickbooks.traits:record_payment_tool
+        - kickside.quickbooks.traits:void_invoice_tool
+
+  # ─── Read-only tools (state.read) ───────────────────────────────────
+  - name: get_company_info_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.quickbooks.security:secret_context_dispatch
+        - kickside.quickbooks.security:secret_context_read
+        - kickside.quickbooks.security:component_oauth_read
+        - kickside.quickbooks.security:settings_read
+        - kickside.quickbooks.security:provider_http_egress_policy
+        - kickside.quickbooks.security:deny_private_http
+        - kickside.quickbooks.security:deny_plain_http
+        - kickside.quickbooks.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get QuickBooks Company Info
+      llm_alias: qbo_get_company_info
+      llm_description: Fetch QuickBooks Online CompanyInfo metadata (company name, legal name, country, fiscal year start) for the connected realm. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_company_info
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.quickbooks.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_customers_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List QuickBooks Customers
+      llm_alias: qbo_list_customers
+      llm_description: List QuickBooks Online customers with optional active, display_name, display_name_contains, updated_since, start_position, and limit filters. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "active": { "type": "boolean", "description": "Filter by active customer flag." },
+            "display_name": { "type": "string", "description": "Exact DisplayName match." },
+            "display_name_contains": { "type": "string", "description": "Substring search on DisplayName." },
+            "updated_since": { "type": "string", "description": "ISO-8601 minimum MetaData.LastUpdatedTime filter." },
+            "start_position": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "1-based QBO STARTPOSITION (default 1)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum results to return (default 100, max 1000)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_customers
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_customer_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get QuickBooks Customer
+      llm_alias: qbo_get_customer
+      llm_description: Fetch a single QuickBooks Online customer record including its current SyncToken. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["customer_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "customer_id": { "type": "string", "description": "QuickBooks numeric Customer ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_customer
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_invoices_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List QuickBooks Invoices
+      llm_alias: qbo_list_invoices
+      llm_description: List QuickBooks Online invoices with structured filters (customer_id, doc_number, txn_date_from/to, min_balance, updated_since, pagination). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "customer_id": { "type": "string", "description": "Filter by numeric CustomerRef ID." },
+            "doc_number": { "type": "string", "description": "Filter by exact invoice DocNumber." },
+            "txn_date_from": { "type": "string", "description": "Minimum TxnDate (YYYY-MM-DD)." },
+            "txn_date_to": { "type": "string", "description": "Maximum TxnDate (YYYY-MM-DD)." },
+            "min_balance": { "type": "number", "description": "Minimum open Balance filter (e.g. 0.01 for unpaid invoices)." },
+            "updated_since": { "type": "string", "description": "ISO-8601 minimum MetaData.LastUpdatedTime filter." },
+            "start_position": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "1-based QBO STARTPOSITION (default 1)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum invoices to return (default 100, max 1000)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_invoices
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_invoice_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get QuickBooks Invoice
+      llm_alias: qbo_get_invoice
+      llm_description: Fetch a single QuickBooks Online invoice record by ID including line items, balance, and SyncToken. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["invoice_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "invoice_id": { "type": "string", "description": "QuickBooks numeric Invoice ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_invoice
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_payments_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List QuickBooks Payments
+      llm_alias: qbo_list_payments
+      llm_description: List QuickBooks Online customer payments with structured filters (customer_id, txn_date_from/to, updated_since, pagination). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "customer_id": { "type": "string", "description": "Filter by numeric CustomerRef ID." },
+            "txn_date_from": { "type": "string", "description": "Minimum TxnDate (YYYY-MM-DD)." },
+            "txn_date_to": { "type": "string", "description": "Maximum TxnDate (YYYY-MM-DD)." },
+            "updated_since": { "type": "string", "description": "ISO-8601 minimum MetaData.LastUpdatedTime filter." },
+            "start_position": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "1-based QBO STARTPOSITION (default 1)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum payments to return (default 100, max 1000)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_payments
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_bills_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List QuickBooks Bills
+      llm_alias: qbo_list_bills
+      llm_description: List QuickBooks Online vendor bills with structured filters (vendor_id, txn_date_from/to, min_balance, updated_since, pagination). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "vendor_id": { "type": "string", "description": "Filter by numeric VendorRef ID." },
+            "txn_date_from": { "type": "string", "description": "Minimum TxnDate (YYYY-MM-DD)." },
+            "txn_date_to": { "type": "string", "description": "Maximum TxnDate (YYYY-MM-DD)." },
+            "min_balance": { "type": "number", "description": "Minimum open Balance filter." },
+            "updated_since": { "type": "string", "description": "ISO-8601 minimum MetaData.LastUpdatedTime filter." },
+            "start_position": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "1-based QBO STARTPOSITION (default 1)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum bills to return (default 100, max 1000)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_bills
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_accounts_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List QuickBooks Accounts
+      llm_alias: qbo_list_accounts
+      llm_description: List QuickBooks Online Chart of Accounts with optional active, account_type, classification, and pagination filters. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "active": { "type": "boolean", "description": "Filter by active account flag." },
+            "account_type": { "type": "string", "description": "Filter by AccountType (e.g. Income, Expense, Bank)." },
+            "classification": { "type": "string", "description": "Filter by Classification (Asset, Equity, Expense, Liability, Revenue)." },
+            "start_position": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "1-based QBO STARTPOSITION (default 1)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum accounts to return (default 100, max 1000)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_accounts
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_items_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List QuickBooks Items
+      llm_alias: qbo_list_items
+      llm_description: List QuickBooks Online products and services (Items) with optional active, item_type, name_contains, and pagination filters. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "active": { "type": "boolean", "description": "Filter by active item flag." },
+            "item_type": { "type": "string", "description": "Filter by Item Type (e.g. Service, Inventory, NonInventory)." },
+            "name_contains": { "type": "string", "description": "Substring search on Item Name." },
+            "start_position": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "1-based QBO STARTPOSITION (default 1)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum items to return (default 100, max 1000)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_items
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_report_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get QuickBooks Financial Report
+      llm_alias: qbo_get_report
+      llm_description: Fetch an allowlisted QuickBooks Online financial report (ProfitAndLoss, BalanceSheet, CashFlow, AgedReceivables, AgedPayables) with optional YYYY-MM-DD start_date/end_date and accounting_method (Accrual or Cash). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["report_name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "report_name": { "type": "string", "enum": ["ProfitAndLoss", "BalanceSheet", "CashFlow", "AgedReceivables", "AgedPayables"], "description": "Allowlisted QuickBooks financial report name." },
+            "start_date": { "type": "string", "description": "Optional report period start date (YYYY-MM-DD)." },
+            "end_date": { "type": "string", "description": "Optional report period end date (YYYY-MM-DD)." },
+            "accounting_method": { "type": "string", "enum": ["Accrual", "Cash"], "description": "Optional accounting method (Accrual or Cash)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_report
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Approval-gated write tools (state.read + state.write) ──────────
+  - name: create_customer_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create QuickBooks Customer
+      llm_alias: qbo_create_customer
+      llm_description: Create a new QuickBooks Online customer. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["display_name", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "display_name": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Unique customer DisplayName." },
+            "company_name": { "type": "string", "maxLength": 100, "description": "Optional company name." },
+            "given_name": { "type": "string", "maxLength": 100, "description": "Optional first name." },
+            "family_name": { "type": "string", "maxLength": 100, "description": "Optional last name." },
+            "email": { "type": "string", "description": "Optional primary email address." },
+            "phone": { "type": "string", "maxLength": 30, "description": "Optional primary phone number." },
+            "notes": { "type": "string", "maxLength": 2000, "description": "Optional customer notes." },
+            "active": { "type": "boolean", "description": "Optional active flag (default true)." },
+            "confirm": { "type": "boolean", "description": "Must be true to create the customer." }
+          }
+        }
+    source: file://tools.lua
+    method: create_customer
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: update_customer_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update QuickBooks Customer
+      llm_alias: qbo_update_customer
+      llm_description: Sparse-update an existing QuickBooks Online customer using optimistic concurrency SyncToken. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["customer_id", "sync_token", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "customer_id": { "type": "string", "description": "QuickBooks numeric Customer ID." },
+            "sync_token": { "type": "string", "description": "Current QuickBooks SyncToken for optimistic concurrency." },
+            "display_name": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Updated DisplayName." },
+            "company_name": { "type": "string", "maxLength": 100, "description": "Updated company name." },
+            "given_name": { "type": "string", "maxLength": 100, "description": "Updated first name." },
+            "family_name": { "type": "string", "maxLength": 100, "description": "Updated last name." },
+            "email": { "type": "string", "description": "Updated primary email address." },
+            "phone": { "type": "string", "maxLength": 30, "description": "Updated phone number." },
+            "notes": { "type": "string", "maxLength": 2000, "description": "Updated customer notes." },
+            "active": { "type": "boolean", "description": "Set customer active/inactive flag." },
+            "confirm": { "type": "boolean", "description": "Must be true to update the customer." }
+          }
+        }
+    source: file://tools.lua
+    method: update_customer
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: create_invoice_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create QuickBooks Invoice
+      llm_alias: qbo_create_invoice
+      llm_description: Create a QuickBooks Online invoice with validated customer_id and positive finite line amounts. Enforces connection max_invoice_amount cap, human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["customer_id", "lines", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "customer_id": { "type": "string", "description": "QuickBooks numeric Customer ID." },
+            "lines": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["amount"],
+                "properties": {
+                  "amount": { "type": "number", "exclusiveMinimum": 0, "description": "Positive finite line amount." },
+                  "description": { "type": "string", "maxLength": 4000, "description": "Optional line description." },
+                  "item_id": { "type": "string", "description": "Optional numeric QuickBooks ItemRef ID." },
+                  "qty": { "type": "number", "exclusiveMinimum": 0, "description": "Optional positive quantity." },
+                  "unit_price": { "type": "number", "exclusiveMinimum": 0, "description": "Optional positive unit price." }
+                }
+              },
+              "description": "Invoice sales item line items."
+            },
+            "txn_date": { "type": "string", "description": "Optional invoice date (YYYY-MM-DD)." },
+            "due_date": { "type": "string", "description": "Optional due date (YYYY-MM-DD)." },
+            "doc_number": { "type": "string", "maxLength": 21, "description": "Optional invoice reference number." },
+            "customer_memo": { "type": "string", "maxLength": 1000, "description": "Optional customer-facing memo." },
+            "bill_email": { "type": "string", "description": "Optional billing email address." },
+            "confirm": { "type": "boolean", "description": "Must be true to create the invoice." }
+          }
+        }
+    source: file://tools.lua
+    method: create_invoice
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: send_invoice_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Send QuickBooks Invoice
+      llm_alias: qbo_send_invoice
+      llm_description: Email an existing QuickBooks Online invoice to the customer's billing email or a validated send_to address. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["invoice_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "invoice_id": { "type": "string", "description": "QuickBooks numeric Invoice ID." },
+            "send_to": { "type": "string", "description": "Optional validated recipient email override (no CRLF)." },
+            "confirm": { "type": "boolean", "description": "Must be true to email the invoice." }
+          }
+        }
+    source: file://tools.lua
+    method: send_invoice
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: record_payment_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Record QuickBooks Payment
+      llm_alias: qbo_record_payment
+      llm_description: Record a QuickBooks Online customer payment with positive total_amt and optional linked invoice applications. Enforces max_invoice_amount cap, human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["customer_id", "total_amt", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "customer_id": { "type": "string", "description": "QuickBooks numeric Customer ID." },
+            "total_amt": { "type": "number", "exclusiveMinimum": 0, "description": "Positive finite payment total amount." },
+            "linked_invoices": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["invoice_id", "amount"],
+                "properties": {
+                  "invoice_id": { "type": "string", "description": "Numeric QuickBooks Invoice ID." },
+                  "amount": { "type": "number", "exclusiveMinimum": 0, "description": "Positive amount applied to this invoice." }
+                }
+              },
+              "description": "Optional invoices to apply this payment against."
+            },
+            "txn_date": { "type": "string", "description": "Optional payment date (YYYY-MM-DD)." },
+            "payment_ref_num": { "type": "string", "maxLength": 21, "description": "Optional payment reference number." },
+            "private_note": { "type": "string", "maxLength": 4000, "description": "Optional internal memo." },
+            "confirm": { "type": "boolean", "description": "Must be true to record the payment." }
+          }
+        }
+    source: file://tools.lua
+    method: record_payment
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: void_invoice_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Void QuickBooks Invoice
+      llm_alias: qbo_void_invoice
+      llm_description: Void an existing QuickBooks Online invoice using invoice_id and current SyncToken. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["invoice_id", "sync_token", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "invoice_id": { "type": "string", "description": "QuickBooks numeric Invoice ID." },
+            "sync_token": { "type": "string", "description": "Current QuickBooks SyncToken for optimistic concurrency." },
+            "confirm": { "type": "boolean", "description": "Must be true to void the invoice." }
+          }
+        }
+    source: file://tools.lua
+    method: void_invoice
+    modules: [ctx]
+    imports: *tool_imports
