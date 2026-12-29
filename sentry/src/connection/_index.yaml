@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.sentry.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [auth_token], type: string }
+        - { path: [webhook_secret], type: string }
+      title: Sentry
+      comment: Connect Sentry error monitoring and release health via REST API v0 for issue inspection, stack traces, release health, alert rules, approval-gated triage/deploys, and webhook HMAC verification.
+      icon: tabler:bug
+      provider: sentry
+      group: Observability
+      tags: [sentry, observability, errors, monitoring, releases, triage, alerts]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: auth_token
+            label: Sentry auth token
+            type: password
+            required: true
+            placeholder: sntrys_...
+            help: Create an Internal Integration token (recommended) in Sentry → Settings → Developer Settings → Custom Integrations with org:read, project:read, event:read, alerts:read (add event:write and project:releases only for read_write mode).
+          - key: organization_slug
+            label: Organization slug
+            type: text
+            required: true
+            placeholder: acme-corp
+            help: Your Sentry organization slug (visible in your Sentry URL, e.g. acme-corp).
+          - key: region_url
+            label: Region URL
+            type: select
+            required: false
+            default: https://sentry.io
+            options:
+              - { value: https://sentry.io, label: "Global / Default (https://sentry.io)" }
+              - { value: https://us.sentry.io, label: "US Region (https://us.sentry.io)" }
+              - { value: https://de.sentry.io, label: "EU / Germany Region (https://de.sentry.io)" }
+            help: Sentry SaaS region origin hosting your organization.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for monitoring & inspection)" }
+              - { value: read_write, label: "Read & write (allows approval-gated triage & deploys)" }
+            help: Controls whether mutations (status updates, assignments, comments, deploys) are allowed on this connection.
+          - key: allowed_projects
+            label: Allowed project slugs
+            type: text
+            required: false
+            placeholder: backend-api, web-frontend
+            help: Optional comma-separated list of Sentry project slugs to restrict all reads and writes. Leave empty to allow all projects accessible by the token.
+          - key: webhook_secret
+            label: Webhook client secret
+            type: password
+            required: false
+            advanced: true
+            placeholder: Client Secret from Sentry Internal Integration
+            help: Optional Sentry Internal Integration client secret used to verify Sentry-Hook-Signature HMAC-SHA256 headers.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: "15"
+            placeholder: "15"
+            help: HTTP request timeout in seconds (5–120, parsed as integer).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.sentry.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.sentry.connection:get_status
+          test_connection: kickside.sentry.connection:test_connection
+          discover_resources: kickside.sentry.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.sentry.connection:delete
+      - contract: kickside.sentry:client
+        context_required:
+          - component_id
+        methods:
+          get_organization: kickside.sentry.connection:get_organization
+          list_projects: kickside.sentry.connection:list_projects
+          list_issues: kickside.sentry.connection:list_issues
+          get_issue: kickside.sentry.connection:get_issue
+          get_latest_event: kickside.sentry.connection:get_latest_event
+          list_releases: kickside.sentry.connection:list_releases
+          get_release_health: kickside.sentry.connection:get_release_health
+          list_alert_rules: kickside.sentry.connection:list_alert_rules
+          update_issue_status: kickside.sentry.connection:update_issue_status
+          assign_issue: kickside.sentry.connection:assign_issue
+          add_issue_comment: kickside.sentry.connection:add_issue_comment
+          create_deploy: kickside.sentry.connection:create_deploy
+          verify_webhook_signature: kickside.sentry.connection:verify_webhook_signature
+
+  - name: get_status
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: get_status
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: delete
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: delete
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: test_connection
+    kind: function.lua
+    security: &conn_http_security
+      policies:
+        - kickside.sentry.security:secret_context_dispatch
+        - kickside.sentry.security:secret_context_read
+        - kickside.sentry.security:deny_private_http
+        - kickside.sentry.security:deny_plain_http
+        - kickside.sentry.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.sentry.client:service
+
+  - { name: discover_resources, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: discover_resources, modules: [ctx], imports: *conn_imports }
+  - { name: get_organization, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_organization, modules: [ctx], imports: *conn_imports }
+  - { name: list_projects, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_projects, modules: [ctx], imports: *conn_imports }
+  - { name: list_issues, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_issues, modules: [ctx], imports: *conn_imports }
+  - { name: get_issue, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_issue, modules: [ctx], imports: *conn_imports }
+  - { name: get_latest_event, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_latest_event, modules: [ctx], imports: *conn_imports }
+  - { name: list_releases, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_releases, modules: [ctx], imports: *conn_imports }
+  - { name: get_release_health, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_release_health, modules: [ctx], imports: *conn_imports }
+  - { name: list_alert_rules, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_alert_rules, modules: [ctx], imports: *conn_imports }
+  - { name: update_issue_status, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: update_issue_status, modules: [ctx], imports: *conn_imports }
+  - { name: assign_issue, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: assign_issue, modules: [ctx], imports: *conn_imports }
+  - { name: add_issue_comment, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: add_issue_comment, modules: [ctx], imports: *conn_imports }
+  - { name: create_deploy, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: create_deploy, modules: [ctx], imports: *conn_imports }
+
+  - name: verify_webhook_signature
+    kind: function.lua
+    security:
+      policies:
+        - kickside.sentry.security:secret_context_dispatch
+        - kickside.sentry.security:secret_context_read
+    source: file://connection.lua
+    method: verify_webhook_signature
+    modules: [ctx]
+    imports: *conn_imports

@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.sentry.block
+entries:
+  - name: triage_issue
+    kind: library.lua
+    meta:
+      comment: Composite Sentry issue triage pipeline fetching issue details, latest event stack trace, and release health, classifying severity into critical, standard, or noise.
+    source: file://triage_issue.lua
+    modules: [ctx]
+    imports:
+      service: kickside.sentry.client:service
+
+  - name: triage_issue_fn
+    kind: function.lua
+    security:
+      policies:
+        - kickside.sentry.security:secret_context_dispatch
+        - kickside.sentry.security:secret_context_read
+        - kickside.sentry.security:deny_private_http
+        - kickside.sentry.security:deny_plain_http
+        - kickside.sentry.security:deny_metadata_http
+    meta:
+      comment: Execution function for kickside.sentry.block:block.triage_issue.
+    source: file://triage_issue.lua
+    method: run
+    modules: [ctx]
+    imports:
+      service: kickside.sentry.client:service
+
+  - name: block.triage_issue
+    kind: registry.entry
+    meta:
+      type: kickside.block
+      public: true
+      title: Sentry Issue Triage
+      description: Fetches a Sentry issue, its latest event stack trace, and release health context, then classifies severity into critical, standard, or noise ports with ready-to-route triage Markdown.
+    data:
+      block:
+        api_version: kickside.block/v1
+        input:
+          type: object
+          additionalProperties: false
+          required: [issue_id]
+          properties:
+            issue_id: { type: string, minLength: 1 }
+            connection_id: { type: string }
+        config:
+          type: object
+          additionalProperties: false
+          properties:
+            connection_id: { type: string, title: Sentry connection }
+            critical_user_threshold: { type: integer, title: Critical affected-user threshold, default: 25, minimum: 1 }
+            critical_event_threshold: { type: integer, title: Critical event-count threshold, default: 100, minimum: 1 }
+            include_release_health: { type: boolean, title: Fetch release health when release tag is present, default: true }
+            production_environments:
+              type: array
+              title: Production environment names
+              items: { type: string }
+              default: [production, prod]
+        output:
+          type: object
+          additionalProperties: false
+          required: [severity, severity_reasons, recommended_action, issue, latest_event, triage_markdown, enrichment_warnings]
+          properties:
+            severity: { type: string, enum: [critical, standard, noise] }
+            severity_reasons: { type: array, items: { type: string } }
+            recommended_action: { type: string, enum: [page_and_review, create_ticket, ignore_or_batch] }
+            issue: { type: object, additionalProperties: true }
+            latest_event: { type: object, additionalProperties: true }
+            release_health: { type: object, additionalProperties: true }
+            enrichment_warnings: { type: array, items: { type: string } }
+            triage_markdown: { type: string }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+        ports:
+          - { id: critical, label: Critical severity, direction: out, condition: "output.severity == 'critical'" }
+          - { id: standard, label: Standard triage, direction: out, condition: "output.severity == 'standard'" }
+          - { id: noise, label: Noise / Low priority, direction: out, condition: "output.severity == 'noise'" }
+          - { id: failed, label: Failed, direction: out }
+        presentation:
+          category: Observability
+          icon: tabler:bug
+          hue: red
+          blurb: Enriches a Sentry issue with stack trace and release health, routing critical, standard, or noise outcomes to Inbox, Work, Linear, or Slack.
+        execution:
+          kind: function
+          function_id: kickside.sentry.block:triage_issue_fn

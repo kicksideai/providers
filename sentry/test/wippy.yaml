@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: sentry-test
+type: application
+description: Standalone Sentry REST API v0 contract, SSRF, project-allowlist, read-only enforcement, webhook HMAC, pullable source, composite triage block, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

@@ -1,0 +1,246 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.sentry.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Sentry
+      surface: kickside.sentry
+      intent: module_access
+      includes:
+        - kickside.sentry.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.sentry:client
+        - kickside.sentry:endpoints
+        - kickside.sentry.connection:connection
+        - kickside.sentry.connection:get_status
+        - kickside.sentry.connection:test_connection
+        - kickside.sentry.connection:discover_resources
+        - kickside.sentry.connection:delete
+        - kickside.sentry.connection:get_organization
+        - kickside.sentry.connection:list_projects
+        - kickside.sentry.connection:list_issues
+        - kickside.sentry.connection:get_issue
+        - kickside.sentry.connection:get_latest_event
+        - kickside.sentry.connection:list_releases
+        - kickside.sentry.connection:get_release_health
+        - kickside.sentry.connection:list_alert_rules
+        - kickside.sentry.connection:update_issue_status
+        - kickside.sentry.connection:assign_issue
+        - kickside.sentry.connection:add_issue_comment
+        - kickside.sentry.connection:create_deploy
+        - kickside.sentry.connection:verify_webhook_signature
+        - kickside.sentry.source:pull_issues
+        - kickside.sentry.source:pull_issues_keys
+        - kickside.sentry.source:pull_releases
+        - kickside.sentry.source:pull_releases_keys
+        - kickside.sentry.source:sentry_issues_source
+        - kickside.sentry.source:sentry_releases_source
+        - kickside.sentry.source:sentry_issues
+        - kickside.sentry.source:sentry_releases
+        - kickside.sentry.block:triage_issue_fn
+        - kickside.sentry.block:block.triage_issue
+        - kickside.sentry.docs:pages.setup_and_scopes
+        - kickside.sentry.docs:pages.webhook_hmac
+        - kickside.sentry.docs:pages.auto_triage_recipes
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.sentry:client
+        - kickside.sentry:endpoints
+        - kickside.sentry.connection:connection
+        - kickside.sentry.connection:get_status
+        - kickside.sentry.connection:test_connection
+        - kickside.sentry.connection:discover_resources
+        - kickside.sentry.connection:delete
+        - kickside.sentry.connection:get_organization
+        - kickside.sentry.connection:list_projects
+        - kickside.sentry.connection:list_issues
+        - kickside.sentry.connection:get_issue
+        - kickside.sentry.connection:get_latest_event
+        - kickside.sentry.connection:list_releases
+        - kickside.sentry.connection:get_release_health
+        - kickside.sentry.connection:list_alert_rules
+        - kickside.sentry.connection:update_issue_status
+        - kickside.sentry.connection:assign_issue
+        - kickside.sentry.connection:add_issue_comment
+        - kickside.sentry.connection:create_deploy
+        - kickside.sentry.connection:verify_webhook_signature
+        - kickside.sentry.source:pull_issues
+        - kickside.sentry.source:pull_issues_keys
+        - kickside.sentry.source:pull_releases
+        - kickside.sentry.source:pull_releases_keys
+        - kickside.sentry.source:sentry_issues_source
+        - kickside.sentry.source:sentry_releases_source
+        - kickside.sentry.block:triage_issue_fn
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Sentry Reader
+      surface: kickside.sentry
+      intent: tool_access
+      comment: Read-only access to Sentry organizations, projects, issues, latest events, releases, release health, and alert rules.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.sentry.traits:sentry_reader
+        - kickside.sentry.traits:preset.reader
+        - kickside.sentry.traits:get_organization_tool
+        - kickside.sentry.traits:list_projects_tool
+        - kickside.sentry.traits:list_issues_tool
+        - kickside.sentry.traits:get_issue_tool
+        - kickside.sentry.traits:get_latest_event_tool
+        - kickside.sentry.traits:list_releases_tool
+        - kickside.sentry.traits:get_release_health_tool
+        - kickside.sentry.traits:list_alert_rules_tool
+      effect: allow
+
+  - name: triage_tools
+    kind: security.policy
+    meta:
+      title: Sentry Triage
+      surface: kickside.sentry
+      intent: tool_access
+      comment: Sentry read tools plus approval-gated issue triage tools (assign, comment, update status).
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.sentry.traits:sentry_triage
+        - kickside.sentry.traits:get_organization_tool
+        - kickside.sentry.traits:list_projects_tool
+        - kickside.sentry.traits:list_issues_tool
+        - kickside.sentry.traits:get_issue_tool
+        - kickside.sentry.traits:get_latest_event_tool
+        - kickside.sentry.traits:list_releases_tool
+        - kickside.sentry.traits:get_release_health_tool
+        - kickside.sentry.traits:list_alert_rules_tool
+        - kickside.sentry.traits:assign_issue_tool
+        - kickside.sentry.traits:add_issue_comment_tool
+        - kickside.sentry.traits:update_issue_status_tool
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Sentry Operator
+      surface: kickside.sentry
+      intent: tool_access
+      comment: Full Sentry read tools plus approval-gated issue triage and release deploy recording.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.sentry.traits:sentry_operator
+        - kickside.sentry.traits:preset.operator
+        - kickside.sentry.traits:get_organization_tool
+        - kickside.sentry.traits:list_projects_tool
+        - kickside.sentry.traits:list_issues_tool
+        - kickside.sentry.traits:get_issue_tool
+        - kickside.sentry.traits:get_latest_event_tool
+        - kickside.sentry.traits:list_releases_tool
+        - kickside.sentry.traits:get_release_health_tool
+        - kickside.sentry.traits:list_alert_rules_tool
+        - kickside.sentry.traits:assign_issue_tool
+        - kickside.sentry.traits:add_issue_comment_tool
+        - kickside.sentry.traits:update_issue_status_tool
+        - kickside.sentry.traits:create_deploy_tool
+      effect: allow
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.sentry.connection:connection
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'http://169.254.*'
+        - 'https://100.100.100.200*'
+        - 'http://100.100.100.200*'
+        - 'https://[::ffff:100.100.100.200]*'
+        - 'http://[::ffff:100.100.100.200]*'
+        - 'https://[::ffff:6464:64c8]*'
+        - 'http://[::ffff:6464:64c8]*'
+        - 'https://[fd00:ec2::254]*'
+        - 'http://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'http://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'http://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'http://[::ffff:a9fe:*'
+        - 'https://metadata.google.internal*'
+        - 'http://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'http://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://instance-data*'
+      effect: deny

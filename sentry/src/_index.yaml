@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.sentry
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Sentry
+      comment: Sentry error monitoring and release health connection provider (REST API v0) with typed kickside.sentry:client contract, read-only default, project allowlist, approval-gated triage and deploy tools, pullable automation sources, and composite triage workflow block.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://sentry.io
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance Sentry API origin override for mock/local HTTP testing (production uses region_url validated against sentry.io / *.sentry.io).
+      description: Instance Sentry API origin override for mock/local HTTP testing.
+    default: https://sentry.io
+    targets:
+      - entry: kickside.sentry:endpoints
+        path: .endpoints.api
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Sentry client contract bound to a Sentry connection component so downstream modules invoke Sentry without ever reading the raw auth token or webhook secret.
+    methods:
+      - name: get_organization
+        description: Fetch Sentry organization metadata and verify organization access.
+      - name: list_projects
+        description: List accessible Sentry projects (filtered by allowed_projects if configured).
+      - name: list_issues
+        description: List Sentry issues with query, project, environment, stats_period, sort, limit, and cursor pagination.
+      - name: get_issue
+        description: Read full details for a single Sentry issue by issue_id (enforces allowed_projects).
+      - name: get_latest_event
+        description: Fetch the latest event for a Sentry issue including exception type, value, stack trace frames, release, tags, and breadcrumbs.
+      - name: list_releases
+        description: List Sentry releases with new issue counts, commit/deploy counts, and project associations.
+      - name: get_release_health
+        description: Fetch Sentry Release Health session metrics (total sessions, crash-free session rate, crash-free user rate) for a release or project.
+      - name: list_alert_rules
+        description: List Sentry issue alert rules for the organization or a specific project.
+      - name: update_issue_status
+        description: Update a Sentry issue status to resolved, ignored, or unresolved (requires WRITE access, read_write access_mode, and allowed_projects compliance).
+      - name: assign_issue
+        description: Assign or unassign a Sentry issue to a user or team (requires WRITE access, read_write access_mode, and allowed_projects compliance).
+      - name: add_issue_comment
+        description: Post a triage comment on a Sentry issue (requires WRITE access, read_write access_mode, and allowed_projects compliance).
+      - name: create_deploy
+        description: Record a deployment marker for a Sentry release in an environment (requires WRITE access, read_write access_mode, and allowed_projects compliance).
+      - name: verify_webhook_signature
+        description: Verify a Sentry webhook Sentry-Hook-Signature header against a raw payload body using constant-time HMAC-SHA256 with the connection webhook_secret.
