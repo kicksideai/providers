@@ -1,0 +1,13 @@
+{
+  "templateVersion": 1,
+  "initialized": true,
+  "identity": {
+    "organization": "kickside",
+    "module": "browser-sessions",
+    "namespace": "kickside.browser_sessions",
+    "tag": "kickside-browser",
+    "route": "browser-sign-ins",
+    "title": "Browsers",
+    "githubOwner": "kickside"
+  }
+}

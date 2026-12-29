@@ -1,0 +1,245 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.blocks
+
+# The steps of the module for flows. The app runs them with kickside/blocks. Without it, they are only declarations. A step has the rights of
+# the person of the flow, so it needs the permission "Use the browser", as the tools of an agent do.
+entries:
+  - name: calls
+    kind: library.lua
+    meta: { comment: "The contracts of wippy/browser for the blocks." }
+    source: file://calls.lua
+    modules: [contract]
+
+  - name: block.visit
+    kind: registry.entry
+    meta:
+      type: kickside.block
+      public: true
+      title: Visit a website
+      description: Opens a page in a browser with its sign-in, does the steps, reads the page and closes it.
+    data:
+      block:
+        api_version: kickside.block/v1
+        input:
+          type: object
+          additionalProperties: true
+          properties:
+            url: { type: string, title: Address, description: "Used in place of the address of the step." }
+            browser_id: { type: string, title: Browser, description: "Used in place of the browser of the step." }
+            steps: { type: array, title: Steps, maxItems: 50, items: { type: object }, description: "Used in place of the steps of the step." }
+            page_id: { type: string, title: Open page, description: "Goes on with this page, from an earlier step." }
+            handoff_id: { type: string, description: "The request to a person that has ended, from the step before." }
+            outcome: { type: string }
+            step: { type: string }
+        config:
+          type: object
+          additionalProperties: false
+          properties:
+            browser_id:
+              type: string
+              title: Browser
+              description: The browser whose sign-in the page uses. Leave it empty for a visit without one.
+              picker: wc-component-picker
+              class: web_browser
+            url: { type: string, title: Address, description: "Leave it empty for the start page of the browser." }
+            sign_in: { type: boolean, title: Needs the sign-in, default: false, description: "When the browser has no saved sign-in, its days are over, or the website shows its sign-in form, a person signs in first." }
+            steps:
+              type: array
+              title: Steps on the page
+              maxItems: 50
+              description: 'Tools and functions of the browser, one after the other, for example {"tool": "browser_click", "args": {"selectors": [{"role": "button", "text": "Next"}]}}.'
+              items:
+                type: object
+                additionalProperties: false
+                properties:
+                  tool: { type: string, title: Tool }
+                  fn: { type: string, title: Function }
+                  target: { type: string, title: Target }
+                  args: { title: Input }
+            read:
+              type: string
+              title: Read
+              enum: [text, structure, nothing]
+              default: text
+              description: The text of the page, or its structure with the names of its buttons and fields.
+            selector: { type: string, title: Part of the page, description: "A CSS selector for the text. Leave it empty for the whole page." }
+            max_length: { type: integer, title: Most letters, minimum: 100, maximum: 200000, default: 20000 }
+            keep_open: { type: boolean, title: Keep the page open, default: false, description: "For a later step that goes on with page_id. An open page that nobody uses closes by itself." }
+        output:
+          type: object
+          required: [state, results]
+          additionalProperties: false
+          properties:
+            state: { type: string, enum: [done, person] }
+            url: { type: string }
+            title: { type: string }
+            text: { type: string }
+            cut: { type: boolean, description: "The text goes on after its end here." }
+            results: { type: array, items: { type: object } }
+            page_id: { type: string }
+            reason: { type: string, enum: [challenge, sign_in, approval] }
+            message: { type: string }
+            handoff_id: { type: string }
+            steps: { type: array, items: { type: object }, description: "The steps that are still to do." }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+        ports:
+          - { id: result, label: Done, direction: out, condition: "output.state == 'done'" }
+          - { id: person, label: Needs a person, direction: out, condition: "output.state == 'person'" }
+          - { id: failed, label: Failed, direction: out }
+        presentation:
+          category: Browser
+          icon: tabler:world-search
+          hue: blue
+          blurb: Opens a page with a saved sign-in, does steps on it and reads it.
+        execution:
+          kind: function
+          function_id: kickside.browser_sessions.blocks:visit
+
+  - name: visit
+    kind: function.lua
+    meta: { comment: "Runs the block Visit a website." }
+    source: file://visit.lua
+    method: visit
+    modules: [funcs, time]
+    security:
+      policies:
+        - kickside.browser_sessions.blocks:tell_source
+    imports:
+      calls: kickside.browser_sessions.blocks:calls
+
+  - name: block.person
+    kind: registry.entry
+    meta:
+      type: kickside.block
+      public: true
+      title: Wait for a person in the browser
+      description: Gives an open page to the person of the flow, waits safely, and goes on when they are done. Without a yes, the page closes.
+    data:
+      block:
+        api_version: kickside.block/v1
+        input:
+          type: object
+          required: [page_id]
+          additionalProperties: true
+          properties:
+            page_id: { type: string, title: Open page }
+            handoff_id: { type: string, description: "A request that is open already, such as a step that needs a yes." }
+            reason: { type: string, enum: [challenge, sign_in, approval, other] }
+            message: { type: string }
+            steps: { type: array, items: { type: object } }
+        config:
+          type: object
+          additionalProperties: false
+          required: [timeout]
+          properties:
+            reason: { type: string, title: Reason, enum: [sign_in, challenge, approval, other], default: other, description: "Used when the step before gives none." }
+            message: { type: string, title: Message, format: textarea, maxLength: 500, description: "What the person must do. Leave it empty for the message of the step before." }
+            timeout: { type: string, title: Time to wait, default: 30m, description: "From 10s to 12h, such as 30m or 2h, and at most the longest life of a page in the settings of the browsers." }
+        output:
+          type: object
+          required: [outcome, page_id, handoff_id]
+          additionalProperties: false
+          properties:
+            outcome: { type: string, enum: [done, cancelled, expired, page_ended] }
+            page_id: { type: string }
+            handoff_id: { type: string }
+            steps: { type: array, items: { type: object } }
+            step: { type: string, description: "What became of a step that needed a yes." }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+        ports:
+          - { id: then, label: Done, direction: out, condition: "output.outcome == 'done'" }
+          - { id: else, label: Not done, direction: out, condition: "output.outcome != 'done'" }
+          - { id: failed, label: Failed, direction: out }
+        presentation:
+          category: Browser
+          icon: tabler:user-question
+          hue: amber
+          blurb: Gives the page to the person for a sign-in, a challenge or a yes, and waits.
+        execution:
+          kind: wait
+          arm_id: kickside.browser_sessions.blocks:arm
+
+  - name: arm
+    kind: function.lua
+    meta: { comment: "Starts the request of the block Wait for a person in the browser." }
+    source: file://person.lua
+    method: arm
+    modules: [funcs, registry, security, time]
+    security:
+      policies:
+        - wippy.browser.security:handoff
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.blocks:use_flow
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+    imports:
+      calls: kickside.browser_sessions.blocks:calls
+      pages: kickside.browser_sessions.service:pages_lib
+      request_rows: kickside.browser_sessions.persist:request_rows
+      types: kickside.browser_sessions:types
+
+  - name: resume
+    kind: function.lua
+    meta: { private: true, comment: "Gives the end of a request to the flow that waits for it." }
+    source: file://person.lua
+    method: resume
+    modules: [funcs, registry, security, time]
+    security:
+      policies:
+        - wippy.browser.security:use
+        - kickside.browser_sessions.blocks:use_flow
+        - kickside.browser_sessions.blocks:take_identity
+        - kickside.browser_sessions.blocks:defer_run
+    imports:
+      calls: kickside.browser_sessions.blocks:calls
+      pages: kickside.browser_sessions.service:pages_lib
+      request_rows: kickside.browser_sessions.persist:request_rows
+      types: kickside.browser_sessions:types
+
+  - name: tell_source
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources: context
+      actions: contract.context
+      effect: allow
+
+  - name: use_flow
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources: ["kickside.blocks:resume", "kickside.blocks:authorize_arm", "kickside.browser_sessions.blocks:resume"]
+      actions: [registry.get, funcs.call]
+      effect: allow
+
+  # The flow goes on with the identity that it has kept, and not with the one of the person who ended the request.
+  - name: take_identity
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources: '*'
+      actions: [security.actor.create, security.scope.create, security.policy.get, security.policy_group.get]
+      effect: allow
+
+  - name: defer_run
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources: kickside.workflows.runs:resume
+      actions: kickside.execution.defer
+      effect: allow

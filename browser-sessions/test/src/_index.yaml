@@ -1,0 +1,464 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: app
+
+entries:
+  - name: definition
+    kind: ns.definition
+    meta: { title: kickside/browser-sessions test harness }
+
+  - name: processes
+    kind: process.host
+    lifecycle:
+      auto_start: true
+
+  - name: db
+    kind: db.sql.sqlite
+    file: ":memory:"
+
+  - name: env_storage
+    kind: env.storage.file
+    meta:
+      comment: The boot module makes the encryption key here at the first start, as in an app.
+    file_path: ./.wippy/key-a.env
+    auto_create: true
+
+  - name: gateway
+    kind: http.service
+    addr: :19341
+    lifecycle:
+      auto_start: true
+
+  - name: api
+    kind: http.router
+    meta: { server: app:gateway }
+    prefix: /api
+    middleware: [token_auth]
+    options: { token_store: "app:tokens" }
+
+  - name: token_storage
+    kind: store.memory
+    max_size: 100
+
+  - name: tokens
+    kind: security.token_store
+    store: app:token_storage
+    default_expiration: 1h
+    token_length: 32
+    token_key: made-up-key-of-the-harness
+
+  - name: uploads
+    kind: fs.directory
+    directory: ./.wippy/uploads
+    auto_init: true
+
+  # Only the bucket suite uses it. Its server is there only for the test.
+  - name: bucket_account
+    kind: config.aws
+    region: us-east-1
+    access_key_id: made-up
+    secret_access_key: made-up
+
+  - name: bucket
+    kind: cloudstorage.s3
+    config: app:bucket_account
+    bucket: browser-pictures-test
+    endpoint: http://127.0.0.1:18333
+
+  - name: job_files
+    kind: fs.directory
+    directory: ./.wippy/jobs
+    auto_init: true
+
+  - name: inbox_log
+    kind: store.memory
+    max_size: 100
+
+  - name: use_inbox_log
+    kind: security.policy
+    groups: []
+    policy: { resources: "app:inbox_log", actions: [store.get, store.key.get, store.key.set], effect: allow }
+
+
+  - name: dep.test
+    kind: ns.dependency
+    component: wippy/test
+    version: "*"
+
+  - name: dep.migration
+    kind: ns.dependency
+    component: wippy/migration
+    version: "*"
+    parameters:
+      - { name: wippy.migration:app_db, value: app:db }
+
+  - name: dep.bootloader
+    kind: ns.dependency
+    component: wippy/bootloader
+    version: "*"
+    parameters:
+      - { name: wippy.bootloader:application_host, value: app:processes }
+      - { name: wippy.bootloader:env_storage, value: app:env_storage }
+
+  - name: dep.sessions
+    kind: ns.dependency
+    component: kickside/browser-sessions
+    version: "*"
+    parameters:
+      - { name: kickside.browser_sessions:target_db, value: app:db }
+      - { name: kickside.browser_sessions:picture_folder, value: app:uploads }
+      - { name: kickside.browser_sessions:api_router, value: app:api }
+      - { name: kickside.browser_sessions:ui_server, value: app:gateway }
+      - { name: kickside.browser_sessions.security:user_security_scope, value: app:member }
+
+  - name: dep.component
+    kind: ns.dependency
+    component: kickside/component
+    version: "*"
+    parameters:
+      - { name: kickside.component:target_db, value: app:db }
+      - { name: kickside.component.security:user_security_scope, value: app:member }
+      - { name: kickside.component:api_router, value: app:api }
+      - { name: kickside.component:lifecycle_impl, value: kickside.core.lifecycle:component_lifecycle_impl }
+
+  - name: dep.core
+    kind: ns.dependency
+    component: kickside/core
+    version: "*"
+    parameters:
+      - { name: kickside.core:target_db, value: app:db }
+      - { name: kickside.core.security:user_security_scope, value: app:member }
+      - { name: kickside.core.threads:user_security_scope, value: app:member }
+      - { name: kickside.core.jobs.security:user_security_scope, value: app:member }
+      - { name: kickside.core.threads.hydration:user_security_scope, value: app:member }
+      - { name: kickside.core.retention:user_security_scope, value: app:member }
+      - { name: kickside.core.lifecycle:process_host, value: app:processes }
+      - { name: kickside.core.retention:process_host, value: app:processes }
+      - { name: kickside.core.threads:process_host, value: app:processes }
+      - { name: kickside.core.projections:process_host, value: app:processes }
+      - { name: kickside.core.retention:api_router, value: app:api }
+      - { name: kickside.core.threads:api_router, value: app:api }
+      - { name: kickside.core.threads.hydration:api_router, value: app:api }
+      - { name: kickside.core.projections:api_router, value: app:api }
+      - { name: kickside.core.retention:env_storage, value: app:env_storage }
+      - { name: kickside.core.projections:env_storage, value: app:env_storage }
+      - { name: kickside.core.jobs:target_db, value: app:db }
+      - { name: kickside.core.jobs:temp_fs, value: app:job_files }
+      - { name: kickside.core.jobs:process_host, value: app:processes }
+      - { name: kickside.core.jobs:api_router, value: app:api }
+
+  # The address of the made-up shop. Only the suites with real Chromium use it.
+  - name: dep.browser
+    kind: ns.dependency
+    component: wippy/browser
+    version: "*"
+    parameters:
+      - { name: wippy.browser.admin:router, value: app:api }
+      - { name: wippy.browser.admin:ui_server, value: app:gateway }
+      - { name: wippy.browser.admin:admin_groups, value: [app:admins] }
+      - name: wippy.browser:host_map
+        value: { "shop.test:80": "host.docker.internal:19345" }
+
+  # What each member of an app of KickSide has, besides the rights that a module gives to its own functions.
+  - name: member_base
+    kind: security.policy
+    groups: [app:member]
+    policy:
+      resources: ["*"]
+      actions: [contract.call, contract.security, registry.get, registry.find, db.get]
+      effect: allow
+
+  - name: allow_funcs
+    kind: security.policy
+    groups: []
+    policy: { resources: '*', actions: funcs.call, effect: allow }
+
+  - name: member_call
+    kind: function.lua
+    source: file://member.lua
+    modules: [funcs]
+    method: run
+
+  - name: helper
+    kind: library.lua
+    source: file://helper.lua
+    modules: [registry, funcs, security, sql, time, store, http_client, json, contract]
+    imports: { component: "kickside.component:component" }
+
+  - name: user
+    kind: security.policy
+    groups: []
+    policy: { resources: '*', actions: '*', effect: allow }
+
+  - name: share
+    kind: function.lua
+    source: file://helper.lua
+    modules: [registry, funcs, security, sql, time, store, http_client, json, contract]
+    imports: { component: "kickside.component:component" }
+    method: grant
+
+  - name: read_events
+    kind: function.lua
+    source: file://helper.lua
+    modules: [registry, funcs, security, sql, time, store, http_client, json, contract]
+    imports: { component: "kickside.component:component" }
+    method: read_events
+
+  - name: store_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: store }
+    source: file://store_test.lua
+    modules: [sql, time, channel, registry]
+    imports:
+      test: wippy.test:test
+      helper: app:helper
+      seal: kickside.browser_sessions.persist:seal
+      rows: kickside.browser_sessions.persist:session_rows
+    method: run
+
+  - name: upkeep
+    kind: library.lua
+    source: file://upkeep_calls.lua
+    modules: [funcs]
+
+  - name: history_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: history }
+    source: file://history_test.lua
+    modules: [time, registry, channel, fs, base64, funcs]
+    imports:
+      test: wippy.test:test
+      helper: app:helper
+      run_rows: kickside.browser_sessions.persist:run_rows
+      browser_rows: kickside.browser_sessions.persist:browser_rows
+      run_text: kickside.browser_sessions.persist:run_text
+      seal: kickside.browser_sessions.persist:seal
+      upkeep: app:upkeep
+      pages: kickside.browser_sessions.service:pages_lib
+    method: run
+
+  - name: bucket_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: bucket }
+    source: file://bucket_test.lua
+    modules: [fs, time, cloudstorage]
+    imports:
+      test: wippy.test:test
+      helper: app:helper
+      upkeep: app:upkeep
+    method: run
+
+  - name: browsers_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: browsers }
+    source: file://browsers_test.lua
+    modules: [uuid, registry]
+    imports:
+      test: wippy.test:test
+      helper: app:helper
+    method: run
+
+  # A check of another module: small orders go on, forbidden ones end, and each other one shows whose card it is.
+  - name: card_check
+    kind: function.lua
+    source: file://card_check.lua
+    method: check
+
+  - name: card_check_broken
+    kind: function.lua
+    source: file://card_check.lua
+    method: broken
+
+  - name: card_check_binding
+    kind: contract.binding
+    meta: { title: Card of the company }
+    contracts:
+      - contract: kickside.browser_sessions:step_check
+        methods: { check: "app:card_check" }
+
+  - name: card_check_broken_binding
+    kind: contract.binding
+    meta: { title: Broken check }
+    contracts:
+      - contract: kickside.browser_sessions:step_check
+        methods: { check: "app:card_check_broken" }
+
+  # The module of a check gives its binding to the members, as each module does with its module access.
+  - name: card_check_access
+    kind: security.policy
+    groups: [app:member]
+    policy:
+      resources: [app:card_check_binding, app:card_check, app:card_check_broken_binding, app:card_check_broken]
+      actions: [contract.open, contract.call, funcs.call]
+      effect: allow
+
+  - name: guard_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: guard }
+    source: file://guard_test.lua
+    modules: [uuid, registry, json]
+    imports:
+      test: wippy.test:test
+      helper: app:helper
+    method: run
+
+  - name: realtime_notify
+    kind: function.lua
+    source: file://realtime_fixture.lua
+    modules: [security, store]
+    method: notify
+    security:
+      policies: [app:use_inbox_log]
+
+  - name: realtime_broadcast
+    kind: function.lua
+    source: file://realtime_fixture.lua
+    modules: [security, store]
+    method: broadcast
+
+  - name: realtime_binding
+    kind: contract.binding
+    contracts:
+      - contract: kickside.contract:realtime
+        default: true
+        methods:
+          notify: app:realtime_notify
+          broadcast: app:realtime_broadcast
+
+  - name: realtime_access
+    kind: security.policy
+    groups: [app:member]
+    policy:
+      resources: [kickside.contract:realtime, app:realtime_binding, app:realtime_notify]
+      actions: [contract.get, contract.open, contract.call, funcs.call]
+      effect: allow
+
+  - name: access_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: access }
+    source: file://access_test.lua
+    modules: [uuid]
+    imports:
+      test: wippy.test:test
+      helper: app:helper
+    method: run
+
+  - name: api_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: api }
+    source: file://api_test.lua
+    modules: [uuid, registry]
+    imports:
+      test: wippy.test:test
+      helper: app:helper
+    method: run
+
+  - name: docs_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: docs }
+    source: file://docs_test.lua
+    modules: [registry, json, fs]
+    imports:
+      test: wippy.test:test
+    method: run
+
+  - name: notice_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: notice }
+    source: file://notice_test.lua
+    imports:
+      test: wippy.test:test
+      helper: app:helper
+    method: run
+
+  - name: chromium_screen_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: chromium_screen }
+    source: file://screen_test.lua
+    modules: [base64, time, uuid]
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: run
+
+  - name: restart_write_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: restart_write }
+    source: file://restart_test.lua
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: write
+
+  - name: restart_read_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: restart_read }
+    source: file://restart_test.lua
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: read
+
+  - name: other_key_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: other_key }
+    source: file://restart_test.lua
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: other_key
+
+  - name: no_key_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: no_key }
+    source: file://restart_test.lua
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: no_key
+
+  - name: chromium_idle_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: chromium_idle }
+    source: file://chromium_test.lua
+    modules: [time]
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: idle
+
+  - name: chromium_sign_in_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: chromium_sign_in }
+    source: file://chromium_test.lua
+    modules: [time]
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: sign_in
+
+  - name: chromium_again_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: chromium_again }
+    source: file://chromium_test.lua
+    modules: [time]
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: again
+
+  - name: chromium_kill_open_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: chromium_kill_open }
+    source: file://chromium_test.lua
+    modules: [time]
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: kill_open
+
+  - name: chromium_kill_after_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: chromium_kill_after }
+    source: file://chromium_test.lua
+    modules: [time]
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: kill_after
+
+  - name: named_binding_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: named_binding }
+    source: file://named_binding_test.lua
+    modules: [registry, contract, security]
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: run
+
+  - name: chromium_blocks_test
+    kind: function.lua
+    meta: { type: test, group: browser-sessions, suite: chromium_blocks }
+    source: file://blocks_test.lua
+    modules: [time]
+    imports: { test: wippy.test:test, helper: app:helper }
+    method: run

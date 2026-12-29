@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: browser-sessions
+type: plugin
+description: "Browsers for agents in KickSide: sign in to a website once, share the browser, see what agents did, and answer a page that needs a person from the chat or the inbox."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://kickside.ai
+visibility: private
+keywords:
+  - browser
+  - session
+  - sign-in
+  - agent
+  - workflow
+  - kickside
+embed:
+  - kickside.browser_sessions:ui_fs
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "build-inputs/**"
+  - "wippy.lock"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "test/**"
+  - "test:**"
+  - "app:**"
+  - "ui/node_modules/**"
+  - "ui/node_modules:**"
+  - "static/*.map"
+  - "ui/src/**/*.spec.ts"

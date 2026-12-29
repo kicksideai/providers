@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: browser-sessions-harness
+version: 0.1.0
+description: Test harness of kickside/browser-sessions. Not published.

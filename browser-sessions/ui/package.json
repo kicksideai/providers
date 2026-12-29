@@ -1,0 +1,95 @@
+{
+  "name": "@kickside/browser-sessions-ui",
+  "version": "0.1.0",
+  "specification": "wippy-component-1.0",
+  "title": "Browser",
+  "description": "The screen of kickside/browser-sessions: browsers for agents, their sign-ins, history and sharing, and the pages that need a person.",
+  "browser": "dist/index.js",
+  "files": [
+    "dist/",
+    "src/",
+    "package.json"
+  ],
+  "type": "module",
+  "dependencies": {
+    "@kickside/ui-kit": "^1.8.6",
+    "@wippy-fe/theme": "0.0.71",
+    "@wippy-fe/webcomponent-core": "0.0.71",
+    "@wippy-fe/webcomponent-vue": "0.0.71"
+  },
+  "devDependencies": {
+    "@iconify/vue": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@vitejs/plugin-vue": "^5.0.0",
+    "@vue/test-utils": "^2.4.0",
+    "@wippy-fe/proxy": "0.0.71",
+    "@wippy-fe/vite-plugin": "0.0.71",
+    "jsdom": "^26.0.0",
+    "primevue": "^4.3.3",
+    "typescript": "^5.0.0",
+    "vite": "^6.0.0",
+    "vitest": "^4.1.0",
+    "vue": "^3.5.0",
+    "vue-tsc": "^2.2.12"
+  },
+  "peerDependencies": {
+    "@wippy-fe/proxy": "0.0.71",
+    "vue": "^3.5.0"
+  },
+  "wippy": {
+    "tagName": "kickside-browser",
+    "type": "component",
+    "description": "The browsers of the person with their sign-ins and history, and the pages that wait for them. The host passes the route and follows navigate events. As the body of an inbox card, it shows only the page of the card.",
+    "props": {
+      "type": "object",
+      "properties": {
+        "route": {
+          "type": "string",
+          "default": "",
+          "description": "Address after /browser-sign-ins: empty for the browsers, history, {browser}, {browser}/settings, run/{run} or request/{request}."
+        },
+        "data-meta": {
+          "type": "string",
+          "default": "",
+          "description": "The metadata of an inbox card."
+        },
+        "component-id": {
+          "type": "string",
+          "default": "",
+          "description": "Opens this browser."
+        },
+        "content": {
+          "type": "string",
+          "default": "",
+          "description": "The text of an inbox card."
+        }
+      }
+    },
+    "scripts": {
+      "build": "build"
+    },
+    "events": {
+      "navigate": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    }
+  },
+  "scripts": {
+    "build": "vite build --outDir ../static --emptyOutDir",
+    "dev": "vite build --watch --outDir ../static --emptyOutDir",
+    "test": "vitest run",
+    "type-check": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
+  },
+  "private": true,
+  "workspaces": [
+    "./.wippy/npm/@*/*"
+  ]
+}

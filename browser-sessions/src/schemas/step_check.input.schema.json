@@ -1,0 +1,64 @@
+{
+  "type": "object",
+  "required": [
+    "page_id",
+    "title",
+    "kind",
+    "control",
+    "url",
+    "show"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "browser_id": {
+      "type": "string",
+      "description": "The browser of the page, when it has one."
+    },
+    "page_id": {
+      "type": "string",
+      "description": "The page, for the functions of wippy.browser:browser that read."
+    },
+    "title": {
+      "type": "string",
+      "description": "The name of the step."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "press",
+        "request"
+      ]
+    },
+    "control": {
+      "type": "string",
+      "description": "The name of the button."
+    },
+    "url": {
+      "type": "string"
+    },
+    "show": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "label",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "description": "What the page says: Total, Payment and Delivery, when it says them."
+    }
+  }
+}

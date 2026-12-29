@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.inbox.sink
+
+# A stand-in for the inbox of KickSide. It writes down what it gets, under the actor of the call.
+entries:
+  - name: inbox_write
+    kind: function.lua
+    source: file://inbox.lua
+    method: write
+    modules: [store, security]
+    security: { policies: ["app:use_inbox_log"] }

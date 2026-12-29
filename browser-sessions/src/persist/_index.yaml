@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.persist
+
+entries:
+  - name: db_config
+    kind: registry.entry
+    meta: { private: true, comment: "The database that the app chose, in meta.db_id." }
+
+  - name: db
+    kind: library.lua
+    meta: { private: true, comment: The connection to the database that the app chose. }
+    source: file://db.lua
+    modules: [sql, registry]
+
+  - name: session_rows
+    kind: library.lua
+    meta:
+      private: true
+      comment: The table of the sessions.
+    source: file://session_rows.lua
+    imports:
+      db: kickside.browser_sessions.persist:db
+      types: kickside.browser_sessions:types
+
+  - name: browser_rows
+    kind: library.lua
+    meta: { private: true, comment: The table of the browsers. }
+    source: file://browser_rows.lua
+    modules: [sql]
+    imports:
+      session_rows: kickside.browser_sessions.persist:session_rows
+      run_rows: kickside.browser_sessions.persist:run_rows
+      db: kickside.browser_sessions.persist:db
+      types: kickside.browser_sessions:types
+
+  - name: run_rows
+    kind: library.lua
+    meta: { private: true, comment: The tables of the runs. }
+    source: file://run_rows.lua
+    modules: [sql]
+    imports:
+      picture_rows: kickside.browser_sessions.persist:picture_rows
+      db: kickside.browser_sessions.persist:db
+      types: kickside.browser_sessions:types
+
+  - name: request_rows
+    kind: library.lua
+    meta: { private: true, comment: The table of the open requests to a person. }
+    source: file://request_rows.lua
+    imports:
+      db: kickside.browser_sessions.persist:db
+      types: kickside.browser_sessions:types
+
+  - name: seal
+    kind: library.lua
+    meta:
+      private: true
+      comment: Encrypts and decrypts the state of a session.
+    source: file://seal.lua
+    modules: [env]
+    imports:
+      secret_cipher: kickside.contract:secret_cipher
+
+  - name: env_storage
+    kind: env.storage.os
+    meta: {private: true}
+
+  - name: encryption_key
+    kind: env.variable
+    meta:
+      private: true
+      comment: The name of the environment variable that has the key.
+    storage: kickside.browser_sessions.persist:env_storage
+    default: ENCRYPTION_KEY
+
+  - name: use_database
+    kind: security.policy
+    meta: {private: true}
+    groups: []
+    policy:
+      actions: db.get
+      effect: allow
+
+  - name: read_config
+    kind: security.policy
+    meta: {private: true}
+    groups: []
+    policy:
+      resources: [kickside.browser_sessions.persist:db_config, "kickside.browser_sessions.persist:picture_config", "kickside.browser_sessions:config"]
+      actions: registry.get
+      effect: allow
+
+  - name: read_key
+    kind: security.policy
+    meta: {private: true, service_only: true}
+    groups: []
+    policy:
+      resources: [kickside.browser_sessions.persist:encryption_key]
+      actions: env.get
+      effect: allow
+
+  - name: run_text
+    kind: library.lua
+    meta: { private: true, comment: The encrypted parts of a run. }
+    source: file://run_text.lua
+    modules: [json, crypto]
+    imports:
+      seal: kickside.browser_sessions.persist:seal
+
+  - name: picture_config
+    kind: registry.entry
+    meta: { private: true, comment: "The folder and the bucket that the app chose for the pictures, in meta.folder and meta.bucket." }
+
+  - name: picture_files
+    kind: library.lua
+    meta: { private: true, comment: The files of the pictures. }
+    source: file://picture_files.lua
+    modules: [fs, cloudstorage, registry, uuid]
+
+  - name: picture_rows
+    kind: library.lua
+    meta: { private: true, comment: The list of files that no step has. }
+    source: file://picture_rows.lua
+    modules: [time, logger]
+    imports:
+      db: kickside.browser_sessions.persist:db
+      picture_files: kickside.browser_sessions.persist:picture_files
+
+  - name: use_picture_folder
+    kind: security.policy
+    meta: {private: true}
+    groups: []
+    policy:
+      actions: fs.get
+      effect: allow
+
+  - name: use_picture_bucket
+    kind: security.policy
+    meta: {private: true}
+    groups: []
+    policy:
+      # The list is never empty, also when the app has no bucket.
+      resources: [kickside.browser_sessions.persist:picture_config]
+      actions: cloudstorage.get
+      effect: allow

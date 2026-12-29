@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.docs
+
+# The guides as documentation of the app. The wiki of the Hub, in src/_index.yaml, has the same files.
+entries:
+  - name: browsers
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+      title: Browsers
+    data:
+      path: guides/browsers.md
+      title: Browsers
+      document_kind: guide
+      status: accepted
+      content: file://guides/browsers.md
+
+  - name: steps
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+      title: Steps that wait for you
+    data:
+      path: guides/steps.md
+      title: Steps that wait for you
+      document_kind: guide
+      status: accepted
+      content: file://guides/steps.md
+
+  - name: page
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+      title: The page and the card
+    data:
+      path: guides/page.md
+      title: The page and the card
+      document_kind: guide
+      status: accepted
+      content: file://guides/page.md
+
+  - name: history
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+      title: What your agents did
+    data:
+      path: guides/history.md
+      title: What your agents did
+      document_kind: guide
+      status: accepted
+      content: file://guides/history.md
+
+  - name: automations
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+      title: Automations
+    data:
+      path: guides/automations.md
+      title: Automations
+      document_kind: guide
+      status: accepted
+      content: file://guides/automations.md
+
+  - name: workflows
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+      title: Workflows
+    data:
+      path: guides/workflows.md
+      title: Workflows
+      document_kind: guide
+      status: accepted
+      content: file://guides/workflows.md
+
+  - name: agents
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+      title: "Agents, also from outside"
+    data:
+      path: guides/agents.md
+      title: "Agents, also from outside"
+      document_kind: guide
+      status: accepted
+      content: file://guides/agents.md
+
+  - name: developers
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+      title: Another store, and use in code
+    data:
+      path: guides/developers.md
+      title: Another store, and use in code
+      document_kind: guide
+      status: accepted
+      content: file://guides/developers.md
