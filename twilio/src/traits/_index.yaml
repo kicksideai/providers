@@ -1,0 +1,489 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.twilio.traits
+entries:
+  - name: twilio_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Twilio Reader
+      icon: tabler:phone
+      comment: Inspect Twilio account metadata, SMS/MMS messages, voice calls, incoming phone numbers, and Verify v2 services (strictly read-only).
+      tags: [twilio, sms, voice, verify, read-only]
+      provider: twilio
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Twilio connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use twilio_get_account, twilio_list_messages, twilio_get_message, twilio_list_calls,
+      twilio_get_call, twilio_list_phone_numbers, and twilio_list_verify_services to inspect
+      Twilio messaging, voice logs, incoming numbers, and Verify v2 services. Always pass
+      valid E.164 phone numbers (+14155552671) and bounded page_size values.
+      All tools in this capability are strictly read-only.
+    tools:
+      - kickside.twilio.traits:get_account_tool
+      - kickside.twilio.traits:list_messages_tool
+      - kickside.twilio.traits:get_message_tool
+      - kickside.twilio.traits:list_calls_tool
+      - kickside.twilio.traits:get_call_tool
+      - kickside.twilio.traits:list_phone_numbers_tool
+      - kickside.twilio.traits:list_verify_services_tool
+
+  - name: twilio_messenger
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Twilio Messenger
+      icon: tabler:message
+      comment: Inspect Twilio account activity plus perform approval-gated SMS sending and Verify v2 verification start/check operations.
+      tags: [twilio, sms, verify, messaging]
+      provider: twilio
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Twilio connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect phone numbers, recent messages, and Verify services before proposing any
+      outbound SMS or verification request. Every write tool (twilio_send_sms,
+      twilio_start_verification, twilio_check_verification) requires explicit human approval,
+      WRITE access, access_mode = read_write, confirm = true, and compliance with
+      allowed_recipient_prefixes when configured. Never echo verification OTP codes.
+    tools:
+      - kickside.twilio.traits:get_account_tool
+      - kickside.twilio.traits:list_messages_tool
+      - kickside.twilio.traits:get_message_tool
+      - kickside.twilio.traits:list_calls_tool
+      - kickside.twilio.traits:get_call_tool
+      - kickside.twilio.traits:list_phone_numbers_tool
+      - kickside.twilio.traits:list_verify_services_tool
+      - kickside.twilio.traits:send_sms_tool
+      - kickside.twilio.traits:start_verification_tool
+      - kickside.twilio.traits:check_verification_tool
+
+  - name: twilio_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Twilio Operator
+      icon: tabler:phone-call
+      comment: Full Twilio read inspection plus approval-gated SMS delivery, Verify v2 start/check, and active voice call cancellation.
+      tags: [twilio, sms, voice, verify, operations]
+      provider: twilio
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Twilio connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect account status, messages, calls, phone numbers, and Verify services before
+      proposing any outbound action or call termination. All write tools (twilio_send_sms,
+      twilio_start_verification, twilio_check_verification, twilio_cancel_call) require human
+      approval, WRITE access, access_mode = read_write, confirm = true, and compliance with
+      allowed_recipient_prefixes for outbound destinations.
+    tools:
+      - kickside.twilio.traits:get_account_tool
+      - kickside.twilio.traits:list_messages_tool
+      - kickside.twilio.traits:get_message_tool
+      - kickside.twilio.traits:list_calls_tool
+      - kickside.twilio.traits:get_call_tool
+      - kickside.twilio.traits:list_phone_numbers_tool
+      - kickside.twilio.traits:list_verify_services_tool
+      - kickside.twilio.traits:send_sms_tool
+      - kickside.twilio.traits:start_verification_tool
+      - kickside.twilio.traits:check_verification_tool
+      - kickside.twilio.traits:cancel_call_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Twilio Reader
+      comment: Read-only MCP access to Twilio account metadata, messages, calls, incoming phone numbers, and Verify v2 services.
+      tool_ids:
+        - kickside.twilio.traits:get_account_tool
+        - kickside.twilio.traits:list_messages_tool
+        - kickside.twilio.traits:get_message_tool
+        - kickside.twilio.traits:list_calls_tool
+        - kickside.twilio.traits:get_call_tool
+        - kickside.twilio.traits:list_phone_numbers_tool
+        - kickside.twilio.traits:list_verify_services_tool
+
+  - name: preset.messenger
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Twilio Messenger
+      comment: Twilio read tools plus approval-gated SMS delivery and Verify v2 start/check tools.
+      tool_ids:
+        - kickside.twilio.traits:get_account_tool
+        - kickside.twilio.traits:list_messages_tool
+        - kickside.twilio.traits:get_message_tool
+        - kickside.twilio.traits:list_calls_tool
+        - kickside.twilio.traits:get_call_tool
+        - kickside.twilio.traits:list_phone_numbers_tool
+        - kickside.twilio.traits:list_verify_services_tool
+        - kickside.twilio.traits:send_sms_tool
+        - kickside.twilio.traits:start_verification_tool
+        - kickside.twilio.traits:check_verification_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Twilio Operator
+      comment: Full Twilio read tools plus approval-gated SMS delivery, Verify v2 start/check, and voice call cancellation.
+      tool_ids:
+        - kickside.twilio.traits:get_account_tool
+        - kickside.twilio.traits:list_messages_tool
+        - kickside.twilio.traits:get_message_tool
+        - kickside.twilio.traits:list_calls_tool
+        - kickside.twilio.traits:get_call_tool
+        - kickside.twilio.traits:list_phone_numbers_tool
+        - kickside.twilio.traits:list_verify_services_tool
+        - kickside.twilio.traits:send_sms_tool
+        - kickside.twilio.traits:start_verification_tool
+        - kickside.twilio.traits:check_verification_tool
+        - kickside.twilio.traits:cancel_call_tool
+
+  # ─── Read-only tools (state.read) ───────────────────────────────────
+  - name: get_account_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.twilio.security:secret_context_dispatch
+        - kickside.twilio.security:secret_context_read
+        - kickside.twilio.security:provider_http_egress_policy
+        - kickside.twilio.security:deny_private_http
+        - kickside.twilio.security:deny_plain_http
+        - kickside.twilio.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get Twilio Account
+      llm_alias: twilio_get_account
+      llm_description: Fetch Twilio account status and metadata for the connected Account SID. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_account
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.twilio.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_messages_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Twilio Messages
+      llm_alias: twilio_list_messages
+      llm_description: List Twilio SMS/MMS messages with optional E.164 to/from filters, date_sent_after (YYYY-MM-DD or RFC3339), date_sent_before, bounded page_size (1–100), and pinned next_page_uri. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "to": { "type": "string", "description": "Optional E.164 recipient filter (e.g. +14155552671)." },
+            "from": { "type": "string", "description": "Optional E.164 sender filter." },
+            "date_sent_after": { "type": "string", "description": "Optional lower bound date (YYYY-MM-DD or RFC3339) mapped to DateSent>=." },
+            "date_sent_before": { "type": "string", "description": "Optional upper bound date (YYYY-MM-DD or RFC3339) mapped to DateSent<=." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum messages per page (default 50, max 100)." },
+            "next_page_uri": { "type": "string", "description": "Optional pinned relative next_page_uri from a previous page." }
+          }
+        }
+    source: file://tools.lua
+    method: list_messages
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_message_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Twilio Message
+      llm_alias: twilio_get_message
+      llm_description: Fetch a single Twilio SMS/MMS message record by Message SID (SM... or MM...). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["message_sid"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "message_sid": { "type": "string", "description": "Twilio Message SID (SM... or MM...)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_message
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_calls_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Twilio Calls
+      llm_alias: twilio_list_calls
+      llm_description: List Twilio voice calls with optional E.164 to/from filters, status, start_time_after (YYYY-MM-DD or RFC3339), start_time_before, bounded page_size (1–100), and pinned next_page_uri. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "to": { "type": "string", "description": "Optional E.164 destination phone number filter." },
+            "from": { "type": "string", "description": "Optional E.164 caller phone number filter." },
+            "status": {
+              "type": "string",
+              "enum": ["queued", "ringing", "in-progress", "canceled", "completed", "failed", "busy", "no-answer"],
+              "description": "Optional call status filter."
+            },
+            "start_time_after": { "type": "string", "description": "Optional lower bound date (YYYY-MM-DD or RFC3339) mapped to StartTime>=." },
+            "start_time_before": { "type": "string", "description": "Optional upper bound date (YYYY-MM-DD or RFC3339) mapped to StartTime<=." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum calls per page (default 50, max 100)." },
+            "next_page_uri": { "type": "string", "description": "Optional pinned relative next_page_uri from a previous page." }
+          }
+        }
+    source: file://tools.lua
+    method: list_calls
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_call_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Twilio Call
+      llm_alias: twilio_get_call
+      llm_description: Fetch a single Twilio voice call record by Call SID (CA...). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["call_sid"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "call_sid": { "type": "string", "description": "Twilio Call SID (CA...)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_call
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_phone_numbers_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Twilio Phone Numbers
+      llm_alias: twilio_list_phone_numbers
+      llm_description: List Incoming Phone Numbers and SMS/MMS/Voice capabilities on the connected Twilio account. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "phone_number": { "type": "string", "description": "Optional E.164 phone number filter." },
+            "friendly_name": { "type": "string", "description": "Optional friendly name filter." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum numbers to return (default 50, max 100)." },
+            "next_page_uri": { "type": "string", "description": "Optional pinned relative next_page_uri from a previous page." }
+          }
+        }
+    source: file://tools.lua
+    method: list_phone_numbers
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_verify_services_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Twilio Verify Services
+      llm_alias: twilio_list_verify_services
+      llm_description: List Twilio Verify v2 services configured on the connected account. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum Verify services to return (default 50, max 100)." },
+            "next_page_url": { "type": "string", "description": "Optional pinned Verify v2 next_page_url from a previous page." }
+          }
+        }
+    source: file://tools.lua
+    method: list_verify_services
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Approval-gated write tools (state.read + state.write) ──────────
+  - name: send_sms_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Send Twilio SMS
+      llm_alias: twilio_send_sms
+      llm_description: Send an outbound SMS to a valid E.164 phone number (body <= 1600 chars) using from or messaging_service_sid and optional public HTTPS status_callback. Requires human approval, WRITE access, read_write access_mode, allowed_recipient_prefixes match, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["to", "body", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "to": { "type": "string", "description": "Destination E.164 phone number (must satisfy allowed_recipient_prefixes when configured)." },
+            "body": { "type": "string", "minLength": 1, "maxLength": 1600, "description": "SMS body text (1–1600 characters)." },
+            "from": { "type": "string", "description": "Optional E.164 sender phone number (defaults to connection from_number)." },
+            "messaging_service_sid": { "type": "string", "description": "Optional Messaging Service SID (MG...) used instead of from." },
+            "status_callback": { "type": "string", "description": "Optional public HTTPS webhook URL for delivery status callbacks." },
+            "confirm": { "type": "boolean", "description": "Must be true to send the SMS." }
+          }
+        }
+    source: file://tools.lua
+    method: send_sms
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: start_verification_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Start Twilio Verification
+      llm_alias: twilio_start_verification
+      llm_description: Start a Twilio Verify v2 verification over sms, call, or email channel. Requires human approval, WRITE access, read_write access_mode, recipient allowlist compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["to", "channel", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "to": { "type": "string", "description": "E.164 phone number (for sms/call) or email address (for email)." },
+            "channel": { "type": "string", "enum": ["sms", "call", "email"], "description": "Verify v2 delivery channel." },
+            "verify_service_sid": { "type": "string", "description": "Optional Verify Service SID (VA..., defaults to connection verify_service_sid)." },
+            "locale": { "type": "string", "description": "Optional locale code (e.g. en, es, fr)." },
+            "confirm": { "type": "boolean", "description": "Must be true to dispatch the verification." }
+          }
+        }
+    source: file://tools.lua
+    method: start_verification
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: check_verification_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Check Twilio Verification
+      llm_alias: twilio_check_verification
+      llm_description: Verify a Twilio Verify v2 code for an E.164 phone number or email address (code is redacted from logs and errors). Requires human approval, WRITE access, read_write access_mode, recipient allowlist compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["to", "code", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "to": { "type": "string", "description": "E.164 phone number or email address that received the verification code." },
+            "code": { "type": "string", "minLength": 4, "maxLength": 10, "description": "Verification code submitted by the user (redacted from logs/errors)." },
+            "verify_service_sid": { "type": "string", "description": "Optional Verify Service SID (VA..., defaults to connection verify_service_sid)." },
+            "confirm": { "type": "boolean", "description": "Must be true to check the verification code." }
+          }
+        }
+    source: file://tools.lua
+    method: check_verification
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: cancel_call_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Cancel Twilio Call
+      llm_alias: twilio_cancel_call
+      llm_description: Update a queued, ringing, or in-progress Twilio voice call to canceled or completed. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["call_sid", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "call_sid": { "type": "string", "description": "Twilio Call SID (CA...)." },
+            "status": { "type": "string", "enum": ["canceled", "completed"], "description": "Target call status (default 'canceled')." },
+            "confirm": { "type": "boolean", "description": "Must be true to cancel or complete the call." }
+          }
+        }
+    source: file://tools.lua
+    method: cancel_call
+    modules: [ctx]
+    imports: *tool_imports

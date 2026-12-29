@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.twilio.client
+entries:
+  - name: url_guard
+    kind: library.lua
+    source: file://url_guard.lua
+    imports:
+      endpoints: kickside.connection:endpoints
+
+  - name: webhook_verify
+    kind: library.lua
+    meta:
+      comment: Constant-time X-Twilio-Signature HMAC-SHA1 verification library for inbound Twilio SMS and Voice webhooks.
+    source: file://webhook_verify.lua
+    modules:
+      - hash
+      - base64
+      - crypto
+
+  - name: api
+    kind: library.lua
+    source: file://api.lua
+    modules:
+      - http_client
+      - json
+      - time
+      - base64
+    imports:
+      url_guard: kickside.twilio.client:url_guard
+      capacity_http: kickside.connection:capacity_http
+
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    modules:
+      - security
+      - time
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.twilio.client:url_guard
+      api: kickside.twilio.client:api
+      webhook_verify: kickside.twilio.client:webhook_verify

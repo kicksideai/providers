@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.twilio.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/twilio/setup.md
+      title: Twilio Setup and Account Credentials
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/twilio/safety-model.md
+      title: Twilio Safety Model, Allowlists, and Webhook Verification
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.messaging_and_workflows
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/twilio/messaging-and-workflows.md
+      title: Twilio Messaging, Verify v2, Pullable Sources, and SMS Sinks
+      document_kind: guide
+      status: stable
+      content: file://messaging-and-workflows.md
