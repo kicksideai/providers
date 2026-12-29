@@ -389,6 +389,16 @@
         "pipedrive/.wippy",
         "pipedrive/wippy.lock"
       ]
+    },
+    "whatsapp": {
+      "component": "whatsapp",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "whatsapp/test",
+        "whatsapp/.wippy",
+        "whatsapp/wippy.lock"
+      ]
     }
   }
 }

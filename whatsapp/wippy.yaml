@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: whatsapp
+type: plugin
+description: "Connect Meta WhatsApp Business Cloud API with typed client contract, E.164 recipient allowlists, approval-gated messaging tools, HMAC-SHA256 webhook verification and normalization, pullable message template source, and at-most-once writable message sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - whatsapp
+  - meta
+  - messaging
+  - cloud-api
+  - templates
+  - webhooks
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

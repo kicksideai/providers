@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.whatsapp.sink
+
+entries:
+  - name: message_sink_lib
+    kind: library.lua
+    meta:
+      comment: At-most-once WhatsApp Business Cloud API writable message sink supporting text and template messages under writable_sink.origin, ACCESS.WRITE, read_write mode, and allowed_recipient_prefixes.
+    source: file://message_sink.lua
+    modules: [ctx]
+    imports:
+      service: kickside.whatsapp.client:service
+      url_guard: kickside.whatsapp.client:url_guard
+      writable: kickside.data:writable_sink
+
+  - name: write_message
+    kind: function.lua
+    security:
+      policies:
+        - kickside.whatsapp.security:secret_context_dispatch
+        - kickside.whatsapp.security:secret_context_read
+        - kickside.whatsapp.security:provider_http_egress_policy
+        - kickside.whatsapp.security:deny_private_http
+        - kickside.whatsapp.security:deny_plain_http
+        - kickside.whatsapp.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for sending WhatsApp text and template messages via Cloud API (at_most_once delivery).
+    source: file://write_message.lua
+    method: write
+    modules: [ctx]
+    imports:
+      implementation: kickside.whatsapp.sink:message_sink_lib
+
+  - name: whatsapp_message_sink
+    kind: contract.binding
+    meta:
+      title: WhatsApp Message Sink
+      icon: tabler:brand-whatsapp
+      comment: Send WhatsApp text or approved template messages to allowed E.164 recipients (at_most_once delivery; requires read_write connection mode). Because sent WhatsApp messages are immutable, re-upserting a record that already carries a non-empty dest_ref returns result="noop" with the existing dest_ref without re-sending.
+      provider: whatsapp
+      group: Messaging
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.whatsapp.sink:write_message
+
+  - name: whatsapp_message
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: WhatsApp Message Sink
+      comment: Deliver WhatsApp text or template messages from KickSide automations with at_most_once semantics, E.164 recipient prefix enforcement, and idempotent dest_ref noop handling on resyncs (requires read_write mode).
+      icon: tabler:brand-whatsapp
+    binding: kickside.whatsapp.sink:whatsapp_message_sink
+    operations:
+      upsert: {}
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: whatsapp
+        title: WhatsApp Business connection
+        description: WhatsApp Business connection configured with access_mode = read_write.
+      default_recipient:
+        picker: wc-schema-form
+        required: false
+        title: Default E.164 recipient
+        description: Optional fallback E.164 phone number used when input.to is omitted.
+      default_language_code:
+        picker: wc-schema-form
+        required: false
+        title: Default template language code
+        description: Optional fallback language code for template messages (default en_US).
+    input_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "to": { "type": "string", "description": "Recipient phone number in E.164 format (falls back to config.default_recipient)." },
+          "message_type": { "type": "string", "enum": ["text", "template"], "description": "Message kind ('text' or 'template'; defaults to 'template' when template_name is set, else 'text')." },
+          "body": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Text body when message_type is 'text'." },
+          "preview_url": { "type": "boolean", "description": "Optional link preview toggle for text messages." },
+          "reply_to_wamid": { "type": "string", "description": "Optional inbound wamid to reply to for text messages." },
+          "template_name": { "type": "string", "description": "Approved template name when message_type is 'template'." },
+          "language_code": { "type": "string", "description": "Template language code (defaults to config.default_language_code or 'en_US')." },
+          "components": { "type": "array", "maxItems": 20, "items": { "type": "object" }, "description": "Optional validated template component parameter blocks." }
+        }
+      }
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "deleted", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "phone_number_id": { "type": "string" },
+              "wamid": { "type": "string" },
+              "to": { "type": "string" },
+              "message_type": { "type": "string", "enum": ["text", "template"] }
+            },
+            "required": ["phone_number_id", "wamid", "to", "message_type"]
+          },
+          "dest_version": { "type": "string" },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "auth_expired",
+                  "rate_limited",
+                  "invalid_config",
+                  "invalid_request",
+                  "not_found",
+                  "conflict",
+                  "permission_denied",
+                  "provider_unavailable",
+                  "provider_error",
+                  "cursor_expired",
+                  "history_unavailable",
+                  "stalled",
+                  "dependency_missing",
+                  "effect_pending",
+                  "idempotency_conflict",
+                  "unknown"
+                ]
+              },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": {
+                "type": "string",
+                "enum": ["item", "flow", "connection", "provider", "capacity", "identity"]
+              },
+              "provider_code": { "type": "string" },
+              "details": { "type": "object" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }

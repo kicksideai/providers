@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.whatsapp.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [access_token], type: string }
+        - { path: [app_secret], type: string }
+        - { path: [webhook_verify_token], type: string }
+      title: WhatsApp Business
+      comment: Connect Meta WhatsApp Business Cloud API with numeric phone_number_id/waba_id validation, E.164 recipient prefix allowlists, read-only default mode, HMAC-SHA256 webhook verification, pullable message template sync, and at-most-once writable message sink.
+      icon: tabler:brand-whatsapp
+      provider: whatsapp
+      group: Messaging
+      tags: [whatsapp, meta, messaging, cloud-api, templates, webhooks]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: phone_number_id
+            label: Phone Number ID
+            type: text
+            required: true
+            placeholder: "106540352242922"
+            help: Numeric WhatsApp Business Phone Number ID from Meta WhatsApp Manager (digits only).
+          - key: waba_id
+            label: WhatsApp Business Account (WABA) ID
+            type: text
+            required: true
+            placeholder: "102290129340398"
+            help: Numeric WhatsApp Business Account ID used for template discovery and phone number listing (digits only).
+          - key: access_token
+            label: System User Access Token
+            type: password
+            required: true
+            placeholder: EAA...
+            help: Permanent Meta System User token with whatsapp_business_management and whatsapp_business_messaging permissions. Sent strictly in Authorization Bearer header.
+          - key: app_secret
+            label: Meta App Secret
+            type: password
+            required: false
+            placeholder: "Optional app secret for X-Hub-Signature-256 verification"
+            help: Optional Meta App Secret used to verify X-Hub-Signature-256 HMAC-SHA256 webhook signatures in constant time.
+          - key: webhook_verify_token
+            label: Webhook Verify Token
+            type: password
+            required: false
+            placeholder: "Optional shared token for Meta GET webhook handshake"
+            help: Optional shared verify token validated during Meta's GET hub.challenge webhook subscription handshake.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for template inspection and pullable template sync)" }
+              - { value: read_write, label: "Read & write (allows approval-gated outbound messaging, read receipts, and writable message sink)" }
+            help: Controls whether outbound messaging and state-changing operations are permitted on this connection.
+          - key: allowed_recipient_prefixes
+            label: Allowed recipient E.164 prefixes
+            type: text
+            required: false
+            placeholder: "1415, 447700900, +15551234567"
+            help: Optional comma-separated E.164 digits or country/number prefixes restricting outbound recipients across all write tools and writable sinks. Leave empty to allow any valid E.164 recipient.
+          - key: api_version
+            label: Graph API version
+            type: text
+            required: false
+            advanced: true
+            default: "v22.0"
+            placeholder: "v22.0"
+            help: Meta Graph API version matching ^v[0-9]+\.[0-9]+$ (default v22.0).
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: "30"
+            placeholder: "30"
+            help: HTTP request timeout in seconds (5–120, parsed as integer).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.whatsapp.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.whatsapp.connection:get_status
+          test_connection: kickside.whatsapp.connection:test_connection
+          discover_resources: kickside.whatsapp.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.whatsapp.connection:delete
+      - contract: kickside.whatsapp:client
+        context_required:
+          - component_id
+        methods:
+          get_phone_profile: kickside.whatsapp.connection:get_phone_profile
+          list_phone_numbers: kickside.whatsapp.connection:list_phone_numbers
+          list_templates: kickside.whatsapp.connection:list_templates
+          get_template: kickside.whatsapp.connection:get_template
+          get_media_metadata: kickside.whatsapp.connection:get_media_metadata
+          send_text: kickside.whatsapp.connection:send_text
+          send_template: kickside.whatsapp.connection:send_template
+          send_media: kickside.whatsapp.connection:send_media
+          mark_read: kickside.whatsapp.connection:mark_read
+          verify_webhook_signature: kickside.whatsapp.connection:verify_webhook_signature
+          verify_webhook_challenge: kickside.whatsapp.connection:verify_webhook_challenge
+          normalize_webhook_payload: kickside.whatsapp.connection:normalize_webhook_payload
+
+  - name: get_status
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: get_status
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: delete
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: delete
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: test_connection
+    kind: function.lua
+    security: &conn_http_security
+      policies:
+        - kickside.whatsapp.security:secret_context_dispatch
+        - kickside.whatsapp.security:secret_context_read
+        - kickside.whatsapp.security:provider_http_egress_policy
+        - kickside.whatsapp.security:deny_private_http
+        - kickside.whatsapp.security:deny_plain_http
+        - kickside.whatsapp.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.whatsapp.client:service
+
+  - { name: discover_resources, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: discover_resources, modules: [ctx], imports: *conn_imports }
+  - { name: get_phone_profile, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_phone_profile, modules: [ctx], imports: *conn_imports }
+  - { name: list_phone_numbers, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_phone_numbers, modules: [ctx], imports: *conn_imports }
+  - { name: list_templates, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_templates, modules: [ctx], imports: *conn_imports }
+  - { name: get_template, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_template, modules: [ctx], imports: *conn_imports }
+  - { name: get_media_metadata, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_media_metadata, modules: [ctx], imports: *conn_imports }
+  - { name: send_text, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: send_text, modules: [ctx], imports: *conn_imports }
+  - { name: send_template, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: send_template, modules: [ctx], imports: *conn_imports }
+  - { name: send_media, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: send_media, modules: [ctx], imports: *conn_imports }
+  - { name: mark_read, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: mark_read, modules: [ctx], imports: *conn_imports }
+  - name: verify_webhook_signature
+    kind: function.lua
+    security: &conn_secret_only_security
+      policies:
+        - kickside.whatsapp.security:secret_context_dispatch
+        - kickside.whatsapp.security:secret_context_read
+    source: file://connection.lua
+    method: verify_webhook_signature
+    modules: [ctx]
+    imports: *conn_imports
+  - { name: verify_webhook_challenge, kind: function.lua, security: *conn_secret_only_security, source: file://connection.lua, method: verify_webhook_challenge, modules: [ctx], imports: *conn_imports }
+  - name: normalize_webhook_payload
+    kind: function.lua
+    source: file://webhook_normalize.lua
+    method: normalize_webhook_payload
+    imports:
+      base: kickside.connection:base_connection
+      webhook: kickside.whatsapp.client:webhook

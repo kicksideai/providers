@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.whatsapp.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for WhatsApp Business message templates with Meta Graph cursor pagination, deterministic source_version, and reconcile key scanning.
+    source: file://pull_core.lua
+    modules: [ctx, crypto, json]
+    imports:
+      service: kickside.whatsapp.client:service
+      url_guard: kickside.whatsapp.client:url_guard
+
+  - name: pull_templates
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.whatsapp.security:secret_context_dispatch
+        - kickside.whatsapp.security:secret_context_read
+        - kickside.whatsapp.security:provider_http_egress_policy
+        - kickside.whatsapp.security:deny_private_http
+        - kickside.whatsapp.security:deny_plain_http
+        - kickside.whatsapp.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for WhatsApp Business message templates using Graph paging.cursors.after pagination.
+    source: file://pull.lua
+    method: pull_templates
+    imports:
+      pull_core: kickside.whatsapp.source:pull_core
+
+  - name: pull_templates_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Reconcile key listing for WhatsApp Business message templates.
+    source: file://pull.lua
+    method: pull_templates_keys
+    imports:
+      pull_core: kickside.whatsapp.source:pull_core
+
+  - name: whatsapp_templates_source
+    kind: contract.binding
+    meta:
+      title: WhatsApp Message Templates
+      icon: tabler:brand-whatsapp
+      comment: Pull WhatsApp Business message templates from Meta Graph API with cursor pagination and deterministic source versions.
+      provider: whatsapp
+      group: Messaging
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.whatsapp.source:pull_templates
+
+  - name: whatsapp_templates
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: WhatsApp Message Templates
+      comment: Stream WhatsApp Business message templates into KickSide syncs, knowledge bases, or downstream sinks with cursor pagination and reconciliation.
+      icon: tabler:brand-whatsapp
+    binding: kickside.whatsapp.source:whatsapp_templates_source
+    reconcile:
+      pull_keys: kickside.whatsapp.source:pull_templates_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: whatsapp
+        title: WhatsApp Business connection
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Template status
+        description: Optional status filter (e.g. APPROVED, PENDING, REJECTED).
+      category:
+        picker: wc-schema-form
+        required: false
+        title: Template category
+        description: Optional category filter (AUTHENTICATION, MARKETING, UTILITY).
+      language:
+        picker: wc-schema-form
+        required: false
+        title: Language code
+        description: Optional language filter (e.g. en_US, es_MX).
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "const": "whatsapp" },
+          "waba_id": { "type": "string" },
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "status": { "type": "string" },
+          "category": { "type": "string" },
+          "language": { "type": "string" },
+          "rejected_reason": { "type": ["string", "null"] },
+          "components": { "type": "array", "items": { "type": "object" } }
+        },
+        "required": ["provider", "waba_id", "id", "name", "status", "category", "language", "components"]
+      }

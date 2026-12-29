@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: whatsapp-test
+type: application
+description: Standalone WhatsApp Business Cloud API connection, SSRF/URL guard, E.164 & recipient prefix allowlist, HMAC-SHA256 webhook verification & normalization, pullable template source, writable message sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy
