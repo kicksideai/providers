@@ -41,10 +41,17 @@ local function from_error(err: any, fallback: string, for_connect: boolean?): an
         end
         return fail(err, false, "not_found", "flow")
     elseif errors.is(err, errors.RATE_LIMITED) then
-        local out = fail(err, true, "rate_limited", "provider")
         local details = type(err) == "userdata" and err.details and err:details() or nil
+        local is_capacity = type(details) == "table" and details.scope == "capacity"
+        local scope = is_capacity and "capacity" or "provider"
+        local out = writable.fail(tostring(err), "rate_limited", true, scope,
+            is_capacity and details or nil)
         if type(details) == "table" then
-            out.retry_after_ms = non_negative_int(details.retry_after_ms)
+            local delay = non_negative_int(details.retry_after_ms)
+            if delay ~= nil then
+                out.retry_after_ms = delay
+                out.error.retry_after_ms = delay
+            end
         end
         return out
     elseif errors.is(err, errors.UNAVAILABLE) or errors.is(err, errors.TIMEOUT) then
@@ -66,7 +73,16 @@ local function from_result(result: any, fallback: string): any
     local message = tostring(result.error or fallback)
     local code, retriable, scope = "provider_unavailable", true, "provider"
     if result.error_kind == "rate_limited" or status == 429 then
-        code, retriable, scope = "rate_limited", true, "provider"
+        local details = type(result.details) == "table" and result.details or nil
+        local is_capacity = details ~= nil and details.scope == "capacity"
+        local out = writable.fail(message, "rate_limited", true, is_capacity and "capacity" or "provider",
+            is_capacity and details or nil)
+        local delay = non_negative_int(result.retry_after_ms or (details and details.retry_after_ms))
+        if delay ~= nil then
+            out.retry_after_ms = delay
+            out.error.retry_after_ms = delay
+        end
+        return out
     elseif result.error_kind == "invalid_response" then
         code, retriable, scope = "provider_unavailable", true, "provider"
     elseif status == 401 then
@@ -82,9 +98,6 @@ local function from_result(result: any, fallback: string): any
     end
     local out = fail(message, retriable, code, scope)
     if code == "auth_expired" then out.error.auth_expired = true end
-    if code == "rate_limited" then
-        out.retry_after_ms = non_negative_int(result.retry_after_ms)
-    end
     return out
 end
 

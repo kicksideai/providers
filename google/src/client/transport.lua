@@ -71,6 +71,7 @@ local function scrub_text(s: string, redact: any?): string
     out = out:gsub("([Bb][Ee][Aa][Rr][Ee][Rr]%s+)[%w%-%_%.~%+/=]+", "%1[redacted]")
     out = out:gsub("ya29%.[%w%-%_%.]+", "[redacted]")
     out = out:gsub("(access_token=)[^&%s\"']+", "%1[redacted]")
+    out = out:gsub("(refresh_token=)[^&%s\"']+", "%1[redacted]")
     out = out:gsub("(client_secret=)[^&%s\"']+", "%1[redacted]")
     return out
 end
@@ -118,6 +119,12 @@ local function extract_error(response: any, redact: any?): (string, number, any)
 end
 transport.extract_error = extract_error
 
+local function safe_retry_after(response: any): integer
+    local ok_delay, delay = pcall(capacity_http.retry_after, response, 60000)
+    if ok_delay and type(delay) == "number" then return delay :: integer end
+    return 60000
+end
+
 local function failure_result(response: any, redact: any?): google_types.Result
     local message, code, body = extract_error(response, redact)
     local throttled = code == 429
@@ -132,7 +139,7 @@ local function failure_result(response: any, redact: any?): google_types.Result
     end
     return {success = false, error = message, status_code = code, data = body,
         error_kind = throttled and "rate_limited" or nil,
-        retry_after_ms = throttled and capacity_http.retry_after(response, 60000) or nil}
+        retry_after_ms = throttled and safe_retry_after(response) or nil}
 end
 
 -- Resolve the OAuth connection (token source). With a component_id, open that

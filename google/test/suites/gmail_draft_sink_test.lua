@@ -158,6 +158,40 @@ local function define()
     test.eq(r.error.scope,case.scope)
    end
   end)
+  test.it("preserves capacity scope and retry metadata on connection_capacity_wait errors", function()
+   local cap_err = errors.new({
+    kind = errors.RATE_LIMITED,
+    retryable = true,
+    message = "connection capacity wait",
+    details = {
+     code = "connection_capacity_wait",
+     scope = "capacity",
+     connection_id = "g",
+     retry_at_ms = 1893456000123,
+     retry_after_ms = 4200,
+    },
+   })
+   local f = fake(); local d = deps(f)
+   function d.gmail.create_draft() return nil, cap_err end
+   local r = sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},d)
+   assert_schema(r)
+   test.eq(r.success, false)
+   test.eq(r.error.code, "rate_limited")
+   test.eq(r.error.retriable, true)
+   test.eq(r.error.scope, "capacity")
+   test.eq(r.retry_after_ms, 4200)
+   test.eq(r.error.retry_after_ms, 4200)
+   test.eq(r.error.details.code, "connection_capacity_wait")
+   test.eq(r.error.details.retry_at_ms, 1893456000123)
+
+   local rf = fake(); local rd = deps(rf)
+   function rd.gmail.find_draft_by_message_id() return nil, cap_err end
+   local rr = sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},rd)
+   assert_schema(rr)
+   test.eq(rr.error.scope, "capacity")
+   test.eq(rr.error.details.retry_at_ms, 1893456000123)
+   test.eq(rr.retry_after_ms, 4200)
+  end)
   test.it("classifies invalid draft_id on delete as permanent invalid_request", function()
    local f=fake()
    local r=sink.write({origin="auto-1",config={connection_id="g"},sink_op="delete",identity_key="approval",idempotency_key="del-bad",dest_ref={draft_id="../other"},input={}},{transport=f, gmail=real_gmail})
