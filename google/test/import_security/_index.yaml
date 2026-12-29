@@ -6,7 +6,7 @@ entries:
   - name: http_fixture
     kind: library.lua
     source: file://http_fixture.lua
-    modules: [http_client, json]
+    modules: [base64, http_client, json]
 
   - name: caller
     kind: security.policy

@@ -1,6 +1,175 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+local base64 = require("base64")
 local http_client = require("http_client")
 local json = require("json")
+
+local function b64url(s: string): string
+    local enc = base64.encode(s) :: string
+    return (enc:gsub("+", "-"):gsub("/", "_"):gsub("=+$", ""))
+end
+
+local LIVE_PDF = "%PDF-1.4\n\0\1\2\255\254 end"
+
+local function handle_gmail_mailbox_fixture(endpoint: string, auth: string): any?
+    if auth == "Bearer mailbox-429-tok" then
+        return {
+            status_code = 429,
+            headers = { ["Retry-After"] = "3" },
+            body = json.encode({ error = { code = 429, message = "Rate Limit Exceeded" } }),
+        }
+    end
+    if auth == "Bearer mailbox-500-tok" then
+        return {
+            status_code = 503,
+            body = "<html><body>Internal upstream crash token=mailbox-500-tok Bearer mailbox-500-tok secret-stack-trace</body></html>",
+        }
+    end
+    if auth == "Bearer mailbox-401-tok" then
+        return {
+            status_code = 401,
+            body = json.encode({ error = { code = 401, message = "Invalid Credentials" } }),
+        }
+    end
+    if auth == "Bearer mailbox-403-scope-tok" then
+        return {
+            status_code = 403,
+            body = json.encode({
+                error = {
+                    code = 403,
+                    status = "PERMISSION_DENIED",
+                    message = "Request had insufficient authentication scopes.",
+                    errors = { { reason = "insufficientPermissions" } },
+                },
+            }),
+        }
+    end
+    if auth == "Bearer mailbox-403-denied-tok" then
+        return {
+            status_code = 403,
+            body = json.encode({
+                error = {
+                    code = 403,
+                    message = "Mail service not enabled for user",
+                    errors = { { reason = "forbidden" } },
+                },
+            }),
+        }
+    end
+    if auth ~= "Bearer mailbox-live-tok" and auth ~= "Bearer mailbox-expired-history-tok" then
+        return nil
+    end
+
+    local path = endpoint:match("^https://gmail%.googleapis%.com/gmail/v1/users/me([^?]*)") or ""
+    local qstr = endpoint:match("%?(.*)$") or ""
+
+    local msg1 = {
+        id = "gm-1",
+        threadId = "th-1",
+        labelIds = { "INBOX", "UNREAD", "Label_work" },
+        snippet = "Budget plan",
+        historyId = "500",
+        internalDate = "1772355600000",
+        sizeEstimate = 1200,
+        payload = {
+            mimeType = "multipart/mixed",
+            headers = {
+                { name = "From", value = '"Ada, Lovelace" <ada@example.test>' },
+                { name = "To", value = "me@example.test" },
+                { name = "Cc", value = "team@example.test" },
+                { name = "Subject", value = "Budget for spring" },
+                { name = "Message-ID", value = "<live-1@example.test>" },
+                { name = "Authentication-Results", value = "mx.google.com; dkim=pass; spf=pass; dmarc=pass" },
+            },
+            parts = {
+                {
+                    mimeType = "text/plain",
+                    body = { size = 26, data = b64url("The number is in the plan.") },
+                },
+                {
+                    mimeType = "application/pdf",
+                    filename = "plan.pdf",
+                    headers = { { name = "Content-Disposition", value = 'attachment; filename="plan.pdf"' } },
+                    body = { size = #LIVE_PDF, attachmentId = "att-live-1" },
+                },
+            },
+        },
+    }
+
+    if path == "/profile" then
+        return {
+            status_code = 200,
+            body = json.encode({
+                emailAddress = "me@example.test",
+                messagesTotal = 1,
+                threadsTotal = 1,
+                historyId = "500",
+            }),
+        }
+    end
+    if path == "/labels" then
+        return {
+            status_code = 200,
+            body = json.encode({
+                labels = {
+                    { id = "INBOX", name = "INBOX", type = "system", messagesTotal = 1, messagesUnread = 1 },
+                    { id = "SENT", name = "SENT", type = "system", messagesTotal = 0, messagesUnread = 0 },
+                    { id = "DRAFT", name = "DRAFT", type = "system", messagesTotal = 0, messagesUnread = 0 },
+                    { id = "TRASH", name = "TRASH", type = "system", messagesTotal = 0, messagesUnread = 0 },
+                    { id = "SPAM", name = "SPAM", type = "system", messagesTotal = 0, messagesUnread = 0 },
+                    { id = "Label_work", name = "Work/Finance", type = "user", messagesTotal = 1, messagesUnread = 1 },
+                },
+            }),
+        }
+    end
+    if path == "/messages" then
+        return {
+            status_code = 200,
+            body = json.encode({
+                messages = { { id = "gm-1", threadId = "th-1" } },
+                resultSizeEstimate = 1,
+            }),
+        }
+    end
+    if path == "/messages/gm-1" then
+        return { status_code = 200, body = json.encode(msg1) }
+    end
+    if path == "/messages/gm-1/attachments/att-live-1" then
+        return {
+            status_code = 200,
+            body = json.encode({ size = #LIVE_PDF, data = b64url(LIVE_PDF) }),
+        }
+    end
+    if path == "/threads/th-1" then
+        return {
+            status_code = 200,
+            body = json.encode({ id = "th-1", historyId = "500", messages = { msg1 } }),
+        }
+    end
+    if path == "/history" then
+        if auth == "Bearer mailbox-expired-history-tok" then
+            return {
+                status_code = 404,
+                body = json.encode({ error = { code = 404, message = "Requested entity was not found." } }),
+            }
+        end
+        if qstr:find("startHistoryId=400", 1, true) then
+            return {
+                status_code = 200,
+                body = json.encode({
+                    historyId = "500",
+                    history = {
+                        { id = "450", messagesAdded = { { message = { id = "gm-1", threadId = "th-1" } } } },
+                    },
+                }),
+            }
+        end
+        return {
+            status_code = 200,
+            body = json.encode({ historyId = "500" }),
+        }
+    end
+    return { status_code = 404, body = json.encode({ error = { code = 404, message = "Not Found" } }) }
+end
 
 return {request = function(method: string, endpoint: string, options: any): (any?, error?)
     if endpoint:match("^https://127%.0%.0%.1:%d+/search%-console/") then
@@ -22,6 +191,11 @@ return {request = function(method: string, endpoint: string, options: any): (any
             return {status_code = 200, body = json.encode({range = "Sheet1!A1:A2", values = {{"Value"}, {"imported"}}})}, nil
         end
         return {status_code = 200, body = json.encode({sheets = {{data = {{rowData = {}}}}}})}, nil
+    end
+    if endpoint:find("https://gmail.googleapis.com/gmail/v1/users/me/", 1, true) == 1 then
+        local auth = type(options) == "table" and type(options.headers) == "table" and tostring(options.headers.Authorization or "") or ""
+        local res = handle_gmail_mailbox_fixture(endpoint, auth)
+        if res then return res, nil end
     end
     if endpoint:find("googleapis.com", 1, true) then error("Unexpected Google HTTP request in test") end
     return http_client.request(method, endpoint, options)

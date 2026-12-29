@@ -117,6 +117,35 @@ local function define_tests()
             transport.request_json = orig_req
             test.eq(http_calls, 0, "rejected header injections must make zero HTTP calls")
         end)
+
+        test.it("rejects RFC 822 drafts exceeding 500 recipients before making any HTTP call", function()
+            local http_calls = 0
+            local orig_req = transport.request_json
+            transport.request_json = function(): any
+                http_calls = http_calls + 1
+                return { success = true, data = {} }
+            end
+            local conn: any = { access_token = "token" }
+            local addrs: { string } = {}
+            for i = 1, 200 do addrs[i] = "u" .. tostring(i) .. "@example.test" end
+            local msg: any = {
+                to = table.concat(addrs, ", "),
+                cc = table.concat(addrs, ", "),
+                bcc = table.concat(addrs, ", "),
+                subject = "Too many",
+                body = "Hi",
+            }
+            local encoded, enc_err = gmail._encode_rfc822(msg)
+            test.is_nil(encoded)
+            test.not_nil(enc_err)
+            test.is_true(tostring(enc_err):find("500", 1, true) ~= nil)
+
+            local created = gmail.create_draft(conn, msg)
+            test.is_false(created.success)
+            test.eq(created.status_code, 400)
+            transport.request_json = orig_req
+            test.eq(http_calls, 0)
+        end)
     end)
 end
 

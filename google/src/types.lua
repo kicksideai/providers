@@ -58,7 +58,10 @@ type Connection = {
     get_info: ReadConnectionInfo?,
 }
 
-type RequestOptions = {deadline: string?}
+type RequestOptions = {
+    deadline: string?,
+    max_response_body: number?,
+}
 
 type SearchConsoleArgs = {
     action: string?,

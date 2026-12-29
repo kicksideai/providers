@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.mailbox
+entries:
+  - name: driver
+    kind: contract.definition
+    meta:
+      type: test_support
+      title: Mailbox driver (test mirror of kickside/mailbox)
+      comment: Canonical kickside.mailbox:driver contract definition for live contract dispatch tests.
+    methods:
+      - name: describe
+        description: "Name the account and what this mailbox can do."
+      - name: list_folders
+        description: "List the folders and labels."
+      - name: search
+        description: "Find messages, newest first."
+      - name: get_messages
+        description: "Read messages."
+      - name: get_thread
+        description: "List the messages of a conversation, oldest first."
+      - name: get_attachment
+        description: "Read the bytes of one attachment."
+      - name: changes
+        description: "List what is new in a folder since a cursor."

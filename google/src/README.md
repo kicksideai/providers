@@ -56,6 +56,34 @@ Existing Google connections that were created with only the default sign-in
 scopes remain authenticated, but they cannot use service APIs until the user
 reauthorizes the connection and grants the required service scopes.
 
+## Shared Mailbox Driver (`kickside.google.mailbox`)
+
+`kickside.google.mailbox:driver` binds the shared `kickside.mailbox:driver`
+contract with `meta.provider: google` and `context_required: [component_id]`.
+It implements all 7 canonical mailbox operations:
+
+- `describe` — account address, Gmail capabilities (`labels`, native threads,
+  full server search, `changes`), missing write/compose scopes, and size/page limits.
+- `list_folders` — Gmail system folders (`INBOX`, `SENT`, `DRAFT`, `TRASH`,
+  `SPAM` mapped to canonical roles) and user labels with message/unread counts.
+- `search` — full Gmail search combining all 12 query fields with AND semantics,
+  newest-first ordering, and opaque cursor pagination.
+- `get_messages` — reads messages without modifying `UNREAD` state, extracts and
+  sanitizes MIME/HTML bodies with UTF-8 boundary truncation, and reports missing
+  IDs in `failures`.
+- `get_thread` — lists thread messages oldest-first with cursor pagination.
+- `get_attachment` — enforces `max_bytes` (up to 25 MiB) both before download
+  and after strict base64url decoding.
+- `changes` — incremental folder sync via Gmail `historyId` cursors with
+  idempotent pagination and automatic `404` expired-history recovery (`gap`
+  with `reason: cursor_expired`).
+
+Every mailbox driver entrypoint validates caller `READ` access through
+`component.validate_access`, confirms `meta.provider == "google"` (hiding
+unauthorized or foreign connections as `NOT_FOUND`), fails closed when Gmail
+scopes are missing, and attaches service-only `deny_private_http` and
+`deny_plain_http` egress policies.
+
 ## Agent Traits
 
 The module ships agent traits for Gmail, Drive, Calendar, Docs, Sheets, Slides,

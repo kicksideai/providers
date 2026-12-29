@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: '1.0'
 namespace: kickside.google.security
 entries:
@@ -37,15 +38,101 @@ entries:
     - kickside.google.security:drive_picker_access
   groups: []
   policy:
-    resources:
-    - kickside.google:*
-    - kickside.google.client:*
-    - kickside.google.security:*
-    - kickside.google.sink:*
-    - kickside.google.source:*
-    - kickside.google.traits:*
-    - kickside.google.ui:*
-    actions:
+    resources: &google_module_resources
+    - kickside.google:definition
+    - kickside.google:data_explorer_source
+    - kickside.google:types
+    - kickside.google:client_id
+    - kickside.google:setting_client_id
+    - kickside.google:setting_client_secret
+    - kickside.google:google
+    - kickside.google:settings_block
+    - kickside.google:endpoints
+    - kickside.google.client:transport
+    - kickside.google.client:pagination
+    - kickside.google.client:gmail
+    - kickside.google.client:drive
+    - kickside.google.client:calendar
+    - kickside.google.client:sheets
+    - kickside.google.client:slides
+    - kickside.google.client:docs
+    - kickside.google.client:contacts
+    - kickside.google.client:analytics
+    - kickside.google.client:search_console
+    - kickside.google.docs:guide
+    - kickside.google.mailbox:driver
+    - kickside.google.mailbox:driver_lib
+    - kickside.google.mailbox:describe
+    - kickside.google.mailbox:list_folders
+    - kickside.google.mailbox:search
+    - kickside.google.mailbox:get_messages
+    - kickside.google.mailbox:get_thread
+    - kickside.google.mailbox:get_attachment
+    - kickside.google.mailbox:changes
+    - kickside.google.sink:gmail_draft_write
+    - kickside.google.sink:gmail_draft_lib
+    - kickside.google.sink:gmail_draft_sink
+    - kickside.google.sink:gmail_draft
+    - kickside.google.source:pull_core
+    - kickside.google.source:pull_calendar_meetings
+    - kickside.google.source:pull_calendar_meeting_keys
+    - kickside.google.source:calendar_meeting_source
+    - kickside.google.source:calendar_meetings
+    - kickside.google.source:drive_folder_runtime
+    - kickside.google.source:drive_tree
+    - kickside.google.source:pull_drive_folder
+    - kickside.google.source:browse_drive_folders
+    - kickside.google.source:resolve_drive_item
+    - kickside.google.source:pull_drive_folder_keys
+    - kickside.google.source:fetch_drive_attachment
+    - kickside.google.source:verify_drive_attachment
+    - kickside.google.source:drive_attachment_fetcher
+    - kickside.google.source:drive_folder_source
+    - kickside.google.source:drive_folder
+    - kickside.google.traits:gmail_reader
+    - kickside.google.traits:gmail_tool_implementation
+    - kickside.google.traits:gmail_read_tool
+    - kickside.google.traits:gmail_writer
+    - kickside.google.traits:gmail_write_tool
+    - kickside.google.traits:drive_reader
+    - kickside.google.traits:drive_tool_implementation
+    - kickside.google.traits:drive_read_tool
+    - kickside.google.traits:drive_writer
+    - kickside.google.traits:drive_write_tool
+    - kickside.google.traits:calendar_reader
+    - kickside.google.traits:calendar_tool_implementation
+    - kickside.google.traits:calendar_read_tool
+    - kickside.google.traits:calendar_writer
+    - kickside.google.traits:calendar_write_tool
+    - kickside.google.traits:sheets_reader
+    - kickside.google.traits:sheets_tool_implementation
+    - kickside.google.traits:sheets_read_tool
+    - kickside.google.traits:sheets_writer
+    - kickside.google.traits:sheets_write_tool
+    - kickside.google.traits:import_administrator
+    - kickside.google.traits:import_receiver
+    - kickside.google.traits:sheets_import_store
+    - kickside.google.traits:sheets_import_implementation
+    - kickside.google.traits:slides_reader
+    - kickside.google.traits:slides_tool_implementation
+    - kickside.google.traits:slides_read_tool
+    - kickside.google.traits:slides_writer
+    - kickside.google.traits:slides_write_tool
+    - kickside.google.traits:docs_reader
+    - kickside.google.traits:docs_tool_implementation
+    - kickside.google.traits:docs_read_tool
+    - kickside.google.traits:docs_writer
+    - kickside.google.traits:docs_write_tool
+    - kickside.google.traits:contacts_reader
+    - kickside.google.traits:contacts_read_tool
+    - kickside.google.traits:analytics_reader
+    - kickside.google.traits:analytics_read_tool
+    - kickside.google.traits:search_console_tool_implementation
+    - kickside.google.ui:ui_fs
+    - kickside.google.ui:ui_static
+    - kickside.google.ui:google_picker_view
+    - kickside.google.ui:drive_folder_picker_view
+    actions: &google_module_actions
     - registry.get
     - registry.find
     - contract.get
@@ -56,47 +143,15 @@ entries:
     - funcs.call
     - funcs.security
     effect: allow
-    conditions:
-    - field: resource
-      operator: nin
-      value:
-      - kickside.google.traits:search_console_reader
-      - kickside.google.traits:search_console_read_tool
-      - kickside.google.traits:sheets_importer
-      - kickside.google.traits:sheets_import_tool
 - name: module_runtime
   kind: security.policy
   meta:
     private: true
   groups: []
   policy:
-    resources:
-    - kickside.google:*
-    - kickside.google.client:*
-    - kickside.google.security:*
-    - kickside.google.sink:*
-    - kickside.google.source:*
-    - kickside.google.traits:*
-    - kickside.google.ui:*
-    actions:
-    - registry.get
-    - registry.find
-    - contract.get
-    - contract.open
-    - contract.call
-    - contract.implementations
-    - contract.security
-    - funcs.call
-    - funcs.security
+    resources: *google_module_resources
+    actions: *google_module_actions
     effect: allow
-    conditions:
-    - field: resource
-      operator: nin
-      value:
-      - kickside.google.traits:search_console_reader
-      - kickside.google.traits:search_console_read_tool
-      - kickside.google.traits:sheets_importer
-      - kickside.google.traits:sheets_import_tool
 - name: search_console_reader_access
   kind: security.policy
   meta:
@@ -140,4 +195,25 @@ entries:
   policy:
     resources: '*'
     actions: http_client.private_ip
+    effect: deny
+- name: deny_private_http
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  groups: []
+  policy:
+    resources: '*'
+    actions:
+    - http_client.private_ip
+    - http_client.insecure_tls
+    - http_client.unix_socket
+    effect: deny
+- name: deny_plain_http
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  groups: []
+  policy:
+    resources:
+    - 'http://*'
+    actions:
+    - http_client.request
     effect: deny

@@ -262,7 +262,8 @@ end
 -- status and error body); a request that cannot be authorized or sent is a typed
 -- error. request_json decodes the body into `data`.
 transport.request_json = capacity_http.wrap(function(conn: google_types.Connection, method: string, endpoint: string, body: any?, query: { [string]: any }?, options: google_types.RequestOptions?): (google_types.Result?, error?)
-    local response, err, redact = send(conn, method, build_url(endpoint, query), body, DEFAULT_MAX_RESPONSE_BODY, options)
+    local cap = (options and options.max_response_body) or DEFAULT_MAX_RESPONSE_BODY
+    local response, err, redact = send(conn, method, build_url(endpoint, query), body, cap, options)
     if err then return nil, err end
 
     if response and response.status_code >= 200 and response.status_code < 300 then
