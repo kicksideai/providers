@@ -1,0 +1,289 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.grafana.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Grafana dashboards, Alertmanager alerts, and annotations with reconcile.pull_keys.
+    source: file://pull_core.lua
+    modules:
+      - ctx
+      - hash
+      - json
+      - time
+    imports:
+      service: kickside.grafana.client:service
+      url_guard: kickside.grafana.client:url_guard
+      data_error: kickside.grafana.client:data_error
+
+  - name: pull_dashboards
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.grafana.security:secret_context_dispatch
+        - kickside.grafana.security:secret_context_read
+        - kickside.grafana.security:component_capacity_read
+        - kickside.grafana.security:settings_read
+        - kickside.grafana.security:deny_private_http
+        - kickside.grafana.security:deny_plain_http
+        - kickside.grafana.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for the Grafana dashboards automation source.
+    source: file://pull.lua
+    method: dashboards
+    imports: &source_imports
+      pull_core: kickside.grafana.source:pull_core
+
+  - name: pull_dashboards_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Grafana dashboards listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: dashboards_keys
+    imports: *source_imports
+
+  - name: pull_alerts
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for the Grafana Alertmanager alerts automation source.
+    source: file://pull.lua
+    method: alerts
+    imports: *source_imports
+
+  - name: pull_alerts_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Grafana alerts listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: alerts_keys
+    imports: *source_imports
+
+  - name: pull_annotations
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for the Grafana annotations automation source.
+    source: file://pull.lua
+    method: annotations
+    imports: *source_imports
+
+  - name: pull_annotations_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Grafana annotations listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: annotations_keys
+    imports: *source_imports
+
+  - name: dashboards_source
+    kind: contract.binding
+    meta:
+      title: Grafana Dashboards
+      icon: tabler:chart-line
+      comment: Pull Grafana dashboards via GET /api/search with complete-pass pagination, deterministic source_version, and reconcile.pull_keys.
+      provider: grafana
+      group: Observability
+      class: [kickside.observability, kickside.dashboards]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.grafana.source:pull_dashboards
+
+  - name: grafana_dashboards
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Grafana Dashboards
+      comment: Sync Grafana dashboards across your instance or scoped by folder UID, tag, or title query.
+      icon: tabler:chart-line
+    binding: kickside.grafana.source:dashboards_source
+    reconcile:
+      pull_keys: kickside.grafana.source:pull_dashboards_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: grafana
+      folder_uid:
+        picker: wc-schema-form
+        required: false
+        title: Folder UID
+        description: Optional Grafana folder UID to scope pulled dashboards.
+      tag:
+        picker: wc-schema-form
+        required: false
+        title: Tag
+        description: Optional dashboard tag filter.
+      query:
+        picker: wc-schema-form
+        required: false
+        title: Title query
+        description: Optional title search substring.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "grafana" },
+          "id": { "type": ["integer", "number", "null"] },
+          "uid": { "type": "string" },
+          "title": { "type": ["string", "null"] },
+          "type": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "folder_id": { "type": ["integer", "number", "null"] },
+          "folder_uid": { "type": ["string", "null"] },
+          "folder_title": { "type": ["string", "null"] },
+          "is_starred": { "type": "boolean" },
+          "tags": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["provider", "uid"]
+      }
+
+  - name: alerts_source
+    kind: contract.binding
+    meta:
+      title: Grafana Alerts
+      icon: tabler:bell-ringing
+      comment: Pull active Grafana Alertmanager v2 alerts with deterministic source_version and reconcile.pull_keys.
+      provider: grafana
+      group: Observability
+      class: [kickside.observability, kickside.alerts]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.grafana.source:pull_alerts
+
+  - name: grafana_alerts
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Grafana Alerts
+      comment: Sync active Grafana Alertmanager v2 alerts into incident tables, Dashboards, or Workflows.
+      icon: tabler:bell-ringing
+    binding: kickside.grafana.source:alerts_source
+    reconcile:
+      pull_keys: kickside.grafana.source:pull_alerts_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: grafana
+      active:
+        picker: wc-schema-form
+        required: false
+        title: Active only
+        description: Optional boolean to filter active alerts.
+      silenced:
+        picker: wc-schema-form
+        required: false
+        title: Include silenced
+        description: Optional boolean to include silenced alerts.
+      filter:
+        picker: wc-schema-form
+        required: false
+        title: Label matcher filter
+        description: Optional Alertmanager label matcher (e.g. severity=critical).
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "grafana" },
+          "fingerprint": { "type": "string" },
+          "state": { "type": ["string", "null"] },
+          "starts_at": { "type": ["string", "null"] },
+          "ends_at": { "type": ["string", "null"] },
+          "updated_at": { "type": ["string", "null"] },
+          "generator_url": { "type": ["string", "null"] },
+          "labels": { "type": "object" },
+          "annotations": { "type": "object" },
+          "silenced_by": { "type": "array", "items": { "type": "string" } },
+          "inhibited_by": { "type": "array", "items": { "type": "string" } },
+          "receivers": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["provider", "fingerprint"]
+      }
+
+  - name: annotations_source
+    kind: contract.binding
+    meta:
+      title: Grafana Annotations
+      icon: tabler:bookmark
+      comment: Pull Grafana annotations incrementally via GET /api/annotations with millisecond watermark tracking and reconcile.pull_keys.
+      provider: grafana
+      group: Observability
+      class: [kickside.observability, kickside.annotations]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.grafana.source:pull_annotations
+
+  - name: grafana_annotations
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Grafana Annotations
+      comment: Sync Grafana deployment and incident annotations incrementally into audit logs, Dashboards, or Workflows.
+      icon: tabler:bookmark
+    binding: kickside.grafana.source:annotations_source
+    reconcile:
+      pull_keys: kickside.grafana.source:pull_annotations_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: grafana
+      dashboard_uid:
+        picker: wc-schema-form
+        required: false
+        title: Dashboard UID
+        description: Optional dashboard UID to scope pulled annotations.
+      tag:
+        picker: wc-schema-form
+        required: false
+        title: Tag
+        description: Optional annotation tag filter.
+      type:
+        picker: wc-schema-form
+        required: false
+        title: Annotation type
+        description: Optional type filter (annotation or alert).
+        enum: [annotation, alert]
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339 timestamp or Unix seconds/milliseconds. Only annotations at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "grafana" },
+          "id": { "type": "string" },
+          "dashboard_id": { "type": ["integer", "number", "null"] },
+          "dashboard_uid": { "type": ["string", "null"] },
+          "panel_id": { "type": ["integer", "number", "null"] },
+          "time_ms": { "type": ["integer", "number", "null"] },
+          "time_end_ms": { "type": ["integer", "number", "null"] },
+          "text": { "type": ["string", "null"] },
+          "type": { "type": ["string", "null"] },
+          "new_state": { "type": ["string", "null"] },
+          "prev_state": { "type": ["string", "null"] },
+          "login": { "type": ["string", "null"] },
+          "email": { "type": ["string", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["provider", "id"]
+      }

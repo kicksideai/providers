@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.grafana.sink
+
+# Grafana annotation writable sink:
+# - Implements kickside.data:writable with delivery=at_most_once and input_shape=record.
+# - Resyncs carrying a valid dest_ref matching target base_origin and dashboard_uid
+#   return result="noop" with zero outbound HTTP calls so duplicates are never posted.
+# - Pre-send read_only / allowlist / PERMISSION_DENIED failures map to structured
+#   DataError (code="permission_denied", retriable=false, scope="connection").
+# - Post-2xx ambiguous/malformed mutation responses map to structured DataError
+#   (code="provider_unavailable", retriable=true, scope="provider") so round/write.lua
+#   at_most_once transitions the item to UNCERTAIN with zero automatic retry.
+
+entries:
+  - name: annotation_sink_lib
+    kind: library.lua
+    meta:
+      comment: Grafana annotation writable sink implementation.
+    source: file://annotation_sink.lua
+    modules:
+      - ctx
+      - time
+    imports:
+      service: kickside.grafana.client:service
+      url_guard: kickside.grafana.client:url_guard
+      data_error: kickside.grafana.client:data_error
+      writable: kickside.data:writable_sink
+
+  - name: write_annotation
+    kind: function.lua
+    security:
+      policies:
+        - kickside.grafana.security:secret_context_dispatch
+        - kickside.grafana.security:secret_context_read
+        - kickside.grafana.security:component_capacity_read
+        - kickside.grafana.security:settings_read
+        - kickside.grafana.security:deny_private_http
+        - kickside.grafana.security:deny_plain_http
+        - kickside.grafana.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write — create an idempotent Grafana deployment or incident annotation.
+    source: file://_fn_annotation_write.lua
+    method: write
+    imports:
+      implementation: kickside.grafana.sink:annotation_sink_lib
+
+  - name: grafana_annotation_sink
+    kind: contract.binding
+    meta:
+      title: Post Grafana Annotation
+      icon: tabler:bookmark
+      comment: Create Grafana dashboard or global annotations with at_most_once delivery and strict dest_ref noop protection against duplicates.
+      provider: grafana
+      group: Observability
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.grafana.sink:write_annotation
+
+  - name: grafana_annotation
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Post Grafana Annotation
+      comment: Create an idempotent Grafana annotation to mark deployments, rollbacks, or incident events.
+      icon: tabler:bookmark
+    binding: kickside.grafana.sink:grafana_annotation_sink
+    operations:
+      upsert: {}
+    input_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Annotation description text. Required."
+          },
+          "dashboard_uid": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Optional target dashboard UID (must match config.dashboard_uid if pinned)."
+          },
+          "panel_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Optional panel ID (requires dashboard_uid)."
+          },
+          "time_ms": {
+            "type": ["string", "integer"],
+            "description": "Optional annotation start timestamp (RFC3339 or Unix seconds/milliseconds)."
+          },
+          "time_end_ms": {
+            "type": ["string", "integer"],
+            "description": "Optional annotation region end timestamp (RFC3339 or Unix seconds/milliseconds)."
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "description": "Optional annotation tags merged with sink config.default_tags."
+          }
+        },
+        "required": ["text"]
+      }
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "annotation_id": { "type": "string" },
+              "base_origin": { "type": "string" },
+              "dashboard_uid": { "type": "string" }
+            },
+            "required": ["annotation_id", "base_origin"]
+          },
+          "dest_version": { "type": "string" },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": { "$ref": "#/$defs/DataError" }
+        },
+        "required": ["success"],
+        "allOf": [
+          {
+            "if": { "properties": { "success": { "const": true } }, "required": ["success"] },
+            "then": {
+              "required": ["result"],
+              "properties": { "error": false }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "success": { "const": true },
+                "result": { "const": "created" }
+              },
+              "required": ["success", "result"]
+            },
+            "then": { "required": ["dest_ref"] }
+          },
+          {
+            "if": { "properties": { "success": { "const": false } }, "required": ["success"] },
+            "then": {
+              "required": ["error"],
+              "properties": {
+                "result": false,
+                "dest_ref": false,
+                "dest_version": false
+              }
+            }
+          }
+        ],
+        "$defs": {
+          "DataError": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "auth_expired",
+                  "rate_limited",
+                  "invalid_config",
+                  "invalid_request",
+                  "not_found",
+                  "conflict",
+                  "permission_denied",
+                  "provider_unavailable",
+                  "provider_error",
+                  "cursor_expired",
+                  "history_unavailable",
+                  "stalled",
+                  "dependency_missing",
+                  "effect_pending",
+                  "idempotency_conflict",
+                  "unknown"
+                ]
+              },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": {
+                "type": "string",
+                "enum": ["item", "flow", "connection", "provider", "capacity", "identity"]
+              },
+              "provider_code": { "type": "string" },
+              "details": { "type": "object" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        }
+      }
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        required: true
+        provider: grafana
+      dashboard_uid:
+        picker: wc-schema-form
+        required: false
+        title: Dashboard UID
+        description: Optional pinned Grafana dashboard UID. When set, every annotation write must target this dashboard.
+      default_tags:
+        picker: wc-schema-form
+        required: false
+        title: Default tags
+        description: Optional comma-separated default tags attached to every created annotation.

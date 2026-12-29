@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: grafana
+type: plugin
+description: "Connect Grafana (HTTP API v11/v12) for dashboard inspection, bounded PromQL queries via Prometheus datasources, Unified Alerting rules/alerts/silences, approval-gated annotation and silence actions, HMAC-SHA256/Bearer webhook verification, pullable sync sources, and an idempotent annotation sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - grafana
+  - prometheus
+  - promql
+  - observability
+  - alerting
+  - monitoring
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"
