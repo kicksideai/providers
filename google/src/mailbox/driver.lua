@@ -29,8 +29,9 @@ local function build_part_fields(depth: integer): string
     return base .. ",parts(" .. build_part_fields(depth - 1) .. ")"
 end
 
+local SUMMARY_DEPTH = 6
 -- Covers nested multipart structures up to depth 6 without pulling large body/data blobs.
-local SUMMARY_FIELDS = "id,threadId,labelIds,snippet,historyId,internalDate,sizeEstimate,payload(" .. build_part_fields(6) .. ")"
+local SUMMARY_FIELDS = "id,threadId,labelIds,snippet,historyId,internalDate,sizeEstimate,payload(" .. build_part_fields(SUMMARY_DEPTH) .. ")"
 local THREAD_SUMMARY_FIELDS = "id,historyId,messages(" .. SUMMARY_FIELDS .. ")"
 local LABEL_FIELDS = "id,name,type,messagesTotal,messagesUnread"
 local UNSUPPORTED_QUERY = { "body" }
@@ -212,17 +213,48 @@ function M.parse_addresses(raw: unknown): { { address: string, name: string? } }
     return out
 end
 
-local function parse_moment(value: unknown): (string?, integer?, any?)
+local function is_valid_id_segment(value: unknown): boolean
+    local seg = transport.path_segment(value, "id")
+    return seg ~= nil
+end
+
+local function may_have_unprojected_parts(payload: any, max_depth: integer): boolean
+    local function walk(part: any, depth: integer): boolean
+        if type(part) ~= "table" then return false end
+        if depth >= max_depth then
+            local mime = trim(part.mimeType):lower()
+            if (mime:sub(1, 10) == "multipart/" or mime:sub(1, 8) == "message/") and part.parts == nil then
+                return true
+            end
+            return false
+        end
+        if type(part.parts) == "table" then
+            for _, child in ipairs(part.parts) do
+                if walk(child, depth + 1) then return true end
+            end
+        end
+        return false
+    end
+    return walk(payload, 0)
+end
+
+local function format_utc_millis(utc: any): string
+    return utc:format("2006-01-02T15:04:05.000Z")
+end
+
+local function parse_moment(value: unknown): (string?, integer?, any?, boolean)
     local s = trim(value)
-    if s == "" then return nil, nil, nil end
+    if s == "" then return nil, nil, nil, false end
     local candidate = s:match("^%d%d%d%d%-%d%d%-%d%d$") and (s .. "T00:00:00Z") or s
     local parsed, perr = time.parse(time.RFC3339NANO, candidate)
     if perr or not parsed then
         parsed, perr = time.parse(time.RFC3339, candidate)
     end
-    if perr or not parsed then return nil, nil, nil end
+    if perr or not parsed then return nil, nil, nil, false end
     local utc = parsed:utc()
-    return utc:format(time.RFC3339NANO), math.floor(utc:unix()), utc
+    local sec = math.floor(utc:unix())
+    local has_subsec = utc:after(time.unix(sec, 0):utc())
+    return utc:format(time.RFC3339NANO), sec, utc, has_subsec
 end
 
 local function is_at_or_after(received_at: unknown, since_time: any?): boolean
@@ -232,22 +264,30 @@ local function is_at_or_after(received_at: unknown, since_time: any?): boolean
     return not msg_time:before(since_time)
 end
 
+local function is_strictly_before(received_at: unknown, before_time: any?): boolean
+    if before_time == nil then return true end
+    local _, _, msg_time = parse_moment(received_at)
+    if msg_time == nil then return false end
+    return msg_time:before(before_time)
+end
+
 local function format_received_at(raw: { [string]: unknown }, headers: any): string
     local ms = tonumber(raw.internalDate)
     if ms and ms == ms and ms ~= math.huge and ms ~= -math.huge then
         local whole_ms = math.floor(ms)
         local sec = math.floor(whole_ms / 1000)
         local rem_ms = whole_ms - sec * 1000
-        return time.unix(sec, rem_ms * 1000000):utc():format(time.RFC3339NANO)
+        local base = time.unix(sec, 0):utc():format("2006-01-02T15:04:05")
+        return string.format("%s.%03dZ", base, rem_ms)
     end
     local date_hdr = gmail.get_header(headers, "Date")
     if type(date_hdr) == "string" and date_hdr ~= "" then
-        local rfc3339 = parse_moment(date_hdr)
-        if rfc3339 then return rfc3339 end
+        local _, _, utc = parse_moment(date_hdr)
+        if utc then return format_utc_millis(utc) end
         for _, layout in ipairs({ time.RFC1123Z, time.RFC1123, time.RFC822Z, time.RFC822 }) do
             local parsed, perr = time.parse(layout, date_hdr)
             if not perr and parsed then
-                return parsed:utc():format(time.RFC3339)
+                return format_utc_millis(parsed:utc())
             end
         end
     end
@@ -509,11 +549,13 @@ function M.build_query(query: unknown, opts: { omit_label: boolean? }?): (string
         parts[#parts + 1] = "after:" .. tostring(epoch)
     end
     if type(q.before) == "string" and q.before ~= "" then
-        local _, epoch = parse_moment(q.before)
+        local _, epoch, _, has_subsec = parse_moment(q.before)
         if not epoch then
             return nil, mailbox_err(errors.INVALID, "unsupported_query", "before must be a valid RFC3339 time or YYYY-MM-DD date", { field = "before" })
         end
-        parts[#parts + 1] = "before:" .. tostring(epoch)
+        -- Gmail before:<epoch> is strictly < whole second; advance by 1s when sub-second
+        -- precision is present and apply exact sub-second post-filtering in search().
+        parts[#parts + 1] = "before:" .. tostring(has_subsec and (epoch + 1) or epoch)
     end
     if q.unread == true then
         parts[#parts + 1] = "is:unread"
@@ -1036,7 +1078,29 @@ function M.new(deps: Deps?)
         end
         local messages, herr = hydrate_summaries(auth.conn, ids, ropts)
         if not messages then return nil, herr end
-        -- Guarantee newest-first order deterministically.
+        -- Apply exact sub-second since/before post-filtering (Gmail after:/before: only have whole-second granularity).
+        local since_time: any? = nil
+        local before_time: any? = nil
+        if q_table then
+            if type(q_table.since) == "string" and (q_table.since :: string) ~= "" then
+                local _, _, st = parse_moment(q_table.since)
+                since_time = st
+            end
+            if type(q_table.before) == "string" and (q_table.before :: string) ~= "" then
+                local _, _, bt = parse_moment(q_table.before)
+                before_time = bt
+            end
+        end
+        if since_time ~= nil or before_time ~= nil then
+            local filtered: { { [string]: unknown } } = {}
+            for _, m in ipairs(messages) do
+                if is_at_or_after(m.received_at, since_time) and is_strictly_before(m.received_at, before_time) then
+                    filtered[#filtered + 1] = m
+                end
+            end
+            messages = filtered
+        end
+        -- Guarantee newest-first order deterministically (fixed-width 3-digit ms RFC3339).
         table.sort(messages, function(a, b)
             local ra, rb = tostring(a.received_at), tostring(b.received_at)
             if ra ~= rb then return ra > rb end
@@ -1073,7 +1137,7 @@ function M.new(deps: Deps?)
         for i = 1, count do
             local raw_id = (ids :: { unknown })[i]
             local id = type(raw_id) == "string" and raw_id or tostring(raw_id or "")
-            if id == "" then
+            if not is_valid_id_segment(id) then
                 failures[#failures + 1] = { id = id, code = "not_found" }
             else
                 local fields = detail == "summary" and SUMMARY_FIELDS or nil
@@ -1086,7 +1150,7 @@ function M.new(deps: Deps?)
                     end
                 elseif type(r) ~= "table" or r.success ~= true then
                     local status = type(r) == "table" and math.floor(tonumber(r.status_code) or 0) or 0
-                    if status == 404 then
+                    if status == 404 or status == 400 then
                         failures[#failures + 1] = { id = id, code = "not_found" }
                     else
                         return nil, map_result_error(r, "failed to read Gmail message")
@@ -1133,6 +1197,9 @@ function M.new(deps: Deps?)
         local thread_id = input.thread_id
         if type(thread_id) ~= "string" or thread_id == "" then
             return nil, mailbox_err(errors.INVALID, "unsupported_query", "thread_id is required")
+        end
+        if not is_valid_id_segment(thread_id) then
+            return nil, mailbox_err(errors.NOT_FOUND, "not_found", "invalid thread_id")
         end
         local cursor_state, cerr = decode_cursor(input.cursor)
         if cerr then return nil, cerr end
@@ -1182,6 +1249,10 @@ function M.new(deps: Deps?)
         if type(mid) ~= "string" or mid == "" or type(aid) ~= "string" or aid == "" then
             return nil, mailbox_err(errors.INVALID, "not_found", "message_id and attachment_id are required")
         end
+        local is_inline_id = aid:sub(1, 7) == "inline:"
+        if not is_valid_id_segment(mid) or (is_inline_id and not aid:match("^inline:%d+$")) or (not is_inline_id and not is_valid_id_segment(aid)) then
+            return nil, mailbox_err(errors.NOT_FOUND, "not_found", "invalid message_id or attachment_id")
+        end
         local raw_max = tonumber(input.max_bytes)
         if not raw_max or raw_max < 1 or raw_max ~= raw_max or raw_max == math.huge then
             return nil, mailbox_err(errors.INVALID, "unsupported_query", "max_bytes must be a positive integer")
@@ -1198,7 +1269,7 @@ function M.new(deps: Deps?)
         end
 
         local target: { [string]: unknown }? = nil
-        local needs_full = aid:sub(1, 7) == "inline:"
+        local needs_full = is_inline_id
         if not needs_full then
             -- Fast path: fetch projected summary structure (no unrelated body/data blobs)
             -- so attachmentId-backed parts on large (>10 MiB) messages resolve cleanly.
@@ -1214,8 +1285,12 @@ function M.new(deps: Deps?)
             end
             target = find_attachment_in_msg(sum_res)
             if not target then
-                -- Fallback to full structure for deeply nested (> depth 6) MIME parts.
-                needs_full = true
+                local raw_sum = type(sum_res.data) == "table" and (sum_res.data :: { payload: unknown? }) or {}
+                -- Only fall back to a full fetch if the MIME tree reached SUMMARY_DEPTH with an
+                -- unprojected multipart/message container; otherwise avoid unnecessary 36 MiB downloads.
+                if may_have_unprojected_parts(raw_sum.payload, SUMMARY_DEPTH) then
+                    needs_full = true
+                end
             end
         end
         if needs_full then
@@ -1309,8 +1384,8 @@ function M.new(deps: Deps?)
                 return nil, map_result_error(prof, "failed to fetch Gmail profile historyId")
             end
             local hid = type(prof.data) == "table" and tostring((prof.data :: { historyId: unknown? }).historyId or "") or ""
-            if hid == "" then
-                return nil, mailbox_err(errors.INTERNAL, "unavailable", "Gmail profile did not include historyId")
+            if not hid:match("^%d+$") then
+                return nil, mailbox_err(errors.INTERNAL, "unavailable", "Gmail profile did not include a valid numeric historyId")
             end
             return hid, nil
         end

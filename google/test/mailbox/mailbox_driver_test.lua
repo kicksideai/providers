@@ -147,15 +147,20 @@ type SampleOpts = {
     inline_attached: boolean?,
     deep_attached: boolean?,
     thread: string?,
+    received_at: string?,
+    received_ms_offset: integer?,
     extra_headers: { { name: string, value: string } }?,
 }
 
 local function make_gmail_msg(num: integer, opts: SampleOpts)
     local id = "gm-" .. tostring(num)
     local rfc_id = "<sample-" .. tostring(num) .. "@example.test>"
-    local received = string.format("2026-03-%02dT09:00:00Z", num)
+    local received = opts.received_at or string.format("2026-03-%02dT09:00:00Z", num)
     local parsed = assert(time.parse(time.RFC3339, received))
-    local internal_ms = tostring(math.floor(parsed:unix()) * 1000)
+    local ms_offset = opts.received_ms_offset or 0
+    local epoch_sec = math.floor(parsed:unix())
+    local internal_ms = tostring(epoch_sec * 1000 + ms_offset)
+    local received_fixed = string.format("%s.%03dZ", time.unix(epoch_sec, 0):utc():format("2006-01-02T15:04:05"), ms_offset)
 
     local headers: { { name: string, value: string } } = {
         { name = "From", value = opts.from or '"Ada, Lovelace" <ada@example.test>' },
@@ -267,8 +272,8 @@ local function make_gmail_msg(num: integer, opts: SampleOpts)
             headers = headers,
             parts = parts,
         },
-        _received_at = received,
-        _received_epoch = math.floor(parsed:unix()),
+        _received_at = received_fixed,
+        _received_epoch = epoch_sec,
         _text = preview_src,
         _attachments = att_map,
     }
@@ -915,6 +920,80 @@ local function define_tests()
             test.is_nil(reply_problem("get_messages", empty_res))
             test.eq(#empty_res.messages, 0)
             test.eq(#empty_res.failures, 0)
+
+            -- Invalid / path-traversal IDs in a mixed batch record per-item not_found failures
+            -- WITHOUT aborting valid siblings or returning retryable UNAVAILABLE!
+            local trav_res, trav_err = b.driver:get_messages({
+                ids = { "gm-1", "../etc/passwd", "bad/id", "id?x=1" },
+                detail = "body",
+                max_body_bytes = 4096,
+            })
+            test.is_nil(trav_err)
+            test.is_nil(reply_problem("get_messages", trav_res))
+            test.eq(#trav_res.messages, 1)
+            test.eq(trav_res.messages[1].id, "gm-1")
+            test.eq(#trav_res.failures, 3)
+            test.eq(trav_res.failures[1].id, "../etc/passwd")
+            test.eq(trav_res.failures[1].code, "not_found")
+            test.eq(trav_res.failures[2].id, "bad/id")
+            test.eq(trav_res.failures[2].code, "not_found")
+            test.eq(trav_res.failures[3].id, "id?x=1")
+            test.eq(trav_res.failures[3].code, "not_found")
+
+            -- Invalid / path-traversal IDs in get_thread and get_attachment fail non-retryably (NOT UNAVAILABLE).
+            local bad_th, bad_th_err = b.driver:get_thread({ thread_id = "../evil", limit = 10 })
+            test.is_nil(bad_th)
+            test.not_nil(bad_th_err)
+            test.is_true(errors.is(bad_th_err, errors.NOT_FOUND))
+            test.is_true(bad_th_err:retryable() == false)
+            test.eq(bad_th_err:details().code, "not_found")
+
+            local bad_att1, bad_att1_err = b.driver:get_attachment({ message_id = "../evil", attachment_id = "att-1", max_bytes = 1024 })
+            test.is_nil(bad_att1)
+            test.is_true(errors.is(bad_att1_err, errors.NOT_FOUND))
+            test.is_true(bad_att1_err:retryable() == false)
+
+            local bad_att2, bad_att2_err = b.driver:get_attachment({ message_id = "gm-4", attachment_id = "att/../../x", max_bytes = 1024 })
+            test.is_nil(bad_att2)
+            test.is_true(errors.is(bad_att2_err, errors.NOT_FOUND))
+            test.is_true(bad_att2_err:retryable() == false)
+
+            -- Fixed-width 3-digit ms RFC3339 timestamps preserve exact sort order for same-second messages
+            -- in BOTH search() (newest-first) and get_thread() (oldest-first), plus sub-second since/before filtering!
+            local b_ms = make_gmail_backend()
+            b_ms.deliver(make_gmail_msg(15, { thread = "th-ms", received_at = "2026-03-15T09:00:00Z", received_ms_offset = 0, subject = "SameSec" }))
+            b_ms.deliver(make_gmail_msg(16, { thread = "th-ms", received_at = "2026-03-15T09:00:00Z", received_ms_offset = 500, subject = "SameSec" }))
+            b_ms.deliver(make_gmail_msg(17, { thread = "th-ms", received_at = "2026-03-15T09:00:00Z", received_ms_offset = 700, subject = "SameSec" }))
+
+            local ms_search = assert(b_ms.driver:search({ query = { subject = "SameSec" }, folder_id = "INBOX", limit = 10 }))
+            test.eq(#ms_search.messages, 3)
+            test.eq(ms_search.messages[1].received_at, "2026-03-15T09:00:00.700Z")
+            test.eq(ms_search.messages[2].received_at, "2026-03-15T09:00:00.500Z")
+            test.eq(ms_search.messages[3].received_at, "2026-03-15T09:00:00.000Z")
+
+            local ms_thread = assert(b_ms.driver:get_thread({ thread_id = "th-ms", limit = 10 }))
+            test.eq(#ms_thread.messages, 3)
+            test.eq(ms_thread.messages[1].received_at, "2026-03-15T09:00:00.000Z")
+            test.eq(ms_thread.messages[2].received_at, "2026-03-15T09:00:00.500Z")
+            test.eq(ms_thread.messages[3].received_at, "2026-03-15T09:00:00.700Z")
+
+            -- Sub-second search() since & before post-filtering.
+            local ms_since = assert(b_ms.driver:search({
+                query = { subject = "SameSec", since = "2026-03-15T09:00:00.500Z" },
+                folder_id = "INBOX",
+                limit = 10,
+            }))
+            test.eq(#ms_since.messages, 2)
+            test.eq(ms_since.messages[1].id, "gm-17")
+            test.eq(ms_since.messages[2].id, "gm-16")
+
+            local ms_before = assert(b_ms.driver:search({
+                query = { subject = "SameSec", since = "2026-03-15T09:00:00Z", before = "2026-03-15T09:00:00.500Z" },
+                folder_id = "INBOX",
+                limit = 10,
+            }))
+            test.eq(#ms_before.messages, 1)
+            test.eq(ms_before.messages[1].id, "gm-15")
         end)
 
         test.it("orders threads oldest-first with pagination and enforces pre-download and post-decode attachment size caps", function()
@@ -950,10 +1029,21 @@ local function define_tests()
             test.eq(att.size, #PDF_BYTES)
             test.eq(att.content, PDF_BYTES)
 
-            -- Missing attachment -> not_found.
-            local miss, miss_err = b.driver:get_attachment({ message_id = "gm-4", attachment_id = "att-nope", max_bytes = 1000 })
+            -- Missing attachment on a shallow message returns not_found after ONLY 1 summary fetch
+            -- (no unnecessary 36 MiB full-body fallback!).
+            local shallow_msg_calls = 0
+            local shallow_gmail: { [string]: any } = {}
+            for k, v in pairs(b.mock_gmail) do shallow_gmail[k] = v end
+            shallow_gmail.get_message = function(conn: any, id: string, fmt: string?, fields: string?, ropts: any?)
+                shallow_msg_calls = shallow_msg_calls + 1
+                test.not_nil(fields, "missing attachment on shallow message must never fall back to fields=nil")
+                return b.mock_gmail.get_message(conn, id, fmt, fields, ropts)
+            end
+            local shallow_drv = driver_lib.new({ component = b.make_comp(true), gmail = shallow_gmail, component_id = "gm-conn-1" })
+            local miss, miss_err = shallow_drv:get_attachment({ message_id = "gm-4", attachment_id = "att-nope", max_bytes = 1000 })
             test.is_nil(miss)
             test.eq(miss_err:details().code, "not_found")
+            test.eq(shallow_msg_calls, 1)
 
             -- Post-decode size cap when Gmail lies about declared part size (declared 1 byte, actual #PDF_BYTES).
             b.deliver(make_gmail_msg(18, { attached = true, att_declared_size = 1 }))
@@ -1230,6 +1320,19 @@ local function define_tests()
             test.eq(#pt_next.changes, 1)
             test.eq(pt_next.changes[1].id, "gm-28")
             test.eq(pt_next.changes[1].kind, "removed")
+
+            -- Non-numeric historyId returned by Gmail /profile is rejected cleanly (never encoded into cursor).
+            local bad_prof_gmail: { [string]: any } = {}
+            for k, v in pairs(b.mock_gmail) do bad_prof_gmail[k] = v end
+            bad_prof_gmail.get_profile = function()
+                return { success = true, status_code = 200, data = { emailAddress = "me@example.test", historyId = "not-numeric" } }, nil
+            end
+            local bad_prof_drv = driver_lib.new({ component = b.make_comp(true), gmail = bad_prof_gmail, component_id = "gm-conn-1" })
+            local bp_res, bp_err = bad_prof_drv:changes({ folder_id = "INBOX", limit = 10 })
+            test.is_nil(bp_res)
+            test.not_nil(bp_err)
+            test.is_true(errors.is(bp_err, errors.INTERNAL))
+            test.eq(bp_err:details().code, "unavailable")
 
             -- Simulate Gmail HTTP 404 expired historyId and verify gap recovery from since.
             b.expire_history()

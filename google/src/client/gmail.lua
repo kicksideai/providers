@@ -40,7 +40,7 @@ end
 
 function gmail.list_messages(conn: google_types.Connection, query: string?, max_results: number?, page_token: string?, label_ids: { string }?, request_options: google_types.RequestOptions?): (google_types.Result?, error?)
     local parts, parts_err = list_query(max_results, query, page_token)
-    if parts_err or not parts then return { success = false, error = parts_err or "invalid pagination" } end
+    if parts_err or not parts then return { success = false, status_code = 400, error = parts_err or "invalid pagination" } end
     if label_ids then
         for _, lid in ipairs(label_ids) do parts[#parts + 1] = "labelIds=" .. encode_param(lid) end
     end
@@ -77,7 +77,7 @@ end
 
 function gmail.get_message(conn: google_types.Connection, message_id: string, format: string?, fields: string?, request_options: google_types.RequestOptions?): (google_types.Result?, error?)
     local id, id_err = path_segment(message_id, "message_id")
-    if not id then return { success = false, error = id_err } end
+    if not id then return { success = false, status_code = 400, error = id_err } end
     local query = "?format=" .. encode_param(format or "full")
     if type(fields) == "string" and fields ~= "" then
         query = query .. "&fields=" .. encode_param(fields)
@@ -87,7 +87,7 @@ end
 
 function gmail.get_message_metadata(conn: google_types.Connection, message_id: string, metadata_headers: { string }?, fields: string?): (google_types.Result?, error?)
     local id, id_err = path_segment(message_id, "message_id")
-    if not id then return { success = false, error = id_err } end
+    if not id then return { success = false, status_code = 400, error = id_err } end
     local query = "?format=" .. (fields and not metadata_headers and "full" or "metadata")
     for _, name in ipairs(metadata_headers or {}) do
         query = query .. "&metadataHeaders=" .. encode_param(name)
@@ -103,13 +103,13 @@ end
 
 function gmail.list_threads(conn: google_types.Connection, query: string?, max_results: number?, page_token: string?): (google_types.Result?, error?)
     local parts, parts_err = list_query(max_results, query, page_token)
-    if parts_err or not parts then return { success = false, error = parts_err or "invalid pagination" } end
+    if parts_err or not parts then return { success = false, status_code = 400, error = parts_err or "invalid pagination" } end
     return transport.request_json(conn, "GET", api_base() .. "/threads?" .. table.concat(parts, "&"))
 end
 
 function gmail.get_thread(conn: google_types.Connection, thread_id: string, format: string?, fields: string?, metadata_headers: {string}?, request_options: google_types.RequestOptions?): (google_types.Result?, error?)
     local id, id_err = path_segment(thread_id, "thread_id")
-    if not id then return { success = false, error = id_err } end
+    if not id then return { success = false, status_code = 400, error = id_err } end
     local query = "?format=" .. encode_param(format or "full")
     if format == "metadata" then
         for _, name in ipairs(metadata_headers or {}) do query = query .. "&metadataHeaders=" .. encode_param(name) end
@@ -120,9 +120,9 @@ end
 
 function gmail.get_attachment(conn: google_types.Connection, message_id: string, attachment_id: string, request_options: google_types.RequestOptions?): (google_types.Result?, error?)
     local mid, mid_err = path_segment(message_id, "message_id")
-    if not mid then return { success = false, error = mid_err } end
+    if not mid then return { success = false, status_code = 400, error = mid_err } end
     local aid, aid_err = path_segment(attachment_id, "attachment_id")
-    if not aid then return { success = false, error = aid_err } end
+    if not aid then return { success = false, status_code = 400, error = aid_err } end
     return transport.request_json(conn, "GET", api_base() .. "/messages/" .. mid .. "/attachments/" .. aid, nil, nil, request_options)
 end
 
