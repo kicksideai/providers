@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zendesk.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [api_token], type: string }
+      title: Zendesk
+      comment: Connect Zendesk Support and Help Center via REST API v2 to read tickets, comments, metrics, and Help Center articles, sync articles into KB10, and run approval-gated triage or customer replies.
+      icon: tabler:headset
+      provider: zendesk
+      group: Support
+      tags: [zendesk, support, tickets, helpdesk, help-center, kb, customer-service]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: subdomain
+            label: Zendesk subdomain
+            type: text
+            required: true
+            placeholder: acme
+            help: Subdomain from https://<subdomain>.zendesk.com (lowercase letters, digits, and hyphens only).
+          - key: email
+            label: Agent email
+            type: email
+            required: true
+            placeholder: support-bot@acme.com
+            help: Zendesk agent or admin email authenticated with {email}/token Basic Auth.
+          - key: api_token
+            label: Zendesk API token
+            type: password
+            required: true
+            placeholder: zendesk_api_token...
+            help: Create an API token in Zendesk Admin Center → Apps and integrations → APIs → Zendesk API.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for search, reporting & KB10 sync)" }
+              - { value: read_write, label: "Read & write (allows approval-gated ticket triage & updates)" }
+            help: Controls whether ticket mutations (create, internal notes, updates, replies) are permitted on this connection.
+          - key: allow_public_replies
+            label: Allow public customer replies
+            type: checkbox
+            required: false
+            default: false
+            help: Disabled by default so agents can only post private internal notes. Enable only if approval-gated public replies that email customers should be permitted.
+          - key: allowed_group_ids
+            label: Allowed group IDs
+            type: text
+            required: false
+            placeholder: "1001,1002"
+            help: Optional comma-separated numeric Zendesk group IDs. When set, ticket reads and writes are restricted exclusively to these support groups.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: "15"
+            placeholder: "15"
+            help: HTTP request timeout in seconds (5–120).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.zendesk.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.zendesk.connection:get_status
+          test_connection: kickside.zendesk.connection:test_connection
+          discover_resources: kickside.zendesk.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.zendesk.connection:delete
+      - contract: kickside.zendesk:client
+        context_required:
+          - component_id
+        methods:
+          get_me: kickside.zendesk.connection:get_me
+          list_tickets: kickside.zendesk.connection:list_tickets
+          get_ticket: kickside.zendesk.connection:get_ticket
+          list_ticket_comments: kickside.zendesk.connection:list_ticket_comments
+          search_tickets: kickside.zendesk.connection:search_tickets
+          list_users: kickside.zendesk.connection:list_users
+          list_organizations: kickside.zendesk.connection:list_organizations
+          list_groups: kickside.zendesk.connection:list_groups
+          list_help_center_articles: kickside.zendesk.connection:list_help_center_articles
+          get_ticket_metrics: kickside.zendesk.connection:get_ticket_metrics
+          create_ticket: kickside.zendesk.connection:create_ticket
+          add_internal_note: kickside.zendesk.connection:add_internal_note
+          post_public_reply: kickside.zendesk.connection:post_public_reply
+          update_ticket: kickside.zendesk.connection:update_ticket
+
+  - name: get_status
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: get_status
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: delete
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: delete
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: test_connection
+    kind: function.lua
+    security: &conn_http_security
+      policies:
+        - kickside.zendesk.security:secret_context_dispatch
+        - kickside.zendesk.security:secret_context_read
+        - kickside.zendesk.security:deny_private_http
+        - kickside.zendesk.security:deny_plain_http
+        - kickside.zendesk.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.zendesk.client:service
+
+  - name: discover_resources
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: discover_resources
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_me
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: get_me
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_tickets
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_tickets
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_ticket
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: get_ticket
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_ticket_comments
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_ticket_comments
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: search_tickets
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: search_tickets
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_users
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_users
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_organizations
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_organizations
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_groups
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_groups
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_help_center_articles
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_help_center_articles
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_ticket_metrics
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: get_ticket_metrics
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: create_ticket
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: create_ticket
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: add_internal_note
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: add_internal_note
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: post_public_reply
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: post_public_reply
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: update_ticket
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: update_ticket
+    modules: [ctx]
+    imports: *conn_imports

@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zendesk.sink
+entries:
+  - name: ticket_note_sink_lib
+    kind: library.lua
+    meta:
+      comment: Shared Zendesk internal-note-only writable sink implementation.
+    source: file://ticket_note_sink.lua
+    modules: [ctx]
+    imports:
+      service: kickside.zendesk.client:service
+      url_guard: kickside.zendesk.client:url_guard
+      data_error: kickside.zendesk.client:data_error
+      writable: kickside.data:writable_sink
+
+  - name: write_ticket_note
+    kind: function.lua
+    security:
+      policies:
+        - kickside.zendesk.security:secret_context_dispatch
+        - kickside.zendesk.security:secret_context_read
+        - kickside.zendesk.security:deny_private_http
+        - kickside.zendesk.security:deny_plain_http
+        - kickside.zendesk.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write — appends a private internal triage note (public=false) to a Zendesk ticket. Never sends public customer replies.
+    source: file://_fn_write_ticket_note.lua
+    method: write
+    modules: [ctx]
+    imports:
+      implementation: kickside.zendesk.sink:ticket_note_sink_lib
+
+  - name: ticket_note_sink
+    kind: contract.binding
+    meta:
+      title: Zendesk Ticket Internal Note
+      icon: tabler:note
+      comment: Append a private internal triage note (public=false) to a Zendesk ticket. Public customer replies are unconditionally forbidden on this sink.
+      provider: zendesk
+      group: Support
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.zendesk.sink:write_ticket_note
+
+  - name: ticket_note
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Zendesk Ticket Internal Note
+      comment: Append private internal triage notes to Zendesk tickets from automated triage workflows (never emails customers).
+      icon: tabler:note
+    binding: kickside.zendesk.sink:ticket_note_sink
+    operations:
+      upsert: {}
+    input_schema: |
+      { "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ticket_id": { "type": "string", "description": "Numeric Zendesk ticket ID (or configured via dest_ref/config.ticket_id)." },
+          "body": { "type": "string", "description": "Private internal note text (public=false)." },
+          "content": { "type": "string", "description": "Alias for body when wiring generic content streams." }
+        } }
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: zendesk
+        title: Zendesk connection
+        description: Connected Zendesk instance configured with access_mode=read_write.
+      ticket_id:
+        picker: wc-schema-form
+        type: string
+        required: false
+        title: Default ticket ID
+        description: Optional fallback numeric ticket ID when not supplied per record in input.ticket_id or dest_ref.ticket_id.
+    output_schema: |
+      { "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["updated"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "ticket_id": { "type": "string" }
+            },
+            "required": ["ticket_id"]
+          },
+          "dest_version": { "type": "string" },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": { "type": "string" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"] }

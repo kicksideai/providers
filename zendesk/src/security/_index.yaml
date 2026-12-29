@@ -1,0 +1,275 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zendesk.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Zendesk
+      surface: kickside.zendesk
+      intent: module_access
+      includes:
+        - kickside.zendesk.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.zendesk:client
+        - kickside.zendesk:endpoints
+        - kickside.zendesk.connection:connection
+        - kickside.zendesk.connection:get_status
+        - kickside.zendesk.connection:test_connection
+        - kickside.zendesk.connection:discover_resources
+        - kickside.zendesk.connection:delete
+        - kickside.zendesk.connection:get_me
+        - kickside.zendesk.connection:list_tickets
+        - kickside.zendesk.connection:get_ticket
+        - kickside.zendesk.connection:list_ticket_comments
+        - kickside.zendesk.connection:search_tickets
+        - kickside.zendesk.connection:list_users
+        - kickside.zendesk.connection:list_organizations
+        - kickside.zendesk.connection:list_groups
+        - kickside.zendesk.connection:list_help_center_articles
+        - kickside.zendesk.connection:get_ticket_metrics
+        - kickside.zendesk.connection:create_ticket
+        - kickside.zendesk.connection:add_internal_note
+        - kickside.zendesk.connection:post_public_reply
+        - kickside.zendesk.connection:update_ticket
+        - kickside.zendesk.source:pull_tickets
+        - kickside.zendesk.source:pull_tickets_keys
+        - kickside.zendesk.source:pull_help_center_articles
+        - kickside.zendesk.source:pull_help_center_articles_keys
+        - kickside.zendesk.source:tickets_source
+        - kickside.zendesk.source:tickets
+        - kickside.zendesk.source:help_center_articles_source
+        - kickside.zendesk.source:help_center_articles
+        - kickside.zendesk.sink:write_ticket_note
+        - kickside.zendesk.sink:ticket_note_sink
+        - kickside.zendesk.sink:ticket_note
+        - kickside.zendesk.docs:pages.setup
+        - kickside.zendesk.docs:pages.safety_model
+        - kickside.zendesk.docs:pages.workflows
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.zendesk:client
+        - kickside.zendesk:endpoints
+        - kickside.zendesk.connection:connection
+        - kickside.zendesk.connection:get_status
+        - kickside.zendesk.connection:test_connection
+        - kickside.zendesk.connection:discover_resources
+        - kickside.zendesk.connection:delete
+        - kickside.zendesk.connection:get_me
+        - kickside.zendesk.connection:list_tickets
+        - kickside.zendesk.connection:get_ticket
+        - kickside.zendesk.connection:list_ticket_comments
+        - kickside.zendesk.connection:search_tickets
+        - kickside.zendesk.connection:list_users
+        - kickside.zendesk.connection:list_organizations
+        - kickside.zendesk.connection:list_groups
+        - kickside.zendesk.connection:list_help_center_articles
+        - kickside.zendesk.connection:get_ticket_metrics
+        - kickside.zendesk.connection:create_ticket
+        - kickside.zendesk.connection:add_internal_note
+        - kickside.zendesk.connection:post_public_reply
+        - kickside.zendesk.connection:update_ticket
+        - kickside.zendesk.source:pull_tickets
+        - kickside.zendesk.source:pull_tickets_keys
+        - kickside.zendesk.source:pull_help_center_articles
+        - kickside.zendesk.source:pull_help_center_articles_keys
+        - kickside.zendesk.source:tickets_source
+        - kickside.zendesk.source:help_center_articles_source
+        - kickside.zendesk.sink:write_ticket_note
+        - kickside.zendesk.sink:ticket_note_sink
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Zendesk Reader
+      surface: kickside.zendesk
+      intent: tool_access
+      comment: Read-only access to Zendesk tickets, comments, metrics, users, organizations, groups, and Help Center articles.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.zendesk:endpoints
+        - kickside.zendesk.traits:zendesk_reader
+        - kickside.zendesk.traits:preset.reader
+        - kickside.zendesk.traits:get_me_tool
+        - kickside.zendesk.traits:list_tickets_tool
+        - kickside.zendesk.traits:get_ticket_tool
+        - kickside.zendesk.traits:list_ticket_comments_tool
+        - kickside.zendesk.traits:search_tickets_tool
+        - kickside.zendesk.traits:list_users_tool
+        - kickside.zendesk.traits:list_organizations_tool
+        - kickside.zendesk.traits:list_groups_tool
+        - kickside.zendesk.traits:list_help_center_articles_tool
+        - kickside.zendesk.traits:get_ticket_metrics_tool
+      effect: allow
+
+  - name: triage_tools
+    kind: security.policy
+    meta:
+      title: Zendesk Triage
+      surface: kickside.zendesk
+      intent: tool_access
+      comment: Read access plus approval-gated private internal notes and ticket metadata updates (cannot email customers).
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.zendesk:endpoints
+        - kickside.zendesk.traits:zendesk_reader
+        - kickside.zendesk.traits:zendesk_triage
+        - kickside.zendesk.traits:preset.reader
+        - kickside.zendesk.traits:get_me_tool
+        - kickside.zendesk.traits:list_tickets_tool
+        - kickside.zendesk.traits:get_ticket_tool
+        - kickside.zendesk.traits:list_ticket_comments_tool
+        - kickside.zendesk.traits:search_tickets_tool
+        - kickside.zendesk.traits:list_users_tool
+        - kickside.zendesk.traits:list_organizations_tool
+        - kickside.zendesk.traits:list_groups_tool
+        - kickside.zendesk.traits:list_help_center_articles_tool
+        - kickside.zendesk.traits:get_ticket_metrics_tool
+        - kickside.zendesk.traits:add_internal_note_tool
+        - kickside.zendesk.traits:update_ticket_tool
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Zendesk Operator
+      surface: kickside.zendesk
+      intent: tool_access
+      comment: Full superset — read tools plus approval-gated internal notes, ticket updates, ticket creation, and double-gated public replies.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.zendesk:endpoints
+        - kickside.zendesk.traits:zendesk_reader
+        - kickside.zendesk.traits:zendesk_triage
+        - kickside.zendesk.traits:zendesk_agent
+        - kickside.zendesk.traits:preset.reader
+        - kickside.zendesk.traits:preset.operator
+        - kickside.zendesk.traits:get_me_tool
+        - kickside.zendesk.traits:list_tickets_tool
+        - kickside.zendesk.traits:get_ticket_tool
+        - kickside.zendesk.traits:list_ticket_comments_tool
+        - kickside.zendesk.traits:search_tickets_tool
+        - kickside.zendesk.traits:list_users_tool
+        - kickside.zendesk.traits:list_organizations_tool
+        - kickside.zendesk.traits:list_groups_tool
+        - kickside.zendesk.traits:list_help_center_articles_tool
+        - kickside.zendesk.traits:get_ticket_metrics_tool
+        - kickside.zendesk.traits:create_ticket_tool
+        - kickside.zendesk.traits:add_internal_note_tool
+        - kickside.zendesk.traits:update_ticket_tool
+        - kickside.zendesk.traits:post_public_reply_tool
+      effect: allow
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.zendesk.connection:connection
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'https://100.100.100.200*'
+        - 'https://[::ffff:100.100.100.200]*'
+        - 'https://[::ffff:6464:64c8]*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://169.254.*'
+        - 'http://100.100.100.200*'
+        - 'http://[::ffff:100.100.100.200]*'
+        - 'http://[::ffff:6464:64c8]*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe80:*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
+      effect: deny

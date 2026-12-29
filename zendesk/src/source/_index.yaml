@@ -1,0 +1,212 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zendesk.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared pullable source implementation for Zendesk tickets and Help Center articles (KB10-compatible).
+    source: file://pull_core.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.zendesk.client:service
+      url_guard: kickside.zendesk.client:url_guard
+      markdown: kickside.zendesk.client:markdown
+      data_error: kickside.zendesk.client:data_error
+
+  - name: pull_tickets
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.zendesk.security:secret_context_dispatch
+        - kickside.zendesk.security:secret_context_read
+        - kickside.zendesk.security:deny_private_http
+        - kickside.zendesk.security:deny_plain_http
+        - kickside.zendesk.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for Zendesk Support tickets.
+    source: file://pull.lua
+    method: tickets
+    imports: &source_imports
+      pull_core: kickside.zendesk.source:pull_core
+
+  - name: pull_tickets_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Zendesk tickets listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: tickets_keys
+    imports: *source_imports
+
+  - name: pull_help_center_articles
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for Zendesk Help Center articles (clean Markdown for KB10).
+    source: file://pull.lua
+    method: help_center_articles
+    imports: *source_imports
+
+  - name: pull_help_center_articles_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Zendesk Help Center article listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: help_center_articles_keys
+    imports: *source_imports
+
+  - name: tickets_source
+    kind: contract.binding
+    meta:
+      title: Zendesk Tickets
+      icon: tabler:ticket
+      comment: Pull Zendesk Support tickets on a schedule with cursor pagination, backfill_since filtering, and upsert/delete ops for Work, CRM, Dashboards, and SLA alerts.
+      provider: zendesk
+      group: Support
+      class: [kickside.issues]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.zendesk.source:pull_tickets
+
+  - name: tickets
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Zendesk Tickets
+      comment: Watch Zendesk Support tickets for new and updated requests to drive Work, CRM, Dashboards, and SLA alerts.
+      icon: tabler:ticket
+    binding: kickside.zendesk.source:tickets_source
+    reconcile:
+      pull_keys: kickside.zendesk.source:pull_tickets_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: zendesk
+        title: Zendesk connection
+        description: Connected Zendesk Support instance.
+      group_id:
+        picker: wc-schema-form
+        type: string
+        required: false
+        title: Group ID filter
+        description: Optional numeric Zendesk support group ID to filter pulled tickets.
+      status:
+        picker: wc-schema-form
+        type: string
+        required: false
+        enum: [new, open, pending, hold, solved, closed]
+        title: Status filter
+        description: Optional ticket status filter.
+      backfill_since:
+        picker: wc-schema-form
+        type: string
+        format: date-time
+        required: false
+        title: Backfill since
+        description: Optional ISO-8601 timestamp. Initial sync only emits tickets updated at or after this time.
+    output_schema: |
+      { "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "entity": { "type": "string", "const": "ticket" },
+          "subject": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "content": { "type": "string" },
+          "content_type": { "type": "string", "const": "text/plain" },
+          "status": { "type": ["string", "null"] },
+          "priority": { "type": ["string", "null"] },
+          "type": { "type": ["string", "null"] },
+          "requester_id": { "type": ["string", "null"] },
+          "assignee_id": { "type": ["string", "null"] },
+          "group_id": { "type": ["string", "null"] },
+          "organization_id": { "type": ["string", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "source_url": { "type": "string" },
+          "created_at": { "type": ["string", "null"] },
+          "updated_at": { "type": ["string", "null"] },
+          "properties": { "type": "object" }
+        },
+        "required": ["id", "entity", "subject", "title", "description", "content", "content_type", "tags", "source_url", "properties"] }
+
+  - name: help_center_articles_source
+    kind: contract.binding
+    meta:
+      title: Zendesk Help Center Articles
+      icon: tabler:book
+      comment: Pull Zendesk Help Center articles converted to clean Markdown with upsert ops so they sync directly into KB10.
+      provider: zendesk
+      group: Support
+      class: [kickside.docs]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.zendesk.source:pull_help_center_articles
+
+  - name: help_center_articles
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Zendesk Help Center Articles
+      comment: Sync Zendesk Help Center articles as clean Markdown directly into KB10 knowledge bases.
+      icon: tabler:book
+    binding: kickside.zendesk.source:help_center_articles_source
+    reconcile:
+      pull_keys: kickside.zendesk.source:pull_help_center_articles_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: zendesk
+        title: Zendesk connection
+        description: Connected Zendesk Help Center instance.
+      locale:
+        picker: wc-schema-form
+        type: string
+        required: false
+        title: Locale
+        description: Optional Help Center locale (for example en-us). Leave blank for all locales.
+      include_drafts:
+        picker: wc-schema-form
+        type: boolean
+        required: false
+        default: false
+        title: Include drafts
+        description: When false (default), draft articles are excluded from KB10 sync.
+      backfill_since:
+        picker: wc-schema-form
+        type: string
+        format: date-time
+        required: false
+        title: Backfill since
+        description: Optional ISO-8601 timestamp. Initial sync only emits articles updated at or after this time.
+    output_schema: |
+      { "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "entity": { "type": "string", "const": "article" },
+          "title": { "type": "string" },
+          "content": { "type": "string", "description": "Clean Markdown converted from Zendesk Help Center HTML." },
+          "content_type": { "type": "string", "const": "text/markdown" },
+          "source_url": { "type": ["string", "null"] },
+          "locale": { "type": ["string", "null"] },
+          "section_id": { "type": ["string", "null"] },
+          "draft": { "type": "boolean" },
+          "outdated": { "type": "boolean" },
+          "label_names": { "type": "array", "items": { "type": "string" } },
+          "updated_at": { "type": ["string", "null"] },
+          "properties": { "type": "object" }
+        },
+        "required": ["id", "entity", "title", "content", "content_type", "draft", "outdated", "label_names", "properties"] }
