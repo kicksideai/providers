@@ -190,9 +190,10 @@ function M.list_channels(args: any): (any?, error?)
     local res, rerr = transport.list_conversations(conn :: types.Conn, { limit = args.limit, cursor = args.cursor, types = args.types })
     if rerr then return nil, rerr end
     if not res.success then return slack_failure(res) end
-    local meta = type(res.data) == "table" and (res.data :: any).response_metadata or nil
+    local data = type(res.data) == "table" and (res.data :: any) or {}
+    local meta = type(data.response_metadata) == "table" and data.response_metadata or nil
     local next_cursor = type(meta) == "table" and type(meta.next_cursor) == "string" and meta.next_cursor ~= "" and meta.next_cursor or nil
-    return { success = true, channels = (res.data :: any).channels or {}, next_cursor = next_cursor }
+    return { success = true, channels = type(data.channels) == "table" and data.channels or {}, next_cursor = next_cursor }
 end
 
 function M.get_channel(args: any): (any?, error?)
@@ -204,7 +205,8 @@ function M.get_channel(args: any): (any?, error?)
     local res, rerr = transport.conversation_info(conn :: types.Conn, channel_id)
     if rerr then return nil, rerr end
     if not res.success then return slack_failure(res) end
-    return { success = true, channel = (res.data :: any).channel }
+    local data = type(res.data) == "table" and (res.data :: any) or {}
+    return { success = true, channel = data.channel }
 end
 
 function M.get_messages(args: any): (any?, error?)
@@ -218,9 +220,10 @@ function M.get_messages(args: any): (any?, error?)
     })
     if rerr then return nil, rerr end
     if not res.success then return slack_failure(res) end
-    local meta = type(res.data) == "table" and (res.data :: any).response_metadata or nil
+    local data = type(res.data) == "table" and (res.data :: any) or {}
+    local meta = type(data.response_metadata) == "table" and data.response_metadata or nil
     local next_cursor = type(meta) == "table" and type(meta.next_cursor) == "string" and meta.next_cursor ~= "" and meta.next_cursor or nil
-    return { success = true, channel_id = channel_id, messages = (res.data :: any).messages or {}, next_cursor = next_cursor }
+    return { success = true, channel_id = channel_id, messages = type(data.messages) == "table" and data.messages or {}, next_cursor = next_cursor }
 end
 
 function M.get_message(args: any): (any?, error?)
@@ -251,9 +254,10 @@ function M.list_users(args: any): (any?, error?)
     local res, rerr = transport.users_list(conn :: types.Conn, { limit = args.limit, cursor = args.cursor })
     if rerr then return nil, rerr end
     if not res.success then return slack_failure(res) end
-    local meta = type(res.data) == "table" and (res.data :: any).response_metadata or nil
+    local data = type(res.data) == "table" and (res.data :: any) or {}
+    local meta = type(data.response_metadata) == "table" and data.response_metadata or nil
     local next_cursor = type(meta) == "table" and type(meta.next_cursor) == "string" and meta.next_cursor ~= "" and meta.next_cursor or nil
-    return { success = true, users = (res.data :: any).members or {}, next_cursor = next_cursor }
+    return { success = true, users = type(data.members) == "table" and data.members or {}, next_cursor = next_cursor }
 end
 
 function M.get_user(args: any): (any?, error?)
@@ -265,7 +269,8 @@ function M.get_user(args: any): (any?, error?)
     local res, rerr = transport.users_info(conn :: types.Conn, user_id)
     if rerr then return nil, rerr end
     if not res.success then return slack_failure(res) end
-    return { success = true, user = (res.data :: any).user }
+    local data = type(res.data) == "table" and (res.data :: any) or {}
+    return { success = true, user = data.user }
 end
 
 function M.post_message(args: any): (any?, error?)
@@ -285,7 +290,8 @@ function M.post_message(args: any): (any?, error?)
     local res, rerr = transport.post_message(conn :: types.Conn, channel_id, payload)
     if rerr then return nil, rerr end
     if not res.success then return slack_failure(res) end
-    return { success = true, channel_id = channel_id, message_ts = (res.data :: any).ts, message = (res.data :: any).message }
+    local data = type(res.data) == "table" and (res.data :: any) or {}
+    return { success = true, channel_id = channel_id, message_ts = data.ts, message = data.message }
 end
 
 function M.add_reaction(args: any): (any?, error?)

@@ -25,15 +25,26 @@ local function define_tests()
             test.ok(err:find("non-text", 1, true) ~= nil)
         end)
 
-        test.it("validates wss:// urls and rejects plain ws, userinfo, and private/loopback hosts", function()
-            local ok, err = socket_api.validate_wss_url("wss://wss-primary.slack.com/link/?ticket=abc")
-            test.is_nil(err)
-            test.not_nil(ok)
+        test.it("validates wss:// urls against official Slack Socket Mode hosts and rejects private, non-canonical IP, and arbitrary public hosts", function()
+            for _, allowed in ipairs({
+                "wss://wss-primary.slack.com/link/?ticket=abc",
+                "wss://wss-backup.slack.com/link/?ticket=abc",
+                "wss://wss-mobile.slack.com/link/?ticket=abc",
+                "wss://primary.slack-msgs.com/link/?ticket=abc",
+            }) do
+                local ok, err = socket_api.validate_wss_url(allowed)
+                test.is_nil(err, "expected allowed: " .. allowed)
+                test.not_nil(ok, "expected allowed: " .. allowed)
+            end
             for _, bad in ipairs({
                 "ws://wss-primary.slack.com/link/",
                 "https://wss-primary.slack.com/link/",
                 "wss://user:pass@wss-primary.slack.com/link/",
                 "wss://slack.com\\@127.0.0.1/",
+                "wss://127.0.0.1.nip.io/link",
+                "wss://localtest.me/link",
+                "wss://evil.example/link",
+                "wss://evil-slack.com/link",
                 "wss://localhost./link/",
                 "wss://foo.local./link/",
                 "wss://foo.internal./link/",
