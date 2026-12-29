@@ -9,9 +9,15 @@ type JsonMap = { [string]: unknown }
 
 local M = {}
 
+local function trim_nonempty(value: unknown): boolean
+    if type(value) ~= "string" then return false end
+    local trimmed = ((value :: string):gsub("^%s+", ""):gsub("%s+$", ""))
+    return trimmed ~= ""
+end
+
 function M.available(_value: unknown, injected_config: any?): JsonMap
     local cfg: any = injected_config or config
-    return { available = cfg.get("api_key", SETTINGS_NS) ~= nil }
+    return { available = trim_nonempty(cfg.get("api_key", SETTINGS_NS)) }
 end
 
 return M

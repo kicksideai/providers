@@ -17,13 +17,6 @@ entries:
     actions:
     - registry.get
     - registry.find
-    - contract.get
-    - contract.open
-    - contract.call
-    - contract.implementations
-    - contract.security
-    - funcs.call
-    - funcs.security
     effect: allow
 - name: module_runtime
   kind: security.policy
@@ -32,11 +25,9 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.webscout.providers.tavily:*
-    - kickside.webscout.providers.tavily.security:*
+    - kickside.webscout.providers.tavily:search
+    - kickside.webscout.providers.tavily:available
     actions:
-    - registry.get
-    - registry.find
     - contract.get
     - contract.open
     - contract.call

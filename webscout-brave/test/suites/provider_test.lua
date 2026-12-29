@@ -228,6 +228,79 @@ local function define_tests()
             if not ok then error(call_err) end
         end)
 
+        test.it("drops non-http(s), credentialed, and private result URLs while preserving fc*/fd* public domains", function()
+            local mixed = [[{"web":{"results":[
+              {"title":"FDA","url":"https://fda.gov/drugs","description":"Public FDA"},
+              {"title":"FCC","url":"https://fcc.gov/rules","description":"Public FCC"},
+              {"title":"FDIC","url":"https://fdic.gov/banks","description":"Public FDIC"},
+              {"title":"FC","url":"https://fc.com/info","description":"Public FC"},
+              {"title":"XSS","url":"javascript:alert(1)","description":"bad"},
+              {"title":"Data","url":"data:text/html,hi","description":"bad"},
+              {"title":"File","url":"file:///etc/passwd","description":"bad"},
+              {"title":"Creds","url":"https://user:pass@example.com/","description":"bad"},
+              {"title":"Loopback","url":"http://127.0.0.1/admin","description":"bad"},
+              {"title":"Backslash","url":"http://127.0.0.1\\foo","description":"bad"},
+              {"title":"Meta","url":"http://169.254.169.254/latest","description":"bad"},
+              {"title":"Mapped","url":"http://[::ffff:169.254.169.254]/latest","description":"bad"},
+              {"title":"NAT64","url":"http://[64:ff9b::127.0.0.1]/admin","description":"bad"},
+              {"title":"SixToFour","url":"http://[2002:7f00:0001::1]/admin","description":"bad"}
+            ]}}]]
+            local result, err = search.search(ARGS, {
+                config = config_of("token", {}),
+                client = responder(mixed, {}),
+            })
+            test.is_nil(err)
+            test.eq(result.count, 4)
+            test.eq(result.results[1].link, "https://fda.gov/drugs")
+            test.eq(result.results[2].link, "https://fcc.gov/rules")
+            test.eq(result.results[3].link, "https://fdic.gov/banks")
+            test.eq(result.results[4].link, "https://fc.com/info")
+        end)
+
+        test.it("suppresses raw 5xx upstream bodies, clamps transport limits, rejects control-char user_agent, trims whitespace keys, and validates num", function()
+            -- Whitespace-only API key is unconfigured
+            test.eq(available.available(nil, config_of("   \t\n ", {})).available, false)
+            local ws_res, ws_err = search.search(ARGS, { config = config_of("   ", {}), client = responder(BODY, {}) })
+            test.is_nil(ws_res)
+            test.contains(tostring(ws_err), "not configured")
+
+            -- 5xx upstream body is never leaked
+            local r500, e500 = search.search(ARGS, {
+                config = config_of("token", {}),
+                client = { get = function() return { status_code = 502, body = "secret internal stack trace" }, nil end },
+            })
+            test.is_nil(r500)
+            test.eq(e500:message(), "Search API error: 502")
+            test.is_nil((e500:message():find("stack trace", 1, true)))
+
+            -- Transport limits are clamped to safe upper bounds and num is clamped to 20
+            local seen: any = {}
+            local ok_res, ok_err = search.search({
+                query = "q",
+                num = 500,
+                offset = 0,
+                max_response_body = 999999999,
+                timeout = 9999,
+            }, {
+                config = config_of("token", {}),
+                client = responder(BODY, seen),
+            })
+            test.is_nil(ok_err)
+            test.not_nil(ok_res)
+            test.contains(seen.url, "count=20")
+            test.eq(seen.options.max_response_body, 10 * 1024 * 1024)
+            test.eq(seen.options.timeout, 60)
+
+            -- Invalid num <= 0 and CRLF user_agent are rejected
+            local bad_num, bad_num_err = search.search({ query = "q", num = 0, offset = 0 }, { config = config_of("token", {}), client = responder(BODY, {}) })
+            test.is_nil(bad_num)
+            test.contains(tostring(bad_num_err), "num")
+
+            local bad_ua, bad_ua_err = search.search({ query = "q", num = 4, offset = 0, user_agent = "Bad\r\nX-Inject: 1" }, { config = config_of("token", {}), client = responder(BODY, {}) })
+            test.is_nil(bad_ua)
+            test.contains(tostring(bad_ua_err), "control")
+        end)
+
     end)
 end
 

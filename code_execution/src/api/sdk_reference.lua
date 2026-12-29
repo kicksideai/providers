@@ -26,10 +26,16 @@ local function csv_ids(raw: any): any
     return out
 end
 
+local function is_finite_integer(value: number?): boolean
+    if type(value) ~= "number" then return false end
+    local n = value :: number
+    return n == n and n ~= math.huge and n ~= -math.huge and n == math.floor(n)
+end
+
 local function query_limit(raw: any): (number?, string?)
     if raw == nil or raw == "" then return 25, nil end
     local value = tonumber(raw)
-    if not value or value ~= math.floor(value) or value < 1 or value > MAX_LIMIT then
+    if not is_finite_integer(value) or (value :: number) < 1 or (value :: number) > MAX_LIMIT then
         return nil, "limit must be an integer between 1 and " .. tostring(MAX_LIMIT)
     end
     return value, nil
@@ -71,10 +77,13 @@ local function handler()
     end
 
     local cursor = req:query("cursor")
-    if cursor and (not tonumber(cursor) or tonumber(cursor) < 0 or tonumber(cursor) ~= math.floor(tonumber(cursor))) then
-        res:set_status(http.STATUS.BAD_REQUEST)
-        res:write_json({success = false, error = "cursor must be a nonnegative tool offset"})
-        return
+    if cursor ~= nil and cursor ~= "" then
+        local cursor_num = tonumber(cursor)
+        if not is_finite_integer(cursor_num) or (cursor_num :: number) < 0 then
+            res:set_status(http.STATUS.BAD_REQUEST)
+            res:write_json({success = false, error = "cursor must be a nonnegative tool offset"})
+            return
+        end
     end
     local reference = surface.build_reference(tools, {q = req:query("q"), limit = limit, cursor = cursor,
         fields = csv_ids(req:query("fields"))})
