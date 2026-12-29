@@ -268,7 +268,7 @@ entries:
           "properties": {
             "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
             "project_id": { "type": "string", "description": "Filter by Vercel project ID or name." },
-            "state": { "type": "string", "enum": ["BUILDING", "ERROR", "INITIALIZING", "QUEUED", "READY", "CANCELED"], "description": "Filter by deployment state." },
+            "state": { "type": "string", "enum": ["BUILDING", "BLOCKED", "ERROR", "INITIALIZING", "QUEUED", "READY", "CANCELED"], "description": "Filter by deployment state." },
             "target": { "type": "string", "enum": ["production", "preview"], "description": "Filter by deployment target." },
             "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum deployments to return (default 20, max 100)." },
             "since": { "type": "integer", "description": "Only return deployments created after this Unix millisecond timestamp." },

@@ -111,7 +111,8 @@ local function send_request(
     body: any?,
     include_team: boolean,
     deadline: string?,
-    extra_secrets: { string }?
+    extra_secrets: { string }?,
+    allow_empty_2xx: boolean?
 ): (any?, error?)
     local q: { [string]: string? } = {}
     if type(params) == "table" then
@@ -210,14 +211,17 @@ local function send_request(
     end
 
     if status >= 200 and status < 300 then
-        if decode_err then
+        if decode_err or (raw == "" and status ~= 204 and allow_empty_2xx ~= true) then
+            local msg = raw == ""
+                and "Vercel returned empty response body"
+                or "Vercel returned malformed JSON response"
             return {
                 success = false,
                 status_code = status,
                 error_code = "invalid_response",
                 error_kind = "invalid_response",
-                error = "Vercel returned malformed JSON response",
-                message = "Vercel returned malformed JSON response",
+                error = msg,
+                message = msg,
                 retryable = true,
             }, nil
         end
@@ -365,7 +369,7 @@ function M.promote_deployment(conn: any, project_ref: string, deployment_id: str
     local did, d_err = url_guard.validate_id(deployment_id, "deployment_id")
     if not did then return nil, d_err end
     local path = "/v10/projects/" .. url_guard.encode_component(pref :: string) .. "/promote/" .. url_guard.encode_component(did :: string)
-    return send_request(conn, "POST", path, nil, {}, true, deadline, nil)
+    return send_request(conn, "POST", path, nil, {}, true, deadline, nil, true)
 end
 
 function M.rollback_deployment(conn: any, project_ref: string, deployment_id: string, deadline: string?): (any?, error?)
@@ -374,7 +378,7 @@ function M.rollback_deployment(conn: any, project_ref: string, deployment_id: st
     local did, d_err = url_guard.validate_id(deployment_id, "deployment_id")
     if not did then return nil, d_err end
     local path = "/v9/projects/" .. url_guard.encode_component(pref :: string) .. "/rollback/" .. url_guard.encode_component(did :: string)
-    return send_request(conn, "POST", path, nil, {}, true, deadline, nil)
+    return send_request(conn, "POST", path, nil, {}, true, deadline, nil, true)
 end
 
 function M.cancel_deployment(conn: any, deployment_id: string, deadline: string?): (any?, error?)

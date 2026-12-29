@@ -28,6 +28,7 @@ local TERMINAL_STATES: { [string]: boolean } = {
 
 local VALID_DEPLOY_STATES: { [string]: boolean } = {
     BUILDING = true,
+    BLOCKED = true,
     ERROR = true,
     INITIALIZING = true,
     QUEUED = true,
@@ -39,10 +40,13 @@ local STATE_RANK: { [string]: number } = {
     QUEUED = 1,
     INITIALIZING = 2,
     BUILDING = 3,
-    CANCELED = 4,
-    ERROR = 5,
-    READY = 6,
+    BLOCKED = 4,
+    CANCELED = 5,
+    ERROR = 6,
+    READY = 7,
 }
+
+local UNKNOWN_STATE_RANK = 8
 
 local function trim(v: any): string
     if type(v) ~= "string" then return "" end
@@ -147,6 +151,13 @@ local function parse_since_ms(raw: any): (number?, string?)
     return math.floor(parsed:unix() * 1000), nil
 end
 
+local function is_deadline_elapsed(deadline: string?): boolean
+    if type(deadline) ~= "string" or deadline == "" then return false end
+    local parsed, err = time.parse(time.RFC3339, deadline)
+    if err or not parsed then return false end
+    return parsed:sub(time.now()):seconds() <= 0
+end
+
 local function ms_to_rfc3339(ms: any): string?
     local n = tonumber(ms)
     if not n or n ~= n or n <= 0 then
@@ -160,7 +171,7 @@ end
 function M.item_from(dep: { [string]: any }): { [string]: any }
     local id = nonempty(dep.id, dep.uid)
     local state = tostring(dep.state or "UNKNOWN")
-    local rank = STATE_RANK[state] or 0
+    local rank = STATE_RANK[state] or UNKNOWN_STATE_RANK
     local version_int = max_positive_ts(dep.ready_at, dep.building_at, dep.created_at)
     local occurred_at = ms_to_rfc3339(dep.created_at)
     local key = "vercel:deployment:" .. id
@@ -316,6 +327,9 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
     local prev_pending = load_pending(cursor.pending)
     if initial_until == nil then
         for _, entry in ipairs(prev_pending) do
+            if is_deadline_elapsed(deadline) then
+                return data_failure("provider_unavailable", "Vercel pull deadline elapsed", true, "provider"), nil
+            end
             local dep_res, dep_err = svc.get_deployment(component_id, { deployment_id = entry.id }, deadline)
             if dep_err then
                 if is_project_not_allowed_error(dep_err) then
@@ -324,6 +338,9 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
                     return nil, dep_err
                 elseif errors.is(dep_err, errors.NOT_FOUND) then
                     return data_failure("not_found", tostring(dep_err), false, "connection"), nil
+                elseif errors.is(dep_err, errors.UNAVAILABLE) then
+                    -- Short-circuit immediately on deadline expiry / transport unavailability.
+                    return data_failure("provider_unavailable", tostring(dep_err), true, "provider"), nil
                 else
                     -- Transient error: keep in pending to retry on next poll.
                     track_pending(entry.id, entry.state, false)
@@ -379,6 +396,9 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
     -- in `cursor.pending`, ensuring later transitions into `state_filter` are
     -- never missed after `high_water_ms` advances.
     for _page = 1, MAX_INTERNAL_PAGES do
+        if is_deadline_elapsed(deadline) then
+            return data_failure("provider_unavailable", "Vercel pull deadline elapsed", true, "provider"), nil
+        end
         local res, s_err = svc.list_deployments(component_id, {
             project_id = project_filter,
             target = target_filter,
@@ -419,17 +439,18 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
                 local created_ms = tonumber(dep.created_at) or 0
                 if not backfill_ms or created_ms == 0 or created_ms >= backfill_ms then
                     page_all_before_backfill = false
-                    local dep_state = tostring(dep.state or "UNKNOWN")
-                    if dep_id ~= "" then
-                        track_pending(dep_id, dep_state, true)
-                    end
                     if created_ms > max_created then
                         max_created = created_ms
                     end
-                    local matches_state = (not state_filter) or (dep_state == state_filter)
-                    if matches_state and not emitted_ids[dep_id] then
-                        items[#items + 1] = M.item_from(dep)
-                        if dep_id ~= "" then emitted_ids[dep_id] = true end
+                    -- Skip malformed rows missing both id and uid (never emit empty item_key).
+                    if dep_id ~= "" then
+                        local dep_state = tostring(dep.state or "UNKNOWN")
+                        track_pending(dep_id, dep_state, true)
+                        local matches_state = (not state_filter) or (dep_state == state_filter)
+                        if matches_state and not emitted_ids[dep_id] then
+                            items[#items + 1] = M.item_from(dep)
+                            emitted_ids[dep_id] = true
+                        end
                     end
                 end
             end

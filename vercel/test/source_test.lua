@@ -650,25 +650,110 @@ local function define_tests()
         end)
 
         test.it("enforces monotonic source_version, config.project_id on prev_pending, req.component_id fallback, malformed 2xx fail-closed, and get_project 429/503 propagation", function()
-            -- Strictly monotonic source_version across BUILDING(building_at=105) -> CANCELED(created_at=100, ready_at=0) -> ERROR -> READY
+            -- Strictly monotonic source_version across QUEUED -> BUILDING -> BLOCKED -> CANCELED -> ERROR -> READY -> UNKNOWN_FUTURE
+            local v_queued = pull_core.item_from({ id = "dpl_m", name = "web", state = "QUEUED", created_at = 100 }).source_version
             local v_building = pull_core.item_from({ id = "dpl_m", name = "web", state = "BUILDING", created_at = 100, building_at = 105 }).source_version
+            local v_blocked = pull_core.item_from({ id = "dpl_m", name = "web", state = "BLOCKED", created_at = 100 }).source_version
             local v_canceled = pull_core.item_from({ id = "dpl_m", name = "web", state = "CANCELED", created_at = 100, ready_at = 0 }).source_version
             local v_error = pull_core.item_from({ id = "dpl_m", name = "web", state = "ERROR", created_at = 100 }).source_version
             local v_ready = pull_core.item_from({ id = "dpl_m", name = "web", state = "READY", created_at = 100, ready_at = 120 }).source_version
-            test.is_true(v_canceled > v_building, "CANCELED must sort after BUILDING: " .. v_canceled .. " vs " .. v_building)
+            local v_future = pull_core.item_from({ id = "dpl_m", name = "web", state = "FUTURE_STATE", created_at = 100 }).source_version
+            test.is_true(v_building > v_queued)
+            test.is_true(v_blocked > v_building)
+            test.is_true(v_canceled > v_blocked, "CANCELED must sort after BLOCKED: " .. v_canceled .. " vs " .. v_blocked)
             test.is_true(v_error > v_canceled)
             test.is_true(v_ready > v_error)
+            test.is_true(v_future > v_ready)
 
-            -- Malformed 200 HTML response fails closed with retriable provider_unavailable (never empty reconcile keys!)
+            -- Malformed 200 HTML, empty 200, and wrong-shape {} 200 all fail closed with retriable provider_unavailable (never empty reconcile keys!)
+            for _, bad_reply in ipairs({
+                { status_code = 200, body = "<html>proxy error</html>" },
+                { status_code = 200, body = "" },
+                { status_code = 200, body = "{}" },
+            }) do
+                with_mocks({ token = stub_token, access_mode = "read_only" }, function()
+                    return bad_reply, nil
+                end, function()
+                    local kp, ke = pull_core.pull_keys({ cursor = nil, limit = 10, config = { connection_id = "conn-1" } })
+                    test.is_nil(ke)
+                    test.is_false(kp.success)
+                    test.eq(kp.error.code, "provider_unavailable")
+                    test.is_true(kp.error.retriable)
+                end)
+            end
+
+            -- config.state="BLOCKED" is accepted and rows missing both id & uid are skipped cleanly
             with_mocks({ token = stub_token, access_mode = "read_only" }, function()
-                return { status_code = 200, body = "<html>proxy error</html>" }, nil
+                return {
+                    status_code = 200,
+                    body = json.encode({
+                        deployments = {
+                            { name = "orphan-no-id", projectId = "prj_web", readyState = "BLOCKED", createdAt = 1730000105000 },
+                            { uid = "dpl_blocked_1", name = "web-prod", projectId = "prj_web", readyState = "BLOCKED", createdAt = 1730000100000 },
+                        },
+                        pagination = { count = 2, next = nil },
+                    }),
+                }, nil
             end, function()
-                local kp, ke = pull_core.pull_keys({ cursor = nil, limit = 10, config = { connection_id = "conn-1" } })
-                test.is_nil(ke)
-                test.is_false(kp.success)
-                test.eq(kp.error.code, "provider_unavailable")
-                test.is_true(kp.error.retriable)
+                local bres, berr = pull_core.pull({ cursor = nil, limit = 10, config = { connection_id = "conn-1", state = "BLOCKED" } })
+                test.is_nil(berr)
+                test.is_true(bres.success)
+                test.eq(#bres.items, 1)
+                test.eq(bres.items[1].item_key, "vercel:deployment:dpl_blocked_1")
+                test.eq(bres.items[1].payload.state, "BLOCKED")
             end)
+
+            -- Deadline expiry in prev_pending short-circuits immediately (call count == 1 on UNAVAILABLE, 0 on already-elapsed deadline)
+            local dl_calls = 0
+            local dl_svc = {
+                get_deployment = function()
+                    dl_calls = dl_calls + 1
+                    return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Vercel request deadline elapsed", retryable = true })
+                end,
+                list_deployments = function()
+                    error("list_deployments must not be called after prev_pending deadline expiry")
+                end,
+            }
+            local dl_res, dl_err = pull_core.pull({
+                cursor = {
+                    high_water_ms = 1730000100000,
+                    pending = {
+                        { id = "dpl_1", state = "BUILDING" },
+                        { id = "dpl_2", state = "BUILDING" },
+                        { id = "dpl_3", state = "BUILDING" },
+                    },
+                },
+                limit = 10,
+                config = { connection_id = "conn-1" },
+            }, nil, { service = dl_svc })
+            test.is_nil(dl_err)
+            test.is_false(dl_res.success)
+            test.eq(dl_calls, 1)
+            test.eq(dl_res.error.code, "provider_unavailable")
+            test.is_true(dl_res.error.retriable)
+
+            local past_calls = 0
+            local past_svc = {
+                get_deployment = function()
+                    past_calls = past_calls + 1
+                    return { success = true, deployment = {} }, nil
+                end,
+                list_deployments = function()
+                    past_calls = past_calls + 1
+                    return { success = true, deployments = {} }, nil
+                end,
+            }
+            local past_res, past_err = pull_core.pull({
+                cursor = { high_water_ms = 1730000100000, pending = { { id = "dpl_1", state = "BUILDING" } } },
+                limit = 10,
+                deadline = "2020-01-01T00:00:00Z",
+                config = { connection_id = "conn-1" },
+            }, nil, { service = past_svc })
+            test.is_nil(past_err)
+            test.is_false(past_res.success)
+            test.eq(past_calls, 0)
+            test.eq(past_res.error.code, "provider_unavailable")
+            test.is_true(past_res.error.retriable)
 
             -- get_project 429/503 under name-based allowed_project_ids propagates rate_limited / provider_unavailable (never drops pending or wipes keys)
             for _, tc in ipairs({

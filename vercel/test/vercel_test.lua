@@ -143,7 +143,14 @@ local function define_tests()
                     test.is_true(encoded:find(s, 1, true) == nil, "secret leaked in list_env_vars output: " .. s)
                 end
 
-                -- git_branch with non-preview target in list_env_vars must be rejected with INVALID
+                -- git_branch with missing target or non-preview target in list_env_vars must be rejected with INVALID
+                local bad_lb_nil, bad_lb_nil_err = service.list_env_vars("conn-1", {
+                    project_id = "prj_web",
+                    git_branch = "feat/demo",
+                })
+                test.is_nil(bad_lb_nil)
+                test.eq(bad_lb_nil_err:kind(), errors.INVALID)
+
                 local bad_lb, bad_lb_err = service.list_env_vars("conn-1", {
                     project_id = "prj_web",
                     target = "production",
@@ -445,6 +452,33 @@ local function define_tests()
                 test.is_nil(empty_t)
                 test.eq(empty_t_err:kind(), errors.INVALID)
 
+                -- Non-string env var type (123, true, {}) must be rejected with INVALID
+                for _, bad_type in ipairs({ 123, true, {} }) do
+                    local bt, bt_err = service.upsert_env_var("conn-1", {
+                        project_id = "prj_web",
+                        key = "BAD_TYPE_KEY",
+                        value = env_secret_val,
+                        type = bad_type,
+                        target = { "production" },
+                        confirm = true,
+                    })
+                    test.is_nil(bt)
+                    test.eq(bt_err:kind(), errors.INVALID)
+                end
+
+                -- git_branch with multi-target {"preview","production"} must be rejected with INVALID (preview-only)
+                local bad_br_multi, bad_br_multi_err = service.upsert_env_var("conn-1", {
+                    project_id = "prj_web",
+                    key = "BRANCH_KEY",
+                    value = env_secret_val,
+                    type = "encrypted",
+                    target = { "preview", "production" },
+                    git_branch = "feat/demo",
+                    confirm = true,
+                })
+                test.is_nil(bad_br_multi)
+                test.eq(bad_br_multi_err:kind(), errors.INVALID)
+
                 -- git_branch without "preview" target must be rejected with INVALID
                 local bad_br, bad_br_err = service.upsert_env_var("conn-1", {
                     project_id = "prj_web",
@@ -555,16 +589,22 @@ local function define_tests()
         end)
 
         test.it("fails closed on malformed 2xx JSON and propagates non-404 get_project failures (429/503) under name allowlists", function()
-            -- Malformed 200 HTML/proxy body must return invalid_response failure (never success=true, data=nil)
-            with_mocks({ token = stub_token, access_mode = "read_only" }, function()
-                return { status_code = 200, body = "<html>502 proxy html masquerading as 200</html>" }, nil
-            end, function()
-                local bad, err = service.list_deployments("conn-1", {})
-                test.is_nil(err)
-                test.is_false(bad.success)
-                test.eq(bad.error_code, "invalid_response")
-                test.is_true(bad.retryable)
-            end)
+            -- Malformed 200 HTML/proxy body, empty 200 body, and wrong-shape {} 200 body must all fail closed with invalid_response
+            for _, bad_reply in ipairs({
+                { status_code = 200, body = "<html>502 proxy html masquerading as 200</html>" },
+                { status_code = 200, body = "" },
+                { status_code = 200, body = "{}" },
+            }) do
+                with_mocks({ token = stub_token, access_mode = "read_only" }, function()
+                    return bad_reply, nil
+                end, function()
+                    local bad, err = service.list_deployments("conn-1", {})
+                    test.is_nil(err)
+                    test.is_false(bad.success)
+                    test.eq(bad.error_code, "invalid_response")
+                    test.is_true(bad.retryable)
+                end)
+            end
 
             -- Non-404 get_project failure (429 and 503) under name-based allowed_project_ids must propagate cleanly
             for _, tc in ipairs({

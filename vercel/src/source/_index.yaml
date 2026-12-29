@@ -85,7 +85,7 @@ entries:
         required: false
         title: Deployment state
         description: Optional deployment state filter.
-        enum: [BUILDING, ERROR, INITIALIZING, QUEUED, READY, CANCELED]
+        enum: [BUILDING, BLOCKED, ERROR, INITIALIZING, QUEUED, READY, CANCELED]
       backfill_since:
         picker: wc-schema-form
         required: false

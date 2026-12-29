@@ -20,6 +20,7 @@ local MAX_LIST_LIMIT = 100
 
 local VALID_DEPLOY_STATES: { [string]: boolean } = {
     BUILDING = true,
+    BLOCKED = true,
     ERROR = true,
     INITIALIZING = true,
     QUEUED = true,
@@ -113,6 +114,18 @@ local function project_not_allowed_error(msg: string?): error
         details = { reason = "project_not_allowed" },
         message = msg or "Project is not permitted by connection allowed_project_ids",
     })
+end
+
+local function invalid_response(status_code: any, msg: string): { [string]: any }
+    return {
+        success = false,
+        status_code = tonumber(status_code) or 200,
+        error_code = "invalid_response",
+        error_kind = "invalid_response",
+        error = msg,
+        message = msg,
+        retryable = true,
+    }
 end
 
 local function assert_project_allowed(conn: any, project_id: any, project_name: any): error?
@@ -449,8 +462,10 @@ function M.list_projects(connection_id: any, args: any?, deadline: string?): (an
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    local rows = type(res.data) == "table" and type((res.data :: { [string]: any }).projects) == "table"
-        and ((res.data :: { [string]: any }).projects :: { any }) or {}
+    if type(res.data) ~= "table" or type((res.data :: { [string]: any }).projects) ~= "table" then
+        return invalid_response(res.status_code, "Vercel list_projects returned unexpected response shape"), nil
+    end
+    local rows = (res.data :: { [string]: any }).projects :: { any }
     local out: { any } = {}
     for _, row in ipairs(rows) do
         if type(row) == "table" then
@@ -556,9 +571,10 @@ function M.list_deployments(
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-
-    local rows = type(res.data) == "table" and type((res.data :: { [string]: any }).deployments) == "table"
-        and ((res.data :: { [string]: any }).deployments :: { any }) or {}
+    if type(res.data) ~= "table" or type((res.data :: { [string]: any }).deployments) ~= "table" then
+        return invalid_response(res.status_code, "Vercel list_deployments returned unexpected response shape"), nil
+    end
+    local rows = (res.data :: { [string]: any }).deployments :: { any }
     local out: { any } = {}
     local proj_cache: { [string]: boolean } = {}
     local raw_max_created_ms = 0
@@ -627,10 +643,13 @@ function M.get_deployment_events(connection_id: any, args: any, deadline: string
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
+    if type(res.data) ~= "table" then
+        return invalid_response(res.status_code, "Vercel get_deployment_events returned unexpected response shape"), nil
+    end
 
     local secrets: { string } = { conn.token }
     if conn.webhook_secret ~= "" then secrets[#secrets + 1] = conn.webhook_secret end
-    local rows = type(res.data) == "table" and (res.data :: { any }) or {}
+    local rows = res.data :: { any }
     local out: { any } = {}
     for i = 1, math.min(#rows, limit) do
         if type(rows[i]) == "table" then
@@ -672,9 +691,11 @@ function M.list_domains(connection_id: any, args: any?, deadline: string?): (any
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
+    if type(res.data) ~= "table" or type((res.data :: { [string]: any }).domains) ~= "table" then
+        return invalid_response(res.status_code, "Vercel list_domains returned unexpected response shape"), nil
+    end
 
-    local rows = type(res.data) == "table" and type((res.data :: { [string]: any }).domains) == "table"
-        and ((res.data :: { [string]: any }).domains :: { any }) or {}
+    local rows = (res.data :: { [string]: any }).domains :: { any }
     local out: { any } = {}
     for _, row in ipairs(rows) do
         if type(row) == "table" then
@@ -715,10 +736,10 @@ function M.list_env_vars(connection_id: any, args: any, deadline: string?): (any
 
     local git_branch: string? = nil
     if type(a.git_branch) == "string" and trim(a.git_branch) ~= "" then
-        if target ~= nil and target ~= "preview" then
+        if target ~= "preview" then
             return nil, errors.new({
                 kind = errors.INVALID,
-                message = "git_branch is only valid when target is preview",
+                message = "git_branch requires target to be preview",
             })
         end
         git_branch = trim(a.git_branch)
@@ -729,10 +750,11 @@ function M.list_env_vars(connection_id: any, args: any, deadline: string?): (any
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
+    if type(res.data) ~= "table" or type((res.data :: { [string]: any }).envs) ~= "table" then
+        return invalid_response(res.status_code, "Vercel list_env_vars returned unexpected response shape"), nil
+    end
 
-    local rows = type(res.data) == "table" and type((res.data :: { [string]: any }).envs) == "table"
-        and ((res.data :: { [string]: any }).envs :: { any })
-        or (type(res.data) == "table" and (res.data :: { any }) or {})
+    local rows = (res.data :: { [string]: any }).envs :: { any }
     local out: { any } = {}
     for _, row in ipairs(rows) do
         if type(row) == "table" then
@@ -948,7 +970,13 @@ function M.upsert_env_var(connection_id: any, args: any, deadline: string?): (an
         return nil, errors.new({ kind = errors.INVALID, message = "Environment variable value must be a non-empty string" })
     end
 
-    local env_type = type(a.type) == "string" and trim(a.type):lower() or "encrypted"
+    local env_type = "encrypted"
+    if a.type ~= nil then
+        if type(a.type) ~= "string" then
+            return nil, errors.new({ kind = errors.INVALID, message = "Env var type must be plain, encrypted, sensitive, or system" })
+        end
+        env_type = trim(a.type):lower()
+    end
     if not VALID_ENV_TYPES[env_type] then
         return nil, errors.new({ kind = errors.INVALID, message = "Env var type must be plain, encrypted, sensitive, or system" })
     end
@@ -984,10 +1012,10 @@ function M.upsert_env_var(connection_id: any, args: any, deadline: string?): (an
         target = targets,
     }
     if type(a.git_branch) == "string" and trim(a.git_branch) ~= "" then
-        if not env_has_target(targets, "preview") then
+        if #targets ~= 1 or targets[1] ~= "preview" then
             return nil, errors.new({
                 kind = errors.INVALID,
-                message = "git_branch is only valid when target includes preview",
+                message = "git_branch requires target to be preview only",
             })
         end
         payload.gitBranch = trim(a.git_branch)
