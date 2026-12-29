@@ -1,0 +1,279 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.intercom.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [access_token], type: string }
+        - { path: [client_secret], type: string }
+      title: Intercom
+      comment: Connect Intercom via REST API v2.11 (US/EU/AU) to inspect conversations, contacts, companies, Help Center articles, and admins, run approval-gated support actions, verify webhooks, and run support syncs.
+      icon: tabler:message-circle
+      provider: intercom
+      group: Support
+      tags: [intercom, support, helpdesk, conversations, contacts, crm, help-center]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: access_token
+            label: Intercom Access Token
+            type: password
+            required: true
+            placeholder: dG9r:...
+            help: Create an Access Token in Intercom Developer Hub for your workspace app. Stored in admin-protected encrypted private context.
+          - key: region
+            label: Workspace region
+            type: select
+            required: false
+            default: us
+            options:
+              - { value: us, label: "US (api.intercom.io)" }
+              - { value: eu, label: "EU (api.eu.intercom.io)" }
+              - { value: au, label: "AU (api.au.intercom.io)" }
+            help: Select the regional Intercom API hosting your workspace.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for inspection & sync)" }
+              - { value: read_write, label: "Read & write (allows approval-gated support actions & sinks)" }
+            help: Controls whether write actions (notes, replies, state/assignment updates, tags, contacts, and writable sink) are permitted.
+          - key: default_admin_id
+            label: Default Admin ID
+            type: text
+            required: false
+            placeholder: "1234567"
+            help: Optional Intercom Admin ID used as the default author when adding notes, sending replies, updating conversation state, or managing tags.
+          - key: client_secret
+            label: App Client Secret (Webhooks)
+            type: password
+            required: false
+            advanced: true
+            placeholder: Optional Intercom app client secret
+            help: Optional Intercom App Client Secret stored in admin-protected private context for constant-time HMAC-SHA1 X-Hub-Signature webhook verification.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: "15"
+            placeholder: "15"
+            help: Strict integer HTTP request timeout in seconds (5–120). Invalid or out-of-range values fail closed.
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.intercom.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.intercom.connection:get_status
+          test_connection: kickside.intercom.connection:test_connection
+          discover_resources: kickside.intercom.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.intercom.connection:delete
+      - contract: kickside.intercom:client
+        context_required:
+          - component_id
+        methods:
+          get_workspace: kickside.intercom.connection:get_workspace
+          list_conversations: kickside.intercom.connection:list_conversations
+          get_conversation: kickside.intercom.connection:get_conversation
+          search_conversations: kickside.intercom.connection:search_conversations
+          list_contacts: kickside.intercom.connection:list_contacts
+          get_contact: kickside.intercom.connection:get_contact
+          list_companies: kickside.intercom.connection:list_companies
+          list_articles: kickside.intercom.connection:list_articles
+          list_admins: kickside.intercom.connection:list_admins
+          add_internal_note: kickside.intercom.connection:add_internal_note
+          reply_conversation: kickside.intercom.connection:reply_conversation
+          update_conversation_state: kickside.intercom.connection:update_conversation_state
+          tag_conversation: kickside.intercom.connection:tag_conversation
+          create_or_update_contact: kickside.intercom.connection:create_or_update_contact
+          verify_webhook_signature: kickside.intercom.connection:verify_webhook_signature
+          normalize_webhook_payload: kickside.intercom.connection:normalize_webhook_payload
+
+  # Pure lifecycle handlers: zero service import, zero secret/HTTP policies.
+  - name: get_status
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: get_status
+    imports: &lifecycle_imports
+      base: kickside.connection:base_connection
+
+  - name: delete
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: delete
+    imports: *lifecycle_imports
+
+  # Pure metadata-only webhook normalizer: zero service import, zero secret/HTTP policies.
+  - name: normalize_webhook_payload
+    kind: function.lua
+    source: file://webhook_normalize.lua
+    method: normalize_webhook_payload
+    modules: [json]
+
+  # Secret-isolated HMAC-SHA1 webhook verifier: secret policies only, zero HTTP egress policies.
+  - name: verify_webhook_signature
+    kind: function.lua
+    security:
+      policies:
+        - kickside.intercom.security:secret_context_dispatch
+        - kickside.intercom.security:secret_context_read
+    source: file://webhook_verify.lua
+    method: verify_webhook_signature
+    imports:
+      base: kickside.connection:base_connection
+      webhook_auth: kickside.intercom.client:webhook_auth
+
+  # Outbound Intercom REST API v2.11 methods.
+  - name: test_connection
+    kind: function.lua
+    security: &conn_http_security
+      policies:
+        - kickside.intercom.security:secret_context_dispatch
+        - kickside.intercom.security:secret_context_read
+        - kickside.intercom.security:provider_http_egress_policy
+        - kickside.intercom.security:deny_private_http
+        - kickside.intercom.security:deny_plain_http
+        - kickside.intercom.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.intercom.client:service
+
+  - name: discover_resources
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: discover_resources
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_workspace
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: get_workspace
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_conversations
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_conversations
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_conversation
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: get_conversation
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: search_conversations
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: search_conversations
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_contacts
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_contacts
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_contact
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: get_contact
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_companies
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_companies
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_articles
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_articles
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_admins
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_admins
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: add_internal_note
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: add_internal_note
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: reply_conversation
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: reply_conversation
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: update_conversation_state
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: update_conversation_state
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: tag_conversation
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: tag_conversation
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: create_or_update_contact
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: create_or_update_contact
+    modules: [ctx]
+    imports: *conn_imports

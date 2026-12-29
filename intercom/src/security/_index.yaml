@@ -1,0 +1,298 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.intercom.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Intercom
+      surface: kickside.intercom
+      intent: module_access
+      includes:
+        - kickside.intercom.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.intercom:client
+        - kickside.intercom:endpoints
+        - kickside.intercom.connection:connection
+        - kickside.intercom.connection:get_status
+        - kickside.intercom.connection:test_connection
+        - kickside.intercom.connection:discover_resources
+        - kickside.intercom.connection:delete
+        - kickside.intercom.connection:get_workspace
+        - kickside.intercom.connection:list_conversations
+        - kickside.intercom.connection:get_conversation
+        - kickside.intercom.connection:search_conversations
+        - kickside.intercom.connection:list_contacts
+        - kickside.intercom.connection:get_contact
+        - kickside.intercom.connection:list_companies
+        - kickside.intercom.connection:list_articles
+        - kickside.intercom.connection:list_admins
+        - kickside.intercom.connection:add_internal_note
+        - kickside.intercom.connection:reply_conversation
+        - kickside.intercom.connection:update_conversation_state
+        - kickside.intercom.connection:tag_conversation
+        - kickside.intercom.connection:create_or_update_contact
+        - kickside.intercom.connection:verify_webhook_signature
+        - kickside.intercom.connection:normalize_webhook_payload
+        - kickside.intercom.source:conversations_source
+        - kickside.intercom.source:intercom_conversations
+        - kickside.intercom.source:pull_conversations
+        - kickside.intercom.source:pull_conversations_keys
+        - kickside.intercom.source:contacts_source
+        - kickside.intercom.source:intercom_contacts
+        - kickside.intercom.source:pull_contacts
+        - kickside.intercom.source:pull_contacts_keys
+        - kickside.intercom.source:articles_source
+        - kickside.intercom.source:intercom_articles
+        - kickside.intercom.source:pull_articles
+        - kickside.intercom.source:pull_articles_keys
+        - kickside.intercom.sink:conversation_note_sink
+        - kickside.intercom.sink:intercom_conversation_note
+        - kickside.intercom.sink:conversation_note_write
+        - kickside.intercom.docs:pages.setup
+        - kickside.intercom.docs:pages.safety_model
+        - kickside.intercom.docs:pages.support_sync_and_webhooks
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.intercom:client
+        - kickside.intercom:endpoints
+        - kickside.intercom.connection:connection
+        - kickside.intercom.connection:get_status
+        - kickside.intercom.connection:test_connection
+        - kickside.intercom.connection:discover_resources
+        - kickside.intercom.connection:delete
+        - kickside.intercom.connection:get_workspace
+        - kickside.intercom.connection:list_conversations
+        - kickside.intercom.connection:get_conversation
+        - kickside.intercom.connection:search_conversations
+        - kickside.intercom.connection:list_contacts
+        - kickside.intercom.connection:get_contact
+        - kickside.intercom.connection:list_companies
+        - kickside.intercom.connection:list_articles
+        - kickside.intercom.connection:list_admins
+        - kickside.intercom.connection:add_internal_note
+        - kickside.intercom.connection:reply_conversation
+        - kickside.intercom.connection:update_conversation_state
+        - kickside.intercom.connection:tag_conversation
+        - kickside.intercom.connection:create_or_update_contact
+        - kickside.intercom.connection:verify_webhook_signature
+        - kickside.intercom.connection:normalize_webhook_payload
+        - kickside.intercom.source:conversations_source
+        - kickside.intercom.source:intercom_conversations
+        - kickside.intercom.source:pull_conversations
+        - kickside.intercom.source:pull_conversations_keys
+        - kickside.intercom.source:contacts_source
+        - kickside.intercom.source:intercom_contacts
+        - kickside.intercom.source:pull_contacts
+        - kickside.intercom.source:pull_contacts_keys
+        - kickside.intercom.source:articles_source
+        - kickside.intercom.source:intercom_articles
+        - kickside.intercom.source:pull_articles
+        - kickside.intercom.source:pull_articles_keys
+        - kickside.intercom.sink:conversation_note_sink
+        - kickside.intercom.sink:intercom_conversation_note
+        - kickside.intercom.sink:conversation_note_write
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Intercom Reader
+      surface: kickside.intercom
+      intent: tool_access
+      comment: Read-only access to Intercom workspace, conversations, contacts, companies, Help Center articles, and admins.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.intercom.traits:intercom_reader
+        - kickside.intercom.traits:preset.reader
+        - kickside.intercom.traits:intercom_get_workspace
+        - kickside.intercom.traits:intercom_list_conversations
+        - kickside.intercom.traits:intercom_get_conversation
+        - kickside.intercom.traits:intercom_search_conversations
+        - kickside.intercom.traits:intercom_list_contacts
+        - kickside.intercom.traits:intercom_get_contact
+        - kickside.intercom.traits:intercom_list_companies
+        - kickside.intercom.traits:intercom_list_articles
+        - kickside.intercom.traits:intercom_list_admins
+      effect: allow
+
+  - name: support_tools
+    kind: security.policy
+    meta:
+      title: Intercom Support
+      surface: kickside.intercom
+      intent: tool_access
+      comment: Read access plus approval-gated Intercom conversation actions (internal notes, replies, state/assignment updates, tagging) without contact write access.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.intercom.traits:intercom_reader
+        - kickside.intercom.traits:preset.reader
+        - kickside.intercom.traits:intercom_support
+        - kickside.intercom.traits:preset.support
+        - kickside.intercom.traits:intercom_get_workspace
+        - kickside.intercom.traits:intercom_list_conversations
+        - kickside.intercom.traits:intercom_get_conversation
+        - kickside.intercom.traits:intercom_search_conversations
+        - kickside.intercom.traits:intercom_list_contacts
+        - kickside.intercom.traits:intercom_get_contact
+        - kickside.intercom.traits:intercom_list_companies
+        - kickside.intercom.traits:intercom_list_articles
+        - kickside.intercom.traits:intercom_list_admins
+        - kickside.intercom.traits:intercom_add_internal_note
+        - kickside.intercom.traits:intercom_reply_conversation
+        - kickside.intercom.traits:intercom_update_conversation_state
+        - kickside.intercom.traits:intercom_tag_conversation
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Intercom Operator
+      surface: kickside.intercom
+      intent: tool_access
+      comment: Full Intercom read access plus all approval-gated conversation and contact mutation tools.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.intercom.traits:intercom_reader
+        - kickside.intercom.traits:preset.reader
+        - kickside.intercom.traits:intercom_support
+        - kickside.intercom.traits:preset.support
+        - kickside.intercom.traits:intercom_operator
+        - kickside.intercom.traits:preset.operator
+        - kickside.intercom.traits:intercom_get_workspace
+        - kickside.intercom.traits:intercom_list_conversations
+        - kickside.intercom.traits:intercom_get_conversation
+        - kickside.intercom.traits:intercom_search_conversations
+        - kickside.intercom.traits:intercom_list_contacts
+        - kickside.intercom.traits:intercom_get_contact
+        - kickside.intercom.traits:intercom_list_companies
+        - kickside.intercom.traits:intercom_list_articles
+        - kickside.intercom.traits:intercom_list_admins
+        - kickside.intercom.traits:intercom_add_internal_note
+        - kickside.intercom.traits:intercom_reply_conversation
+        - kickside.intercom.traits:intercom_update_conversation_state
+        - kickside.intercom.traits:intercom_tag_conversation
+        - kickside.intercom.traits:intercom_create_or_update_contact
+      effect: allow
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.intercom.connection:connection
+      effect: allow
+
+  - name: provider_http_egress_policy
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Pins outbound HTTP requests strictly to official Intercom regional API origins (US/EU/AU HTTPS:443).
+    policy:
+      actions: http_client.request
+      resources: '*'
+      effect: deny
+      conditions:
+        - field: resource
+          operator: nmatches
+          value: '^https://api(\.(eu|au))?\.intercom\.io(:443)?/'
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://169.254.*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe80:*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
+      effect: deny

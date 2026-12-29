@@ -1,0 +1,606 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.intercom.traits
+entries:
+  - name: intercom_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Intercom Reader
+      icon: tabler:message-circle
+      comment: Inspect Intercom workspace details, conversations, contacts, companies, Help Center articles, and admins (read-only).
+      tags: [intercom, support, helpdesk, conversations, contacts, read-only]
+      provider: intercom
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use IntercomGetWorkspace, IntercomListConversations, IntercomGetConversation,
+      IntercomSearchConversations, IntercomListContacts, IntercomGetContact,
+      IntercomListCompanies, IntercomListArticles, and IntercomListAdmins to inspect
+      customer conversations, contacts, companies, Help Center documentation, and
+      workspace admins. None of these tools mutate Intercom state. Use Intercom
+      Support or Intercom Operator capabilities for approval-gated write actions.
+    tools:
+      - kickside.intercom.traits:intercom_get_workspace
+      - kickside.intercom.traits:intercom_list_conversations
+      - kickside.intercom.traits:intercom_get_conversation
+      - kickside.intercom.traits:intercom_search_conversations
+      - kickside.intercom.traits:intercom_list_contacts
+      - kickside.intercom.traits:intercom_get_contact
+      - kickside.intercom.traits:intercom_list_companies
+      - kickside.intercom.traits:intercom_list_articles
+      - kickside.intercom.traits:intercom_list_admins
+
+  - name: intercom_support
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Intercom Support
+      icon: tabler:message-circle
+      comment: Inspect Intercom resources and perform approval-gated conversation support actions (internal notes, replies, state/assignment updates, and tagging) without contact creation or updates.
+      tags: [intercom, support, helpdesk, conversations, triage]
+      provider: intercom
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Always inspect the full conversation thread with IntercomGetConversation before
+      proposing any support action. Prefer IntercomAddInternalNote for internal handoffs
+      and draft triage notes; only use IntercomReplyConversation when sending a public
+      customer-visible response. All four conversation mutation tools
+      (IntercomAddInternalNote, IntercomReplyConversation,
+      IntercomUpdateConversationState, IntercomTagConversation) require human approval,
+      a read_write connection, and explicit confirm: true.
+    tools:
+      - kickside.intercom.traits:intercom_get_workspace
+      - kickside.intercom.traits:intercom_list_conversations
+      - kickside.intercom.traits:intercom_get_conversation
+      - kickside.intercom.traits:intercom_search_conversations
+      - kickside.intercom.traits:intercom_list_contacts
+      - kickside.intercom.traits:intercom_get_contact
+      - kickside.intercom.traits:intercom_list_companies
+      - kickside.intercom.traits:intercom_list_articles
+      - kickside.intercom.traits:intercom_list_admins
+      - kickside.intercom.traits:intercom_add_internal_note
+      - kickside.intercom.traits:intercom_reply_conversation
+      - kickside.intercom.traits:intercom_update_conversation_state
+      - kickside.intercom.traits:intercom_tag_conversation
+
+  - name: intercom_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Intercom Operator
+      icon: tabler:message-circle
+      comment: Full Intercom inspection plus approval-gated conversation support actions and contact creation/updates.
+      tags: [intercom, support, helpdesk, conversations, contacts, operations]
+      provider: intercom
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect workspace state, conversation history, and existing contacts before
+      proposing any mutation. Prefer IntercomAddInternalNote for internal notes and
+      verify recipient identity before using IntercomReplyConversation or
+      IntercomCreateOrUpdateContact. Every write tool requires human approval,
+      access_mode = read_write, and explicit confirm: true.
+    tools:
+      - kickside.intercom.traits:intercom_get_workspace
+      - kickside.intercom.traits:intercom_list_conversations
+      - kickside.intercom.traits:intercom_get_conversation
+      - kickside.intercom.traits:intercom_search_conversations
+      - kickside.intercom.traits:intercom_list_contacts
+      - kickside.intercom.traits:intercom_get_contact
+      - kickside.intercom.traits:intercom_list_companies
+      - kickside.intercom.traits:intercom_list_articles
+      - kickside.intercom.traits:intercom_list_admins
+      - kickside.intercom.traits:intercom_add_internal_note
+      - kickside.intercom.traits:intercom_reply_conversation
+      - kickside.intercom.traits:intercom_update_conversation_state
+      - kickside.intercom.traits:intercom_tag_conversation
+      - kickside.intercom.traits:intercom_create_or_update_contact
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Intercom Reader
+      comment: Read-only access to Intercom workspace, conversations, contacts, companies, Help Center articles, and admins.
+      tool_ids:
+        - kickside.intercom.traits:intercom_get_workspace
+        - kickside.intercom.traits:intercom_list_conversations
+        - kickside.intercom.traits:intercom_get_conversation
+        - kickside.intercom.traits:intercom_search_conversations
+        - kickside.intercom.traits:intercom_list_contacts
+        - kickside.intercom.traits:intercom_get_contact
+        - kickside.intercom.traits:intercom_list_companies
+        - kickside.intercom.traits:intercom_list_articles
+        - kickside.intercom.traits:intercom_list_admins
+
+  - name: preset.support
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Intercom Support
+      comment: Read access plus approval-gated Intercom conversation actions (internal notes, replies, state/assignment updates, and tagging).
+      tool_ids:
+        - kickside.intercom.traits:intercom_get_workspace
+        - kickside.intercom.traits:intercom_list_conversations
+        - kickside.intercom.traits:intercom_get_conversation
+        - kickside.intercom.traits:intercom_search_conversations
+        - kickside.intercom.traits:intercom_list_contacts
+        - kickside.intercom.traits:intercom_get_contact
+        - kickside.intercom.traits:intercom_list_companies
+        - kickside.intercom.traits:intercom_list_articles
+        - kickside.intercom.traits:intercom_list_admins
+        - kickside.intercom.traits:intercom_add_internal_note
+        - kickside.intercom.traits:intercom_reply_conversation
+        - kickside.intercom.traits:intercom_update_conversation_state
+        - kickside.intercom.traits:intercom_tag_conversation
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Intercom Operator
+      comment: Full read access plus all approval-gated Intercom conversation and contact write tools.
+      tool_ids:
+        - kickside.intercom.traits:intercom_get_workspace
+        - kickside.intercom.traits:intercom_list_conversations
+        - kickside.intercom.traits:intercom_get_conversation
+        - kickside.intercom.traits:intercom_search_conversations
+        - kickside.intercom.traits:intercom_list_contacts
+        - kickside.intercom.traits:intercom_get_contact
+        - kickside.intercom.traits:intercom_list_companies
+        - kickside.intercom.traits:intercom_list_articles
+        - kickside.intercom.traits:intercom_list_admins
+        - kickside.intercom.traits:intercom_add_internal_note
+        - kickside.intercom.traits:intercom_reply_conversation
+        - kickside.intercom.traits:intercom_update_conversation_state
+        - kickside.intercom.traits:intercom_tag_conversation
+        - kickside.intercom.traits:intercom_create_or_update_contact
+
+  - name: intercom_get_workspace
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.intercom.security:secret_context_dispatch
+        - kickside.intercom.security:secret_context_read
+        - kickside.intercom.security:provider_http_egress_policy
+        - kickside.intercom.security:deny_private_http
+        - kickside.intercom.security:deny_plain_http
+        - kickside.intercom.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get Intercom Workspace
+      llm_alias: IntercomGetWorkspace
+      llm_description: Inspect the authenticated Intercom workspace and admin profile via GET /me. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_workspace
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.intercom.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: intercom_list_conversations
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Intercom Conversations
+      llm_alias: IntercomListConversations
+      llm_description: List Intercom conversations with optional pagination cursor and per_page limit. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 150, "description": "Number of conversations to return (default 20, max 150)." },
+            "starting_after": { "type": "string", "description": "Pagination cursor returned in previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_conversations
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_get_conversation
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Intercom Conversation
+      llm_alias: IntercomGetConversation
+      llm_description: Read a single Intercom conversation by ID, including conversation parts, author, tags, and contacts. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["conversation_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "conversation_id": { "type": "string", "description": "Intercom conversation ID." },
+            "display_as": { "type": "string", "enum": ["plaintext", "html"], "description": "Optional rendering format for conversation body and parts." }
+          }
+        }
+    source: file://tools.lua
+    method: get_conversation
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_search_conversations
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Search Intercom Conversations
+      llm_alias: IntercomSearchConversations
+      llm_description: Search Intercom conversations by state, team_assignee_id, admin_assignee_id, contact_id, tag_id, priority, and updated_at bounds. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "state": { "type": "string", "enum": ["open", "closed", "snoozed"], "description": "Filter by conversation state." },
+            "team_assignee_id": { "type": "string", "description": "Filter by assigned team ID." },
+            "admin_assignee_id": { "type": "string", "description": "Filter by assigned admin ID." },
+            "contact_id": { "type": "string", "description": "Filter by participating contact ID." },
+            "tag_id": { "type": "string", "description": "Filter by attached tag ID." },
+            "priority": { "type": "string", "enum": ["priority", "not_priority"], "description": "Filter by conversation priority." },
+            "updated_after": { "type": "integer", "minimum": 0, "description": "Filter conversations updated at or after this Unix timestamp (seconds)." },
+            "updated_before": { "type": "integer", "minimum": 0, "description": "Filter conversations updated before this Unix timestamp (seconds)." },
+            "sort_field": { "type": "string", "enum": ["updated_at", "created_at", "waiting_since"], "description": "Field to sort results by." },
+            "sort_order": { "type": "string", "enum": ["ascending", "descending"], "description": "Sort direction." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 150, "description": "Maximum conversations per page (default 20, max 150)." },
+            "starting_after": { "type": "string", "description": "Pagination cursor from previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: search_conversations
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_list_contacts
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Intercom Contacts
+      llm_alias: IntercomListContacts
+      llm_description: List Intercom contacts (users and leads) with optional pagination cursor and per_page limit. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 150, "description": "Number of contacts to return (default 20, max 150)." },
+            "starting_after": { "type": "string", "description": "Pagination cursor returned in previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_contacts
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_get_contact
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Intercom Contact
+      llm_alias: IntercomGetContact
+      llm_description: Read a single Intercom contact by contact ID. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["contact_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "contact_id": { "type": "string", "description": "Intercom contact ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_contact
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_list_companies
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Intercom Companies
+      llm_alias: IntercomListCompanies
+      llm_description: List Intercom companies or look up a company by name or external company_id. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "page": { "type": "integer", "minimum": 1, "description": "Page number (1-indexed)." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 60, "description": "Companies per page (default 20, max 60)." },
+            "name": { "type": "string", "description": "Optional exact company name lookup." },
+            "company_id": { "type": "string", "description": "Optional external company_id lookup." }
+          }
+        }
+    source: file://tools.lua
+    method: list_companies
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_list_articles
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Intercom Help Center Articles
+      llm_alias: IntercomListArticles
+      llm_description: List Intercom Help Center articles with optional page and per_page parameters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "page": { "type": "integer", "minimum": 1, "description": "Page number (1-indexed)." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 150, "description": "Articles per page (default 25, max 150)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_articles
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_list_admins
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Intercom Admins
+      llm_alias: IntercomListAdmins
+      llm_description: List Intercom workspace admins, team memberships, and away status. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: list_admins
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_add_internal_note
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Add Intercom Internal Note
+      llm_alias: IntercomAddInternalNote
+      llm_description: Add an internal admin-only note to an Intercom conversation (not visible to customers). Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["conversation_id", "body", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "conversation_id": { "type": "string", "description": "Target Intercom conversation ID." },
+            "body": { "type": "string", "description": "Internal note body text." },
+            "admin_id": { "type": "string", "description": "Optional authoring Intercom Admin ID (falls back to connection default_admin_id)." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm posting this internal note." }
+          }
+        }
+    source: file://tools.lua
+    method: add_internal_note
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_reply_conversation
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Reply to Intercom Conversation
+      llm_alias: IntercomReplyConversation
+      llm_description: Send a public customer-visible admin reply to an Intercom conversation. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["conversation_id", "body", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "conversation_id": { "type": "string", "description": "Target Intercom conversation ID." },
+            "body": { "type": "string", "description": "Customer-visible reply body." },
+            "admin_id": { "type": "string", "description": "Optional authoring Intercom Admin ID (falls back to connection default_admin_id)." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm sending a public reply to the customer." }
+          }
+        }
+    source: file://tools.lua
+    method: reply_conversation
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_update_conversation_state
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update Intercom Conversation State
+      llm_alias: IntercomUpdateConversationState
+      llm_description: Open, close, snooze, or assign an Intercom conversation. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["conversation_id", "action", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "conversation_id": { "type": "string", "description": "Target Intercom conversation ID." },
+            "action": { "type": "string", "enum": ["open", "close", "snooze", "assign"], "description": "State transition or assignment action." },
+            "snoozed_until": { "type": "integer", "minimum": 1, "description": "Unix timestamp in seconds (required when action is snooze)." },
+            "assignee_id": { "type": "string", "description": "Target admin or team ID (required when action is assign)." },
+            "body": { "type": "string", "description": "Optional accompanying note when closing or assigning." },
+            "admin_id": { "type": "string", "description": "Optional acting Intercom Admin ID (falls back to connection default_admin_id)." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm mutating conversation state." }
+          }
+        }
+    source: file://tools.lua
+    method: update_conversation_state
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_tag_conversation
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Tag Intercom Conversation
+      llm_alias: IntercomTagConversation
+      llm_description: Attach or remove a tag on an Intercom conversation. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["conversation_id", "tag_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "conversation_id": { "type": "string", "description": "Target Intercom conversation ID." },
+            "tag_id": { "type": "string", "description": "Intercom tag ID." },
+            "action": { "type": "string", "enum": ["tag", "untag"], "description": "Whether to attach (default) or remove the tag." },
+            "admin_id": { "type": "string", "description": "Optional acting Intercom Admin ID (falls back to connection default_admin_id)." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm tagging or untagging the conversation." }
+          }
+        }
+    source: file://tools.lua
+    method: tag_conversation
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: intercom_create_or_update_contact
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create or Update Intercom Contact
+      llm_alias: IntercomCreateOrUpdateContact
+      llm_description: Create a new Intercom contact (user or lead) or update an existing contact by contact_id. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "contact_id": { "type": "string", "description": "Optional existing Intercom contact ID to update; omit to create a new contact." },
+            "role": { "type": "string", "enum": ["user", "lead"], "description": "Contact role (default user when creating)." },
+            "email": { "type": "string", "description": "Contact email address." },
+            "external_id": { "type": "string", "description": "External user ID." },
+            "name": { "type": "string", "description": "Contact full name." },
+            "phone": { "type": "string", "description": "Contact phone number." },
+            "custom_attributes": { "type": "object", "description": "Optional Intercom custom attributes object." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm creating or updating this contact." }
+          }
+        }
+    source: file://tools.lua
+    method: create_or_update_contact
+    modules: [ctx]
+    imports: *tool_imports

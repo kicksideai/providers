@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.intercom
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Intercom
+      comment: Intercom REST API v2.11 connection provider with US/EU/AU regional support, typed kickside.intercom:client contract, approval-gated support actions, secret-isolated HMAC-SHA1 webhook verification, pullable sync sources, and idempotent conversation-note sink.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Intercom regional API endpoints resolved from namespace requirements.
+    endpoints:
+      api_us: https://api.intercom.io
+      api_eu: https://api.eu.intercom.io
+      api_au: https://api.au.intercom.io
+
+  - name: endpoint_api_us
+    kind: ns.requirement
+    meta:
+      comment: Intercom US REST API origin.
+      description: Intercom US REST API origin.
+    default: https://api.intercom.io
+    targets:
+      - entry: kickside.intercom:endpoints
+        path: .endpoints.api_us
+
+  - name: endpoint_api_eu
+    kind: ns.requirement
+    meta:
+      comment: Intercom EU REST API origin.
+      description: Intercom EU REST API origin.
+    default: https://api.eu.intercom.io
+    targets:
+      - entry: kickside.intercom:endpoints
+        path: .endpoints.api_eu
+
+  - name: endpoint_api_au
+    kind: ns.requirement
+    meta:
+      comment: Intercom AU REST API origin.
+      description: Intercom AU REST API origin.
+    default: https://api.au.intercom.io
+    targets:
+      - entry: kickside.intercom:endpoints
+        path: .endpoints.api_au
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Intercom REST API v2.11 client contract bound to an Intercom connection component so downstream modules invoke Intercom without reading raw access tokens or webhook secrets.
+    methods:
+      - name: get_workspace
+        description: Read the authenticated Intercom workspace and admin profile via GET /me.
+      - name: list_conversations
+        description: List Intercom conversations with optional pagination cursor and per_page limit.
+      - name: get_conversation
+        description: Read a single Intercom conversation by conversation ID including normalized conversation parts.
+      - name: search_conversations
+        description: Search Intercom conversations using structured filters, sorting, and starting_after pagination.
+      - name: list_contacts
+        description: List Intercom contacts with optional pagination cursor and per_page limit.
+      - name: get_contact
+        description: Read a single Intercom contact by contact ID.
+      - name: list_companies
+        description: List Intercom companies with optional pagination or name/company_id filter.
+      - name: list_articles
+        description: List Intercom Help Center articles with optional page and per_page parameters.
+      - name: list_admins
+        description: List Intercom workspace admins.
+      - name: add_internal_note
+        description: Add an internal admin note to an Intercom conversation (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: reply_conversation
+        description: Send a public admin reply to an Intercom conversation (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: update_conversation_state
+        description: Open, close, snooze, or assign an Intercom conversation (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: tag_conversation
+        description: Attach or remove a tag on an Intercom conversation (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: create_or_update_contact
+        description: Create a new Intercom contact or update an existing contact by ID (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: verify_webhook_signature
+        description: Verify an Intercom X-Hub-Signature (sha1=<40-hex>) header using constant-time HMAC-SHA1 against the connection's client_secret without outbound HTTP access.
+      - name: normalize_webhook_payload
+        description: Normalize an Intercom webhook notification_event payload into structured metadata without reading secrets or making outbound HTTP calls.

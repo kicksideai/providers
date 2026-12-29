@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: intercom
+type: plugin
+description: "Connect Intercom via REST API v2.11 for regional (US/EU/AU) conversations, contacts, companies, admins, and Help Center inspection, approval-gated support actions, HMAC-SHA1 webhook verification, pullable sync sources, and idempotent conversation-note sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - intercom
+  - support
+  - helpdesk
+  - conversations
+  - crm
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

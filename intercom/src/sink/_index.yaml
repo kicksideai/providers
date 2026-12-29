@@ -1,0 +1,217 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.intercom.sink
+
+# Intercom conversation-note writable sink:
+# - Implements kickside.data:writable with delivery=at_most_once and input_shape=record.
+# - Posts internal admin notes by default; public customer replies ("comment") are
+#   permitted ONLY when explicitly opted in via config.message_type="comment" AND
+#   config.allow_public_reply=true.
+# - Resyncs carrying a valid dest_ref matching target conversation_id, region, and
+#   message_type return result="noop" with zero outbound HTTP calls so duplicates
+#   are never posted.
+
+entries:
+  - name: note_sink_lib
+    kind: library.lua
+    meta:
+      comment: Intercom conversation-note writable sink implementation.
+    source: file://note_sink.lua
+    modules:
+      - ctx
+      - time
+    imports:
+      service: kickside.intercom.client:service
+      url_guard: kickside.intercom.client:url_guard
+      data_error: kickside.intercom.client:data_error
+      writable: kickside.data:writable_sink
+
+  - name: conversation_note_write
+    kind: function.lua
+    security:
+      policies:
+        - kickside.intercom.security:secret_context_dispatch
+        - kickside.intercom.security:secret_context_read
+        - kickside.intercom.security:provider_http_egress_policy
+        - kickside.intercom.security:deny_private_http
+        - kickside.intercom.security:deny_plain_http
+        - kickside.intercom.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write — post an idempotent internal note or opt-in public reply to an Intercom conversation.
+    source: file://_fn_note_write.lua
+    method: write
+    imports:
+      implementation: kickside.intercom.sink:note_sink_lib
+
+  - name: conversation_note_sink
+    kind: contract.binding
+    meta:
+      title: Post Intercom Conversation Note
+      icon: tabler:message-circle
+      comment: Post internal notes (or explicitly configured public replies) onto Intercom conversations with idempotent dest_ref noop protection against duplicate posts.
+      provider: intercom
+      group: Support
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.intercom.sink:conversation_note_write
+
+  - name: intercom_conversation_note
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Post Intercom Conversation Note
+      comment: Post an internal note (default) or explicitly configured public reply onto an Intercom conversation.
+      icon: tabler:message-circle
+    binding: kickside.intercom.sink:conversation_note_sink
+    operations:
+      upsert: {}
+    input_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "description": "Target Intercom conversation ID (required unless pinned in sink config; if both are set they must match)."
+          },
+          "body": {
+            "type": "string",
+            "description": "Note or reply body text to post. Required."
+          },
+          "admin_id": {
+            "type": "string",
+            "description": "Optional Intercom Admin ID override when not pinned in sink config."
+          },
+          "message_type": {
+            "type": "string",
+            "enum": ["note", "comment"],
+            "description": "Optional parity check; cannot escalate a note sink to public comment."
+          }
+        },
+        "required": ["body"]
+      }
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "conversation_id": { "type": "string" },
+              "part_id": { "type": "string" },
+              "region": { "type": "string", "enum": ["us", "eu", "au"] },
+              "message_type": { "type": "string", "enum": ["note", "comment"] }
+            },
+            "required": ["conversation_id", "part_id", "region", "message_type"]
+          },
+          "dest_version": { "type": "string" },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": { "$ref": "#/$defs/DataError" }
+        },
+        "required": ["success"],
+        "allOf": [
+          {
+            "if": { "properties": { "success": { "const": true } }, "required": ["success"] },
+            "then": {
+              "required": ["result"],
+              "properties": { "error": false }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "success": { "const": true },
+                "result": { "const": "created" }
+              },
+              "required": ["success", "result"]
+            },
+            "then": { "required": ["dest_ref"] }
+          },
+          {
+            "if": { "properties": { "success": { "const": false } }, "required": ["success"] },
+            "then": {
+              "required": ["error"],
+              "properties": {
+                "result": false,
+                "dest_ref": false,
+                "dest_version": false
+              }
+            }
+          }
+        ],
+        "$defs": {
+          "DataError": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "auth_expired",
+                  "rate_limited",
+                  "invalid_config",
+                  "invalid_request",
+                  "not_found",
+                  "conflict",
+                  "permission_denied",
+                  "provider_unavailable",
+                  "provider_error",
+                  "cursor_expired",
+                  "history_unavailable",
+                  "stalled",
+                  "dependency_missing",
+                  "effect_pending",
+                  "idempotency_conflict",
+                  "unknown"
+                ]
+              },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": {
+                "type": "string",
+                "enum": ["item", "flow", "connection", "provider", "capacity", "identity"]
+              },
+              "provider_code": { "type": "string" },
+              "details": { "type": "object" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        }
+      }
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        required: true
+        provider: intercom
+      conversation_id:
+        picker: wc-schema-form
+        required: false
+        title: Conversation ID
+        description: Optional pinned Intercom conversation ID. When set, every write must target this conversation.
+      message_type:
+        picker: wc-schema-form
+        required: false
+        title: Message type
+        description: Defaults to internal note. Public comment replies require allow_public_reply=true.
+        enum: [note, comment]
+      allow_public_reply:
+        picker: wc-schema-form
+        required: false
+        title: Allow public customer reply
+        description: Must be explicitly enabled alongside message_type=comment to post customer-visible replies.
+      admin_id:
+        picker: wc-schema-form
+        required: false
+        title: Admin ID
+        description: Optional Intercom Admin ID (falls back to connection default_admin_id).

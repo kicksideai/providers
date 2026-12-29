@@ -1,0 +1,282 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.intercom.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Intercom conversations, contacts, and Help Center articles.
+    source: file://pull_core.lua
+    modules:
+      - ctx
+      - time
+    imports:
+      service: kickside.intercom.client:service
+      url_guard: kickside.intercom.client:url_guard
+      data_error: kickside.intercom.client:data_error
+
+  - name: pull_conversations
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.intercom.security:secret_context_dispatch
+        - kickside.intercom.security:secret_context_read
+        - kickside.intercom.security:provider_http_egress_policy
+        - kickside.intercom.security:deny_private_http
+        - kickside.intercom.security:deny_plain_http
+        - kickside.intercom.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for the Intercom conversations automation source.
+    source: file://pull.lua
+    method: conversations
+    imports: &source_imports
+      pull_core: kickside.intercom.source:pull_core
+
+  - name: pull_conversations_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Intercom conversations listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: conversations_keys
+    imports: *source_imports
+
+  - name: pull_contacts
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for the Intercom contacts automation source.
+    source: file://pull.lua
+    method: contacts
+    imports: *source_imports
+
+  - name: pull_contacts_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Intercom contacts listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: contacts_keys
+    imports: *source_imports
+
+  - name: pull_articles
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for the Intercom Help Center articles automation source.
+    source: file://pull.lua
+    method: articles
+    imports: *source_imports
+
+  - name: pull_articles_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Intercom Help Center articles listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: articles_keys
+    imports: *source_imports
+
+  - name: conversations_source
+    kind: contract.binding
+    meta:
+      title: Intercom Conversations
+      icon: tabler:message-circle
+      comment: Pull Intercom conversations incrementally via POST /conversations/search sorted by updated_at ascending with same-second watermark tie tracking.
+      provider: intercom
+      group: Support
+      class: [kickside.support, kickside.conversations]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.intercom.source:pull_conversations
+
+  - name: intercom_conversations
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Intercom Conversations
+      comment: Watch Intercom conversations across your workspace or filtered by state and assigned team.
+      icon: tabler:message-circle
+    binding: kickside.intercom.source:conversations_source
+    reconcile:
+      pull_keys: kickside.intercom.source:pull_conversations_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: intercom
+      state:
+        picker: wc-schema-form
+        required: false
+        title: Conversation state
+        description: Optional conversation state filter (open, closed, or snoozed).
+        enum: [open, closed, snoozed]
+      team_assignee_id:
+        picker: wc-schema-form
+        required: false
+        title: Team Assignee ID
+        description: Optional Intercom Team ID to scope pulled conversations.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339 timestamp or Unix seconds. Only conversations updated at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "intercom" },
+          "id": { "type": "string" },
+          "title": { "type": ["string", "null"] },
+          "state": { "type": ["string", "null"] },
+          "open": { "type": "boolean" },
+          "read": { "type": "boolean" },
+          "priority": { "type": ["string", "null"] },
+          "admin_assignee_id": { "type": ["string", "null"] },
+          "team_assignee_id": { "type": ["string", "null"] },
+          "created_at": { "type": ["integer", "number", "null"] },
+          "updated_at": { "type": ["integer", "number", "null"] },
+          "source_type": { "type": ["string", "null"] },
+          "source_subject": { "type": ["string", "null"] },
+          "source_body": { "type": ["string", "null"] },
+          "author_id": { "type": ["string", "null"] },
+          "author_type": { "type": ["string", "null"] },
+          "author_name": { "type": ["string", "null"] },
+          "author_email": { "type": ["string", "null"] },
+          "contact_ids": { "type": "array", "items": { "type": "string" } },
+          "tags": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["provider", "id"]
+      }
+
+  - name: contacts_source
+    kind: contract.binding
+    meta:
+      title: Intercom Contacts
+      icon: tabler:message-circle
+      comment: Pull Intercom contacts (users and leads) incrementally via POST /contacts/search sorted by updated_at ascending with same-second tie tracking.
+      provider: intercom
+      group: Support
+      class: [kickside.support, kickside.contacts]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.intercom.source:pull_contacts
+
+  - name: intercom_contacts
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Intercom Contacts
+      comment: Sync Intercom users and leads incrementally into CRM tables, Dashboards, or Workflows.
+      icon: tabler:message-circle
+    binding: kickside.intercom.source:contacts_source
+    reconcile:
+      pull_keys: kickside.intercom.source:pull_contacts_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: intercom
+      role:
+        picker: wc-schema-form
+        required: false
+        title: Contact role
+        description: Optional contact role filter (user or lead).
+        enum: [user, lead]
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339 timestamp or Unix seconds. Only contacts updated at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "intercom" },
+          "id": { "type": "string" },
+          "external_id": { "type": ["string", "null"] },
+          "role": { "type": ["string", "null"] },
+          "email": { "type": ["string", "null"] },
+          "phone": { "type": ["string", "null"] },
+          "name": { "type": ["string", "null"] },
+          "workspace_id": { "type": ["string", "null"] },
+          "created_at": { "type": ["integer", "number", "null"] },
+          "updated_at": { "type": ["integer", "number", "null"] },
+          "last_seen_at": { "type": ["integer", "number", "null"] },
+          "unsubscribed_from_emails": { "type": "boolean" }
+        },
+        "required": ["provider", "id"]
+      }
+
+  - name: articles_source
+    kind: contract.binding
+    meta:
+      title: Intercom Help Center Articles
+      icon: tabler:message-circle
+      comment: Pull Intercom Help Center articles via GET /articles with complete-pass pagination and reconcile support.
+      provider: intercom
+      group: Support
+      class: [kickside.support, kickside.knowledge]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.intercom.source:pull_articles
+
+  - name: intercom_articles
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Intercom Help Center Articles
+      comment: Sync Intercom Help Center articles into knowledge bases or search indexes with reconciliation.
+      icon: tabler:message-circle
+    binding: kickside.intercom.source:articles_source
+    reconcile:
+      pull_keys: kickside.intercom.source:pull_articles_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: intercom
+      state:
+        picker: wc-schema-form
+        required: false
+        title: Article state
+        description: Optional article state filter (published or draft).
+        enum: [published, draft]
+      parent_id:
+        picker: wc-schema-form
+        required: false
+        title: Collection ID
+        description: Optional Help Center collection parent_id to scope pulled articles.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "intercom" },
+          "id": { "type": "string" },
+          "workspace_id": { "type": ["string", "null"] },
+          "title": { "type": ["string", "null"] },
+          "description": { "type": ["string", "null"] },
+          "body": { "type": ["string", "null"] },
+          "author_id": { "type": ["string", "null"] },
+          "state": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "parent_id": { "type": ["string", "null"] },
+          "parent_type": { "type": ["string", "null"] },
+          "default_locale": { "type": ["string", "null"] },
+          "created_at": { "type": ["integer", "number", "null"] },
+          "updated_at": { "type": ["integer", "number", "null"] }
+        },
+        "required": ["provider", "id"]
+      }
