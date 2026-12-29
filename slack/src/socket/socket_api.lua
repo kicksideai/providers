@@ -39,38 +39,52 @@ function M.open_url(app_token: string): (string?, string?)
     return validated, nil
 end
 
+local function is_numeric_ip_label(label: string): boolean
+    if label == "" then return false end
+    if label:match("^%d+$") then return true end
+    if label:match("^0[xX][0-9a-fA-F]+$") then return true end
+    return false
+end
+
+local function is_raw_ip_hostname(host: string): boolean
+    if host == "" then return true end
+    if host:find(":", 1, true) then return true end
+    local all_numeric = true
+    local label_count = 0
+    for label in host:gmatch("[^%.]+") do
+        label_count = label_count + 1
+        if not is_numeric_ip_label(label) then
+            all_numeric = false
+            break
+        end
+    end
+    return label_count > 0 and all_numeric
+end
+
 local function is_private_or_loopback_host(host: string): boolean
     local h = host:lower()
-    if h:sub(1, 1) == "[" then
-        local ipv6 = h:match("^%[([^%]]+)%]")
-        if not ipv6 then return true end
-        if ipv6 == "::1" or ipv6 == "::" then return true end
-        if ipv6:match("^fc") or ipv6:match("^fd") or ipv6:match("^fe[89ab]") or ipv6:match("^::ffff:") then return true end
-        return false
-    end
+    if h == "" or h:find("\\", 1, true) then return true end
+    -- Reject all bracketed IPv6 and raw IP literals (canonical & non-canonical IPv4/IPv6).
+    if h:sub(1, 1) == "[" then return true end
     h = h:gsub(":%d+$", "")
+    h = h:gsub("%.+$", "")
+    if h == "" then return true end
     if h == "localhost" or h:match("%.localhost$") or h:match("%.local$") or h:match("%.internal$") then
         return true
     end
-    local a_s, b_s, c_s, d_s = h:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
-    if a_s and b_s and c_s and d_s then
-        local a, b = tonumber(a_s) or 0, tonumber(b_s) or 0
-        if a == 0 or a == 10 or a == 127 then return true end
-        if a == 169 and b == 254 then return true end
-        if a == 172 and b >= 16 and b <= 31 then return true end
-        if a == 192 and b == 168 then return true end
-        if a == 100 and b >= 64 and b <= 127 then return true end
-    end
+    if is_raw_ip_hostname(h) then return true end
     return false
 end
 
 function M.validate_wss_url(url: unknown): (string?, string?)
     if type(url) ~= "string" or url == "" then return nil, "socket url is required" end
     if url:find("[%c%s]") then return nil, "socket url contains invalid characters" end
-    local host = url:match("^wss://([^/?#]+)")
-    if not host then return nil, "socket url must use wss://" end
-    if host:find("@", 1, true) then return nil, "socket url userinfo is not allowed" end
-    if is_private_or_loopback_host(host) then return nil, "socket url refuses private or loopback hosts" end
+    if not url:match("^wss://") then return nil, "socket url must use wss://" end
+    local raw_auth = url:sub(7):match("^([^/?#]*)") or ""
+    if raw_auth == "" then return nil, "socket url host is required" end
+    if raw_auth:find("\\", 1, true) then return nil, "socket url authority must not contain backslashes" end
+    if raw_auth:find("@", 1, true) then return nil, "socket url userinfo is not allowed" end
+    if is_private_or_loopback_host(raw_auth) then return nil, "socket url refuses private, loopback, or raw IP hosts" end
     return url, nil
 end
 

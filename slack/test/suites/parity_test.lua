@@ -209,6 +209,25 @@ local function define_tests()
             test.eq(#rep_res.data.messages, 1)
             test.eq(rep_res.data.messages[1].ts, "1700000200.000200")
             test.eq(rep_res.data.messages[1].text, "the reply")
+
+            -- When 10-page thread scan cap is exhausted while next_cursor remains non-empty, return thread_scan_limit_exceeded.
+            local prev_http2 = api._http
+            local pages_hit = 0
+            api._http = {
+                request = function()
+                    pages_hit = pages_hit + 1
+                    return {
+                        status_code = 200,
+                        body = '{"ok":true,"messages":[{"ts":"1700000100.000100","text":"parent"}],"response_metadata":{"next_cursor":"more-' .. tostring(pages_hit) .. '"}}',
+                    }, nil
+                end,
+            }
+            local cap_res, cap_err = api.conversation_message({ bot_token = "xoxb-test" }, "C1", "1700009999.000999", "1700000100.000100")
+            api._http = prev_http2
+            test.is_nil(cap_err)
+            test.is_false(cap_res.success)
+            test.eq(cap_res.error, "thread_scan_limit_exceeded")
+            test.eq(pages_hit, 10)
         end)
 
         test.it("handles multi-page descending conversations.history, empty final page, edited dedup_key, ambient component_id precedence, keys, and errors", function()
@@ -326,19 +345,22 @@ local function define_tests()
             test.is_false(pull_core.ts_lt("1700000000.2", "1700000000.10"))
 
             -- Falsifying ambient ctx component_id precedence AND real kickside.data:pullable contract open.
+            -- Register valid_cid with blank bot_token so resolving valid_cid passes component access control and fails with
+            -- "missing bot_token" (provider_unavailable), whereas bogus_cid fails with permission_denied.
             local owner = actor("slack-ctx-owner")
             local comp_svc = assert(contract.get("kickside.component:component_service"):with_actor(owner):with_scope(scope()):open())
             local reg = comp_svc:register({
                 impl_id = NS .. ".connection:slack_connection",
                 meta = { class = "connection", provider = "slack", title = "Precedence Slack" },
-                private_context = { bot_token = "xoxb-valid-token", app_token = "xapp-valid-token" },
+                private_context = { bot_token = "", app_token = "" },
             })
             test.is_true(reg.success, tostring(reg.error))
             local valid_cid = reg.component_id
             local bogus_cid = uuid.v4()
 
-            -- Case A: ambient component_id is bogus, config.connection_id is valid -> ambient MUST win and fail with permission_denied/not_found (never resolve valid_cid).
             local pullable_def = assert(contract.get("kickside.data:pullable"))
+
+            -- Case A: ambient component_id is bogus_cid, config.connection_id is valid_cid -> ambient MUST win (permission_denied).
             local bogus_src = assert(pullable_def:with_actor(owner):with_scope(scope()):open(
                 NS .. ".source:messages_source", { component_id = bogus_cid }
             ))
@@ -346,34 +368,18 @@ local function define_tests()
             test.is_nil(amb_bogus_err)
             assert_pull_page(amb_bogus, "slack_ambient_bogus")
             test.is_false(amb_bogus.success)
-            test.eq(amb_bogus.error.scope, "connection")
+            test.eq(amb_bogus.error.code, "permission_denied")
 
-            -- Case B: ambient component_id is valid, config.connection_id is bogus -> ambient MUST win and pass connection auth
-            -- (proving it resolved valid_cid rather than failing on bogus_cid; note missing channel_id check happens earlier,
-            -- and with channel_id + valid token it proceeds past connection resolution).
+            -- Case B: ambient component_id is valid_cid, config.connection_id is bogus_cid -> ambient MUST win (reaches valid_cid's missing bot_token, NOT permission_denied).
             local valid_src = assert(pullable_def:with_actor(owner):with_scope(scope()):open(
                 NS .. ".source:messages_source", { component_id = valid_cid }
             ))
-            local missing_ch, missing_ch_err = valid_src:pull({ cursor = nil, config = { connection_id = bogus_cid }, limit = 5 })
-            test.is_nil(missing_ch_err)
-            assert_pull_page(missing_ch, "slack_pullable_open_invalid_cfg")
-            test.is_false(missing_ch.success)
-            test.eq(missing_ch.error.code, "invalid_config")
-
-            -- Also verify ambient ctx.get("component_id") wins inside pull_core even when deps.component_id is omitted and config.connection_id is spoofed.
-            local probe_cid: string? = nil
-            local probe_tp = {
-                connect = function(cid: any)
-                    probe_cid = tostring(cid or "")
-                    return { bot_token = "xoxb-ok" }, nil
-                end,
-                conversation_history = function() return { success = true, data = { messages = {} } }, nil end,
-            }
-            local fwd = pull_core.pull({ cursor = nil, config = { connection_id = bogus_cid, channel_id = "C123" } },
-                { transport = probe_tp, component_id = valid_cid })
-            assert_pull_page(fwd, "slack_ambient_valid")
-            test.is_true(fwd.success)
-            test.eq(probe_cid, valid_cid)
+            local amb_valid, amb_valid_err = valid_src:pull({ cursor = nil, config = { connection_id = bogus_cid, channel_id = "C123" }, limit = 5 })
+            test.is_nil(amb_valid_err)
+            assert_pull_page(amb_valid, "slack_ambient_valid_vs_bogus_cfg")
+            test.is_false(amb_valid.success)
+            test.eq(amb_valid.error.code, "provider_unavailable")
+            test.contains(amb_valid.error.message, "bot_token")
 
             comp_svc:delete({ component_id = valid_cid })
 

@@ -181,7 +181,7 @@ function M.conversation_message(conn: types.Conn, channel: string, ts: string, t
             end
             cursor = next_cursor
         end
-        return { success = true, status_code = 200, data = { ok = true, messages = {} } }, nil
+        return { success = false, status_code = 200, error = "thread_scan_limit_exceeded" }, nil
     end
     local res, err = M.request(conn, "conversations.history", { channel = channel, oldest = ts, latest = ts, inclusive = "true", limit = "1" })
     if err or not res or res.success ~= true then return res, err end

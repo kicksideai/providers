@@ -399,7 +399,7 @@ local function define_tests()
             local pullable_def = assert(contract.get("kickside.data:pullable"))
             local owner_actor = assert(security.actor())
 
-            -- Case 1: ambient valid_cid + spoofed bogus_cid in config -> resolves valid_cid (missing token message, NOT access denied).
+            -- Case 1: ambient valid_cid + spoofed bogus_cid in config -> resolves valid_cid (empty api_key -> OAuth contract open failure on connection binding, NOT "Select exactly one accessible").
             local valid_src = assert(pullable_def:with_actor(owner_actor):with_scope(scope()):open(
                 NS .. ".source:pages_source", { component_id = valid_cid }
             ))
@@ -407,8 +407,10 @@ local function define_tests()
             test.is_nil(err_valid)
             assert_pull_page(r_valid, "notion_ambient_valid")
             test.is_false(r_valid.success)
+            test.eq(r_valid.error.code, "invalid_config")
+            test.contains(r_valid.error.message, "kickside.oauth:oauth_connection_contract")
 
-            -- Case 2: ambient bogus_cid + valid_cid in config -> resolves bogus_cid (fails on bogus_cid, never falls back to valid_cid).
+            -- Case 2: ambient bogus_cid + valid_cid in config -> resolves bogus_cid -> invalid_config ("Select exactly one accessible notion connection", never falls back to valid_cid).
             local bogus_src = assert(pullable_def:with_actor(owner_actor):with_scope(scope()):open(
                 NS .. ".source:pages_source", { component_id = bogus_cid }
             ))
@@ -416,7 +418,8 @@ local function define_tests()
             test.is_nil(err_bogus)
             assert_pull_page(r_bogus, "notion_ambient_bogus")
             test.is_false(r_bogus.success)
-            test.is_true(r_valid.error.message ~= r_bogus.error.message, "ambient valid vs ambient bogus must produce distinct failure modes")
+            test.eq(r_bogus.error.code, "invalid_config")
+            test.contains(r_bogus.error.message, "Select exactly one accessible notion connection")
 
             svc:delete({ component_id = valid_cid })
 

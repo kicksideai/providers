@@ -28,8 +28,11 @@ end
 function M.origin_of(url: string): (string?, string?)
     if type(url) ~= "string" or url == "" then return nil, "URL is required" end
     if url:find("[%c%s]") then return nil, "URL contains control or whitespace characters" end
-    local scheme, rest = url:match("^(https?)://([^/?#]+)")
+    local scheme, rest = url:match("^(https?)://([^/?#\\]+)")
     if not scheme or not rest then return nil, "URL must be a valid HTTP(S) origin" end
+    local after_scheme = url:sub(#scheme + 4)
+    local raw_auth = after_scheme:match("^([^/?#]*)") or ""
+    if raw_auth:find("\\", 1, true) then return nil, "URL authority must not contain backslashes" end
     if rest:find("@", 1, true) then return nil, "URL userinfo is not allowed" end
     return scheme:lower() .. "://" .. rest:lower(), nil
 end
@@ -81,31 +84,41 @@ function M.base_url(): string
     return M.configured_api_base() or DEFAULT_BASE_URL
 end
 
+local function is_numeric_ip_label(label: string): boolean
+    if label == "" then return false end
+    if label:match("^%d+$") then return true end
+    if label:match("^0[xX][0-9a-fA-F]+$") then return true end
+    return false
+end
+
+local function is_raw_ip_hostname(host: string): boolean
+    if host == "" then return true end
+    if host:find(":", 1, true) then return true end
+    local all_numeric = true
+    local label_count = 0
+    for label in host:gmatch("[^%.]+") do
+        label_count = label_count + 1
+        if not is_numeric_ip_label(label) then
+            all_numeric = false
+            break
+        end
+    end
+    return label_count > 0 and all_numeric
+end
+
 function M.is_private_or_loopback_host(host: string): boolean
     local h = host:lower()
-    -- Strip optional port from host:port (preserving bracketed IPv6).
-    if h:sub(1, 1) == "[" then
-        local ipv6 = h:match("^%[([^%]]+)%]")
-        if not ipv6 then return true end
-        if ipv6 == "::1" or ipv6 == "::" then return true end
-        if ipv6:match("^fc") or ipv6:match("^fd") or ipv6:match("^fe[89ab]") or ipv6:match("^::ffff:") then
-            return true
-        end
-        return false
-    end
+    if h == "" or h:find("\\", 1, true) then return true end
+    -- Reject all bracketed IPv6 literals and raw IP literals (including non-canonical IPv4
+    -- forms like 127.1, 2130706433, 0x7f000001, 0177.0.0.1, [0:0:0:0:0:0:0:1]).
+    if h:sub(1, 1) == "[" then return true end
     h = h:gsub(":%d+$", "")
+    h = h:gsub("%.+$", "")
+    if h == "" then return true end
     if h == "localhost" or h:match("%.localhost$") or h:match("%.local$") or h:match("%.internal$") then
         return true
     end
-    local a_s, b_s, c_s, d_s = h:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
-    if a_s and b_s and c_s and d_s then
-        local a, b = tonumber(a_s) or 0, tonumber(b_s) or 0
-        if a == 0 or a == 10 or a == 127 then return true end
-        if a == 169 and b == 254 then return true end
-        if a == 172 and b >= 16 and b <= 31 then return true end
-        if a == 192 and b == 168 then return true end
-        if a == 100 and b >= 64 and b <= 127 then return true end
-    end
+    if is_raw_ip_hostname(h) then return true end
     return false
 end
 

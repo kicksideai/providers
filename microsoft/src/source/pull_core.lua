@@ -161,7 +161,8 @@ local function pull_messages(req: { [string]: unknown }, token: string, opts: { 
             local key = "microsoft:message:" .. row.id
             local modified = first_nonempty(row.lastModifiedDateTime, row.receivedDateTime)
             if row["@removed"] ~= nil then
-                local del_ver = first_nonempty(row.lastModifiedDateTime, cursor_url, delta_link, next_link)
+                local removed_obj = type(row["@removed"]) == "table" and (row["@removed"] :: { reason: unknown? }) or nil
+                local del_ver = first_nonempty(row.lastModifiedDateTime, removed_obj and removed_obj.reason)
                 local del_item: { [string]: unknown } = {
                     item_key = key,
                     dedup_key = del_ver and (key .. ":delete:" .. del_ver) or (key .. ":delete"),
