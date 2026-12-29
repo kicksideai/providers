@@ -274,7 +274,7 @@ local function make_gmail_msg(num: integer, opts: SampleOpts)
     }
 end
 
-local function make_gmail_backend(backend_opts: { scopes: string?, provider: string?, state: string? }?)
+local function make_gmail_backend(backend_opts: { scopes: string?, provider: string?, state: string?, history_page_size: integer? }?)
     local bopts = backend_opts or {}
     local messages: { any } = {
         make_gmail_msg(1, { subject = "Budget for spring", text = "The number is in the plan.", thread = "th-budget", labels = { "Label_finance" } }),
@@ -293,29 +293,37 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
 
     local current_hid = 100
     local min_valid_hid = 100
-    local history_log: { { hid: integer, kind: string, msg_id: string, label_ids: { string }? } } = {}
+    local history_log: { { hid: integer, kind: string, msg_id: string, label_ids: { string }?, folder_id: string? } } = {}
     local attachment_download_calls = 0
 
     local function deliver(msg: any)
         current_hid = current_hid + 1
         messages[#messages + 1] = msg
-        history_log[#history_log + 1] = { hid = current_hid, kind = "added", msg_id = msg.id }
+        local fid = type(msg.labelIds) == "table" and msg.labelIds[1] or "INBOX"
+        history_log[#history_log + 1] = { hid = current_hid, kind = "added", msg_id = msg.id, folder_id = fid }
     end
 
     local function mark_updated(msg_id: string)
         current_hid = current_hid + 1
-        history_log[#history_log + 1] = { hid = current_hid, kind = "updated", msg_id = msg_id, label_ids = { "STARRED" } }
+        local m = nil
+        for _, row in ipairs(messages) do
+            if row.id == msg_id then m = row break end
+        end
+        local fid = m and type(m.labelIds) == "table" and m.labelIds[1] or "INBOX"
+        history_log[#history_log + 1] = { hid = current_hid, kind = "updated", msg_id = msg_id, label_ids = { "STARRED" }, folder_id = fid }
     end
 
     local function remove_msg(msg_id: string)
         current_hid = current_hid + 1
+        local fid = "INBOX"
         for i, m in ipairs(messages) do
             if m.id == msg_id then
+                fid = type(m.labelIds) == "table" and m.labelIds[1] or "INBOX"
                 table.remove(messages, i)
                 break
             end
         end
-        history_log[#history_log + 1] = { hid = current_hid, kind = "removed", msg_id = msg_id }
+        history_log[#history_log + 1] = { hid = current_hid, kind = "removed", msg_id = msg_id, folder_id = fid }
     end
 
     local function expire_history()
@@ -394,6 +402,24 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
         return false
     end
 
+    local LABEL_NAMES_BY_ID: { [string]: string } = {
+        INBOX = "INBOX",
+        SENT = "SENT",
+        DRAFT = "DRAFT",
+        TRASH = "TRASH",
+        SPAM = "SPAM",
+        Label_finance = "Work/Finance",
+    }
+
+    local function has_label_name(m: any, wanted_name: string): boolean
+        local low = wanted_name:lower()
+        for _, lid in ipairs(m.labelIds or {}) do
+            local lname = LABEL_NAMES_BY_ID[tostring(lid)]
+            if lname and lname:lower() == low then return true end
+        end
+        return false
+    end
+
     local function match_query(m: any, q: string?): boolean
         if not q or q == "" then return true end
         local headers = m.payload.headers
@@ -417,7 +443,8 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
             rem = rem:gsub('subject:"[^"]+"', "", 1)
         end
         for val in q:gmatch('label:"([^"]+)"') do
-            if not has_label(m, val) then return false end
+            -- Real Gmail REST API v1 matches q=label: by label NAME (e.g. "Work/Finance"), NEVER opaque ID ("Label_finance").
+            if not has_label_name(m, val) then return false end
             rem = rem:gsub('label:"[^"]+"', "", 1)
         end
         for val in q:gmatch('rfc822msgid:"([^"]+)"') do
@@ -526,7 +553,7 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
             end
             return { success = true, status_code = 200, data = resp }, nil
         end,
-        get_message = function(_conn: any, id: string, _format: string?, fields: string?)
+        get_message = function(_conn: any, id: string, _format: string?, fields: string?, _ropts: any?)
             local m = find_msg(id)
             if not m then
                 return { success = false, status_code = 404, error = "Requested entity was not found." }, nil
@@ -551,39 +578,52 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
             end
             return { success = false, status_code = 404, error = "Attachment not found" }, nil
         end,
-        list_history = function(_conn: any, start_hid: string)
+        list_history = function(_conn: any, start_hid: string, opts: { label_id: string?, max_results: number?, page_token: string? }?)
             local sid = tonumber(start_hid) or 0
             if sid < min_valid_hid then
                 return { success = false, status_code = 404, error = "Requested entity was not found." }, nil
             end
-            local entries: { any } = {}
+            local hopts = type(opts) == "table" and opts or {}
+            local wanted_label = type(hopts.label_id) == "string" and hopts.label_id ~= "" and hopts.label_id or nil
+            local all_entries: { any } = {}
             for _, ev in ipairs(history_log) do
-                if ev.hid > sid then
+                if ev.hid > sid and (not wanted_label or ev.folder_id == wanted_label) then
                     if ev.kind == "added" then
-                        entries[#entries + 1] = {
+                        all_entries[#all_entries + 1] = {
                             id = tostring(ev.hid),
                             messagesAdded = { { message = { id = ev.msg_id } } },
                         }
                     elseif ev.kind == "updated" then
-                        entries[#entries + 1] = {
+                        all_entries[#all_entries + 1] = {
                             id = tostring(ev.hid),
                             labelsAdded = { { message = { id = ev.msg_id }, labelIds = ev.label_ids or { "STARRED" } } },
                         }
                     elseif ev.kind == "removed" then
-                        entries[#entries + 1] = {
+                        all_entries[#all_entries + 1] = {
                             id = tostring(ev.hid),
                             messagesDeleted = { { message = { id = ev.msg_id } } },
                         }
                     end
                 end
             end
+            local page_limit = bopts.history_page_size or math.floor(tonumber(hopts.max_results) or 100)
+            local start_idx = tonumber(hopts.page_token) and (math.floor(tonumber(hopts.page_token) :: number) + 1) or 1
+            local page_entries: { any } = {}
+            for i = start_idx, math.min(#all_entries, start_idx + page_limit - 1) do
+                page_entries[#page_entries + 1] = all_entries[i]
+            end
+            local last_idx = start_idx + #page_entries - 1
+            local resp: { [string]: unknown } = {
+                history = page_entries,
+                historyId = tostring(current_hid),
+            }
+            if last_idx < #all_entries then
+                resp.nextPageToken = tostring(last_idx)
+            end
             return {
                 success = true,
                 status_code = 200,
-                data = {
-                    history = entries,
-                    historyId = tostring(current_hid),
-                },
+                data = resp,
             }, nil
         end,
     }
@@ -793,12 +833,17 @@ local function define_tests()
             test.eq(#by_flagged.messages, 1)
             local by_att = assert(b.driver:search({ query = { has_attachments = true }, folder_id = "INBOX", limit = 50 }))
             test.eq(#by_att.messages, 1)
-            local by_label = assert(b.driver:search({ query = { label = "Label_finance" }, folder_id = "INBOX", limit = 50 }))
-            test.eq(#by_label.messages, 1)
+            -- Both opaque Gmail label ID ("Label_finance") and display name ("Work/Finance") filter via labelIds!
+            local by_label_id = assert(b.driver:search({ query = { label = "Label_finance" }, folder_id = "INBOX", limit = 50 }))
+            test.eq(#by_label_id.messages, 1)
+            test.eq(by_label_id.messages[1].id, "gm-1")
+            local by_label_name = assert(b.driver:search({ query = { label = "Work/Finance" }, folder_id = "INBOX", limit = 50 }))
+            test.eq(#by_label_name.messages, 1)
+            test.eq(by_label_name.messages[1].id, "gm-1")
             local by_rfc = assert(b.driver:search({ query = { rfc_message_id = "sample-1@example.test" }, folder_id = "INBOX", limit = 50 }))
             test.eq(#by_rfc.messages, 1)
 
-            -- Unknown query field & control character injection refused cleanly.
+            -- Unknown query field, control characters, and wrong query field types refused cleanly.
             local bad_f, bad_ferr = b.driver:search({ query = { bogus = "x" }, limit = 10 })
             test.is_nil(bad_f)
             test.not_nil(bad_ferr)
@@ -809,6 +854,20 @@ local function define_tests()
             test.is_nil(bad_ctl)
             test.not_nil(bad_cerr)
             test.eq(bad_cerr:details().code, "unsupported_query")
+
+            for _, bad_case in ipairs({
+                { query = { from = 123 }, field = "from" },
+                { query = { unread = "true" }, field = "unread" },
+                { query = { flagged = 1 }, field = "flagged" },
+                { query = { has_attachments = "yes" }, field = "has_attachments" },
+            }) do
+                local br, berr = b.driver:search({ query = bad_case.query, limit = 10 })
+                test.is_nil(br)
+                test.not_nil(berr)
+                test.is_true(errors.is(berr, errors.INVALID))
+                test.eq(berr:details().code, "unsupported_query")
+                test.eq(berr:details().field, bad_case.field)
+            end
         end)
 
         test.it("preserves UTF-8, keeps unread untouched, strips HTML safely, truncates on UTF-8 boundaries, and reports partial failures", function()
@@ -962,6 +1021,55 @@ local function define_tests()
             test.not_nil(cap_err)
             test.is_true(errors.is(cap_err, errors.INVALID))
             test.eq(cap_err:details().code, "message_too_large")
+
+            -- get_attachment on an attachmentId-backed part of a >10 MiB full message uses SUMMARY_FIELDS
+            -- and succeeds without ever requesting fields=nil!
+            local big_msg_gmail: { [string]: any } = {}
+            for k, v in pairs(b.mock_gmail) do big_msg_gmail[k] = v end
+            big_msg_gmail.get_message = function(conn: any, id: string, fmt: string?, fields: string?, ropts: any?)
+                if fields == nil then
+                    return nil, errors.new({
+                        kind = errors.UNAVAILABLE,
+                        message = "Google GET request failed: response body exceeds maximum allowed size",
+                        retryable = true,
+                    })
+                end
+                return b.mock_gmail.get_message(conn, id, fmt, fields, ropts)
+            end
+            local big_msg_drv = driver_lib.new({ component = b.make_comp(true), gmail = big_msg_gmail, component_id = "gm-conn-1" })
+            local big_att, big_att_err = big_msg_drv:get_attachment({ message_id = "gm-4", attachment_id = "att-4", max_bytes = 1000 })
+            test.is_nil(big_att_err)
+            test.eq(big_att.content, PDF_BYTES)
+
+            -- Oversized inline attachment hitting response-size limit during full get_message maps to message_too_large.
+            local big_inl, big_inl_err = big_msg_drv:get_attachment({ message_id = "gm-26", attachment_id = "inline:1", max_bytes = 1000 })
+            test.is_nil(big_inl)
+            test.not_nil(big_inl_err)
+            test.is_true(errors.is(big_inl_err, errors.INVALID))
+            test.eq(big_inl_err:details().code, "message_too_large")
+
+            -- get_messages(detail="body") sets 36 MiB max_response_body and records message_too_large in failures if exceeded.
+            local seen_body_cap: number? = nil
+            local cap_msg_gmail: { [string]: any } = {}
+            for k, v in pairs(b.mock_gmail) do cap_msg_gmail[k] = v end
+            cap_msg_gmail.get_message = function(_conn: any, id: string, _fmt: string?, _fields: string?, ropts: any?)
+                seen_body_cap = type(ropts) == "table" and ropts.max_response_body or nil
+                if id == "gm-4" then
+                    return nil, errors.new({
+                        kind = errors.UNAVAILABLE,
+                        message = "Google GET request failed: response body exceeds maximum allowed size",
+                        retryable = true,
+                    })
+                end
+                return b.mock_gmail.get_message(_conn, id, _fmt, _fields, ropts)
+            end
+            local cap_msg_drv = driver_lib.new({ component = b.make_comp(true), gmail = cap_msg_gmail, component_id = "gm-conn-1" })
+            local cm_res = assert(cap_msg_drv:get_messages({ ids = { "gm-1", "gm-4" }, detail = "body", max_body_bytes = 4096 }))
+            test.eq(seen_body_cap, 36 * 1024 * 1024)
+            test.eq(#cm_res.messages, 1)
+            test.eq(#cm_res.failures, 1)
+            test.eq(cm_res.failures[1].id, "gm-4")
+            test.eq(cm_res.failures[1].code, "message_too_large")
         end)
 
         test.it("supports historyId baseline, since scan, idempotent limit=1 incremental sync, updated/removed events, and 404 expiry recovery", function()
@@ -973,11 +1081,37 @@ local function define_tests()
             test.eq(#base.changes, 0)
             test.is_false(base.has_more)
 
-            -- Without cursor, with since lists only mail >= since.
+            -- Without cursor, with since lists only mail >= since (including sub-second RFC3339 precision!).
             local since_page = assert(b.driver:changes({ folder_id = "INBOX", since = "2026-03-07T00:00:00Z", limit = 50 }))
             test.is_nil(reply_problem("changes", since_page))
             test.eq(#since_page.changes, 1)
             test.eq(since_page.changes[1].message.rfc_message_id, "sample-7@example.test")
+
+            -- Sub-second RFC3339 since (09:00:00.500Z) MUST exclude sample-7 received at 09:00:00Z!
+            local subsec_page = assert(b.driver:changes({ folder_id = "INBOX", since = "2026-03-07T09:00:00.500Z", limit = 50 }))
+            test.is_nil(reply_problem("changes", subsec_page))
+            test.eq(#subsec_page.changes, 0, "sub-second since must exclude earlier whole-second message")
+
+            -- Multi-page since_scan continuation (limit=1 across 2 matching messages: sample-6 & sample-7).
+            local ss1 = assert(b.driver:changes({ folder_id = "INBOX", since = "2026-03-06T00:00:00Z", limit = 1 }))
+            test.is_nil(reply_problem("changes", ss1))
+            test.eq(#ss1.changes, 1)
+            test.is_true(ss1.has_more)
+            local ss2 = assert(b.driver:changes({ folder_id = "INBOX", cursor = ss1.next_cursor, limit = 1 }))
+            test.is_nil(reply_problem("changes", ss2))
+            test.eq(#ss2.changes, 1)
+            test.is_false(ss2.has_more)
+            local ss_cur = assert(json.decode(assert(base64.decode(ss2.next_cursor))))
+            test.is_nil(ss_cur.mode)
+            test.eq(ss_cur.history_id, "100")
+
+            -- Malformed history_id inside since_scan cursor fails closed.
+            local bad_ss_cur = base64.encode(json.encode({ mode = "since_scan", folder_id = "INBOX", history_id = "bad-hid" }))
+            local bad_ss_res, bad_ss_err = b.driver:changes({ folder_id = "INBOX", cursor = bad_ss_cur, limit = 10 })
+            test.is_nil(bad_ss_res)
+            test.not_nil(bad_ss_err)
+            test.is_true(errors.is(bad_ss_err, errors.INVALID))
+            test.eq(bad_ss_err:details().code, "unsupported_query")
 
             -- Deliver 3 new messages, page with limit=1 and prove strict cursor idempotency.
             b.deliver(make_gmail_msg(20, {}))
@@ -1061,6 +1195,42 @@ local function define_tests()
             test.is_true(errors.is(bad_anc_err, errors.INVALID))
             test.eq(bad_anc_err:details().code, "unsupported_query")
 
+            -- Multi-page history.list nextPageToken + anchor_hid continuation (history_page_size = 1):
+            -- Page 1 uses nextPageToken (not offset) and anchors at 102; concurrent mutation of gm-40 at 103
+            -- is delivered on the follow-up poll from Page 2's anchored cursor!
+            local b_pt = make_gmail_backend({ history_page_size = 1 })
+            local pt_base = assert(b_pt.driver:changes({ folder_id = "INBOX", limit = 10 }))
+            b_pt.deliver(make_gmail_msg(28, {})) -- hid 101
+            b_pt.deliver(make_gmail_msg(29, {})) -- hid 102
+            local pt_p1 = assert(b_pt.driver:changes({ folder_id = "INBOX", cursor = pt_base.next_cursor, limit = 10 }))
+            test.is_nil(reply_problem("changes", pt_p1))
+            test.eq(#pt_p1.changes, 1)
+            test.eq(pt_p1.changes[1].id, "gm-28")
+            test.is_true(pt_p1.has_more)
+            local dec_pt1 = assert(json.decode(assert(base64.decode(pt_p1.next_cursor))))
+            test.not_nil(dec_pt1.page_token, "history_page_size=1 must exercise nextPageToken cursor branch")
+            test.eq(dec_pt1.anchor_hid, "102")
+
+            b_pt.remove_msg("gm-28") -- hid 103 concurrent mutation
+
+            local pt_p2 = assert(b_pt.driver:changes({ folder_id = "INBOX", cursor = pt_p1.next_cursor, limit = 10 }))
+            test.is_nil(reply_problem("changes", pt_p2))
+            test.eq(#pt_p2.changes, 1)
+            test.eq(pt_p2.changes[1].id, "gm-29")
+            test.is_true(pt_p2.has_more, "page 3 exists in history_log (103), skipped by anchor filter on next page")
+            local pt_p3 = assert(b_pt.driver:changes({ folder_id = "INBOX", cursor = pt_p2.next_cursor, limit = 10 }))
+            test.is_nil(reply_problem("changes", pt_p3))
+            test.eq(#pt_p3.changes, 0)
+            test.is_false(pt_p3.has_more)
+            local dec_pt3 = assert(json.decode(assert(base64.decode(pt_p3.next_cursor))))
+            test.eq(dec_pt3.history_id, "102")
+
+            local pt_next = assert(b_pt.driver:changes({ folder_id = "INBOX", cursor = pt_p3.next_cursor, limit = 10 }))
+            test.is_nil(reply_problem("changes", pt_next))
+            test.eq(#pt_next.changes, 1)
+            test.eq(pt_next.changes[1].id, "gm-28")
+            test.eq(pt_next.changes[1].kind, "removed")
+
             -- Simulate Gmail HTTP 404 expired historyId and verify gap recovery from since.
             b.expire_history()
             b.deliver(make_gmail_msg(25, {}))
@@ -1117,6 +1287,40 @@ local function define_tests()
             test.not_nil(ra_err)
             test.is_true(errors.is(ra_err, errors.PERMISSION_DENIED))
             test.eq(ra_err:details().code, "needs_reauth")
+
+            -- Transient DB/infrastructure failures in validate_access and query MUST NOT be masked as NOT_FOUND.
+            local va_db_drv = driver_lib.new({
+                component = {
+                    ACCESS = { READ = 1, WRITE = 2 },
+                    validate_access = function()
+                        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "database connection reset", retryable = true })
+                    end,
+                },
+                gmail = b.mock_gmail,
+                component_id = "gm-conn-1",
+            })
+            local va_res, va_err = va_db_drv:describe({})
+            test.is_nil(va_res)
+            test.not_nil(va_err)
+            test.is_true(errors.is(va_err, errors.UNAVAILABLE))
+            test.eq(va_err:details().code, "unavailable")
+
+            local q_db_drv = driver_lib.new({
+                component = {
+                    ACCESS = { READ = 1, WRITE = 2 },
+                    validate_access = function() return true, nil end,
+                    query = function()
+                        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "database timeout", retryable = true })
+                    end,
+                },
+                gmail = b.mock_gmail,
+                component_id = "gm-conn-1",
+            })
+            local q_res, q_err = q_db_drv:describe({})
+            test.is_nil(q_res)
+            test.not_nil(q_err)
+            test.is_true(errors.is(q_err, errors.UNAVAILABLE))
+            test.eq(q_err:details().code, "unavailable")
         end)
 
         test.it("dispatches live via contract.get(kickside.mailbox:driver) under least-privilege policies with ACL, foreign-provider, scope, 429, 5xx, 401, 403, and 404 history recovery", function()

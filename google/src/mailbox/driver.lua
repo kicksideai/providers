@@ -48,7 +48,7 @@ local STATE_LABELS: { [string]: boolean } = {
     STARRED = true,
 }
 
-local ALLOWED_QUERY_FIELDS: { [string]: boolean } = {
+local STRING_QUERY_FIELDS: { [string]: boolean } = {
     text = true,
     from = true,
     to = true,
@@ -56,11 +56,14 @@ local ALLOWED_QUERY_FIELDS: { [string]: boolean } = {
     body = true,
     since = true,
     before = true,
+    label = true,
+    rfc_message_id = true,
+}
+
+local BOOLEAN_QUERY_FIELDS: { [string]: boolean } = {
     unread = true,
     flagged = true,
     has_attachments = true,
-    label = true,
-    rfc_message_id = true,
 }
 
 local M = {}
@@ -209,21 +212,33 @@ function M.parse_addresses(raw: unknown): { { address: string, name: string? } }
     return out
 end
 
-local function parse_moment(value: unknown): (string?, integer?)
+local function parse_moment(value: unknown): (string?, integer?, any?)
     local s = trim(value)
-    if s == "" then return nil, nil end
+    if s == "" then return nil, nil, nil end
     local candidate = s:match("^%d%d%d%d%-%d%d%-%d%d$") and (s .. "T00:00:00Z") or s
-    local parsed, perr = time.parse(time.RFC3339, candidate)
-    if perr or not parsed then return nil, nil end
+    local parsed, perr = time.parse(time.RFC3339NANO, candidate)
+    if perr or not parsed then
+        parsed, perr = time.parse(time.RFC3339, candidate)
+    end
+    if perr or not parsed then return nil, nil, nil end
     local utc = parsed:utc()
-    return utc:format(time.RFC3339), math.floor(utc:unix())
+    return utc:format(time.RFC3339NANO), math.floor(utc:unix()), utc
+end
+
+local function is_at_or_after(received_at: unknown, since_time: any?): boolean
+    if since_time == nil then return true end
+    local _, _, msg_time = parse_moment(received_at)
+    if msg_time == nil then return false end
+    return not msg_time:before(since_time)
 end
 
 local function format_received_at(raw: { [string]: unknown }, headers: any): string
     local ms = tonumber(raw.internalDate)
     if ms and ms == ms and ms ~= math.huge and ms ~= -math.huge then
-        local sec = math.floor(ms / 1000)
-        return time.unix(sec, 0):utc():format(time.RFC3339)
+        local whole_ms = math.floor(ms)
+        local sec = math.floor(whole_ms / 1000)
+        local rem_ms = whole_ms - sec * 1000
+        return time.unix(sec, rem_ms * 1000000):utc():format(time.RFC3339NANO)
     end
     local date_hdr = gmail.get_header(headers, "Date")
     if type(date_hdr) == "string" and date_hdr ~= "" then
@@ -446,18 +461,26 @@ local function quote_gmail_term(value: string): string
     return '"' .. escaped .. '"'
 end
 
-function M.build_query(query: unknown): (string?, error?)
+function M.build_query(query: unknown, opts: { omit_label: boolean? }?): (string?, error?)
     if query == nil then return nil, nil end
     if type(query) ~= "table" then
         return nil, mailbox_err(errors.INVALID, "unsupported_query", "query must be an object")
     end
     local q = query :: { [string]: unknown }
     for key, val in pairs(q) do
-        if not ALLOWED_QUERY_FIELDS[key] then
+        if STRING_QUERY_FIELDS[key] then
+            if type(val) ~= "string" then
+                return nil, mailbox_err(errors.INVALID, "unsupported_query", "query field " .. tostring(key) .. " must be a string", { field = tostring(key) })
+            end
+            if (val :: string):find("[%c]") then
+                return nil, mailbox_err(errors.INVALID, "unsupported_query", "query field " .. tostring(key) .. " must not contain control characters", { field = tostring(key) })
+            end
+        elseif BOOLEAN_QUERY_FIELDS[key] then
+            if type(val) ~= "boolean" then
+                return nil, mailbox_err(errors.INVALID, "unsupported_query", "query field " .. tostring(key) .. " must be a boolean", { field = tostring(key) })
+            end
+        else
             return nil, mailbox_err(errors.INVALID, "unsupported_query", "unsupported query field: " .. tostring(key), { field = tostring(key) })
-        end
-        if type(val) == "string" and val:find("[%c]") then
-            return nil, mailbox_err(errors.INVALID, "unsupported_query", "query field " .. tostring(key) .. " must not contain control characters", { field = tostring(key) })
         end
     end
     local parts: { string } = {}
@@ -470,7 +493,8 @@ function M.build_query(query: unknown): (string?, error?)
     if type(q.subject) == "string" and q.subject ~= "" then
         parts[#parts + 1] = "subject:" .. quote_gmail_term(q.subject)
     end
-    if type(q.label) == "string" and q.label ~= "" then
+    local omit_label = type(opts) == "table" and opts.omit_label == true
+    if not omit_label and type(q.label) == "string" and q.label ~= "" then
         parts[#parts + 1] = "label:" .. quote_gmail_term(q.label)
     end
     if type(q.rfc_message_id) == "string" and q.rfc_message_id ~= "" then
@@ -717,7 +741,12 @@ function M.new(deps: Deps?)
         end
         if type(comp.validate_access) == "function" then
             local _, acc_err = comp.validate_access(cid, comp.ACCESS.READ)
-            if acc_err then return nil, not_found_connection() end
+            if acc_err then
+                if errors.is(acc_err, errors.NOT_FOUND) or errors.is(acc_err, errors.PERMISSION_DENIED) then
+                    return nil, not_found_connection()
+                end
+                return nil, map_transport_error(acc_err)
+            end
         end
         if type(comp.query) == "function" then
             local rows, qerr = comp.query({
@@ -726,7 +755,13 @@ function M.new(deps: Deps?)
                 include = { meta = true },
                 limit = 1,
             })
-            if qerr or type(rows) ~= "table" or type(rows[1]) ~= "table" then
+            if qerr then
+                if errors.is(qerr, errors.NOT_FOUND) or errors.is(qerr, errors.PERMISSION_DENIED) then
+                    return nil, not_found_connection()
+                end
+                return nil, map_transport_error(qerr)
+            end
+            if type(rows) ~= "table" or type(rows[1]) ~= "table" then
                 return nil, not_found_connection()
             end
             local meta = type(rows[1].meta) == "table" and rows[1].meta or {}
@@ -802,7 +837,7 @@ function M.new(deps: Deps?)
     local function list_folder_since(
         conn: google_types.Connection,
         folder_id: string,
-        since_rfc3339: string?,
+        since_time: any?,
         since_epoch: integer?,
         limit: integer,
         page_token: string?,
@@ -825,12 +860,37 @@ function M.new(deps: Deps?)
         if not summaries then return nil, nil, herr end
         local filtered: { { [string]: unknown } } = {}
         for _, s in ipairs(summaries) do
-            if not since_rfc3339 or tostring(s.received_at) >= since_rfc3339 then
+            if is_at_or_after(s.received_at, since_time) then
                 filtered[#filtered + 1] = s
             end
         end
         local next_token = type(data.nextPageToken) == "string" and (data.nextPageToken :: string) ~= "" and (data.nextPageToken :: string) or nil
         return filtered, next_token, nil
+    end
+
+    local function resolve_label_id(conn: google_types.Connection, wanted: string, ropts: google_types.RequestOptions?): (string?, error?)
+        if type(gm.list_labels) ~= "function" then return nil, nil end
+        local r, err = gm.list_labels(conn, "id,name", ropts)
+        if err then return nil, map_transport_error(err) end
+        if type(r) ~= "table" or r.success ~= true then
+            return nil, map_result_error(r, "failed to resolve Gmail label")
+        end
+        local data = type(r.data) == "table" and (r.data :: { labels: { { [string]: unknown } }? }) or {}
+        local wanted_low = wanted:lower()
+        local name_match: string? = nil
+        for _, row in ipairs(data.labels or {}) do
+            if type(row) == "table" then
+                local lid = trim(row.id)
+                local lname = trim(row.name)
+                if lid ~= "" then
+                    if lid == wanted then return lid, nil end
+                    if lname ~= "" and lname:lower() == wanted_low and name_match == nil then
+                        name_match = lid
+                    end
+                end
+            end
+        end
+        return name_match, nil
     end
 
     local driver = {}
@@ -928,8 +988,8 @@ function M.new(deps: Deps?)
         local auth, aerr = resolve_auth()
         if not auth then return nil, aerr end
         local input = type(req) == "table" and req or {}
-        local q_str, qerr = M.build_query(input.query)
-        if qerr then return nil, qerr end
+        local _, pre_qerr = M.build_query(input.query)
+        if pre_qerr then return nil, pre_qerr end
         local folder_id: string? = nil
         if input.folder_id ~= nil then
             if type(input.folder_id) ~= "string" or input.folder_id == "" or input.folder_id:find("[%c]") then
@@ -942,7 +1002,27 @@ function M.new(deps: Deps?)
         local limit = clamp_int(input.limit, 25, 1, PAGE_MAX)
         local page_token = cursor_state and type(cursor_state.page_token) == "string" and (cursor_state.page_token :: string) or nil
         local ropts = req_options(input :: { deadline: string? })
-        local listed, lerr = gm.list_messages(auth.conn, q_str, limit, page_token, folder_id and { folder_id } or nil, ropts)
+
+        -- Resolve query.label against Gmail labels so opaque label IDs (e.g. Label_finance)
+        -- and display names both filter accurately via Gmail's labelIds parameter.
+        local label_ids: { string } = {}
+        if folder_id then label_ids[#label_ids + 1] = folder_id end
+        local label_resolved = false
+        local q_table = type(input.query) == "table" and (input.query :: { [string]: unknown }) or nil
+        if q_table and type(q_table.label) == "string" and (q_table.label :: string) ~= "" then
+            local resolved_id, rerr = resolve_label_id(auth.conn, q_table.label :: string, ropts)
+            if rerr then return nil, rerr end
+            if resolved_id then
+                label_resolved = true
+                if resolved_id ~= folder_id then
+                    label_ids[#label_ids + 1] = resolved_id
+                end
+            end
+        end
+        local q_str, qerr = M.build_query(input.query, { omit_label = label_resolved })
+        if qerr then return nil, qerr end
+
+        local listed, lerr = gm.list_messages(auth.conn, q_str, limit, page_token, #label_ids > 0 and label_ids or nil, ropts)
         if lerr then return nil, map_transport_error(lerr) end
         if type(listed) ~= "table" or listed.success ~= true then
             return nil, map_result_error(listed, "failed to search Gmail messages")
@@ -986,7 +1066,7 @@ function M.new(deps: Deps?)
         end
         local detail = input.detail == "summary" and "summary" or "body"
         local max_body_bytes = clamp_int(input.max_body_bytes, 65536, 0, BODY_MAX)
-        local ropts = req_options(input :: { deadline: string? })
+        local ropts = req_options(input :: { deadline: string? }, detail == "body" and MAX_ATTACHMENT_HTTP_BYTES or nil)
         local messages: { { [string]: unknown } } = {}
         local failures: { { id: string, code: string } } = {}
         local count = math.min(#(ids :: { unknown }), IDS_MAX)
@@ -998,8 +1078,13 @@ function M.new(deps: Deps?)
             else
                 local fields = detail == "summary" and SUMMARY_FIELDS or nil
                 local r, err = gm.get_message(auth.conn, id, "full", fields, ropts)
-                if err then return nil, map_transport_error(err) end
-                if type(r) ~= "table" or r.success ~= true then
+                if err then
+                    if is_response_too_large_error(err) then
+                        failures[#failures + 1] = { id = id, code = "message_too_large" }
+                    else
+                        return nil, map_transport_error(err)
+                    end
+                elseif type(r) ~= "table" or r.success ~= true then
                     local status = type(r) == "table" and math.floor(tonumber(r.status_code) or 0) or 0
                     if status == 404 then
                         failures[#failures + 1] = { id = id, code = "not_found" }
@@ -1104,21 +1189,48 @@ function M.new(deps: Deps?)
         local max_bytes = math.min(math.floor(raw_max), MAX_MESSAGE_BYTES)
         local ropts = req_options(input :: { deadline: string? })
 
-        -- Fetch full message structure (no fields truncation) so arbitrarily nested MIME parts
-        -- and inline body.data attachments resolve identically to get_messages(detail="body").
-        local msg_res, msg_err = gm.get_message(auth.conn, mid, "full", nil, ropts)
-        if msg_err then return nil, map_transport_error(msg_err) end
-        if type(msg_res) ~= "table" or msg_res.success ~= true then
-            return nil, map_result_error(msg_res, "failed to read Gmail message for attachment")
-        end
-        local raw_msg = type(msg_res.data) == "table" and (msg_res.data :: { payload: unknown? }) or {}
-        local attachments = extract_part_attachments(raw_msg.payload)
-        local target: { [string]: unknown }? = nil
-        for _, att in ipairs(attachments) do
-            if att.id == aid then
-                target = att
-                break
+        local function find_attachment_in_msg(res: any): { [string]: unknown }?
+            local raw_msg = type(res.data) == "table" and (res.data :: { payload: unknown? }) or {}
+            for _, att in ipairs(extract_part_attachments(raw_msg.payload)) do
+                if att.id == aid then return att end
             end
+            return nil
+        end
+
+        local target: { [string]: unknown }? = nil
+        local needs_full = aid:sub(1, 7) == "inline:"
+        if not needs_full then
+            -- Fast path: fetch projected summary structure (no unrelated body/data blobs)
+            -- so attachmentId-backed parts on large (>10 MiB) messages resolve cleanly.
+            local sum_res, sum_err = gm.get_message(auth.conn, mid, "full", SUMMARY_FIELDS, ropts)
+            if sum_err then
+                if is_response_too_large_error(sum_err) then
+                    return nil, mailbox_err(errors.INVALID, "message_too_large", "attachment exceeds max_bytes limit")
+                end
+                return nil, map_transport_error(sum_err)
+            end
+            if type(sum_res) ~= "table" or sum_res.success ~= true then
+                return nil, map_result_error(sum_res, "failed to read Gmail message for attachment")
+            end
+            target = find_attachment_in_msg(sum_res)
+            if not target then
+                -- Fallback to full structure for deeply nested (> depth 6) MIME parts.
+                needs_full = true
+            end
+        end
+        if needs_full then
+            local full_opts = req_options(input :: { deadline: string? }, MAX_ATTACHMENT_HTTP_BYTES)
+            local msg_res, msg_err = gm.get_message(auth.conn, mid, "full", nil, full_opts)
+            if msg_err then
+                if is_response_too_large_error(msg_err) then
+                    return nil, mailbox_err(errors.INVALID, "message_too_large", "attachment exceeds max_bytes limit")
+                end
+                return nil, map_transport_error(msg_err)
+            end
+            if type(msg_res) ~= "table" or msg_res.success ~= true then
+                return nil, map_result_error(msg_res, "failed to read Gmail message for attachment")
+            end
+            target = find_attachment_in_msg(msg_res)
         end
         if not target then
             return nil, mailbox_err(errors.NOT_FOUND, "not_found", "attachment not found on message")
@@ -1181,8 +1293,9 @@ function M.new(deps: Deps?)
         if cerr then return nil, cerr end
         local since_rfc3339: string? = nil
         local since_epoch: integer? = nil
+        local since_time: any? = nil
         if input.since ~= nil and input.since ~= "" then
-            since_rfc3339, since_epoch = parse_moment(input.since)
+            since_rfc3339, since_epoch, since_time = parse_moment(input.since)
             if not since_rfc3339 then
                 return nil, mailbox_err(errors.INVALID, "unsupported_query", "since must be a valid RFC3339 time or YYYY-MM-DD date", { field = "since" })
             end
@@ -1213,7 +1326,7 @@ function M.new(deps: Deps?)
                     has_more = false,
                 }, nil
             end
-            local summaries, next_token, lerr = list_folder_since(auth.conn, folder_id, since_rfc3339, since_epoch, limit, nil, ropts)
+            local summaries, next_token, lerr = list_folder_since(auth.conn, folder_id, since_time, since_epoch, limit, nil, ropts)
             if not summaries then return nil, lerr end
             local items: { { [string]: unknown } } = {}
             for _, s in ipairs(summaries) do
@@ -1251,11 +1364,24 @@ function M.new(deps: Deps?)
         end
 
         if cursor_state.mode == "since_scan" then
-            local scan_since = type(cursor_state.since) == "string" and (cursor_state.since :: string) or nil
-            local scan_epoch = type(cursor_state.since_epoch) == "number" and math.floor(cursor_state.since_epoch :: number) or nil
-            local pt = type(cursor_state.page_token) == "string" and (cursor_state.page_token :: string) or nil
             local hid = tostring(cursor_state.history_id or "")
-            local summaries, next_token, lerr = list_folder_since(auth.conn, folder_id, scan_since, scan_epoch, limit, pt, ropts)
+            if not hid:match("^%d+$") then
+                return nil, mailbox_err(errors.INVALID, "unsupported_query", "invalid Gmail since_scan historyId cursor")
+            end
+            local scan_since = type(cursor_state.since) == "string" and (cursor_state.since :: string) or nil
+            local scan_time: any? = nil
+            local scan_epoch: integer? = nil
+            if scan_since and scan_since ~= "" then
+                local parsed_str, parsed_ep, parsed_t = parse_moment(scan_since)
+                if not parsed_str then
+                    return nil, mailbox_err(errors.INVALID, "unsupported_query", "invalid Gmail since_scan timestamp cursor")
+                end
+                scan_since, scan_epoch, scan_time = parsed_str, parsed_ep, parsed_t
+            elseif type(cursor_state.since_epoch) == "number" then
+                scan_epoch = math.floor(cursor_state.since_epoch :: number)
+            end
+            local pt = type(cursor_state.page_token) == "string" and (cursor_state.page_token :: string) or nil
+            local summaries, next_token, lerr = list_folder_since(auth.conn, folder_id, scan_time, scan_epoch, limit, pt, ropts)
             if not summaries then return nil, lerr end
             local items: { { [string]: unknown } } = {}
             for _, s in ipairs(summaries) do
