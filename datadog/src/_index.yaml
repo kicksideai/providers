@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.datadog
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Datadog
+      comment: Datadog observability connection provider (REST API v1 & v2) with typed kickside.datadog:client contract, read-only default, tag allowlist, approval-gated monitor/downtime/event actions, pullable automation sources, and composite monitor triage workflow block.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.datadoghq.com
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance Datadog API origin override for mock/local HTTP testing (production derives https://api.<site> from the validated site allowlist).
+      description: Instance Datadog API origin override for mock/local HTTP testing.
+    default: https://api.datadoghq.com
+    targets:
+      - entry: kickside.datadog:endpoints
+        path: .endpoints.api
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Datadog client contract bound to a Datadog connection component so downstream modules invoke Datadog without ever reading raw API or Application keys.
+    methods:
+      - name: list_monitors
+        description: List Datadog monitors filtered by group_states, name, tags, monitor_tags, page, and page_size (enforcing allowed_tags).
+      - name: get_monitor
+        description: Fetch a single Datadog monitor by exact 64-bit integer monitor_id (enforcing allowed_tags).
+      - name: query_metrics
+        description: Query Datadog timeseries metrics over a bounded Unix timestamp window (enforcing allowed_tags).
+      - name: search_logs
+        description: Search Datadog logs via Logs API v2 with bounded limit, time window, query, and cursor pagination (enforcing allowed_tags).
+      - name: list_events
+        description: List Datadog events over a bounded Unix timestamp window with optional tags, priority, and sources filters (enforcing allowed_tags).
+      - name: list_downtimes
+        description: List active and scheduled Datadog v2 maintenance downtimes (enforcing allowed_tags).
+      - name: list_slos
+        description: List Datadog Service Level Objectives with optional per-SLO history summary (enforcing allowed_tags).
+      - name: list_dashboards
+        description: List Datadog dashboards accessible to the connection.
+      - name: list_incidents
+        description: List Datadog Incident Management v2 incidents.
+      - name: mute_monitor
+        description: Mute a Datadog monitor globally or for a specific scope until an optional Unix timestamp (requires WRITE access, read_write mode, confirm=true, and allowed_tags compliance).
+      - name: unmute_monitor
+        description: Unmute a Datadog monitor for a scope or across all scopes (requires WRITE access, read_write mode, and allowed_tags compliance).
+      - name: create_downtime
+        description: Schedule a Datadog v2 maintenance downtime (requires WRITE access, read_write mode, confirm=true, and allowed_tags compliance).
+      - name: cancel_downtime
+        description: Cancel a scheduled Datadog v2 downtime by downtime_id (requires WRITE access, read_write mode, confirm=true, and allowed_tags compliance).
+      - name: create_event
+        description: Post a Datadog event to the event stream (requires WRITE access, read_write mode, and allowed_tags compliance).

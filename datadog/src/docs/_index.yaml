@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.datadog.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/datadog/setup.md
+      title: Datadog Setup, Sites, and Application Key Scopes
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/datadog/safety-model.md
+      title: Datadog Safety Model, Tag Allowlists, and Guardrails
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.observability_workflows
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/datadog/observability-workflows.md
+      title: Datadog Observability Workflows and Monitor Triage
+      document_kind: guide
+      status: stable
+      content: file://observability-workflows.md

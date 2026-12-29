@@ -1,0 +1,604 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.datadog.traits
+entries:
+  - name: datadog_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Datadog Reader
+      icon: tabler:activity-heartbeat
+      comment: Inspect Datadog monitors, metrics, logs, events, downtimes, SLOs, dashboards, and incidents (strictly read-only).
+      tags: [datadog, observability, monitoring, metrics, logs, slo, read-only]
+      provider: datadog
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Datadog connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use DatadogListMonitors, DatadogGetMonitor, DatadogQueryMetrics, DatadogSearchLogs,
+      DatadogListEvents, DatadogListDowntimes, DatadogListSLOs, DatadogListDashboards,
+      and DatadogListIncidents to investigate alerts, latency spikes, error logs, and SLO
+      burn. Start with DatadogListMonitors (e.g. group_states="alert,warn") to identify
+      firing alerts, then correlate with DatadogQueryMetrics, DatadogSearchLogs, and
+      DatadogListEvents. All tools in this capability are strictly read-only.
+    tools:
+      - kickside.datadog.traits:list_monitors_tool
+      - kickside.datadog.traits:get_monitor_tool
+      - kickside.datadog.traits:query_metrics_tool
+      - kickside.datadog.traits:search_logs_tool
+      - kickside.datadog.traits:list_events_tool
+      - kickside.datadog.traits:list_downtimes_tool
+      - kickside.datadog.traits:list_slos_tool
+      - kickside.datadog.traits:list_dashboards_tool
+      - kickside.datadog.traits:list_incidents_tool
+
+  - name: datadog_responder
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Datadog Responder
+      icon: tabler:activity-heartbeat
+      comment: Inspect Datadog telemetry and perform approval-gated on-call response actions (mute/unmute monitors, post events).
+      tags: [datadog, observability, monitoring, incident-response, on-call]
+      provider: datadog
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Datadog connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Always inspect a monitor with DatadogGetMonitor and correlate recent events via
+      DatadogListEvents before proposing any response mutation. Every write tool
+      (DatadogMuteMonitor, DatadogUnmuteMonitor, DatadogCreateEvent) requires human
+      approval, a connection with access_mode = read_write, and allowed_tags compliance.
+      Muting a monitor with DatadogMuteMonitor additionally requires explicit confirm = true.
+    tools:
+      - kickside.datadog.traits:list_monitors_tool
+      - kickside.datadog.traits:get_monitor_tool
+      - kickside.datadog.traits:query_metrics_tool
+      - kickside.datadog.traits:search_logs_tool
+      - kickside.datadog.traits:list_events_tool
+      - kickside.datadog.traits:list_downtimes_tool
+      - kickside.datadog.traits:list_slos_tool
+      - kickside.datadog.traits:list_dashboards_tool
+      - kickside.datadog.traits:list_incidents_tool
+      - kickside.datadog.traits:mute_monitor_tool
+      - kickside.datadog.traits:unmute_monitor_tool
+      - kickside.datadog.traits:create_event_tool
+
+  - name: datadog_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Datadog Operator
+      icon: tabler:activity-heartbeat
+      comment: Full Datadog observability read access plus approval-gated monitor mute/unmute, maintenance downtime scheduling/cancellation, and event creation.
+      tags: [datadog, observability, monitoring, downtimes, incident-response, automation]
+      provider: datadog
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Datadog connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect monitor state, active downtimes, metrics, logs, and recent events before
+      proposing any write action. All write tools (DatadogMuteMonitor, DatadogUnmuteMonitor,
+      DatadogCreateDowntime, DatadogCancelDowntime, DatadogCreateEvent) require human
+      approval, access_mode = read_write, and strict allowed_tags compliance. Muting a
+      monitor or creating/canceling a downtime additionally requires explicit confirm = true.
+    tools:
+      - kickside.datadog.traits:list_monitors_tool
+      - kickside.datadog.traits:get_monitor_tool
+      - kickside.datadog.traits:query_metrics_tool
+      - kickside.datadog.traits:search_logs_tool
+      - kickside.datadog.traits:list_events_tool
+      - kickside.datadog.traits:list_downtimes_tool
+      - kickside.datadog.traits:list_slos_tool
+      - kickside.datadog.traits:list_dashboards_tool
+      - kickside.datadog.traits:list_incidents_tool
+      - kickside.datadog.traits:mute_monitor_tool
+      - kickside.datadog.traits:unmute_monitor_tool
+      - kickside.datadog.traits:create_downtime_tool
+      - kickside.datadog.traits:cancel_downtime_tool
+      - kickside.datadog.traits:create_event_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Datadog Reader
+      comment: Read-only MCP access to Datadog monitors, metrics, logs, events, downtimes, SLOs, dashboards, and incidents.
+      tool_ids:
+        - kickside.datadog.traits:list_monitors_tool
+        - kickside.datadog.traits:get_monitor_tool
+        - kickside.datadog.traits:query_metrics_tool
+        - kickside.datadog.traits:search_logs_tool
+        - kickside.datadog.traits:list_events_tool
+        - kickside.datadog.traits:list_downtimes_tool
+        - kickside.datadog.traits:list_slos_tool
+        - kickside.datadog.traits:list_dashboards_tool
+        - kickside.datadog.traits:list_incidents_tool
+
+  - name: preset.responder
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Datadog Responder
+      comment: Read access plus approval-gated on-call monitor mute/unmute and event creation.
+      tool_ids:
+        - kickside.datadog.traits:list_monitors_tool
+        - kickside.datadog.traits:get_monitor_tool
+        - kickside.datadog.traits:query_metrics_tool
+        - kickside.datadog.traits:search_logs_tool
+        - kickside.datadog.traits:list_events_tool
+        - kickside.datadog.traits:list_downtimes_tool
+        - kickside.datadog.traits:list_slos_tool
+        - kickside.datadog.traits:list_dashboards_tool
+        - kickside.datadog.traits:list_incidents_tool
+        - kickside.datadog.traits:mute_monitor_tool
+        - kickside.datadog.traits:unmute_monitor_tool
+        - kickside.datadog.traits:create_event_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Datadog Operator
+      comment: Read access plus all approval-gated Datadog responder and maintenance downtime actions.
+      tool_ids:
+        - kickside.datadog.traits:list_monitors_tool
+        - kickside.datadog.traits:get_monitor_tool
+        - kickside.datadog.traits:query_metrics_tool
+        - kickside.datadog.traits:search_logs_tool
+        - kickside.datadog.traits:list_events_tool
+        - kickside.datadog.traits:list_downtimes_tool
+        - kickside.datadog.traits:list_slos_tool
+        - kickside.datadog.traits:list_dashboards_tool
+        - kickside.datadog.traits:list_incidents_tool
+        - kickside.datadog.traits:mute_monitor_tool
+        - kickside.datadog.traits:unmute_monitor_tool
+        - kickside.datadog.traits:create_downtime_tool
+        - kickside.datadog.traits:cancel_downtime_tool
+        - kickside.datadog.traits:create_event_tool
+
+  # ─── Read-only tools (state.read) ───────────────────────────────────
+  - name: list_monitors_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.datadog.security:secret_context_dispatch
+        - kickside.datadog.security:secret_context_read
+        - kickside.datadog.security:provider_http_egress_policy
+        - kickside.datadog.security:deny_private_http
+        - kickside.datadog.security:deny_plain_http
+        - kickside.datadog.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: List Datadog Monitors
+      llm_alias: DatadogListMonitors
+      llm_description: List Datadog monitors filtered by group_states, name, tags, monitor_tags, page, and page_size (enforcing allowed_tags). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "group_states": { "type": "string", "description": "Comma-separated states: alert, warn, no data, ok." },
+            "name": { "type": "string", "description": "Substring filter on monitor name." },
+            "tags": { "type": "string", "description": "Comma-separated scope tags filter." },
+            "monitor_tags": { "type": "string", "description": "Comma-separated monitor tags filter." },
+            "page": { "type": "integer", "minimum": 0, "maximum": 10000, "description": "Zero-indexed page number." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Monitors per page (default 50)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_monitors
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.datadog.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: get_monitor_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Datadog Monitor
+      llm_alias: DatadogGetMonitor
+      llm_description: Fetch full details for a single Datadog monitor by exact 64-bit integer monitor_id (enforcing allowed_tags). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["monitor_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "monitor_id": { "type": ["string", "integer"], "description": "Datadog 64-bit integer monitor ID (prefer string to avoid precision loss)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_monitor
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: query_metrics_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Query Datadog Metrics
+      llm_alias: DatadogQueryMetrics
+      llm_description: Query Datadog timeseries metrics via GET /api/v1/query over a bounded Unix timestamp window (max 31 days). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["query"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "query": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Datadog metric query expression, e.g. avg:system.cpu.user{env:prod}." },
+            "from": { "type": "integer", "minimum": 0, "description": "Start Unix timestamp in seconds (defaults to 1 hour before to)." },
+            "to": { "type": "integer", "minimum": 1, "description": "End Unix timestamp in seconds (defaults to now)." }
+          }
+        }
+    source: file://tools.lua
+    method: query_metrics
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: search_logs_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Search Datadog Logs
+      llm_alias: DatadogSearchLogs
+      llm_description: Search Datadog logs via Logs API v2 with bounded limit (<=100), time window, query, and cursor pagination. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "query": { "type": "string", "maxLength": 4096, "description": "Datadog log search query (e.g. service:api status:error)." },
+            "from": { "type": "string", "description": "Start time (RFC3339 or relative such as now-15m)." },
+            "to": { "type": "string", "description": "End time (RFC3339 or relative such as now)." },
+            "sort": { "type": "string", "enum": ["timestamp", "-timestamp"], "description": "Sort order (default -timestamp)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum logs to return (default 25, max 100)." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: search_logs
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_events_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Datadog Events
+      llm_alias: DatadogListEvents
+      llm_description: List Datadog events over a bounded Unix timestamp window filtered by tags, priority, and sources. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "start": { "type": "integer", "minimum": 0, "description": "Start Unix timestamp in seconds (defaults to 24 hours before end)." },
+            "end": { "type": "integer", "minimum": 1, "description": "End Unix timestamp in seconds (defaults to now)." },
+            "tags": { "type": "string", "description": "Comma-separated tags filter." },
+            "priority": { "type": "string", "enum": ["normal", "low"], "description": "Event priority filter." },
+            "sources": { "type": "string", "description": "Comma-separated event sources filter." },
+            "unaggregated": { "type": "boolean", "description": "Set true to return unaggregated events." },
+            "page": { "type": "integer", "minimum": 0, "maximum": 10000, "description": "Zero-indexed page number." }
+          }
+        }
+    source: file://tools.lua
+    method: list_events
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_downtimes_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Datadog Downtimes
+      llm_alias: DatadogListDowntimes
+      llm_description: List active and scheduled Datadog v2 maintenance downtimes (enforcing allowed_tags). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "current_only": { "type": "boolean", "description": "When true, return only currently active downtimes." },
+            "page_limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum downtimes to return (default 50)." },
+            "page_offset": { "type": "integer", "minimum": 0, "maximum": 100000, "description": "Pagination offset." }
+          }
+        }
+    source: file://tools.lua
+    method: list_downtimes
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_slos_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Datadog SLOs
+      llm_alias: DatadogListSLOs
+      llm_description: List Datadog Service Level Objectives with optional error budget and uptime history summary (enforcing allowed_tags). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "ids": { "type": "string", "description": "Comma-separated SLO IDs." },
+            "query": { "type": "string", "description": "Substring filter on SLO name." },
+            "tags_query": { "type": "string", "description": "Tag filter for SLOs." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum SLOs to return (default 50)." },
+            "offset": { "type": "integer", "minimum": 0, "maximum": 100000, "description": "Pagination offset." },
+            "include_history": { "type": "boolean", "description": "When true, also fetches SLO history summary for up to 10 matching SLOs." },
+            "history_from": { "type": "integer", "minimum": 0, "description": "Optional history start Unix timestamp (default 7 days ago)." },
+            "history_to": { "type": "integer", "minimum": 1, "description": "Optional history end Unix timestamp (default now)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_slos
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_dashboards_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Datadog Dashboards
+      llm_alias: DatadogListDashboards
+      llm_description: List Datadog dashboards accessible to the connection. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "filter_shared": { "type": "boolean", "description": "When true, filter to shared dashboards." },
+            "count": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum dashboards to return (default 50)." },
+            "start": { "type": "integer", "minimum": 0, "maximum": 100000, "description": "Pagination start offset." }
+          }
+        }
+    source: file://tools.lua
+    method: list_dashboards
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_incidents_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Datadog Incidents
+      llm_alias: DatadogListIncidents
+      llm_description: List Datadog Incident Management v2 incidents with severity, state, and customer impact metadata. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum incidents to return (default 25)." },
+            "page_offset": { "type": "integer", "minimum": 0, "maximum": 100000, "description": "Pagination offset." }
+          }
+        }
+    source: file://tools.lua
+    method: list_incidents
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Approval-gated write tools (state.read + state.write) ──────────
+  - name: mute_monitor_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Mute Datadog Monitor
+      llm_alias: DatadogMuteMonitor
+      llm_description: Mute a Datadog monitor globally or for a scope until an optional Unix timestamp. Requires human approval, WRITE access, read_write mode, allowed_tags compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["monitor_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "monitor_id": { "type": ["string", "integer"], "description": "Datadog 64-bit integer monitor ID." },
+            "scope": { "type": "string", "description": "Optional tag scope to mute (must satisfy allowed_tags if configured)." },
+            "end": { "type": ["string", "integer"], "description": "Optional Unix timestamp (seconds) when mute expires." },
+            "confirm": { "type": "boolean", "description": "Must be true to mute the monitor." }
+          }
+        }
+    source: file://tools.lua
+    method: mute_monitor
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: unmute_monitor_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Unmute Datadog Monitor
+      llm_alias: DatadogUnmuteMonitor
+      llm_description: Unmute a Datadog monitor for a specific scope or across all scopes. Requires human approval, WRITE access, read_write mode, and allowed_tags compliance.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["monitor_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "monitor_id": { "type": ["string", "integer"], "description": "Datadog 64-bit integer monitor ID." },
+            "scope": { "type": "string", "description": "Optional tag scope to unmute." },
+            "all_scopes": { "type": "boolean", "description": "When true, clears all muted scopes on the monitor." }
+          }
+        }
+    source: file://tools.lua
+    method: unmute_monitor
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: create_downtime_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Datadog Downtime
+      llm_alias: DatadogCreateDowntime
+      llm_description: Schedule a Datadog v2 maintenance downtime. Requires human approval, WRITE access, read_write mode, allowed_tags compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scope", "monitor_identifier", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "scope": { "type": "string", "description": "Downtime scope tag expression (e.g. env:prod); validated against allowed_tags." },
+            "monitor_identifier": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "monitor_id": { "type": ["string", "integer"], "description": "Target 64-bit integer monitor ID." },
+                "monitor_tags": { "type": "array", "items": { "type": "string" }, "description": "Target monitor tags list." }
+              }
+            },
+            "schedule": { "type": "object", "additionalProperties": true, "description": "Optional Datadog v2 downtime schedule object (start, end, recurrences)." },
+            "message": { "type": "string", "maxLength": 4000, "description": "Optional maintenance window description." },
+            "display_timezone": { "type": "string", "description": "Optional IANA timezone (e.g. UTC, America/New_York)." },
+            "confirm": { "type": "boolean", "description": "Must be true to create the downtime." }
+          }
+        }
+    source: file://tools.lua
+    method: create_downtime
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: cancel_downtime_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Cancel Datadog Downtime
+      llm_alias: DatadogCancelDowntime
+      llm_description: Cancel a scheduled Datadog v2 downtime by downtime_id. Requires human approval, WRITE access, read_write mode, allowed_tags compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["downtime_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "downtime_id": { "type": "string", "minLength": 1, "description": "Datadog v2 downtime UUID/ID." },
+            "confirm": { "type": "boolean", "description": "Must be true to cancel the downtime." }
+          }
+        }
+    source: file://tools.lua
+    method: cancel_downtime
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: create_event_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Datadog Event
+      llm_alias: DatadogCreateEvent
+      llm_description: Post a Datadog event to the event stream (deploys, incident annotations, mitigations). Requires human approval, WRITE access, read_write mode, and allowed_tags compliance.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "text"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "title": { "type": "string", "minLength": 1, "maxLength": 500, "description": "Event title." },
+            "text": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Event body text (supports Datadog markdown)." },
+            "alert_type": { "type": "string", "enum": ["error", "warning", "info", "success", "user_update", "recommendation", "snapshot"], "description": "Event severity/category." },
+            "priority": { "type": "string", "enum": ["normal", "low"], "description": "Event priority." },
+            "tags": { "type": "array", "items": { "type": "string" }, "description": "Datadog tags (must include an allowed tag when allowed_tags is configured)." },
+            "aggregation_key": { "type": "string", "maxLength": 100, "description": "Optional aggregation key." },
+            "host": { "type": "string", "maxLength": 256, "description": "Optional host name." },
+            "source_type_name": { "type": "string", "maxLength": 100, "description": "Optional source type name." }
+          }
+        }
+    source: file://tools.lua
+    method: create_event
+    modules: [ctx]
+    imports: *tool_imports
