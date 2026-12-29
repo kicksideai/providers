@@ -1,0 +1,5 @@
+.wippy/
+test/.wippy/
+test/.wippy-test.log
+test/.wippy-test.clean.log
+*.runtime.lock

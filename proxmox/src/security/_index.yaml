@@ -1,0 +1,375 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.proxmox.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Proxmox VE
+      surface: kickside.proxmox
+      intent: module_access
+      includes:
+        - kickside.proxmox.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.proxmox:definition
+        - kickside.proxmox:client
+        - kickside.proxmox.connection:connection
+        - kickside.proxmox.connection:get_status
+        - kickside.proxmox.connection:test_connection
+        - kickside.proxmox.connection:discover_resources
+        - kickside.proxmox.connection:delete
+        - kickside.proxmox.connection:get_version
+        - kickside.proxmox.connection:get_cluster_status
+        - kickside.proxmox.connection:list_nodes
+        - kickside.proxmox.connection:get_node_status
+        - kickside.proxmox.connection:list_guests
+        - kickside.proxmox.connection:get_guest
+        - kickside.proxmox.connection:list_snapshots
+        - kickside.proxmox.connection:list_storage
+        - kickside.proxmox.connection:list_tasks
+        - kickside.proxmox.connection:get_task
+        - kickside.proxmox.connection:guest_power
+        - kickside.proxmox.connection:manage_snapshot
+        - kickside.proxmox.connection:clone_guest
+        - kickside.proxmox.connection:trigger_backup
+        - kickside.proxmox.connection:stop_task
+        - kickside.proxmox.connection:api_read
+        - kickside.proxmox.connection:api_mutate
+        - kickside.proxmox.source:proxmox_guests_source
+        - kickside.proxmox.source:proxmox_tasks_source
+        - kickside.proxmox.source:proxmox_guests
+        - kickside.proxmox.source:proxmox_tasks
+        - kickside.proxmox.source:pull_proxmox_guests
+        - kickside.proxmox.source:pull_proxmox_guests_keys
+        - kickside.proxmox.source:pull_proxmox_tasks
+        - kickside.proxmox.docs:guide.setup
+        - kickside.proxmox.docs:guide.safety_model
+        - kickside.proxmox.docs:guide.operations_and_automation
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.proxmox:client
+        - kickside.proxmox.connection:connection
+        - kickside.proxmox.connection:get_status
+        - kickside.proxmox.connection:test_connection
+        - kickside.proxmox.connection:discover_resources
+        - kickside.proxmox.connection:delete
+        - kickside.proxmox.connection:get_version
+        - kickside.proxmox.connection:get_cluster_status
+        - kickside.proxmox.connection:list_nodes
+        - kickside.proxmox.connection:get_node_status
+        - kickside.proxmox.connection:list_guests
+        - kickside.proxmox.connection:get_guest
+        - kickside.proxmox.connection:list_snapshots
+        - kickside.proxmox.connection:list_storage
+        - kickside.proxmox.connection:list_tasks
+        - kickside.proxmox.connection:get_task
+        - kickside.proxmox.connection:guest_power
+        - kickside.proxmox.connection:manage_snapshot
+        - kickside.proxmox.connection:clone_guest
+        - kickside.proxmox.connection:trigger_backup
+        - kickside.proxmox.connection:stop_task
+        - kickside.proxmox.connection:api_read
+        - kickside.proxmox.connection:api_mutate
+        - kickside.proxmox.source:proxmox_guests_source
+        - kickside.proxmox.source:proxmox_tasks_source
+        - kickside.proxmox.source:pull_proxmox_guests
+        - kickside.proxmox.source:pull_proxmox_guests_keys
+        - kickside.proxmox.source:pull_proxmox_tasks
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Proxmox VE Reader
+      surface: kickside.proxmox
+      intent: tool_access
+      comment: Read-only access to Proxmox VE cluster status, nodes, QEMU VMs, LXC containers, snapshots, storage, tasks, and governed GET API queries.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.proxmox.traits:proxmox_reader
+        - kickside.proxmox.traits:preset.reader
+        - kickside.proxmox.traits:cluster_status_tool
+        - kickside.proxmox.traits:list_nodes_tool
+        - kickside.proxmox.traits:get_node_status_tool
+        - kickside.proxmox.traits:list_guests_tool
+        - kickside.proxmox.traits:get_guest_tool
+        - kickside.proxmox.traits:list_snapshots_tool
+        - kickside.proxmox.traits:list_storage_tool
+        - kickside.proxmox.traits:list_tasks_tool
+        - kickside.proxmox.traits:get_task_tool
+        - kickside.proxmox.traits:api_read_tool
+      effect: allow
+
+  - name: guest_operator_tools
+    kind: security.policy
+    meta:
+      title: Proxmox VE Guest Operator
+      surface: kickside.proxmox
+      intent: tool_access
+      comment: Read inspection plus approval-gated guest power, snapshot, clone, and backup operations on connected Proxmox VE clusters.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.proxmox.traits:proxmox_reader
+        - kickside.proxmox.traits:proxmox_guest_operator
+        - kickside.proxmox.traits:preset.reader
+        - kickside.proxmox.traits:cluster_status_tool
+        - kickside.proxmox.traits:list_nodes_tool
+        - kickside.proxmox.traits:get_node_status_tool
+        - kickside.proxmox.traits:list_guests_tool
+        - kickside.proxmox.traits:get_guest_tool
+        - kickside.proxmox.traits:list_snapshots_tool
+        - kickside.proxmox.traits:list_storage_tool
+        - kickside.proxmox.traits:list_tasks_tool
+        - kickside.proxmox.traits:get_task_tool
+        - kickside.proxmox.traits:api_read_tool
+        - kickside.proxmox.traits:guest_power_tool
+        - kickside.proxmox.traits:manage_snapshot_tool
+        - kickside.proxmox.traits:clone_guest_tool
+        - kickside.proxmox.traits:trigger_backup_tool
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Proxmox VE Operator
+      surface: kickside.proxmox
+      intent: tool_access
+      comment: Full Proxmox VE inspection plus all approval-gated guest lifecycle, task stop, and governed dynamic API v2 mutation tools.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.proxmox.traits:proxmox_reader
+        - kickside.proxmox.traits:proxmox_guest_operator
+        - kickside.proxmox.traits:proxmox_operator
+        - kickside.proxmox.traits:preset.reader
+        - kickside.proxmox.traits:preset.operator
+        - kickside.proxmox.traits:cluster_status_tool
+        - kickside.proxmox.traits:list_nodes_tool
+        - kickside.proxmox.traits:get_node_status_tool
+        - kickside.proxmox.traits:list_guests_tool
+        - kickside.proxmox.traits:get_guest_tool
+        - kickside.proxmox.traits:list_snapshots_tool
+        - kickside.proxmox.traits:list_storage_tool
+        - kickside.proxmox.traits:list_tasks_tool
+        - kickside.proxmox.traits:get_task_tool
+        - kickside.proxmox.traits:api_read_tool
+        - kickside.proxmox.traits:guest_power_tool
+        - kickside.proxmox.traits:manage_snapshot_tool
+        - kickside.proxmox.traits:clone_guest_tool
+        - kickside.proxmox.traits:trigger_backup_tool
+        - kickside.proxmox.traits:stop_task_tool
+        - kickside.proxmox.traits:api_mutate_tool
+      effect: allow
+
+  - name: user_security_scope
+    kind: ns.requirement
+    default: kickside.security.groups:members
+    meta:
+      value_kind: security.scope
+      description: Application member scope granted access to the Proxmox VE provider module.
+      comment: Attaches application members to kickside.proxmox.security:module_access and module_runtime.
+    targets:
+      - { entry: kickside.proxmox.security:module_access, path: ".groups +=" }
+      - { entry: kickside.proxmox.security:module_runtime, path: ".groups +=" }
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.proxmox.connection:connection
+      effect: allow
+
+  # Outbound HTTPS egress for self-hosted Proxmox VE clusters (e.g. https://pve.lan:8006).
+  # Plain HTTP, unix sockets, and cloud metadata endpoints are explicitly denied below.
+  - name: allow_cluster_https_egress
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'https://*'
+      effect: allow
+
+  # Private LAN cluster endpoints (RFC1918 / ULA) are permitted on service functions.
+  # Cloud metadata, link-local, and unspecified IPs remain denied by deny_metadata_private_ip
+  # and url_guard.lua.
+  - name: allow_cluster_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: allow
+
+  # Permits optional homelab insecure_skip_verify over HTTPS when explicitly configured
+  # on the connection (never set by default; ca_cert_pem is strongly preferred).
+  - name: allow_cluster_insecure_tls
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.insecure_tls
+      resources: 'https://*'
+      effect: allow
+
+  # Plain HTTP is always denied on every Proxmox VE client call.
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  # Unix sockets are never used by the Proxmox VE HTTPS API connector.
+  - name: deny_unix_socket
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.unix_socket
+      resources: '*'
+      effect: deny
+
+  # Cloud metadata endpoints are denied at the transport policy layer as well as
+  # in url_guard.lua so neither direct requests nor redirects can reach metadata hosts.
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - http_client.request
+        - http_client.insecure_tls
+      resources:
+        - 'https://100.100.100.200*'
+        - 'https://[::ffff:100.100.100.200]*'
+        - 'https://[::ffff:6464:64c8]*'
+        - 'https://[::100.100.100.200]*'
+        - 'https://[::6464:64c8]*'
+        - 'https://[64:ff9b::100.100.100.200]*'
+        - 'https://[64:ff9b::6464:64c8]*'
+        - 'https://169.254.*'
+        - 'https://0.*'
+        - 'https://[::]*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe8*'
+        - 'https://[fe9*'
+        - 'https://[fea*'
+        - 'https://[feb*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://100.100.100.200*'
+        - 'http://[::ffff:100.100.100.200]*'
+        - 'http://[::ffff:6464:64c8]*'
+        - 'http://[::100.100.100.200]*'
+        - 'http://[::6464:64c8]*'
+        - 'http://[64:ff9b::100.100.100.200]*'
+        - 'http://[64:ff9b::6464:64c8]*'
+        - 'http://169.254.*'
+        - 'http://0.*'
+        - 'http://[::]*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe8*'
+        - 'http://[fe9*'
+        - 'http://[fea*'
+        - 'http://[feb*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
+      effect: deny
+
+  # Resolved-IP metadata and link-local deny rule (overrides allow_cluster_private_http
+  # so DNS rebinding to metadata or link-local addresses is blocked at dial time).
+  - name: deny_metadata_private_ip
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources:
+        - '169.254.*'
+        - '100.100.100.200'
+        - '0.*'
+        - '::'
+        - 'fd00:ec2::254'
+        - 'fe80:*'
+        - 'fe8*'
+        - 'fe9*'
+        - 'fea*'
+        - 'feb*'
+        - '::ffff:169.254.*'
+        - '::ffff:a9fe:*'
+        - '::ffff:100.100.100.200'
+        - '::ffff:6464:64c8'
+        - '::ffff:0:*'
+        - '::ffff:0.*'
+        - '::169.254.*'
+        - '::a9fe:*'
+        - '::100.100.100.200'
+        - '::6464:64c8'
+        - '64:ff9b::169.254.*'
+        - '64:ff9b::a9fe:*'
+        - '64:ff9b::100.100.100.200'
+        - '64:ff9b::6464:64c8'
+        - '64:ff9b:1::*'
+      effect: deny

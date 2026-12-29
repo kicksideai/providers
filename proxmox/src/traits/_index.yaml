@@ -1,0 +1,678 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.proxmox.traits
+entries:
+  - name: proxmox_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Proxmox VE Reader
+      icon: tabler:server
+      comment: Inspect Proxmox VE cluster status, nodes, QEMU VMs, LXC containers, snapshots, storage, tasks, and governed read-only API v2 endpoints.
+      tags: [proxmox, pve, virtualization, qemu, lxc, infrastructure, read-only]
+      provider: proxmox
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use the Proxmox VE read tools to inspect cluster quorum and membership, nodes,
+      QEMU VMs, LXC containers, snapshots, storage pools and backups, recent tasks and
+      task logs, and governed read-only API v2 endpoints via ProxmoxApiRead. None of
+      these tools mutate cluster or guest state. Use Proxmox VE Guest Operator or
+      Proxmox VE Operator for approval-gated actions.
+    tools:
+      - kickside.proxmox.traits:cluster_status_tool
+      - kickside.proxmox.traits:list_nodes_tool
+      - kickside.proxmox.traits:get_node_status_tool
+      - kickside.proxmox.traits:list_guests_tool
+      - kickside.proxmox.traits:get_guest_tool
+      - kickside.proxmox.traits:list_snapshots_tool
+      - kickside.proxmox.traits:list_storage_tool
+      - kickside.proxmox.traits:list_tasks_tool
+      - kickside.proxmox.traits:get_task_tool
+      - kickside.proxmox.traits:api_read_tool
+
+  - name: proxmox_guest_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Proxmox VE Guest Operator
+      icon: tabler:server
+      comment: Inspect Proxmox VE clusters and perform approval-gated QEMU/LXC power, snapshot, clone, and backup actions.
+      tags: [proxmox, pve, virtualization, qemu, lxc, operations, automation]
+      provider: proxmox
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect guest status, configuration, and snapshots before proposing changes.
+      All mutating tools (ProxmoxGuestPower, ProxmoxManageSnapshot, ProxmoxCloneGuest,
+      ProxmoxTriggerBackup) require human approval, component WRITE access,
+      access_mode=read_write, and obey allowed_nodes and allowed_vmids. Destructive
+      actions (power stop/reboot, shutdown with force_stop=true, snapshot rollback/delete)
+      also require confirm=true.
+    tools:
+      - kickside.proxmox.traits:cluster_status_tool
+      - kickside.proxmox.traits:list_nodes_tool
+      - kickside.proxmox.traits:get_node_status_tool
+      - kickside.proxmox.traits:list_guests_tool
+      - kickside.proxmox.traits:get_guest_tool
+      - kickside.proxmox.traits:list_snapshots_tool
+      - kickside.proxmox.traits:list_storage_tool
+      - kickside.proxmox.traits:list_tasks_tool
+      - kickside.proxmox.traits:get_task_tool
+      - kickside.proxmox.traits:api_read_tool
+      - kickside.proxmox.traits:guest_power_tool
+      - kickside.proxmox.traits:manage_snapshot_tool
+      - kickside.proxmox.traits:clone_guest_tool
+      - kickside.proxmox.traits:trigger_backup_tool
+
+  - name: proxmox_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Proxmox VE Operator
+      icon: tabler:server
+      comment: Full Proxmox VE inspection plus all approval-gated guest lifecycle, task stop, and governed dynamic API v2 mutation tools.
+      tags: [proxmox, pve, virtualization, qemu, lxc, operations, automation]
+      provider: proxmox
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect cluster and guest state before proposing mutations. Prefer curated tools
+      (ProxmoxGuestPower, ProxmoxManageSnapshot, ProxmoxCloneGuest, ProxmoxTriggerBackup,
+      ProxmoxStopTask) over ProxmoxApiMutate whenever a curated tool fits. Every write
+      tool requires explicit human approval, component WRITE access, access_mode=read_write,
+      and obeys allowed_nodes and allowed_vmids. Destructive actions, task cancellation,
+      and ProxmoxApiMutate require confirm=true.
+    tools:
+      - kickside.proxmox.traits:cluster_status_tool
+      - kickside.proxmox.traits:list_nodes_tool
+      - kickside.proxmox.traits:get_node_status_tool
+      - kickside.proxmox.traits:list_guests_tool
+      - kickside.proxmox.traits:get_guest_tool
+      - kickside.proxmox.traits:list_snapshots_tool
+      - kickside.proxmox.traits:list_storage_tool
+      - kickside.proxmox.traits:list_tasks_tool
+      - kickside.proxmox.traits:get_task_tool
+      - kickside.proxmox.traits:api_read_tool
+      - kickside.proxmox.traits:guest_power_tool
+      - kickside.proxmox.traits:manage_snapshot_tool
+      - kickside.proxmox.traits:clone_guest_tool
+      - kickside.proxmox.traits:trigger_backup_tool
+      - kickside.proxmox.traits:stop_task_tool
+      - kickside.proxmox.traits:api_mutate_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Proxmox VE Reader
+      comment: Read-only access to Proxmox VE cluster status, nodes, guests, snapshots, storage, tasks, and governed GET API v2 endpoints.
+      tool_ids:
+        - kickside.proxmox.traits:cluster_status_tool
+        - kickside.proxmox.traits:list_nodes_tool
+        - kickside.proxmox.traits:get_node_status_tool
+        - kickside.proxmox.traits:list_guests_tool
+        - kickside.proxmox.traits:get_guest_tool
+        - kickside.proxmox.traits:list_snapshots_tool
+        - kickside.proxmox.traits:list_storage_tool
+        - kickside.proxmox.traits:list_tasks_tool
+        - kickside.proxmox.traits:get_task_tool
+        - kickside.proxmox.traits:api_read_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Proxmox VE Operator
+      comment: Full Proxmox VE inspection plus all approval-gated guest lifecycle, task stop, and governed API v2 mutation tools.
+      tool_ids:
+        - kickside.proxmox.traits:cluster_status_tool
+        - kickside.proxmox.traits:list_nodes_tool
+        - kickside.proxmox.traits:get_node_status_tool
+        - kickside.proxmox.traits:list_guests_tool
+        - kickside.proxmox.traits:get_guest_tool
+        - kickside.proxmox.traits:list_snapshots_tool
+        - kickside.proxmox.traits:list_storage_tool
+        - kickside.proxmox.traits:list_tasks_tool
+        - kickside.proxmox.traits:get_task_tool
+        - kickside.proxmox.traits:api_read_tool
+        - kickside.proxmox.traits:guest_power_tool
+        - kickside.proxmox.traits:manage_snapshot_tool
+        - kickside.proxmox.traits:clone_guest_tool
+        - kickside.proxmox.traits:trigger_backup_tool
+        - kickside.proxmox.traits:stop_task_tool
+        - kickside.proxmox.traits:api_mutate_tool
+
+  - name: cluster_status_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.proxmox.security:secret_context_dispatch
+        - kickside.proxmox.security:secret_context_read
+        - kickside.proxmox.security:allow_cluster_https_egress
+        - kickside.proxmox.security:allow_cluster_private_http
+        - kickside.proxmox.security:allow_cluster_insecure_tls
+        - kickside.proxmox.security:deny_plain_http
+        - kickside.proxmox.security:deny_unix_socket
+        - kickside.proxmox.security:deny_metadata_http
+        - kickside.proxmox.security:deny_metadata_private_ip
+    meta:
+      type: tool
+      public: true
+      title: Proxmox Cluster Status
+      llm_alias: ProxmoxClusterStatus
+      llm_description: Read Proxmox VE cluster quorum/membership status and filtered resource counts summary. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: cluster_status
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.proxmox.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_nodes_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Proxmox Nodes
+      llm_alias: ProxmoxListNodes
+      llm_description: List Proxmox VE cluster nodes and CPU/memory/disk telemetry (filtered by allowed_nodes). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: list_nodes
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_node_status_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Proxmox Node Status
+      llm_alias: ProxmoxGetNodeStatus
+      llm_description: Read detailed host telemetry and storage summary for a single Proxmox VE node (enforces allowed_nodes). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["node"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Proxmox node name (e.g. pve1)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_node_status
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_guests_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Proxmox Guests
+      llm_alias: ProxmoxListGuests
+      llm_description: List QEMU virtual machines and LXC containers across the cluster (filtered by allowed_nodes and allowed_vmids). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Optional Proxmox node filter." },
+            "guest_type": { "type": "string", "enum": ["qemu", "lxc"], "description": "Optional guest type filter (qemu or lxc)." },
+            "status": { "type": "string", "enum": ["running", "stopped", "paused"], "description": "Optional guest runtime status filter." },
+            "q": { "type": "string", "description": "Optional search substring matching name, VMID, node, or tags." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum guests to return (default 200)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_guests
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_guest_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Proxmox Guest
+      llm_alias: ProxmoxGetGuest
+      llm_description: Read live runtime status and secret-redacted configuration for a single QEMU VM or LXC container. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["node", "guest_type", "vmid"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Proxmox node hosting the guest." },
+            "guest_type": { "type": "string", "enum": ["qemu", "lxc"], "description": "Guest virtualization type." },
+            "vmid": { "type": "integer", "minimum": 100, "maximum": 999999999, "description": "Numeric Proxmox VMID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_guest
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_snapshots_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Proxmox Snapshots
+      llm_alias: ProxmoxListSnapshots
+      llm_description: List snapshots for a QEMU VM or LXC container (enforces allowed_nodes and allowed_vmids). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["node", "guest_type", "vmid"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Proxmox node hosting the guest." },
+            "guest_type": { "type": "string", "enum": ["qemu", "lxc"], "description": "Guest virtualization type." },
+            "vmid": { "type": "integer", "minimum": 100, "maximum": 999999999, "description": "Numeric Proxmox VMID." }
+          }
+        }
+    source: file://tools.lua
+    method: list_snapshots
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_storage_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Proxmox Storage
+      llm_alias: ProxmoxListStorage
+      llm_description: List storage pools on a Proxmox node or list volumes/backups inside a specific storage pool. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["node"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Proxmox node name." },
+            "storage": { "type": "string", "description": "Optional storage pool ID to list its contents (volumes, backups, ISOs, templates)." },
+            "content": { "type": "string", "description": "Optional comma-separated content type filter when listing storage content (e.g. backup, iso, vztmpl, images)." },
+            "vmid": { "type": "integer", "minimum": 100, "maximum": 999999999, "description": "Optional VMID filter when listing storage content." },
+            "enabled": { "type": "boolean", "description": "When listing node storage pools, return only enabled pools." }
+          }
+        }
+    source: file://tools.lua
+    method: list_storage
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_tasks_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Proxmox Tasks
+      llm_alias: ProxmoxListTasks
+      llm_description: List recent cluster or node tasks (filtered by allowed_nodes and allowed_vmids). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Optional node name to query node-specific task history instead of cluster-wide tasks." },
+            "vmid": { "type": "integer", "minimum": 100, "maximum": 999999999, "description": "Optional VMID filter." },
+            "typefilter": { "type": "string", "description": "Optional Proxmox task type filter (e.g. vzdump, qmstart, qmclone)." },
+            "statusfilter": { "type": "string", "description": "Optional status filter (e.g. ok, error, warning)." },
+            "errors_only": { "type": "boolean", "description": "Return only tasks that ended with an error." },
+            "since": { "type": "integer", "minimum": 0, "description": "Optional Unix epoch seconds lower bound on starttime." },
+            "until_time": { "type": "integer", "minimum": 0, "description": "Optional Unix epoch seconds upper bound on starttime." },
+            "start": { "type": "integer", "minimum": 0, "description": "Offset for pagination." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum tasks to return (default 50)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_tasks
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_task_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Proxmox Task
+      llm_alias: ProxmoxGetTask
+      llm_description: Read status and bounded redacted log tail for a Proxmox task UPID. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["upid"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Optional node name (defaults to the node embedded in the UPID; must match if provided)." },
+            "upid": { "type": "string", "description": "Proxmox task UPID string." },
+            "include_log": { "type": "boolean", "description": "Include bounded task log lines (default true)." },
+            "log_start": { "type": "integer", "minimum": 0, "description": "Starting log line offset (default 0)." },
+            "log_limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum log lines to return (default 100)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_task
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: api_read_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Proxmox API Read
+      llm_alias: ProxmoxApiRead
+      llm_description: Execute a governed read-only GET request against Proxmox VE API v2 (/api2/json/<path>). Blocks credential/token/ticket/certificate/console endpoints, enforces allowed_nodes and allowed_vmids, and redacts sensitive fields.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "path": { "type": "string", "description": "Proxmox VE API v2 path (e.g. /nodes/pve1/qemu/100/rrddata or /cluster/ha/resources)." },
+            "query": {
+              "type": "object",
+              "description": "Optional query parameters (string, number, or boolean values)."
+            }
+          }
+        }
+    source: file://tools.lua
+    method: api_read
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: guest_power_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Proxmox Guest Power
+      llm_alias: ProxmoxGuestPower
+      llm_description: Control QEMU VM or LXC container power state (start, stop, shutdown, reboot, suspend, resume). Requires human approval, WRITE access, read_write mode, and confirm=true on destructive stop, reboot, or shutdown with force_stop=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["node", "guest_type", "vmid", "action"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Proxmox node hosting the guest." },
+            "guest_type": { "type": "string", "enum": ["qemu", "lxc"], "description": "Guest virtualization type." },
+            "vmid": { "type": "integer", "minimum": 100, "maximum": 999999999, "description": "Numeric Proxmox VMID." },
+            "action": { "type": "string", "enum": ["start", "stop", "shutdown", "reboot", "suspend", "resume"], "description": "Power action to run (suspend/resume are QEMU-only)." },
+            "timeout": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "Optional timeout in seconds for shutdown/reboot." },
+            "force_stop": { "type": "boolean", "description": "For shutdown, force stop after timeout." },
+            "todisk": { "type": "boolean", "description": "For QEMU suspend, hibernate RAM to disk." },
+            "confirm": { "type": "boolean", "description": "Required to be true for destructive stop, reboot, and shutdown with force_stop=true actions." }
+          }
+        }
+    source: file://tools.lua
+    method: guest_power
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: manage_snapshot_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Manage Proxmox Snapshot
+      llm_alias: ProxmoxManageSnapshot
+      llm_description: Create, rollback, or delete a snapshot on a QEMU VM or LXC container. Requires human approval, WRITE access, read_write mode, and confirm=true for rollback/delete.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["node", "guest_type", "vmid", "action", "snapname"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Proxmox node hosting the guest." },
+            "guest_type": { "type": "string", "enum": ["qemu", "lxc"], "description": "Guest virtualization type." },
+            "vmid": { "type": "integer", "minimum": 100, "maximum": 999999999, "description": "Numeric Proxmox VMID." },
+            "action": { "type": "string", "enum": ["create", "rollback", "delete"], "description": "Snapshot operation." },
+            "snapname": { "type": "string", "description": "Snapshot name (1-40 chars, starts with letter, letters/digits/_/-)." },
+            "description": { "type": "string", "description": "Optional snapshot description (for create)." },
+            "vmstate": { "type": "boolean", "description": "Include QEMU RAM state when creating a snapshot." },
+            "start": { "type": "boolean", "description": "Start guest after rollback." },
+            "force": { "type": "boolean", "description": "Force snapshot metadata removal on delete." },
+            "confirm": { "type": "boolean", "description": "Required to be true for rollback and delete actions." }
+          }
+        }
+    source: file://tools.lua
+    method: manage_snapshot
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: clone_guest_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Clone Proxmox Guest
+      llm_alias: ProxmoxCloneGuest
+      llm_description: Clone an existing QEMU VM or LXC container into a new VMID. Enforces allowed_nodes and allowed_vmids on both source and target. Requires human approval, WRITE access, and read_write mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["node", "guest_type", "vmid", "newid"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Source Proxmox node." },
+            "guest_type": { "type": "string", "enum": ["qemu", "lxc"], "description": "Guest virtualization type." },
+            "vmid": { "type": "integer", "minimum": 100, "maximum": 999999999, "description": "Source VMID." },
+            "newid": { "type": "integer", "minimum": 100, "maximum": 999999999, "description": "Target VMID for the clone." },
+            "target": { "type": "string", "description": "Optional target Proxmox node (must be in allowed_nodes)." },
+            "name": { "type": "string", "description": "Optional name (QEMU) or hostname (LXC) for the clone." },
+            "full": { "type": "boolean", "description": "Create a full copy instead of a linked clone." },
+            "storage": { "type": "string", "description": "Optional target storage ID for full clone." },
+            "snapname": { "type": "string", "description": "Optional source snapshot name to clone from." },
+            "pool": { "type": "string", "description": "Optional resource pool to add the clone to." },
+            "description": { "type": "string", "description": "Optional description for the new guest." }
+          }
+        }
+    source: file://tools.lua
+    method: clone_guest
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: trigger_backup_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Trigger Proxmox Backup
+      llm_alias: ProxmoxTriggerBackup
+      llm_description: Trigger a vzdump backup task for an allowed QEMU VM or LXC container to target storage. Requires human approval, WRITE access, and read_write mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["node", "vmid", "storage"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Proxmox node hosting the guest." },
+            "vmid": { "type": "integer", "minimum": 100, "maximum": 999999999, "description": "Allowed VMID to back up." },
+            "storage": { "type": "string", "description": "Target backup storage ID." },
+            "mode": { "type": "string", "enum": ["snapshot", "suspend", "stop"], "description": "Backup mode (default snapshot)." },
+            "compress": { "type": "string", "enum": ["0", "1", "gzip", "lzo", "zstd"], "description": "Compression algorithm (default zstd)." },
+            "notes_template": { "type": "string", "description": "Optional backup notes template." },
+            "remove": { "type": "boolean", "description": "Prune older backups according to storage retention policy." }
+          }
+        }
+    source: file://tools.lua
+    method: trigger_backup
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: stop_task_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Stop Proxmox Task
+      llm_alias: ProxmoxStopTask
+      llm_description: Cancel a running Proxmox node task by UPID. Requires human approval, confirm=true, WRITE access, and read_write mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["upid", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "node": { "type": "string", "description": "Optional node name (defaults to node embedded in UPID; must match if provided)." },
+            "upid": { "type": "string", "description": "Proxmox task UPID to cancel." },
+            "confirm": { "type": "boolean", "const": true, "description": "Must be true to confirm stopping the task." }
+          }
+        }
+    source: file://tools.lua
+    method: stop_task
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: api_mutate_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Proxmox API Mutate
+      llm_alias: ProxmoxApiMutate
+      llm_description: Execute a governed POST, PUT, or DELETE call against Proxmox VE API v2 (/api2/json/<path>). Blocks privilege escalation (/access), cluster config/storage tampering, certificates, host execute/network/apt/service mutations, and console/agent-exec endpoints. Requires human approval, confirm=true, WRITE access, and read_write mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "method": { "type": "string", "enum": ["POST", "PUT", "DELETE"], "description": "HTTP mutation method." },
+            "path": { "type": "string", "description": "Proxmox VE API v2 path (e.g. /nodes/pve1/qemu/100/config)." },
+            "query": { "type": "object", "description": "Optional query parameters (primitive values)." },
+            "body": { "type": "object", "description": "Optional JSON request body object." },
+            "confirm": { "type": "boolean", "const": true, "description": "Must be true to confirm the API mutation." }
+          }
+        }
+    source: file://tools.lua
+    method: api_mutate
+    modules: [ctx]
+    imports: *tool_imports

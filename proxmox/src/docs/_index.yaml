@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.proxmox.docs
+entries:
+  - name: guide.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/proxmox/setup.md
+      title: Proxmox VE Setup, API Tokens, and Private CA Trust
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: guide.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/proxmox/safety-model.md
+      title: Proxmox VE Safety Model, Allowlists, and SSRF Guardrails
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: guide.operations_and_automation
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/proxmox/operations-and-automation.md
+      title: Proxmox VE Operations, Governed API v2, and Automation Sources
+      document_kind: guide
+      status: stable
+      content: file://operations-and-automation.md

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: proxmox
+type: plugin
+description: "Connect self-hosted Proxmox VE clusters via API Token for cluster/node/VM/LXC inspection, approval-gated guest lifecycle management, governed API v2 access, and pullable inventory/task sources."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - proxmox
+  - pve
+  - virtualization
+  - qemu
+  - lxc
+  - homelab
+  - infrastructure
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

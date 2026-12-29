@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: proxmox-test
+type: application
+description: Standalone Proxmox VE API v2 contract, SSRF, IPv6/IPv4 guard, allowlist, read-only enforcement, approval metadata, dynamic API denylist, source pull, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy
