@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.cloudflare.docs
+entries:
+  - name: guide.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: cloudflare/setup-and-security.md
+      title: Cloudflare Setup, API Token Permissions, and Guardrails
+      document_kind: guide
+      status: stable
+      content: file://setup-and-security.md
+
+  - name: guide.r2_dns_composition
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: cloudflare/r2-dns-and-composition.md
+      title: Cloudflare R2 Staging, DNS Safety, and KickSide Composition
+      document_kind: guide
+      status: stable
+      content: file://r2-dns-and-composition.md

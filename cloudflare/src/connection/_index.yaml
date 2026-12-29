@@ -1,0 +1,585 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.cloudflare.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [api_token], type: string }
+      title: Cloudflare
+      comment: Connect Cloudflare via API Token for R2 object storage, DNS/zones, cache purge, Workers, KV, and Tunnels inspection plus optional approval-gated management.
+      icon: tabler:cloud
+      provider: cloudflare
+      group: Infrastructure
+      tags: [cloudflare, r2, dns, cdn, workers, kv, tunnels, cloud, infrastructure]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: api_token
+            label: Cloudflare API Token
+            type: password
+            required: true
+            placeholder: cf_...
+            help: Create a scoped API Token in Cloudflare Dashboard → My Profile → API Tokens. Stored encrypted in private component context; never returned to callers.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for inspection & discovery)" }
+              - { value: read_write, label: "Read & write (allows approval-gated R2, DNS, and cache actions)" }
+            help: Controls whether mutations (R2 buckets/CORS/lifecycle, DNS records, cache purge) are allowed on this connection.
+          - key: account_id
+            label: Default Account ID
+            type: text
+            required: false
+            placeholder: 023e105f4ecef8ad9ca31a8372d0c353
+            help: Optional default 32-character hex Cloudflare account ID used when R2, Workers, KV, or Tunnel calls omit account_id.
+          - key: zone_allowlist
+            label: Zone Allowlist
+            type: text
+            required: false
+            advanced: true
+            placeholder: 023e105f4ecef8ad9ca31a8372d0c353, example.com
+            help: Optional comma-separated list of allowed zone IDs (32-hex) or domain names restricting all zone, DNS, and cache operations.
+          - key: bucket_allowlist
+            label: R2 Bucket Allowlist
+            type: text
+            required: false
+            advanced: true
+            placeholder: ml-datasets, model-checkpoints
+            help: Optional comma-separated list of allowed R2 bucket names restricting all R2 bucket reads and writes.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: "30"
+            placeholder: "30"
+            help: HTTP request timeout in seconds (5–120).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.cloudflare.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.cloudflare.connection:get_status
+          test_connection: kickside.cloudflare.connection:test_connection
+          discover_resources: kickside.cloudflare.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.cloudflare.connection:delete
+      - contract: kickside.cloudflare:client
+        context_required:
+          - component_id
+        methods:
+          verify_token: kickside.cloudflare.connection:verify_token
+          list_accounts: kickside.cloudflare.connection:list_accounts
+          get_account: kickside.cloudflare.connection:get_account
+          list_r2_buckets: kickside.cloudflare.connection:list_r2_buckets
+          get_r2_bucket: kickside.cloudflare.connection:get_r2_bucket
+          create_r2_bucket: kickside.cloudflare.connection:create_r2_bucket
+          delete_r2_bucket: kickside.cloudflare.connection:delete_r2_bucket
+          get_r2_bucket_cors: kickside.cloudflare.connection:get_r2_bucket_cors
+          put_r2_bucket_cors: kickside.cloudflare.connection:put_r2_bucket_cors
+          delete_r2_bucket_cors: kickside.cloudflare.connection:delete_r2_bucket_cors
+          get_r2_bucket_lifecycle: kickside.cloudflare.connection:get_r2_bucket_lifecycle
+          put_r2_bucket_lifecycle: kickside.cloudflare.connection:put_r2_bucket_lifecycle
+          delete_r2_bucket_lifecycle: kickside.cloudflare.connection:delete_r2_bucket_lifecycle
+          get_r2_bucket_domains: kickside.cloudflare.connection:get_r2_bucket_domains
+          list_zones: kickside.cloudflare.connection:list_zones
+          get_zone: kickside.cloudflare.connection:get_zone
+          list_dns_records: kickside.cloudflare.connection:list_dns_records
+          get_dns_record: kickside.cloudflare.connection:get_dns_record
+          create_dns_record: kickside.cloudflare.connection:create_dns_record
+          update_dns_record: kickside.cloudflare.connection:update_dns_record
+          delete_dns_record: kickside.cloudflare.connection:delete_dns_record
+          purge_cache: kickside.cloudflare.connection:purge_cache
+          list_workers: kickside.cloudflare.connection:list_workers
+          list_kv_namespaces: kickside.cloudflare.connection:list_kv_namespaces
+          list_tunnels: kickside.cloudflare.connection:list_tunnels
+
+  - name: get_status
+    kind: function.lua
+    source: file://base_methods.lua
+    method: get_status
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: test_connection
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: discover_resources
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: discover_resources
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: delete
+    kind: function.lua
+    source: file://base_methods.lua
+    method: delete
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: verify_token
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: verify_token
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: list_accounts
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: list_accounts
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: get_account
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: get_account
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: list_r2_buckets
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: list_r2_buckets
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: get_r2_bucket
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: get_r2_bucket
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: create_r2_bucket
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: create_r2_bucket
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: delete_r2_bucket
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: delete_r2_bucket
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: get_r2_bucket_cors
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: get_r2_bucket_cors
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: put_r2_bucket_cors
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: put_r2_bucket_cors
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: delete_r2_bucket_cors
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: delete_r2_bucket_cors
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: get_r2_bucket_lifecycle
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: get_r2_bucket_lifecycle
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: put_r2_bucket_lifecycle
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: put_r2_bucket_lifecycle
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: delete_r2_bucket_lifecycle
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: delete_r2_bucket_lifecycle
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: get_r2_bucket_domains
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: get_r2_bucket_domains
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: list_zones
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: list_zones
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: get_zone
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: get_zone
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: list_dns_records
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: list_dns_records
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: get_dns_record
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: get_dns_record
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: create_dns_record
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: create_dns_record
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: update_dns_record
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: update_dns_record
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: delete_dns_record
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: delete_dns_record
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: purge_cache
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: purge_cache
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: list_workers
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: list_workers
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: list_kv_namespaces
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: list_kv_namespaces
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service
+
+  - name: list_tunnels
+    kind: function.lua
+    security:
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://connection.lua
+    method: list_tunnels
+    modules: [ctx]
+    imports:
+      base: kickside.connection:base_connection
+      service: kickside.cloudflare.client:service

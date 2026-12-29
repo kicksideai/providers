@@ -1,0 +1,1114 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.cloudflare.traits
+entries:
+  - name: cloudflare_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Cloudflare Reader
+      icon: tabler:cloud
+      comment: Inspect Cloudflare API token status, accounts, R2 buckets/CORS/lifecycle/domains, zones, DNS records, Workers, KV namespaces, and Tunnels (read-only).
+      tags: [cloudflare, r2, dns, cdn, workers, kv, tunnels, infrastructure, read-only]
+      provider: cloudflare
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use the Cloudflare read tools to inspect API token status, accounts, R2 buckets
+      (including CORS, lifecycle rules, and domains), zones, DNS records, Workers, KV
+      namespaces, and Tunnels. None of these tools mutate Cloudflare resources.
+      Use a Cloudflare Operator capability for approval-gated R2, DNS, or cache actions.
+    tools:
+      - kickside.cloudflare.traits:verify_token_tool
+      - kickside.cloudflare.traits:list_accounts_tool
+      - kickside.cloudflare.traits:get_account_tool
+      - kickside.cloudflare.traits:list_r2_buckets_tool
+      - kickside.cloudflare.traits:get_r2_bucket_tool
+      - kickside.cloudflare.traits:get_r2_bucket_cors_tool
+      - kickside.cloudflare.traits:get_r2_bucket_lifecycle_tool
+      - kickside.cloudflare.traits:get_r2_bucket_domains_tool
+      - kickside.cloudflare.traits:list_zones_tool
+      - kickside.cloudflare.traits:get_zone_tool
+      - kickside.cloudflare.traits:list_dns_records_tool
+      - kickside.cloudflare.traits:get_dns_record_tool
+      - kickside.cloudflare.traits:list_workers_tool
+      - kickside.cloudflare.traits:list_kv_namespaces_tool
+      - kickside.cloudflare.traits:list_tunnels_tool
+
+  - name: cloudflare_r2_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Cloudflare R2 Operator
+      icon: tabler:cloud
+      comment: Inspect Cloudflare resources and perform approval-gated R2 bucket creation, deletion, CORS, and lifecycle updates.
+      tags: [cloudflare, r2, storage, infrastructure, automation]
+      provider: cloudflare
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect existing R2 buckets, CORS rules, and lifecycle policies before proposing
+      changes. All R2 write tools (CloudflareCreateR2Bucket, CloudflareDeleteR2Bucket,
+      CloudflarePutR2BucketCors, CloudflareDeleteR2BucketCors,
+      CloudflarePutR2BucketLifecycle, CloudflareDeleteR2BucketLifecycle) require human
+      approval, WRITE access, read_write access_mode, and obey bucket_allowlist.
+      Destructive deletions (CloudflareDeleteR2Bucket, CloudflareDeleteR2BucketCors,
+      CloudflareDeleteR2BucketLifecycle) also require confirm=true.
+    tools:
+      - kickside.cloudflare.traits:verify_token_tool
+      - kickside.cloudflare.traits:list_accounts_tool
+      - kickside.cloudflare.traits:get_account_tool
+      - kickside.cloudflare.traits:list_r2_buckets_tool
+      - kickside.cloudflare.traits:get_r2_bucket_tool
+      - kickside.cloudflare.traits:get_r2_bucket_cors_tool
+      - kickside.cloudflare.traits:get_r2_bucket_lifecycle_tool
+      - kickside.cloudflare.traits:get_r2_bucket_domains_tool
+      - kickside.cloudflare.traits:list_zones_tool
+      - kickside.cloudflare.traits:get_zone_tool
+      - kickside.cloudflare.traits:list_dns_records_tool
+      - kickside.cloudflare.traits:get_dns_record_tool
+      - kickside.cloudflare.traits:list_workers_tool
+      - kickside.cloudflare.traits:list_kv_namespaces_tool
+      - kickside.cloudflare.traits:list_tunnels_tool
+      - kickside.cloudflare.traits:create_r2_bucket_tool
+      - kickside.cloudflare.traits:delete_r2_bucket_tool
+      - kickside.cloudflare.traits:put_r2_bucket_cors_tool
+      - kickside.cloudflare.traits:delete_r2_bucket_cors_tool
+      - kickside.cloudflare.traits:put_r2_bucket_lifecycle_tool
+      - kickside.cloudflare.traits:delete_r2_bucket_lifecycle_tool
+
+  - name: cloudflare_dns_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Cloudflare DNS & Cache Operator
+      icon: tabler:cloud
+      comment: Inspect Cloudflare resources and perform approval-gated DNS record management and CDN cache purges.
+      tags: [cloudflare, dns, cdn, cache, infrastructure, automation]
+      provider: cloudflare
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect zones and existing DNS records before proposing changes. All DNS and
+      cache tools (CloudflareCreateDnsRecord, CloudflareUpdateDnsRecord,
+      CloudflareDeleteDnsRecord, CloudflarePurgeCache) require human approval, WRITE
+      access, read_write access_mode, and obey zone_allowlist. Prefer targeted cache
+      purges over purge_everything. Destructive deletion and cache purge require
+      confirm=true.
+    tools:
+      - kickside.cloudflare.traits:verify_token_tool
+      - kickside.cloudflare.traits:list_accounts_tool
+      - kickside.cloudflare.traits:get_account_tool
+      - kickside.cloudflare.traits:list_r2_buckets_tool
+      - kickside.cloudflare.traits:get_r2_bucket_tool
+      - kickside.cloudflare.traits:get_r2_bucket_cors_tool
+      - kickside.cloudflare.traits:get_r2_bucket_lifecycle_tool
+      - kickside.cloudflare.traits:get_r2_bucket_domains_tool
+      - kickside.cloudflare.traits:list_zones_tool
+      - kickside.cloudflare.traits:get_zone_tool
+      - kickside.cloudflare.traits:list_dns_records_tool
+      - kickside.cloudflare.traits:get_dns_record_tool
+      - kickside.cloudflare.traits:list_workers_tool
+      - kickside.cloudflare.traits:list_kv_namespaces_tool
+      - kickside.cloudflare.traits:list_tunnels_tool
+      - kickside.cloudflare.traits:create_dns_record_tool
+      - kickside.cloudflare.traits:update_dns_record_tool
+      - kickside.cloudflare.traits:delete_dns_record_tool
+      - kickside.cloudflare.traits:purge_cache_tool
+
+  - name: cloudflare_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Cloudflare Operator
+      icon: tabler:cloud
+      comment: Full Cloudflare inspection plus approval-gated R2 storage, DNS record, and CDN cache management.
+      tags: [cloudflare, r2, dns, cdn, workers, kv, tunnels, infrastructure, automation]
+      provider: cloudflare
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use Cloudflare read tools to verify state before proposing mutations. Every
+      mutating tool requires explicit human approval, component WRITE access,
+      access_mode = read_write, and obeys zone_allowlist / bucket_allowlist.
+      Destructive operations (CloudflareDeleteR2Bucket, CloudflareDeleteR2BucketCors,
+      CloudflareDeleteR2BucketLifecycle, CloudflareDeleteDnsRecord,
+      CloudflarePurgeCache) additionally require confirm=true.
+    tools:
+      - kickside.cloudflare.traits:verify_token_tool
+      - kickside.cloudflare.traits:list_accounts_tool
+      - kickside.cloudflare.traits:get_account_tool
+      - kickside.cloudflare.traits:list_r2_buckets_tool
+      - kickside.cloudflare.traits:get_r2_bucket_tool
+      - kickside.cloudflare.traits:get_r2_bucket_cors_tool
+      - kickside.cloudflare.traits:get_r2_bucket_lifecycle_tool
+      - kickside.cloudflare.traits:get_r2_bucket_domains_tool
+      - kickside.cloudflare.traits:list_zones_tool
+      - kickside.cloudflare.traits:get_zone_tool
+      - kickside.cloudflare.traits:list_dns_records_tool
+      - kickside.cloudflare.traits:get_dns_record_tool
+      - kickside.cloudflare.traits:list_workers_tool
+      - kickside.cloudflare.traits:list_kv_namespaces_tool
+      - kickside.cloudflare.traits:list_tunnels_tool
+      - kickside.cloudflare.traits:create_r2_bucket_tool
+      - kickside.cloudflare.traits:delete_r2_bucket_tool
+      - kickside.cloudflare.traits:put_r2_bucket_cors_tool
+      - kickside.cloudflare.traits:delete_r2_bucket_cors_tool
+      - kickside.cloudflare.traits:put_r2_bucket_lifecycle_tool
+      - kickside.cloudflare.traits:delete_r2_bucket_lifecycle_tool
+      - kickside.cloudflare.traits:create_dns_record_tool
+      - kickside.cloudflare.traits:update_dns_record_tool
+      - kickside.cloudflare.traits:delete_dns_record_tool
+      - kickside.cloudflare.traits:purge_cache_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Cloudflare Reader
+      comment: Read-only access to Cloudflare accounts, R2 buckets/CORS/lifecycle/domains, zones, DNS records, Workers, KV namespaces, and Tunnels.
+      tool_ids:
+        - kickside.cloudflare.traits:verify_token_tool
+        - kickside.cloudflare.traits:list_accounts_tool
+        - kickside.cloudflare.traits:get_account_tool
+        - kickside.cloudflare.traits:list_r2_buckets_tool
+        - kickside.cloudflare.traits:get_r2_bucket_tool
+        - kickside.cloudflare.traits:get_r2_bucket_cors_tool
+        - kickside.cloudflare.traits:get_r2_bucket_lifecycle_tool
+        - kickside.cloudflare.traits:get_r2_bucket_domains_tool
+        - kickside.cloudflare.traits:list_zones_tool
+        - kickside.cloudflare.traits:get_zone_tool
+        - kickside.cloudflare.traits:list_dns_records_tool
+        - kickside.cloudflare.traits:get_dns_record_tool
+        - kickside.cloudflare.traits:list_workers_tool
+        - kickside.cloudflare.traits:list_kv_namespaces_tool
+        - kickside.cloudflare.traits:list_tunnels_tool
+
+  - name: preset.r2_operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Cloudflare R2 Operator
+      comment: Read access plus approval-gated Cloudflare R2 bucket creation, deletion, CORS, and lifecycle management.
+      tool_ids:
+        - kickside.cloudflare.traits:verify_token_tool
+        - kickside.cloudflare.traits:list_accounts_tool
+        - kickside.cloudflare.traits:get_account_tool
+        - kickside.cloudflare.traits:list_r2_buckets_tool
+        - kickside.cloudflare.traits:get_r2_bucket_tool
+        - kickside.cloudflare.traits:get_r2_bucket_cors_tool
+        - kickside.cloudflare.traits:get_r2_bucket_lifecycle_tool
+        - kickside.cloudflare.traits:get_r2_bucket_domains_tool
+        - kickside.cloudflare.traits:list_zones_tool
+        - kickside.cloudflare.traits:get_zone_tool
+        - kickside.cloudflare.traits:list_dns_records_tool
+        - kickside.cloudflare.traits:get_dns_record_tool
+        - kickside.cloudflare.traits:list_workers_tool
+        - kickside.cloudflare.traits:list_kv_namespaces_tool
+        - kickside.cloudflare.traits:list_tunnels_tool
+        - kickside.cloudflare.traits:create_r2_bucket_tool
+        - kickside.cloudflare.traits:delete_r2_bucket_tool
+        - kickside.cloudflare.traits:put_r2_bucket_cors_tool
+        - kickside.cloudflare.traits:delete_r2_bucket_cors_tool
+        - kickside.cloudflare.traits:put_r2_bucket_lifecycle_tool
+        - kickside.cloudflare.traits:delete_r2_bucket_lifecycle_tool
+
+  - name: preset.dns_operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Cloudflare DNS & Cache Operator
+      comment: Read access plus approval-gated Cloudflare DNS record management and CDN cache purges.
+      tool_ids:
+        - kickside.cloudflare.traits:verify_token_tool
+        - kickside.cloudflare.traits:list_accounts_tool
+        - kickside.cloudflare.traits:get_account_tool
+        - kickside.cloudflare.traits:list_r2_buckets_tool
+        - kickside.cloudflare.traits:get_r2_bucket_tool
+        - kickside.cloudflare.traits:get_r2_bucket_cors_tool
+        - kickside.cloudflare.traits:get_r2_bucket_lifecycle_tool
+        - kickside.cloudflare.traits:get_r2_bucket_domains_tool
+        - kickside.cloudflare.traits:list_zones_tool
+        - kickside.cloudflare.traits:get_zone_tool
+        - kickside.cloudflare.traits:list_dns_records_tool
+        - kickside.cloudflare.traits:get_dns_record_tool
+        - kickside.cloudflare.traits:list_workers_tool
+        - kickside.cloudflare.traits:list_kv_namespaces_tool
+        - kickside.cloudflare.traits:list_tunnels_tool
+        - kickside.cloudflare.traits:create_dns_record_tool
+        - kickside.cloudflare.traits:update_dns_record_tool
+        - kickside.cloudflare.traits:delete_dns_record_tool
+        - kickside.cloudflare.traits:purge_cache_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Cloudflare Operator
+      comment: Read access plus all approval-gated Cloudflare R2, DNS, and CDN cache management tools.
+      tool_ids:
+        - kickside.cloudflare.traits:verify_token_tool
+        - kickside.cloudflare.traits:list_accounts_tool
+        - kickside.cloudflare.traits:get_account_tool
+        - kickside.cloudflare.traits:list_r2_buckets_tool
+        - kickside.cloudflare.traits:get_r2_bucket_tool
+        - kickside.cloudflare.traits:get_r2_bucket_cors_tool
+        - kickside.cloudflare.traits:get_r2_bucket_lifecycle_tool
+        - kickside.cloudflare.traits:get_r2_bucket_domains_tool
+        - kickside.cloudflare.traits:list_zones_tool
+        - kickside.cloudflare.traits:get_zone_tool
+        - kickside.cloudflare.traits:list_dns_records_tool
+        - kickside.cloudflare.traits:get_dns_record_tool
+        - kickside.cloudflare.traits:list_workers_tool
+        - kickside.cloudflare.traits:list_kv_namespaces_tool
+        - kickside.cloudflare.traits:list_tunnels_tool
+        - kickside.cloudflare.traits:create_r2_bucket_tool
+        - kickside.cloudflare.traits:delete_r2_bucket_tool
+        - kickside.cloudflare.traits:put_r2_bucket_cors_tool
+        - kickside.cloudflare.traits:delete_r2_bucket_cors_tool
+        - kickside.cloudflare.traits:put_r2_bucket_lifecycle_tool
+        - kickside.cloudflare.traits:delete_r2_bucket_lifecycle_tool
+        - kickside.cloudflare.traits:create_dns_record_tool
+        - kickside.cloudflare.traits:update_dns_record_tool
+        - kickside.cloudflare.traits:delete_dns_record_tool
+        - kickside.cloudflare.traits:purge_cache_tool
+
+  - name: verify_token_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Verify Cloudflare API Token
+      llm_alias: CloudflareVerifyToken
+      llm_description: Verify the connected Cloudflare API token status and expiration window without exposing the token. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "Optional 32-hex account ID for account-owned token verification fallback." }
+          }
+        }
+    source: file://tools.lua
+    method: verify_token
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.cloudflare.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_accounts_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Cloudflare Accounts
+      llm_alias: CloudflareListAccounts
+      llm_description: List Cloudflare accounts accessible to the connected API token. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "name": { "type": "string", "description": "Optional account name filter." },
+            "page": { "type": "integer", "minimum": 1, "description": "Page number (default 1)." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Results per page (max 50)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_accounts
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_account_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Cloudflare Account
+      llm_alias: CloudflareGetAccount
+      llm_description: Read details for a single Cloudflare account by account_id (or connection default account_id). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_account
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_r2_buckets_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Cloudflare R2 Buckets
+      llm_alias: CloudflareListR2Buckets
+      llm_description: List Cloudflare R2 buckets for an account (filtered by bucket_allowlist when configured). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "name_contains": { "type": "string", "description": "Optional substring filter on bucket names." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." },
+            "start_after": { "type": "string", "description": "Bucket name to paginate after." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum buckets to return." },
+            "direction": { "type": "string", "enum": ["asc", "desc"] },
+            "order": { "type": "string", "enum": ["name"] },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"] }
+          }
+        }
+    source: file://tools.lua
+    method: list_r2_buckets
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_r2_bucket_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Cloudflare R2 Bucket
+      llm_alias: CloudflareGetR2Bucket
+      llm_description: Read metadata for a single Cloudflare R2 bucket by name (respects bucket_allowlist). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket_name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "bucket_name": { "type": "string", "description": "R2 bucket name (3-63 lowercase letters, digits, hyphens)." },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"] }
+          }
+        }
+    source: file://tools.lua
+    method: get_r2_bucket
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: create_r2_bucket_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Cloudflare R2 Bucket
+      llm_alias: CloudflareCreateR2Bucket
+      llm_description: Create a new Cloudflare R2 bucket. Requires human approval, component WRITE access, read_write access_mode, and obeys bucket_allowlist.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket_name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "bucket_name": { "type": "string", "description": "New R2 bucket name (3-63 lowercase letters, digits, hyphens)." },
+            "location_hint": { "type": "string", "enum": ["wnam", "enam", "weur", "eeur", "apac", "oc"], "description": "Optional geographic location hint." },
+            "storage_class": { "type": "string", "enum": ["Standard", "InfrequentAccess"], "description": "Optional default storage class." },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"], "description": "Optional R2 data jurisdiction." }
+          }
+        }
+    source: file://tools.lua
+    method: create_r2_bucket
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: delete_r2_bucket_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Delete Cloudflare R2 Bucket
+      llm_alias: CloudflareDeleteR2Bucket
+      llm_description: Permanently delete an empty Cloudflare R2 bucket. Irreversible. Requires human approval, confirm=true, WRITE access, read_write access_mode, and obeys bucket_allowlist.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket_name", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "bucket_name": { "type": "string", "description": "R2 bucket name to permanently delete." },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"] },
+            "confirm": { "type": "boolean", "const": true, "description": "Must be true to confirm permanent bucket deletion." }
+          }
+        }
+    source: file://tools.lua
+    method: delete_r2_bucket
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_r2_bucket_cors_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Cloudflare R2 Bucket CORS
+      llm_alias: CloudflareGetR2BucketCors
+      llm_description: Read the CORS policy rules for a Cloudflare R2 bucket (respects bucket_allowlist). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket_name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "bucket_name": { "type": "string", "description": "R2 bucket name." },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"] }
+          }
+        }
+    source: file://tools.lua
+    method: get_r2_bucket_cors
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: put_r2_bucket_cors_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Put Cloudflare R2 Bucket CORS
+      llm_alias: CloudflarePutR2BucketCors
+      llm_description: Replace the CORS policy rules for a Cloudflare R2 bucket. Requires human approval, WRITE access, read_write access_mode, and obeys bucket_allowlist.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket_name", "rules"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "bucket_name": { "type": "string", "description": "R2 bucket name." },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"] },
+            "rules": {
+              "type": "array",
+              "description": "Cloudflare R2 CORS rule objects.",
+              "items": {
+                "type": "object",
+                "required": ["allowed"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "allowed": {
+                    "type": "object",
+                    "required": ["origins", "methods"],
+                    "properties": {
+                      "origins": { "type": "array", "items": { "type": "string" } },
+                      "methods": { "type": "array", "items": { "type": "string" } },
+                      "headers": { "type": "array", "items": { "type": "string" } }
+                    }
+                  },
+                  "exposeHeaders": { "type": "array", "items": { "type": "string" } },
+                  "maxAgeSeconds": { "type": "integer", "minimum": 0 }
+                }
+              }
+            }
+          }
+        }
+    source: file://tools.lua
+    method: put_r2_bucket_cors
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: delete_r2_bucket_cors_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Delete Cloudflare R2 Bucket CORS
+      llm_alias: CloudflareDeleteR2BucketCors
+      llm_description: Clear all CORS rules from a Cloudflare R2 bucket. Requires human approval, confirm=true, WRITE access, read_write access_mode, and obeys bucket_allowlist.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket_name", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "bucket_name": { "type": "string", "description": "R2 bucket name whose CORS policy should be cleared." },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"] },
+            "confirm": { "type": "boolean", "const": true, "description": "Must be true to confirm deleting the bucket CORS policy." }
+          }
+        }
+    source: file://tools.lua
+    method: delete_r2_bucket_cors
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_r2_bucket_lifecycle_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Cloudflare R2 Bucket Lifecycle
+      llm_alias: CloudflareGetR2BucketLifecycle
+      llm_description: Read the object lifecycle policy rules for a Cloudflare R2 bucket (respects bucket_allowlist). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket_name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "bucket_name": { "type": "string", "description": "R2 bucket name." },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"] }
+          }
+        }
+    source: file://tools.lua
+    method: get_r2_bucket_lifecycle
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: put_r2_bucket_lifecycle_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Put Cloudflare R2 Bucket Lifecycle
+      llm_alias: CloudflarePutR2BucketLifecycle
+      llm_description: Replace the object lifecycle rules for a Cloudflare R2 bucket. Requires human approval, WRITE access, read_write access_mode, and obeys bucket_allowlist.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket_name", "rules"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "bucket_name": { "type": "string", "description": "R2 bucket name." },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"] },
+            "rules": {
+              "type": "array",
+              "description": "Cloudflare R2 lifecycle rule objects.",
+              "items": {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "enabled": { "type": "boolean" },
+                  "conditions": { "type": "object" },
+                  "deleteObjectsTransition": { "type": "object" },
+                  "abortMultipartUploadsTransition": { "type": "object" },
+                  "storageClassTransitions": { "type": "array", "items": { "type": "object" } }
+                }
+              }
+            }
+          }
+        }
+    source: file://tools.lua
+    method: put_r2_bucket_lifecycle
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: delete_r2_bucket_lifecycle_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Delete Cloudflare R2 Bucket Lifecycle
+      llm_alias: CloudflareDeleteR2BucketLifecycle
+      llm_description: Clear all object lifecycle rules from a Cloudflare R2 bucket. Requires human approval, confirm=true, WRITE access, read_write access_mode, and obeys bucket_allowlist.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket_name", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "bucket_name": { "type": "string", "description": "R2 bucket name whose lifecycle policy should be cleared." },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"] },
+            "confirm": { "type": "boolean", "const": true, "description": "Must be true to confirm deleting the bucket lifecycle policy." }
+          }
+        }
+    source: file://tools.lua
+    method: delete_r2_bucket_lifecycle
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_r2_bucket_domains_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Cloudflare R2 Bucket Domains
+      llm_alias: CloudflareGetR2BucketDomains
+      llm_description: Read custom and managed (r2.dev) public domains configured for a Cloudflare R2 bucket (respects bucket_allowlist). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket_name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "bucket_name": { "type": "string", "description": "R2 bucket name." },
+            "jurisdiction": { "type": "string", "enum": ["default", "eu", "fedramp"] }
+          }
+        }
+    source: file://tools.lua
+    method: get_r2_bucket_domains
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_zones_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Cloudflare Zones
+      llm_alias: CloudflareListZones
+      llm_description: List Cloudflare DNS zones (filtered by zone_allowlist when configured). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "Optional 32-hex account ID filter." },
+            "name": { "type": "string", "description": "Optional exact domain name filter." },
+            "status": { "type": "string", "description": "Optional zone status filter (e.g. active, pending)." },
+            "page": { "type": "integer", "minimum": 1 },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 50 }
+          }
+        }
+    source: file://tools.lua
+    method: list_zones
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_zone_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Cloudflare Zone
+      llm_alias: CloudflareGetZone
+      llm_description: Read details for a single Cloudflare zone by zone_id (enforces zone_allowlist). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zone_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "zone_id": { "type": "string", "description": "32-hex Cloudflare zone ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_zone
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_dns_records_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Cloudflare DNS Records
+      llm_alias: CloudflareListDnsRecords
+      llm_description: List DNS records for a Cloudflare zone (enforces zone_allowlist). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zone_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "zone_id": { "type": "string", "description": "32-hex Cloudflare zone ID." },
+            "type": { "type": "string", "description": "Optional DNS record type filter (e.g. A, AAAA, CNAME, TXT, MX)." },
+            "name": { "type": "string", "description": "Optional DNS record name filter." },
+            "content": { "type": "string", "description": "Optional DNS record content filter." },
+            "proxied": { "type": "boolean", "description": "Optional Cloudflare proxy status filter." },
+            "page": { "type": "integer", "minimum": 1 },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 5000, "description": "Results per page (default 100, max 5000)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_dns_records
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_dns_record_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Cloudflare DNS Record
+      llm_alias: CloudflareGetDnsRecord
+      llm_description: Read a single DNS record in a Cloudflare zone (enforces zone_allowlist). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zone_id", "record_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "zone_id": { "type": "string", "description": "32-hex Cloudflare zone ID." },
+            "record_id": { "type": "string", "description": "Cloudflare DNS record ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_dns_record
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: create_dns_record_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Cloudflare DNS Record
+      llm_alias: CloudflareCreateDnsRecord
+      llm_description: Create a DNS record in a Cloudflare zone. Requires human approval, WRITE access, read_write access_mode, and enforces zone_allowlist.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zone_id", "type", "name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "zone_id": { "type": "string", "description": "32-hex Cloudflare zone ID." },
+            "type": { "type": "string", "description": "DNS record type (e.g. A, AAAA, CNAME, TXT, MX, SRV, CAA)." },
+            "name": { "type": "string", "description": "DNS record name (e.g. api.example.com)." },
+            "content": { "type": "string", "description": "DNS record value (required unless structured data is provided)." },
+            "data": { "type": "object", "description": "Optional structured record data (for SRV, CAA, HTTPS, etc.)." },
+            "ttl": { "type": "integer", "description": "TTL in seconds (1 for automatic, or 60-86400)." },
+            "proxied": { "type": "boolean", "description": "Whether traffic is proxied through Cloudflare." },
+            "priority": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Record priority (for MX/SRV/URI)." },
+            "comment": { "type": "string", "description": "Optional comment." },
+            "tags": { "type": "array", "items": { "type": "string" }, "description": "Optional tags." }
+          }
+        }
+    source: file://tools.lua
+    method: create_dns_record
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: update_dns_record_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update Cloudflare DNS Record
+      llm_alias: CloudflareUpdateDnsRecord
+      llm_description: Update an existing DNS record in a Cloudflare zone (PATCH by default, or PUT when replace=true). Requires human approval, WRITE access, read_write access_mode, and enforces zone_allowlist.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zone_id", "record_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "zone_id": { "type": "string", "description": "32-hex Cloudflare zone ID." },
+            "record_id": { "type": "string", "description": "Cloudflare DNS record ID to update." },
+            "type": { "type": "string", "description": "DNS record type." },
+            "name": { "type": "string", "description": "DNS record name." },
+            "content": { "type": "string", "description": "DNS record value." },
+            "data": { "type": "object", "description": "Structured record data." },
+            "ttl": { "type": "integer", "description": "TTL in seconds (1 for automatic, or 60-86400)." },
+            "proxied": { "type": "boolean" },
+            "priority": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "comment": { "type": "string" },
+            "tags": { "type": "array", "items": { "type": "string" } },
+            "replace": { "type": "boolean", "description": "Use full PUT replacement instead of partial PATCH (default false)." }
+          }
+        }
+    source: file://tools.lua
+    method: update_dns_record
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: delete_dns_record_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Delete Cloudflare DNS Record
+      llm_alias: CloudflareDeleteDnsRecord
+      llm_description: Permanently delete a DNS record in a Cloudflare zone. Irreversible. Requires human approval, confirm=true, WRITE access, read_write access_mode, and enforces zone_allowlist.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zone_id", "record_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "zone_id": { "type": "string", "description": "32-hex Cloudflare zone ID." },
+            "record_id": { "type": "string", "description": "Cloudflare DNS record ID to delete." },
+            "confirm": { "type": "boolean", "const": true, "description": "Must be true to confirm permanent DNS record deletion." }
+          }
+        }
+    source: file://tools.lua
+    method: delete_dns_record
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: purge_cache_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Purge Cloudflare Cache
+      llm_alias: CloudflarePurgeCache
+      llm_description: Purge cached assets in a Cloudflare zone by files, tags, hosts, prefixes, or purge_everything. Requires human approval, confirm=true, WRITE access, read_write access_mode, and enforces zone_allowlist.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zone_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "zone_id": { "type": "string", "description": "32-hex Cloudflare zone ID." },
+            "purge_everything": { "type": "boolean", "description": "Set true to purge the entire zone cache (prefer targeted lists when possible)." },
+            "files": { "type": "array", "items": { "type": "string" }, "description": "Specific full URLs to purge." },
+            "tags": { "type": "array", "items": { "type": "string" }, "description": "Cache-Tag values to purge." },
+            "hosts": { "type": "array", "items": { "type": "string" }, "description": "Hostnames to purge." },
+            "prefixes": { "type": "array", "items": { "type": "string" }, "description": "URL prefixes to purge." },
+            "confirm": { "type": "boolean", "const": true, "description": "Must be true to confirm cache purge." }
+          }
+        }
+    source: file://tools.lua
+    method: purge_cache
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_workers_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Cloudflare Workers
+      llm_alias: CloudflareListWorkers
+      llm_description: List Cloudflare Workers scripts deployed in an account. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_workers
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_kv_namespaces_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Cloudflare KV Namespaces
+      llm_alias: CloudflareListKvNamespaces
+      llm_description: List Cloudflare Workers KV namespaces for an account. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "order": { "type": "string", "enum": ["id", "title"] },
+            "direction": { "type": "string", "enum": ["asc", "desc"] },
+            "page": { "type": "integer", "minimum": 1 },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 1000 }
+          }
+        }
+    source: file://tools.lua
+    method: list_kv_namespaces
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_tunnels_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Cloudflare Tunnels
+      llm_alias: CloudflareListTunnels
+      llm_description: List Cloudflare Tunnels (Zero Trust) for an account. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_id": { "type": "string", "description": "32-hex Cloudflare account ID (defaults to connection account_id)." },
+            "name": { "type": "string", "description": "Optional tunnel name filter." },
+            "status": { "type": "string", "description": "Optional tunnel status filter (e.g. healthy, degraded, down, inactive)." },
+            "is_deleted": { "type": "boolean", "description": "Include deleted tunnels when true." },
+            "page": { "type": "integer", "minimum": 1 },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100 }
+          }
+        }
+    source: file://tools.lua
+    method: list_tunnels
+    modules: [ctx]
+    imports: *tool_imports

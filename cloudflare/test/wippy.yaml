@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: cloudflare-test
+type: application
+description: Standalone Cloudflare API v4 contract, SSRF, allowlist, read-only enforcement, approval metadata, source pull, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

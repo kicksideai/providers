@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: cloudflare
+type: plugin
+description: "Connect Cloudflare via API Token for R2 object storage, DNS/zones, cache purge, Workers, KV, and Tunnels inspection plus approval-gated management."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - cloudflare
+  - r2
+  - dns
+  - cdn
+  - workers
+  - kv
+  - tunnels
+  - cloud
+  - infrastructure
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

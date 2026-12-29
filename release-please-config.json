@@ -279,6 +279,16 @@
         "quickbooks/.wippy",
         "quickbooks/wippy.lock"
       ]
+    },
+    "cloudflare": {
+      "component": "cloudflare",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "cloudflare/test",
+        "cloudflare/.wippy",
+        "cloudflare/wippy.lock"
+      ]
     }
   }
 }

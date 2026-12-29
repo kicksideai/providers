@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.cloudflare
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Cloudflare
+      comment: Cloudflare API v4 connection provider for R2 object storage, DNS/zones, cache purge, Workers, KV, and Tunnels with typed kickside.cloudflare:client contract, read-only default, allowlist guardrails, and approval-gated management tools.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.cloudflare.com/client/v4
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance Cloudflare REST API v4 base URL.
+      description: Instance Cloudflare REST API v4 base URL.
+    default: https://api.cloudflare.com/client/v4
+    targets:
+      - entry: kickside.cloudflare:endpoints
+        path: .endpoints.api
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Cloudflare API v4 client contract bound to a Cloudflare connection component so downstream modules invoke Cloudflare operations without ever reading the raw API token.
+    methods:
+      - name: verify_token
+        description: Verify the connection's Cloudflare API token status and validity window.
+      - name: list_accounts
+        description: List Cloudflare accounts accessible to the bound connection.
+      - name: get_account
+        description: Read details for a single Cloudflare account by account_id (or connection default account_id).
+      - name: list_r2_buckets
+        description: List Cloudflare R2 buckets for an account (filtered by bucket_allowlist when configured).
+      - name: get_r2_bucket
+        description: Read metadata for a single Cloudflare R2 bucket by name.
+      - name: create_r2_bucket
+        description: Create a new Cloudflare R2 bucket (requires WRITE access, read_write access_mode, and respects bucket_allowlist).
+      - name: delete_r2_bucket
+        description: Permanently delete an empty Cloudflare R2 bucket (requires WRITE access, read_write access_mode, confirm=true, and respects bucket_allowlist).
+      - name: get_r2_bucket_cors
+        description: Read the CORS policy rules for a Cloudflare R2 bucket.
+      - name: put_r2_bucket_cors
+        description: Replace the CORS policy rules for a Cloudflare R2 bucket (requires WRITE access and read_write access_mode).
+      - name: delete_r2_bucket_cors
+        description: Delete all CORS policy rules for a Cloudflare R2 bucket (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: get_r2_bucket_lifecycle
+        description: Read the object lifecycle rules for a Cloudflare R2 bucket.
+      - name: put_r2_bucket_lifecycle
+        description: Replace the object lifecycle rules for a Cloudflare R2 bucket (requires WRITE access and read_write access_mode).
+      - name: delete_r2_bucket_lifecycle
+        description: Delete all object lifecycle rules for a Cloudflare R2 bucket (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: get_r2_bucket_domains
+        description: Read custom and managed public domains configured on a Cloudflare R2 bucket.
+      - name: list_zones
+        description: List Cloudflare DNS zones (filtered by zone_allowlist when configured).
+      - name: get_zone
+        description: Read details for a single Cloudflare zone by zone_id (enforces zone_allowlist).
+      - name: list_dns_records
+        description: List DNS records for a Cloudflare zone (enforces zone_allowlist).
+      - name: get_dns_record
+        description: Read a single DNS record in a Cloudflare zone (enforces zone_allowlist).
+      - name: create_dns_record
+        description: Create a DNS record in a Cloudflare zone (requires WRITE access, read_write access_mode, and enforces zone_allowlist).
+      - name: update_dns_record
+        description: Update a DNS record in a Cloudflare zone (requires WRITE access, read_write access_mode, and enforces zone_allowlist).
+      - name: delete_dns_record
+        description: Permanently delete a DNS record in a Cloudflare zone (requires WRITE access, read_write access_mode, confirm=true, and enforces zone_allowlist).
+      - name: purge_cache
+        description: Purge cached assets in a Cloudflare zone by files, tags, hosts, prefixes, or purge_everything (requires WRITE access, read_write access_mode, confirm=true, and enforces zone_allowlist).
+      - name: list_workers
+        description: List Cloudflare Workers scripts for an account.
+      - name: list_kv_namespaces
+        description: List Cloudflare Workers KV namespaces for an account.
+      - name: list_tunnels
+        description: List Cloudflare Tunnels (Zero Trust) for an account.
