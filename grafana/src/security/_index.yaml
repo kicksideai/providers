@@ -1,0 +1,356 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.grafana.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Grafana
+      surface: kickside.grafana
+      intent: module_access
+      includes:
+        - kickside.grafana.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.grafana:definition
+        - kickside.grafana:client
+        - kickside.grafana.settings:settings_block
+        - kickside.grafana.settings:validate_access_mode
+        - kickside.grafana.settings:validate_allowed_datasource_uids
+        - kickside.grafana.settings:validate_allowed_folder_uids
+        - kickside.grafana.settings:validate_max_query_range_seconds
+        - kickside.grafana.settings:validate_max_silence_duration_seconds
+        - kickside.grafana.settings:validate_timeout_seconds
+        - kickside.grafana.settings:validate_webhook_secret
+        - kickside.grafana.settings:setting_access_mode
+        - kickside.grafana.settings:setting_allowed_datasource_uids
+        - kickside.grafana.settings:setting_allowed_folder_uids
+        - kickside.grafana.settings:setting_max_query_range_seconds
+        - kickside.grafana.settings:setting_max_silence_duration_seconds
+        - kickside.grafana.settings:setting_timeout_seconds
+        - kickside.grafana.connection:connection
+        - kickside.grafana.connection:get_status
+        - kickside.grafana.connection:test_connection
+        - kickside.grafana.connection:discover_resources
+        - kickside.grafana.connection:delete
+        - kickside.grafana.connection:list_dashboards
+        - kickside.grafana.connection:get_dashboard
+        - kickside.grafana.connection:list_datasources
+        - kickside.grafana.connection:query_prometheus
+        - kickside.grafana.connection:list_alerts
+        - kickside.grafana.connection:list_alert_rules
+        - kickside.grafana.connection:list_annotations
+        - kickside.grafana.connection:list_silences
+        - kickside.grafana.connection:create_annotation
+        - kickside.grafana.connection:create_silence
+        - kickside.grafana.connection:expire_silence
+        - kickside.grafana.connection:verify_webhook_request
+        - kickside.grafana.connection:normalize_webhook_event
+        - kickside.grafana.source:dashboards_source
+        - kickside.grafana.source:grafana_dashboards
+        - kickside.grafana.source:pull_dashboards
+        - kickside.grafana.source:pull_dashboards_keys
+        - kickside.grafana.source:alerts_source
+        - kickside.grafana.source:grafana_alerts
+        - kickside.grafana.source:pull_alerts
+        - kickside.grafana.source:pull_alerts_keys
+        - kickside.grafana.source:annotations_source
+        - kickside.grafana.source:grafana_annotations
+        - kickside.grafana.source:pull_annotations
+        - kickside.grafana.source:pull_annotations_keys
+        - kickside.grafana.sink:grafana_annotation_sink
+        - kickside.grafana.sink:grafana_annotation
+        - kickside.grafana.sink:write_annotation
+        - kickside.grafana.docs:pages.setup
+        - kickside.grafana.docs:pages.safety_model
+        - kickside.grafana.docs:pages.observability_sync_and_webhooks
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.grafana:client
+        - kickside.grafana.settings:validate_access_mode
+        - kickside.grafana.settings:validate_allowed_datasource_uids
+        - kickside.grafana.settings:validate_allowed_folder_uids
+        - kickside.grafana.settings:validate_max_query_range_seconds
+        - kickside.grafana.settings:validate_max_silence_duration_seconds
+        - kickside.grafana.settings:validate_timeout_seconds
+        - kickside.grafana.settings:validate_webhook_secret
+        - kickside.grafana.connection:connection
+        - kickside.grafana.connection:get_status
+        - kickside.grafana.connection:test_connection
+        - kickside.grafana.connection:discover_resources
+        - kickside.grafana.connection:delete
+        - kickside.grafana.connection:list_dashboards
+        - kickside.grafana.connection:get_dashboard
+        - kickside.grafana.connection:list_datasources
+        - kickside.grafana.connection:query_prometheus
+        - kickside.grafana.connection:list_alerts
+        - kickside.grafana.connection:list_alert_rules
+        - kickside.grafana.connection:list_annotations
+        - kickside.grafana.connection:list_silences
+        - kickside.grafana.connection:create_annotation
+        - kickside.grafana.connection:create_silence
+        - kickside.grafana.connection:expire_silence
+        - kickside.grafana.connection:verify_webhook_request
+        - kickside.grafana.connection:normalize_webhook_event
+        - kickside.grafana.source:dashboards_source
+        - kickside.grafana.source:grafana_dashboards
+        - kickside.grafana.source:pull_dashboards
+        - kickside.grafana.source:pull_dashboards_keys
+        - kickside.grafana.source:alerts_source
+        - kickside.grafana.source:grafana_alerts
+        - kickside.grafana.source:pull_alerts
+        - kickside.grafana.source:pull_alerts_keys
+        - kickside.grafana.source:annotations_source
+        - kickside.grafana.source:grafana_annotations
+        - kickside.grafana.source:pull_annotations
+        - kickside.grafana.source:pull_annotations_keys
+        - kickside.grafana.sink:grafana_annotation_sink
+        - kickside.grafana.sink:grafana_annotation
+        - kickside.grafana.sink:write_annotation
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Grafana Reader
+      surface: kickside.grafana
+      intent: tool_access
+      comment: Read-only observability access to Grafana dashboards, datasources, bounded PromQL queries, Unified Alerting rules, active alerts, silences, and annotations.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.grafana.traits:grafana_reader
+        - kickside.grafana.traits:preset.reader
+        - kickside.grafana.traits:grafana_list_dashboards
+        - kickside.grafana.traits:grafana_get_dashboard
+        - kickside.grafana.traits:grafana_list_datasources
+        - kickside.grafana.traits:grafana_query_prometheus
+        - kickside.grafana.traits:grafana_list_alerts
+        - kickside.grafana.traits:grafana_list_alert_rules
+        - kickside.grafana.traits:grafana_list_annotations
+        - kickside.grafana.traits:grafana_list_silences
+      effect: allow
+
+  - name: responder_tools
+    kind: security.policy
+    meta:
+      title: Grafana Responder
+      surface: kickside.grafana
+      intent: tool_access
+      comment: Read access plus approval-gated incident response actions (create annotations and create bounded Alertmanager silences) without expiring existing silences.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.grafana.traits:grafana_reader
+        - kickside.grafana.traits:preset.reader
+        - kickside.grafana.traits:grafana_responder
+        - kickside.grafana.traits:preset.responder
+        - kickside.grafana.traits:grafana_list_dashboards
+        - kickside.grafana.traits:grafana_get_dashboard
+        - kickside.grafana.traits:grafana_list_datasources
+        - kickside.grafana.traits:grafana_query_prometheus
+        - kickside.grafana.traits:grafana_list_alerts
+        - kickside.grafana.traits:grafana_list_alert_rules
+        - kickside.grafana.traits:grafana_list_annotations
+        - kickside.grafana.traits:grafana_list_silences
+        - kickside.grafana.traits:grafana_create_annotation
+        - kickside.grafana.traits:grafana_create_silence
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Grafana Operator
+      surface: kickside.grafana
+      intent: tool_access
+      comment: Full Grafana observability read access plus all approval-gated annotation and silence lifecycle actions including silence expiration.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.grafana.traits:grafana_reader
+        - kickside.grafana.traits:preset.reader
+        - kickside.grafana.traits:grafana_responder
+        - kickside.grafana.traits:preset.responder
+        - kickside.grafana.traits:grafana_operator
+        - kickside.grafana.traits:preset.operator
+        - kickside.grafana.traits:grafana_list_dashboards
+        - kickside.grafana.traits:grafana_get_dashboard
+        - kickside.grafana.traits:grafana_list_datasources
+        - kickside.grafana.traits:grafana_query_prometheus
+        - kickside.grafana.traits:grafana_list_alerts
+        - kickside.grafana.traits:grafana_list_alert_rules
+        - kickside.grafana.traits:grafana_list_annotations
+        - kickside.grafana.traits:grafana_list_silences
+        - kickside.grafana.traits:grafana_create_annotation
+        - kickside.grafana.traits:grafana_create_silence
+        - kickside.grafana.traits:grafana_expire_silence
+      effect: allow
+
+  - name: user_security_scope
+    kind: ns.requirement
+    default: kickside.security.groups:members
+    meta:
+      value_kind: security.scope
+      description: Application member scope granted access to the Grafana provider module.
+      comment: Attaches application members to kickside.grafana.security:module_access and module_runtime.
+    targets:
+      - { entry: kickside.grafana.security:module_access, path: ".groups +=" }
+      - { entry: kickside.grafana.security:module_runtime, path: ".groups +=" }
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.grafana.connection:connection
+      effect: allow
+
+  - name: component_capacity_read
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Minimal exact-ID policy allowing Grafana HTTP, tool, source, and sink entrypoints to execute capacity_http.wrap connection queries (component_service:query via query_components_func) under narrow scope with zero wildcards.
+    policy:
+      resources:
+        - kickside.component:component_service
+        - kickside.component.binding:component_service_impl
+        - kickside.component.binding:query_components_func
+        - kickside.grafana.connection:connection
+        - query
+        - security
+      actions:
+        - registry.get
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.security
+        - funcs.call
+      effect: allow
+
+  - name: settings_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.settings:settings
+        - kickside.settings:settings_binding
+        - get_namespace
+      actions:
+        - contract.get
+        - contract.open
+        - contract.call
+      effect: allow
+
+  - name: settings_admin_read
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Attached EXCLUSIVELY to zero-egress verify_webhook_request to allow reading the admin-only workspace webhook_secret fallback.
+    policy:
+      resources:
+        - kickside.settings.api:list_settings.endpoint
+      actions:
+        - access
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - http_client.private_ip
+        - http_client.insecure_tls
+        - http_client.unix_socket
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'https://100.100.100.200*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://169.254.*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe80:*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://100.100.100.200*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
+      effect: deny

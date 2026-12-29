@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.grafana.client
+entries:
+  - name: url_guard
+    kind: library.lua
+    meta:
+      comment: Strict RFC 3986 HTTPS:443 URL guard, origin-pinned URL builder, non-canonical IPv4/IPv6/CGNAT/IMDS/local host blocking, UID/ID validators, and glsa_/glc_/Bearer/JWT secret redaction for Grafana HTTP API v11/v12.
+    source: file://url_guard.lua
+
+  - name: data_error
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data DataError classification helpers for Grafana pullable sources and writable annotation sink.
+    source: file://data_error.lua
+    imports:
+      capacity_http: kickside.connection:capacity_http
+
+  - name: config
+    kind: library.lua
+    meta:
+      comment: Connection and workspace guardrail configuration loader for kickside/grafana reading exclusively from encrypted private_context and admin-writable kickside.settings:settings with fail-closed semantics.
+    source: file://config.lua
+    modules:
+      - security
+      - contract
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.grafana.client:url_guard
+
+  - name: api
+    kind: library.lua
+    meta:
+      comment: Hardened Grafana HTTP API v11/v12 transport wrapped with capacity_http, Retry-After handling, 10 MiB body cap, 3xx refusal, fail-closed reply.url origin+path parity, 5xx body suppression, and non-retryable post-2xx mutation errors.
+    source: file://api.lua
+    modules:
+      - http_client
+      - json
+      - time
+    imports:
+      url_guard: kickside.grafana.client:url_guard
+      capacity_http: kickside.connection:capacity_http
+
+  - name: webhook_auth
+    kind: library.lua
+    meta:
+      comment: Secret-isolated constant-time Grafana Alerting webhook verifier supporting Bearer tokens and HMAC-SHA256 signatures with zero HTTP client imports.
+    source: file://webhook_auth.lua
+    modules:
+      - hash
+      - crypto
+      - time
+    imports:
+      config: kickside.grafana.client:config
+
+  - name: service
+    kind: library.lua
+    meta:
+      comment: Connection-scoped Grafana HTTP API v11/v12 service enforcing authenticated actor, admin-only guardrails, datasource and folder allowlists, bounded PromQL query ranges, bounded silence durations, and confirm=true write gates.
+    source: file://service.lua
+    modules:
+      - time
+    imports:
+      config: kickside.grafana.client:config
+      url_guard: kickside.grafana.client:url_guard
+      api: kickside.grafana.client:api

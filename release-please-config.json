@@ -369,6 +369,16 @@
         "figma/.wippy",
         "figma/wippy.lock"
       ]
+    },
+    "grafana": {
+      "component": "grafana",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "grafana/test",
+        "grafana/.wippy",
+        "grafana/wippy.lock"
+      ]
     }
   }
 }

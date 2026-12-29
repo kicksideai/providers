@@ -1,0 +1,528 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.grafana.traits
+entries:
+  - name: grafana_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Grafana Reader
+      icon: tabler:chart-line
+      comment: Inspect Grafana dashboards, datasources, bounded PromQL metrics, Unified Alerting rules, active Alertmanager alerts, silences, and annotations (read-only).
+      tags: [grafana, prometheus, promql, observability, alerting, monitoring, read-only]
+      provider: grafana
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use GrafanaListDashboards, GrafanaGetDashboard, GrafanaListDatasources,
+      GrafanaQueryPrometheus, GrafanaListAlerts, GrafanaListAlertRules,
+      GrafanaListAnnotations, and GrafanaListSilences to investigate incidents,
+      inspect metrics, and review alert rules and firing alerts. None of these
+      tools mutate Grafana state. Always keep PromQL queries narrow and bounded
+      within the configured max_query_range_seconds window.
+    tools:
+      - kickside.grafana.traits:grafana_list_dashboards
+      - kickside.grafana.traits:grafana_get_dashboard
+      - kickside.grafana.traits:grafana_list_datasources
+      - kickside.grafana.traits:grafana_query_prometheus
+      - kickside.grafana.traits:grafana_list_alerts
+      - kickside.grafana.traits:grafana_list_alert_rules
+      - kickside.grafana.traits:grafana_list_annotations
+      - kickside.grafana.traits:grafana_list_silences
+
+  - name: grafana_responder
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Grafana Responder
+      icon: tabler:chart-line
+      comment: Inspect Grafana observability data and perform approval-gated incident response actions (create annotations and create bounded Alertmanager silences) without expiring existing silences.
+      tags: [grafana, prometheus, observability, alerting, incident-response]
+      provider: grafana
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect firing alerts (GrafanaListAlerts), alert rules (GrafanaListAlertRules),
+      relevant dashboards (GrafanaListDashboards, GrafanaGetDashboard), and bounded
+      PromQL metrics (GrafanaQueryPrometheus) before proposing any operational write.
+      Use GrafanaCreateAnnotation to mark deployments or incident milestones and
+      GrafanaCreateSilence with narrow matchers and short durations within
+      max_silence_duration_seconds. Both write tools require human approval, a
+      read_write connection, and explicit confirm: true.
+    tools:
+      - kickside.grafana.traits:grafana_list_dashboards
+      - kickside.grafana.traits:grafana_get_dashboard
+      - kickside.grafana.traits:grafana_list_datasources
+      - kickside.grafana.traits:grafana_query_prometheus
+      - kickside.grafana.traits:grafana_list_alerts
+      - kickside.grafana.traits:grafana_list_alert_rules
+      - kickside.grafana.traits:grafana_list_annotations
+      - kickside.grafana.traits:grafana_list_silences
+      - kickside.grafana.traits:grafana_create_annotation
+      - kickside.grafana.traits:grafana_create_silence
+
+  - name: grafana_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Grafana Operator
+      icon: tabler:chart-line
+      comment: Full Grafana observability inspection plus all approval-gated annotation and Alertmanager silence lifecycle actions including silence expiration.
+      tags: [grafana, prometheus, observability, alerting, operations]
+      provider: grafana
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Always inspect active alerts, silences, dashboards, and PromQL metrics before
+      proposing any mutation. Verify exact silence IDs via GrafanaListSilences before
+      calling GrafanaExpireSilence. Every write tool (GrafanaCreateAnnotation,
+      GrafanaCreateSilence, GrafanaExpireSilence) requires human approval,
+      access_mode = read_write, and explicit confirm: true.
+    tools:
+      - kickside.grafana.traits:grafana_list_dashboards
+      - kickside.grafana.traits:grafana_get_dashboard
+      - kickside.grafana.traits:grafana_list_datasources
+      - kickside.grafana.traits:grafana_query_prometheus
+      - kickside.grafana.traits:grafana_list_alerts
+      - kickside.grafana.traits:grafana_list_alert_rules
+      - kickside.grafana.traits:grafana_list_annotations
+      - kickside.grafana.traits:grafana_list_silences
+      - kickside.grafana.traits:grafana_create_annotation
+      - kickside.grafana.traits:grafana_create_silence
+      - kickside.grafana.traits:grafana_expire_silence
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Grafana Reader
+      comment: Read-only observability access to Grafana dashboards, datasources, bounded PromQL queries, Unified Alerting rules, active alerts, silences, and annotations.
+      tool_ids:
+        - kickside.grafana.traits:grafana_list_dashboards
+        - kickside.grafana.traits:grafana_get_dashboard
+        - kickside.grafana.traits:grafana_list_datasources
+        - kickside.grafana.traits:grafana_query_prometheus
+        - kickside.grafana.traits:grafana_list_alerts
+        - kickside.grafana.traits:grafana_list_alert_rules
+        - kickside.grafana.traits:grafana_list_annotations
+        - kickside.grafana.traits:grafana_list_silences
+
+  - name: preset.responder
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Grafana Responder
+      comment: Read access plus approval-gated Grafana annotation creation and bounded Alertmanager silence creation.
+      tool_ids:
+        - kickside.grafana.traits:grafana_list_dashboards
+        - kickside.grafana.traits:grafana_get_dashboard
+        - kickside.grafana.traits:grafana_list_datasources
+        - kickside.grafana.traits:grafana_query_prometheus
+        - kickside.grafana.traits:grafana_list_alerts
+        - kickside.grafana.traits:grafana_list_alert_rules
+        - kickside.grafana.traits:grafana_list_annotations
+        - kickside.grafana.traits:grafana_list_silences
+        - kickside.grafana.traits:grafana_create_annotation
+        - kickside.grafana.traits:grafana_create_silence
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Grafana Operator
+      comment: Full Grafana observability read access plus all approval-gated annotation and silence lifecycle tools including silence expiration.
+      tool_ids:
+        - kickside.grafana.traits:grafana_list_dashboards
+        - kickside.grafana.traits:grafana_get_dashboard
+        - kickside.grafana.traits:grafana_list_datasources
+        - kickside.grafana.traits:grafana_query_prometheus
+        - kickside.grafana.traits:grafana_list_alerts
+        - kickside.grafana.traits:grafana_list_alert_rules
+        - kickside.grafana.traits:grafana_list_annotations
+        - kickside.grafana.traits:grafana_list_silences
+        - kickside.grafana.traits:grafana_create_annotation
+        - kickside.grafana.traits:grafana_create_silence
+        - kickside.grafana.traits:grafana_expire_silence
+
+  - name: grafana_list_dashboards
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.grafana.security:secret_context_dispatch
+        - kickside.grafana.security:secret_context_read
+        - kickside.grafana.security:component_capacity_read
+        - kickside.grafana.security:settings_read
+        - kickside.grafana.security:deny_private_http
+        - kickside.grafana.security:deny_plain_http
+        - kickside.grafana.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: List Grafana Dashboards
+      llm_alias: GrafanaListDashboards
+      llm_description: Search Grafana dashboards or folders by query, tags, folder_uid, starred status, and page/limit pagination. Subject to allowed_folder_uids guardrails. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "query": { "type": "string", "maxLength": 256, "description": "Optional search substring matched against dashboard titles." },
+            "type": { "type": "string", "enum": ["dash-db", "dash-folder"], "description": "Resource type to search (default dash-db)." },
+            "folder_uid": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional Grafana folder UID filter." },
+            "tags": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 128 }, "description": "Optional dashboard tag filters." },
+            "starred": { "type": "boolean", "description": "Optional filter for starred dashboards only." },
+            "page": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "1-indexed page number (default 1)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum results per page (default 50, max 500)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_dashboards
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.grafana.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: grafana_get_dashboard
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Grafana Dashboard
+      llm_alias: GrafanaGetDashboard
+      llm_description: Read a single Grafana dashboard by UID, returning normalized metadata, tags, and panel/target summaries. Subject to allowed_folder_uids guardrails. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["uid"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "uid": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Grafana dashboard UID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_dashboard
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: grafana_list_datasources
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Grafana Datasources
+      llm_alias: GrafanaListDatasources
+      llm_description: List configured Grafana datasources (e.g. prometheus, loki) filtered by optional datasource type and allowed_datasource_uids guardrails. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "type": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional datasource type filter such as prometheus or loki." }
+          }
+        }
+    source: file://tools.lua
+    method: list_datasources
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: grafana_query_prometheus
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Query Grafana Prometheus Datasource
+      llm_alias: GrafanaQueryPrometheus
+      llm_description: Execute a bounded PromQL instant or range query via POST /api/ds/query against a Prometheus datasource UID. Enforces allowed_datasource_uids, max_query_range_seconds, and sample count bounds. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["datasource_uid", "expr"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "datasource_uid": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Target Prometheus datasource UID." },
+            "expr": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "PromQL expression to evaluate." },
+            "query_type": { "type": "string", "enum": ["instant", "range"], "description": "PromQL evaluation mode (default instant)." },
+            "start_time": { "type": ["string", "integer"], "description": "Optional range start as RFC3339 timestamp or Unix seconds/milliseconds." },
+            "end_time": { "type": ["string", "integer"], "description": "Optional range end as RFC3339 timestamp or Unix seconds/milliseconds (default now)." },
+            "step_seconds": { "type": "integer", "minimum": 1, "maximum": 86400, "description": "Optional query step interval in seconds for range queries." },
+            "max_data_points": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "Optional maximum data points per series (default 500, max 2000)." }
+          }
+        }
+    source: file://tools.lua
+    method: query_prometheus
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: grafana_list_alerts
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Grafana Active Alerts
+      llm_alias: GrafanaListAlerts
+      llm_description: List active Grafana Alertmanager v2 alerts with optional active/silenced/inhibited/unprocessed flags, receiver, and label matcher filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "active": { "type": "boolean", "description": "Include active alerts." },
+            "silenced": { "type": "boolean", "description": "Include silenced alerts." },
+            "inhibited": { "type": "boolean", "description": "Include inhibited alerts." },
+            "unprocessed": { "type": "boolean", "description": "Include unprocessed alerts." },
+            "receiver": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Optional receiver/contact-point name filter." },
+            "filter": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 256 }, "description": "Optional Alertmanager label matchers (e.g. severity=critical)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum alerts to return (default 200, max 500)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_alerts
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: grafana_list_alert_rules
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Grafana Alert Rules
+      llm_alias: GrafanaListAlertRules
+      llm_description: List Grafana Unified Alerting rules via the Prometheus-compatible ruler endpoint with optional folder, state, and name substring filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "folder": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Optional exact rule folder/file name filter." },
+            "state": { "type": "string", "enum": ["firing", "pending", "inactive"], "description": "Optional rule evaluation state filter." },
+            "name_contains": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Optional case-insensitive substring matched against rule name." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum alert rules to return (default 200, max 500)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_alert_rules
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: grafana_list_annotations
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Grafana Annotations
+      llm_alias: GrafanaListAnnotations
+      llm_description: List Grafana annotations filtered by time window, dashboard UID, panel ID, tags, or type (annotation/alert). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "from_ms": { "type": ["string", "integer"], "description": "Optional window start as RFC3339 timestamp or Unix seconds/milliseconds." },
+            "to_ms": { "type": ["string", "integer"], "description": "Optional window end as RFC3339 timestamp or Unix seconds/milliseconds." },
+            "dashboard_uid": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional dashboard UID filter." },
+            "panel_id": { "type": "integer", "minimum": 1, "description": "Optional panel ID filter." },
+            "tags": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 128 }, "description": "Optional tag filters." },
+            "type": { "type": "string", "enum": ["annotation", "alert"], "description": "Optional annotation type filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum annotations to return (default 100, max 500)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_annotations
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: grafana_list_silences
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Grafana Silences
+      llm_alias: GrafanaListSilences
+      llm_description: List Grafana Alertmanager v2 silences filtered by optional state (active, pending, expired) and label matchers. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "state": { "type": "string", "enum": ["active", "pending", "expired"], "description": "Optional silence state filter." },
+            "filter": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 256 }, "description": "Optional Alertmanager label matcher filters." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum silences to return (default 200, max 500)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_silences
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: grafana_create_annotation
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Grafana Annotation
+      llm_alias: GrafanaCreateAnnotation
+      llm_description: Create a Grafana dashboard or global annotation to mark deployments, rollbacks, or incident events. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "text": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Annotation description text." },
+            "dashboard_uid": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional target dashboard UID (subject to allowed_folder_uids)." },
+            "panel_id": { "type": "integer", "minimum": 1, "description": "Optional panel ID (requires dashboard_uid)." },
+            "time_ms": { "type": ["string", "integer"], "description": "Optional annotation start time (RFC3339 or Unix seconds/ms)." },
+            "time_end_ms": { "type": ["string", "integer"], "description": "Optional annotation region end time (RFC3339 or Unix seconds/ms)." },
+            "tags": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 128 }, "description": "Optional tags such as deploy or incident." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm creating this Grafana annotation." }
+          }
+        }
+    source: file://tools.lua
+    method: create_annotation
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: grafana_create_silence
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Grafana Alert Silence
+      llm_alias: GrafanaCreateSilence
+      llm_description: Create a bounded Grafana Alertmanager v2 silence enforcing max_silence_duration_seconds. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["matchers", "comment", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "matchers": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "value"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "value": { "type": "string", "minLength": 1, "maxLength": 512 },
+                  "is_regex": { "type": "boolean" },
+                  "is_equal": { "type": "boolean" }
+                }
+              },
+              "description": "Alertmanager label matchers targeting the alerts to silence."
+            },
+            "comment": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Reason or incident reference for this silence." },
+            "created_by": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional author identifier (default kickside-grafana)." },
+            "starts_at": { "type": "string", "description": "Optional RFC3339 start timestamp (default now)." },
+            "ends_at": { "type": "string", "description": "Optional RFC3339 end timestamp (mutually exclusive with duration_seconds)." },
+            "duration_seconds": { "type": "integer", "minimum": 60, "maximum": 604800, "description": "Duration in seconds (mutually exclusive with ends_at; capped by max_silence_duration_seconds)." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm creating this Alertmanager silence." }
+          }
+        }
+    source: file://tools.lua
+    method: create_silence
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: grafana_expire_silence
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Expire Grafana Alert Silence
+      llm_alias: GrafanaExpireSilence
+      llm_description: Expire an existing Grafana Alertmanager v2 silence by ID so matching alerts can notify again. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["silence_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "silence_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Grafana Alertmanager silence UUID/ID to expire." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm expiring this Alertmanager silence." }
+          }
+        }
+    source: file://tools.lua
+    method: expire_silence
+    modules: [ctx]
+    imports: *tool_imports

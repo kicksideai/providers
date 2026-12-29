@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.grafana
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Grafana
+      comment: Grafana HTTP API v11/v12 observability and incident-investigation provider with Service Account Token authentication, bounded PromQL queries via Prometheus datasources, Unified Alerting rules/alerts/silences, approval-gated write actions, zero-egress webhook verification, pullable sync sources, and an idempotent annotation sink.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '*'
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Grafana HTTP API v11/v12 client contract bound to a Grafana connection component so downstream modules invoke Grafana without reading raw Service Account Tokens or webhook secrets.
+    methods:
+      - name: list_dashboards
+        description: Search Grafana dashboards and folders with optional query, tags, folder_uid, starred, and pagination filters.
+      - name: get_dashboard
+        description: Read a single Grafana dashboard by UID with normalized metadata and panel summaries.
+      - name: list_datasources
+        description: List configured Grafana datasources subject to allowed_datasource_uids guardrails.
+      - name: query_prometheus
+        description: Execute a bounded PromQL instant or range query against a Prometheus datasource UID via POST /api/ds/query.
+      - name: list_alerts
+        description: List active Grafana Alertmanager v2 alerts with optional state and label matcher filters.
+      - name: list_alert_rules
+        description: List Grafana Unified Alerting rules via the Prometheus-compatible ruler endpoint.
+      - name: list_annotations
+        description: List Grafana annotations filtered by time range, dashboard UID, panel ID, tags, or type.
+      - name: list_silences
+        description: List Grafana Alertmanager v2 silences with optional state and matcher filters.
+      - name: create_annotation
+        description: Create a dashboard or global Grafana annotation (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: create_silence
+        description: Create a bounded Grafana Alertmanager v2 silence enforcing max_silence_duration_seconds (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: expire_silence
+        description: Expire an existing Grafana Alertmanager v2 silence by ID (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: verify_webhook_request
+        description: Verify a Grafana Alerting webhook request using constant-time Bearer token or HMAC-SHA256 signature verification without outbound HTTP access.
+      - name: normalize_webhook_event
+        description: Normalize a Grafana Alerting webhook JSON payload into structured alert metadata without reading secrets or making outbound HTTP calls.

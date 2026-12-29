@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.grafana.settings
+entries:
+  - name: validate_access_mode
+    kind: function.lua
+    meta:
+      comment: Validates Grafana workspace access_mode setting (read_only or read_write).
+    source: file://validate_settings.lua
+    method: validate_access_mode
+
+  - name: validate_allowed_datasource_uids
+    kind: function.lua
+    meta:
+      comment: Validates Grafana workspace allowed_datasource_uids comma-separated UID list.
+    source: file://validate_settings.lua
+    method: validate_allowed_datasource_uids
+
+  - name: validate_allowed_folder_uids
+    kind: function.lua
+    meta:
+      comment: Validates Grafana workspace allowed_folder_uids comma-separated UID list.
+    source: file://validate_settings.lua
+    method: validate_allowed_folder_uids
+
+  - name: validate_max_query_range_seconds
+    kind: function.lua
+    meta:
+      comment: Validates Grafana workspace max_query_range_seconds setting (60-2592000).
+    source: file://validate_settings.lua
+    method: validate_max_query_range_seconds
+
+  - name: validate_max_silence_duration_seconds
+    kind: function.lua
+    meta:
+      comment: Validates Grafana workspace max_silence_duration_seconds setting (60-604800).
+    source: file://validate_settings.lua
+    method: validate_max_silence_duration_seconds
+
+  - name: validate_timeout_seconds
+    kind: function.lua
+    meta:
+      comment: Validates Grafana workspace timeout_seconds setting (5-120).
+    source: file://validate_settings.lua
+    method: validate_timeout_seconds
+
+  - name: validate_webhook_secret
+    kind: function.lua
+    meta:
+      comment: Validates Grafana workspace webhook_secret setting.
+    source: file://validate_settings.lua
+    method: validate_webhook_secret
+
+  - name: setting_access_mode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.grafana.settings
+    key: access_mode
+    value_type: string
+    default: read_only
+    title: Default access mode
+    order: 10
+    description: Workspace-level access mode for Grafana connections (read_only or read_write). Workspace read_only acts as a global kill-switch; individual connections may tighten read_write down to read_only.
+    scope: global
+    editable: true
+    validate_func: kickside.grafana.settings:validate_access_mode
+    schema:
+      type: string
+      enum:
+        - read_only
+        - read_write
+
+  - name: setting_allowed_datasource_uids
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.grafana.settings
+    key: allowed_datasource_uids
+    value_type: string
+    default: ''
+    title: Allowed datasource UIDs
+    order: 20
+    description: Optional comma-separated Grafana datasource UID allowlist enforced across all connections (intersected with per-connection allowlists). Leave empty to allow all datasources.
+    scope: global
+    editable: true
+    validate_func: kickside.grafana.settings:validate_allowed_datasource_uids
+
+  - name: setting_allowed_folder_uids
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.grafana.settings
+    key: allowed_folder_uids
+    value_type: string
+    default: ''
+    title: Allowed folder UIDs
+    order: 30
+    description: Optional comma-separated Grafana folder UID allowlist enforced across all connections (intersected with per-connection allowlists). Leave empty to allow all folders.
+    scope: global
+    editable: true
+    validate_func: kickside.grafana.settings:validate_allowed_folder_uids
+
+  - name: setting_max_query_range_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.grafana.settings
+    key: max_query_range_seconds
+    value_type: string
+    default: '86400'
+    title: Max PromQL query range (seconds)
+    order: 40
+    description: Maximum time window in seconds permitted for PromQL queries (60 to 2592000; default 86400 = 24 hours). Tightened with per-connection caps via minimum.
+    scope: global
+    editable: true
+    validate_func: kickside.grafana.settings:validate_max_query_range_seconds
+
+  - name: setting_max_silence_duration_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.grafana.settings
+    key: max_silence_duration_seconds
+    value_type: string
+    default: '86400'
+    title: Max silence duration (seconds)
+    order: 50
+    description: Maximum duration in seconds permitted when creating Alertmanager silences (60 to 604800; default 86400 = 24 hours). Tightened with per-connection caps via minimum.
+    scope: global
+    editable: true
+    validate_func: kickside.grafana.settings:validate_max_silence_duration_seconds
+
+  - name: setting_timeout_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.grafana.settings
+    key: timeout_seconds
+    value_type: string
+    default: '15'
+    title: Request timeout (seconds)
+    order: 60
+    description: Outbound HTTP request timeout in seconds for Grafana API calls (5 to 120).
+    scope: global
+    editable: true
+    validate_func: kickside.grafana.settings:validate_timeout_seconds
+
+  - name: setting_webhook_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.grafana.settings
+    key: webhook_secret
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Default webhook secret
+    order: 70
+    description: Optional admin-only Grafana Alerting webhook shared secret used as a workspace fallback for constant-time Bearer or HMAC-SHA256 verification when not set on the connection.
+    scope: global
+    editable: true
+    validate_func: kickside.grafana.settings:validate_webhook_secret
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: grafana
+    title: Grafana
+    icon: tabler:chart-line
+    group: Integrations
+    order: 56
+    namespace: kickside.grafana.settings
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.grafana.settings
+      title: Grafana
+      icon: tabler:chart-line
+      help: Workspace-wide Grafana observability guardrails (access mode, datasource and folder UID allowlists, PromQL range and silence duration caps, HTTP timeout, and optional admin-only webhook secret).

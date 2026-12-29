@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.grafana.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/grafana/setup.md
+      title: Grafana Connector Setup and Configuration
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/grafana/safety-model.md
+      title: Grafana Connector Safety Model and Trust Boundaries
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.observability_sync_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/grafana/observability-sync-and-webhooks.md
+      title: Grafana Observability Sync, Writable Annotation Sink, and Webhooks
+      document_kind: guide
+      status: stable
+      content: file://observability-sync-and-webhooks.md

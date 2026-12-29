@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: grafana-test
+type: application
+description: Standalone Grafana HTTP API v11/v12 contract, SSRF, secret redaction, public_meta trust-boundary, settings & tighten-only guardrails, PromQL/Alerting/Silences/Annotations, capacity_http, Bearer/HMAC-SHA256 webhook, pullable sources, writable annotation sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy
