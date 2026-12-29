@@ -69,6 +69,7 @@ transport.build_url = build_url
 local function scrub_text(s: string, redact: any?): string
     local out = redact and redact.text(s) or s
     out = out:gsub("([Bb][Ee][Aa][Rr][Ee][Rr]%s+)[%w%-%_%.~%+/=]+", "%1[redacted]")
+    out = out:gsub("([Dd][Ee][Vv][Ee][Ll][Oo][Pp][Ee][Rr][%-_][Tt][Oo][Kk][Ee][Nn]%s*[:=]%s*)[^%s\"';,&%)%]}]+", "%1[redacted]")
     out = out:gsub("ya29%.[%w%-%_%.]+", "[redacted]")
     out = out:gsub("(access_token=)[^&%s\"']+", "%1[redacted]")
     out = out:gsub("(refresh_token=)[^&%s\"']+", "%1[redacted]")
@@ -220,10 +221,22 @@ local function send(conn: google_types.Connection, method: string, endpoint: str
         deadline = time.parse(time.RFC3339, request_options.deadline)
         if not deadline then return nil, errors.new({kind = errors.INVALID, message = "Invalid caller deadline"}) end
     end
+    local base_timeout = (request_options and type(request_options.timeout) == "string" and request_options.timeout ~= "")
+        and request_options.timeout
+        or DEFAULT_TIMEOUT
+    local extra_secrets = request_options and request_options.redact_secrets or nil
+    local headers: { [string]: string } = {["Content-Type"] = "application/json"}
+    if request_options and type(request_options.headers) == "table" then
+        for k, v in pairs(request_options.headers) do
+            if type(k) == "string" and type(v) == "string" and string.lower(k) ~= "authorization" then
+                headers[k] = v
+            end
+        end
+    end
     local options: any = {
-        headers = {["Content-Type"] = "application/json"},
+        headers = headers,
         max_response_body = max_response_body or DEFAULT_MAX_RESPONSE_BODY,
-        timeout = DEFAULT_TIMEOUT,
+        timeout = base_timeout,
     }
     if body ~= nil then
         local encoded, encode_err = json.encode(body)
@@ -243,10 +256,24 @@ local function send(conn: google_types.Connection, method: string, endpoint: str
             if remaining < 1 then return nil, errors.new({kind = errors.TIMEOUT, message = "Google request deadline elapsed"}) end
             options.timeout = tostring(math.floor(remaining)) .. "ms"
         else
-            options.timeout = DEFAULT_TIMEOUT
+            options.timeout = base_timeout
         end
         options.headers.Authorization = auth
-        local redact = redaction.new(access_token)
+        local secrets: { string } = {}
+        if type(access_token) == "string" and access_token ~= "" then
+            secrets[#secrets + 1] = access_token
+        end
+        if type(extra_secrets) == "table" then
+            for _, secret in ipairs(extra_secrets) do
+                if type(secret) == "string" and secret ~= "" then
+                    secrets[#secrets + 1] = secret
+                    if secret:find("/", 1, true) then
+                        secrets[#secrets + 1] = secret:gsub("/", "\\/")
+                    end
+                end
+            end
+        end
+        local redact = redaction.new(table.unpack(secrets))
         local response, request_err = http_client.request(method, endpoint, options)
         if request_err then
             return nil, redact.wrap(request_err, "Google " .. method .. " request failed")

@@ -35,3 +35,148 @@ entries:
     input_schema: '{ "type":"object", "properties": { "to":{"type":"string"}, "subject":{"type":"string"}, "body":{"type":"string"}, "draft_id":{"type":"string"} }, "required":["to"] }'
     config_schema:
       connection_id: { required: true, title: Google account / connection }
+
+  # ─── Google Ads Campaign Control Sink ────────────────────────────────
+  - name: ads_campaign_control_lib
+    kind: library.lua
+    meta:
+      comment: Idempotent at_most_once Google Ads campaign control sink updating campaign status (ENABLED/PAUSED) and/or daily budget within ads_max_daily_budget_micros and ads_allowed_customer_ids guardrails.
+    source: file://ads_campaign_control_sink.lua
+    modules: [ctx, hash]
+    imports:
+      ads: kickside.google.client:ads
+      ads_gaql: kickside.google.client:ads_gaql
+      writable: kickside.data:writable_sink
+
+  - name: ads_campaign_control_write
+    kind: function.lua
+    security:
+      policies:
+        - kickside.google.security:ads_secret_context_dispatch
+        - kickside.google.security:ads_secret_context_read
+        - kickside.google.security:ads_settings_read
+        - kickside.google.security:ads_oauth_and_dev_token
+        - kickside.google.security:ads_http_egress_policy
+        - kickside.google.security:deny_private_http
+        - kickside.google.security:deny_plain_http
+        - kickside.google.security:ads_deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for idempotent Google Ads campaign status and daily budget control (requires ads_access_mode = read_write).
+    source: file://_fn_ads_campaign_control_write.lua
+    method: write
+    modules: [ctx]
+    imports:
+      implementation: kickside.google.sink:ads_campaign_control_lib
+
+  - name: ads_campaign_control_sink
+    kind: contract.binding
+    meta:
+      title: Google Ads Campaign Control Sink
+      icon: tabler:adjustments
+      comment: Idempotently update Google Ads campaign status (ENABLED or PAUSED) and/or daily budget within ads_max_daily_budget_micros and ads_allowed_customer_ids guardrails.
+      provider: google
+      group: Marketing
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.google.sink:ads_campaign_control_write
+
+  - name: google_ads_campaign_control
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Google Ads Campaign Control Sink
+      comment: Control Google Ads campaign status (ENABLED/PAUSED) and daily budget idempotently with pre-send permission_denied handling, dest_ref parity noop, ads_allowed_customer_ids enforcement, and ads_max_daily_budget_micros caps.
+      icon: tabler:adjustments
+    binding: kickside.google.sink:ads_campaign_control_sink
+    operations:
+      upsert: {}
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: google
+        title: Google connection
+        description: Google OAuth connection with Manage Google Ads scope (requires workspace ads_access_mode = read_write).
+      customer_id:
+        picker: wc-schema-form
+        required: false
+        title: Default Customer ID (10 digits)
+        description: Optional 10-digit Google Ads customer ID override when input records omit customer_id.
+    input_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "description": "Campaign control record to apply idempotently to a Google Ads campaign (flat fields or nested under record).",
+        "properties": {
+          "customer_id": { "type": "string", "description": "Optional 10-digit Google Ads customer ID (hyphens optional)." },
+          "campaign_id": { "type": "string", "minLength": 1, "description": "Numeric Google Ads campaign ID." },
+          "status": { "type": "string", "enum": ["ENABLED", "PAUSED"], "description": "Target campaign status (ENABLED or PAUSED)." },
+          "daily_budget_micros": { "type": "string", "description": "Optional target daily budget in micros (positive integer string; enforced against ads_max_daily_budget_micros)." },
+          "record": { "type": "object", "description": "Optional nested campaign control record object." }
+        }
+      }
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "deleted", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "customer_id": { "type": "string" },
+              "campaign_id": { "type": "string" },
+              "resource_name": { "type": "string" }
+            },
+            "required": ["customer_id", "campaign_id", "resource_name"]
+          },
+          "dest_version": { "type": "string", "description": "Deterministic SHA-256 fingerprint of applied campaign status and daily_budget_micros." },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "auth_expired",
+                  "rate_limited",
+                  "invalid_config",
+                  "invalid_request",
+                  "not_found",
+                  "conflict",
+                  "permission_denied",
+                  "provider_unavailable",
+                  "provider_error",
+                  "cursor_expired",
+                  "history_unavailable",
+                  "stalled",
+                  "dependency_missing",
+                  "effect_pending",
+                  "idempotency_conflict",
+                  "unknown"
+                ]
+              },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": {
+                "type": "string",
+                "enum": ["item", "flow", "connection", "provider", "capacity", "identity"]
+              },
+              "provider_code": { "type": "string" },
+              "details": { "type": "object" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }

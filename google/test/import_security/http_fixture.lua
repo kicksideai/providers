@@ -254,6 +254,110 @@ return {request = function(method: string, endpoint: string, options: any): (any
         local res = handle_gmail_mailbox_fixture(endpoint, auth)
         if res then return res, nil end
     end
+    if endpoint:find("https://transport-ads-fixture.example/", 1, true) == 1 then
+        local headers = type(options) == "table" and type(options.headers) == "table" and options.headers or {}
+        if endpoint:find("/echo", 1, true) then
+            return {
+                status_code = 200,
+                body = json.encode({
+                    authorization = headers.Authorization,
+                    developer_token = headers["developer-token"],
+                    login_customer_id = headers["login-customer-id"],
+                    timeout = options.timeout,
+                }),
+            }, nil
+        end
+        if endpoint:find("/err-timeout", 1, true) then
+            local dev_tok = tostring(headers["developer-token"] or "")
+            local url_enc = dev_tok:gsub("[^%w%-%_%.%~]", function(b) return string.format("%%%02X", string.byte(b)) end)
+            local json_esc = dev_tok:gsub("/", "\\/")
+            return nil, errors.new({
+                kind = errors.TIMEOUT,
+                retryable = true,
+                message = "request timed out raw=" .. dev_tok .. " enc=" .. url_enc .. " esc=" .. json_esc,
+                details = {
+                    code = "upstream_timeout",
+                    leaked_raw = dev_tok,
+                    leaked_enc = url_enc,
+                    leaked_esc = json_esc,
+                    retry_after_ms = 1500,
+                },
+            })
+        end
+        if endpoint:find("/err-ratelimit", 1, true) then
+            local dev_tok = tostring(headers["developer-token"] or "")
+            local lower_enc = dev_tok:gsub("[^%w%-%_%.%~]", function(b) return string.format("%%%02x", string.byte(b)) end)
+            return nil, errors.new({
+                kind = errors.RATE_LIMITED,
+                retryable = true,
+                message = "throttled for " .. dev_tok .. " and " .. lower_enc,
+                details = { code = "rate_limited", retry_after_ms = 4200, secret_ref = lower_enc },
+            })
+        end
+        if endpoint:find("/http-403", 1, true) then
+            local dev_tok = tostring(headers["developer-token"] or "")
+            local url_enc = dev_tok:gsub("[^%w%-%_%.%~]", function(b) return string.format("%%%02X", string.byte(b)) end)
+            local json_esc = dev_tok:gsub("/", "\\/")
+            return {
+                status_code = 403,
+                body = '{"error":{"code":403,"message":"Invalid raw ' .. dev_tok .. ' enc ' .. url_enc .. ' esc ' .. json_esc .. '"}}',
+            }, nil
+        end
+    end
+    if endpoint:find("https://googleads.googleapis.com/v26/", 1, true) == 1 then
+        local headers = type(options) == "table" and type(options.headers) == "table" and options.headers or {}
+        if headers.Authorization ~= "Bearer ads-live-tok" or headers["developer-token"] ~= "ads-live-dev-tok-999" then
+            return {
+                status_code = 401,
+                body = json.encode({ error = { code = 401, message = "Unauthorized" } }),
+            }, nil
+        end
+        if endpoint == "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers" then
+            return {
+                status_code = 200,
+                body = json.encode({ resourceNames = { "customers/1234567890" } }),
+            }, nil
+        end
+        if endpoint == "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search" then
+            return {
+                status_code = 200,
+                body = json.encode({
+                    results = {
+                        {
+                            campaign = {
+                                resourceName = "customers/1234567890/campaigns/555",
+                                id = "555",
+                                name = "Live Narrow Campaign",
+                                status = "ENABLED",
+                                startDateTime = "2026-01-01 00:00:00",
+                            },
+                            campaignBudget = {
+                                resourceName = "customers/1234567890/campaignBudgets/777",
+                                id = "777",
+                                amountMicros = "25000000",
+                            },
+                        },
+                    },
+                }),
+            }, nil
+        end
+        if endpoint == "https://googleads.googleapis.com/v26/customers/1234567890/campaigns:mutate" then
+            return {
+                status_code = 200,
+                body = json.encode({
+                    results = { { resourceName = "customers/1234567890/campaigns/555" } },
+                }),
+            }, nil
+        end
+        if endpoint == "https://googleads.googleapis.com/v26/customers/1234567890/campaignBudgets:mutate" then
+            return {
+                status_code = 200,
+                body = json.encode({
+                    results = { { resourceName = "customers/1234567890/campaignBudgets/777" } },
+                }),
+            }, nil
+        end
+    end
     if endpoint:find("googleapis.com", 1, true) then error("Unexpected Google HTTP request in test") end
     return http_client.request(method, endpoint, options)
 end}

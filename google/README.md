@@ -51,7 +51,7 @@ commit regenerated tracked assets with the source.
 
 ## Use
 
-Configure the Google OAuth client in Settings, authorize a connection, and grant the service scopes required by the selected Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics, or Search Console capability. Select the account in the capability picker. Service scopes require consent even when profile sign-in already works.
+Configure the Google OAuth client in Settings, authorize a connection, and grant the service scopes required by the selected Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics, Search Console, or Google Ads capability. Select the account in the capability picker. Service scopes require consent even when profile sign-in already works.
 
 ### Link a Google Drive folder
 
@@ -118,6 +118,8 @@ resource access determine which tools are available.
 | [`GoogleContactsRead`](src/traits/_index.yaml) | `fields`, `max_results`, `page_token` |
 | [`GoogleAnalyticsRead`](src/traits/_index.yaml) | `fields`, `limit`, `max_results`, `page_token`, `offset` |
 | [`GoogleSearchConsoleRead`](src/traits/_index.yaml) | `site_url`, `row_limit`, `start_row`, `next_start_row` |
+| [`GoogleAdsRead`](src/traits/_index.yaml) | `customer_id`, `limit`, `page_size`, `page_token` |
+| [`GoogleAdsWrite`](src/traits/_index.yaml) | `action`, `confirm: true` (approval-gated) |
 
 ### Read Search Console
 
@@ -256,6 +258,7 @@ custom groups is owned by [providers #304](https://github.com/kicksideai/provide
 | [`kickside.google:endpoint_sheets`](src/_index.yaml) | `https://sheets.googleapis.com/v4/spreadsheets` |
 | [`kickside.google:endpoint_analytics_admin`](src/_index.yaml) | `https://analyticsadmin.googleapis.com/v1beta` |
 | [`kickside.google:endpoint_analytics_data`](src/_index.yaml) | `https://analyticsdata.googleapis.com/v1beta` |
+| [`kickside.google:endpoint_ads`](src/_index.yaml) | `https://googleads.googleapis.com/v26` |
 | [`kickside.google:endpoint_search_console`](src/_index.yaml) | `https://www.googleapis.com/webmasters/v3` |
 | [`kickside.google:endpoint_search_console_inspection`](src/_index.yaml) | `https://searchconsole.googleapis.com/v1` |
 | [`kickside.google:endpoint_gmail`](src/_index.yaml) | `https://gmail.googleapis.com/gmail/v1/users/me` |

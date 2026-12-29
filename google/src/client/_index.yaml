@@ -146,3 +146,27 @@ entries:
       endpoints: kickside.connection:endpoints
       transport: kickside.google.client:transport
       types: kickside.google:types
+
+  - name: ads_gaql
+    kind: library.lua
+    meta:
+      name: ads_gaql
+      comment: Google Ads API v26 input validators, safe 64-bit integer helpers, and injection-safe GAQL query builders.
+    source: file://ads_gaql.lua
+
+  - name: ads
+    kind: library.lua
+    meta:
+      name: ads
+      comment: Google Ads API v26 service over the shared Google OAuth transport with private developer-token isolation and tighten-only workspace guardrails.
+    source: file://ads.lua
+    modules:
+      - contract
+      - env
+      - security
+    imports:
+      component: kickside.component:component
+      endpoints: kickside.connection:endpoints
+      transport: kickside.google.client:transport
+      types: kickside.google:types
+      ads_gaql: kickside.google.client:ads_gaql

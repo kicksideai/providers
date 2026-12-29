@@ -1,7 +1,7 @@
 # kickside/google
 
 Google as a KickSide OAuth connection provider: Gmail, Drive, Calendar, Docs,
-Sheets, Slides, Contacts, Analytics and Search Console.
+Sheets, Slides, Contacts, Analytics, Search Console, and Google Ads.
 
 This module declares the OAuth provider and implements service transports,
 source/sink ports, and agent tools. The shared OAuth module owns authorization:
@@ -15,7 +15,9 @@ Adding a provider is a module like this one, not an edit to oauth.
 |---|---|---|
 | `google` | `registry.entry` (`meta.oauth_provider: google`) | The provider: Google's authorize/token/userinfo endpoints, scopes, and the connector/component contracts to use. |
 | `client_id` / `client_secret` | `env.variable` | OAuth client credentials, read from `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`. |
+| `ads_developer_token` | `env.variable` (`meta.private: true`) | Optional Google Ads developer token (`GOOGLE_ADS_DEVELOPER_TOKEN`), required only for Google Ads operations. |
 | `setting_client_id` / `setting_client_secret` | `registry.entry` (`kickside.settings:definition`) | Encrypted admin-editable OAuth client credentials. These override env variables when set. |
+| `setting_ads_*` | `registry.entry` (`kickside.settings:definition`) | Admin-controlled Google Ads workspace guardrails (`ads_access_mode`, `ads_default_customer_id`, `ads_login_customer_id`, `ads_allowed_customer_ids`, `ads_max_daily_budget_micros`, `ads_timeout_seconds`). |
 | `env_storage` | `ns.requirement` | Host-supplied env store that resolves the credentials. |
 
 ## Configuration
@@ -45,12 +47,13 @@ The default Google connection requests only sign-in/profile/email scopes:
 - `https://www.googleapis.com/auth/userinfo.email`
 
 Service access is opt-in through `available_scopes`. Gmail, Drive, Calendar,
-Docs, Sheets, Slides, Contacts, Analytics and Search Console scopes are advertised by the
+Docs, Sheets, Slides, Contacts, Analytics, Search Console, and Google Ads scopes are advertised by the
 provider so the shared connection picker can request only what an automation
 needs.
 
 Select **Read Search Console** (`https://www.googleapis.com/auth/webmasters.readonly`)
-to grant the optional Search Console scope. Reconnect an existing account to add it.
+to grant the optional Search Console scope, or **Manage Google Ads**
+(`https://www.googleapis.com/auth/adwords`) for Google Ads. Reconnect an existing account to add them.
 
 Existing Google connections that were created with only the default sign-in
 scopes remain authenticated, but they cannot use service APIs until the user
@@ -87,7 +90,7 @@ scopes are missing, and attaches service-only `deny_private_http` and
 ## Agent Traits
 
 The module ships agent traits for Gmail, Drive, Calendar, Docs, Sheets, Slides,
-Contacts, Analytics and Search Console. Each trait uses the `kickside-google-picker`
+Contacts, Analytics, Search Console, and Google Ads. Each trait uses the `kickside-google-picker`
 configuration component in the agent editor:
 
 - Select a specific Google connection to pin the trait to that account.

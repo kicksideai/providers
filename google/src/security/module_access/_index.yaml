@@ -45,6 +45,18 @@ entries:
     - kickside.google:client_id
     - kickside.google:setting_client_id
     - kickside.google:setting_client_secret
+    - kickside.google:validate_ads_access_mode
+    - kickside.google:validate_ads_default_customer_id
+    - kickside.google:validate_ads_login_customer_id
+    - kickside.google:validate_ads_allowed_customer_ids
+    - kickside.google:validate_ads_max_daily_budget_micros
+    - kickside.google:validate_ads_timeout_seconds
+    - kickside.google:setting_ads_access_mode
+    - kickside.google:setting_ads_default_customer_id
+    - kickside.google:setting_ads_login_customer_id
+    - kickside.google:setting_ads_allowed_customer_ids
+    - kickside.google:setting_ads_max_daily_budget_micros
+    - kickside.google:setting_ads_timeout_seconds
     - kickside.google:google
     - kickside.google:settings_block
     - kickside.google:endpoints
@@ -59,6 +71,8 @@ entries:
     - kickside.google.client:contacts
     - kickside.google.client:analytics
     - kickside.google.client:search_console
+    - kickside.google.client:ads_gaql
+    - kickside.google.client:ads
     - kickside.google.docs:guide
     - kickside.google.mailbox:driver
     - kickside.google.mailbox:driver_lib
@@ -73,6 +87,10 @@ entries:
     - kickside.google.sink:gmail_draft_lib
     - kickside.google.sink:gmail_draft_sink
     - kickside.google.sink:gmail_draft
+    - kickside.google.sink:ads_campaign_control_lib
+    - kickside.google.sink:ads_campaign_control_write
+    - kickside.google.sink:ads_campaign_control_sink
+    - kickside.google.sink:google_ads_campaign_control
     - kickside.google.source:pull_core
     - kickside.google.source:pull_calendar_meetings
     - kickside.google.source:pull_calendar_meeting_keys
@@ -89,6 +107,18 @@ entries:
     - kickside.google.source:drive_attachment_fetcher
     - kickside.google.source:drive_folder_source
     - kickside.google.source:drive_folder
+    - kickside.google.source:ads_pull_core
+    - kickside.google.source:pull_ads_campaigns
+    - kickside.google.source:pull_ads_campaigns_keys
+    - kickside.google.source:pull_ads_campaign_daily_metrics
+    - kickside.google.source:pull_ads_ad_groups
+    - kickside.google.source:pull_ads_ad_groups_keys
+    - kickside.google.source:ads_campaigns_source
+    - kickside.google.source:ads_campaign_daily_metrics_source
+    - kickside.google.source:ads_ad_groups_source
+    - kickside.google.source:google_ads_campaigns
+    - kickside.google.source:google_ads_campaign_daily_metrics
+    - kickside.google.source:google_ads_ad_groups
     - kickside.google.traits:gmail_reader
     - kickside.google.traits:gmail_tool_implementation
     - kickside.google.traits:gmail_read_tool
@@ -128,6 +158,7 @@ entries:
     - kickside.google.traits:analytics_reader
     - kickside.google.traits:analytics_read_tool
     - kickside.google.traits:search_console_tool_implementation
+    - kickside.google.traits:ads_tool_implementation
     - kickside.google.ui:ui_fs
     - kickside.google.ui:ui_static
     - kickside.google.ui:google_picker_view
@@ -176,6 +207,166 @@ entries:
     - kickside.google.traits:sheets_import_tool
     actions: [registry.get, registry.find, funcs.call]
     effect: allow
+- name: ads_reader_access
+  kind: security.policy
+  meta:
+    title: Google Ads Reader
+    surface: kickside.google
+    intent: tool_access
+  policy:
+    resources:
+    - kickside.google.traits:ads_reader
+    - kickside.google.traits:ads_read_tool
+    - kickside.google.traits:preset.ads_reader
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    effect: allow
+- name: ads_operator_access
+  kind: security.policy
+  meta:
+    title: Google Ads Operator
+    surface: kickside.google
+    intent: tool_access
+  policy:
+    resources:
+    - kickside.google.traits:ads_reader
+    - kickside.google.traits:ads_writer
+    - kickside.google.traits:ads_read_tool
+    - kickside.google.traits:ads_write_tool
+    - kickside.google.traits:preset.ads_reader
+    - kickside.google.traits:preset.ads_operator
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    effect: allow
+- name: ads_secret_context_dispatch
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy:
+    resources:
+    - kickside.component.system:read_runtime_context
+    actions: funcs.call
+    effect: allow
+- name: ads_secret_context_read
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy:
+    resources:
+    - kickside.oauth:oauth_connection
+    actions: component.secrets.read
+    effect: allow
+- name: ads_settings_read
+  kind: security.policy
+  meta:
+    private: true
+    service_only: true
+    comment: Scoped read of non-secret Google Ads workspace defaults via kickside.settings:settings:get_namespace (never grants admin list_settings.endpoint access).
+  policy:
+    resources:
+    - kickside.settings:settings
+    - kickside.settings:settings_binding
+    - kickside.settings:get_namespace
+    - get_namespace
+    - security
+    actions:
+    - contract.get
+    - contract.open
+    - contract.call
+    - contract.security
+    - funcs.call
+    effect: allow
+- name: ads_oauth_and_dev_token
+  kind: security.policy
+  meta:
+    private: true
+    service_only: true
+    comment: Exact-ID policy for Google Ads OAuth connection info/token access and private GOOGLE_ADS_DEVELOPER_TOKEN env lookup (attached to Google Ads functions only).
+  policy:
+    resources:
+    - kickside.component:component_service
+    - kickside.component:db_config
+    - kickside.component:policy
+    - kickside.component.binding:component_service_impl
+    - kickside.component.binding:get_access_context_func
+    - kickside.component.binding:query_components_func
+    - get_access_context
+    - query
+    - kickside.oauth:oauth_connection_contract
+    - kickside.oauth:oauth_connection
+    - kickside.oauth:db_config
+    - kickside.oauth.binding:get_info_func
+    - kickside.oauth.binding:get_access_token_func
+    - get_info
+    - get_access_token
+    - ENCRYPTION_KEY
+    - kickside.google:endpoints
+    - kickside.google:ads_developer_token
+    - GOOGLE_ADS_DEVELOPER_TOKEN
+    - security
+    actions:
+    - registry.get
+    - env.get
+    - contract.get
+    - contract.open
+    - contract.call
+    - contract.security
+    - funcs.call
+    effect: allow
+- name: ads_http_egress_policy
+  kind: security.policy
+  meta:
+    private: true
+    service_only: true
+    comment: Restricts Google Ads outbound HTTPS requests strictly to https://googleads.googleapis.com(:443)?/v[0-9]+/.
+  policy:
+    actions:
+    - http_client.request
+    resources: 'https://*'
+    effect: allow
+    conditions:
+    - field: resource
+      operator: matches
+      value: '^https://googleads\.googleapis\.com(:443)?/v[0-9]+/'
+- name: ads_deny_metadata_http
+  kind: security.policy
+  meta: {private: true, service_only: true}
+  policy:
+    actions: http_client.request
+    resources:
+    - 'https://169.254.*'
+    - 'http://169.254.*'
+    - 'https://100.100.100.200*'
+    - 'http://100.100.100.200*'
+    - 'https://[::ffff:100.100.100.200]*'
+    - 'http://[::ffff:100.100.100.200]*'
+    - 'https://[::ffff:6464:64c8]*'
+    - 'http://[::ffff:6464:64c8]*'
+    - 'https://[fd00:ec2::254]*'
+    - 'http://[fd00:ec2::254]*'
+    - 'https://[fe80:*'
+    - 'http://[fe80:*'
+    - 'https://[::ffff:169.254.*'
+    - 'http://[::ffff:169.254.*'
+    - 'https://[::ffff:a9fe:*'
+    - 'http://[::ffff:a9fe:*'
+    - 'https://[::169.254.*'
+    - 'http://[::169.254.*'
+    - 'https://[::a9fe:*'
+    - 'http://[::a9fe:*'
+    - 'https://[64:ff9b::169.254.*'
+    - 'http://[64:ff9b::169.254.*'
+    - 'https://[64:ff9b::a9fe:*'
+    - 'http://[64:ff9b::a9fe:*'
+    - 'https://[64:ff9b:1::*'
+    - 'http://[64:ff9b:1::*'
+    - 'https://[0:0:0:0:0:ffff:*'
+    - 'http://[0:0:0:0:0:ffff:*'
+    - 'https://metadata.google.internal*'
+    - 'http://metadata.google.internal*'
+    - 'https://metadata.azure.internal*'
+    - 'http://metadata.azure.internal*'
+    - 'https://metadata.goog*'
+    - 'http://metadata.goog*'
+    - 'https://instance-data*'
+    - 'http://instance-data*'
+    effect: deny
 - name: user_security_scope
   kind: ns.requirement
   default: kickside.security.groups:members
