@@ -203,6 +203,11 @@ local function define_tests()
                         status_code = 200,
                         body = json.encode({ id = "dpl_pinned_42", name = "web-prod", projectId = "prj_web", readyState = "READY", target = "preview" }),
                     }, nil
+                elseif url:find("/v13/deployments/alias-no-id.vercel.app", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({ name = "web-prod", projectId = "prj_web", readyState = "READY", target = "preview" }),
+                    }, nil
                 elseif url:find("/v3/deployments/dpl_pinned_42/events", 1, true) then
                     return {
                         status_code = 200,
@@ -249,6 +254,12 @@ local function define_tests()
                 test.eq(pin_evs.deployment_id, "dpl_pinned_42")
                 test.eq(#pin_evs.events, 1)
                 test.eq(pin_evs.events[1].text, "Pinned build event")
+
+                -- Fail closed when allowlist is active and resolved deployment has empty id (never fall back to mutable alias)
+                local no_id_evs, no_id_err = service.get_deployment_events("conn-1", { deployment_id = "alias-no-id.vercel.app" })
+                test.is_nil(no_id_evs)
+                test.not_nil(no_id_err)
+                test.eq(no_id_err:kind(), errors.PERMISSION_DENIED)
 
                 -- Account-wide list_domains denied when allowlist is active
                 local denied_dom, ddom_err = service.list_domains("conn-1", {})
@@ -398,6 +409,31 @@ local function define_tests()
                 test.is_nil(cn_err)
                 test.is_true(cn.canceled)
 
+                -- Deprecated env var type "secret" must be rejected with INVALID
+                local dep_sec, dep_sec_err = service.upsert_env_var("conn-1", {
+                    project_id = "prj_web",
+                    key = "OLD_KEY",
+                    value = env_secret_val,
+                    type = "secret",
+                    target = { "production" },
+                    confirm = true,
+                })
+                test.is_nil(dep_sec)
+                test.eq(dep_sec_err:kind(), errors.INVALID)
+
+                -- git_branch without "preview" target must be rejected with INVALID
+                local bad_br, bad_br_err = service.upsert_env_var("conn-1", {
+                    project_id = "prj_web",
+                    key = "BRANCH_KEY",
+                    value = env_secret_val,
+                    type = "encrypted",
+                    target = { "production" },
+                    git_branch = "feat/demo",
+                    confirm = true,
+                })
+                test.is_nil(bad_br)
+                test.eq(bad_br_err:kind(), errors.INVALID)
+
                 local up, up_err = service.upsert_env_var("conn-1", {
                     project_id = "prj_web",
                     key = "STRIPE_WEBHOOK_SECRET",
@@ -438,6 +474,7 @@ local function define_tests()
             end)
 
             -- Redeploy with allowed_project_ids containing two projects must reject mixing dpl from prj_a with project_id = prj_b
+            -- and must reject forging a.name = "prj_forbidden" when allowed_project_ids = "prj_a"
             with_mocks({ token = stub_token, access_mode = "read_write", allowed_project_ids = "prj_a, prj_b" }, function(method, url)
                 if method == "GET" and url:find("/v13/deployments/dpl_a1", 1, true) then
                     return { status_code = 200, body = json.encode({ id = "dpl_a1", name = "app-a", projectId = "prj_a" }) }, nil
@@ -449,6 +486,14 @@ local function define_tests()
                 local mix, mix_err = service.redeploy("conn-1", { project_id = "prj_b", deployment_id = "dpl_a1" })
                 test.is_nil(mix)
                 test.eq(mix_err:kind(), errors.PERMISSION_DENIED)
+
+                local forge, forge_err = service.redeploy("conn-1", { deployment_id = "dpl_a1", name = "prj_forbidden" })
+                test.is_nil(forge)
+                test.eq(forge_err:kind(), errors.PERMISSION_DENIED)
+
+                local bad_name, bad_name_err = service.redeploy("conn-1", { deployment_id = "dpl_a1", name = "../evil" })
+                test.is_nil(bad_name)
+                test.eq(bad_name_err:kind(), errors.INVALID)
             end)
         end)
 

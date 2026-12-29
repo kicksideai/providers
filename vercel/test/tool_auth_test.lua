@@ -190,7 +190,9 @@ local function define_tests()
             test.eq(reader_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:redeploy_tool"), "undefined")
             test.eq(reader_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:upsert_env_var_tool"), "undefined")
 
-            -- deployer_tools allows vercel_deployer, read tools, and the 4 deploy tools; denies env-var writes & operator entries
+            -- deployer_tools allows vercel_reader, preset.reader, vercel_deployer, read tools, and the 4 deploy tools; denies env-var writes & operator entries
+            test.eq(deployer_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:vercel_reader"), "allow")
+            test.eq(deployer_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:preset.reader"), "allow")
             test.eq(deployer_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:vercel_deployer"), "allow")
             test.eq(deployer_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:list_deployments_tool"), "allow")
             test.eq(deployer_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:redeploy_tool"), "allow")
@@ -201,7 +203,9 @@ local function define_tests()
             test.eq(deployer_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:vercel_operator"), "undefined")
             test.eq(deployer_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:preset.operator"), "undefined")
 
-            -- operator_tools allows all 13 tools including upsert_env_var_tool
+            -- operator_tools allows reader/deployer/operator traits+presets and all 13 tools including upsert_env_var_tool
+            test.eq(operator_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:vercel_reader"), "allow")
+            test.eq(operator_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:preset.reader"), "allow")
             test.eq(operator_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:vercel_operator"), "allow")
             test.eq(operator_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:upsert_env_var_tool"), "allow")
 

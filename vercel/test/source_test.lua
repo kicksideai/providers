@@ -554,6 +554,100 @@ local function define_tests()
             local item_no_ts = pull_core.item_from({ id = "dpl_nots", name = "web", state = "READY" })
             test.is_nil(item_no_ts.occurred_at)
         end)
+
+        test.it("filters config.state=ERROR client-side so BUILDING deployments are tracked in pending and emitted on later transition", function()
+            local cfg = {
+                token = stub_token,
+                access_mode = "read_only",
+                allowed_project_ids = "prj_web",
+            }
+            local poll_round = 1
+            with_mocks(cfg, function(method, url)
+                test.eq(method, "GET")
+                -- Must NEVER send state= upstream when config.state is set
+                test.is_true(url:find("state=", 1, true) == nil, "state filter must be applied client-side, not upstream: " .. url)
+                if poll_round == 1 and url:find("/v6/deployments", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            deployments = {
+                                { uid = "dpl_a", name = "web-prod", projectId = "prj_web", readyState = "BUILDING", target = "production", createdAt = 1730000100000 },
+                            },
+                            pagination = { count = 1, next = nil },
+                        }),
+                    }, nil
+                elseif poll_round == 2 and url:find("/v13/deployments/dpl_a", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({ id = "dpl_a", name = "web-prod", projectId = "prj_web", readyState = "BUILDING", target = "production", createdAt = 1730000100000 }),
+                    }, nil
+                elseif poll_round == 2 and url:find("/v6/deployments", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            deployments = {
+                                { uid = "dpl_b", name = "web-prod", projectId = "prj_web", readyState = "ERROR", target = "production", createdAt = 1730000102000, errorCode = "BUILD_ERR_B" },
+                            },
+                            pagination = { count = 1, next = nil },
+                        }),
+                    }, nil
+                elseif poll_round == 3 and url:find("/v13/deployments/dpl_a", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({ id = "dpl_a", name = "web-prod", projectId = "prj_web", readyState = "ERROR", target = "production", createdAt = 1730000100000, errorCode = "BUILD_ERR_A" }),
+                    }, nil
+                elseif poll_round == 3 and url:find("/v6/deployments", 1, true) then
+                    test.is_true(url:find("since=1730000102000", 1, true) ~= nil)
+                    return {
+                        status_code = 200,
+                        body = json.encode({ deployments = {}, pagination = { count = 0, next = nil } }),
+                    }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
+            end, function()
+                local p1, e1 = pull_core.pull({
+                    cursor = nil,
+                    limit = 10,
+                    config = { connection_id = "conn-1", target = "production", state = "ERROR" },
+                })
+                test.is_nil(e1)
+                test.is_true(p1.success)
+                test.eq(#p1.items, 0)
+                test.eq(p1.next_cursor.high_water_ms, 1730000100000)
+                test.not_nil(p1.next_cursor.pending)
+                test.eq(#p1.next_cursor.pending, 1)
+                test.eq(p1.next_cursor.pending[1].id, "dpl_a")
+
+                poll_round = 2
+                local p2, e2 = pull_core.pull({
+                    cursor = p1.next_cursor,
+                    limit = 10,
+                    config = { connection_id = "conn-1", target = "production", state = "ERROR" },
+                })
+                test.is_nil(e2)
+                test.is_true(p2.success)
+                test.eq(#p2.items, 1)
+                test.eq(p2.items[1].payload.id, "dpl_b")
+                test.eq(p2.items[1].payload.state, "ERROR")
+                test.eq(p2.next_cursor.high_water_ms, 1730000102000)
+                test.not_nil(p2.next_cursor.pending)
+                test.eq(p2.next_cursor.pending[1].id, "dpl_a")
+
+                poll_round = 3
+                local p3, e3 = pull_core.pull({
+                    cursor = p2.next_cursor,
+                    limit = 10,
+                    config = { connection_id = "conn-1", target = "production", state = "ERROR" },
+                })
+                test.is_nil(e3)
+                test.is_true(p3.success)
+                test.eq(#p3.items, 1)
+                test.eq(p3.items[1].payload.id, "dpl_a")
+                test.eq(p3.items[1].payload.state, "ERROR")
+                test.eq(p3.items[1].payload.error_code, "BUILD_ERR_A")
+                test.is_nil(p3.next_cursor.pending)
+            end)
+        end)
     end)
 end
 

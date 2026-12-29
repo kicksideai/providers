@@ -542,9 +542,9 @@ entries:
             "project_id": { "type": "string", "description": "Vercel project ID (prj_...) or project name." },
             "key": { "type": "string", "description": "Environment variable key name (^[A-Za-z_][A-Za-z0-9_]*$)." },
             "value": { "type": "string", "description": "Environment variable value (stored in Vercel, never echoed back)." },
-            "type": { "type": "string", "enum": ["plain", "encrypted", "sensitive", "secret"], "description": "Storage type (default encrypted)." },
+            "type": { "type": "string", "enum": ["plain", "encrypted", "sensitive", "system"], "description": "Storage type (default encrypted)." },
             "target": { "type": "array", "items": { "type": "string", "enum": ["production", "preview", "development"] }, "description": "Target environments (default [\"preview\"])." },
-            "git_branch": { "type": "string", "description": "Optional preview git branch." },
+            "git_branch": { "type": "string", "description": "Optional preview git branch (only valid when target includes preview)." },
             "confirm": { "type": "boolean", "description": "Must be true to confirm writing this environment variable." }
           }
         }

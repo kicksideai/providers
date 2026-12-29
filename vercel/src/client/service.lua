@@ -36,7 +36,7 @@ local VALID_ENV_TYPES: { [string]: boolean } = {
     plain = true,
     encrypted = true,
     sensitive = true,
-    secret = true,
+    system = true,
 }
 
 local VALID_ENV_TARGETS: { [string]: boolean } = {
@@ -533,9 +533,14 @@ function M.list_deployments(connection_id: any, args: any?, deadline: string?): 
         and ((res.data :: { [string]: any }).deployments :: { any }) or {}
     local out: { any } = {}
     local proj_cache: { [string]: boolean } = {}
+    local raw_max_created_ms = 0
     for _, row in ipairs(rows) do
         if type(row) == "table" then
             local d = normalize_deployment(row)
+            local created_ms = tonumber(d.created_at) or 0
+            if created_ms > raw_max_created_ms then
+                raw_max_created_ms = created_ms
+            end
             local ok, a_err = deployment_project_allowed(conn, d.project_id, deadline, proj_cache)
             if a_err then return nil, a_err end
             if ok then
@@ -547,6 +552,7 @@ function M.list_deployments(connection_id: any, args: any?, deadline: string?): 
         success = true,
         deployments = out,
         raw_count = #rows,
+        raw_max_created_ms = raw_max_created_ms > 0 and raw_max_created_ms or nil,
         next_until = extract_pagination_next(res.data),
     }, nil
 end
@@ -572,10 +578,12 @@ function M.get_deployment_events(connection_id: any, args: any, deadline: string
         local check, c_err = verify_deployment_in_allowlist(conn, dep_ref :: string, deadline)
         if not check then return nil, c_err end
         if not check.success then return check, nil end
-        -- Pin the resolved immutable deployment ID rather than re-querying a mutable hostname/alias.
-        if type(check.deployment) == "table" and type(check.deployment.id) == "string" and check.deployment.id ~= "" then
-            target_dep_id = check.deployment.id
+        -- Fail closed: require an immutable resolved deployment ID under allowlist
+        -- rather than falling back to a mutable hostname/alias.
+        if type(check.deployment) ~= "table" or type(check.deployment.id) ~= "string" or check.deployment.id == "" then
+            return nil, project_not_allowed_error("Deployment is missing an immutable id required for allowed_project_ids verification")
         end
+        target_dep_id = check.deployment.id
     end
 
     local limit = clamp_int(a.limit, 100, 1, MAX_EVENTS)
@@ -703,7 +711,14 @@ function M.redeploy(connection_id: any, args: any, deadline: string?): (any?, er
     local dep_id, d_err = url_guard.validate_id(a.deployment_id, "deployment_id")
     if not dep_id then return nil, d_err end
 
-    local project_name = type(a.name) == "string" and trim(a.name) or ""
+    local caller_name = ""
+    if a.name ~= nil and trim(a.name) ~= "" then
+        local valid_name, name_err = url_guard.validate_project_ref(a.name, "name")
+        if not valid_name then return nil, name_err end
+        caller_name = valid_name :: string
+    end
+
+    local project_name = caller_name
     local project_id: string? = nil
     if type(a.project_id) == "string" and trim(a.project_id) ~= "" then
         local pref, p_err = url_guard.validate_project_ref(a.project_id, "project_id")
@@ -717,18 +732,26 @@ function M.redeploy(connection_id: any, args: any, deadline: string?): (any?, er
         if v_err then return nil, v_err end
         if not target_project_id then return dep_or_fail, nil end
         project_id = target_project_id
-        if project_name == "" and type(dep_or_fail) == "table" then
-            project_name = (dep_or_fail :: { [string]: any }).name or ""
+        local existing_name = type(dep_or_fail) == "table" and trim((dep_or_fail :: { [string]: any }).name) or ""
+        if caller_name ~= "" then
+            if existing_name == "" or caller_name:lower() ~= existing_name:lower() then
+                return nil, project_not_allowed_error("Redeploy name does not match deployment project name")
+            end
         end
-    elseif conn.allowed_projects or project_name == "" then
+        project_name = existing_name
+    elseif conn.allowed_projects or caller_name == "" then
         -- Verify the source deployment belongs to an allowed project when allowlist is active,
         -- or resolve its name when the caller omitted name.
         local existing, ex_err = verify_deployment_in_allowlist(conn, dep_id :: string, deadline)
         if not existing then return nil, ex_err end
         if not existing.success then return existing, nil end
-        if project_name == "" then
-            project_name = existing.deployment.name or ""
+        local existing_name = trim(existing.deployment.name)
+        if caller_name ~= "" then
+            if existing_name == "" or caller_name:lower() ~= existing_name:lower() then
+                return nil, project_not_allowed_error("Redeploy name does not match deployment project name")
+            end
         end
+        project_name = existing_name
         if existing.deployment.project_id then
             project_id = existing.deployment.project_id
         end
@@ -880,7 +903,7 @@ function M.upsert_env_var(connection_id: any, args: any, deadline: string?): (an
 
     local env_type = type(a.type) == "string" and trim(a.type):lower() or "encrypted"
     if not VALID_ENV_TYPES[env_type] then
-        return nil, errors.new({ kind = errors.INVALID, message = "Env var type must be plain, encrypted, sensitive, or secret" })
+        return nil, errors.new({ kind = errors.INVALID, message = "Env var type must be plain, encrypted, sensitive, or system" })
     end
 
     local targets: { string } = {}
@@ -909,6 +932,12 @@ function M.upsert_env_var(connection_id: any, args: any, deadline: string?): (an
         target = targets,
     }
     if type(a.git_branch) == "string" and trim(a.git_branch) ~= "" then
+        if not env_has_target(targets, "preview") then
+            return nil, errors.new({
+                kind = errors.INVALID,
+                message = "git_branch is only valid when target includes preview",
+            })
+        end
         payload.gitBranch = trim(a.git_branch)
     end
 

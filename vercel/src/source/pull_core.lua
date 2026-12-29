@@ -26,6 +26,15 @@ local TERMINAL_STATES: { [string]: boolean } = {
     CANCELED = true,
 }
 
+local VALID_DEPLOY_STATES: { [string]: boolean } = {
+    BUILDING = true,
+    ERROR = true,
+    INITIALIZING = true,
+    QUEUED = true,
+    READY = true,
+    CANCELED = true,
+}
+
 local STATE_RANK: { [string]: number } = {
     QUEUED = 1,
     INITIALIZING = 2,
@@ -222,6 +231,9 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
     if limit > MAX_LIMIT then limit = MAX_LIMIT end
 
     local state_filter = type(config.state) == "string" and trim(config.state) ~= "" and trim(config.state):upper() or nil
+    if state_filter and not VALID_DEPLOY_STATES[state_filter] then
+        return data_failure("invalid_config", "Invalid deployment state: " .. state_filter, false, "flow"), nil
+    end
     local target_filter = type(config.target) == "string" and trim(config.target) ~= "" and trim(config.target):lower() or nil
     local project_filter = type(config.project_id) == "string" and trim(config.project_id) ~= "" and trim(config.project_id) or nil
 
@@ -323,13 +335,16 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
     local reached_backfill_boundary = false
 
     -- Loop internally up to MAX_INTERNAL_PAGES when a page is completely
-    -- filtered out by allowed_project_ids or backfill_since so pagination is
-    -- never silently truncated.
+    -- filtered out by allowed_project_ids, state_filter, or backfill_since so
+    -- pagination is never silently truncated.
+    -- NOTE: We intentionally do NOT pass `state_filter` upstream so non-terminal
+    -- deployments (QUEUED/INITIALIZING/BUILDING) are always observed and tracked
+    -- in `cursor.pending`, ensuring later transitions into `state_filter` are
+    -- never missed after `high_water_ms` advances.
     for _page = 1, MAX_INTERNAL_PAGES do
         local res, s_err = svc.list_deployments(component_id, {
             project_id = project_filter,
             target = target_filter,
-            state = state_filter,
             limit = limit,
             until_ts = cur_until,
             since_ts = since_ts,
@@ -352,6 +367,11 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
             return failure_from_result(res, "list Vercel deployments"), nil
         end
 
+        local raw_max = tonumber(res.raw_max_created_ms)
+        if raw_max and raw_max > max_created then
+            max_created = raw_max
+        end
+
         local deployments = type(res.deployments) == "table" and (res.deployments :: { any }) or {}
         local page_all_before_backfill = backfill_ms ~= nil and #deployments > 0
 
@@ -363,15 +383,16 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
                 if not backfill_ms or created_ms == 0 or created_ms >= backfill_ms then
                     page_all_before_backfill = false
                     local dep_state = tostring(dep.state or "UNKNOWN")
-                    if not emitted_ids[dep_id] then
-                        items[#items + 1] = M.item_from(dep)
-                        if dep_id ~= "" then emitted_ids[dep_id] = true end
-                    end
                     if dep_id ~= "" then
                         track_pending(dep_id, dep_state, true)
                     end
                     if created_ms > max_created then
                         max_created = created_ms
+                    end
+                    local matches_state = (not state_filter) or (dep_state == state_filter)
+                    if matches_state and not emitted_ids[dep_id] then
+                        items[#items + 1] = M.item_from(dep)
+                        if dep_id ~= "" then emitted_ids[dep_id] = true end
                     end
                 end
             end

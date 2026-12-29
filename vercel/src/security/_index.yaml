@@ -131,6 +131,8 @@ entries:
     policy:
       actions: [registry.get, registry.find, funcs.call, funcs.security]
       resources:
+        - kickside.vercel.traits:vercel_reader
+        - kickside.vercel.traits:preset.reader
         - kickside.vercel.traits:vercel_deployer
         - kickside.vercel.traits:get_user_tool
         - kickside.vercel.traits:list_projects_tool
@@ -157,6 +159,8 @@ entries:
     policy:
       actions: [registry.get, registry.find, funcs.call, funcs.security]
       resources:
+        - kickside.vercel.traits:vercel_reader
+        - kickside.vercel.traits:preset.reader
         - kickside.vercel.traits:vercel_deployer
         - kickside.vercel.traits:vercel_operator
         - kickside.vercel.traits:preset.operator
