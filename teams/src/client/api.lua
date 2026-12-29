@@ -92,11 +92,17 @@ local function request(conn: any, method: string, url: string, body: any?, deadl
         if not d_err then parsed = d end
     end
     if status < 200 or status >= 300 then
+        local details: any = nil
+        if status >= 400 and status < 500 and type(parsed) == "table"
+            and type((parsed :: any).error) == "table"
+            and type(((parsed :: any).error :: any).code) == "string" then
+            details = { code = (((parsed :: any).error :: any).code :: string):sub(1, 64) }
+        end
         return {
             success = false,
             status_code = status,
             error = "Teams API error (HTTP " .. tostring(status) .. ")",
-            details = parsed or (safe_raw ~= "" and safe_raw:sub(1, 512) or nil),
+            details = details,
         }, nil
     end
     return {
@@ -141,6 +147,9 @@ function M.update_activity(conn: any, service_url: string, conversation_id: stri
     if not aid then return nil, a_err end
     if type(text) ~= "string" or text == "" then
         return nil, errors.new({ kind = errors.INVALID, message = "Message text is required" })
+    end
+    if #text > M.MAX_MESSAGE_LENGTH then
+        return nil, errors.new({ kind = errors.INVALID, message = "Teams message exceeds maximum length (28000 bytes)" })
     end
     local url = (base :: string) .. "/v3/conversations/" .. url_guard.encode_component(cid :: string)
         .. "/activities/" .. url_guard.encode_component(aid :: string)

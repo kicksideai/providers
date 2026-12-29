@@ -60,6 +60,20 @@ local function define_tests()
             test.is_nil(missing)
             test.contains(missing_err, "Response URL missing")
         end)
+
+        test.it("accepts case-insensitive HTTP(S) schemes and clamps caller transport overrides", function()
+            local upper, u_err = client.validate_public_url("HTTPS://example.invalid/Path#frag")
+            test.is_nil(u_err)
+            test.eq(upper, "https://example.invalid/Path")
+
+            local clamped = client.apply_limits({ timeout = 999999, max_response_body = 999999999 })
+            test.eq(clamped.timeout, client.CONFIG.MAX_TIMEOUT)
+            test.eq(clamped.max_response_body, client.CONFIG.MAX_RESPONSE_BODY)
+
+            local nan_opts = client.apply_limits({ timeout = 0 / 0, max_response_body = 0 / 0 })
+            test.eq(nan_opts.timeout, client.CONFIG.DEFAULT_TIMEOUT)
+            test.eq(nan_opts.max_response_body, client.CONFIG.MAX_RESPONSE_BODY)
+        end)
     end)
 end
 

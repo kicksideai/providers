@@ -198,6 +198,73 @@ local function define_tests()
             test.contains(headers["User-Agent"], "Mozilla/5.0")
             test.eq(client.merge_headers({ ["User-Agent"] = "Caller/1" })["User-Agent"], "Caller/1")
         end)
+
+        test.it("fails closed on HTML sanitization error and handles case-insensitive Content-Type", function()
+            local failing_html = {
+                sanitize = {
+                    strict_policy = function()
+                        return nil, "sanitizer init failed"
+                    end,
+                },
+            }
+            local out, err = read.handle({ url = "https://fixture.example/xss" }, {
+                client = responder("<script>alert(1)</script><p>hi</p>", "TEXT/HTML; charset=UTF-8", {}),
+                html = failing_html,
+            })
+            test.is_nil(out, "must NEVER return raw unsanitized HTML on sanitizer error")
+            test.is_true(errors.is(err, errors.INTERNAL))
+
+            local upper_html, upper_err = read.handle({ url = "https://fixture.example/upper" }, {
+                client = responder("<html><body><p>Upper CT</p></body></html>", "TEXT/HTML; charset=UTF-8", {}),
+            })
+            test.is_nil(upper_err)
+            test.eq(upper_html, "Upper CT")
+
+            local upper_json, json_err = read.handle({ url = "https://fixture.example/data" }, {
+                client = responder('{"ok":true}', "Application/JSON", {}),
+            })
+            test.is_nil(json_err)
+            test.eq(upper_json, '{"ok":true}')
+        end)
+
+        test.it("honors absolute_only=false, single-quoted attributes, and case-insensitive scheme filtering", function()
+            local page = [[
+                <html><body>
+                    <a href="HTTPS://fixture.example/upper">u</a>
+                    <a href='/single/rel'>s</a>
+                    <a href="docs/guide.html">g</a>
+                    <a href="JAVASCRIPT:alert(1)">js</a>
+                    <a href="data:text/html,<script>1</script>">d</a>
+                    <a href="vbscript:msgbox(1)">vb</a>
+                    <a href="tel:+12345">t</a>
+                    <a href="ftp://files.example/pub">f</a>
+                    <a href="MAILTO:a@b.test">m</a>
+                    <img src='//cdn.example/img.png'>
+                </body></html>
+            ]]
+            local rel, rel_err = links.handle({ url = "https://fixture.example/page", absolute_only = false }, {
+                client = responder(page, nil, {}),
+            })
+            test.is_nil(rel_err)
+            test.eq(rel.absolute_only, false)
+            local found: { [string]: boolean } = {}
+            for _, l in ipairs(rel.links) do found[l] = true end
+            test.is_true(found["https://fixture.example/upper"])
+            test.is_true(found["/single/rel"])
+            test.is_true(found["docs/guide.html"])
+            test.is_true(found["https://cdn.example/img.png"])
+            test.eq(rel.total_links, 4, "dangerous and non-http schemes must be excluded")
+
+            local _, inf_cursor_err = links.handle({ url = "https://fixture.example/page", cursor = "1e309" }, {
+                client = responder(page, nil, {}),
+            })
+            test.is_true(errors.is(inf_cursor_err, errors.INVALID))
+
+            local _, inf_limit_err = links.handle({ url = "https://fixture.example/page", limit = math.huge }, {
+                client = responder(page, nil, {}),
+            })
+            test.is_true(errors.is(inf_limit_err, errors.INVALID))
+        end)
     end)
 end
 

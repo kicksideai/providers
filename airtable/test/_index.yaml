@@ -221,6 +221,7 @@ entries:
     imports:
       test: wippy.test:test
       service: kickside.airtable.client:service
+      connection: kickside.airtable.connection:implementation
       driver: kickside.connection.client:driver
       types: kickside.connection.client:types
   - name: http_fixture

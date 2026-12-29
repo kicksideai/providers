@@ -59,8 +59,13 @@ local function make_unsigned_jwt(claims: any, alg: string?): string
         .. "." .. b64url("forged-signature-bytes")
 end
 
-local function sign_rs256_jwt(claims: any): string
-    local tok, err = crypto.jwt.encode(claims, TEST_PRIVATE_PEM, "RS256")
+local function sign_rs256_jwt(claims: any, kid: string?): string
+    local payload: { [string]: any } = {}
+    for k, v in pairs(claims) do payload[k] = v end
+    if kid ~= "" then
+        payload._header = { alg = "RS256", typ = "JWT", kid = kid or "test-kid-1" }
+    end
+    local tok, err = crypto.jwt.encode(payload, TEST_PRIVATE_PEM, "RS256")
     assert(not err and type(tok) == "string", "jwt encode failed: " .. tostring(err))
     return tok :: string
 end
@@ -178,6 +183,19 @@ local function define_tests()
                 test.not_nil(ee)
                 test.eq(ee:details().code, "unauthenticated")
 
+                -- Valid signature with missing kid header -> unauthenticated
+                local no_kid = sign_rs256_jwt({
+                    iss = "https://api.botframework.com",
+                    aud = "app-123",
+                    exp = now + 600,
+                }, "")
+                local _, _, e_no_kid = webhook.verify_bearer_token("Bearer " .. no_kid, "app-123", {
+                    now_unix = now,
+                    jwks_uri = "https://login.botframework.com/v1/.well-known/keys",
+                })
+                test.not_nil(e_no_kid)
+                test.eq(e_no_kid:details().code, "unauthenticated")
+
                 -- Valid signature with wildcard trafficmanager.net serviceurl -> PERMISSION_DENIED
                 local bad_svc = sign_rs256_jwt({
                     iss = "https://api.botframework.com",
@@ -278,6 +296,41 @@ local function define_tests()
             local ty_env, _, ty_err = webhook.normalize_activity(typing, {})
             test.is_nil(ty_err)
             test.is_true(ty_env.ignored)
+
+            -- claims.serviceurl vs activity.serviceUrl binding enforced
+            local mismatch_act = {
+                type = "message",
+                id = "act-mismatch-1",
+                serviceUrl = "https://smba.trafficmanager.net/emea",
+                from = { id = "user-5" },
+                recipient = { id = "bot-1" },
+                conversation = { id = "a:dm-5", conversationType = "personal", tenantId = "t-1" },
+                text = "hello",
+            }
+            local _, _, mm_err = webhook.normalize_activity(mismatch_act, {
+                expected_service_url = "https://smba.trafficmanager.net/amer/",
+            })
+            test.not_nil(mm_err)
+            test.eq(mm_err:kind(), errors.PERMISSION_DENIED)
+
+            -- Failed validation must NOT pollute the dedup ring buffer: same activity id
+            -- with matching serviceUrl must still be accepted cleanly.
+            test.is_false(webhook.is_seen("act-mismatch-1"))
+            local valid_same_id = {
+                type = "message",
+                id = "act-mismatch-1",
+                serviceUrl = "https://smba.trafficmanager.net/amer",
+                from = { id = "user-5" },
+                recipient = { id = "bot-1" },
+                conversation = { id = "a:dm-5", conversationType = "personal", tenantId = "t-1" },
+                text = "hello",
+            }
+            local ok_env, _, ok_err = webhook.normalize_activity(valid_same_id, {
+                expected_service_url = "https://smba.trafficmanager.net/amer/",
+            })
+            test.is_nil(ok_err)
+            test.eq(ok_env.external_message_id, "act-mismatch-1")
+            test.is_true(webhook.is_seen("act-mismatch-1"))
         end)
 
         test.it("declares a least-privilege system actor and JWKS HTTPS egress policy for the public webhook", function()
@@ -382,9 +435,121 @@ local function define_tests()
                     webhook.handle_http_request(req, res)
                     test.eq(status_seen, 409)
                     test.is_false(body_seen.success)
+                    test.eq(body_seen.error, "Conflict", "unauthenticated webhook error must not leak internal details")
                 end)
             end)
             webhook._component = orig_cmp
+            if not ok then error(test_err) end
+        end)
+
+        test.it("returns 502 on inbound dispatch failure, enforces claims.serviceurl binding, and keeps errors generic", function()
+            local orig_cmp = webhook._component
+            local orig_contract = webhook._contract
+            webhook.reset_dedup()
+            webhook._component = {
+                list_runtime_context = function()
+                    return {
+                        {
+                            component_id = "conn-1",
+                            private_context = { app_id = "app-live-1", allowed_tenants = "t-1" },
+                        },
+                    }, nil
+                end,
+            }
+            local now = time.now():unix()
+            local jwks_keys = {
+                { kty = "RSA", use = "sig", alg = "RS256", kid = "test-kid-1", n = TEST_RSA_N, e = "AQAB" },
+            }
+            local ok, test_err = pcall(function()
+                with_jwks(jwks_keys, function()
+                    local jwt_tok = sign_rs256_jwt({
+                        iss = "https://api.botframework.com",
+                        aud = "app-live-1",
+                        exp = now + 600,
+                        serviceurl = "https://smba.trafficmanager.net/amer/",
+                    })
+
+                    local function invoke(auth_header: string?, body_tbl: any): (number?, any)
+                        local status_seen: number? = nil
+                        local body_seen: any = nil
+                        local req = {
+                            header = function(_self: any, name: string): string?
+                                if name == "Authorization" then return auth_header end
+                                return nil
+                            end,
+                            body_json = function() return body_tbl, nil end,
+                        }
+                        local res = {
+                            set_content_type = function() end,
+                            set_status = function(_self: any, code: number) status_seen = code end,
+                            write_json = function(_self: any, payload: any) body_seen = payload end,
+                        }
+                        webhook.handle_http_request(req, res)
+                        return status_seen, body_seen
+                    end
+
+                    -- 1. Unauthenticated caller receives generic error, never internal auth_err text
+                    local s_unauth, b_unauth = invoke("Bearer bad.tok.sig", {})
+                    test.eq(s_unauth, 401)
+                    test.eq(b_unauth.error, "Unauthorized")
+
+                    -- 2. Mismatched claims.serviceurl vs activity.serviceUrl -> 403 generic error
+                    local s_mm, b_mm = invoke("Bearer " .. jwt_tok, {
+                        type = "message",
+                        id = "act-http-1",
+                        serviceUrl = "https://smba.trafficmanager.net/emea",
+                        from = { id = "u1" },
+                        recipient = { id = "b1" },
+                        conversation = { id = "a:dm-1", conversationType = "personal", tenantId = "t-1" },
+                        text = "hi",
+                    })
+                    test.eq(s_mm, 403)
+                    test.eq(b_mm.error, "Forbidden")
+                    test.is_false(webhook.is_seen("act-http-1"))
+
+                    -- 3. Inbound contract.get failure returns 502 (never silent 200) and does NOT mark seen
+                    webhook._contract = {
+                        get = function() return nil, "no dm receiver" end,
+                    }
+                    local good_act = {
+                        type = "message",
+                        id = "act-http-2",
+                        serviceUrl = "https://smba.trafficmanager.net/amer",
+                        from = { id = "u1" },
+                        recipient = { id = "b1" },
+                        conversation = { id = "a:dm-1", conversationType = "personal", tenantId = "t-1" },
+                        text = "hi",
+                    }
+                    local s_fail, b_fail = invoke("Bearer " .. jwt_tok, good_act)
+                    test.eq(s_fail, 502)
+                    test.is_false(b_fail.success)
+                    test.is_false(webhook.is_seen("act-http-2"))
+
+                    -- 4. Retry of the same activity succeeds once contract is available and marks seen
+                    local received = 0
+                    webhook._contract = {
+                        get = function()
+                            return {
+                                open = function()
+                                    return {
+                                        receive = function()
+                                            received = received + 1
+                                            return true, nil
+                                        end,
+                                    }, nil
+                                end,
+                            }, nil
+                        end,
+                    }
+                    local s_ok, b_ok = invoke("Bearer " .. jwt_tok, good_act)
+                    test.eq(s_ok, 200)
+                    test.is_true(b_ok.dispatched)
+                    test.eq(received, 1)
+                    test.is_true(webhook.is_seen("act-http-2"))
+                end)
+            end)
+            webhook._component = orig_cmp
+            webhook._contract = orig_contract
             if not ok then error(test_err) end
         end)
     end)

@@ -332,7 +332,8 @@ function M.download(url: unknown, max_bytes: integer, deadline: string?): (types
         return nil, errors.new({kind = errors.UNAVAILABLE, message = message})
     end
     local mime = header_value(response.headers, "Content-Type")
-    return {content = response.body, content_type = mime and mime:match("^[^;]+")}
+    local clean_mime = type(mime) == "string" and (mime :: string):match("^%s*([^;%s]+)") or nil
+    return {content = response.body, content_type = clean_mime and (clean_mime :: string):lower() or nil}
 end
 
 function M.get(conn: types.Conn, path: string, query: types.Query?): (types.Result?, error?)

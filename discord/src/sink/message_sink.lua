@@ -14,6 +14,7 @@ local canonical_json = require("canonical_json")
 local data_error = require("data_error")
 local transport = require("transport")
 local types = require("types")
+local writable = require("writable")
 
 local M = {}
 
@@ -47,7 +48,7 @@ local function dest_version_of(msg: any): string?
     return nil
 end
 
-local function upsert(tp: any, conn: any, channel_id: string, req: any, input: any): (any?, error?)
+local function upsert(tp: any, conn: any, channel_id: string, origin: string, req: any, input: any): (any?, error?)
     local content = input.content
     if type(content) ~= "string" or content == "" then
         return data_error.invalid_request("write input.content is required")
@@ -62,9 +63,11 @@ local function upsert(tp: any, conn: any, channel_id: string, req: any, input: a
     if ref ~= nil then
         local message_id = trim((ref :: any).message_id)
         if message_id == "" then return data_error.invalid_request("dest_ref.message_id is required to edit") end
-        local target_channel = trim((ref :: any).channel_id)
-        if target_channel == "" then target_channel = channel_id end
-        local res, edit_err = tp.edit_channel_message_once(conn, target_channel, message_id, { content = content })
+        local ref_channel = trim((ref :: any).channel_id)
+        if ref_channel ~= "" and ref_channel ~= channel_id then
+            return data_error.invalid_request("dest_ref.channel_id does not match configured channel_id")
+        end
+        local res, edit_err = tp.edit_channel_message_once(conn, channel_id, message_id, { content = content })
         if edit_err then return nil, edit_err end
         if type(res) ~= "table" or not (res :: any).success then
             return data_error.from_result(res, "edit message")
@@ -72,7 +75,7 @@ local function upsert(tp: any, conn: any, channel_id: string, req: any, input: a
         return {
             success = true,
             result = "updated",
-            dest_ref = { channel_id = target_channel, message_id = message_id },
+            dest_ref = { channel_id = channel_id, message_id = message_id },
             dest_version = dest_version_of((res :: any).data),
         }
     end
@@ -80,7 +83,7 @@ local function upsert(tp: any, conn: any, channel_id: string, req: any, input: a
     -- Every attempt of one (origin, sink_op, idempotency_key) delivery posts
     -- with the same enforced nonce, so Discord answers a retried post with the
     -- message an earlier attempt created instead of posting again.
-    local delivery_key, key_err = canonical_json.encode({ origin = trim(req.origin), sink_op = "upsert",
+    local delivery_key, key_err = canonical_json.encode({ origin = origin, sink_op = "upsert",
         idempotency_key = trim(req.idempotency_key) })
     if key_err then return nil, key_err end
     local nonce, nonce_err = types.message_nonce(delivery_key :: string)
@@ -109,10 +112,12 @@ local function delete_message(tp: any, conn: any, channel_id: string, req: any):
     if message_id == "" then
         return data_error.invalid_request("delete requires dest_ref.message_id; Discord messages carry no source identity to resolve one from")
     end
-    local target_channel = ref ~= nil and trim((ref :: any).channel_id) or ""
-    if target_channel == "" then target_channel = channel_id end
+    local ref_channel = ref ~= nil and trim((ref :: any).channel_id) or ""
+    if ref_channel ~= "" and ref_channel ~= channel_id then
+        return data_error.invalid_request("dest_ref.channel_id does not match configured channel_id")
+    end
 
-    local res, delete_err = tp.delete_channel_message(conn, target_channel, message_id)
+    local res, delete_err = tp.delete_channel_message(conn, channel_id, message_id)
     if delete_err then return nil, delete_err end
     if type(res) == "table" and (res :: any).success then
         return { success = true, result = "deleted" }
@@ -127,6 +132,8 @@ end
 
 function M.write(req: any, deps: Deps?): (any?, error?)
     req = type(req) == "table" and req or {}
+    local origin, origin_err = writable.origin(req)
+    if origin_err then return origin_err end
     if trim(req.identity_key) == "" or trim(req.idempotency_key) == "" then
         return data_error.invalid_request("identity_key and idempotency_key are required")
     end
@@ -148,7 +155,7 @@ function M.write(req: any, deps: Deps?): (any?, error?)
         return data_error.invalid_request("unsupported sink operation: " .. sink_op)
     end
     local input = type(req.input) == "table" and req.input or {}
-    return upsert(tp, conn, channel_id, req, input)
+    return upsert(tp, conn, channel_id, origin :: string, req, input)
 end
 
 return M

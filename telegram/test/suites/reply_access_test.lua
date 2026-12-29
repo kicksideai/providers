@@ -19,6 +19,7 @@ local function define_tests()
         test.before_all(function()
             local db = sql.get("app:db")
             test.not_nil(db)
+            if not db then return end
             local private, encode_err = json.encode({ bot_token = "unreachable_test_token" })
             test.is_nil(encode_err)
             local _, insert_err = db:execute(

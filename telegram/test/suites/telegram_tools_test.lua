@@ -111,6 +111,30 @@ local function define_tests()
                 test.eq(r.message.chat.type, "group")
             end)
         end)
+
+        test.it("handles nil/non-table r.data safely and suppresses 5xx bodies in tools", function()
+            with(telegram_write, {
+                send_message = function(): any return { success = true, data = nil } end,
+            }, function()
+                local r: any = telegram_write.handler({ action = "send_message", chat_id = "42", text = "hi" })
+                test.is_false(r.success)
+                test.contains(r.error, "unexpected response")
+            end)
+            with(telegram_get, {
+                get_chat = function(): any return { success = false, status_code = 502, error = "<html>bad gateway</html>", data = { leak = "secret" } } end,
+                test_connection = function(): any return { success = true, data = "bad" } end,
+            }, function()
+                local r502: any = telegram_get.handler({ action = "get_chat", chat_id = "1" })
+                test.is_false(r502.success)
+                test.eq(r502.status_code, 502)
+                test.is_nil(r502.data)
+                test.is_nil((r502.error:find("bad gateway", 1, true)))
+
+                local bad_me: any = telegram_get.handler({ action = "get_me" })
+                test.is_false(bad_me.success)
+                test.contains(bad_me.error, "unexpected response")
+            end)
+        end)
     end)
 end
 

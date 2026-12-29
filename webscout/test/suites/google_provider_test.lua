@@ -213,11 +213,20 @@ local function define_tests()
 
             local _, outage_err = search.search(ARGS, {
                 config = config_of(both(), asked),
-                client = responder(503, "", {}),
+                client = responder(503, "<html>internal google 503 stack trace</html>", {}),
             })
             test.not_nil(outage_err)
             test.eq(outage_err:details().status_code, 503)
             test.eq(outage_err:kind(), errors.UNAVAILABLE)
+            test.is_nil((tostring(outage_err):find("stack trace", 1, true)))
+
+            local rejected_html, html_err = search.search(ARGS, {
+                config = config_of(both(), asked),
+                client = responder(400, "<html>raw proxy error page</html>", {}),
+            })
+            test.is_nil(html_err)
+            test.eq(rejected_html.status_code, 400)
+            test.is_nil((rejected_html.error:find("raw proxy", 1, true)))
 
             local _, parse_err = search.search(ARGS, {
                 config = config_of(both(), asked),

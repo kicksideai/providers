@@ -201,16 +201,49 @@ local function define_tests()
             end)
         end)
 
-        test.it("returns a Discord rejection as a domain error with its status and body", function()
+        test.it("returns a Discord rejection as a domain error with safe status and code only", function()
             with(discord_get, {
                 get_channel = function(): any return { success = false, error = "Unknown Channel", status_code = 404,
-                    data = { message = "Unknown Channel", code = 10003 } } end,
+                    data = { message = "Unknown Channel", code = 10003, raw_secret = "hidden" } } end,
             }, function()
                 local out: any = discord_get.handler({ action = "get_channel", channel_id = "c1" })
                 test.is_false(out.success)
                 test.eq(out.error, "Unknown Channel")
                 test.eq(out.status_code, 404)
                 test.eq(out.data.code, 10003)
+                test.is_nil(out.data.raw_secret)
+            end)
+        end)
+
+        test.it("suppresses raw 5xx upstream error bodies and handles non-table r.data safely", function()
+            with(discord_get, {
+                get_channel = function(): any return { success = false, error = "<html>502 internal stack</html>", status_code = 502,
+                    data = { raw = "internal" } } end,
+                list_guild_channels = function(): any return { success = true, data = "not-a-table" } end,
+                list_current_user_guilds = function(): any return { success = true, data = nil } end,
+                get_channel_messages = function(): any return { success = true, data = "bad" } end,
+            }, function()
+                local err502: any = discord_get.handler({ action = "get_channel", channel_id = "c1" })
+                test.is_false(err502.success)
+                test.eq(err502.status_code, 502)
+                test.is_nil(err502.data)
+                test.is_nil((err502.error:find("stack", 1, true)))
+
+                local bad_ch: any = discord_get.handler({ action = "list_channels", guild_id = "g1" })
+                test.is_false(bad_ch.success)
+                test.contains(bad_ch.error, "unexpected response")
+
+                local bad_g: any = discord_get.handler({ action = "list_guilds" })
+                test.is_false(bad_g.success)
+                test.contains(bad_g.error, "unexpected response")
+
+                local bad_m: any = discord_get.handler({ action = "get_messages", channel_id = "c1" })
+                test.is_false(bad_m.success)
+                test.contains(bad_m.error, "unexpected response")
+
+                local inf_cursor: any = discord_get.handler({ action = "list_channels", guild_id = "g1", cursor = "1e309" })
+                test.is_false(inf_cursor.success)
+                test.contains(inf_cursor.error, "nonnegative channel offset")
             end)
         end)
 
@@ -296,6 +329,25 @@ local function define_tests()
                 local out: any = discord_write.handler({ action = "add_reaction", channel_id = "c1", message_id = "m1", emoji = "👍" })
                 test.eq(out.result, "updated")
                 test.eq(out.emoji, "👍")
+            end)
+        end)
+
+        test.it("rejects non-table upload_ids even when content is present and handles non-table send r.data", function()
+            local calls = 0
+            with(discord_write, {
+                send_channel_message = function(): any
+                    calls = calls + 1
+                    return { success = true, data = nil }
+                end,
+            }, function()
+                local bad_uploads: any = discord_write.handler({ action = "send_message", channel_id = "c1", content = "hi", upload_ids = "u1" })
+                test.is_false(bad_uploads.success)
+                test.contains(bad_uploads.error, "upload_ids")
+                test.eq(calls, 0)
+
+                local bad_resp: any = discord_write.handler({ action = "send_message", channel_id = "c1", content = "hi" })
+                test.is_false(bad_resp.success)
+                test.contains(bad_resp.error, "unexpected response")
             end)
         end)
 

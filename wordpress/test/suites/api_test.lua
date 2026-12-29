@@ -160,6 +160,18 @@ local function define_tests()
             test.eq(result.error_kind, "rate_limited")
             test.eq(result.retry_after_ms, 7000)
         end)
+
+        test.it("normalizes mixed-case and whitespace-padded Content-Type on download", function()
+            local previous = api._http
+            api._http = { request = function()
+                return { status_code = 200, headers = { ["Content-Type"] = "  Image/JPEG ; charset=binary" }, body = "JPGDATA" }, nil
+            end }
+            local dl, err = api.download("https://cdn.example.com/photo.jpg", 1024, nil)
+            api._http = previous
+            test.is_nil(err)
+            test.not_nil(dl)
+            test.eq(dl.content_type, "image/jpeg")
+        end)
     end)
 end
 

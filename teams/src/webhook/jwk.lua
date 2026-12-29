@@ -206,7 +206,8 @@ local function fetch_jwks(jwks_uri: string, now: number, force: boolean): ({ any
     return keys :: { any }, nil
 end
 
-local function select_jwk(keys: { any }, kid: string?, token_alg: string): (any?, string?)
+local function select_jwk(keys: { any }, kid: string, token_alg: string): (any?, string?)
+    if kid == "" then return nil, nil end
     local selected: any = nil
     local selected_alg: string? = nil
     for _, k in ipairs(keys) do
@@ -214,7 +215,7 @@ local function select_jwk(keys: { any }, kid: string?, token_alg: string): (any?
             local kt = k :: { [string]: any }
             local alg = type(kt.kty) == "string" and ALG_BY_KEY_TYPE[kt.kty] or nil
             local supported = alg ~= nil and (kt.kty ~= "EC" or kt.crv == "P-256")
-            if supported and (kid == nil or kt.kid == kid) then
+            if supported and type(kt.kid) == "string" and kt.kid == kid then
                 if alg == token_alg then
                     return kt, alg
                 end
@@ -255,7 +256,10 @@ function M.verify_jwt(token: string, jwks_uri: string, now_unix: number?): (any?
     if not ALLOWED_ALGS[alg] then
         return nil, unauthenticated("Unsupported JWT signing algorithm")
     end
-    local kid = (type(ht.kid) == "string" and ht.kid ~= "") and ht.kid or nil
+    local kid = type(ht.kid) == "string" and ht.kid or ""
+    if kid == "" then
+        return nil, unauthenticated("Missing JWT kid header")
+    end
 
     local now = now_unix or time.now():unix()
     local keys, k_err = fetch_jwks(jwks_uri, now, false)
@@ -264,7 +268,7 @@ function M.verify_jwt(token: string, jwks_uri: string, now_unix: number?): (any?
     end
 
     local key, key_alg = select_jwk(keys, kid, alg)
-    if not key and kid ~= nil then
+    if not key then
         local refreshed, r_err = fetch_jwks(jwks_uri, now, true)
         if not r_err and refreshed then
             key, key_alg = select_jwk(refreshed, kid, alg)

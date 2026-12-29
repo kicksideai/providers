@@ -130,7 +130,12 @@ local function pull(req: types.PullRequest, kind: string): Map
     local result, err = api.request_json(conn, "GET", path, query, nil, deadline)
     if not result then return failure(nil, err) end
     if not result.success then
-        if status == "trash" and (result.status_code == 403 or result.status_code == 400 or result.status_code == 401) then
+        local trash_inaccessible = status == "trash" and (
+            result.status_code == 403
+            or result.status_code == 401
+            or (result.status_code == 400 and result.upstream_code == "rest_invalid_param")
+        )
+        if trash_inaccessible then
             if result.status_code == 401 then
                 local auth, auth_err = api.request_json(conn, "GET", "/users/me", { _fields = "id" }, nil, deadline)
                 if not auth or not auth.success then return failure(auth, auth_err) end

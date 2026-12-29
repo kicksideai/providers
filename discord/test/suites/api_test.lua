@@ -24,7 +24,7 @@ local function define_tests()
             test.contains(result.error, "Missing Permissions")
             test.is_nil((result.error:find(secret, 1, true)))
             test.eq(result.data.code, 50013)
-            test.eq(result.data.echo, "[redacted]")
+            test.is_nil(result.data.echo)
             test.is_nil(missing)
             test.is_true(errors.is(failure, errors.TIMEOUT))
             test.is_true(failure:retryable())
@@ -52,14 +52,21 @@ local function define_tests()
             test.eq(message, "Missing Permissions")
             test.eq(status, 403)
         end)
-        test.it("extracts common provider errors", function()
-            local msg, code = api.extract_error({ status_code = 429, body = "" })
+        test.it("extracts common provider errors and suppresses raw 5xx/non-JSON bodies", function()
+            local msg, code, data = api.extract_error({ status_code = 429, body = "" })
             test.eq(msg, "rate limited")
             test.eq(code, 429)
+            test.is_nil(data)
 
-            msg, code = api.extract_error({ status_code = 500, body = '{"message":"boom"}' })
-            test.eq(msg, "boom")
+            msg, code, data = api.extract_error({ status_code = 500, body = '{"message":"secret stack trace"}' })
             test.eq(code, 500)
+            test.is_nil((msg:find("secret stack trace", 1, true)))
+            test.is_nil(data)
+
+            msg, code, data = api.extract_error({ status_code = 400, body = "<html>upstream nginx body</html>" })
+            test.eq(code, 400)
+            test.is_nil((msg:find("nginx", 1, true)))
+            test.is_nil(data)
         end)
 
         test.it("reads the 429 retry window from the body, then the header", function()
@@ -90,6 +97,33 @@ local function define_tests()
             test.eq(calls[1].query.after, "g0")
             test.eq(calls[2].query.limit, "100")
             test.eq(calls[2].query.before, "m0")
+        end)
+
+        test.it("sets default timeout and max_response_body and honors expired deadlines", function()
+            local seen_opts: any = nil
+            local call_count = 0
+            local original = api._http
+            api._http = {
+                request = function(_method: string, _url: string, opts: any): (any, any)
+                    call_count = call_count + 1
+                    seen_opts = opts
+                    return { status_code = 200, body = "{}" }, nil
+                end,
+            }
+            local ok, test_err = pcall(function()
+                local res, err = api.get({ bot_token = "tok" }, "/users/@me")
+                test.is_nil(err)
+                test.is_true(res.success)
+                test.eq(seen_opts.timeout, "30s")
+                test.eq(seen_opts.max_response_body, 10 * 1024 * 1024)
+
+                local expired_res, expired_err = api.get({ bot_token = "tok", deadline = "2000-01-01T00:00:00Z" }, "/users/@me")
+                test.is_nil(expired_res)
+                test.is_true(errors.is(expired_err, errors.TIMEOUT))
+                test.eq(call_count, 1, "expired deadline must fail before calling http")
+            end)
+            api._http = original
+            if not ok then error(test_err) end
         end)
     end)
 end

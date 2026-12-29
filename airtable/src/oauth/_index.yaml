@@ -5,6 +5,7 @@ entries:
     kind: env.variable
     variable: AIRTABLE_CLIENT_ID
     meta:
+      private: true
       comment: Airtable OAuth client id.
   - name: setting_client_id
     kind: registry.entry

@@ -55,7 +55,7 @@ entries:
                 "base_url": { "type": ["string", "null"], "description": "The scheme+host prefix used to absolutize relative links, or null when it could not be derived." },
                 "total_links": { "type": "integer", "minimum": 0, "description": "Number of unique links found on the page." },
                 "absolute_only": { "type": "boolean", "description": "Whether only absolute (http/https) links were included." },
-                "links": { "type": "array", "description": "This page of the unique links, in document order.", "items": { "type": "string", "pattern": "^https?://" } },
+                "links": { "type": "array", "description": "This page of the unique links, in document order.", "items": { "type": "string" } },
                 "next_cursor": { "type": "string", "description": "Pass as cursor with the same url to read the following links; absent on the last page." }
               },
               "required": ["url", "total_links", "absolute_only", "links"]
@@ -176,7 +176,8 @@ entries:
             "num": {
               "type": "integer",
               "minimum": 1,
-              "description": "Optional. How many results to return; defaults to one provider page."
+              "maximum": 50,
+              "description": "Optional. How many results to return (1-50); defaults to one provider page."
             },
             "cursor": {
               "type": "string",

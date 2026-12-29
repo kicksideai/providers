@@ -12,6 +12,7 @@ local component = require("component")
 local M = {}
 M._jwk = jwk
 M._component = component
+M._contract = contract
 
 local ALLOWED_ISSUERS: { [string]: boolean } = {
     ["https://api.botframework.com"] = true,
@@ -163,6 +164,10 @@ function M.reset_dedup()
     seen_idx = 0
 end
 
+local function is_seen(activity_id: string): boolean
+    return activity_id ~= "" and seen_map[activity_id] == true
+end
+
 local function mark_seen(activity_id: string): boolean
     if activity_id == "" then return false end
     if seen_map[activity_id] then return true end
@@ -173,6 +178,9 @@ local function mark_seen(activity_id: string): boolean
     seen_map[activity_id] = true
     return false
 end
+
+M.is_seen = is_seen
+M.mark_seen = mark_seen
 
 local function tenant_allowed(tenant_id: string, allowed_csv: string?): boolean
     local csv = trim(allowed_csv)
@@ -187,7 +195,10 @@ end
 
 -- Normalizes an inbound Bot Framework Activity into KickSide's neutral DM or
 -- channel message envelope. Returns (envelope, is_dm, err).
-function M.normalize_activity(activity: any, opts: { component_id?: string, allowed_tenants?: string, dedup?: boolean }?): (any?, boolean, error?)
+function M.normalize_activity(
+    activity: any,
+    opts: { component_id?: string, allowed_tenants?: string, expected_service_url?: string, dedup?: boolean }?
+): (any?, boolean, error?)
     if type(activity) ~= "table" then
         return nil, false, errors.new({ kind = errors.INVALID, message = "Teams activity object is required" })
     end
@@ -196,11 +207,6 @@ function M.normalize_activity(activity: any, opts: { component_id?: string, allo
     local act_type = trim(act.type):lower()
     if act_type ~= "message" then
         return { ignored = true, reason = "non_message:" .. act_type }, false, nil
-    end
-
-    local act_id = trim(act.id)
-    if options.dedup ~= false and act_id ~= "" and mark_seen(act_id) then
-        return { ignored = true, reason = "duplicate_activity" }, false, nil
     end
 
     local from = type(act.from) == "table" and (act.from :: { [string]: any }) or {}
@@ -220,6 +226,16 @@ function M.normalize_activity(activity: any, opts: { component_id?: string, allo
     local svc_url, s_err = url_guard.validate_service_url(act.serviceUrl)
     if not svc_url then return nil, false, s_err end
 
+    if type(options.expected_service_url) == "string" and trim(options.expected_service_url) ~= "" then
+        local claim_svc, cs_err = url_guard.validate_service_url(options.expected_service_url)
+        if cs_err or not claim_svc or svc_url ~= claim_svc then
+            return nil, false, errors.new({
+                kind = errors.PERMISSION_DENIED,
+                message = "Teams activity serviceUrl does not match JWT serviceurl claim",
+            })
+        end
+    end
+
     local ch_data = type(act.channelData) == "table" and (act.channelData :: { [string]: any }) or {}
     local tenant_tbl = type(ch_data.tenant) == "table" and (ch_data.tenant :: { [string]: any }) or {}
     local tenant_id = trim(tenant_tbl.id ~= nil and tenant_tbl.id or conv.tenantId)
@@ -231,6 +247,11 @@ function M.normalize_activity(activity: any, opts: { component_id?: string, allo
     local clean_text = M.strip_mentions(raw_text, rec_id, act.entities)
     if clean_text == "" then
         return { ignored = true, reason = "empty_text" }, false, nil
+    end
+
+    local act_id = trim(act.id)
+    if options.dedup ~= false and act_id ~= "" and mark_seen(act_id) then
+        return { ignored = true, reason = "duplicate_activity" }, false, nil
     end
 
     local is_dm = trim(conv.conversationType):lower() == "personal" or (conv.isGroup == false and trim(conv.conversationType) == "")
@@ -310,10 +331,10 @@ M.load_connections_by_app_id = load_connections_by_app_id
 
 local function dispatch_inbound(envelope: any, is_dm: boolean): (boolean, string?)
     local target = is_dm and "kickside.dm:receive" or "kickside.channel:receive"
-    local def, get_err = contract.get(target)
-    if get_err or not def then return false, nil end
+    local def, get_err = M._contract.get(target)
+    if get_err or not def then return false, tostring(get_err or ("inbound contract unavailable: " .. target)) end
     local inst, open_err = def:open()
-    if open_err or not inst then return false, nil end
+    if open_err or not inst then return false, tostring(open_err or ("inbound contract open failed: " .. target)) end
     local _, call_err = inst:receive(envelope)
     if call_err then return false, tostring(call_err) end
     return true, nil
@@ -323,34 +344,40 @@ end
 function M.handle_http_request(req: any, res: any)
     local http = require("http")
     local logger = require("logger")
+    local log = logger:named("teams.webhook")
     res:set_content_type(http.CONTENT.JSON)
 
     local auth_hdr = req:header("Authorization")
     local by_app_id, list_err = load_connections_by_app_id()
     if list_err or not by_app_id then
-        logger:named("teams.webhook"):error("failed to load Teams connections", { error = tostring(list_err) })
+        log:error("failed to load Teams connections", { error = tostring(list_err) })
         res:set_status(http.STATUS.SERVICE_UNAVAILABLE)
         res:write_json({ success = false, error = "Teams webhook unavailable" })
         return
     end
     if next(by_app_id) == nil then
         res:set_status(http.STATUS.UNAUTHORIZED)
-        res:write_json({ success = false, error = "No Microsoft Teams bot connection is configured" })
+        res:write_json({ success = false, error = "Unauthorized" })
         return
     end
 
-    local _, matched_conn, auth_err = M.verify_bearer_token(auth_hdr, by_app_id, nil)
+    local claims, matched_conn, auth_err = M.verify_bearer_token(auth_hdr, by_app_id, nil)
     if auth_err or type(matched_conn) ~= "table" then
         local status = http.STATUS.UNAUTHORIZED
+        local public_msg = "Unauthorized"
         if auth_err and errors.is(auth_err, errors.CONFLICT) then
             status = http.STATUS.CONFLICT
+            public_msg = "Conflict"
         elseif auth_err and errors.is(auth_err, errors.PERMISSION_DENIED) then
             status = http.STATUS.FORBIDDEN
+            public_msg = "Forbidden"
         elseif auth_err and errors.is(auth_err, errors.UNAVAILABLE) then
             status = http.STATUS.SERVICE_UNAVAILABLE
+            public_msg = "Teams webhook unavailable"
         end
+        log:warn("Teams webhook auth rejected", { status = status, error = tostring(auth_err or "unauthorized") })
         res:set_status(status)
-        res:write_json({ success = false, error = tostring(auth_err or "Unauthorized") })
+        res:write_json({ success = false, error = public_msg })
         return
     end
 
@@ -359,7 +386,7 @@ function M.handle_http_request(req: any, res: any)
         local provided_secret = req:header("X-Teams-Webhook-Secret") or ""
         if not M.constant_time_eq(provided_secret, conn.webhook_secret :: string) then
             res:set_status(http.STATUS.UNAUTHORIZED)
-            res:write_json({ success = false, error = "Invalid Teams webhook secret" })
+            res:write_json({ success = false, error = "Unauthorized" })
             return
         end
     end
@@ -371,15 +398,20 @@ function M.handle_http_request(req: any, res: any)
         return
     end
 
+    local claim_service_url = type(claims) == "table" and type((claims :: any).serviceurl) == "string"
+        and ((claims :: any).serviceurl :: string) or nil
     local envelope, is_dm, n_err = M.normalize_activity(body, {
         component_id = type(conn.component_id) == "string" and conn.component_id or nil,
         allowed_tenants = type(conn.allowed_tenants) == "string" and conn.allowed_tenants or nil,
-        dedup = true,
+        expected_service_url = claim_service_url,
+        dedup = false,
     })
     if n_err then
-        local status = errors.is(n_err, errors.PERMISSION_DENIED) and http.STATUS.FORBIDDEN or http.STATUS.BAD_REQUEST
+        local forbidden = errors.is(n_err, errors.PERMISSION_DENIED)
+        local status = forbidden and http.STATUS.FORBIDDEN or http.STATUS.BAD_REQUEST
+        log:warn("Teams webhook activity rejected", { status = status, error = tostring(n_err) })
         res:set_status(status)
-        res:write_json({ success = false, error = tostring(n_err) })
+        res:write_json({ success = false, error = forbidden and "Forbidden" or "Invalid Teams activity" })
         return
     end
     if envelope and envelope.ignored then
@@ -388,13 +420,21 @@ function M.handle_http_request(req: any, res: any)
         return
     end
 
+    local act_id = type(envelope) == "table" and trim((envelope :: any).external_message_id) or ""
+    if act_id ~= "" and is_seen(act_id) then
+        res:set_status(http.STATUS.OK)
+        res:write_json({ success = true, accepted = false, reason = "duplicate_activity" })
+        return
+    end
+
     local dispatched, d_err = dispatch_inbound(envelope, is_dm)
-    if d_err then
-        logger:named("teams.webhook"):error("failed to route Teams activity", { error = tostring(d_err) })
+    if not dispatched or d_err then
+        log:error("failed to route Teams activity", { error = tostring(d_err or "dispatch failed") })
         res:set_status(http.STATUS.BAD_GATEWAY)
         res:write_json({ success = false, error = "Failed to route Teams activity" })
         return
     end
+    if act_id ~= "" then mark_seen(act_id) end
     res:set_status(http.STATUS.OK)
     res:write_json({ success = true, accepted = true, dispatched = dispatched, is_dm = is_dm })
 end

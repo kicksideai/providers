@@ -117,6 +117,36 @@ local function define_tests()
                 test.is_false(result.error.message:find("fixture secret", 1, true) ~= nil)
             end)
         end)
+
+        test.it("does not advance watermark on unexpected trash 400 errors while handling 403 and rest_invalid_param", function()
+            local modified = time.now():utc():format("2006-01-02T15:04:05")
+            local row = post(30, "publish", modified)
+            fixture(function(_path: string, url: string): HttpReply
+                if url:find("status=trash", 1, true) then
+                    return { status_code = 400, body = '{"code":"rest_malformed_query","message":"Broken query"}' }
+                end
+                return page({row}, 1, 1)
+            end, function()
+                local config = {connection_id = "fixture"}
+                local first = source.pull_posts({config = config, limit = 1})
+                test.is_true(first.success)
+                local trash_bad = source.pull_posts({config = config, limit = 1, cursor = first.next_cursor})
+                test.is_false(trash_bad.success, "unexpected 400 during trash scan must fail instead of advancing watermark")
+            end)
+
+            fixture(function(_path: string, url: string): HttpReply
+                if url:find("status=trash", 1, true) then
+                    return { status_code = 400, body = '{"code":"rest_invalid_param","message":"Invalid status"}' }
+                end
+                return page({row}, 1, 1)
+            end, function()
+                local config = {connection_id = "fixture"}
+                local first = source.pull_posts({config = config, limit = 1})
+                local trash_ok = source.pull_posts({config = config, limit = 1, cursor = first.next_cursor})
+                test.is_true(trash_ok.success)
+                test.is_false(trash_ok.has_more)
+            end)
+        end)
     end)
 end
 
