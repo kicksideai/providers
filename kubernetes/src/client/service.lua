@@ -37,11 +37,14 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
     if not api_url then return nil, u_err end
     local _, allow_err = validate.parse_allowed_namespaces(cfg.allowed_namespaces)
     if allow_err then return nil, allow_err end
+    local ns_raw = (type(cfg.namespace) == "string" and cfg.namespace ~= "") and cfg.namespace or "default"
+    local valid_ns, ns_err = validate.dns_label(ns_raw, "namespace")
+    if not valid_ns then return nil, ns_err end
     return {
         connection_id = connection_id,
         api_url = api_url :: string,
         token = type(cfg.token) == "string" and cfg.token or "",
-        namespace = (type(cfg.namespace) == "string" and cfg.namespace ~= "") and cfg.namespace or "default",
+        namespace = valid_ns,
         ca = type(cfg.ca) == "string" and cfg.ca or nil,
         allowed_namespaces = type(cfg.allowed_namespaces) == "string" and cfg.allowed_namespaces or nil,
         timeout_seconds = parse_finite_int(cfg.timeout_seconds, 30),

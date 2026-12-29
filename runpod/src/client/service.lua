@@ -543,15 +543,20 @@ function M.create_pod(connection_id: any, args: any, deadline: string?): (any?, 
         if not nv_id then return nil, nv_err end
         payload.networkVolumeId = nv_id
     end
-    if type(a.ports) == "table" and #a.ports > 0 then
-        local ports: { string } = {}
-        for _, p in ipairs(a.ports) do
-            if type(p) ~= "string" or not p:match("^%d+/[a-z]+$") then
-                return nil, errors.new({ kind = errors.INVALID, message = "Each port must match <port>/<proto> (e.g. 8888/http)" })
-            end
-            ports[#ports + 1] = p
+    if a.ports ~= nil then
+        if type(a.ports) ~= "table" then
+            return nil, errors.new({ kind = errors.INVALID, message = "ports must be an array of <port>/<proto> strings" })
         end
-        payload.ports = ports
+        if #(a.ports :: { any }) > 0 then
+            local ports: { string } = {}
+            for _, p in ipairs(a.ports :: { any }) do
+                if type(p) ~= "string" or not p:match("^%d+/[a-z]+$") then
+                    return nil, errors.new({ kind = errors.INVALID, message = "Each port must match <port>/<proto> (e.g. 8888/http)" })
+                end
+                ports[#ports + 1] = p
+            end
+            payload.ports = ports
+        end
     end
     if a.env ~= nil then
         if type(a.env) ~= "table" then

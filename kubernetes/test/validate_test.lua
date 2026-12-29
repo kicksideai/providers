@@ -191,7 +191,11 @@ local function define_tests()
                 { api_url = "https://10.0.0.10:6443", token = "t", allowed_namespaces = " , " },
                 { api_url = "https://10.0.0.10:6443", token = "t", timeout_seconds = 30 },
                 { api_url = "https://10.0.0.10:6443", token = "t", timeout_seconds = "999" },
+                { api_url = "https://10.0.0.10:6443", token = "t", timeout_seconds = "abc" },
+                { api_url = "https://10.0.0.10:6443", token = "t", timeout_seconds = "12abc" },
                 { api_url = "https://10.0.0.10:6443", token = "t", default_tail_lines = "0" },
+                { api_url = "https://10.0.0.10:6443", token = "t", default_tail_lines = "abc" },
+                { api_url = "https://10.0.0.10:6443", token = "t", default_tail_lines = "50ms" },
                 { api_url = "http://10.0.0.10:6443", token = "t" },
                 { api_url = "https://169.254.169.254", token = "t" },
             }) do
@@ -206,6 +210,12 @@ local function define_tests()
             test.is_true(redacted:find(tok, 1, true) == nil)
             test.is_true(redacted:find("other+tok/1==", 1, true) == nil)
             test.is_true(redacted:find("[REDACTED]", 1, true) ~= nil)
+
+            -- Single-line JSON containing "Authorization: ..." must keep valid JSON delimiters intact
+            local single_json = '{"message":"upstream rejected header Authorization: bearer_hint","ok":true}'
+            local safe_json = validate.redact(single_json, { tok })
+            test.is_true(safe_json:find('"ok":true}', 1, true) ~= nil, "redact must not truncate single-line JSON: " .. safe_json)
+            test.is_true(safe_json:find("bearer_hint", 1, true) == nil)
         end)
     end)
 end

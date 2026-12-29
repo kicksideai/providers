@@ -46,9 +46,8 @@ local function build_query(params: { [string]: any }?): string
 end
 
 local function status_error(status: integer, body: string, secrets: { string }): error
-    local safe_body = validate.redact(body, secrets)
     local msg = "Kubernetes API error (HTTP " .. tostring(status) .. ")"
-    local decoded, d_err = json.decode(safe_body)
+    local decoded, d_err = json.decode(body)
     if not d_err and type(decoded) == "table" then
         local dt = decoded :: { [string]: any }
         if type(dt.message) == "string" and dt.message ~= "" then
@@ -130,22 +129,26 @@ local function do_request(conn: any, method: string, path: string, query: { [str
     if code >= 300 and code < 400 then
         return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirects are not permitted" })
     end
-    if type(reply.url) == "string" and reply.url ~= "" then
-        local expected_origin = validate.origin_of(api_url)
-        local final_origin = validate.origin_of(reply.url)
-        if not expected_origin or not final_origin or final_origin ~= expected_origin then
-            return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirected to a different origin" })
-        end
-        local _, final_err = validate.api_url(final_origin)
-        if final_err then
-            return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirected to a blocked endpoint" })
-        end
+    if type(reply.url) ~= "string" or reply.url == "" then
+        return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API response is missing final URL" })
+    end
+    local expected_origin = validate.origin_of(api_url)
+    local final_origin = validate.origin_of(reply.url)
+    if not expected_origin or not final_origin or final_origin ~= expected_origin then
+        return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirected to a different origin" })
+    end
+    local _, final_err = validate.api_url(final_origin)
+    if final_err then
+        return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirected to a blocked endpoint" })
     end
     local raw = type(reply.body) == "string" and (reply.body :: string) or ""
     if code < 200 or code >= 300 then
         return nil, code, status_error(code, raw, secrets)
     end
-    return validate.redact(raw, secrets), code, nil
+    if content_type == "text/plain" then
+        return validate.redact(raw, secrets), code, nil
+    end
+    return raw, code, nil
 end
 
 local function do_json(conn: any, method: string, path: string, query: { [string]: any }?, body: any?, content_type: string?): (any?, error?)
@@ -154,7 +157,11 @@ local function do_json(conn: any, method: string, path: string, query: { [string
     if not raw or raw == "" then return {}, nil end
     local decoded, dec_err = json.decode(raw)
     if dec_err then return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Kubernetes API returned invalid JSON" }) end
-    return decoded, nil
+    local secrets: { string } = {}
+    if type(conn) == "table" and type(conn.token) == "string" and conn.token ~= "" then
+        secrets[1] = conn.token :: string
+    end
+    return validate.redact_value(decoded, secrets), nil
 end
 
 local function pod_ready_and_restarts(pod: any): (string, integer)
@@ -506,10 +513,17 @@ local function sanitize_spec(spec: any): any
             tmeta.annotations = sanitize_annotations(tmeta.annotations)
         end
         if type(tpl.spec) == "table" then
-            local tspec = tpl.spec :: { [string]: any }
-            sanitize_containers(tspec.containers)
-            sanitize_containers(tspec.initContainers)
-            sanitize_containers(tspec.ephemeralContainers)
+            sanitize_spec(tpl.spec)
+        end
+    end
+    if type(st.jobTemplate) == "table" then
+        local jt = st.jobTemplate :: { [string]: any }
+        if type(jt.metadata) == "table" then
+            local jmeta = jt.metadata :: { [string]: any }
+            jmeta.annotations = sanitize_annotations(jmeta.annotations)
+        end
+        if type(jt.spec) == "table" then
+            sanitize_spec(jt.spec)
         end
     end
     return st

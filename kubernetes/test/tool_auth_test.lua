@@ -206,6 +206,26 @@ local function define_tests()
             test.not_nil(sec_err, "secret describe should error")
             test.is_true(errors.is(sec_err, errors.PERMISSION_DENIED), "secret describe err=" .. tostring(sec_err))
             test.is_true(tostring(sec_err):find("Secret", 1, true) ~= nil, "secret describe message=" .. tostring(sec_err))
+
+            -- Invalid stored default namespace fails closed in load_connection
+            local bad_ns_id = uuid.v4()
+            local bad_reg = svc:register({
+                component_id = bad_ns_id,
+                impl_id = "kickside.kubernetes.connection:connection",
+                meta = { class = "connection", provider = "kubernetes", title = "Bad NS Cluster" },
+                private_context = {
+                    api_url = "https://10.0.0.10:6443",
+                    token = "sa-tok-bad-ns",
+                    namespace = "../kube-system",
+                },
+            })
+            test.is_true(bad_reg.success, tostring(bad_reg.error))
+            local bad_res, bad_err = funcs.call("kickside.kubernetes.traits:list_namespaces_tool", {
+                connection_id = bad_ns_id,
+            })
+            test.is_nil(bad_err)
+            test.is_false(bad_res.success)
+            test.is_true(tostring(bad_res.error):find("namespace", 1, true) ~= nil)
         end)
 
         test.it("rejects mismatched connection_id when capability is bound", function()
@@ -233,6 +253,12 @@ local function define_tests()
                 "https://[64:ff9b::a9fe:a9fe]/latest/meta-data/",
                 "https://[64:ff9b:1::1]/latest/meta-data/",
                 "https://[0:0:0:0:0:ffff:a9fe:a9fe]/latest/meta-data/",
+                "https://[0:0:0:0:0:FFFF:A9FE:A9FE]/latest/meta-data/",
+                "https://[0:0:0:0:0:FFFF:169.254.169.254]/latest/meta-data/",
+                "https://[0:0:0:0:0:0:0:0]/latest/meta-data/",
+                "https://[::FFFF:169.254.169.254]/latest/meta-data/",
+                "https://[FD00:EC2::254]/latest/meta-data/",
+                "https://[0064:FF9B::A9FE:A9FE]/latest/meta-data/",
                 "https://100.100.100.200/latest/meta-data/",
                 "https://0.0.0.0/latest/meta-data/",
                 "http://[::169.254.169.254]/latest/meta-data/",
@@ -246,8 +272,10 @@ local function define_tests()
             }) do
                 test.eq(deny_meta:evaluate(actor, "http_client.request", target), "deny", "expected deny for " .. target)
             end
+            -- Legitimate expanded IPv4-mapped private cluster address must NOT be over-blocked by deny_metadata_http
+            test.eq(deny_meta:evaluate(actor, "http_client.request", "https://[0:0:0:0:0:ffff:10.0.0.1]:6443/version"), "undefined")
 
-            -- Resolved-IP deny_metadata_ip overrides allow_cluster_private_http on metadata/link-local/unspecified IPs
+            -- Resolved-IP deny_metadata_ip overrides allow_cluster_private_http on metadata/link-local/unspecified IPs (including uppercase & expanded IPv6)
             local allow_priv = assert(security.policy("kickside.kubernetes.security:allow_cluster_private_http"))
             local deny_meta_ip = assert(security.policy("kickside.kubernetes.security:deny_metadata_ip"))
             local combined = assert(security.new_scope({ allow_priv, deny_meta_ip }))
@@ -258,15 +286,35 @@ local function define_tests()
                 "0.0.0.0",
                 "100.100.100.200",
                 "fd00:ec2::254",
+                "FD00:EC2::254",
+                "fd00:0ec2::254",
+                "FD00:0EC2::254",
                 "fe80::1",
+                "FE80::1",
                 "febf::1",
+                "FEBF::1",
                 "::",
+                "0:0:0:0:0:0:0:0",
+                "::0.0.0.0",
                 "::ffff:169.254.169.254",
+                "::FFFF:169.254.169.254",
                 "::ffff:a9fe:a9fe",
+                "::FFFF:A9FE:A9FE",
+                "::ffff:0.0.0.1",
+                "::FFFF:0.0.0.1",
+                "0:0:0:0:0:ffff:169.254.169.254",
+                "0:0:0:0:0:FFFF:169.254.169.254",
+                "0:0:0:0:0:ffff:a9fe:a9fe",
+                "0:0:0:0:0:FFFF:A9FE:A9FE",
+                "0:0:0:0:0:ffff:0.0.0.1",
+                "0:0:0:0:0:FFFF:0.0.0.1",
+                "0064:ff9b::169.254.169.254",
+                "64:FF9B::A9FE:A9FE",
+                "0064:FF9B::A9FE:A9FE",
             }) do
                 test.eq(combined:evaluate(actor, "http_client.private_ip", blocked_ip), "deny", "expected private_ip deny for " .. blocked_ip)
             end
-            for _, cluster_ip in ipairs({ "10.0.0.10", "192.168.1.10", "172.16.0.5" }) do
+            for _, cluster_ip in ipairs({ "10.0.0.10", "192.168.1.10", "172.16.0.5", "0:0:0:0:0:ffff:10.0.0.1" }) do
                 test.eq(combined:evaluate(actor, "http_client.private_ip", cluster_ip), "allow", "expected cluster ip allow for " .. cluster_ip)
             end
 

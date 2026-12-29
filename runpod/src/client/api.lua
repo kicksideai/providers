@@ -108,16 +108,17 @@ local function send_request(conn: any, method: string, url: string, body: any?, 
     if status >= 300 and status < 400 then
         return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirects are not permitted" })
     end
-    if type(reply.url) == "string" and reply.url ~= "" then
-        local expected_origin = url_guard.origin_of(safe_url)
-        local final_origin = url_guard.origin_of(reply.url)
-        if not expected_origin or not final_origin or final_origin ~= expected_origin then
-            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirected to a different origin" })
-        end
-        local _, final_err = url_guard.validate_url(reply.url)
-        if final_err then
-            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirected to a blocked endpoint" })
-        end
+    if type(reply.url) ~= "string" or reply.url == "" then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API response is missing final URL" })
+    end
+    local expected_origin = url_guard.origin_of(safe_url)
+    local final_origin = url_guard.origin_of(reply.url)
+    if not expected_origin or not final_origin or final_origin ~= expected_origin then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirected to a different origin" })
+    end
+    local _, final_err = url_guard.validate_url(reply.url)
+    if final_err then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirected to a blocked endpoint" })
     end
 
     local raw = type(reply.body) == "string" and (reply.body :: string) or ""

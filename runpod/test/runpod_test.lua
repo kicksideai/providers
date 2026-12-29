@@ -19,7 +19,19 @@ local function with_mocks(cfg: any, http_fn: (string, string, any) -> (any?, err
             return cfg, nil
         end,
     }
-    api._http = { request = http_fn }
+    api._http = {
+        request = function(method: string, url: string, opts: any)
+            local reply, err = http_fn(method, url, opts)
+            if type(reply) == "table" then
+                if reply.url == false then
+                    reply.url = nil
+                elseif reply.url == nil then
+                    reply.url = url
+                end
+            end
+            return reply, err
+        end,
+    }
     local ok, err = pcall(fn, seen_access)
     service._component = orig_cmp
     api._http = orig_http
@@ -349,6 +361,7 @@ local function define_tests()
                     { name = "p", image = "img:1", gpu_type_id = "gpu", container_disk_gb = nan },
                     { name = "p", image = "img:1", gpu_type_id = "gpu", volume_gb = nan },
                     { name = "p", image = "img:1", gpu_type_id = "gpu", cloud_type = "INVALID" },
+                    { name = "p", image = "img:1", gpu_type_id = "gpu", ports = "8888/http" },
                 }) do
                     local r, e = service.create_pod("conn-1", bad_args)
                     test.is_nil(r)
@@ -420,6 +433,18 @@ local function define_tests()
                 test.not_nil(e)
                 test.eq(e:kind(), errors.PERMISSION_DENIED)
             end)
+
+            -- Missing or empty reply.url -> fail closed with PERMISSION_DENIED
+            for _, missing_url in ipairs({ false, "" }) do
+                with_mocks(cfg, function()
+                    return { status_code = 200, url = missing_url, body = "{}" }, nil
+                end, function()
+                    local r, e = service.list_pods("conn-1", {})
+                    test.is_nil(r)
+                    test.not_nil(e)
+                    test.eq(e:kind(), errors.PERMISSION_DENIED)
+                end)
+            end
 
             -- HTTP 200 with malformed HTML/JSON -> UNAVAILABLE (never silent empty list)
             with_mocks(cfg, function(_method, _url, opts)

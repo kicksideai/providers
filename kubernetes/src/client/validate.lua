@@ -473,6 +473,9 @@ function M.sanitize_private_context(raw: any): ({ [string]: any }?, error?)
         local ts_str = trim(src.timeout_seconds)
         if ts_str ~= "" then
             local ts_num = tonumber(ts_str)
+            if ts_num == nil then
+                return nil, invalid("timeout_seconds must be an integer between 5 and 120")
+            end
             local ts_val, ts_err = M.clamp_int(ts_num, 30, 5, 120, "timeout_seconds")
             if ts_err or not ts_val then return nil, ts_err end
             out.timeout_seconds = tostring(ts_val)
@@ -486,6 +489,9 @@ function M.sanitize_private_context(raw: any): ({ [string]: any }?, error?)
         local tl_str = trim(src.default_tail_lines)
         if tl_str ~= "" then
             local tl_num = tonumber(tl_str)
+            if tl_num == nil then
+                return nil, invalid("default_tail_lines must be an integer between 1 and 2000")
+            end
             local tl_val, tl_err = M.clamp_int(tl_num, 200, 1, 2000, "default_tail_lines")
             if tl_err or not tl_val then return nil, tl_err end
             out.default_tail_lines = tostring(tl_val)
@@ -531,9 +537,25 @@ function M.redact(text: string, secrets: { string }): string
         end
     end
     out = out:gsub("[Bb][Ee][Aa][Rr][Ee][Rr]%s+[^%s\"';,%)%]}]+", "Bearer [REDACTED]")
-    out = out:gsub("[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]%s*:%s*[^\r\n]+", "Authorization: [REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]%s*:%s*)([^%s\"';,%)%]}]+%s+[^%s\"';,%)%]}]+)", "%1[REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]%s*:%s*)([^%s\"';,%)%]}]+)", "%1[REDACTED]")
     out = out:gsub("%-%-%-%-%-BEGIN [A-Z0-9 ]*PRIVATE KEY%-%-%-%-%-[%s%S]-%-%-%-%-%-END [A-Z0-9 ]*PRIVATE KEY%-%-%-%-%-", "[REDACTED PRIVATE KEY]")
     return out
+end
+
+function M.redact_value(val: any, secrets: { string }): any
+    local t = type(val)
+    if t == "string" then
+        return M.redact(val :: string, secrets)
+    elseif t == "table" then
+        local out: { [any]: any } = {}
+        for k, v in pairs(val :: { [any]: any }) do
+            local rk = type(k) == "string" and M.redact(k :: string, secrets) or k
+            out[rk] = M.redact_value(v, secrets)
+        end
+        return out
+    end
+    return val
 end
 
 return M

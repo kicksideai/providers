@@ -279,7 +279,8 @@ function M.redact(text: any, secrets: { string }?): string
         end
     end
     out = out:gsub("[Bb][Ee][Aa][Rr][Ee][Rr]%s+[^%s\"';,%)%]}]+", "Bearer [REDACTED]")
-    out = out:gsub("[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]%s*:%s*[^\r\n]+", "Authorization: [REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]%s*:%s*)([^%s\"';,%)%]}]+%s+[^%s\"';,%)%]}]+)", "%1[REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]%s*:%s*)([^%s\"';,%)%]}]+)", "%1[REDACTED]")
     out = out:gsub("rpa_[A-Za-z0-9_%-]+", "[REDACTED]")
     return out
 end
