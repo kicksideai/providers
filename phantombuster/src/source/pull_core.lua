@@ -313,6 +313,44 @@ local function page_window(req: any, count: number, configured_limit: number): (
     return offset, limit, nil
 end
 
+local function output_failure(result: any, snapshot_err: string?): any
+    local status = type(result) == "table" and tonumber((result :: any).status_code) or 0
+    if type(result) == "table" and (result :: any).success == false and (status == 401 or status == 403) then
+        return capacity_http.carry({
+            success = false,
+            error = {
+                code = "auth_expired",
+                message = tostring((result :: any).error or "PhantomBuster credentials rejected"),
+                retriable = false,
+                auth_expired = true,
+                scope = "connection",
+            },
+        }, result)
+    end
+    if type(result) == "table" and (result :: any).success == false and (status == 429 or (result :: any).kind == errors.RATE_LIMITED) then
+        local out: any = {
+            success = false,
+            error = {
+                code = "rate_limited",
+                message = tostring((result :: any).error or "PhantomBuster rate limited"),
+                retriable = true,
+                scope = "provider",
+            },
+        }
+        if (result :: any).retry_after_ms ~= nil then out.retry_after_ms = (result :: any).retry_after_ms end
+        return capacity_http.carry(out, result)
+    end
+    return capacity_http.carry({
+        success = false,
+        error = {
+            code = "provider_error",
+            message = tostring(snapshot_err or (type(result) == "table" and (result :: any).error or "actor output unavailable")),
+            retriable = true,
+            scope = "provider",
+        },
+    }, result)
+end
+
 local function source_page(items: { any }, offset: number, limit: number, snapshot_id: string,
         actor_id: string, captured_at: string, policy: any, control: any, kind: string): any
     local page: { any } = {}
@@ -347,15 +385,7 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
     if output_err then return nil, output_err end
     local pull_id, captured_at, snapshot_err = snapshot_ready(req, result, policy, deps)
     if not pull_id then
-        return capacity_http.carry({
-            success = false,
-            error = {
-                code = "provider_error",
-                message = tostring(snapshot_err or (type(result) == "table" and result.error or "actor output unavailable")),
-                retriable = true,
-                scope = "provider",
-            },
-        }, result)
+        return output_failure(result, snapshot_err)
     end
     local items = {}
     for _, row in ipairs(rows_from((result :: any).data)) do
@@ -395,15 +425,7 @@ function M.pull_activities(req: any, _opts: any?, deps: any?): (any?, error?)
     if output_err then return nil, output_err end
     local pull_id, captured_at, snapshot_err = snapshot_ready(req, result, policy, deps)
     if not pull_id then
-        return capacity_http.carry({
-            success = false,
-            error = {
-                code = "provider_error",
-                message = tostring(snapshot_err or (type(result) == "table" and result.error or "actor output unavailable")),
-                retriable = true,
-                scope = "provider",
-            },
-        }, result)
+        return output_failure(result, snapshot_err)
     end
     local items = {}
     for _, row in ipairs(rows_from((result :: any).data)) do

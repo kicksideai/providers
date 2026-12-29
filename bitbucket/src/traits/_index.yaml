@@ -75,7 +75,7 @@ entries:
   - name: read_tool
     kind: function.lua
     security:
-      policies: [kickside.bitbucket.security:secret_context_dispatch, kickside.bitbucket.security:secret_context_read]
+      policies: [kickside.bitbucket.security:secret_context_dispatch, kickside.bitbucket.security:secret_context_read, kickside.bitbucket.security:deny_private_http, kickside.bitbucket.security:deny_plain_http, kickside.bitbucket.security:deny_metadata_http]
     source: file://read_tool.lua
     method: handler
     imports:
@@ -160,7 +160,7 @@ entries:
   - name: write_tool
     kind: function.lua
     security:
-      policies: [kickside.bitbucket.security:secret_context_dispatch, kickside.bitbucket.security:secret_context_read]
+      policies: [kickside.bitbucket.security:secret_context_dispatch, kickside.bitbucket.security:secret_context_read, kickside.bitbucket.security:deny_private_http, kickside.bitbucket.security:deny_plain_http, kickside.bitbucket.security:deny_metadata_http]
     source: file://write_tool.lua
     method: handler
     imports:

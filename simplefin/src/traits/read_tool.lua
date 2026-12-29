@@ -120,7 +120,7 @@ local function handler(args: Args): (any?, error?)
         if not result then return nil, request_err end
         if not result.success then return tool_result.domain_error(result.error, result) end
         local set: any = result.data
-        return tool_result.ok(output.rows({ warnings = set.errors }, "accounts", set.accounts, args, {"id", "name", "currency", "balance", "balance_minor", "available_balance", "available_balance_minor", "balance_date", "org"}))
+        return tool_result.ok(output.rows({ warnings = set.errors }, "accounts", set.accounts, args, {"id", "name", "currency", "balance", "balance_minor", "available_balance", "available_minor", "available_balance_minor", "balance_at", "balance_epoch", "balance_date", "institution", "org"}))
     end
 
     if action == "list_transactions" then
@@ -133,7 +133,7 @@ local function handler(args: Args): (any?, error?)
             start_at = protocol.iso_utc(start),
             end_at = finish and protocol.iso_utc(finish) or nil,
             warnings = set.errors,
-        }, "transactions", transaction_rows(set, args.account_id), args, {"id", "posted", "posted_epoch", "amount", "amount_minor", "payee", "pending", "account_name", "currency"}))
+        }, "transactions", transaction_rows(set, args.account_id), args, {"id", "posted_at", "posted", "posted_epoch", "amount", "amount_minor", "payee", "pending", "account_name", "currency"}))
     end
 
     if action == "summarize" then
@@ -152,7 +152,7 @@ local function handler(args: Args): (any?, error?)
     end
 
     if action == "list_holdings" then
-        local result, request_err = transport.accounts(conn, { start_date = os.time(), account_id = args.account_id })
+        local result, request_err = transport.snapshot(conn, nil, args.account_id)
         if not result then return nil, request_err end
         if not result.success then return tool_result.domain_error(result.error, result) end
         local set: any = result.data
@@ -167,7 +167,7 @@ local function handler(args: Args): (any?, error?)
                 end
             end
         end
-        return tool_result.ok(output.rows({ warnings = set.errors }, "holdings", rows, args, {"id", "symbol", "shares", "market_value", "cost_basis", "account_name"}))
+        return tool_result.ok(output.rows({ warnings = set.errors }, "holdings", rows, args, {"id", "symbol", "quantity", "shares", "market_value", "cost_basis", "account_name"}))
     end
 
     return tool_result.domain_error("unknown action '" .. tostring(action) .. "'. Use: list_accounts, list_transactions, summarize, list_holdings")

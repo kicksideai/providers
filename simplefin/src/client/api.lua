@@ -18,9 +18,45 @@ local function failure(message: string, code: string, status_code: integer): typ
     return { success = false, error = message, code = code, status_code = status_code } :: types.Result
 end
 
+local function origin_of(url: any): string?
+    if type(url) ~= "string" or url == "" then return nil end
+    local scheme, authority = url:match("^([%a][%w%+%-%.]*)://([^/%?#]+)")
+    if not scheme or not authority then return nil end
+    scheme = scheme:lower()
+    local hostport = (authority:match("@(.+)$") or authority):lower()
+    local host, port = hostport:match("^(%[[^%]]+%]):?(%d*)$")
+    if not host then
+        host, port = hostport:match("^([^:]+):?(%d*)$")
+    end
+    if not host or host == "" then return nil end
+    if (scheme == "https" and port == "443") or (scheme == "http" and port == "80") then
+        port = ""
+    end
+    if port ~= nil and port ~= "" then
+        return scheme .. "://" .. host .. ":" .. port
+    end
+    return scheme .. "://" .. host
+end
+
+local function check_redirect_origin(expected_url: string, response: any): error?
+    local status = (response and response.status_code or 0) :: integer
+    if status >= 300 and status < 400 then
+        return errors.new({ kind = errors.PERMISSION_DENIED, message = "SimpleFIN API redirects are not permitted" })
+    end
+    if type(response) == "table" and type(response.url) == "string" and response.url ~= "" then
+        local expected = origin_of(expected_url)
+        local actual = origin_of(response.url)
+        if not expected or not actual or actual ~= expected then
+            return errors.new({ kind = errors.PERMISSION_DENIED, message = "SimpleFIN API redirected to an untrusted origin" })
+        end
+    end
+    return nil
+end
+
 -- Exchange a claim URL for an access URL. The bridge accepts exactly one POST per
 -- token; a second attempt answers 403.
-function M.claim(claim_url: string): (types.Result?, error?)
+local claim_request = capacity_http.wrap(function(target: { component_id: string?, claim_url: string }): (types.Result?, error?)
+    local claim_url = target.claim_url
     local token = claim_url:match("/claim/([^/?#]+)")
     local redact = redaction.url(claim_url, claim_url, token)
     local response, err = http_client.request("POST", claim_url, {
@@ -30,6 +66,8 @@ function M.claim(claim_url: string): (types.Result?, error?)
         max_response_body = MAX_RESPONSE_BODY,
     })
     if err then return nil, redact.wrap(err, "SimpleFIN claim request failed") end
+    local redirect_err = check_redirect_origin(claim_url, response)
+    if redirect_err then return nil, redirect_err end
     local status = (response and response.status_code or 0) :: integer
     local body = protocol.trim(response and response.body)
     if status == 403 then
@@ -45,16 +83,23 @@ function M.claim(claim_url: string): (types.Result?, error?)
         return failure("SimpleFIN claim did not return an access URL", "provider_error", status)
     end
     return { success = true, data = body, status_code = status } :: types.Result
+end)
+
+function M.claim(claim_url: string, component_id: string?): (types.Result?, error?)
+    return claim_request({ component_id = component_id, claim_url = claim_url })
 end
 
 local get = capacity_http.wrap(function(conn: types.Conn, path: string): (types.Result?, error?)
     local redact = redaction.authorization(conn.authorization, conn.access_url)
-    local response, err = http_client.request("GET", conn.base_url .. path, {
+    local request_url = conn.base_url .. path
+    local response, err = http_client.request("GET", request_url, {
         headers = { ["Authorization"] = conn.authorization, ["Accept"] = "application/json" },
         timeout = TIMEOUT,
         max_response_body = MAX_RESPONSE_BODY,
     })
     if err then return nil, redact.wrap(err, "SimpleFIN request failed") end
+    local redirect_err = check_redirect_origin(request_url, response)
+    if redirect_err then return nil, redirect_err end
     local status = (response and response.status_code or 0) :: integer
     local body = (response and response.body or "") :: string
     if status < 200 or status >= 300 then
@@ -86,8 +131,8 @@ end
 -- Balances and holdings without transaction history. `balances-only=1` makes the
 -- bridge drop holdings along with transactions, so a snapshot asks for
 -- transactions from `now` instead: an empty transaction list, full positions.
-function M.snapshot(conn: types.Conn, now: number?): (types.Result?, error?)
-    return M.accounts(conn, { start_date = now or os.time() })
+function M.snapshot(conn: types.Conn, now: number?, account_id: string?): (types.Result?, error?)
+    return M.accounts(conn, { start_date = now or os.time(), account_id = account_id })
 end
 
 -- GET /info: the protocol versions the bridge speaks.

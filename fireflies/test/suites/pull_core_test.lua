@@ -432,6 +432,52 @@ local function define_tests()
             test.eq(res.error.scope, "provider")
             test.eq(res.error.retriable, true)
         end)
+
+        test.it("classifies HTTP 401 and 403 as non-retriable connection auth_expired", function()
+            for _, status in ipairs({ 401, 403 }) do
+                local fake: any = new_fake()
+                function fake.list_transcripts(_conn: any, _args: any): any
+                    return { success = false, error = "unauthorized", status_code = status }
+                end
+                local res = core.pull({}, { default_shape = "event" }, { transport = fake, component_id = "c1" })
+                test.is_false(res.success)
+                test.eq(res.error.code, "auth_expired")
+                test.eq(res.error.scope, "connection")
+                test.eq(res.error.retriable, false)
+                test.eq(res.error.auth_expired, true)
+            end
+        end)
+
+        test.it("skips deleted/null transcripts during enrichment without stalling the page", function()
+            local fake: any = new_fake()
+            function fake.get_transcript(_conn: any, id: string): any
+                fake.detail_calls = fake.detail_calls + 1
+                if id == "t1" then
+                    return { success = true, data = { transcript = nil } }
+                end
+                return { success = true, data = { transcript = {
+                    summary = { overview = "kept" },
+                    meeting_attendees = {},
+                    transcript_url = "u",
+                } } }
+            end
+            local res = core.pull({}, { default_shape = "transcript" }, { transport = fake, component_id = "c1" })
+            test.is_true(res.success)
+            test.eq(#res.items, 1)
+            test.eq(res.items[1].item_key, "fireflies:transcript:t2")
+        end)
+
+        test.it("pull_keys ignores live/hw cursor and backfill_since so reconcile never drops live items", function()
+            local fake: any = new_fake()
+            local res = core.pull_keys({
+                cursor = { phase = "live", skip = 0, hw = 9999999999 },
+                config = { backfill_since = "2099-01-01T00:00:00Z" },
+            }, {}, { transport = fake, component_id = "c1" })
+            test.is_true(res.success)
+            test.eq(#res.keys, 2)
+            test.eq(res.keys[1].item_key, "fireflies:transcript:t1")
+            test.eq(res.keys[2].item_key, "fireflies:transcript:t2")
+        end)
     end)
 end
 

@@ -1,5 +1,7 @@
 local test = require("test")
 local api = require("api")
+local connection_impl = require("connection_impl")
+local fixture = require("fixture")
 
 local function define_tests()
     test.describe("Fireflies API client", function()
@@ -59,6 +61,63 @@ local function define_tests()
             local msg, code = api.extract_http_error({ status_code = 401, body = "" })
             test.is_true(msg:find("unauthorized", 1, true) ~= nil, msg)
             test.eq(code, 401)
+        end)
+
+        test.it("sets timeout and max_response_body, rejects cross-origin redirects, malformed 200 JSON, and suppresses raw 5xx bodies", function()
+            local conn = { api_key = "ff-test-key" }
+            local original = api._http
+            local captured_opts: any = nil
+            api._http = { request = function(_method, _url, opts): (any, any)
+                captured_opts = opts
+                return { status_code = 200, url = "https://api.fireflies.ai/graphql", body = '{"data":{"user":{"name":"Ada"}}}' }, nil
+            end }
+            local ok_res, ok_err = api.get_user(conn)
+            test.is_nil(ok_err)
+            test.is_true(ok_res.success)
+            test.not_nil(captured_opts.timeout)
+            test.not_nil(captured_opts.max_response_body)
+
+            api._http = { request = function(): (any, any)
+                return { status_code = 200, url = "https://evil.example/graphql", body = '{"data":{}}' }, nil
+            end }
+            local _, redir_err = api.get_user(conn)
+            test.not_nil(redir_err)
+            test.is_true(errors.is(redir_err, errors.PERMISSION_DENIED))
+
+            api._http = { request = function(): (any, any)
+                return { status_code = 200, body = "<html>not json</html>" }, nil
+            end }
+            local bad_json, bad_json_err = api.get_user(conn)
+            test.is_nil(bad_json_err)
+            test.is_false(bad_json.success)
+
+            api._http = { request = function(): (any, any)
+                return { status_code = 502, body = "<html>upstream internal stacktrace</html>" }, nil
+            end }
+            local err502, err502_err = api.get_user(conn)
+            api._http = original
+            test.is_nil(err502_err)
+            test.is_false(err502.success)
+            test.eq(err502.status_code, 502)
+            test.is_nil(err502.data)
+            test.is_nil((err502.error:find("stacktrace", 1, true)))
+        end)
+
+        test.it("discover_resources marks Fireflies transcripts selectable and suppresses raw 5xx details", function()
+            local res, err = connection_impl.discover_resources({})
+            test.is_nil(err)
+            test.is_true(res.success)
+            test.eq(#res.resources, 1)
+            test.eq(res.resources[1].id, "meeting-1")
+            test.eq(res.resources[1].selectable, true)
+
+            fixture.rejection = { success = false, error = "Fireflies service error (HTTP 502)", status_code = 502, data = { raw = "internal" } }
+            local failed, ferr = connection_impl.discover_resources({})
+            fixture.rejection = nil
+            test.is_nil(ferr)
+            test.is_false(failed.success)
+            test.eq(failed.status_code, 502)
+            test.is_nil(failed.details)
         end)
     end)
 end

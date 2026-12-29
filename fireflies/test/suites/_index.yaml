@@ -17,6 +17,8 @@ entries:
     imports:
       test: wippy.test:test
       api: kickside.fireflies.client:api
+      connection_impl: app.suites:connection_under_test
+      fixture: app.suites:reader_transport_fixture
 
   - name: output_test
     kind: function.lua
@@ -83,3 +85,15 @@ entries:
       tool_result: kickside.contract:tool_result
       transport: app.suites:reader_transport_fixture
       output: kickside.fireflies.client:output
+
+  - name: connection_base_stub
+    kind: library.lua
+    source: file://connection_base_stub.lua
+
+  - name: connection_under_test
+    kind: library.lua
+    source: file://src_link/connection/connection.lua
+    imports:
+      base: app.suites:connection_base_stub
+      transport: app.suites:reader_transport_fixture
+      types: kickside.fireflies.client:types

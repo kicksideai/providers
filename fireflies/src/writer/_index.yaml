@@ -48,7 +48,7 @@ entries:
   - name: update_record
     kind: function.lua
     security:
-      policies: [kickside.fireflies.security:secret_context_dispatch, kickside.fireflies.security:secret_context_read]
+      policies: [kickside.fireflies.security:secret_context_dispatch, kickside.fireflies.security:secret_context_read, kickside.fireflies.security:deny_private_http, kickside.fireflies.security:deny_plain_http, kickside.fireflies.security:deny_metadata_http]
     meta: { comment: "fireflies record writer - update_record" }
     source: file://update_record.lua
     method: update_record

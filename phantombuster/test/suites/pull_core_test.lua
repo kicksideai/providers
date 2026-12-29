@@ -279,24 +279,53 @@ local function define_tests()
             end
         end)
 
-        test.it("classifies actor-output HTTP rejections as source errors", function()
+        test.it("classifies actor-output HTTP rejections into auth_expired, rate_limited, and provider_error", function()
             for _, scenario in ipairs({
                 { operation = "candidate_snapshot", pull = pull_core.pull, keys = pull_core.pull_candidate_keys },
                 { operation = "activity_snapshot", pull = pull_core.pull_activities, keys = pull_core.pull_activity_keys },
             }) do
                 for _, read in ipairs({ scenario.pull, scenario.keys }) do
-                    local page = read({ config = { actor_id = "actor-7", query = "CTO",
+                    for _, status in ipairs({ 401, 403 }) do
+                        local page = read({ config = { actor_id = "actor-7", query = "CTO",
+                            max_rows_per_pull = 1, connection_id = "conn-1", owner_component_id = "owner-component",
+                            control_bounds = control_bounds_for(scenario.operation),
+                            operation_policy = operation_policy_for(scenario.operation, 1) } }, nil,
+                            { component_id = "owner-component", transport = {
+                                connect = function() return { api_key = "fake" }, nil end,
+                                get_agent_output = function() return { success = false, error = "forbidden", status_code = status,
+                                    data = { message = "not allowed" } } end,
+                            } })
+                        test.is_false(page.success)
+                        test.eq(page.error.code, "auth_expired")
+                        test.eq(page.error.scope, "connection")
+                        test.eq(page.error.retriable, false)
+                        test.eq(page.error.auth_expired, true)
+                    end
+                    local rl_page = read({ config = { actor_id = "actor-7", query = "CTO",
                         max_rows_per_pull = 1, connection_id = "conn-1", owner_component_id = "owner-component",
                         control_bounds = control_bounds_for(scenario.operation),
                         operation_policy = operation_policy_for(scenario.operation, 1) } }, nil,
                         { component_id = "owner-component", transport = {
                             connect = function() return { api_key = "fake" }, nil end,
-                            get_agent_output = function() return { success = false, error = "forbidden", status_code = 403,
-                                data = { message = "not allowed" } } end,
+                            get_agent_output = function() return { success = false, error = "rate limited", status_code = 429,
+                                retry_after_ms = 5000 } end,
                         } })
-                    test.is_false(page.success)
-                    test.eq(page.error.code, "provider_error")
-                    test.eq(page.error.message, "actor output unavailable")
+                    test.is_false(rl_page.success)
+                    test.eq(rl_page.error.code, "rate_limited")
+                    test.eq(rl_page.error.retriable, true)
+                    test.eq(rl_page.retry_after_ms, 5000)
+
+                    local err_page = read({ config = { actor_id = "actor-7", query = "CTO",
+                        max_rows_per_pull = 1, connection_id = "conn-1", owner_component_id = "owner-component",
+                        control_bounds = control_bounds_for(scenario.operation),
+                        operation_policy = operation_policy_for(scenario.operation, 1) } }, nil,
+                        { component_id = "owner-component", transport = {
+                            connect = function() return { api_key = "fake" }, nil end,
+                            get_agent_output = function() return { success = false, error = "service error", status_code = 500 } end,
+                        } })
+                    test.is_false(err_page.success)
+                    test.eq(err_page.error.code, "provider_error")
+                    test.eq(err_page.error.retriable, true)
                 end
             end
         end)

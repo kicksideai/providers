@@ -93,6 +93,18 @@ local function define_tests()
             for _, action in ipairs({ "access", "registry.get", "funcs.call" }) do
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end
+            for _, forbidden in ipairs({
+                "kickside.phantombuster.client:api",
+                "kickside.phantombuster.client:transport",
+                "kickside.phantombuster.security:secret_context_read",
+                "kickside.phantombuster.connection:connection_implementation",
+                "kickside.phantombuster.source:pull_core",
+                "kickside.phantombuster.source:operation_policy",
+                "kickside.phantombuster.research:source_core",
+            }) do
+                test.eq(scope:evaluate(actor, "registry.get", forbidden), "undefined", forbidden .. " registry.get")
+                test.eq(scope:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden .. " funcs.call")
+            end
         end)
     end)
 end

@@ -93,6 +93,16 @@ local function define_tests()
             for _, action in ipairs({ "access", "registry.get", "funcs.call" }) do
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end
+            for _, forbidden in ipairs({
+                "kickside.bitbucket.client:api",
+                "kickside.bitbucket.client:transport",
+                "kickside.bitbucket.repository:service",
+                "kickside.bitbucket.security:secret_context_read",
+                "kickside.bitbucket.connection:connection_lib",
+            }) do
+                test.eq(scope:evaluate(actor, "registry.get", forbidden), "undefined", forbidden .. " registry.get")
+                test.eq(scope:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden .. " funcs.call")
+            end
         end)
     end)
 end

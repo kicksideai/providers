@@ -132,25 +132,42 @@ local function define_tests()
             test.eq(page.success, false)
             test.eq(page.error.code, "auth_expired")
             test.eq(page.error.scope, "connection")
+            test.eq(page.error.retriable, false)
+            test.eq(page.error.auth_expired, true)
+
+            fake.result = { success = false, error = "bad token", code = "invalid_config" }
+            local bad_cfg = core.pull({ cursor = nil, config = {} }, { shape = core.SHAPE_TRANSACTIONS }, deps(fake))
+            test.eq(bad_cfg.error.code, "invalid_config")
+            test.eq(bad_cfg.error.scope, "connection")
+            test.eq(bad_cfg.error.retriable, false)
 
             fake.result = { success = false, error = "slow down", code = "rate_limited" }
             local limited = core.pull({ cursor = nil, config = {} }, { shape = core.SHAPE_TRANSACTIONS }, deps(fake))
             test.eq(limited.error.code, "rate_limited")
+            test.eq(limited.error.retriable, true)
             test.eq(limited.retry_after_ms, core.RATE_LIMIT_RETRY_MS)
 
             fake.result = { success = false, error = "500" }
             local other = core.pull({ cursor = nil, config = {} }, { shape = core.SHAPE_TRANSACTIONS }, deps(fake))
             test.eq(other.error.code, "provider_error")
             test.eq(other.error.scope, "provider")
+            test.eq(other.error.retriable, true)
         end)
 
-        test.it("fails as a connection error when the connection cannot be resolved", function()
+        test.it("fails as a connection error when the connection cannot be resolved and propagates typed connect errors", function()
             local fake = new_fake()
-            function fake.connect(_id: string?): (any, string?) return nil, "no credential" end
+            function fake.connect(_id: string?): (any, any) return nil, nil end
             local page = core.pull({ cursor = nil, config = {} }, { shape = core.SHAPE_TRANSACTIONS }, deps(fake))
             test.eq(page.success, false)
             test.eq(page.error.code, "auth_expired")
             test.eq(page.error.scope, "connection")
+            test.eq(page.error.retriable, false)
+
+            local connect_err = errors.new({ kind = errors.UNAVAILABLE, message = "component store unavailable" })
+            function fake.connect(_id: string?): (any, any) return nil, connect_err end
+            local failed_page, err = core.pull({ cursor = nil, config = {} }, { shape = core.SHAPE_TRANSACTIONS }, deps(fake))
+            test.is_nil(failed_page)
+            test.eq(err, connect_err)
         end)
 
         test.it("enumerates the same keys for reconcile", function()
@@ -163,13 +180,31 @@ local function define_tests()
             test.eq(page.has_more, false)
         end)
 
-        test.it("requires an explicit reconcile boundary", function()
+        test.it("defaults reconcile boundary to DEFAULT_BACKFILL when omitted and rejects invalid boundaries as non-retriable", function()
             local fake = new_fake()
-            local page = core.pull_keys({ cursor = nil, config = {} }, {}, deps(fake))
-            test.eq(page.success, false)
-            test.eq(page.error.code, "invalid_request")
-            test.eq(page.error.scope, "flow")
-            test.eq(#fake.calls, 0)
+            local page = core.pull_keys({ cursor = nil, config = { connection_id = "c1" } }, {}, deps(fake))
+            test.is_true(page.success, page.error and page.error.message or "")
+            test.eq(#fake.calls, 1)
+            test.eq(fake.calls[1].start_date, NOW - core.DEFAULT_BACKFILL)
+            test.eq(page.coverage.mode, "complete")
+            test.eq(page.coverage.scope_key, "simplefin:transactions:" .. tostring(NOW - core.DEFAULT_BACKFILL))
+
+            local bad_since = core.pull_keys({ cursor = nil, config = { since = "not-a-date" } }, {}, deps(fake))
+            test.eq(bad_since.success, false)
+            test.eq(bad_since.error.code, "invalid_request")
+            test.eq(bad_since.error.scope, "flow")
+            test.eq(bad_since.error.retriable, false)
+
+            local bad_days = core.pull_keys({ cursor = nil, config = { last_days = 0 } }, {}, deps(fake))
+            test.eq(bad_days.success, false)
+            test.eq(bad_days.error.code, "invalid_request")
+            test.eq(bad_days.error.retriable, false)
+
+            local nan_days = core.pull_keys({ cursor = nil, config = { last_days = 0 / 0 } }, {}, deps(fake))
+            test.eq(nan_days.success, false)
+            test.eq(nan_days.error.code, "invalid_request")
+            test.eq(nan_days.error.retriable, false)
+            test.eq(#fake.calls, 1)
         end)
 
         test.it("enumerates since in 31-day windows with complete key coverage", function()

@@ -41,12 +41,14 @@ function M.prepare(config: types.Config, operation: types.Operation, params: typ
         request.headers.Digest = "sha=" .. base64.encode(decoded)
     else
         local boundary = "kickside-" .. tostring(uuid.v4())
-        local attributes: types.Object = {}
-        if values.name ~= nil then attributes = {name = values.name, parent = {id = values.parent_id}} end
-        local encoded, encode_err = json.encode(attributes)
-        if encode_err or not encoded then return nil, errors.new({kind = errors.INTERNAL, message = "Cannot encode upload attributes"}) end
+        local encoded: string? = "{}"
+        if values.name ~= nil then
+            local encode_err: any = nil
+            encoded, encode_err = json.encode({name = values.name, parent = {id = values.parent_id}})
+            if encode_err or not encoded then return nil, errors.new({kind = errors.INTERNAL, message = "Cannot encode upload attributes"}) end
+        end
         request.body = "--" .. boundary .. "\r\nContent-Disposition: form-data; name=\"attributes\"\r\nContent-Type: application/json\r\n\r\n"
-            .. encoded .. "\r\n--" .. boundary
+            .. (encoded :: string) .. "\r\n--" .. boundary
             .. "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"upload\"\r\nContent-Type: application/octet-stream\r\n\r\n"
             .. (request.body :: string) .. "\r\n--" .. boundary .. "--\r\n"
         request.headers["Content-Type"] = "multipart/form-data; boundary=" .. boundary

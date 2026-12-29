@@ -20,6 +20,14 @@ end
 function M.discover_resources(args: types.Object?): (types.Object?, error?)
     local params: types.Object = {}
     for key, value in pairs(service.config.discovery_params or {}) do params[key] = value end
+    local parent_id: string? = nil
+    if args and args.parent_id ~= nil and args.parent_id ~= "" then
+        if type(args.parent_id) ~= "string" or not (args.parent_id :: string):match("^[%w_%-]+$") then
+            return nil, errors.new({kind = errors.INVALID, message = "parent_id must be a valid Box folder id"})
+        end
+        parent_id = args.parent_id :: string
+        params.folder_id = parent_id
+    end
     if args and args.cursor then
         local cursor_key = "marker"
         params[cursor_key] = args.cursor
@@ -31,20 +39,19 @@ function M.discover_resources(args: types.Object?): (types.Object?, error?)
     local data = (result.data or {}) :: types.Object
     local rows = (data.entries or {}) :: {types.Object}
     local resources: {types.Object} = {}
+    local row_parent = (parent_id ~= nil and parent_id ~= "0") and parent_id or nil
     for _, row in ipairs(rows) do
         local label = row.name
-        local title = row.title
-        if type(label) ~= "string" and type(title) == "table" then
-            local parts: {string} = {}
-            for _, text in ipairs(title :: {types.Object}) do
-                local content = text.plain_text
-                if type(content) ~= "string" and type(text.text) == "table" then content = (text.text :: types.Object).content end
-                if type(content) == "string" then parts[#parts + 1] = content end
-            end
-            label = table.concat(parts)
-        end
         if type(label) ~= "string" or label == "" then label = tostring(row.id or "Resource") end
-        resources[#resources + 1] = {type = "box_" .. tostring(row.type or "file"), id = row.id, name = label}
+        local item_type = tostring(row.type or "file")
+        resources[#resources + 1] = {
+            type = "box_" .. item_type,
+            id = row.id,
+            name = label,
+            parent_id = row_parent,
+            selectable = true,
+            drillable = item_type == "folder",
+        }
     end
     return {success = true, resources = resources, next_cursor = result.next_cursor, has_more = result.has_more}
 end

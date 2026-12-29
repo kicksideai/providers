@@ -12,12 +12,18 @@ entries:
     groups: []
     policy:
       resources:
-        - kickside.box:*
-        - kickside.box.client:*
-        - kickside.box.connection:*
-        - kickside.box.oauth:*
-        - kickside.box.traits:*
-        - kickside.box.security:*
+        - kickside.box:endpoints
+        - kickside.box.oauth:provider
+        - kickside.box.oauth:settings_block
+        - kickside.box.connection:connection
+        - kickside.box.connection:get_status
+        - kickside.box.connection:test_connection
+        - kickside.box.connection:discover_resources
+        - kickside.box.connection:delete
+        - kickside.box.traits:reader
+        - kickside.box.traits:writer
+        - kickside.box.traits:read_tool
+        - kickside.box.traits:write_tool
       actions:
         - registry.get
         - registry.find
@@ -36,12 +42,18 @@ entries:
     groups: []
     policy:
       resources:
-        - kickside.box:*
-        - kickside.box.client:*
-        - kickside.box.connection:*
-        - kickside.box.oauth:*
-        - kickside.box.traits:*
-        - kickside.box.security:*
+        - kickside.box:endpoints
+        - kickside.box.oauth:provider
+        - kickside.box.oauth:settings_block
+        - kickside.box.connection:connection
+        - kickside.box.connection:get_status
+        - kickside.box.connection:test_connection
+        - kickside.box.connection:discover_resources
+        - kickside.box.connection:delete
+        - kickside.box.traits:reader
+        - kickside.box.traits:writer
+        - kickside.box.traits:read_tool
+        - kickside.box.traits:write_tool
       actions:
         - registry.get
         - registry.find

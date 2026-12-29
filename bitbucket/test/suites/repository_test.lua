@@ -57,7 +57,38 @@ local function define_tests()
                 test.is_false(repository.read({action = "create_branch", workspace = "acme", repo = "core"}).success)
                 test.is_false(repository.write({action = "create_commit", workspace = "acme", repo = "core", payload = {branch = "x", message = "x", files = {{path = "../secret", content = "x"}}}}).success)
                 test.is_false(repository.write({action = "create_branch", workspace = "acme", repo = "core", payload = {name = "x", target = {hash = "abc"}, url = "https://attacker.example"}}).success)
+                test.is_false(repository.write({action = "create_commit", workspace = "acme", repo = "core", payload = {branch = 123, message = "x", files = {{path = "a.txt", content = "x"}}}}).success)
+                test.is_false(repository.write({action = "create_commit", workspace = "acme", repo = "core", payload = {branch = "main", message = "x", parents = 42, files = {{path = "a.txt", content = "x"}}}}).success)
                 test.eq(#calls, 0)
+            end)
+        end)
+        test.it("supports viewer on workspace-scoped API tokens, rejects access tokens, surfaces next_page errors, and omits pagination params on single-resource reads", function()
+            fixture(function(calls, conn)
+                conn.workspace = "acme"
+                conn.auth_type = "api_token"
+                local viewer_res, viewer_err = repository.read({action = "viewer"})
+                test.is_nil(viewer_err)
+                test.is_true(viewer_res.success)
+                test.eq(calls[1].url, "https://api.bitbucket.org/2.0/user")
+
+                conn.auth_type = "access_token"
+                local access_res, access_err = repository.read({action = "viewer"})
+                test.is_nil(access_err)
+                test.is_false(access_res.success)
+                test.eq(#calls, 1)
+
+                conn.auth_type = "api_token"
+                local repo_res = repository.read({action = "get_repo", workspace = "acme", repo = "core"})
+                test.is_true(repo_res.success)
+                test.eq(calls[2].url, "https://api.bitbucket.org/2.0/repositories/acme/core")
+
+                api._http = {request = function(method, url, opts)
+                    calls[#calls + 1] = {method = method, url = url, options = opts}
+                    return {status_code = 200, headers = {}, body = '{"values":[],"next":"https://api.bitbucket.org/2.0/repositories/acme?cursor=bad"}'}, nil
+                end}
+                local bad_next = repository.read({action = "list_repositories", workspace = "acme"})
+                test.is_false(bad_next.success)
+                test.contains(bad_next.error, "no page number")
             end)
         end)
     end)

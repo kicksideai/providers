@@ -218,12 +218,15 @@ entries:
     modules:
       - json
       - registry
+      - security
     imports:
       test: wippy.test:test
       service: kickside.dropbox.client:service
       upstream: app:upstream_contracts
       driver: kickside.connection.client:driver
       types: kickside.connection.client:types
+      connection_impl: kickside.dropbox.connection:implementation
+      base: kickside.connection:base_connection
   - name: http_fixture
     kind: library.lua
     source: file://http_fixture.lua

@@ -25,7 +25,7 @@ entries:
   - name: pull_transcripts
     kind: function.lua
     security:
-      policies: [kickside.fireflies.security:secret_context_dispatch, kickside.fireflies.security:secret_context_read]
+      policies: [kickside.fireflies.security:secret_context_dispatch, kickside.fireflies.security:secret_context_read, kickside.fireflies.security:deny_private_http, kickside.fireflies.security:deny_plain_http, kickside.fireflies.security:deny_metadata_http]
     meta:
       comment: kickside.data:pullable.pull for the transcripts source (full transcript shape).
     source: file://pull_transcripts.lua
@@ -36,7 +36,7 @@ entries:
   - name: pull_meetings
     kind: function.lua
     security:
-      policies: [kickside.fireflies.security:secret_context_dispatch, kickside.fireflies.security:secret_context_read]
+      policies: [kickside.fireflies.security:secret_context_dispatch, kickside.fireflies.security:secret_context_read, kickside.fireflies.security:deny_private_http, kickside.fireflies.security:deny_plain_http, kickside.fireflies.security:deny_metadata_http]
     meta:
       comment: kickside.data:pullable.pull for the meetings source (force_shape=event; metadata only, never enriches).
     source: file://pull_meetings.lua
@@ -47,7 +47,7 @@ entries:
   - name: pull_keys
     kind: function.lua
     security:
-      policies: [kickside.fireflies.security:secret_context_dispatch, kickside.fireflies.security:secret_context_read]
+      policies: [kickside.fireflies.security:secret_context_dispatch, kickside.fireflies.security:secret_context_read, kickside.fireflies.security:deny_private_http, kickside.fireflies.security:deny_plain_http, kickside.fireflies.security:deny_metadata_http]
     meta:
       comment: Keys-only Fireflies transcript listing used by Data Sync reconcile.
     source: file://pull_keys.lua
@@ -110,6 +110,7 @@ entries:
       pull_keys: kickside.fireflies.source:pull_keys
     config_schema:
       connection_id:
+        title: Fireflies connection
         picker: kickside-connection-trait-picker
         required: true
         provider: fireflies
@@ -136,6 +137,7 @@ entries:
       pull_keys: kickside.fireflies.source:pull_keys
     config_schema:
       connection_id:
+        title: Fireflies connection
         picker: kickside-connection-trait-picker
         required: true
         provider: fireflies

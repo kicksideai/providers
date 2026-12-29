@@ -15,6 +15,16 @@ local function define_tests()
             test.eq(decoded.nested.refresh_token, "[redacted]")
             test.eq(decoded.nested.normal, "visible")
         end)
+
+        test.it("scrubs bearer and api-key substrings inside container output strings", function()
+            local decoded: any = output.sanitize({
+                output = "Header Authorization: Bearer tok_secret_123 and X-Phantombuster-Key: pb_live_999 api_key=abc123",
+            })
+            test.is_nil((decoded.output:find("tok_secret_123", 1, true)))
+            test.is_nil((decoded.output:find("pb_live_999", 1, true)))
+            test.is_nil((decoded.output:find("abc123", 1, true)))
+            test.contains(decoded.output, "[redacted]")
+        end)
     end)
 end
 

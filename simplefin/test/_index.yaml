@@ -390,3 +390,49 @@ entries:
     source: file://privacy_component.lua
     imports:
       fixture: app:privacy_fixture
+
+  - name: protocol_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: simplefin
+    source: file://protocol_test.lua
+    method: run
+    modules: [base64]
+    imports:
+      test: wippy.test:test
+      protocol: kickside.simplefin.client:protocol
+
+  - name: output_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: simplefin
+    source: file://output_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+      output: kickside.simplefin.client:output
+
+  - name: pull_core_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: simplefin
+    source: file://pull_core_test.lua
+    method: run
+    imports:
+      pull_core: kickside.simplefin.source:pull_core
+      protocol: kickside.simplefin.client:protocol
+      test: wippy.test:test
+
+  - name: traits_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: simplefin
+    source: file://traits_test.lua
+    method: run
+    modules: [json, registry]
+    imports:
+      test: wippy.test:test

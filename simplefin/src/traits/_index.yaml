@@ -38,9 +38,10 @@ entries:
   - name: read_tool
     kind: function.lua
     security:
-      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress]
+      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress, kickside.simplefin.security:deny_plain_http, kickside.simplefin.security:deny_metadata_http]
     meta:
       type: tool
+      public: true
       mcp:
         required_scopes: [state.read]
       title: SimpleFIN Read
@@ -92,9 +93,9 @@ entries:
             "error": {"type": "string", "description": "Rejection message when success is false."},
             "code": {"type": "string", "description": "kickside.data error code of a rejected request."},
             "status_code": {"type": "integer", "description": "HTTP status of a rejected request."},
-            "accounts": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "institution": {"type": ["string", "object"]}, "currency": {"type": "string"}, "balance": {"type": "string"}, "balance_minor": {"type": "integer"}, "available_balance": {"type": "string"}, "balance_at": {"type": ["string", "number"]}, "holdings": {"type": "array", "items": {"type": "object"}}, "transactions": {"type": "array", "items": {"type": "object"}}, "account_id": {"type": "string"}, "account_name": {"type": "string"}, "inflow_minor": {"type": "integer"}, "outflow_minor": {"type": "integer"}, "net_minor": {"type": "integer"}, "count": {"type": "integer"}, "pending_count": {"type": "integer"}}}},
-            "transactions": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "posted": {"type": ["string", "number"]}, "posted_epoch": {"type": "number"}, "amount": {"type": "string"}, "amount_minor": {"type": "integer"}, "description": {"type": "string"}, "payee": {"type": "string"}, "memo": {"type": "string"}, "pending": {"type": "boolean"}, "account_name": {"type": "string"}, "currency": {"type": "string"}}}},
-            "holdings": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "symbol": {"type": "string"}, "description": {"type": "string"}, "shares": {"type": "string"}, "market_value": {"type": "string"}, "cost_basis": {"type": "string"}, "account_name": {"type": "string"}}}},
+            "accounts": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "institution": {"type": ["string", "object"]}, "org": {"type": ["string", "object"]}, "currency": {"type": "string"}, "balance": {"type": "string"}, "balance_minor": {"type": "integer"}, "available_balance": {"type": "string"}, "available_minor": {"type": "integer"}, "balance_at": {"type": ["string", "number"]}, "balance_epoch": {"type": "integer"}, "holdings": {"type": "array", "items": {"type": "object"}}, "transactions": {"type": "array", "items": {"type": "object"}}, "account_id": {"type": "string"}, "account_name": {"type": "string"}, "inflow_minor": {"type": "integer"}, "outflow_minor": {"type": "integer"}, "net_minor": {"type": "integer"}, "count": {"type": "integer"}, "pending_count": {"type": "integer"}}}},
+            "transactions": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "posted_at": {"type": "string"}, "posted": {"type": ["string", "number"]}, "posted_epoch": {"type": "number"}, "amount": {"type": "string"}, "amount_minor": {"type": "integer"}, "description": {"type": "string"}, "payee": {"type": "string"}, "memo": {"type": "string"}, "pending": {"type": "boolean"}, "account_name": {"type": "string"}, "currency": {"type": "string"}}}},
+            "holdings": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "symbol": {"type": "string"}, "description": {"type": "string"}, "quantity": {"type": "string"}, "shares": {"type": "string"}, "market_value": {"type": "string"}, "cost_basis": {"type": "string"}, "account_name": {"type": "string"}}}},
             "count": {"type": "integer"},
             "total": {"type": ["integer", "object"]},
             "start_at": {"type": "string"},
@@ -111,14 +112,3 @@ entries:
       protocol: kickside.simplefin.client:protocol
       output: kickside.simplefin.client:output
       types: kickside.simplefin.client:types
-
-  - name: traits_test
-    kind: function.lua
-    meta:
-      type: test
-      suite: simplefin
-    source: file://traits_test.lua
-    method: run
-    modules: [json, registry]
-    imports:
-      test: wippy.test:test

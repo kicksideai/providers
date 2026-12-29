@@ -51,14 +51,21 @@ local function define_tests()
             transport.snapshot = function(): any
                 return { success = true, data = { errors = {}, accounts = { {
                     id = "ACT-1", name = "Brokerage", currency = "USD", balance = "1500.00", balance_minor = 150000,
+                    available_balance = "1400.00", available_minor = 140000,
+                    balance_at = "2026-09-02T05:16:32Z", balance_epoch = 1788326192,
+                    institution = { domain = "bank.example", name = "Bank" },
                     org = { domain = "bank.example", name = "Bank" }, transactions = {},
-                    holdings = { { id = "H-1", symbol = "VTI", shares = "3", market_value = "750.00" } },
+                    holdings = { { id = "H-1", symbol = "VTI", quantity = "3", shares = "3", market_value = "750.00" } },
                 } } } }
             end
             local result: any, err = read_tool.handler({ action = "list_accounts" })
             transport.connect, transport.snapshot = saved_connect, saved_snapshot
             test.is_nil(err)
             test.eq(result.accounts[1].org.domain, "bank.example")
+            test.eq(result.accounts[1].institution.domain, "bank.example")
+            test.eq(result.accounts[1].available_minor, 140000)
+            test.eq(result.accounts[1].balance_at, "2026-09-02T05:16:32Z")
+            test.eq(result.accounts[1].balance_epoch, 1788326192)
             test.is_nil(result.accounts[1].holdings)
             test.is_nil(result.accounts[1].transactions)
             test.eq(result.accounts[1].balance_minor, 150000)

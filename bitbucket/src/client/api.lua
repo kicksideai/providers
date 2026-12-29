@@ -7,6 +7,44 @@ local types = require("types")
 local M = {}
 M._http = http_client
 
+local TIMEOUT = "30s"
+local MAX_RESPONSE_BODY = 10 * 1024 * 1024
+
+local function origin_of(url: any): string?
+    if type(url) ~= "string" or url == "" then return nil end
+    local scheme, authority = url:match("^([%a][%w%+%-%.]*)://([^/%?#]+)")
+    if not scheme or not authority then return nil end
+    scheme = scheme:lower()
+    local hostport = (authority:match("@(.+)$") or authority):lower()
+    local host, port = hostport:match("^(%[[^%]]+%]):?(%d*)$")
+    if not host then
+        host, port = hostport:match("^([^:]+):?(%d*)$")
+    end
+    if not host or host == "" then return nil end
+    if (scheme == "https" and port == "443") or (scheme == "http" and port == "80") then
+        port = ""
+    end
+    if port ~= nil and port ~= "" then
+        return scheme .. "://" .. host .. ":" .. port
+    end
+    return scheme .. "://" .. host
+end
+
+local function check_redirect_origin(expected_url: string, response: any): error?
+    local status = (type(response) == "table" and response.status_code or 0) :: integer
+    if status >= 300 and status < 400 then
+        return errors.new({ kind = errors.PERMISSION_DENIED, message = "Bitbucket API redirects are not permitted" })
+    end
+    if type(response) == "table" and type(response.url) == "string" and response.url ~= "" then
+        local expected = origin_of(expected_url)
+        local actual = origin_of(response.url)
+        if not expected or not actual or actual ~= expected then
+            return errors.new({ kind = errors.PERMISSION_DENIED, message = "Bitbucket API redirected to an untrusted origin" })
+        end
+    end
+    return nil
+end
+
 local function percent_encode(s: string): string
     return (s:gsub("[^%w%-%_%.%~]", function(c: string): string
         return string.format("%%%02X", string.byte(c))
@@ -46,13 +84,14 @@ local function build_url(path: string, query: { [string]: any }?): string
     table.sort(keys)
     local params: { string } = {}
     for _, key in ipairs(keys) do
+        local encoded_key = percent_encode(key)
         local value = (query :: { [string]: any })[key]
         if type(value) == "table" then
             for _, item in ipairs(value :: { any }) do
-                params[#params + 1] = key .. "=" .. percent_encode(tostring(item))
+                params[#params + 1] = encoded_key .. "=" .. percent_encode(tostring(item))
             end
         else
-            params[#params + 1] = key .. "=" .. percent_encode(tostring(value))
+            params[#params + 1] = encoded_key .. "=" .. percent_encode(tostring(value))
         end
     end
     if #params == 0 then return url end
@@ -94,9 +133,9 @@ local function body_message(body: any): string?
         if type(parsed.error.detail) == "string" and parsed.error.detail ~= "" then
             message = message .. ": " .. (parsed.error.detail :: string)
         end
-        return message
+        return message:sub(1, 512)
     end
-    return body :: string
+    return nil
 end
 
 -- extract_error maps a failed response onto (message, status_code, error_kind).
@@ -108,10 +147,10 @@ local function extract_error(response: any): (string, integer, string)
     end
     if status_code == 404 then return "not found (check the Bitbucket workspace)", status_code, types.ERROR_NOT_FOUND end
     if status_code == 429 then return "rate limited by Bitbucket", status_code, types.ERROR_RATE_LIMITED end
-    local message = body_message(type(response) == "table" and response.body or nil)
     if status_code >= 500 then
-        return "Bitbucket service error (HTTP " .. tostring(status_code) .. ")" .. (message and (": " .. message) or ""), status_code, types.ERROR_SERVER
+        return "Bitbucket service error (HTTP " .. tostring(status_code) .. ")", status_code, types.ERROR_SERVER
     end
+    local message = body_message(type(response) == "table" and response.body or nil)
     return message or ("request failed (HTTP " .. tostring(status_code) .. ")"), status_code, types.ERROR_REQUEST_FAILED
 end
 
@@ -119,7 +158,11 @@ end
 -- HTTP status, error kind, error body and headers); a request that cannot be
 -- sent is a typed error.
 function M.request(conn: types.Conn, method: string, path: string, body: any?, query: { [string]: any }?, raw: boolean?, form_body: boolean?): (types.Result?, error?)
-    local options: any = {headers = headers(conn.authorization)}
+    local options: any = {
+        headers = headers(conn.authorization),
+        timeout = TIMEOUT,
+        max_response_body = MAX_RESPONSE_BODY,
+    }
     if body ~= nil then
         if form_body then
             local pairs_out = {}
@@ -138,11 +181,15 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
         end
     end
     local redact = redaction.authorization(conn.authorization)
-    local response, err = M._http.request(method, build_url(path, query), options)
+    local url = build_url(path, query)
+    local response, err = M._http.request(method, url, options)
     if err then return nil, redact.wrap(err, "Bitbucket " .. method .. " " .. path .. " request failed") end
+    local redirect_err = check_redirect_origin(url, response)
+    if redirect_err then return nil, redirect_err end
     if response and response.status_code >= 200 and response.status_code < 300 then
         local data: any = nil
-        if raw then return ({success = true, data = {content = response.body or ""}, status_code = response.status_code :: integer, headers = response.headers} :: types.Result), nil end
+        local safe_headers = redact.value(response.headers)
+        if raw then return ({success = true, data = {content = response.body or ""}, status_code = response.status_code :: integer, headers = safe_headers} :: types.Result), nil end
         if response.body and response.body ~= "" then
             local parsed, decode_err = json.decode(response.body :: string)
             if decode_err then
@@ -151,23 +198,23 @@ function M.request(conn: types.Conn, method: string, path: string, body: any?, q
                     error = "invalid Bitbucket response: " .. redact.text(decode_err),
                     status_code = response.status_code :: integer,
                     error_kind = types.ERROR_INVALID_RESPONSE,
-                    headers = redact.value(response.headers),
+                    headers = safe_headers,
                 } :: types.Result)
             end
             data = parsed
         end
-        return ({ success = true, data = data, status_code = response.status_code :: integer, headers = response.headers } :: types.Result)
+        return ({ success = true, data = data, status_code = response.status_code :: integer, headers = safe_headers } :: types.Result)
     end
     local message, code, kind = extract_error(response)
     local response_headers = type(response) == "table" and response.headers or nil
     local error_body: any = nil
-    if type(response) == "table" and type(response.body) == "string" and response.body ~= "" then
+    if code < 500 and type(response) == "table" and type(response.body) == "string" and response.body ~= "" then
         local parsed = json.decode(response.body :: string)
-        error_body = type(parsed) == "table" and parsed or response.body
+        if type(parsed) == "table" then error_body = parsed end
     end
     return ({
         success = false,
-        data = redact.value(error_body),
+        data = error_body ~= nil and redact.value(error_body) or nil,
         error = redact.text(message),
         status_code = code,
         error_kind = kind,
