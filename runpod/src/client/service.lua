@@ -457,9 +457,9 @@ local function check_hourly_cap(conn: any, gpu_type_id: string, gpu_count: numbe
             local g = normalize_gpu(row)
             if g.id == gpu_type_id or g.display_name == gpu_type_id then
                 if cloud_type == "COMMUNITY" then
-                    unit_rate = g.community_price or g.lowest_uninterruptible_price
+                    unit_rate = g.community_price
                 else
-                    unit_rate = g.secure_price or g.lowest_uninterruptible_price
+                    unit_rate = g.secure_price
                 end
                 break
             end
@@ -519,7 +519,17 @@ function M.create_pod(connection_id: any, args: any, deadline: string?): (any?, 
         return nil, errors.new({ kind = errors.INVALID, message = "cloud_type must be SECURE or COMMUNITY" })
     end
 
-    local dc, dc_err = url_guard.validate_datacenter_id(a.datacenter_id ~= nil and a.datacenter_id or conn.default_datacenter_id)
+    local raw_dc: any = conn.default_datacenter_id
+    if a.datacenter_id ~= nil then
+        if type(a.datacenter_id) ~= "string" then
+            return nil, errors.new({ kind = errors.INVALID, message = "datacenter_id must be a string" })
+        end
+        local trimmed_dc = trim(a.datacenter_id)
+        if trimmed_dc ~= "" then
+            raw_dc = trimmed_dc
+        end
+    end
+    local dc, dc_err = url_guard.validate_datacenter_id(raw_dc)
     if dc_err then return nil, dc_err end
 
     local payload: { [string]: any } = {
@@ -538,10 +548,16 @@ function M.create_pod(connection_id: any, args: any, deadline: string?): (any?, 
         if vg_err then return nil, vg_err end
         payload.volumeInGb = vol_gb
     end
-    if type(a.network_volume_id) == "string" and a.network_volume_id ~= "" then
-        local nv_id, nv_err = url_guard.validate_id(a.network_volume_id, "network_volume_id")
-        if not nv_id then return nil, nv_err end
-        payload.networkVolumeId = nv_id
+    if a.network_volume_id ~= nil then
+        if type(a.network_volume_id) ~= "string" then
+            return nil, errors.new({ kind = errors.INVALID, message = "network_volume_id must be a string" })
+        end
+        local trimmed_nv = trim(a.network_volume_id)
+        if trimmed_nv ~= "" then
+            local nv_id, nv_err = url_guard.validate_id(trimmed_nv, "network_volume_id")
+            if not nv_id then return nil, nv_err end
+            payload.networkVolumeId = nv_id
+        end
     end
     if a.ports ~= nil then
         if type(a.ports) ~= "table" then

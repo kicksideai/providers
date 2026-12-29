@@ -195,6 +195,14 @@ local function canonical_ipv6(groups: { integer }): string
     )
 end
 
+local function split_ipv6_authority(authority: string): (string?, string?)
+    local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:(%d+)$")
+    if v6 then return v6, p end
+    local v6_only = authority:match("^%[([%da-fA-F:%.]+)%]$")
+    if v6_only then return v6_only, nil end
+    return nil, nil
+end
+
 -- Returns canonical "scheme://host[:port]" (with :443 omitted for https) for
 -- strict same-origin validation on HTTP responses.
 function M.origin_of(raw: any): string?
@@ -207,12 +215,12 @@ function M.origin_of(raw: any): string?
     if not authority or authority == "" or authority:find("@", 1, true) then return nil end
     local host, port_str
     if authority:sub(1, 1) == "[" then
-        local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:?(%d*)$")
+        local v6, p = split_ipv6_authority(authority)
         if not v6 then return nil end
         local groups = parse_ipv6_groups(v6)
         if not groups then return nil end
         host = "[" .. canonical_ipv6(groups) .. "]"
-        port_str = p ~= "" and p or nil
+        port_str = p
     else
         local h, p = authority:match("^([^:]+):(%d+)$")
         host = string.lower(h or authority)
@@ -257,7 +265,7 @@ function M.api_url(raw: any): (string?, error?)
     local host = authority
     local port_str: string? = nil
     if authority:sub(1, 1) == "[" then
-        local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:?(%d*)$")
+        local v6, p = split_ipv6_authority(authority)
         if not v6 then return nil, invalid("Invalid IPv6 host in api_url") end
         local groups = parse_ipv6_groups(v6)
         if not groups then return nil, invalid("Invalid IPv6 host in api_url") end
@@ -265,7 +273,7 @@ function M.api_url(raw: any): (string?, error?)
             return nil, invalid("Cloud metadata and link-local IPv6 addresses are not permitted")
         end
         host = "[" .. string.lower(v6) .. "]"
-        port_str = p ~= "" and p or nil
+        port_str = p
     else
         local h, p = authority:match("^([^:]+):(%d+)$")
         if authority:find(":", 1, true) and not p then
@@ -536,9 +544,9 @@ function M.redact(text: string, secrets: { string }): string
             out = out:gsub(esc, "[REDACTED]")
         end
     end
-    out = out:gsub("[Bb][Ee][Aa][Rr][Ee][Rr]%s+[^%s\"';,%)%]}]+", "Bearer [REDACTED]")
-    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]%s*:%s*)([^%s\"';,%)%]}]+%s+[^%s\"';,%)%]}]+)", "%1[REDACTED]")
-    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]%s*:%s*)([^%s\"';,%)%]}]+)", "%1[REDACTED]")
+    out = out:gsub("[Bb][Ee][Aa][Rr][Ee][Rr][ \t]+[^%s\"';,%)%]}]+", "Bearer [REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn][ \t]*:[ \t]*)([^%s\"';,%)%]}]+[ \t]+[^%s\"';,%)%]}]+)", "%1[REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn][ \t]*:[ \t]*)([^%s\"';,%)%]}]+)", "%1[REDACTED]")
     out = out:gsub("%-%-%-%-%-BEGIN [A-Z0-9 ]*PRIVATE KEY%-%-%-%-%-[%s%S]-%-%-%-%-%-END [A-Z0-9 ]*PRIVATE KEY%-%-%-%-%-", "[REDACTED PRIVATE KEY]")
     return out
 end

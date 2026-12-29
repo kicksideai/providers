@@ -259,8 +259,13 @@ local function define_tests()
                 "https://[::FFFF:169.254.169.254]/latest/meta-data/",
                 "https://[FD00:EC2::254]/latest/meta-data/",
                 "https://[0064:FF9B::A9FE:A9FE]/latest/meta-data/",
+                "https://[64:ff9b::100.100.100.200]/latest/meta-data/",
+                "https://[64:ff9b::6464:64c8]/latest/meta-data/",
+                "https://[64:ff9b::0.0.0.1]/latest/meta-data/",
                 "https://100.100.100.200/latest/meta-data/",
                 "https://0.0.0.0/latest/meta-data/",
+                "https://0.0.0.1/latest/meta-data/",
+                "https://0.1.2.3/latest/meta-data/",
                 "http://[::169.254.169.254]/latest/meta-data/",
                 "http://[::a9fe:a9fe]/latest/meta-data/",
                 "http://[64:ff9b::169.254.169.254]/latest/meta-data/",
@@ -272,10 +277,11 @@ local function define_tests()
             }) do
                 test.eq(deny_meta:evaluate(actor, "http_client.request", target), "deny", "expected deny for " .. target)
             end
-            -- Legitimate expanded IPv4-mapped private cluster address must NOT be over-blocked by deny_metadata_http
+            -- Legitimate expanded IPv4-mapped private cluster addresses must NOT be over-blocked by deny_metadata_http
             test.eq(deny_meta:evaluate(actor, "http_client.request", "https://[0:0:0:0:0:ffff:10.0.0.1]:6443/version"), "undefined")
+            test.eq(deny_meta:evaluate(actor, "http_client.request", "https://[::ffff:0a00:0001]:6443/version"), "undefined")
 
-            -- Resolved-IP deny_metadata_ip overrides allow_cluster_private_http on metadata/link-local/unspecified IPs (including uppercase & expanded IPv6)
+            -- Resolved-IP deny_metadata_ip overrides allow_cluster_private_http on metadata/link-local/unspecified IPs (including 0.0.0.0/8, NAT64, uppercase & expanded IPv6)
             local allow_priv = assert(security.policy("kickside.kubernetes.security:allow_cluster_private_http"))
             local deny_meta_ip = assert(security.policy("kickside.kubernetes.security:deny_metadata_ip"))
             local combined = assert(security.new_scope({ allow_priv, deny_meta_ip }))
@@ -284,6 +290,9 @@ local function define_tests()
                 "169.254.170.2",
                 "169.254.169.253",
                 "0.0.0.0",
+                "0.0.0.1",
+                "0.1.2.3",
+                "0.255.255.255",
                 "100.100.100.200",
                 "fd00:ec2::254",
                 "FD00:EC2::254",
@@ -296,25 +305,31 @@ local function define_tests()
                 "::",
                 "0:0:0:0:0:0:0:0",
                 "::0.0.0.0",
+                "::0.1.2.3",
                 "::ffff:169.254.169.254",
                 "::FFFF:169.254.169.254",
                 "::ffff:a9fe:a9fe",
                 "::FFFF:A9FE:A9FE",
                 "::ffff:0.0.0.1",
                 "::FFFF:0.0.0.1",
+                "::ffff:0:1",
                 "0:0:0:0:0:ffff:169.254.169.254",
                 "0:0:0:0:0:FFFF:169.254.169.254",
                 "0:0:0:0:0:ffff:a9fe:a9fe",
                 "0:0:0:0:0:FFFF:A9FE:A9FE",
                 "0:0:0:0:0:ffff:0.0.0.1",
                 "0:0:0:0:0:FFFF:0.0.0.1",
+                "64:ff9b::100.100.100.200",
+                "64:ff9b::6464:64c8",
+                "64:ff9b::0.0.0.1",
+                "64:ff9b::0:1",
                 "0064:ff9b::169.254.169.254",
                 "64:FF9B::A9FE:A9FE",
                 "0064:FF9B::A9FE:A9FE",
             }) do
                 test.eq(combined:evaluate(actor, "http_client.private_ip", blocked_ip), "deny", "expected private_ip deny for " .. blocked_ip)
             end
-            for _, cluster_ip in ipairs({ "10.0.0.10", "192.168.1.10", "172.16.0.5", "0:0:0:0:0:ffff:10.0.0.1" }) do
+            for _, cluster_ip in ipairs({ "10.0.0.1", "10.0.0.10", "192.168.1.10", "172.16.0.5", "0:0:0:0:0:ffff:10.0.0.1", "::ffff:0a00:0001" }) do
                 test.eq(combined:evaluate(actor, "http_client.private_ip", cluster_ip), "allow", "expected cluster ip allow for " .. cluster_ip)
             end
 

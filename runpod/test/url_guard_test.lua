@@ -78,6 +78,10 @@ local function define_tests()
             test.is_true(clean:find("Zm9vOmJhcg==", 1, true) == nil)
             test.is_true(clean:find("rpa_anotherFAKEtoken99", 1, true) == nil)
             test.is_true(clean:find("[REDACTED]", 1, true) ~= nil)
+
+            -- Multi-line text must not bleed across newlines
+            local ml = url_guard.redact("Authorization:\nnext_line_kept", {})
+            test.is_true(ml:find("next_line_kept", 1, true) ~= nil, "redaction must not cross newlines: " .. ml)
         end)
 
         test.it("honors explicit endpoint_api override while enforcing scheme, port, loopback, metadata, and traversal checks", function()
@@ -155,6 +159,8 @@ local function define_tests()
             test.eq(url_guard.origin_of("https://API.RunPod.IO:443/v2/pods"), "https://api.runpod.io")
             test.eq(url_guard.origin_of("https://api.runpod.io:8443/v2/pods"), "https://api.runpod.io:8443")
             test.eq(url_guard.origin_of("http://127.0.0.1:80/v2/pods"), "http://127.0.0.1")
+            test.is_nil(url_guard.origin_of("https://[fd00::1]6443/v2/pods"))
+            test.is_nil(url_guard.origin_of("https://[fd00::1]:/v2/pods"))
         end)
     end)
 end

@@ -91,6 +91,14 @@ local function is_metadata_or_bad_host(host: string): boolean
     return false
 end
 
+local function split_ipv6_authority(authority: string): (string?, string?)
+    local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:(%d+)$")
+    if v6 then return v6, p end
+    local v6_only = authority:match("^%[([%da-fA-F:%.]+)%]$")
+    if v6_only then return v6_only, nil end
+    return nil, nil
+end
+
 local function parse_authority(authority: string): (string?, integer?, error?)
     if authority == "" or authority:find("@", 1, true) then
         return nil, nil, invalid("RunPod URL must not embed credentials")
@@ -98,12 +106,12 @@ local function parse_authority(authority: string): (string?, integer?, error?)
     local host: string
     local port_str: string? = nil
     if authority:sub(1, 1) == "[" then
-        local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:?(%d*)$")
+        local v6, p = split_ipv6_authority(authority)
         if not v6 then
             return nil, nil, invalid("RunPod URL has an invalid IPv6 host or port")
         end
         host = "[" .. string.lower(v6) .. "]"
-        port_str = p ~= "" and p or nil
+        port_str = p
     else
         local raw_host, p = authority:match("^([^:]+):(%d+)$")
         if authority:find(":", 1, true) and not p then
@@ -278,9 +286,9 @@ function M.redact(text: any, secrets: { string }?): string
             end
         end
     end
-    out = out:gsub("[Bb][Ee][Aa][Rr][Ee][Rr]%s+[^%s\"';,%)%]}]+", "Bearer [REDACTED]")
-    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]%s*:%s*)([^%s\"';,%)%]}]+%s+[^%s\"';,%)%]}]+)", "%1[REDACTED]")
-    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]%s*:%s*)([^%s\"';,%)%]}]+)", "%1[REDACTED]")
+    out = out:gsub("[Bb][Ee][Aa][Rr][Ee][Rr][ \t]+[^%s\"';,%)%]}]+", "Bearer [REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn][ \t]*:[ \t]*)([^%s\"';,%)%]}]+[ \t]+[^%s\"';,%)%]}]+)", "%1[REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn][ \t]*:[ \t]*)([^%s\"';,%)%]}]+)", "%1[REDACTED]")
     out = out:gsub("rpa_[A-Za-z0-9_%-]+", "[REDACTED]")
     return out
 end

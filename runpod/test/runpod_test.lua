@@ -219,10 +219,12 @@ local function define_tests()
                 api_key = stub_key,
                 access_mode = "read_write",
                 default_cloud_type = "SECURE",
+                default_datacenter_id = "US-TX-3",
                 max_hourly_usd = "0.65",
             }
             local post_calls = 0
-            with_mocks(cfg, function(method, url)
+            local last_payload: any = nil
+            with_mocks(cfg, function(method, url, opts)
                 if method == "GET" and url:find("/v2/catalog/gpus", 1, true) then
                     return {
                         status_code = 200,
@@ -231,11 +233,20 @@ local function define_tests()
                                 { id = "NVIDIA H100 80GB HBM3", displayName = "H100 SXM", memoryInGb = 80, securePrice = 2.69, communityPrice = 1.99 },
                                 { id = "NVIDIA RTX A5000", displayName = "RTX A5000", memoryInGb = 24, securePrice = 0.27, communityPrice = 0.16 },
                                 { id = "NO-PRICE-GPU", displayName = "No Price", memoryInGb = 24 },
+                                {
+                                    id = "LOWEST-ONLY-GPU",
+                                    displayName = "Lowest Only",
+                                    memoryInGb = 48,
+                                    securePrice = nil,
+                                    communityPrice = nil,
+                                    lowestPrice = { uninterruptablePrice = 0.15, minimumBidPrice = 0.10 },
+                                },
                             },
                         }),
                     }, nil
                 elseif method == "POST" and url == "https://api.runpod.io/v2/pods" then
                     post_calls = post_calls + 1
+                    last_payload = json.decode(opts.body)
                     return { status_code = 201, body = json.encode({ id = "pod-new", name = "cheap-box", desiredStatus = "RUNNING" }) }, nil
                 end
                 return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
@@ -290,16 +301,32 @@ local function define_tests()
                 test.eq(e_np:kind(), errors.INVALID)
                 test.eq(post_calls, 0)
 
-                -- Within cap (1 * 0.27 <= 0.65) -> succeeds
+                -- GPU missing securePrice/communityPrice MUST NOT fall back to unqualified lowestPrice
+                for _, tier in ipairs({ "SECURE", "COMMUNITY" }) do
+                    local r_lo, e_lo = service.create_pod("conn-1", {
+                        name = "lowest-fallback-attempt",
+                        image = "runpod/pytorch:2.4",
+                        gpu_type_id = "LOWEST-ONLY-GPU",
+                        cloud_type = tier,
+                    })
+                    test.is_nil(r_lo)
+                    test.not_nil(e_lo)
+                    test.eq(e_lo:kind(), errors.INVALID)
+                    test.eq(post_calls, 0)
+                end
+
+                -- Within cap (1 * 0.27 <= 0.65) -> succeeds, and empty datacenter_id preserves default_datacenter_id
                 local r3, e3 = service.create_pod("conn-1", {
                     name = "cheap-box",
                     image = "runpod/pytorch:2.4",
                     gpu_type_id = "NVIDIA RTX A5000",
+                    datacenter_id = "  ",
                     ports = { "8888/http" },
                 })
                 test.is_nil(e3)
                 test.is_true(r3.success)
                 test.eq(r3.pod.id, "pod-new")
+                test.eq(last_payload.dataCenterId, "US-TX-3")
                 test.eq(post_calls, 1)
             end)
 
@@ -362,6 +389,8 @@ local function define_tests()
                     { name = "p", image = "img:1", gpu_type_id = "gpu", volume_gb = nan },
                     { name = "p", image = "img:1", gpu_type_id = "gpu", cloud_type = "INVALID" },
                     { name = "p", image = "img:1", gpu_type_id = "gpu", ports = "8888/http" },
+                    { name = "p", image = "img:1", gpu_type_id = "gpu", datacenter_id = 123 },
+                    { name = "p", image = "img:1", gpu_type_id = "gpu", network_volume_id = 123 },
                 }) do
                     local r, e = service.create_pod("conn-1", bad_args)
                     test.is_nil(r)

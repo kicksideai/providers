@@ -66,6 +66,8 @@ local function define_tests()
                 "https://10.0.0.1:6443/api/../secrets",
                 "https://10.0.0.1:6443/api/%2e%2e",
                 "https://10.0.0.1:99999",
+                "https://[fd00::1]6443",
+                "https://[fd00::1]:",
                 "https://bad..host:6443",
             }) do
                 local u, err = validate.api_url(bad)
@@ -163,11 +165,13 @@ local function define_tests()
             local _, bad_inf = validate.clamp_int(math.huge, 200, 1, 2000, "tail_lines")
             test.not_nil(bad_inf)
 
-            -- Canonical IPv6 origin comparison
+            -- Canonical IPv6 origin comparison and strict IPv6 :port rejection
             test.eq(
                 validate.origin_of("https://[FD00:0000:0000:0000:0000:0000:0000:0001]:6443/api"),
                 validate.origin_of("https://[fd00::1]:6443/version")
             )
+            test.is_nil(validate.origin_of("https://[fd00::1]6443/api"))
+            test.is_nil(validate.origin_of("https://[fd00::1]:/api"))
 
             -- sanitize_private_context validates allowlist, types, URL normalization, and allowed_namespaces
             local clean, c_err = validate.sanitize_private_context({
@@ -216,6 +220,10 @@ local function define_tests()
             local safe_json = validate.redact(single_json, { tok })
             test.is_true(safe_json:find('"ok":true}', 1, true) ~= nil, "redact must not truncate single-line JSON: " .. safe_json)
             test.is_true(safe_json:find("bearer_hint", 1, true) == nil)
+
+            -- Multi-line logs must not bleed across newlines
+            local multiline = validate.redact("Authorization:\nnext_line_kept", { tok })
+            test.is_true(multiline:find("next_line_kept", 1, true) ~= nil, "redact must not cross newlines: " .. multiline)
         end)
     end)
 end
