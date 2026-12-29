@@ -31,7 +31,7 @@ end
 
 local function define_tests()
     local stub_token = "vcp_" .. "stubVercelToken00001111"
-    local stub_webhook_secret = "whsec_test_vercel_secret_987654"
+    local stub_webhook_secret = "test-webhook-secret"
 
     test.describe("vercel REST service", function()
         test.it("verifies user and team_id on test_connection and discovers filtered projects", function()
@@ -332,7 +332,7 @@ local function define_tests()
                 access_mode = "read_write",
                 allowed_project_ids = "prj_web",
             }
-            local env_secret_val = "s3cr3t_API_KEY_xyz987654"
+            local env_secret_val = "test-env-value-000"
             with_mocks(cfg, function(method, url, opts)
                 if method == "GET" and url:find("/v9/projects/web-prod", 1, true) then
                     return { status_code = 200, body = json.encode({ id = "prj_web", name = "web-prod", framework = "nextjs" }) }, nil

@@ -340,7 +340,7 @@ local function define_tests()
                 impl_id = "kickside.vercel.connection:connection",
                 meta = { class = "connection", provider = "vercel", title = "Contract Vercel" },
                 private_context = {
-                    token = "vcp_contractStub00001111",
+                    token = "test-token-value",
                     webhook_secret = wh_secret,
                     access_mode = "read_only",
                 },
