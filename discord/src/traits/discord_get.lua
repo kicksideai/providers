@@ -72,7 +72,8 @@ function M.handler(args: any): (any?, error?)
     local conn, conn_err = open()
     if conn_err then return nil, conn_err end
 
-    local limit = math.floor(tonumber(args.limit) or DEFAULT_LIMIT)
+    local raw_limit = tonumber(args.limit)
+    local limit = (raw_limit and raw_limit > 0 and raw_limit < math.huge) and math.floor(raw_limit) or DEFAULT_LIMIT
     local cursor = trim(args.cursor)
 
     if action == "list_guilds" then
@@ -103,7 +104,9 @@ function M.handler(args: any): (any?, error?)
     elseif action == "list_channels" then
         limit = math.max(1, math.min(limit, 100))
         local offset = cursor == "" and 0 or tonumber(cursor)
-        if not offset or offset < 0 or offset ~= math.floor(offset) then return tool_result.domain_error("cursor must be a nonnegative channel offset") end
+        if not offset or offset ~= offset or offset < 0 or offset == math.huge or offset ~= math.floor(offset) then
+            return tool_result.domain_error("cursor must be a nonnegative channel offset")
+        end
         local r, err = M._api.list_guild_channels(conn, guild_id)
         if err then return nil, err end
         if not r.success then return discord_error(r) end

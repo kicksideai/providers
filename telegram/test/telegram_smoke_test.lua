@@ -91,7 +91,13 @@ local function define_tests()
 
         test.it("publishes the supervised polling service", function()
             get("kickside.telegram.polling:polling.service")
-            get("kickside.telegram.polling:worker")
+            local worker_entry = get("kickside.telegram.polling:worker")
+            local sec = value(worker_entry, "security") or {}
+            local has_offset_trust = false
+            for _, p in ipairs(sec.policies or {}) do
+                if p == "kickside.telegram.polling:polling_offset_trust" then has_offset_trust = true end
+            end
+            test.is_true(has_offset_trust, "polling worker must attach polling_offset_trust to persist polling_offset")
             get("kickside.telegram.polling:dm_dispatch_proc")
             get("kickside.telegram.polling:channel_dispatch_proc")
         end)

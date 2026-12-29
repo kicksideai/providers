@@ -240,6 +240,10 @@ local function define_tests()
                 local bad_m: any = discord_get.handler({ action = "get_messages", channel_id = "c1" })
                 test.is_false(bad_m.success)
                 test.contains(bad_m.error, "unexpected response")
+
+                local inf_cursor: any = discord_get.handler({ action = "list_channels", guild_id = "g1", cursor = "1e309" })
+                test.is_false(inf_cursor.success)
+                test.contains(inf_cursor.error, "nonnegative channel offset")
             end)
         end)
 

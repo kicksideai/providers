@@ -24,10 +24,31 @@ entries:
       comment: Process registry name of the Telegram polling hub.
     source: file://consts.lua
 
+  - name: polling_offset_trust
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Allows the Telegram polling worker to persist its polling_offset on Telegram connection components only.
+    policy:
+      resources: '*'
+      actions: component.runtime_meta.write
+      effect: allow
+      conditions:
+        - field: meta.class
+          operator: eq
+          value: connection
+        - field: meta.provider
+          operator: eq
+          value: telegram
+
   - name: worker
     kind: process.lua
     security:
-      policies: [kickside.telegram.security:secret_private_dispatch, kickside.telegram.security:secret_context_read]
+      policies:
+        - kickside.telegram.security:secret_private_dispatch
+        - kickside.telegram.security:secret_context_read
+        - kickside.telegram.polling:polling_offset_trust
     meta:
       comment: One per-connection Telegram long-poll worker; forwards updates to DM/channel receivers.
     source: file://worker.lua

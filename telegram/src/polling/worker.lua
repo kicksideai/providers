@@ -64,17 +64,44 @@ local function ensure_webhook_deleted(client: any, conn: any, events_ch: any, wa
     end
 end
 
+local function load_persisted_offset(component_id: string): number?
+    if component_id == "" then return nil end
+    local rows, err = component.query({
+        component_ids = { component_id },
+        include = { meta = true },
+        limit = 1,
+    })
+    if err or type(rows) ~= "table" or type(rows[1]) ~= "table" then return nil end
+    local meta = (rows[1] :: any).meta
+    local raw = type(meta) == "table" and tonumber((meta :: any).polling_offset) or nil
+    if raw and raw == raw and raw >= 0 and raw < math.huge and raw == math.floor(raw) then
+        return raw
+    end
+    return nil
+end
+
+local function save_persisted_offset(component_id: string, offset: number): (boolean, any?)
+    if component_id == "" then return false, "component_id is empty" end
+    return component.set_runtime_meta(component_id, { polling_offset = offset })
+end
+
 function M._run_loop(conn: any, args: any, events_ch: any, deps: any?): number?
     local d = type(deps) == "table" and deps or {}
     local client = d.api or api
     local dispatch_fn = d.dispatch or dispatch
     local wait_fn = d.wait_or_stop or wait_or_stop
+    local load_offset_fn = d.load_offset or load_persisted_offset
+    local save_offset_fn = d.save_offset or save_persisted_offset
     local offset: number? = d.initial_offset
+    if offset == nil then
+        offset = load_offset_fn(conn.component_id)
+    end
+    local persisted_offset: number? = offset
 
     if not ensure_webhook_deleted(client, conn, events_ch, wait_fn) then
         return offset
     end
-    log:info("telegram polling worker started", { component_id = conn.component_id })
+    log:info("telegram polling worker started", { component_id = conn.component_id, initial_offset = offset })
 
     while true do
         local poll_ch = channel.new(1)
@@ -121,6 +148,18 @@ function M._run_loop(conn: any, args: any, events_ch: any, deps: any?): number?
                 end
                 local update_id = type(update) == "table" and tonumber((update :: any).update_id) or nil
                 if update_id then offset = update_id + 1 end
+            end
+            if offset ~= nil and offset ~= persisted_offset then
+                local saved, save_err = save_offset_fn(conn.component_id, offset)
+                if saved then
+                    persisted_offset = offset
+                else
+                    log:warn("telegram polling offset persist failed", {
+                        component_id = conn.component_id,
+                        offset = offset,
+                        error = tostring(save_err),
+                    })
+                end
             end
         end
     end

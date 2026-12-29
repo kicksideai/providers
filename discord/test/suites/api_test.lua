@@ -98,6 +98,33 @@ local function define_tests()
             test.eq(calls[2].query.limit, "100")
             test.eq(calls[2].query.before, "m0")
         end)
+
+        test.it("sets default timeout and max_response_body and honors expired deadlines", function()
+            local seen_opts: any = nil
+            local call_count = 0
+            local original = api._http
+            api._http = {
+                request = function(_method: string, _url: string, opts: any): (any, any)
+                    call_count = call_count + 1
+                    seen_opts = opts
+                    return { status_code = 200, body = "{}" }, nil
+                end,
+            }
+            local ok, test_err = pcall(function()
+                local res, err = api.get({ bot_token = "tok" }, "/users/@me")
+                test.is_nil(err)
+                test.is_true(res.success)
+                test.eq(seen_opts.timeout, "30s")
+                test.eq(seen_opts.max_response_body, 10 * 1024 * 1024)
+
+                local expired_res, expired_err = api.get({ bot_token = "tok", deadline = "2000-01-01T00:00:00Z" }, "/users/@me")
+                test.is_nil(expired_res)
+                test.is_true(errors.is(expired_err, errors.TIMEOUT))
+                test.eq(call_count, 1, "expired deadline must fail before calling http")
+            end)
+            api._http = original
+            if not ok then error(test_err) end
+        end)
     end)
 end
 

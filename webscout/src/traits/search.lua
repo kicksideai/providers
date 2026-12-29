@@ -76,7 +76,7 @@ local function handle(args: any, deps: Deps?): (JsonMap?, error?)
     local offset = 0
     if args.cursor ~= nil then
         local parsed = type(args.cursor) == "string" and tonumber(args.cursor) or nil
-        if not parsed or parsed < 0 or parsed ~= math.floor(parsed) then
+        if not parsed or parsed ~= parsed or parsed < 0 or parsed == math.huge or parsed ~= math.floor(parsed) then
             return tool_result.fail(errors.INVALID, "cursor must be a next_cursor value from a previous WebSearch result")
         end
         offset = parsed :: number

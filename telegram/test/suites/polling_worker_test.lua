@@ -26,6 +26,8 @@ local function define_tests()
             worker._run_loop({ component_id = "c1", bot_token = "tok" }, { component_id = "c1", host = "h" }, events_ch, {
                 api = fake_api,
                 dispatch = function() return true end,
+                load_offset = function() return nil end,
+                save_offset = function() return true, nil end,
                 wait_or_stop = function()
                     waits = waits + 1
                     return false
@@ -73,11 +75,74 @@ local function define_tests()
             local final_offset = worker._run_loop({ component_id = "c1", bot_token = "tok" }, { component_id = "c1", host = "h" }, events_ch, {
                 api = fake_api,
                 dispatch = function() return true end,
+                load_offset = function() return nil end,
+                save_offset = function() return true, nil end,
                 wait_or_stop = function() return false end,
             })
             test.eq(max_in_flight, 1, "must never have >1 concurrent getUpdates in flight")
             test.eq(poll_calls, 2)
             test.eq(final_offset, 11)
+        end)
+
+        test.it("persists offset after each committed batch and resumes from persisted offset across restarts", function()
+            local stored_offset: number? = nil
+            local save_calls = 0
+
+            local function make_store()
+                return {
+                    load_offset = function() return stored_offset end,
+                    save_offset = function(_id: string, val: number)
+                        save_calls = save_calls + 1
+                        stored_offset = val
+                        return true, nil
+                    end,
+                }
+            end
+
+            -- Run 1: processes update 41, persists offset 42, then stops on CANCEL before next poll ack.
+            local ev1 = channel.new(4)
+            local store1 = make_store()
+            local run1_polls = 0
+            worker._run_loop({ component_id = "c1", bot_token = "tok" }, { component_id = "c1", host = "h" }, ev1, {
+                api = {
+                    delete_webhook = function() return { success = true, data = true }, nil end,
+                    get_updates = function(_conn: any, opts: any)
+                        run1_polls = run1_polls + 1
+                        if run1_polls == 1 then
+                            test.is_nil(opts.offset)
+                            return { success = true, data = { { update_id = 41, message = { chat = { type = "private" } } } } }, nil
+                        end
+                        ev1:send({ kind = process.event.CANCEL })
+                        return { success = true, data = {} }, nil
+                    end,
+                },
+                dispatch = function() return true end,
+                load_offset = store1.load_offset,
+                save_offset = store1.save_offset,
+                wait_or_stop = function() return false end,
+            })
+            test.eq(stored_offset, 42)
+            test.eq(save_calls, 1)
+
+            -- Run 2 (restarted worker): must load persisted offset 42 on its very first getUpdates call!
+            local ev2 = channel.new(4)
+            local store2 = make_store()
+            local first_offset_seen: number? = nil
+            worker._run_loop({ component_id = "c1", bot_token = "tok" }, { component_id = "c1", host = "h" }, ev2, {
+                api = {
+                    delete_webhook = function() return { success = true, data = true }, nil end,
+                    get_updates = function(_conn: any, opts: any)
+                        first_offset_seen = opts.offset
+                        ev2:send({ kind = process.event.CANCEL })
+                        return { success = true, data = {} }, nil
+                    end,
+                },
+                dispatch = function() return true end,
+                load_offset = store2.load_offset,
+                save_offset = store2.save_offset,
+                wait_or_stop = function() return false end,
+            })
+            test.eq(first_offset_seen, 42, "restarted worker must resume from persisted polling_offset")
         end)
     end)
 end

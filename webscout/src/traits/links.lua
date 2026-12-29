@@ -122,13 +122,13 @@ local function handle(args: any, deps: any?)
     if type(absolute_only) ~= "boolean" then absolute_only = true end
     local limit = args.limit
     if limit == nil then limit = DEFAULT_LIMIT end
-    if type(limit) ~= "number" or limit < 1 or limit ~= math.floor(limit) then
+    if type(limit) ~= "number" or not (limit >= 1 and limit < math.huge) or limit ~= math.floor(limit) then
         return tool_result.fail(errors.INVALID, "limit must be a positive integer")
     end
     local offset = 0
     if args.cursor ~= nil then
         local parsed = type(args.cursor) == "string" and tonumber(args.cursor) or nil
-        if not parsed or parsed < 0 or parsed ~= math.floor(parsed) then
+        if not parsed or parsed ~= parsed or parsed < 0 or parsed == math.huge or parsed ~= math.floor(parsed) then
             return tool_result.fail(errors.INVALID, "cursor must be a next_cursor value from a previous FetchAllLinks result")
         end
         offset = parsed :: number

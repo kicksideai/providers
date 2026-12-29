@@ -254,6 +254,16 @@ local function define_tests()
             test.is_true(found["docs/guide.html"])
             test.is_true(found["https://cdn.example/img.png"])
             test.eq(rel.total_links, 4, "dangerous and non-http schemes must be excluded")
+
+            local _, inf_cursor_err = links.handle({ url = "https://fixture.example/page", cursor = "1e309" }, {
+                client = responder(page, nil, {}),
+            })
+            test.is_true(errors.is(inf_cursor_err, errors.INVALID))
+
+            local _, inf_limit_err = links.handle({ url = "https://fixture.example/page", limit = math.huge }, {
+                client = responder(page, nil, {}),
+            })
+            test.is_true(errors.is(inf_limit_err, errors.INVALID))
         end)
     end)
 end

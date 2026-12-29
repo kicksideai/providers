@@ -12,6 +12,23 @@ M._http = http_client :: any
 -- bounded retry so a burst (e.g. an agent sending several messages) backs off
 -- rather than hammering and risking a global limit / Cloudflare ban.
 local MAX_RETRIES = 3
+local DEFAULT_TIMEOUT_SECS = 30
+local MAX_RESPONSE_BODY = 10 * 1024 * 1024
+
+local function resolve_timeout(deadline: any): (string?, error?)
+    if type(deadline) ~= "string" or deadline == "" then
+        return tostring(DEFAULT_TIMEOUT_SECS) .. "s", nil
+    end
+    local parsed, parse_err = time.parse(time.RFC3339, deadline)
+    if parse_err or not parsed then
+        return nil, errors.new({ kind = errors.INVALID, message = "Invalid caller deadline" })
+    end
+    local remaining = math.min(DEFAULT_TIMEOUT_SECS, math.floor(parsed:sub(time.now()):seconds()))
+    if remaining < 1 then
+        return nil, errors.new({ kind = errors.TIMEOUT, message = "Discord request deadline elapsed" })
+    end
+    return tostring(remaining) .. "s", nil
+end
 
 -- retry_after_ms(response): the 429 wait from the JSON body's retry_after
 -- (seconds, possibly fractional) or the Retry-After header, clamped to a sane
@@ -138,8 +155,13 @@ end
 
 local send_request = capacity_http.wrap(function(conn: types.Conn, method: string, path: string, body: any?, query: { [string]: any }?, max_retries: number): (types.Result?, error?)
     if conn.component_id then max_retries = 0 end
-    local opts: { headers: { [string]: string }, body: string?, form: { [string]: string }?, files: { any }? } =
-        { headers = M.headers(conn.bot_token) }
+    local timeout_str, timeout_err = resolve_timeout((conn :: any).deadline)
+    if timeout_err or not timeout_str then return nil, timeout_err end
+    local opts: { headers: { [string]: string }, body: string?, form: { [string]: string }?, files: { any }?, timeout: string, max_response_body: number } = {
+        headers = M.headers(conn.bot_token),
+        timeout = timeout_str,
+        max_response_body = MAX_RESPONSE_BODY,
+    }
     if body ~= nil then
         local body_err = set_body(opts, body)
         if body_err then return nil, body_err end
@@ -280,15 +302,16 @@ function M.get_channel_messages(conn: types.Conn, channel_id: string, limit: any
 end
 
 -- Message listing for the data-sync source: single attempt (no in-process 429
--- sleep) with optional `after` anchor for forward snowflake pagination. Discord
--- caps limit at 100 and answers newest-first.
-function M.list_channel_messages(conn: types.Conn, channel_id: string, opts: { limit: number?, after: string? }?): (types.Result?, error?)
+-- sleep) with optional `after` (forward pagination) or `before` (backward edit
+-- sweep) snowflake anchor. Discord caps limit at 100 and answers newest-first.
+function M.list_channel_messages(conn: types.Conn, channel_id: string, opts: { limit: number?, after: string?, before: string? }?): (types.Result?, error?)
     local o = opts or {}
     local n = tonumber(o.limit) or 50
     if n < 1 then n = 1 elseif n > 100 then n = 100 end
-    local query = { limit = tostring(math.floor(n)), after = nil :: string? }
+    local query: { [string]: any } = { limit = tostring(math.floor(n)) }
     if type(o.after) == "string" and o.after ~= "" then query.after = o.after end
-    return M.request_json_once(conn, "GET", "/channels/" .. encode_segment(channel_id) .. "/messages", nil, query :: { [string]: any })
+    if type(o.before) == "string" and o.before ~= "" then query.before = o.before end
+    return M.request_json_once(conn, "GET", "/channels/" .. encode_segment(channel_id) .. "/messages", nil, query)
 end
 
 -- Single-attempt write variants for the data-sync sink; a 429 surfaces

@@ -393,6 +393,14 @@ local function define_tests()
             })
             test.is_nil(nan_res)
             test.is_true(errors.is(nan_err, errors.INVALID))
+
+            local inf_res, inf_err = dispatch.handle({ query = "inf cursor", cursor = "1e309" }, {
+                config = config_of("google"),
+                providers = installed({ GOOGLE }),
+                call = caller({ ["kickside.webscout.providers.google:available"] = true }, calls),
+            })
+            test.is_nil(inf_res)
+            test.is_true(errors.is(inf_err, errors.INVALID))
         end)
     end)
 end
