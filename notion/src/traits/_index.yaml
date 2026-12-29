@@ -30,9 +30,14 @@ entries:
   - name: read_tool
     kind: function.lua
     security:
-      policies: [kickside.notion.security:secret_context_dispatch, kickside.notion.security:secret_context_read]
+      policies:
+        - kickside.notion.security:secret_context_dispatch
+        - kickside.notion.security:secret_context_read
+        - kickside.notion.security:deny_private_http
+        - kickside.notion.security:deny_plain_http
     meta:
       type: tool
+      public: true
       title: Notion Read
       llm_alias: NotionRead
       llm_description: Read Notion using named API operations. params is validated separately for each action. Responses
@@ -741,9 +746,14 @@ entries:
   - name: write_tool
     kind: function.lua
     security:
-      policies: [kickside.notion.security:secret_context_dispatch, kickside.notion.security:secret_context_read]
+      policies:
+        - kickside.notion.security:secret_context_dispatch
+        - kickside.notion.security:secret_context_read
+        - kickside.notion.security:deny_private_http
+        - kickside.notion.security:deny_plain_http
     meta:
       type: tool
+      public: true
       approval: { required: true, approve_all: true }
       title: Notion Write
       llm_alias: NotionWrite
@@ -1619,3 +1629,50 @@ entries:
       service: kickside.notion.client:service
       types: kickside.connection.client:types
       tool_result: kickside.contract:tool_result
+  - name: manager
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Notion Manager
+      public: true
+      comment: Full read access plus approval-gated write access across Notion pages, blocks, data sources, and comments.
+      icon: tabler:brand-notion
+      tags:
+        - notion
+        - read-write
+      provider: notion
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: >-
+      You have read access to Notion via NotionRead and approval-gated write access via NotionWrite.
+      Search and inspect pages, blocks, and data sources with NotionRead before proposing any
+      modification. Every NotionWrite call (creating/updating/moving pages, editing blocks,
+      managing data sources, comments, or file uploads) requires explicit human approval before
+      execution.
+    tools:
+      - kickside.notion.traits:read_tool
+      - kickside.notion.traits:write_tool
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Notion Reader
+      comment: Read-only access to Notion pages, Markdown, blocks, databases, data sources, comments, and users.
+      icon: tabler:brand-notion
+      tool_ids:
+        - kickside.notion.traits:read_tool
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Notion Operator
+      comment: Read access plus approval-gated Notion page, block, data source, comment, and file upload mutations.
+      icon: tabler:brand-notion
+      tool_ids:
+        - kickside.notion.traits:read_tool
+        - kickside.notion.traits:write_tool

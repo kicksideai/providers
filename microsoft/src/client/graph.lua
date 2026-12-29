@@ -163,7 +163,7 @@ function M.delta_messages(token: string, folder_id: string, delta_url: string?, 
     local data, _, err = http.request("GET", path, token, {
         query = {
             ["$top"] = opt_int(limit, 50, 1, 100),
-            ["$select"] = "id,conversationId,internetMessageId,parentFolderId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,flag,hasAttachments,categories",
+            ["$select"] = "id,conversationId,internetMessageId,parentFolderId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,lastModifiedDateTime,isRead,isDraft,flag,hasAttachments,categories",
         },
         deadline = opts and opts.deadline :: string?,
         base_url = opts and opts.base_url :: string?,
@@ -290,6 +290,14 @@ end
 
 function M.list_events(token: string, params: { [string]: unknown }?, opts: { [string]: unknown }?): (unknown, error?)
     local p = params or {}
+    if type(p.cursor_url) == "string" and p.cursor_url ~= "" then
+        local data, _, err = http.request("GET", p.cursor_url, token, {
+            deadline = opts and opts.deadline :: string?,
+            base_url = opts and opts.base_url :: string?,
+            http = opts and opts.http :: any,
+        })
+        return data, err
+    end
     local path = "/me/events"
     if type(p.calendar_id) == "string" and p.calendar_id ~= "" then
         path = "/me/calendars/" .. M.safe_id(p.calendar_id) .. "/events"
@@ -297,7 +305,7 @@ function M.list_events(token: string, params: { [string]: unknown }?, opts: { [s
     local query: { [string]: unknown } = {
         ["$top"] = opt_int(p.top or p.limit, 25, 1, 100),
         ["$orderby"] = "start/dateTime asc",
-        ["$select"] = "id,subject,start,end,location,organizer,attendees,isAllDay,webLink,bodyPreview",
+        ["$select"] = "id,subject,start,end,location,organizer,attendees,isAllDay,webLink,bodyPreview,lastModifiedDateTime",
     }
     if type(p.filter) == "string" and p.filter ~= "" then
         query["$filter"] = p.filter
@@ -399,6 +407,14 @@ end
 -- OneDrive
 function M.list_drive_items(token: string, params: { [string]: unknown }?, opts: { [string]: unknown }?): (unknown, error?)
     local p = params or {}
+    if type(p.cursor_url) == "string" and p.cursor_url ~= "" then
+        local data, _, err = http.request("GET", p.cursor_url, token, {
+            deadline = opts and opts.deadline :: string?,
+            base_url = opts and opts.base_url :: string?,
+            http = opts and opts.http :: any,
+        })
+        return data, err
+    end
     local path = "/me/drive/root/children"
     if type(p.folder_id) == "string" and p.folder_id ~= "" then
         path = "/me/drive/items/" .. M.safe_id(p.folder_id) .. "/children"

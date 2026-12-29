@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.slack.source
+
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      name: pull_core
+      comment: Shared kickside.data:pullable implementation for Slack channel messages.
+    source: file://pull_core.lua
+    modules: [ctx]
+    imports:
+      transport: kickside.slack.client:transport
+
+  - name: pull_messages
+    kind: function.lua
+    security: &slack_source_security
+      policies:
+        - kickside.slack.security:secret_context_dispatch
+        - kickside.slack.security:secret_context_read
+        - kickside.slack.security:deny_private_http
+        - kickside.slack.security:deny_plain_http
+    meta:
+      comment: kickside.data:pullable.pull for the Slack channel-messages source.
+    source: file://pull.lua
+    method: pull
+    imports:
+      pull_core: kickside.slack.source:pull_core
+
+  - name: pull_keys
+    kind: function.lua
+    security: *slack_source_security
+    meta:
+      comment: Keys-only Slack channel message listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: pull_keys
+    imports:
+      pull_core: kickside.slack.source:pull_core
+
+  - name: messages_source
+    kind: contract.binding
+    meta:
+      title: Slack Messages
+      icon: tabler:brand-slack
+      comment: Pull messages (author, text, thread metadata, edits) from a Slack channel on a schedule.
+      provider: slack
+      group: Messaging
+      class:
+        - kickside.messages
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.slack.source:pull_messages
+
+  - name: channel_messages
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Slack Messages
+      comment: Watch messages from a selected Slack channel.
+      icon: tabler:brand-slack
+    binding: kickside.slack.source:messages_source
+    reconcile:
+      pull_keys: kickside.slack.source:pull_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: slack
+      channel_id:
+        picker: wc-schema-form
+        required: true
+        title: Channel ID
+        description: Slack channel ID to pull messages from (e.g. C01234567). The bot must be invited to the channel with channels:history or groups:history scope.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"slack"},"id":{"type":"string"},"channel_id":{"type":"string"},"ts":{"type":"string"},"user":{"type":["string","null"]},"bot_id":{"type":["string","null"]},"text":{"type":"string"},"thread_ts":{"type":["string","null"]},"reply_count":{"type":"integer"},"subtype":{"type":["string","null"]},"edited_ts":{"type":["string","null"]}},"required":["provider","id","channel_id","ts"]}'

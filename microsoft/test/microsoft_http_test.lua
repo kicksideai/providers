@@ -50,12 +50,21 @@ local function define_tests()
             for _, bad_base in ipairs({
                 "http://graph.example.com/v1.0",
                 "https://127.0.0.1/v1.0",
+                "https://127.1/v1.0",
+                "https://2130706433/v1.0",
+                "https://0x7f000001/v1.0",
+                "https://0177.0.0.1/v1.0",
                 "https://localhost:8443/v1.0",
+                "https://localhost./v1.0",
+                "https://svc.internal./v1.0",
+                "https://graph.microsoft.com\\@127.0.0.1/v1.0",
                 "https://10.0.0.5/v1.0",
                 "https://172.16.0.1/v1.0",
                 "https://192.168.1.10/v1.0",
                 "https://169.254.169.254/v1.0",
                 "https://[::1]/v1.0",
+                "https://[0:0:0:0:0:0:0:1]/v1.0",
+                "https://[0:0:0:0:0:ffff:127.0.0.1]/v1.0",
             }) do
                 local bad_target = bad_base .. "/me"
                 local res, berr = http.validate_url(bad_target, bad_base)

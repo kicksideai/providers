@@ -16,70 +16,54 @@ entries:
       service: kickside.microsoft.client:service
   - name: describe
     kind: function.lua
-    security:
+    security: &mailbox_http_security
       policies:
         - kickside.microsoft.security:secret_context_dispatch
         - kickside.microsoft.security:secret_context_read
+        - kickside.microsoft.security:deny_private_http
+        - kickside.microsoft.security:deny_plain_http
     source: file://handlers.lua
     method: describe
     imports:
       driver: kickside.microsoft.mailbox:driver_lib
   - name: list_folders
     kind: function.lua
-    security:
-      policies:
-        - kickside.microsoft.security:secret_context_dispatch
-        - kickside.microsoft.security:secret_context_read
+    security: *mailbox_http_security
     source: file://handlers.lua
     method: list_folders
     imports:
       driver: kickside.microsoft.mailbox:driver_lib
   - name: search
     kind: function.lua
-    security:
-      policies:
-        - kickside.microsoft.security:secret_context_dispatch
-        - kickside.microsoft.security:secret_context_read
+    security: *mailbox_http_security
     source: file://handlers.lua
     method: search
     imports:
       driver: kickside.microsoft.mailbox:driver_lib
   - name: get_messages
     kind: function.lua
-    security:
-      policies:
-        - kickside.microsoft.security:secret_context_dispatch
-        - kickside.microsoft.security:secret_context_read
+    security: *mailbox_http_security
     source: file://handlers.lua
     method: get_messages
     imports:
       driver: kickside.microsoft.mailbox:driver_lib
   - name: get_thread
     kind: function.lua
-    security:
-      policies:
-        - kickside.microsoft.security:secret_context_dispatch
-        - kickside.microsoft.security:secret_context_read
+    security: *mailbox_http_security
     source: file://handlers.lua
     method: get_thread
     imports:
       driver: kickside.microsoft.mailbox:driver_lib
   - name: get_attachment
     kind: function.lua
-    security:
-      policies:
-        - kickside.microsoft.security:secret_context_dispatch
-        - kickside.microsoft.security:secret_context_read
+    security: *mailbox_http_security
     source: file://handlers.lua
     method: get_attachment
     imports:
       driver: kickside.microsoft.mailbox:driver_lib
   - name: changes
     kind: function.lua
-    security:
-      policies:
-        - kickside.microsoft.security:secret_context_dispatch
-        - kickside.microsoft.security:secret_context_read
+    security: *mailbox_http_security
     source: file://handlers.lua
     method: changes
     imports:

@@ -42,6 +42,28 @@ entries:
           - component_id
         methods:
           delete: kickside.microsoft.connection:delete
+      - contract: kickside.microsoft:client
+        context_required:
+          - component_id
+        methods:
+          run_read: kickside.microsoft.connection:client_run_read
+          run_write: kickside.microsoft.connection:client_run_write
+          get_profile: kickside.microsoft.connection:client_get_profile
+          list_mail_folders: kickside.microsoft.connection:client_list_mail_folders
+          list_messages: kickside.microsoft.connection:client_list_messages
+          get_message: kickside.microsoft.connection:client_get_message
+          list_calendars: kickside.microsoft.connection:client_list_calendars
+          list_events: kickside.microsoft.connection:client_list_events
+          get_event: kickside.microsoft.connection:client_get_event
+          list_drive_items: kickside.microsoft.connection:client_list_drive_items
+          search_drive: kickside.microsoft.connection:client_search_drive
+          get_drive_item: kickside.microsoft.connection:client_get_drive_item
+          send_mail: kickside.microsoft.connection:client_send_mail
+          create_draft: kickside.microsoft.connection:client_create_draft
+          move_message: kickside.microsoft.connection:client_move_message
+          create_event: kickside.microsoft.connection:client_create_event
+          update_event: kickside.microsoft.connection:client_update_event
+          delete_event: kickside.microsoft.connection:client_delete_event
   - name: implementation
     kind: library.lua
     source: file://connection.lua
@@ -59,20 +81,19 @@ entries:
       implementation: kickside.microsoft.connection:implementation
   - name: test_connection
     kind: function.lua
-    security:
+    security: &conn_http_security
       policies:
         - kickside.microsoft.security:secret_context_dispatch
         - kickside.microsoft.security:secret_context_read
+        - kickside.microsoft.security:deny_private_http
+        - kickside.microsoft.security:deny_plain_http
     source: file://test_connection.lua
     method: test_connection
     imports:
       implementation: kickside.microsoft.connection:implementation
   - name: discover_resources
     kind: function.lua
-    security:
-      policies:
-        - kickside.microsoft.security:secret_context_dispatch
-        - kickside.microsoft.security:secret_context_read
+    security: *conn_http_security
     source: file://discover_resources.lua
     method: discover_resources
     imports:
@@ -83,3 +104,111 @@ entries:
     method: delete
     imports:
       implementation: kickside.microsoft.connection:implementation
+  - name: client_run_read
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: run_read
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_run_write
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: run_write
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_get_profile
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: get_profile
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_list_mail_folders
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: list_mail_folders
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_list_messages
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: list_messages
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_get_message
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: get_message
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_list_calendars
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: list_calendars
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_list_events
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: list_events
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_get_event
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: get_event
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_list_drive_items
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: list_drive_items
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_search_drive
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: search_drive
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_get_drive_item
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: get_drive_item
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_send_mail
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: send_mail
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_create_draft
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: create_draft
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_move_message
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: move_message
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_create_event
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: create_event
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_update_event
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: update_event
+    imports: { implementation: kickside.microsoft.connection:implementation }
+  - name: client_delete_event
+    kind: function.lua
+    security: *conn_http_security
+    source: file://client_handlers.lua
+    method: delete_event
+    imports: { implementation: kickside.microsoft.connection:implementation }

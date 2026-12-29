@@ -6,9 +6,17 @@ Native Wippy HTTP driver for Notion. No shell, host SDK, or native executable is
 
 Install the package. In Settings → Integrations configure an OAuth app client ID and secret, then authorize Notion in Connections. The host supplies `kickside.notion:env_storage` and the OAuth database, authenticated/public routers, process host, and environment storage. Alternatively create an access-token connection. Tokens remain private. The OAuth app and token need the provider permissions for each operation.
 
-Add **Notion Reader** and/or **Notion Writer** to an agent, and select the account in the capability picker. Writers require component WRITE access. An ambiguous account selection fails. List results expose native pagination and `next_cursor` where available. Reuse the provider cursor parameter on the next call.
+Add **Notion Reader** (`kickside.notion.traits:reader`), **Notion Writer** (`kickside.notion.traits:writer`), or **Notion Manager** (`kickside.notion.traits:manager`) to an agent, and select the account in `kickside-connection-trait-picker`. Every write operation declares `meta.approval: { required: true, approve_all: true }` and requires component `WRITE` access. An ambiguous account selection fails. List results expose native pagination and `next_cursor` where available. Reuse the provider cursor parameter on the next call.
 
 Notion integrations must be connected to the target pages. API version is pinned to `2025-09-03`; database containers and data sources use distinct endpoints and IDs.
+
+## MCP Presets & Composability
+
+- **MCP Presets (`meta.type: mcp.preset`):** `kickside.notion.traits:preset.reader` and `kickside.notion.traits:preset.operator` pinned to exact `meta.tool_ids`.
+- **Typed Client Contract (`kickside.notion:client`):** Bound on `kickside.notion.connection:connection` so Workflows and downstream modules call Notion safely without reading tokens.
+- **Automation Sources (`kickside.data:pullable`):** `kickside.notion.source:pages` and `kickside.notion.source:data_source_items` for KB10, Workflows, and Dashboards.
+- **In-App Guide:** Published as `kickside.notion.docs:guide` (`connectors/notion/guide.md`).
+- **Security:** Outbound HTTP functions enforce `deny_private_http` and `deny_plain_http`; OAuth secrets require `read_access: admin`; security policies use exact entry IDs with zero wildcards.
 
 ## Operations
 
@@ -53,7 +61,7 @@ Tool schemas specify optional fields and provider-native nested structures. Read
 
 ## Files and limits
 
-Binary file actions use `content_base64`. Each HTTP request has a 30-second timeout narrowed by the caller deadline, a 10 MiB response limit, and an 8 MiB decoded upload limit. Dropbox upload sessions support larger files as bounded chunks. Box upload sessions support larger files as provider-sized parts, with computed part SHA-1, Content-Range, and explicit whole-file SHA-1 on commit. A 202 commit is pending; follow the provider delay and retry the same commit. Enterprise administration is outside this package. Downloads follow the host HTTP client's redirect policy. Provider URLs and routes are selected by the module, never by tool callers.
+Binary file actions use `content_base64`. Each HTTP request has a 30-second timeout narrowed by the caller deadline, a 10 MiB response limit, and an 8 MiB decoded upload limit. Notion file uploads use multipart form-data with optional `part_number` support. Enterprise administration is outside this package. Provider URLs and routes are selected by the module, never by tool callers.
 
 ## Validation
 

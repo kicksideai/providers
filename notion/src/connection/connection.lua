@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local base = require("base")
 local service = require("service")
 local ctx = require("ctx")
@@ -5,14 +6,20 @@ local types = require("types")
 local M = {}
 M.get_status = base.get_status
 M.delete = base.delete
-local function run(action: string, params: types.Object): (types.Result?, error?)
+local function run(action: string, params: types.Object?, is_write: boolean?): (types.Result?, error?)
     local id, err = base.component_id()
     if not id then return nil, err end
     local deadline = ctx.get("deadline")
-    return service.new().run(action, params, id, false, type(deadline) == "string" and deadline or nil)
+    return service.new().run(
+        action,
+        type(params) == "table" and params or {},
+        id,
+        is_write == true,
+        type(deadline) == "string" and deadline or nil
+    )
 end
 function M.test_connection(_args: unknown): (types.Result?, error?)
-    local result, err = run(service.config.health_action, {})
+    local result, err = run(service.config.health_action, {}, false)
     if not result then return nil, err end
     if not result.success then return result end
     return {success = true}
@@ -25,7 +32,7 @@ function M.discover_resources(args: types.Object?): (types.Object?, error?)
         params[cursor_key] = args.cursor
     end
     local action = service.config.discovery_action
-    local result, err = run(action, params)
+    local result, err = run(action, params, false)
     if not result then return nil, err end
     if not result.success then return result :: types.Object end
     local data = (result.data or {}) :: types.Object
@@ -48,4 +55,33 @@ function M.discover_resources(args: types.Object?): (types.Object?, error?)
     end
     return {success = true, resources = resources, next_cursor = result.next_cursor, has_more = result.has_more}
 end
+
+-- Typed kickside.notion:client contract methods (enforce actor READ/WRITE masks).
+function M.run_read(args: types.Object?): (types.Result?, error?)
+    local a = type(args) == "table" and (args :: types.Object) or {}
+    if type(a.action) ~= "string" or a.action == "" then
+        return nil, errors.new({ kind = errors.INVALID, message = "action is required" })
+    end
+    return run(a.action :: string, type(a.params) == "table" and (a.params :: types.Object) or {}, false)
+end
+
+function M.run_write(args: types.Object?): (types.Result?, error?)
+    local a = type(args) == "table" and (args :: types.Object) or {}
+    if type(a.action) ~= "string" or a.action == "" then
+        return nil, errors.new({ kind = errors.INVALID, message = "action is required" })
+    end
+    return run(a.action :: string, type(a.params) == "table" and (a.params :: types.Object) or {}, true)
+end
+
+function M.search(args: types.Object?): (types.Result?, error?) return run("search", args, false) end
+function M.get_page(args: types.Object?): (types.Result?, error?) return run("get_page", args, false) end
+function M.get_page_markdown(args: types.Object?): (types.Result?, error?) return run("get_page_markdown", args, false) end
+function M.query_data_source(args: types.Object?): (types.Result?, error?) return run("query_data_source", args, false) end
+function M.list_block_children(args: types.Object?): (types.Result?, error?) return run("list_block_children", args, false) end
+function M.create_page(args: types.Object?): (types.Result?, error?) return run("create_page", args, true) end
+function M.update_page(args: types.Object?): (types.Result?, error?) return run("update_page", args, true) end
+function M.update_page_markdown(args: types.Object?): (types.Result?, error?) return run("update_page_markdown", args, true) end
+function M.append_block_children(args: types.Object?): (types.Result?, error?) return run("append_block_children", args, true) end
+function M.create_comment(args: types.Object?): (types.Result?, error?) return run("create_comment", args, true) end
+
 return M

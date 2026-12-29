@@ -11,7 +11,7 @@ return {run = test.run_cases(function()
         end)
         test.it("keeps credential-bearing dial errors out of returned errors", function()
             local ticket = "socket-ticket-sentinel"
-            local url = "wss://socket.example.invalid/link?ticket=" .. ticket
+            local url = "wss://wss-primary.slack.com/link?ticket=" .. ticket
             fixture.url = url
             for _, detail in ipairs({
                 'Get "' .. url .. '": context deadline exceeded',
@@ -29,7 +29,7 @@ return {run = test.run_cases(function()
             fixture.url, fixture.dial_error = nil, nil
         end)
         test.it("keeps the websocket ticket out of worker logs", function()
-            fixture.url = "wss://socket.example.invalid/link?ticket=worker-ticket-sentinel"
+            fixture.url = "wss://wss-primary.slack.com/link?ticket=worker-ticket-sentinel"
             fixture.dial_error = 'Get "' .. fixture.url .. '": context deadline exceeded'
             worker.main({component_id = "fixture-connection"})
             test.eq(fixture.logged_error, 'socket connect failed: Get "[redacted]": context deadline exceeded')
@@ -53,14 +53,14 @@ return {run = test.run_cases(function()
         end)
         test.it("reports an absent websocket client without exposing the URL", function()
             fixture.dial_error = nil
-            local client, err = socket_api.connect("wss://socket.example.invalid/?ticket=absent-client-sentinel")
+            local client, err = socket_api.connect("wss://wss-primary.slack.com/?ticket=absent-client-sentinel")
             test.is_nil(client)
             test.eq(err, "socket connect failed: transport")
         end)
         test.it("preserves a successful websocket client", function()
             fixture.dial_error = nil
             fixture.client = {}
-            local client, err = socket_api.connect("wss://socket.example.invalid/?ticket=success-sentinel")
+            local client, err = socket_api.connect("wss://wss-primary.slack.com/?ticket=success-sentinel")
             test.eq(client, fixture.client)
             test.is_nil(err)
             fixture.client = nil

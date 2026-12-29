@@ -14,8 +14,13 @@ entries:
 
   - name: normalize_message
     kind: function.lua
-    security:
-      policies: [kickside.slack.security:secret_context_dispatch, kickside.slack.security:secret_context_read]
+    security: &slack_inbound_security
+      policies:
+        - kickside.slack.security:secret_private_dispatch
+        - kickside.slack.security:secret_list_dispatch
+        - kickside.slack.security:secret_context_read
+        - kickside.slack.security:deny_private_http
+        - kickside.slack.security:deny_plain_http
     meta:
       comment: Normalize a Slack message event into kickside.dm:receive payload shape.
     source: file://normalize_message.lua
@@ -28,8 +33,7 @@ entries:
 
   - name: receive_message
     kind: function.lua
-    security:
-      policies: [kickside.slack.security:secret_context_dispatch, kickside.slack.security:secret_context_read]
+    security: *slack_inbound_security
     meta:
       comment: Normalize a Slack inbound DM event and hand it to kickside.dm:receive.
     source: file://receive_message.lua
@@ -42,8 +46,7 @@ entries:
 
   - name: receive_channel_message
     kind: function.lua
-    security:
-      policies: [kickside.slack.security:secret_context_dispatch, kickside.slack.security:secret_context_read]
+    security: *slack_inbound_security
     meta:
       comment: Normalize a Slack channel message and hand it to kickside.channel:receive (routing + installer identity live there).
     source: file://receive_channel_message.lua

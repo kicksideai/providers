@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: "1.0"
 namespace: kickside.slack.connection
 
@@ -75,11 +76,27 @@ entries:
           send_reply: kickside.slack.connection:send_reply
           update_reply: kickside.slack.connection:update_reply
           send_status: kickside.slack.connection:send_status
+      - contract: kickside.slack:client
+        context_required:
+          - component_id
+        methods:
+          list_channels: kickside.slack.connection:client_list_channels
+          get_channel: kickside.slack.connection:client_get_channel
+          get_messages: kickside.slack.connection:client_get_messages
+          get_message: kickside.slack.connection:client_get_message
+          list_users: kickside.slack.connection:client_list_users
+          get_user: kickside.slack.connection:client_get_user
+          post_message: kickside.slack.connection:client_post_message
+          add_reaction: kickside.slack.connection:client_add_reaction
 
   - name: get_status
     kind: function.lua
-    security:
-      policies: [kickside.slack.security:secret_context_dispatch, kickside.slack.security:secret_context_read]
+    security: &slack_http_security
+      policies:
+        - kickside.slack.security:secret_context_dispatch
+        - kickside.slack.security:secret_context_read
+        - kickside.slack.security:deny_private_http
+        - kickside.slack.security:deny_plain_http
     meta: { comment: "slack connection - get_status" }
     source: file://get_status.lua
     method: get_status
@@ -87,8 +104,7 @@ entries:
 
   - name: test_connection
     kind: function.lua
-    security:
-      policies: [kickside.slack.security:secret_context_dispatch, kickside.slack.security:secret_context_read]
+    security: *slack_http_security
     meta: { comment: "slack connection - test_connection" }
     source: file://test_connection.lua
     method: test_connection
@@ -96,8 +112,7 @@ entries:
 
   - name: discover_resources
     kind: function.lua
-    security:
-      policies: [kickside.slack.security:secret_context_dispatch, kickside.slack.security:secret_context_read]
+    security: *slack_http_security
     meta: { comment: "slack connection - discover_resources" }
     source: file://discover_resources.lua
     method: discover_resources
@@ -105,8 +120,13 @@ entries:
 
   - name: send_reply
     kind: function.lua
-    security:
-      policies: [kickside.slack.security:secret_context_dispatch, kickside.slack.security:secret_context_read]
+    security: &slack_reply_security
+      policies:
+        - kickside.slack.security:secret_context_dispatch
+        - kickside.slack.security:secret_private_dispatch
+        - kickside.slack.security:secret_context_read
+        - kickside.slack.security:deny_private_http
+        - kickside.slack.security:deny_plain_http
     meta: { comment: "slack reply_provider - send_reply" }
     source: file://send_reply.lua
     method: send_reply
@@ -114,8 +134,7 @@ entries:
 
   - name: update_reply
     kind: function.lua
-    security:
-      policies: [kickside.slack.security:secret_context_dispatch, kickside.slack.security:secret_context_read]
+    security: *slack_reply_security
     meta: { comment: "slack reply_provider - update_reply" }
     source: file://update_reply.lua
     method: update_reply
@@ -133,6 +152,70 @@ entries:
     meta: { comment: "slack connection - delete" }
     source: file://delete.lua
     method: delete
+    imports: { implementation: kickside.slack.connection:connection_lib }
+
+  - name: client_list_channels
+    kind: function.lua
+    security: *slack_http_security
+    meta: { comment: "kickside.slack:client - list_channels" }
+    source: file://client_handlers.lua
+    method: list_channels
+    imports: { implementation: kickside.slack.connection:connection_lib }
+
+  - name: client_get_channel
+    kind: function.lua
+    security: *slack_http_security
+    meta: { comment: "kickside.slack:client - get_channel" }
+    source: file://client_handlers.lua
+    method: get_channel
+    imports: { implementation: kickside.slack.connection:connection_lib }
+
+  - name: client_get_messages
+    kind: function.lua
+    security: *slack_http_security
+    meta: { comment: "kickside.slack:client - get_messages" }
+    source: file://client_handlers.lua
+    method: get_messages
+    imports: { implementation: kickside.slack.connection:connection_lib }
+
+  - name: client_get_message
+    kind: function.lua
+    security: *slack_http_security
+    meta: { comment: "kickside.slack:client - get_message" }
+    source: file://client_handlers.lua
+    method: get_message
+    imports: { implementation: kickside.slack.connection:connection_lib }
+
+  - name: client_list_users
+    kind: function.lua
+    security: *slack_http_security
+    meta: { comment: "kickside.slack:client - list_users" }
+    source: file://client_handlers.lua
+    method: list_users
+    imports: { implementation: kickside.slack.connection:connection_lib }
+
+  - name: client_get_user
+    kind: function.lua
+    security: *slack_http_security
+    meta: { comment: "kickside.slack:client - get_user" }
+    source: file://client_handlers.lua
+    method: get_user
+    imports: { implementation: kickside.slack.connection:connection_lib }
+
+  - name: client_post_message
+    kind: function.lua
+    security: *slack_http_security
+    meta: { comment: "kickside.slack:client - post_message" }
+    source: file://client_handlers.lua
+    method: post_message
+    imports: { implementation: kickside.slack.connection:connection_lib }
+
+  - name: client_add_reaction
+    kind: function.lua
+    security: *slack_http_security
+    meta: { comment: "kickside.slack:client - add_reaction" }
+    source: file://client_handlers.lua
+    method: add_reaction
     imports: { implementation: kickside.slack.connection:connection_lib }
 
   # The shared implementation exposed as a library so the flow's pure shaping /
