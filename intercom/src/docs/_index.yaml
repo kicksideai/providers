@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.intercom.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/intercom/setup.md
+      title: Intercom Connector Setup and Regional Configuration
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/intercom/safety-model.md
+      title: Intercom Connector Safety Model and Trust Boundaries
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.support_sync_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/intercom/support-sync-and-webhooks.md
+      title: Intercom Support Sync, Writable Note Sink, and Webhooks
+      document_kind: guide
+      status: stable
+      content: file://support-sync-and-webhooks.md

@@ -1063,6 +1063,30 @@
       ],
       "pg_database": "kickside_test_docusign",
       "extra_tests": []
+    },
+    "intercom": {
+      "path": "intercom",
+      "organization": "kickside",
+      "module": "intercom",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_intercom",
+      "extra_tests": []
     }
   }
 }

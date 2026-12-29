@@ -299,6 +299,16 @@
         "docusign/.wippy",
         "docusign/wippy.lock"
       ]
+    },
+    "intercom": {
+      "component": "intercom",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "intercom/test",
+        "intercom/.wippy",
+        "intercom/wippy.lock"
+      ]
     }
   }
 }

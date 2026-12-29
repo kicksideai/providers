@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.intercom.client
+entries:
+  - name: url_guard
+    kind: library.lua
+    meta:
+      comment: Strict HTTPS:443 regional origin allowlist, RFC 3986 URL guard, non-canonical IPv4/IPv6/metadata blocking, strict input validators, and secret/Bearer/JWT redaction for Intercom REST API v2.11.
+    source: file://url_guard.lua
+    imports:
+      endpoints: kickside.connection:endpoints
+
+  - name: data_error
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data DataError classification helpers for Intercom pullable sources and writable sink.
+    source: file://data_error.lua
+    imports:
+      capacity_http: kickside.connection:capacity_http
+
+  - name: api
+    kind: library.lua
+    meta:
+      comment: Hardened Intercom REST API v2.11 transport wrapped with capacity_http, 10 MiB body cap, 3xx refusal, response origin+path parity, and 5xx body suppression.
+    source: file://api.lua
+    modules:
+      - http_client
+      - json
+      - time
+    imports:
+      url_guard: kickside.intercom.client:url_guard
+      capacity_http: kickside.connection:capacity_http
+
+  - name: webhook_auth
+    kind: library.lua
+    meta:
+      comment: Secret-isolated constant-time HMAC-SHA1 Intercom X-Hub-Signature verifier with zero HTTP client imports.
+    source: file://webhook_auth.lua
+    modules:
+      - security
+      - hash
+      - crypto
+    imports:
+      component: kickside.component:component
+
+  - name: service
+    kind: library.lua
+    meta:
+      comment: Connection-scoped Intercom REST API v2.11 service enforcing authenticated actor, admin-only private_context config, component READ/WRITE ACLs, read_only mode, and confirm=true write guards.
+    source: file://service.lua
+    modules:
+      - security
+      - json
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.intercom.client:url_guard
+      api: kickside.intercom.client:api

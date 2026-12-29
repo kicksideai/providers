@@ -1,7 +1,7 @@
 export VERSION
 # providers monorepo — independent Wippy provider modules co-located in one repo.
 
-MODULES := airtable box dropbox kubernetes linear notion asr atlassian bitbucket code_execution discord fireflies github gitlab google hubspot kb10 search-index llm-ocr mail-mailgun mail-resend mail-sendgrid mail-ses mcp-client memory openapi phantombuster provider-text quickbooks runpod salesforce simplefin slack sso-github sso-google sso-microsoft sso-oidc stripe-connection teams telegram vercel webscout webscout-brave webscout-tavily wordpress microsoft cloudflare docusign
+MODULES := airtable box dropbox kubernetes linear notion asr atlassian bitbucket code_execution discord fireflies github gitlab google hubspot kb10 search-index llm-ocr mail-mailgun mail-resend mail-sendgrid mail-ses mcp-client memory openapi phantombuster provider-text quickbooks runpod salesforce simplefin slack sso-github sso-google sso-microsoft sso-oidc stripe-connection teams telegram vercel webscout webscout-brave webscout-tavily wordpress microsoft cloudflare docusign intercom
 ENCRYPTION_KEY ?= 0000000000000000000000000000000000000000000000000000000000000000
 export ENCRYPTION_KEY
 

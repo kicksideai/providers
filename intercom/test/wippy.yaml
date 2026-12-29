@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: intercom-test
+type: application
+description: Standalone Intercom REST API v2.11 contract, SSRF, secret redaction, public_meta trust-boundary, capacity_http, HMAC-SHA1 webhook, pullable sources, writable conversation-note sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy
