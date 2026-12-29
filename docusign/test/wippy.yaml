@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: docusign-test
+type: application
+description: Standalone DocuSign eSignature REST API v2.1 contract, OAuth2, settings validation, SSRF, capacity_http, webhook HMAC-SHA256, pullable sources, writable sink, and narrow-scope policy verification harness.
+directories:
+  src: .
+  modules: .wippy

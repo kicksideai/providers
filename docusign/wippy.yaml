@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: docusign
+type: plugin
+description: "Connect DocuSign eSignature REST API v2.1 via OAuth2 or access token for account, template, envelope, recipient, and document inspection, approval-gated envelope sending/voiding/resending, Connect HMAC-SHA256 webhook verification, pullable envelope and template sources, and an idempotent writable envelope sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - docusign
+  - esignature
+  - envelopes
+  - contracts
+  - productivity
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

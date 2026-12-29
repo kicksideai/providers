@@ -1,0 +1,515 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.docusign.traits
+entries:
+  - name: docusign_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: DocuSign Reader
+      icon: tabler:writing-sign
+      comment: Inspect DocuSign account details, templates, envelopes, recipients, and document metadata (read-only).
+      tags: [docusign, esignature, envelopes, contracts, read-only]
+      provider: docusign
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use docusign_get_account, docusign_list_templates, docusign_get_template,
+      docusign_list_envelopes, docusign_get_envelope, docusign_list_recipients,
+      and docusign_list_documents to inspect DocuSign templates, envelopes,
+      signing status, recipients, and document metadata. None of these tools
+      mutate envelopes or send signature requests. Use DocuSign Sender or
+      DocuSign Operator capabilities for approval-gated envelope mutations.
+    tools:
+      - kickside.docusign.traits:get_account_tool
+      - kickside.docusign.traits:list_templates_tool
+      - kickside.docusign.traits:get_template_tool
+      - kickside.docusign.traits:list_envelopes_tool
+      - kickside.docusign.traits:get_envelope_tool
+      - kickside.docusign.traits:list_recipients_tool
+      - kickside.docusign.traits:list_documents_tool
+
+  - name: docusign_sender
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: DocuSign Sender
+      icon: tabler:writing-sign
+      comment: Inspect DocuSign resources and execute approval-gated template envelope creation, draft sending, and notification resending (without void authority).
+      tags: [docusign, esignature, envelopes, contracts, sender]
+      provider: docusign
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect templates, roles, and envelope status with the read tools before
+      proposing any write action. docusign_create_envelope_from_template,
+      docusign_send_draft_envelope, and docusign_resend_envelope require human
+      approval, explicit confirm: true, WRITE access, and read_write access_mode.
+      Prefer creating drafts (status: "created") before sending when recipient
+      details need review. All recipient emails must satisfy
+      allowed_recipient_domains when configured. Voiding envelopes is not
+      permitted under this capability.
+    tools:
+      - kickside.docusign.traits:get_account_tool
+      - kickside.docusign.traits:list_templates_tool
+      - kickside.docusign.traits:get_template_tool
+      - kickside.docusign.traits:list_envelopes_tool
+      - kickside.docusign.traits:get_envelope_tool
+      - kickside.docusign.traits:list_recipients_tool
+      - kickside.docusign.traits:list_documents_tool
+      - kickside.docusign.traits:create_envelope_from_template_tool
+      - kickside.docusign.traits:send_draft_envelope_tool
+      - kickside.docusign.traits:resend_envelope_tool
+
+  - name: docusign_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: DocuSign Operator
+      icon: tabler:writing-sign
+      comment: Full DocuSign inspection plus approval-gated envelope creation, draft sending, notification resending, and envelope voiding.
+      tags: [docusign, esignature, envelopes, contracts, operations]
+      provider: docusign
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Verify account, template roles, envelope state, and recipients with the
+      DocuSign read tools before proposing any mutation. All four write tools
+      (docusign_create_envelope_from_template, docusign_send_draft_envelope,
+      docusign_void_envelope, docusign_resend_envelope) require human approval,
+      explicit confirm: true, WRITE access, and read_write access_mode.
+      docusign_void_envelope permanently cancels an in-flight envelope and
+      requires an explicit voided_reason. Always confirm template_id,
+      envelope_id, recipients, and reason with the operator.
+    tools:
+      - kickside.docusign.traits:get_account_tool
+      - kickside.docusign.traits:list_templates_tool
+      - kickside.docusign.traits:get_template_tool
+      - kickside.docusign.traits:list_envelopes_tool
+      - kickside.docusign.traits:get_envelope_tool
+      - kickside.docusign.traits:list_recipients_tool
+      - kickside.docusign.traits:list_documents_tool
+      - kickside.docusign.traits:create_envelope_from_template_tool
+      - kickside.docusign.traits:send_draft_envelope_tool
+      - kickside.docusign.traits:void_envelope_tool
+      - kickside.docusign.traits:resend_envelope_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: DocuSign Reader
+      comment: Read-only access to DocuSign account profile, templates, envelopes, recipients, and document metadata.
+      tool_ids:
+        - kickside.docusign.traits:get_account_tool
+        - kickside.docusign.traits:list_templates_tool
+        - kickside.docusign.traits:get_template_tool
+        - kickside.docusign.traits:list_envelopes_tool
+        - kickside.docusign.traits:get_envelope_tool
+        - kickside.docusign.traits:list_recipients_tool
+        - kickside.docusign.traits:list_documents_tool
+
+  - name: preset.sender
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: DocuSign Sender
+      comment: Read access plus approval-gated envelope creation from templates, draft sending, and notification resending.
+      tool_ids:
+        - kickside.docusign.traits:get_account_tool
+        - kickside.docusign.traits:list_templates_tool
+        - kickside.docusign.traits:get_template_tool
+        - kickside.docusign.traits:list_envelopes_tool
+        - kickside.docusign.traits:get_envelope_tool
+        - kickside.docusign.traits:list_recipients_tool
+        - kickside.docusign.traits:list_documents_tool
+        - kickside.docusign.traits:create_envelope_from_template_tool
+        - kickside.docusign.traits:send_draft_envelope_tool
+        - kickside.docusign.traits:resend_envelope_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: DocuSign Operator
+      comment: Full read access plus approval-gated DocuSign envelope creation, draft sending, resending, and voiding.
+      tool_ids:
+        - kickside.docusign.traits:get_account_tool
+        - kickside.docusign.traits:list_templates_tool
+        - kickside.docusign.traits:get_template_tool
+        - kickside.docusign.traits:list_envelopes_tool
+        - kickside.docusign.traits:get_envelope_tool
+        - kickside.docusign.traits:list_recipients_tool
+        - kickside.docusign.traits:list_documents_tool
+        - kickside.docusign.traits:create_envelope_from_template_tool
+        - kickside.docusign.traits:send_draft_envelope_tool
+        - kickside.docusign.traits:void_envelope_tool
+        - kickside.docusign.traits:resend_envelope_tool
+
+  - name: get_account_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.docusign.security:provider_http_egress_policy
+        - kickside.docusign.security:deny_private_http
+        - kickside.docusign.security:deny_plain_http
+        - kickside.docusign.security:deny_metadata_http
+        - kickside.docusign.security:secret_context_dispatch
+        - kickside.docusign.security:secret_context_read
+        - kickside.docusign.security:settings_read
+        - kickside.docusign.security:component_oauth_read
+    meta:
+      type: tool
+      public: true
+      title: Get DocuSign Account
+      llm_alias: docusign_get_account
+      llm_description: Inspect the resolved DocuSign account profile, regional base_uri, and plan metadata. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_account
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.docusign.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_templates_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List DocuSign Templates
+      llm_alias: docusign_list_templates
+      llm_description: List accessible DocuSign templates with optional search_text, folder_ids, from_date, count, and start_position filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "search_text": { "type": "string", "description": "Optional template search query." },
+            "folder_ids": { "type": "string", "description": "Optional comma-separated folder IDs." },
+            "from_date": { "type": "string", "description": "Optional ISO-8601 timestamp to filter recently modified templates." },
+            "count": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (default 25, max 100)." },
+            "start_position": { "type": "integer", "minimum": 0, "description": "Zero-based pagination offset." },
+            "order": { "type": "string", "enum": ["asc", "desc"], "description": "Sort direction." },
+            "order_by": { "type": "string", "description": "Optional sort field (e.g. modified, name)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_templates
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_template_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get DocuSign Template
+      llm_alias: docusign_get_template
+      llm_description: Inspect a single DocuSign template including its recipient role definitions and document metadata. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["template_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "template_id": { "type": "string", "description": "DocuSign template ID (GUID)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_template
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_envelopes_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List DocuSign Envelopes
+      llm_alias: docusign_list_envelopes
+      llm_description: List DocuSign envelopes filtered by from_date, to_date, status, search_text, folder_ids, count, and start_position. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "from_date": { "type": "string", "description": "ISO-8601 start timestamp for modified envelopes." },
+            "to_date": { "type": "string", "description": "Optional ISO-8601 end timestamp." },
+            "status": { "type": "string", "description": "Optional comma-separated status filter (created, sent, delivered, signed, completed, declined, voided)." },
+            "search_text": { "type": "string", "description": "Optional free-text search query." },
+            "folder_ids": { "type": "string", "description": "Optional comma-separated folder IDs." },
+            "count": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (default 25, max 100)." },
+            "start_position": { "type": "integer", "minimum": 0, "description": "Zero-based pagination offset." },
+            "order": { "type": "string", "enum": ["asc", "desc"], "description": "Sort direction." },
+            "order_by": { "type": "string", "description": "Optional sort field (e.g. last_modified, status_changed)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_envelopes
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_envelope_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get DocuSign Envelope
+      llm_alias: docusign_get_envelope
+      llm_description: Inspect status, timestamps, sender, and subject metadata for a single DocuSign envelope. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["envelope_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "envelope_id": { "type": "string", "description": "DocuSign envelope ID (GUID)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_envelope
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_recipients_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List DocuSign Recipients
+      llm_alias: docusign_list_recipients
+      llm_description: List signers, carbon copies, and recipient signing status for a single DocuSign envelope. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["envelope_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "envelope_id": { "type": "string", "description": "DocuSign envelope ID (GUID)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_recipients
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_documents_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List DocuSign Documents
+      llm_alias: docusign_list_documents
+      llm_description: List document metadata (document_id, name, type, order, pages) for a single DocuSign envelope. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["envelope_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "envelope_id": { "type": "string", "description": "DocuSign envelope ID (GUID)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_documents
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: create_envelope_from_template_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create DocuSign Envelope from Template
+      llm_alias: docusign_create_envelope_from_template
+      llm_description: Create a draft ("created") or sent ("sent") DocuSign envelope from a template. Requires human approval, confirm=true, WRITE access, read_write access_mode, and allowed_recipient_domains compliance.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["template_id", "template_roles", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "template_id": { "type": "string", "description": "DocuSign template ID (GUID)." },
+            "status": { "type": "string", "enum": ["created", "sent"], "description": "Envelope target state: 'created' (draft, default) or 'sent'." },
+            "email_subject": { "type": "string", "description": "Optional email subject override." },
+            "email_blurb": { "type": "string", "description": "Optional email message body." },
+            "template_roles": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Recipient role assignments matching the template's defined roles.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["role_name", "name", "email"],
+                "properties": {
+                  "role_name": { "type": "string", "description": "Role name defined in the DocuSign template." },
+                  "name": { "type": "string", "description": "Recipient full name." },
+                  "email": { "type": "string", "description": "Recipient email address (must satisfy allowed_recipient_domains)." },
+                  "routing_order": { "type": "string", "description": "Optional numeric routing order." }
+                }
+              }
+            },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm creating or sending this envelope." }
+          }
+        }
+    source: file://tools.lua
+    method: create_envelope_from_template
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: send_draft_envelope_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Send Draft DocuSign Envelope
+      llm_alias: docusign_send_draft_envelope
+      llm_description: Transition an existing draft ("created") DocuSign envelope to "sent" after verifying recipient domains. Requires human approval, confirm=true, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["envelope_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "envelope_id": { "type": "string", "description": "Draft DocuSign envelope ID (GUID) to send." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm dispatching signature requests to recipients." }
+          }
+        }
+    source: file://tools.lua
+    method: send_draft_envelope
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: void_envelope_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Void DocuSign Envelope
+      llm_alias: docusign_void_envelope
+      llm_description: Permanently void an in-flight DocuSign envelope with a mandatory voided_reason. Requires human approval, confirm=true, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["envelope_id", "voided_reason", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "envelope_id": { "type": "string", "description": "DocuSign envelope ID (GUID) to void." },
+            "voided_reason": { "type": "string", "description": "Audit reason recorded in DocuSign for voiding the envelope." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm voiding this envelope." }
+          }
+        }
+    source: file://tools.lua
+    method: void_envelope
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: resend_envelope_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Resend DocuSign Envelope Notifications
+      llm_alias: docusign_resend_envelope
+      llm_description: Resend signing reminder notifications to pending recipients on an active DocuSign envelope after verifying recipient domains. Requires human approval, confirm=true, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["envelope_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "envelope_id": { "type": "string", "description": "Active DocuSign envelope ID (GUID) to resend." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm resending recipient notifications." }
+          }
+        }
+    source: file://tools.lua
+    method: resend_envelope
+    modules: [ctx]
+    imports: *tool_imports

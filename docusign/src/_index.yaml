@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.docusign
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide DocuSign
+      comment: DocuSign eSignature REST API v2.1 connector with OAuth2 and manual access-token connections, regional base_uri resolution, approval-gated envelope operations, Connect HMAC-SHA256 webhook verification, pullable envelope and template sources, and an idempotent writable envelope sink.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: dep.kickside.oauth
+    kind: ns.dependency
+    component: kickside/oauth
+    version: '*'
+
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '*'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      authorization: https://account.docusign.com/oauth/auth
+      token: https://account.docusign.com/oauth/token
+      userinfo: https://account.docusign.com/oauth/userinfo
+      demo_authorization: https://account-d.docusign.com/oauth/auth
+      demo_token: https://account-d.docusign.com/oauth/token
+      demo_userinfo: https://account-d.docusign.com/oauth/userinfo
+
+  - name: endpoint_authorization
+    kind: ns.requirement
+    meta:
+      comment: Host supplied DocuSign production OAuth authorization endpoint.
+      description: Host supplied DocuSign production OAuth authorization endpoint.
+    default: https://account.docusign.com/oauth/auth
+    targets:
+      - entry: kickside.docusign:endpoints
+        path: .endpoints.authorization
+      - entry: kickside.docusign.oauth:provider
+        path: .connector_contract.context_values.oauth_authorization_endpoint
+
+  - name: endpoint_token
+    kind: ns.requirement
+    meta:
+      comment: Host supplied DocuSign production OAuth token endpoint.
+      description: Host supplied DocuSign production OAuth token endpoint.
+    default: https://account.docusign.com/oauth/token
+    targets:
+      - entry: kickside.docusign:endpoints
+        path: .endpoints.token
+      - entry: kickside.docusign.oauth:provider
+        path: .connector_contract.context_values.oauth_token_endpoint
+
+  - name: endpoint_userinfo
+    kind: ns.requirement
+    meta:
+      comment: Host supplied DocuSign production OAuth userinfo endpoint.
+      description: Host supplied DocuSign production OAuth userinfo endpoint.
+    default: https://account.docusign.com/oauth/userinfo
+    targets:
+      - entry: kickside.docusign:endpoints
+        path: .endpoints.userinfo
+
+  - name: endpoint_demo_authorization
+    kind: ns.requirement
+    meta:
+      comment: Host supplied DocuSign demo OAuth authorization endpoint.
+      description: Host supplied DocuSign demo OAuth authorization endpoint.
+    default: https://account-d.docusign.com/oauth/auth
+    targets:
+      - entry: kickside.docusign:endpoints
+        path: .endpoints.demo_authorization
+      - entry: kickside.docusign.oauth:provider_demo
+        path: .connector_contract.context_values.oauth_authorization_endpoint
+
+  - name: endpoint_demo_token
+    kind: ns.requirement
+    meta:
+      comment: Host supplied DocuSign demo OAuth token endpoint.
+      description: Host supplied DocuSign demo OAuth token endpoint.
+    default: https://account-d.docusign.com/oauth/token
+    targets:
+      - entry: kickside.docusign:endpoints
+        path: .endpoints.demo_token
+      - entry: kickside.docusign.oauth:provider_demo
+        path: .connector_contract.context_values.oauth_token_endpoint
+
+  - name: endpoint_demo_userinfo
+    kind: ns.requirement
+    meta:
+      comment: Host supplied DocuSign demo OAuth userinfo endpoint.
+      description: Host supplied DocuSign demo OAuth userinfo endpoint.
+    default: https://account-d.docusign.com/oauth/userinfo
+    targets:
+      - entry: kickside.docusign:endpoints
+        path: .endpoints.demo_userinfo
+
+  - name: env_storage
+    kind: ns.requirement
+    meta:
+      value_kind: env.storage
+      comment: Host supplied env storage for DocuSign OAuth credentials.
+      description: Host supplied env storage for DocuSign OAuth credentials.
+    targets:
+      - entry: kickside.docusign.oauth:client_id
+        path: .storage
+      - entry: kickside.docusign.oauth:client_secret
+        path: .storage
+      - entry: kickside.docusign.oauth:demo_client_id
+        path: .storage
+      - entry: kickside.docusign.oauth:demo_client_secret
+        path: .storage
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed DocuSign eSignature v2.1 client contract bound to a DocuSign connection component so Workflows, Automations, and downstream modules invoke DocuSign without reading raw tokens or Connect HMAC keys.
+    methods:
+      - name: get_account
+        description: Read the resolved DocuSign account profile and billing/plan metadata.
+      - name: list_templates
+        description: List DocuSign templates with optional search_text, folder_ids, from_date, count, and start_position filters.
+      - name: get_template
+        description: Read details, roles, and document metadata for a single DocuSign template.
+      - name: list_envelopes
+        description: List DocuSign envelopes with optional from_date, to_date, status, search_text, folder_ids, count, and start_position filters.
+      - name: get_envelope
+        description: Read status and metadata for a single DocuSign envelope.
+      - name: list_recipients
+        description: List signers, carbon copies, and recipient routing status for a single DocuSign envelope.
+      - name: list_documents
+        description: List document metadata (documentId, name, type, pages, order) for a single DocuSign envelope.
+      - name: create_envelope_from_template
+        description: Create a draft ("created") or immediately sent ("sent") envelope from a DocuSign template (requires WRITE access, read_write access_mode, confirm=true, and allowed_recipient_domains compliance).
+      - name: send_draft_envelope
+        description: Transition an existing draft ("created") DocuSign envelope to "sent" (requires WRITE access, read_write access_mode, confirm=true, and allowed_recipient_domains compliance).
+      - name: void_envelope
+        description: Void an in-flight DocuSign envelope with a required voided_reason (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: resend_envelope
+        description: Resend signature notifications to pending recipients on a DocuSign envelope (requires WRITE access, read_write access_mode, confirm=true, and allowed_recipient_domains compliance).
+      - name: verify_webhook_signature
+        description: Verify DocuSign Connect X-DocuSign-Signature-1..N HMAC-SHA256 base64 headers in constant time against the connection's or workspace's connect_hmac_key without outbound HTTP access.
+      - name: normalize_webhook_payload
+        description: Pure metadata-only normalization of a DocuSign Connect JSON v2.1 webhook payload without reading any secrets.
