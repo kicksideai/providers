@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: xero-test
+type: application
+description: Standalone Xero Accounting API v2.0 contract, OAuth, workspace settings, SSRF, capacity rate-limit, webhook HMAC-SHA256, pullable source, writable sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

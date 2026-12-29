@@ -309,6 +309,16 @@
         "intercom/.wippy",
         "intercom/wippy.lock"
       ]
+    },
+    "xero": {
+      "component": "xero",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "xero/test",
+        "xero/.wippy",
+        "xero/wippy.lock"
+      ]
     }
   }
 }

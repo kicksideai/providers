@@ -1,0 +1,324 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.xero.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Xero invoices, contacts, and payments.
+    source: file://pull_core.lua
+    modules:
+      - ctx
+      - time
+    imports:
+      service: kickside.xero.client:service
+      timestamp: kickside.xero.client:timestamp
+
+  - name: pull_invoices
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.xero.security:secret_context_dispatch
+        - kickside.xero.security:secret_context_read
+        - kickside.xero.security:settings_read
+        - kickside.xero.security:component_oauth_read
+        - kickside.xero.security:provider_http_egress_policy
+        - kickside.xero.security:deny_private_http
+        - kickside.xero.security:deny_plain_http
+        - kickside.xero.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for Xero invoices.
+    source: file://pull.lua
+    method: invoices
+    imports: &source_imports
+      pull_core: kickside.xero.source:pull_core
+
+  - name: pull_invoices_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Xero invoice listing for Data Sync reconcile.
+    source: file://pull.lua
+    method: invoices_keys
+    imports: *source_imports
+
+  - name: pull_contacts
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for Xero contacts.
+    source: file://pull.lua
+    method: contacts
+    imports: *source_imports
+
+  - name: pull_contacts_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Xero contact listing for Data Sync reconcile.
+    source: file://pull.lua
+    method: contacts_keys
+    imports: *source_imports
+
+  - name: pull_payments
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for Xero payments.
+    source: file://pull.lua
+    method: payments
+    imports: *source_imports
+
+  - name: pull_payments_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Xero payment listing for Data Sync reconcile.
+    source: file://pull.lua
+    method: payments_keys
+    imports: *source_imports
+
+  # ─── Contract Bindings ───────────────────────────────────────────────
+  - name: invoices_source
+    kind: contract.binding
+    meta:
+      title: Xero Invoices
+      icon: tabler:file-invoice
+      comment: Pull Xero sales invoices and bills incrementally using If-Modified-Since.
+      provider: xero
+      group: Finance
+      class: [kickside.finance, kickside.accounting]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.xero.source:pull_invoices
+
+  - name: contacts_source
+    kind: contract.binding
+    meta:
+      title: Xero Contacts
+      icon: tabler:users
+      comment: Pull Xero customers and suppliers incrementally using If-Modified-Since.
+      provider: xero
+      group: Finance
+      class: [kickside.finance, kickside.accounting]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.xero.source:pull_contacts
+
+  - name: payments_source
+    kind: contract.binding
+    meta:
+      title: Xero Payments
+      icon: tabler:credit-card
+      comment: Pull Xero invoice payments incrementally using If-Modified-Since.
+      provider: xero
+      group: Finance
+      class: [kickside.finance, kickside.accounting]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.xero.source:pull_payments
+
+  # ─── Automation Ports ────────────────────────────────────────────────
+  - name: xero_invoices
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Xero Invoices
+      comment: Watch Xero invoices and bills across status and type changes.
+      icon: tabler:file-invoice
+    binding: kickside.xero.source:invoices_source
+    reconcile:
+      pull_keys: kickside.xero.source:pull_invoices_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: xero
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Invoice status
+        description: Optional Xero invoice status filter.
+        enum: [DRAFT, SUBMITTED, AUTHORISED, PAID, VOIDED, DELETED]
+      invoice_type:
+        picker: wc-schema-form
+        required: false
+        title: Invoice type
+        description: Optional invoice type filter (ACCREC sales invoice or ACCPAY bill).
+        enum: [ACCREC, ACCPAY]
+      contact_id:
+        picker: wc-schema-form
+        required: false
+        title: Contact UUID
+        description: Optional Xero ContactID UUID filter.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional ISO-8601 timestamp. Only invoices modified at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "xero" },
+          "tenant_id": { "type": "string" },
+          "invoice_id": { "type": "string" },
+          "invoice_number": { "type": ["string", "null"] },
+          "type": { "type": ["string", "null"] },
+          "status": { "type": ["string", "null"] },
+          "reference": { "type": ["string", "null"] },
+          "contact_id": { "type": ["string", "null"] },
+          "contact_name": { "type": ["string", "null"] },
+          "currency_code": { "type": ["string", "null"] },
+          "sub_total": { "type": ["number", "null"] },
+          "total_tax": { "type": ["number", "null"] },
+          "total": { "type": ["number", "null"] },
+          "amount_due": { "type": ["number", "null"] },
+          "amount_paid": { "type": ["number", "null"] },
+          "amount_credited": { "type": ["number", "null"] },
+          "date": { "type": ["string", "null"] },
+          "due_date": { "type": ["string", "null"] },
+          "line_amount_types": { "type": ["string", "null"] },
+          "line_items": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "object",
+              "properties": {
+                "Description": { "type": ["string", "null"] },
+                "Quantity": { "type": ["number", "null"] },
+                "UnitAmount": { "type": ["number", "null"] },
+                "AccountCode": { "type": ["string", "null"] },
+                "LineAmount": { "type": ["number", "null"] },
+                "TaxAmount": { "type": ["number", "null"] },
+                "TaxType": { "type": ["string", "null"] }
+              }
+            }
+          },
+          "updated_date_utc": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "tenant_id", "invoice_id"]
+      }
+
+  - name: xero_contacts
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Xero Contacts
+      comment: Watch Xero customers and suppliers for contact updates.
+      icon: tabler:users
+    binding: kickside.xero.source:contacts_source
+    reconcile:
+      pull_keys: kickside.xero.source:pull_contacts_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: xero
+      include_archived:
+        picker: wc-schema-form
+        required: false
+        title: Include archived
+        description: Include archived Xero contacts when true.
+      is_customer:
+        picker: wc-schema-form
+        required: false
+        title: Customers only
+        description: Filter to contacts marked as customers.
+      is_supplier:
+        picker: wc-schema-form
+        required: false
+        title: Suppliers only
+        description: Filter to contacts marked as suppliers.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional ISO-8601 timestamp. Only contacts modified at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "xero" },
+          "tenant_id": { "type": "string" },
+          "contact_id": { "type": "string" },
+          "contact_number": { "type": ["string", "null"] },
+          "account_number": { "type": ["string", "null"] },
+          "name": { "type": "string" },
+          "first_name": { "type": ["string", "null"] },
+          "last_name": { "type": ["string", "null"] },
+          "email_address": { "type": ["string", "null"] },
+          "tax_number": { "type": ["string", "null"] },
+          "contact_status": { "type": ["string", "null"] },
+          "is_customer": { "type": "boolean" },
+          "is_supplier": { "type": "boolean" },
+          "default_currency": { "type": ["string", "null"] },
+          "updated_date_utc": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "tenant_id", "contact_id", "name"]
+      }
+
+  - name: xero_payments
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Xero Payments
+      comment: Watch Xero invoice payments and reconciliations.
+      icon: tabler:credit-card
+    binding: kickside.xero.source:payments_source
+    reconcile:
+      pull_keys: kickside.xero.source:pull_payments_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: xero
+      invoice_id:
+        picker: wc-schema-form
+        required: false
+        title: Invoice UUID
+        description: Optional Xero InvoiceID UUID filter.
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Payment status
+        description: Optional payment status filter.
+        enum: [AUTHORISED, DELETED]
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional ISO-8601 timestamp. Only payments modified at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "xero" },
+          "tenant_id": { "type": "string" },
+          "payment_id": { "type": "string" },
+          "invoice_id": { "type": ["string", "null"] },
+          "invoice_number": { "type": ["string", "null"] },
+          "account_id": { "type": ["string", "null"] },
+          "account_code": { "type": ["string", "null"] },
+          "status": { "type": ["string", "null"] },
+          "payment_type": { "type": ["string", "null"] },
+          "amount": { "type": ["number", "null"] },
+          "currency_rate": { "type": ["number", "null"] },
+          "reference": { "type": ["string", "null"] },
+          "date": { "type": ["string", "null"] },
+          "is_reconciled": { "type": "boolean" },
+          "updated_date_utc": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "tenant_id", "payment_id"]
+      }

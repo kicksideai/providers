@@ -1,0 +1,643 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.xero.traits
+entries:
+  - name: xero_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Xero Reader
+      icon: tabler:receipt-tax
+      comment: Inspect Xero organisation, tenants, Chart of Accounts, contacts, invoices, payments, and Profit & Loss / Balance Sheet / Trial Balance reports (read-only).
+      tags: [xero, accounting, finance, bookkeeping, reports, read-only]
+      provider: xero
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use XeroGetOrganisation, XeroListTenants, XeroListAccounts, XeroListContacts,
+      XeroGetContact, XeroListInvoices, XeroGetInvoice, XeroListPayments, and
+      XeroGetReport to inspect Xero accounting state and financial reports. None of
+      these tools mutate ledger data. Use Xero Bookkeeper or Xero Operator
+      capabilities for approval-gated contact, invoice, or payment writes.
+    tools:
+      - kickside.xero.traits:xero_get_organisation
+      - kickside.xero.traits:xero_list_tenants
+      - kickside.xero.traits:xero_list_accounts
+      - kickside.xero.traits:xero_list_contacts
+      - kickside.xero.traits:xero_get_contact
+      - kickside.xero.traits:xero_list_invoices
+      - kickside.xero.traits:xero_get_invoice
+      - kickside.xero.traits:xero_list_payments
+      - kickside.xero.traits:xero_get_report
+
+  - name: xero_bookkeeper
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Xero Bookkeeper
+      icon: tabler:receipt-tax
+      comment: Inspect Xero accounting records and run approval-gated contact management and invoice creation without status transitions or payment recording.
+      tags: [xero, accounting, finance, bookkeeping, invoices, contacts]
+      provider: xero
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect accounts, contacts, and existing invoices with the Xero read tools
+      before proposing any accounting write. XeroCreateContact, XeroUpdateContact,
+      and XeroCreateInvoice require human approval, WRITE access on the connection,
+      read_write access_mode, and explicit confirm: true. Always prefer creating
+      new invoices in DRAFT status unless the operator explicitly requests
+      SUBMITTED or AUTHORISED, and respect any configured max_invoice_amount cap.
+    tools:
+      - kickside.xero.traits:xero_get_organisation
+      - kickside.xero.traits:xero_list_tenants
+      - kickside.xero.traits:xero_list_accounts
+      - kickside.xero.traits:xero_list_contacts
+      - kickside.xero.traits:xero_get_contact
+      - kickside.xero.traits:xero_list_invoices
+      - kickside.xero.traits:xero_get_invoice
+      - kickside.xero.traits:xero_list_payments
+      - kickside.xero.traits:xero_get_report
+      - kickside.xero.traits:xero_create_contact
+      - kickside.xero.traits:xero_update_contact
+      - kickside.xero.traits:xero_create_invoice
+
+  - name: xero_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Xero Operator
+      icon: tabler:receipt-tax
+      comment: Full Xero accounting inspection plus all approval-gated contact, invoice, status transition, and payment recording operations.
+      tags: [xero, accounting, finance, bookkeeping, payments, operations]
+      provider: xero
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Verify organisation details, account codes, contacts, and invoice balances
+      with the Xero read tools before proposing financial mutations. All 5 write
+      tools (XeroCreateContact, XeroUpdateContact, XeroCreateInvoice,
+      XeroUpdateInvoiceStatus, XeroRecordPayment) require human approval, WRITE
+      access, read_write access_mode, and explicit confirm: true. Invoice creation,
+      invoice authorization/submission, and payment recording enforce the
+      configured max_invoice_amount cap before contacting Xero.
+    tools:
+      - kickside.xero.traits:xero_get_organisation
+      - kickside.xero.traits:xero_list_tenants
+      - kickside.xero.traits:xero_list_accounts
+      - kickside.xero.traits:xero_list_contacts
+      - kickside.xero.traits:xero_get_contact
+      - kickside.xero.traits:xero_list_invoices
+      - kickside.xero.traits:xero_get_invoice
+      - kickside.xero.traits:xero_list_payments
+      - kickside.xero.traits:xero_get_report
+      - kickside.xero.traits:xero_create_contact
+      - kickside.xero.traits:xero_update_contact
+      - kickside.xero.traits:xero_create_invoice
+      - kickside.xero.traits:xero_update_invoice_status
+      - kickside.xero.traits:xero_record_payment
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Xero Reader
+      comment: Read-only access to Xero organisation, tenants, Chart of Accounts, contacts, invoices, payments, and financial reports.
+      tool_ids:
+        - kickside.xero.traits:xero_get_organisation
+        - kickside.xero.traits:xero_list_tenants
+        - kickside.xero.traits:xero_list_accounts
+        - kickside.xero.traits:xero_list_contacts
+        - kickside.xero.traits:xero_get_contact
+        - kickside.xero.traits:xero_list_invoices
+        - kickside.xero.traits:xero_get_invoice
+        - kickside.xero.traits:xero_list_payments
+        - kickside.xero.traits:xero_get_report
+
+  - name: preset.bookkeeper
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Xero Bookkeeper
+      comment: Read access plus approval-gated Xero contact management and invoice creation.
+      tool_ids:
+        - kickside.xero.traits:xero_get_organisation
+        - kickside.xero.traits:xero_list_tenants
+        - kickside.xero.traits:xero_list_accounts
+        - kickside.xero.traits:xero_list_contacts
+        - kickside.xero.traits:xero_get_contact
+        - kickside.xero.traits:xero_list_invoices
+        - kickside.xero.traits:xero_get_invoice
+        - kickside.xero.traits:xero_list_payments
+        - kickside.xero.traits:xero_get_report
+        - kickside.xero.traits:xero_create_contact
+        - kickside.xero.traits:xero_update_contact
+        - kickside.xero.traits:xero_create_invoice
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Xero Operator
+      comment: Full read access plus all approval-gated Xero contact, invoice, status transition, and payment recording tools.
+      tool_ids:
+        - kickside.xero.traits:xero_get_organisation
+        - kickside.xero.traits:xero_list_tenants
+        - kickside.xero.traits:xero_list_accounts
+        - kickside.xero.traits:xero_list_contacts
+        - kickside.xero.traits:xero_get_contact
+        - kickside.xero.traits:xero_list_invoices
+        - kickside.xero.traits:xero_get_invoice
+        - kickside.xero.traits:xero_list_payments
+        - kickside.xero.traits:xero_get_report
+        - kickside.xero.traits:xero_create_contact
+        - kickside.xero.traits:xero_update_contact
+        - kickside.xero.traits:xero_create_invoice
+        - kickside.xero.traits:xero_update_invoice_status
+        - kickside.xero.traits:xero_record_payment
+
+  # ─── 9 Read Tools ────────────────────────────────────────────────────
+  - name: xero_get_organisation
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.xero.security:secret_context_dispatch
+        - kickside.xero.security:secret_context_read
+        - kickside.xero.security:settings_read
+        - kickside.xero.security:component_oauth_read
+        - kickside.xero.security:provider_http_egress_policy
+        - kickside.xero.security:deny_private_http
+        - kickside.xero.security:deny_plain_http
+        - kickside.xero.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get Xero Organisation
+      llm_alias: XeroGetOrganisation
+      llm_description: Inspect the connected Xero organisation profile (name, legal name, base currency, country, short code, fiscal year end). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_organisation
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.xero.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: xero_list_tenants
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Xero Tenants
+      llm_alias: XeroListTenants
+      llm_description: List authorized Xero tenants (organisations) returned by GET /connections for this connection. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: list_tenants
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_list_accounts
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Xero Chart of Accounts
+      llm_alias: XeroListAccounts
+      llm_description: List Chart of Accounts entries in Xero with optional account_type, status, class_filter, and code filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "account_type": { "type": "string", "description": "Optional Xero account type filter (e.g. BANK, REVENUE, EXPENSE)." },
+            "status": { "type": "string", "enum": ["ACTIVE", "ARCHIVED"], "description": "Optional account status filter." },
+            "class_filter": { "type": "string", "enum": ["ASSET", "EQUITY", "EXPENSE", "LIABILITY", "REVENUE"], "description": "Optional account class filter." },
+            "code": { "type": "string", "description": "Optional exact account code filter (e.g. 200)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_accounts
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_list_contacts
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Xero Contacts
+      llm_alias: XeroListContacts
+      llm_description: List Xero contacts with pagination and optional search_term, include_archived, is_customer, is_supplier, and modified_since filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "page": { "type": "integer", "minimum": 1, "description": "1-based page number (100 contacts per page)." },
+            "search_term": { "type": "string", "description": "Optional search substring across contact name/email." },
+            "include_archived": { "type": "boolean", "description": "Include archived contacts when true." },
+            "is_customer": { "type": "boolean", "description": "Filter by customer flag." },
+            "is_supplier": { "type": "boolean", "description": "Filter by supplier flag." },
+            "modified_since": { "type": "string", "description": "Optional ISO-8601 timestamp sent as If-Modified-Since." }
+          }
+        }
+    source: file://tools.lua
+    method: list_contacts
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_get_contact
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Xero Contact
+      llm_alias: XeroGetContact
+      llm_description: Fetch a single Xero contact by ContactID UUID. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["contact_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "contact_id": { "type": "string", "description": "Xero ContactID UUID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_contact
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_list_invoices
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Xero Invoices
+      llm_alias: XeroListInvoices
+      llm_description: List Xero invoices with pagination and optional status, invoice_type (ACCREC/ACCPAY), contact_id, invoice_number, and modified_since filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "page": { "type": "integer", "minimum": 1, "description": "1-based page number (100 invoices per page)." },
+            "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "AUTHORISED", "PAID", "VOIDED", "DELETED"], "description": "Optional invoice status filter." },
+            "invoice_type": { "type": "string", "enum": ["ACCREC", "ACCPAY"], "description": "Optional invoice type filter (ACCREC sales invoice, ACCPAY bill)." },
+            "contact_id": { "type": "string", "description": "Optional Xero ContactID UUID filter." },
+            "invoice_number": { "type": "string", "description": "Optional exact invoice number filter." },
+            "modified_since": { "type": "string", "description": "Optional ISO-8601 timestamp sent as If-Modified-Since." }
+          }
+        }
+    source: file://tools.lua
+    method: list_invoices
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_get_invoice
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Xero Invoice
+      llm_alias: XeroGetInvoice
+      llm_description: Fetch a single Xero invoice (including line items and totals) by InvoiceID UUID. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["invoice_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "invoice_id": { "type": "string", "description": "Xero InvoiceID UUID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_invoice
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_list_payments
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Xero Payments
+      llm_alias: XeroListPayments
+      llm_description: List Xero payments with pagination and optional invoice_id, status, and modified_since filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "page": { "type": "integer", "minimum": 1, "description": "1-based page number (100 payments per page)." },
+            "invoice_id": { "type": "string", "description": "Optional Xero InvoiceID UUID filter." },
+            "status": { "type": "string", "enum": ["AUTHORISED", "DELETED"], "description": "Optional payment status filter." },
+            "modified_since": { "type": "string", "description": "Optional ISO-8601 timestamp sent as If-Modified-Since." }
+          }
+        }
+    source: file://tools.lua
+    method: list_payments
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_get_report
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Xero Financial Report
+      llm_alias: XeroGetReport
+      llm_description: Fetch a Xero financial report (ProfitAndLoss, BalanceSheet, or TrialBalance) with optional date range and comparison periods. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["report_name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "report_name": { "type": "string", "enum": ["ProfitAndLoss", "BalanceSheet", "TrialBalance"], "description": "Financial report name." },
+            "from_date": { "type": "string", "description": "Start date (YYYY-MM-DD, used for ProfitAndLoss)." },
+            "to_date": { "type": "string", "description": "End date (YYYY-MM-DD, used for ProfitAndLoss)." },
+            "date": { "type": "string", "description": "As-of date (YYYY-MM-DD, used for BalanceSheet / TrialBalance)." },
+            "periods": { "type": "integer", "minimum": 1, "maximum": 12, "description": "Optional number of comparison periods (1-12)." },
+            "timeframe": { "type": "string", "enum": ["MONTH", "QUARTER", "YEAR"], "description": "Optional comparison period timeframe." },
+            "standard_layout": { "type": "boolean", "description": "Use standard Xero layout when true." }
+          }
+        }
+    source: file://tools.lua
+    method: get_report
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── 5 Approval-Gated Write Tools ────────────────────────────────────
+  - name: xero_create_contact
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Xero Contact
+      llm_alias: XeroCreateContact
+      llm_description: Create a new contact in Xero. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "name": { "type": "string", "description": "Full contact or company name." },
+            "first_name": { "type": "string", "description": "Optional primary contact first name." },
+            "last_name": { "type": "string", "description": "Optional primary contact last name." },
+            "email_address": { "type": "string", "description": "Optional email address." },
+            "account_number": { "type": "string", "description": "Optional customer/supplier account number." },
+            "contact_number": { "type": "string", "description": "Optional external contact identifier (max 50 chars)." },
+            "tax_number": { "type": "string", "description": "Optional tax/VAT registration number." },
+            "phone": { "type": "string", "description": "Optional default phone number." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm creating this contact in Xero." }
+          }
+        }
+    source: file://tools.lua
+    method: create_contact
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_update_contact
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update Xero Contact
+      llm_alias: XeroUpdateContact
+      llm_description: Update an existing contact in Xero by ContactID UUID. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["contact_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "contact_id": { "type": "string", "description": "Xero ContactID UUID to update." },
+            "name": { "type": "string", "description": "Optional updated contact name." },
+            "first_name": { "type": "string", "description": "Optional updated first name." },
+            "last_name": { "type": "string", "description": "Optional updated last name." },
+            "email_address": { "type": "string", "description": "Optional updated email address." },
+            "account_number": { "type": "string", "description": "Optional updated account number." },
+            "contact_number": { "type": "string", "description": "Optional updated contact number." },
+            "tax_number": { "type": "string", "description": "Optional updated tax number." },
+            "phone": { "type": "string", "description": "Optional updated default phone number." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm updating this contact in Xero." }
+          }
+        }
+    source: file://tools.lua
+    method: update_contact
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_create_invoice
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Xero Invoice
+      llm_alias: XeroCreateInvoice
+      llm_description: Create a Xero invoice (ACCREC or ACCPAY) enforcing max_invoice_amount and line-item parity before dispatch. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["invoice_type", "contact_id", "line_items", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "invoice_type": { "type": "string", "enum": ["ACCREC", "ACCPAY"], "description": "ACCREC (sales invoice) or ACCPAY (bill)." },
+            "contact_id": { "type": "string", "description": "Xero ContactID UUID." },
+            "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "AUTHORISED"], "description": "Initial invoice status (defaults to DRAFT)." },
+            "date": { "type": "string", "description": "Invoice date (YYYY-MM-DD)." },
+            "due_date": { "type": "string", "description": "Payment due date (YYYY-MM-DD)." },
+            "reference": { "type": "string", "description": "Optional invoice reference." },
+            "currency_code": { "type": "string", "description": "Optional 3-letter ISO currency code (e.g. USD)." },
+            "line_amount_types": { "type": "string", "enum": ["Exclusive", "Inclusive", "NoTax"], "description": "Tax calculation mode for line items." },
+            "line_items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 200,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["description", "quantity", "unit_amount", "account_code"],
+                "properties": {
+                  "description": { "type": "string", "description": "Line item description." },
+                  "quantity": { "type": "number", "exclusiveMinimum": 0, "description": "Positive quantity." },
+                  "unit_amount": { "type": "number", "minimum": 0, "description": "Non-negative unit price." },
+                  "account_code": { "type": "string", "description": "Xero Chart of Accounts code (e.g. 200)." },
+                  "line_amount": { "type": "number", "minimum": 0, "description": "Optional explicit line total (must match quantity * unit_amount)." },
+                  "tax_amount": { "type": "number", "minimum": 0, "description": "Optional explicit line tax amount." },
+                  "tax_type": { "type": "string", "description": "Optional Xero TaxType code." }
+                }
+              }
+            },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm creating this invoice in Xero." }
+          }
+        }
+    source: file://tools.lua
+    method: create_invoice
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_update_invoice_status
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update Xero Invoice Status
+      llm_alias: XeroUpdateInvoiceStatus
+      llm_description: Transition a Xero invoice status (DRAFT, SUBMITTED, AUTHORISED, VOIDED, DELETED). Enforces max_invoice_amount before AUTHORISED/SUBMITTED transitions. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["invoice_id", "status", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "invoice_id": { "type": "string", "description": "Xero InvoiceID UUID." },
+            "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "AUTHORISED", "VOIDED", "DELETED"], "description": "Target invoice status." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm updating invoice status." }
+          }
+        }
+    source: file://tools.lua
+    method: update_invoice_status
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: xero_record_payment
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Record Xero Payment
+      llm_alias: XeroRecordPayment
+      llm_description: Record a payment against a Xero invoice enforcing max_invoice_amount before dispatch. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["invoice_id", "date", "amount", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "invoice_id": { "type": "string", "description": "Xero InvoiceID UUID to pay." },
+            "account_id": { "type": "string", "description": "Bank/payment account UUID (provide account_id or account_code)." },
+            "account_code": { "type": "string", "description": "Bank/payment account code (provide account_id or account_code)." },
+            "date": { "type": "string", "description": "Payment date (YYYY-MM-DD)." },
+            "amount": { "type": "number", "exclusiveMinimum": 0, "description": "Positive payment amount." },
+            "reference": { "type": "string", "description": "Optional payment reference." },
+            "currency_rate": { "type": "number", "exclusiveMinimum": 0, "description": "Optional FX rate for foreign currency invoices." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm recording this payment in Xero." }
+          }
+        }
+    source: file://tools.lua
+    method: record_payment
+    modules: [ctx]
+    imports: *tool_imports

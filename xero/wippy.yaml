@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: xero
+type: plugin
+description: "Connect Xero Accounting API v2.0 via OAuth2 or access token with tenant resolution, admin-validated workspace guardrails, 14 curated read/write tools, HMAC-SHA256 webhook verification, pullable invoice/contact/payment sources, and a writable contact sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - xero
+  - accounting
+  - finance
+  - bookkeeping
+  - invoices
+  - contacts
+  - payments
+  - oauth
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

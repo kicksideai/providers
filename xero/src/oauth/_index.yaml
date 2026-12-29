@@ -1,0 +1,278 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.xero.oauth
+entries:
+  - name: client_id
+    kind: env.variable
+    variable: XERO_CLIENT_ID
+    meta:
+      private: true
+      comment: Xero OAuth 2.0 application client ID.
+
+  - name: client_secret
+    kind: env.variable
+    variable: XERO_CLIENT_SECRET
+    meta:
+      private: true
+      comment: Xero OAuth 2.0 application client secret.
+
+  - name: validate_client_id
+    kind: function.lua
+    meta:
+      comment: Validates Xero OAuth client_id setting.
+    source: file://validate_settings.lua
+    method: validate_client_id
+
+  - name: validate_client_secret
+    kind: function.lua
+    meta:
+      comment: Validates Xero OAuth client_secret setting.
+    source: file://validate_settings.lua
+    method: validate_client_secret
+
+  - name: validate_access_mode
+    kind: function.lua
+    meta:
+      comment: Validates Xero workspace access_mode setting (read_only or read_write).
+    source: file://validate_settings.lua
+    method: validate_access_mode
+
+  - name: validate_max_invoice_amount
+    kind: function.lua
+    meta:
+      comment: Validates Xero workspace max_invoice_amount cap setting.
+    source: file://validate_settings.lua
+    method: validate_max_invoice_amount
+
+  - name: validate_timeout_seconds
+    kind: function.lua
+    meta:
+      comment: Validates Xero workspace timeout_seconds setting (5-120).
+    source: file://validate_settings.lua
+    method: validate_timeout_seconds
+
+  - name: validate_default_tenant_id
+    kind: function.lua
+    meta:
+      comment: Validates Xero workspace default_tenant_id UUID setting.
+    source: file://validate_settings.lua
+    method: validate_default_tenant_id
+
+  - name: validate_webhook_key
+    kind: function.lua
+    meta:
+      comment: Validates Xero workspace webhook_key secret setting.
+    source: file://validate_settings.lua
+    method: validate_webhook_key
+
+  - name: setting_client_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.xero.oauth
+    key: client_id
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: OAuth client ID
+    order: 10
+    description: Xero OAuth 2.0 application client ID.
+    scope: global
+    editable: true
+    validate_func: kickside.xero.oauth:validate_client_id
+
+  - name: setting_client_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.xero.oauth
+    key: client_secret
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: OAuth client secret
+    order: 20
+    description: Xero OAuth 2.0 application client secret.
+    scope: global
+    editable: true
+    validate_func: kickside.xero.oauth:validate_client_secret
+
+  - name: setting_access_mode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.xero.oauth
+    key: access_mode
+    value_type: string
+    default: read_only
+    title: Default access mode
+    order: 30
+    description: Workspace-level default access mode for Xero connections (read_only or read_write). Manual connections may tighten this further to read_only.
+    scope: global
+    editable: true
+    validate_func: kickside.xero.oauth:validate_access_mode
+    schema:
+      type: string
+      enum:
+        - read_only
+        - read_write
+
+  - name: setting_max_invoice_amount
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.xero.oauth
+    key: max_invoice_amount
+    value_type: string
+    default: ''
+    title: Max invoice/payment amount
+    order: 40
+    description: Optional workspace cap on invoice totals and recorded payments (e.g. 5000.00). Leave empty for no workspace cap.
+    scope: global
+    editable: true
+    validate_func: kickside.xero.oauth:validate_max_invoice_amount
+
+  - name: setting_timeout_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.xero.oauth
+    key: timeout_seconds
+    value_type: string
+    default: '30'
+    title: Request timeout (seconds)
+    order: 50
+    description: Outbound HTTP request timeout in seconds for Xero API calls (5 to 120).
+    scope: global
+    editable: true
+    validate_func: kickside.xero.oauth:validate_timeout_seconds
+
+  - name: setting_default_tenant_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.xero.oauth
+    key: default_tenant_id
+    value_type: string
+    default: ''
+    title: Default Xero tenant ID
+    order: 60
+    description: Optional Xero Organisation Tenant UUID used when an OAuth connection authorizes multiple Xero organisations.
+    scope: global
+    editable: true
+    validate_func: kickside.xero.oauth:validate_default_tenant_id
+
+  - name: setting_webhook_key
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.xero.oauth
+    key: webhook_key
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Webhook signing key
+    order: 70
+    description: Optional Xero webhook signing key used for constant-time HMAC-SHA256 x-xero-signature verification on OAuth connections.
+    scope: global
+    editable: true
+    validate_func: kickside.xero.oauth:validate_webhook_key
+
+  - name: provider
+    kind: registry.entry
+    meta:
+      type: component
+      title: Xero
+      comment: Authorize Xero Accounting API v2.0 with OAuth 2.0.
+      group: Finance
+      tags:
+        - xero
+        - accounting
+        - finance
+        - oauth
+      class:
+        - connection
+        - oauth_connection
+      component:
+        icon: tabler:receipt-tax
+      oauth_provider: xero
+    description: Connect Xero Accounting with OAuth 2.0.
+    component_contract_id: kickside.oauth:oauth_connection
+    connector_contract:
+      implementation_id: kickside.oauth:base_connector
+      context_values:
+        oauth_authorization_endpoint: https://login.xero.com/identity/connect/authorize
+        oauth_token_endpoint: https://identity.xero.com/connect/token
+        oauth_client_id_env: kickside.xero.oauth:client_id
+        oauth_client_secret_env: kickside.xero.oauth:client_secret
+        oauth_client_id_setting: kickside.xero.oauth:client_id
+        oauth_client_secret_setting: kickside.xero.oauth:client_secret
+        oauth_use_pkce: true
+        oauth_pkce_method: S256
+        oauth_token_auth_method: client_secret_basic
+        oauth_token_body_encoding: form
+        oauth_scope_separator: ' '
+        oauth_extra_auth_params: {}
+    default_scopes:
+      - offline_access
+      - accounting.invoices
+      - accounting.payments
+      - accounting.contacts
+      - accounting.settings.read
+      - accounting.reports.profitandloss.read
+      - accounting.reports.balancesheet.read
+      - accounting.reports.trialbalance.read
+    available_scopes:
+      - name: Offline access
+        description: Refresh Xero OAuth tokens automatically in the background.
+        scope: offline_access
+      - name: Accounting invoices (read & write)
+        description: Read, create, and update Xero sales invoices and bills.
+        scope: accounting.invoices
+      - name: Accounting invoices (read-only)
+        description: Read Xero sales invoices and bills without write access.
+        scope: accounting.invoices.read
+      - name: Accounting payments (read & write)
+        description: Read and record Xero invoice payments.
+        scope: accounting.payments
+      - name: Accounting payments (read-only)
+        description: Read Xero invoice payments without write access.
+        scope: accounting.payments.read
+      - name: Accounting contacts (read & write)
+        description: Read, create, and update Xero customers and suppliers.
+        scope: accounting.contacts
+      - name: Accounting contacts (read-only)
+        description: Read Xero customers and suppliers without write access.
+        scope: accounting.contacts.read
+      - name: Accounting settings (read & write)
+        description: Read and manage Xero organisation details and Chart of Accounts.
+        scope: accounting.settings
+      - name: Accounting settings (read-only)
+        description: Read Xero organisation details and Chart of Accounts without write access.
+        scope: accounting.settings.read
+      - name: Profit and Loss report (read-only)
+        description: Read Xero Profit and Loss financial reports.
+        scope: accounting.reports.profitandloss.read
+      - name: Balance Sheet report (read-only)
+        description: Read Xero Balance Sheet financial reports.
+        scope: accounting.reports.balancesheet.read
+      - name: Trial Balance report (read-only)
+        description: Read Xero Trial Balance financial reports.
+        scope: accounting.reports.trialbalance.read
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: xero
+    title: Xero
+    icon: tabler:receipt-tax
+    group: Integrations
+    order: 48
+    namespace: kickside.xero.oauth
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.xero.oauth
+      title: Xero
+      icon: tabler:receipt-tax
+      help: Xero OAuth 2.0 application credentials and workspace financial guardrails (access mode, max invoice cap, request timeout, default tenant UUID, and webhook signing key).

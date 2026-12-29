@@ -1,0 +1,385 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.xero.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Xero
+      surface: kickside.xero
+      intent: module_access
+      includes:
+        - kickside.xero.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.xero:definition
+        - kickside.xero:client
+        - kickside.xero:endpoints
+        - kickside.xero.oauth:provider
+        - kickside.xero.oauth:settings_block
+        - kickside.xero.oauth:validate_client_id
+        - kickside.xero.oauth:validate_client_secret
+        - kickside.xero.oauth:validate_access_mode
+        - kickside.xero.oauth:validate_max_invoice_amount
+        - kickside.xero.oauth:validate_timeout_seconds
+        - kickside.xero.oauth:validate_default_tenant_id
+        - kickside.xero.oauth:validate_webhook_key
+        - kickside.xero.oauth:setting_access_mode
+        - kickside.xero.oauth:setting_max_invoice_amount
+        - kickside.xero.oauth:setting_timeout_seconds
+        - kickside.xero.oauth:setting_default_tenant_id
+        - kickside.xero.connection:connection
+        - kickside.xero.connection:get_status
+        - kickside.xero.connection:test_connection
+        - kickside.xero.connection:discover_resources
+        - kickside.xero.connection:delete
+        - kickside.xero.connection:get_organisation
+        - kickside.xero.connection:list_tenants
+        - kickside.xero.connection:list_accounts
+        - kickside.xero.connection:list_contacts
+        - kickside.xero.connection:get_contact
+        - kickside.xero.connection:list_invoices
+        - kickside.xero.connection:get_invoice
+        - kickside.xero.connection:list_payments
+        - kickside.xero.connection:get_report
+        - kickside.xero.connection:create_contact
+        - kickside.xero.connection:update_contact
+        - kickside.xero.connection:create_invoice
+        - kickside.xero.connection:update_invoice_status
+        - kickside.xero.connection:record_payment
+        - kickside.xero.connection:verify_webhook_signature
+        - kickside.xero.source:invoices_source
+        - kickside.xero.source:contacts_source
+        - kickside.xero.source:payments_source
+        - kickside.xero.source:xero_invoices
+        - kickside.xero.source:xero_contacts
+        - kickside.xero.source:xero_payments
+        - kickside.xero.source:pull_invoices
+        - kickside.xero.source:pull_invoices_keys
+        - kickside.xero.source:pull_contacts
+        - kickside.xero.source:pull_contacts_keys
+        - kickside.xero.source:pull_payments
+        - kickside.xero.source:pull_payments_keys
+        - kickside.xero.sink:xero_contact_sink
+        - kickside.xero.sink:xero_contact
+        - kickside.xero.sink:write_contact
+        - kickside.xero.docs:pages.setup
+        - kickside.xero.docs:pages.safety_model
+        - kickside.xero.docs:pages.accounting_sync_and_webhooks
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.xero:client
+        - kickside.xero:endpoints
+        - kickside.xero.oauth:provider
+        - kickside.xero.oauth:validate_client_id
+        - kickside.xero.oauth:validate_client_secret
+        - kickside.xero.oauth:validate_access_mode
+        - kickside.xero.oauth:validate_max_invoice_amount
+        - kickside.xero.oauth:validate_timeout_seconds
+        - kickside.xero.oauth:validate_default_tenant_id
+        - kickside.xero.oauth:validate_webhook_key
+        - kickside.xero.connection:connection
+        - kickside.xero.connection:get_status
+        - kickside.xero.connection:test_connection
+        - kickside.xero.connection:discover_resources
+        - kickside.xero.connection:delete
+        - kickside.xero.connection:get_organisation
+        - kickside.xero.connection:list_tenants
+        - kickside.xero.connection:list_accounts
+        - kickside.xero.connection:list_contacts
+        - kickside.xero.connection:get_contact
+        - kickside.xero.connection:list_invoices
+        - kickside.xero.connection:get_invoice
+        - kickside.xero.connection:list_payments
+        - kickside.xero.connection:get_report
+        - kickside.xero.connection:create_contact
+        - kickside.xero.connection:update_contact
+        - kickside.xero.connection:create_invoice
+        - kickside.xero.connection:update_invoice_status
+        - kickside.xero.connection:record_payment
+        - kickside.xero.connection:verify_webhook_signature
+        - kickside.xero.source:invoices_source
+        - kickside.xero.source:contacts_source
+        - kickside.xero.source:payments_source
+        - kickside.xero.source:xero_invoices
+        - kickside.xero.source:xero_contacts
+        - kickside.xero.source:xero_payments
+        - kickside.xero.source:pull_invoices
+        - kickside.xero.source:pull_invoices_keys
+        - kickside.xero.source:pull_contacts
+        - kickside.xero.source:pull_contacts_keys
+        - kickside.xero.source:pull_payments
+        - kickside.xero.source:pull_payments_keys
+        - kickside.xero.sink:xero_contact_sink
+        - kickside.xero.sink:xero_contact
+        - kickside.xero.sink:write_contact
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Xero Reader
+      surface: kickside.xero
+      intent: tool_access
+      comment: Read-only access to Xero organisation, tenants, accounts, contacts, invoices, payments, and financial reports.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.xero.traits:xero_reader
+        - kickside.xero.traits:preset.reader
+        - kickside.xero.traits:xero_get_organisation
+        - kickside.xero.traits:xero_list_tenants
+        - kickside.xero.traits:xero_list_accounts
+        - kickside.xero.traits:xero_list_contacts
+        - kickside.xero.traits:xero_get_contact
+        - kickside.xero.traits:xero_list_invoices
+        - kickside.xero.traits:xero_get_invoice
+        - kickside.xero.traits:xero_list_payments
+        - kickside.xero.traits:xero_get_report
+      effect: allow
+
+  - name: bookkeeper_tools
+    kind: security.policy
+    meta:
+      title: Xero Bookkeeper
+      surface: kickside.xero
+      intent: tool_access
+      comment: Read access plus approval-gated contact creation/update and invoice creation without invoice status transitions or payment recording.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.xero.traits:xero_reader
+        - kickside.xero.traits:preset.reader
+        - kickside.xero.traits:xero_bookkeeper
+        - kickside.xero.traits:preset.bookkeeper
+        - kickside.xero.traits:xero_get_organisation
+        - kickside.xero.traits:xero_list_tenants
+        - kickside.xero.traits:xero_list_accounts
+        - kickside.xero.traits:xero_list_contacts
+        - kickside.xero.traits:xero_get_contact
+        - kickside.xero.traits:xero_list_invoices
+        - kickside.xero.traits:xero_get_invoice
+        - kickside.xero.traits:xero_list_payments
+        - kickside.xero.traits:xero_get_report
+        - kickside.xero.traits:xero_create_contact
+        - kickside.xero.traits:xero_update_contact
+        - kickside.xero.traits:xero_create_invoice
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Xero Operator
+      surface: kickside.xero
+      intent: tool_access
+      comment: Full read access plus all approval-gated Xero bookkeeping operations including invoice status transitions and payment recording.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.xero.traits:xero_reader
+        - kickside.xero.traits:preset.reader
+        - kickside.xero.traits:xero_bookkeeper
+        - kickside.xero.traits:preset.bookkeeper
+        - kickside.xero.traits:xero_operator
+        - kickside.xero.traits:preset.operator
+        - kickside.xero.traits:xero_get_organisation
+        - kickside.xero.traits:xero_list_tenants
+        - kickside.xero.traits:xero_list_accounts
+        - kickside.xero.traits:xero_list_contacts
+        - kickside.xero.traits:xero_get_contact
+        - kickside.xero.traits:xero_list_invoices
+        - kickside.xero.traits:xero_get_invoice
+        - kickside.xero.traits:xero_list_payments
+        - kickside.xero.traits:xero_get_report
+        - kickside.xero.traits:xero_create_contact
+        - kickside.xero.traits:xero_update_contact
+        - kickside.xero.traits:xero_create_invoice
+        - kickside.xero.traits:xero_update_invoice_status
+        - kickside.xero.traits:xero_record_payment
+      effect: allow
+
+  - name: user_security_scope
+    kind: ns.requirement
+    default: kickside.security.groups:members
+    meta:
+      value_kind: security.scope
+      description: Application member scope granted access to the Xero provider module.
+      comment: Attaches application members to kickside.xero.security:module_access and module_runtime.
+    targets:
+      - { entry: kickside.xero.security:module_access, path: ".groups +=" }
+      - { entry: kickside.xero.security:module_runtime, path: ".groups +=" }
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.xero.connection:connection
+        - kickside.oauth:oauth_connection
+      effect: allow
+
+  - name: settings_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.settings:settings
+        - kickside.settings:settings_binding
+        - get_namespace
+        - security
+      actions:
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.security
+      effect: allow
+
+  - name: settings_admin_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.settings.api:list_settings.endpoint
+      actions:
+        - access
+      effect: allow
+
+  - name: component_oauth_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.component:component_service
+        - kickside.component.binding:component_service_impl
+        - kickside.component:db_config
+        - kickside.oauth:db_config
+        - kickside.oauth:oauth_connection_contract
+        - kickside.oauth:oauth_connection
+        - get_access_context
+        - get_access_token
+        - get_info
+        - security
+        - context
+      actions:
+        - registry.get
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.security
+        - contract.context
+      effect: allow
+
+  - name: provider_http_egress_policy
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - 'https://api.xero.com/*'
+        - 'https://api.xero.com:443/*'
+      actions:
+        - http_client.request
+      effect: allow
+      conditions:
+        - field: resource
+          operator: matches
+          value: '^https://api\.xero\.com(:443)?/(connections(/|$)|api\.xro/2\.0/)'
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - http_client.private_ip
+        - http_client.insecure_tls
+        - http_client.unix_socket
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'https://100.100.100.200*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://169.254.*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe80:*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://100.100.100.200*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
+      effect: deny

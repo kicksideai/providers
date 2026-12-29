@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.xero
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Xero
+      comment: Xero Accounting API v2.0 connection provider with OAuth 2.0 and access-token support, tenant resolution, admin-validated guardrails, 14 curated read/write tools, HMAC-SHA256 webhook verification, pullable accounting sources, and a writable contact sink.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: dep.kickside.oauth
+    kind: ns.dependency
+    component: kickside/oauth
+    version: '*'
+
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '*'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.xero.com
+      authorization: https://login.xero.com/identity/connect/authorize
+      token: https://identity.xero.com/connect/token
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Host-supplied Xero API origin.
+      description: Host-supplied Xero API origin.
+    default: https://api.xero.com
+    targets:
+      - entry: kickside.xero:endpoints
+        path: .endpoints.api
+
+  - name: endpoint_authorization
+    kind: ns.requirement
+    meta:
+      comment: Host-supplied Xero OAuth 2.0 authorization endpoint.
+      description: Host-supplied Xero OAuth 2.0 authorization endpoint.
+    default: https://login.xero.com/identity/connect/authorize
+    targets:
+      - entry: kickside.xero:endpoints
+        path: .endpoints.authorization
+      - entry: kickside.xero.oauth:provider
+        path: .connector_contract.context_values.oauth_authorization_endpoint
+
+  - name: endpoint_token
+    kind: ns.requirement
+    meta:
+      comment: Host-supplied Xero OAuth 2.0 token endpoint.
+      description: Host-supplied Xero OAuth 2.0 token endpoint.
+    default: https://identity.xero.com/connect/token
+    targets:
+      - entry: kickside.xero:endpoints
+        path: .endpoints.token
+      - entry: kickside.xero.oauth:provider
+        path: .connector_contract.context_values.oauth_token_endpoint
+
+  - name: env_storage
+    kind: ns.requirement
+    meta:
+      value_kind: env.storage
+      comment: Host-supplied env storage for Xero OAuth client credentials.
+      description: Host-supplied env storage for Xero OAuth client credentials.
+    targets:
+      - entry: kickside.xero.oauth:client_id
+        path: .storage
+      - entry: kickside.xero.oauth:client_secret
+        path: .storage
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Xero Accounting API v2.0 client contract bound to a Xero connection component so downstream modules call Xero without ever reading raw OAuth tokens or webhook keys.
+    methods:
+      - name: get_organisation
+        description: Read the connected Xero organisation profile.
+      - name: list_tenants
+        description: List Xero tenants authorized on the connection via GET /connections.
+      - name: list_accounts
+        description: List Chart of Accounts entries with optional type, status, class, and code filters.
+      - name: list_contacts
+        description: List Xero contacts with pagination and optional search, customer/supplier, archived, and modified_since filters.
+      - name: get_contact
+        description: Read a single Xero contact by UUID.
+      - name: list_invoices
+        description: List Xero invoices with pagination and optional status, type, contact_id, invoice_number, and modified_since filters.
+      - name: get_invoice
+        description: Read a single Xero invoice by UUID.
+      - name: list_payments
+        description: List Xero payments with pagination and optional invoice_id, status, and modified_since filters.
+      - name: get_report
+        description: Fetch a Xero financial report (ProfitAndLoss, BalanceSheet, or TrialBalance).
+      - name: create_contact
+        description: Create a new Xero contact (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: update_contact
+        description: Update an existing Xero contact by UUID (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: create_invoice
+        description: Create a Xero invoice enforcing max_invoice_amount and line-item parity (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: update_invoice_status
+        description: Transition a Xero invoice status enforcing max_invoice_amount when authorizing/submitting (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: record_payment
+        description: Record a payment against a Xero invoice enforcing max_invoice_amount (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: verify_webhook_signature
+        description: Verify a Xero webhook x-xero-signature header using constant-time HMAC-SHA256 base64 comparison against the connection or workspace webhook_key.
