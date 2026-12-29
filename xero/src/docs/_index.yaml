@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.xero.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/xero/setup.md
+      title: Xero Connector Setup and Tenant Configuration
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/xero/safety-model.md
+      title: Xero Safety Model, Financial Caps, and Transport Guardrails
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.accounting_sync_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/xero/accounting-sync-and-webhooks.md
+      title: Xero Accounting Syncs, Contact Sink, and Webhook Verification
+      document_kind: guide
+      status: stable
+      content: file://accounting-sync-and-webhooks.md

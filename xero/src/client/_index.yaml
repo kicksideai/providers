@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.xero.client
+entries:
+  - name: url_guard
+    kind: library.lua
+    meta:
+      comment: Strict HTTPS:443 origin/path allowlist, RFC 3986 authority parser, IPv4/IPv6/metadata SSRF blocker, strict input validators, and secret/Bearer/JWT redaction for Xero API v2.0.
+    source: file://url_guard.lua
+    imports:
+      endpoints: kickside.connection:endpoints
+
+  - name: timestamp
+    kind: library.lua
+    meta:
+      comment: Xero /Date(ms+0000)/ and ISO-8601 timestamp parser emitting fixed-width UTC RFC3339NANO strings and RFC1123 If-Modified-Since headers.
+    source: file://timestamp.lua
+    modules:
+      - time
+
+  - name: config
+    kind: library.lua
+    meta:
+      comment: Connection and admin-only workspace settings loader enforcing strict private_context + kickside.settings:settings trust boundaries.
+    source: file://config.lua
+    modules:
+      - security
+      - contract
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.xero.client:url_guard
+
+  - name: api
+    kind: library.lua
+    meta:
+      comment: Hardened Xero Accounting API v2.0 HTTP transport with capacity_http rate limiting, single 401 OAuth refresh retry, redirect/path parity checks, and 5xx body suppression.
+    source: file://api.lua
+    modules:
+      - http_client
+      - json
+      - time
+    imports:
+      capacity_http: kickside.connection:capacity_http
+      url_guard: kickside.xero.client:url_guard
+
+  - name: webhook
+    kind: library.lua
+    meta:
+      comment: Secret-isolated constant-time HMAC-SHA256 base64 webhook signature verification (zero HTTP client imports).
+    source: file://webhook.lua
+    modules:
+      - hash
+      - base64
+      - crypto
+    imports:
+      config: kickside.xero.client:config
+
+  - name: service
+    kind: library.lua
+    meta:
+      comment: Connection-scoped Xero Accounting v2.0 service enforcing tenant resolution, read_only refusal, confirm=true guards, max_invoice_amount caps, and strict input validation.
+    source: file://service.lua
+    modules:
+      - json
+      - base64
+    imports:
+      config: kickside.xero.client:config
+      api: kickside.xero.client:api
+      url_guard: kickside.xero.client:url_guard
+      timestamp: kickside.xero.client:timestamp

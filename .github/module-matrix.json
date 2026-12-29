@@ -490,6 +490,16 @@
       "module": "intercom",
       "engine": "postgres",
       "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C intercom lockrefresh\ncd intercom/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_intercom\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 --ns 'kickside.intercom' --ns 'kickside.intercom.*' --ns 'app' --ns 'app.*'\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path intercom '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config intercom --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "xero",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C xero lockrefresh\ncd xero/test\nwippy lint --ns 'kickside.xero' --ns 'kickside.xero.*' --ns 'app' --ns 'app.*'\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path xero '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config xero --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "xero",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C xero lockrefresh\ncd xero/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_xero\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 --ns 'kickside.xero' --ns 'kickside.xero.*' --ns 'app' --ns 'app.*'\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path xero '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config xero --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
     }
   ]
 }

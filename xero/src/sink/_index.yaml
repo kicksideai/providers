@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.xero.sink
+entries:
+  - name: contact_sink
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:writable implementation for Xero Contacts.
+    source: file://contact_sink.lua
+    modules:
+      - ctx
+      - hash
+    imports:
+      writable: kickside.data:writable_sink
+      service: kickside.xero.client:service
+      api: kickside.xero.client:api
+      url_guard: kickside.xero.client:url_guard
+      timestamp: kickside.xero.client:timestamp
+
+  - name: write_contact
+    kind: function.lua
+    security:
+      policies:
+        - kickside.xero.security:secret_context_dispatch
+        - kickside.xero.security:secret_context_read
+        - kickside.xero.security:settings_read
+        - kickside.xero.security:component_oauth_read
+        - kickside.xero.security:provider_http_egress_policy
+        - kickside.xero.security:deny_private_http
+        - kickside.xero.security:deny_plain_http
+        - kickside.xero.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for Xero Contacts.
+    source: file://contact_sink.lua
+    method: write
+    modules:
+      - ctx
+      - hash
+    imports:
+      writable: kickside.data:writable_sink
+      service: kickside.xero.client:service
+      api: kickside.xero.client:api
+      url_guard: kickside.xero.client:url_guard
+      timestamp: kickside.xero.client:timestamp
+
+  - name: xero_contact_sink
+    kind: contract.binding
+    meta:
+      title: Xero Contact
+      icon: tabler:users
+      comment: Upsert Xero contacts idempotently with strict tenant-scoped dest_ref validation.
+      provider: xero
+      group: Finance
+      delivery: at_least_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        context_required: [component_id]
+        methods:
+          write: kickside.xero.sink:write_contact
+
+  - name: xero_contact
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Xero Contact
+      comment: Upsert customer or supplier contacts into a connected Xero organisation.
+      icon: tabler:users
+    binding: kickside.xero.sink:xero_contact_sink
+    operations:
+      upsert: {}
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: xero
+    input_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "description": "Contact or company display name." },
+          "first_name": { "type": "string", "description": "Optional primary contact first name." },
+          "last_name": { "type": "string", "description": "Optional primary contact last name." },
+          "email_address": { "type": "string", "description": "Optional email address." },
+          "account_number": { "type": "string", "description": "Optional account number." },
+          "contact_number": { "type": "string", "description": "Optional external contact identifier." },
+          "tax_number": { "type": "string", "description": "Optional tax/VAT number." },
+          "phone": { "type": "string", "description": "Optional default phone number." }
+        }
+      }
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "deleted", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entity": { "type": "string", "const": "Contact" },
+              "tenant_id": { "type": "string" },
+              "id": { "type": "string" }
+            },
+            "required": ["entity", "tenant_id", "id"]
+          },
+          "dest_version": { "type": "string", "description": "Fixed-width UTC RFC3339NANO UpdatedDateUTC version." },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "scope": { "type": "string" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }
