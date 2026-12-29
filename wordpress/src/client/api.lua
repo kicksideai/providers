@@ -337,9 +337,18 @@ function M.discover_namespaces(conn: types.Conn, deadline: string?): ({string}?,
     local url = append_query(conn.site_url, "/wp-json/", { _fields = "namespaces" })
     local response, err = authorized_send(conn, "GET", url, nil, deadline)
     if not response or err then return nil, err end
-    if not response.success or type(response.data) ~= "table" then return {}, nil end
+    if not response.success then
+        if response.status_code == 404 then return {}, nil end
+        return nil, M.response_error(response)
+    end
+    if type(response.data) ~= "table" then
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress returned an invalid REST index response" })
+    end
     local raw = (response.data :: { [string]: unknown }).namespaces
-    if type(raw) ~= "table" then return {}, nil end
+    if raw == nil then return {}, nil end
+    if type(raw) ~= "table" then
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress returned an invalid namespaces list" })
+    end
     local namespaces: {string} = {}
     for _, ns in ipairs(raw :: { unknown }) do
         if type(ns) == "string" and #ns <= 100 then

@@ -25,7 +25,7 @@ entries:
       mcp:
         required_scopes: [state.read]
       input_schema: |
-        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"search":{"type":"string","maxLength":256},"status":{"type":"string","enum":["any","draft","pending","private","publish"]},"type":{"type":"string","enum":["simple","grouped","external","variable"]},"sku":{"type":"string","maxLength":100},"category":{"type":"integer","minimum":1},"stock_status":{"type":"string","enum":["instock","outofstock","onbackorder"]},"orderby":{"type":"string","enum":["date","id","include","title","slug","price","popularity","rating","modified"]},"order":{"type":"string","enum":["asc","desc"]},"modified_after":{"type":"string","maxLength":64},"deadline":{"type":"string","format":"date-time"}}}
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"search":{"type":"string","maxLength":256},"status":{"type":"string","enum":["any","draft","pending","private","publish","trash"]},"type":{"type":"string","enum":["simple","grouped","external","variable"]},"sku":{"type":"string","maxLength":100},"category":{"type":"integer","minimum":1},"stock_status":{"type":"string","enum":["instock","outofstock","onbackorder"]},"orderby":{"type":"string","enum":["date","id","include","title","slug","price","popularity","rating","modified"]},"order":{"type":"string","enum":["asc","desc"]},"modified_after":{"type":"string","maxLength":64},"deadline":{"type":"string","format":"date-time"}}}
       output_schema: &wc_read_output |
         {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"total":{"type":"integer"},"total_pages":{"type":"integer"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
 
@@ -64,7 +64,7 @@ entries:
       mcp:
         required_scopes: [state.read]
       input_schema: |
-        {"type":"object","additionalProperties":false,"required":["product_id"],"properties":{"connection_id":{"type":"string","maxLength":2048},"product_id":{"type":"integer","minimum":1},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"search":{"type":"string","maxLength":256},"status":{"type":"string","enum":["any","draft","pending","private","publish"]},"stock_status":{"type":"string","enum":["instock","outofstock","onbackorder"]},"sku":{"type":"string","maxLength":100},"deadline":{"type":"string","format":"date-time"}}}
+        {"type":"object","additionalProperties":false,"required":["product_id"],"properties":{"connection_id":{"type":"string","maxLength":2048},"product_id":{"type":"integer","minimum":1},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"search":{"type":"string","maxLength":256},"status":{"type":"string","enum":["any","draft","pending","private","publish","trash"]},"stock_status":{"type":"string","enum":["instock","outofstock","onbackorder"]},"sku":{"type":"string","maxLength":100},"deadline":{"type":"string","format":"date-time"}}}
       output_schema: *wc_read_output
 
   - name: wc_list_orders

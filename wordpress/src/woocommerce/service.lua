@@ -13,7 +13,7 @@ local M = {}
 
 type Map = { [string]: unknown }
 
-M.PRODUCT_STATUSES = { any = true, draft = true, pending = true, private = true, publish = true }
+M.PRODUCT_STATUSES = { any = true, draft = true, pending = true, private = true, publish = true, trash = true }
 M.WRITE_PRODUCT_STATUSES = { draft = true, pending = true, private = true, publish = true }
 M.PRODUCT_TYPES = { simple = true, grouped = true, external = true, variable = true }
 M.STOCK_STATUSES = { instock = true, outofstock = true, onbackorder = true }
@@ -455,11 +455,23 @@ local function deadline_of(a: Map): string?
     return type(a.deadline) == "string" and (a.deadline :: string) or nil
 end
 
+local function is_json_array(t: unknown): boolean
+    if type(t) ~= "table" then return false end
+    local count = 0
+    local max_idx = 0
+    for k in pairs(t :: { [unknown]: unknown }) do
+        if type(k) ~= "number" or k < 1 or k ~= math.floor(k) then return false end
+        count = count + 1
+        if (k :: number) > max_idx then max_idx = k :: number end
+    end
+    return max_idx == count
+end
+
 local function wc_list(conn: types.Conn, path: string, query: types.Query, project: (types.Conn, unknown) -> Map?, deadline: string?)
     local response, err = api.request_wc_json(conn, "GET", path, query, nil, deadline)
     if not response then return nil, err end
     if not response.success then return nil, api.response_error(response) end
-    if type(response.data) ~= "table" then
+    if not is_json_array(response.data) then
         return result.domain_error("Invalid WooCommerce list response")
     end
     local rows: { Map } = {}
@@ -838,6 +850,9 @@ function M.get_sales_report(args: unknown)
         return result.domain_error("Invalid WooCommerce sales report response")
     end
     local tbl = raw :: { [unknown]: unknown }
+    if next(tbl) == nil then
+        return result.domain_error("WooCommerce sales report returned no data")
+    end
     local reports: { Map } = {}
     if tbl[1] ~= nil then
         for i, item in ipairs(tbl :: { unknown }) do
@@ -845,9 +860,11 @@ function M.get_sales_report(args: unknown)
             local projected = project_sales_report(conn, item)
             if projected then reports[#reports + 1] = projected end
         end
-    else
+    elseif type(tbl.total_sales) == "string" or type(tbl.net_sales) == "string" or type(tbl.totals) == "table" then
         local single = project_sales_report(conn, tbl)
         if single then reports[#reports + 1] = single end
+    else
+        return result.domain_error("Invalid WooCommerce sales report response")
     end
     if #reports == 0 then
         return result.domain_error("WooCommerce sales report returned no data")

@@ -272,7 +272,7 @@ entries:
   - name: woocommerce_lib
     kind: library.lua
     source: file://woocommerce.lua
-    modules: [ctx]
+    modules: [ctx, hash, time]
     imports:
       api: kickside.wordpress.client:api
       output: kickside.wordpress.client:output

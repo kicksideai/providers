@@ -176,9 +176,8 @@ function M.verify_wc_webhook_signature(args: unknown): (Map?, error?)
     }
     if valid and a.normalize == true then
         local normalized, n_err = M.normalize_wc_webhook_payload({ payload = a.payload, headers = a.headers })
-        if not n_err and normalized then
-            out.normalized = normalized
-        end
+        if n_err then return nil, n_err end
+        out.normalized = normalized
     end
     return out, nil
 end

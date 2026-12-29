@@ -35,7 +35,15 @@ function M.test_connection(args: shapes.DiscoveryRequest?): (shapes.TestResult?,
         end
         return nil, request_err
     end
-    return { success = true, account = viewer, details = {account = viewer} }
+    local details: {account: types.Account, woocommerce_verified: boolean?} = {account = viewer}
+    if type(conn.wc_consumer_key) == "string" and conn.wc_consumer_key ~= ""
+        and type(conn.wc_consumer_secret) == "string" and conn.wc_consumer_secret ~= "" then
+        local wc_res, wc_err = api.request_wc_json(conn, "GET", "/products", { per_page = 1, _fields = "id" }, nil, args and args.deadline)
+        if not wc_res then return nil, wc_err end
+        if not wc_res.success then return nil, api.response_error(wc_res) end
+        details.woocommerce_verified = true
+    end
+    return { success = true, account = viewer, details = details }
 end
 
 function M.get_status(args: unknown)
@@ -105,7 +113,8 @@ function M.discover_resources(args: shapes.DiscoveryRequest?): (shapes.Discovery
         if matches("Authors", search) then
             add({ id = authors, name = "Authors", parent_id = site, type = "wordpress_authors", selectable = false, drillable = true })
         end
-        local namespaces = api.discover_namespaces(conn, args.deadline)
+        local namespaces, ns_err = api.discover_namespaces(conn, args.deadline)
+        if ns_err then return nil, ns_err end
         local has_wc = false
         for _, ns in ipairs(type(namespaces) == "table" and namespaces or {}) do
             if ns == "wc/v3" then has_wc = true break end

@@ -143,8 +143,9 @@ local function define_tests()
             end
         end)
 
-        test.it("discovers WooCommerce collections only when /wp-json/ advertises wc/v3 and projects commerce account traits", function()
+        test.it("discovers WooCommerce collections only when /wp-json/ advertises wc/v3, propagates namespace errors, and validates WC keys in test_connection", function()
             local id = register_conn({})
+            local id_wc = register_conn({ wc_consumer_key = WC_KEY, wc_consumer_secret = WC_SECRET })
             local old_base = connection._base
             connection._base = { component_id = function() return id end }
             local ok, err = pcall(function()
@@ -183,6 +184,65 @@ local function define_tests()
 
                     local cols = assert(connection.discover_resources({ parent_id = "https://shop.example.com#woocommerce" }))
                     test.eq(#cols.resources, 4)
+                end)
+
+                -- Propagate 429 and 500 errors from /wp-json/?_fields=namespaces instead of swallowing.
+                for _, err_case in ipairs({ { 429, errors.RATE_LIMITED }, { 500, errors.UNAVAILABLE } }) do
+                    with_http(function(_method, url, _opts)
+                        if url:find("/wp%-json/%?_fields=namespaces") then
+                            return { status_code = err_case[1], body = "{}" }
+                        end
+                        if url:find("/wp/v2/users/me", 1, true) then
+                            return { status_code = 200, body = '{"id":5,"name":"StoreMgr","slug":"storemgr","roles":[],"capabilities":{}}' }
+                        end
+                        return { status_code = 200, body = "{}" }
+                    end, function()
+                        local res, d_err = connection.discover_resources({ parent_id = "https://shop.example.com#site" })
+                        test.is_nil(res)
+                        test.is_true(errors.is(d_err, err_case[2]), "expected error propagation for HTTP " .. tostring(err_case[1]))
+                    end)
+                end
+
+                -- Elapsed deadline on discover_resources propagates error.
+                with_http(function()
+                    error("expired deadline must not dispatch HTTP")
+                end, function()
+                    local res, dl_err = connection.discover_resources({ parent_id = "https://shop.example.com#site", deadline = "2000-01-01T00:00:00Z" })
+                    test.is_nil(res)
+                    test.not_nil(dl_err)
+                end)
+
+                -- test_connection validates configured wc_consumer_key/wc_consumer_secret.
+                connection._base = { component_id = function() return id_wc end }
+                local wc_expected_auth = "Basic " .. base64.encode(WC_KEY .. ":" .. WC_SECRET)
+                with_http(function(_method, url, opts)
+                    if url:find("/wp/v2/users/me", 1, true) then
+                        return { status_code = 200, body = '{"id":5,"name":"StoreMgr","slug":"storemgr","roles":[],"capabilities":{}}' }
+                    end
+                    if url:find("/wp-json/wc/v3/products", 1, true) then
+                        test.eq(opts.headers.Authorization, wc_expected_auth)
+                        return { status_code = 200, body = '[{"id":1}]' }
+                    end
+                    return { status_code = 404, body = "{}" }
+                end, function()
+                    local res, t_err = connection.test_connection({})
+                    test.is_nil(t_err)
+                    test.is_true(res.success)
+                    test.is_true(res.details.woocommerce_verified)
+                end)
+
+                with_http(function(_method, url, _opts)
+                    if url:find("/wp/v2/users/me", 1, true) then
+                        return { status_code = 200, body = '{"id":5,"name":"StoreMgr","slug":"storemgr","roles":[],"capabilities":{}}' }
+                    end
+                    if url:find("/wp-json/wc/v3/products", 1, true) then
+                        return { status_code = 401, body = '{"code":"woocommerce_rest_cannot_view"}' }
+                    end
+                    return { status_code = 404, body = "{}" }
+                end, function()
+                    local res, t_err = connection.test_connection({})
+                    test.is_nil(res)
+                    test.is_true(errors.is(t_err, errors.PERMISSION_DENIED))
                 end)
             end)
             connection._base = old_base
@@ -311,6 +371,30 @@ local function define_tests()
                 test.is_true(errors.is(bad_date_err, errors.INVALID))
                 local _, bad_range_err = wc_service.get_sales_report({ connection_id = id, date_min = "2026-05-01", date_max = "2026-04-01" })
                 test.is_true(errors.is(bad_range_err, errors.INVALID))
+            end)
+
+            -- Reject non-array list objects, reject empty sales report [], and accept product status="trash".
+            with_http(function(_method, url, _opts)
+                local path = assert(url:match("/wp%-json/wc/v3([^?]+)"))
+                if path == "/products" then
+                    if url:find("status=trash", 1, true) then
+                        return { status_code = 200, headers = { ["X-WP-Total"] = "0", ["X-WP-TotalPages"] = "0" }, body = "[]" }
+                    end
+                    return { status_code = 200, body = '{"unexpected":"object"}' }
+                elseif path == "/reports/sales" then
+                    return { status_code = 200, body = "[]" }
+                end
+                return { status_code = 404, body = "{}" }
+            end, function()
+                local trash_ok = assert(wc_service.list_products({ connection_id = id, status = "trash" }))
+                test.is_true(trash_ok.success)
+                test.eq(#trash_ok.data, 0)
+
+                local bad_list = assert(wc_service.list_products({ connection_id = id }))
+                test.is_false(bad_list.success)
+
+                local empty_rep = assert(wc_service.get_sales_report({ connection_id = id }))
+                test.is_false(empty_rep.success)
             end)
         end)
 
@@ -446,95 +530,264 @@ local function define_tests()
             local ping = assert(wc_webhook.normalize_wc_webhook_payload({ payload = "webhook_id=42", headers = {} }))
             test.is_true(ping.is_ping)
             test.eq(ping.webhook_id, 42)
+
+            -- Valid HMAC over malformed JSON surfaces normalization error when normalize=true.
+            local bad_json = "{not-valid-json"
+            local bad_json_sig = sign_wc(WH_SECRET, bad_json)
+            local norm_res, norm_err = wc_webhook.verify_wc_webhook_signature({
+                connection_id = id, payload = bad_json, signature = bad_json_sig, normalize = true,
+            })
+            test.is_nil(norm_res)
+            test.is_true(errors.is(norm_err, errors.INVALID))
         end)
 
-        test.it("syncs wc_products, wc_orders, and wc_customers with bounded cursors, tie handling, and reconcile keys", function()
+        test.it("syncs wc_products, wc_orders, and wc_customers with exclusive modified_after overlap, non-monotonic hash convergence, and 2-pass verified reconcile", function()
             local id = register_conn({})
             local modified = "2026-04-01T12:00:00"
+            local modified_z = modified .. "Z"
             local prod1 = { id = 11, name = "Alpha", status = "publish", price = "10.00", date_modified_gmt = modified }
             local prod2 = { id = 12, name = "Beta", status = "publish", price = "20.00", date_modified_gmt = modified }
             local prod3 = { id = 13, name = "Old", status = "trash", price = "5.00", date_modified_gmt = modified }
+            local prod4: any = nil
             local cust1 = { id = 77, email = "ada@example.test", first_name = "Ada", billing = { city = "London" }, date_created_gmt = "2026-01-01T00:00:00", date_modified_gmt = "2026-04-01T00:00:00" }
+
+            local function decode_param(url: string, key: string): string?
+                local raw = url:match("[?&]" .. key .. "=([^&]+)")
+                if not raw then return nil end
+                return (raw:gsub("%%(%x%x)", function(hex: string) return string.char(tonumber(hex, 16) :: number) end))
+            end
+
+            local function filter_by_exclusive_modified_after(rows: { any }, url: string): { any }
+                local ma = decode_param(url, "modified_after")
+                if not ma then return rows end
+                local out: { any } = {}
+                for _, r in ipairs(rows) do
+                    local ts = tostring(r.date_modified_gmt or "") .. "Z"
+                    -- Strictly mirror WooCommerce WP_Date_Query exclusive `after` (>).
+                    if ts > ma then
+                        out[#out + 1] = r
+                    end
+                end
+                return out
+            end
+
+            local function paged_reply(rows: { any }, url: string): Reply
+                local page_num = tonumber(decode_param(url, "page")) or 1
+                local per_page = tonumber(decode_param(url, "per_page")) or 20
+                local total = #rows
+                local total_pages = math.max(0, math.ceil(total / per_page))
+                local slice: { any } = {}
+                local start_i = (page_num - 1) * per_page + 1
+                local end_i = math.min(total, start_i + per_page - 1)
+                for i = start_i, end_i do
+                    slice[#slice + 1] = rows[i]
+                end
+                return {
+                    status_code = 200,
+                    headers = { ["X-WP-Total"] = tostring(total), ["X-WP-TotalPages"] = tostring(total_pages) },
+                    body = json.encode(slice),
+                }
+            end
+
+            local function all_products(): { any }
+                local list: { any } = { prod1, prod2, prod3 }
+                if prod4 then list[#list + 1] = prod4 end
+                return list
+            end
 
             with_http(function(_method, url, _opts)
                 local path = assert(url:match("/wp%-json/wc/v3([^?]+)"))
                 if path == "/products" then
                     if url:find("orderby=id", 1, true) then
-                        -- Reconcile keys sweep: no modified_after.
-                        test.is_nil(url:find("modified_after=", 1, true))
-                        return { status_code = 200, headers = { ["X-WP-TotalPages"] = "1" }, body = json.encode({ prod1, prod2, prod3 }) }
+                        test.is_nil((url:find("modified_after=", 1, true)))
+                        return paged_reply(all_products(), url)
                     end
-                    if url:find("page=2", 1, true) then
-                        return { status_code = 200, headers = { ["X-WP-TotalPages"] = "2" }, body = json.encode({ prod2, prod3 }) }
-                    end
-                    return { status_code = 200, headers = { ["X-WP-TotalPages"] = "2" }, body = json.encode({ prod1 }) }
+                    local filtered = filter_by_exclusive_modified_after(all_products(), url)
+                    return paged_reply(filtered, url)
                 elseif path == "/orders" then
-                    return {
-                        status_code = 200,
-                        headers = { ["X-WP-TotalPages"] = "1" },
-                        body = json.encode({ { id = 501, status = "processing", total = "30.00", date_modified_gmt = modified } }),
-                    }
+                    local orders = { { id = 501, status = "processing", total = "30.00", date_modified_gmt = modified } }
+                    if url:find("orderby=id", 1, true) then
+                        return paged_reply(orders, url)
+                    end
+                    return paged_reply(filter_by_exclusive_modified_after(orders, url), url)
                 elseif path == "/customers" then
-                    -- Customers endpoint MUST NOT receive modified_after.
-                    test.is_nil(url:find("modified_after=", 1, true))
+                    test.is_nil((url:find("modified_after=", 1, true)))
                     test.contains(url, "orderby=id")
-                    return { status_code = 200, headers = { ["X-WP-TotalPages"] = "1" }, body = json.encode({ cust1 }) }
+                    return paged_reply({ cust1 }, url)
                 end
                 return { status_code = 404, body = "{}" }
             end, function()
-                -- Products incremental pull across 2 pages with same-second ties + trash delete.
-                local p1 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 1 })
+                -- 1) Initial 2-page incremental sweep (limit=2 over 3 rows).
+                local p1 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 2 })
                 test.is_true(p1.success)
                 test.is_true(p1.has_more)
-                test.eq(#p1.items, 1)
+                test.eq(#p1.items, 2)
                 test.eq(p1.items[1].item_key, "https://shop.example.com#wc_product:11")
-                test.eq(p1.items[1].op, "upsert")
+                test.eq(p1.items[2].item_key, "https://shop.example.com#wc_product:12")
 
-                local p2 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 1, cursor = p1.next_cursor })
+                local p2 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 2, cursor = p1.next_cursor })
                 test.is_true(p2.success)
                 test.is_false(p2.has_more)
-                test.eq(#p2.items, 2)
-                test.eq(p2.items[1].item_key, "https://shop.example.com#wc_product:12")
-                test.eq(p2.items[2].item_key, "https://shop.example.com#wc_product:13")
-                test.eq(p2.items[2].op, "delete")
+                test.eq(#p2.items, 1)
+                test.eq(p2.items[1].item_key, "https://shop.example.com#wc_product:13")
+                test.eq(p2.items[1].op, "delete")
+                test.eq(p2.next_cursor.watermark, modified_z)
 
-                -- Re-pulling unchanged same-second records emits 0 items.
-                local p3 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 1, cursor = p2.next_cursor })
-                test.is_true(p3.success)
-                test.eq(#p3.items, 0)
+                -- 2) Finding 1 regression: a brand-new product modified later in the EXACT SAME SECOND
+                --    as prev_wm MUST NOT be lost under strict exclusive `ts > modified_after`!
+                prod4 = { id = 14, name = "SameSecondNew", status = "publish", price = "44.00", date_modified_gmt = modified }
+                local s_a = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 10, cursor = p2.next_cursor })
+                test.is_true(s_a.success)
+                test.is_false(s_a.has_more)
+                test.eq(#s_a.items, 1)
+                test.eq(s_a.items[1].item_key, "https://shop.example.com#wc_product:14")
 
-                -- Same-second edit changes source_version and re-emits prod1!
-                prod1.price = "15.00"
-                local p4 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 1, cursor = p2.next_cursor })
-                test.eq(#p4.items, 1)
-                test.is_true(p4.items[1].source_version ~= p1.items[1].source_version)
+                -- Re-pulling unchanged state emits 0 items.
+                local s_empty = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 10, cursor = s_a.next_cursor })
+                test.eq(#s_empty.items, 0)
+
+                -- 3) Finding 2 regression: same-second edit that produces a LEXICOGRAPHICALLY SMALLER
+                --    SHA-256 source_version MUST emit ONCE and then converge to 0 items (no infinite loop!).
+                local v_before = p1.items[1].source_version
+                local chosen_price: string? = nil
+                local conn_local = assert(transport.connect(id))
+                for n = 1, 200 do
+                    local candidate = string.format("%.2f", 100 + n)
+                    prod1.price = candidate
+                    local proj = assert(wc_service.project_product(conn_local, prod1))
+                    local cand_ver = modified_z .. ":" .. tostring(proj.version)
+                    if cand_ver < v_before then
+                        chosen_price = candidate
+                        break
+                    end
+                end
+                assert(chosen_price, "expected to find a same-second edit with lexicographically smaller hash")
+                prod1.price = chosen_price
+
+                local s_edit = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 10, cursor = s_empty.next_cursor })
+                test.is_true(s_edit.success)
+                test.is_false(s_edit.has_more)
+                test.eq(#s_edit.items, 1)
+                test.eq(s_edit.items[1].item_key, "https://shop.example.com#wc_product:11")
+                test.is_true(s_edit.items[1].source_version < v_before)
+
+                -- Immediately subsequent pull MUST emit 0 items (convergence proven!).
+                local s_converged = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 10, cursor = s_edit.next_cursor })
+                test.is_true(s_converged.success)
+                test.eq(#s_converged.items, 0)
 
                 -- Cursor size is strictly bounded well below 256 KiB.
-                local encoded_cursor = json.encode(p2.next_cursor)
+                local encoded_cursor = json.encode(s_converged.next_cursor)
                 test.is_true(#encoded_cursor < 256 * 1024)
 
-                -- Reconcile excludes trashed product 13.
-                local keys = wc_source.wc_products_keys({ config = { connection_id = id }, limit = 10 })
-                test.is_true(keys.success)
-                test.is_false(keys.has_more)
-                test.eq(#keys.keys, 2)
+                -- 4) 2-pass verified reconcile for products (excludes trash id 13), orders, and customers.
+                local r0 = wc_source.wc_products_keys({ config = { connection_id = id }, limit = 10 })
+                test.is_true(r0.success)
+                test.is_true(r0.has_more) -- initial cursor reset
+                local r1 = wc_source.wc_products_keys({ config = { connection_id = id }, limit = 10, cursor = r0.next_cursor })
+                test.is_true(r1.success)
+                test.is_true(r1.has_more) -- pass 1 -> pass 2
+                test.eq(#r1.keys, 3)
+                local r2 = wc_source.wc_products_keys({ config = { connection_id = id }, limit = 10, cursor = r1.next_cursor })
+                test.is_true(r2.success)
+                test.is_false(r2.has_more) -- pass 2 matches pass 1
+                test.eq(#r2.keys, 3)
 
-                -- Orders pull + reconcile.
+                -- Orders pull + 2-pass reconcile.
                 local o1 = wc_source.pull_wc_orders({ config = { connection_id = id }, limit = 10 })
                 test.is_true(o1.success)
                 test.eq(o1.items[1].item_key, "https://shop.example.com#wc_order:501")
-                local ok_keys = wc_source.wc_orders_keys({ config = { connection_id = id }, limit = 10 })
-                test.eq(ok_keys.keys[1], "https://shop.example.com#wc_order:501")
+                local ok0 = wc_source.wc_orders_keys({ config = { connection_id = id }, limit = 10 })
+                local ok1 = wc_source.wc_orders_keys({ config = { connection_id = id }, limit = 10, cursor = ok0.next_cursor })
+                local ok2 = wc_source.wc_orders_keys({ config = { connection_id = id }, limit = 10, cursor = ok1.next_cursor })
+                test.is_false(ok2.has_more)
+                test.eq(ok2.keys[1], "https://shop.example.com#wc_order:501")
 
-                -- Customers pull + deterministic version change + reconcile.
+                -- Customers pull + deterministic version change + 2-pass reconcile.
                 local c1 = wc_source.pull_wc_customers({ config = { connection_id = id }, limit = 10 })
                 test.is_true(c1.success)
                 test.eq(c1.items[1].item_key, "https://shop.example.com#wc_customer:77")
                 cust1.billing.city = "Cambridge"
                 local c2 = wc_source.pull_wc_customers({ config = { connection_id = id }, limit = 10 })
                 test.is_true(c2.items[1].source_version ~= c1.items[1].source_version)
-                local ck = wc_source.wc_customers_keys({ config = { connection_id = id }, limit = 10 })
-                test.eq(ck.keys[1], "https://shop.example.com#wc_customer:77")
+                local ck0 = wc_source.wc_customers_keys({ config = { connection_id = id }, limit = 10 })
+                local ck1 = wc_source.wc_customers_keys({ config = { connection_id = id }, limit = 10, cursor = ck0.next_cursor })
+                local ck2 = wc_source.wc_customers_keys({ config = { connection_id = id }, limit = 10, cursor = ck1.next_cursor })
+                test.is_false(ck2.has_more)
+                test.eq(ck2.keys[1], "https://shop.example.com#wc_customer:77")
+            end)
+
+            -- 5) Finding 3 regression: mid-reconcile deletion/drift (X-WP-Total change,
+            --    rest_post_invalid_page_number on page>1, pass-2 digest mismatch) MUST restart,
+            --    and mid-reconcile filter (status/role) change MUST fail with invalid_config!
+            local mode = "total_drift"
+            with_http(function(_method, url, _opts)
+                if mode == "total_drift" then
+                    if url:find("page=2", 1, true) then
+                        -- Total shrank from 2 to 1 mid-sweep!
+                        return { status_code = 200, headers = { ["X-WP-Total"] = "1", ["X-WP-TotalPages"] = "1" }, body = json.encode({ prod2 }) }
+                    end
+                    return { status_code = 200, headers = { ["X-WP-Total"] = "2", ["X-WP-TotalPages"] = "2" }, body = json.encode({ prod1 }) }
+                elseif mode == "invalid_page" then
+                    if url:find("page=2", 1, true) then
+                        return { status_code = 400, body = '{"code":"rest_post_invalid_page_number","message":"out of range"}' }
+                    end
+                    return { status_code = 200, headers = { ["X-WP-Total"] = "2", ["X-WP-TotalPages"] = "2" }, body = json.encode({ prod1 }) }
+                elseif mode == "pass2_drift_p1" then
+                    return { status_code = 200, headers = { ["X-WP-Total"] = "1", ["X-WP-TotalPages"] = "1" }, body = json.encode({ prod1 }) }
+                elseif mode == "pass2_drift_p2" then
+                    return { status_code = 200, headers = { ["X-WP-Total"] = "1", ["X-WP-TotalPages"] = "1" }, body = json.encode({ prod2 }) }
+                end
+                return { status_code = 404, body = "{}" }
+            end, function()
+                local cfg = { connection_id = id, status = "publish" }
+                -- Total drift between page 1 and page 2 restarts reconcile!
+                local i0 = wc_source.wc_products_keys({ config = cfg, limit = 1 })
+                local i1 = wc_source.wc_products_keys({ config = cfg, limit = 1, cursor = i0.next_cursor })
+                test.is_true(i1.has_more)
+                test.eq(i1.next_cursor.page, 2)
+                local i2 = wc_source.wc_products_keys({ config = cfg, limit = 1, cursor = i1.next_cursor })
+                test.is_true(i2.has_more)
+                test.eq(#i2.keys, 0)
+                test.eq(i2.next_cursor.page, 1)
+                test.eq(i2.next_cursor.pass, 1)
+
+                -- rest_post_invalid_page_number on page > 1 restarts instead of completing!
+                mode = "invalid_page"
+                local j1 = wc_source.wc_products_keys({ config = cfg, limit = 1, cursor = i0.next_cursor })
+                local j2 = wc_source.wc_products_keys({ config = cfg, limit = 1, cursor = j1.next_cursor })
+                test.is_true(j2.has_more)
+                test.eq(#j2.keys, 0)
+                test.eq(j2.next_cursor.page, 1)
+
+                -- Pass-2 key set mismatch restarts instead of completing!
+                mode = "pass2_drift_p1"
+                local k1 = wc_source.wc_products_keys({ config = cfg, limit = 1, cursor = i0.next_cursor })
+                test.eq(k1.next_cursor.pass, 2)
+                mode = "pass2_drift_p2"
+                local k2 = wc_source.wc_products_keys({ config = cfg, limit = 1, cursor = k1.next_cursor })
+                test.is_true(k2.has_more)
+                test.eq(#k2.keys, 0)
+                test.eq(k2.next_cursor.pass, 1)
+
+                -- Mid-reconcile filter change (status: publish -> draft) fails with invalid_config!
+                local scope_err = wc_source.wc_products_keys({
+                    config = { connection_id = id, status = "draft" },
+                    limit = 1,
+                    cursor = i1.next_cursor,
+                })
+                test.is_false(scope_err.success)
+                test.eq(scope_err.error.code, "invalid_config")
+
+                -- Mid-reconcile customer role filter change fails with invalid_config!
+                local c_init = wc_source.wc_customers_keys({ config = { connection_id = id, role = "customer" }, limit = 1 })
+                local c_scope_err = wc_source.wc_customers_keys({
+                    config = { connection_id = id, role = "all" },
+                    limit = 1,
+                    cursor = c_init.next_cursor,
+                })
+                test.is_false(c_scope_err.success)
+                test.eq(c_scope_err.error.code, "invalid_config")
             end)
         end)
 
