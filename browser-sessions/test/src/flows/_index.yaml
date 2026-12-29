@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.blocks
+
+# A stand-in for the flows of KickSide. It writes down what a waiting step gets. A flow with the name "other" belongs to somebody else.
+entries:
+  - name: resume
+    kind: function.lua
+    source: file://flows.lua
+    method: resume
+    modules: [store]
+    security: { policies: ["app:use_inbox_log"] }
+
+  - name: resumed
+    kind: function.lua
+    source: file://flows.lua
+    method: resumed
+    modules: [store]
+    security: { policies: ["app:use_inbox_log"] }
+
+  - name: authorize_arm
+    kind: function.lua
+    source: file://flows.lua
+    method: authorize
+    modules: [store]

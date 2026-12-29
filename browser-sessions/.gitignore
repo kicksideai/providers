@@ -1,0 +1,9 @@
+.wippy/
+/wippy.lock
+.local/
+*.runtime.lock
+*.log
+*.wapp
+node_modules/
+*.tsbuildinfo
+static/*.map

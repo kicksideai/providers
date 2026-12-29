@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.upkeep
+
+entries:
+  - name: retention
+    kind: function.lua
+    meta:
+      type: kickside.retention.owner
+      private: true
+      comment: Deletes the sign-ins and the runs whose time is over, and ends what an app left open that stopped.
+    source: file://upkeep.lua
+    method: retention
+    modules: [time, funcs]
+    imports:
+      session_rows: kickside.browser_sessions.persist:session_rows
+      run_rows: kickside.browser_sessions.persist:run_rows
+      browser_rows: kickside.browser_sessions.persist:browser_rows
+      request_rows: kickside.browser_sessions.persist:request_rows
+      picture_rows: kickside.browser_sessions.persist:picture_rows
+      limits: kickside.browser_sessions.service:limits
+      pages: kickside.browser_sessions.service:pages_lib
+    security:
+      actor:
+        id: system:kickside.browser_sessions.upkeep
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:use_picture_folder
+        - kickside.browser_sessions.persist:use_picture_bucket
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:read_settings
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.upkeep:end_run
+
+  - name: end_run
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups: []
+    policy:
+      resources: ["kickside.browser_sessions.history:ended", "kickside.browser_sessions.notice:over"]
+      actions: [funcs.call]
+      effect: allow
+
+  - name: forget_person
+    kind: function.lua
+    meta:
+      type: kickside.lifecycle.principal_cleanup
+      private: true
+      comment: Deletes the sign-ins and the runs of a deleted account.
+    source: file://upkeep.lua
+    method: forget_person
+    modules: [time, funcs]
+    imports:
+      session_rows: kickside.browser_sessions.persist:session_rows
+      run_rows: kickside.browser_sessions.persist:run_rows
+      browser_rows: kickside.browser_sessions.persist:browser_rows
+      request_rows: kickside.browser_sessions.persist:request_rows
+      picture_rows: kickside.browser_sessions.persist:picture_rows
+      limits: kickside.browser_sessions.service:limits
+      pages: kickside.browser_sessions.service:pages_lib
+    security:
+      actor:
+        id: system:kickside.browser_sessions.upkeep
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:use_picture_folder
+        - kickside.browser_sessions.persist:use_picture_bucket
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:read_settings

@@ -1,0 +1,469 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.api
+
+entries:
+  - name: web
+    kind: library.lua
+    meta: { comment: What the endpoints share. }
+    source: file://web.lua
+    modules: [http, json, contract, security]
+
+  - name: browsers_list
+    kind: function.lua
+    meta: { private: true, comment: "GET /browsers: The browsers that a person may see." }
+    source: file://browsers.lua
+    method: list
+    imports:
+      web: kickside.browser_sessions.api:web
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.persist:read_key
+        - kickside.browser_sessions.service:read_settings
+
+  - name: browsers_list.endpoint
+    kind: http.endpoint
+    meta: { comment: "The browsers that a person may see." }
+    method: GET
+    path: /browsers
+    func: browsers_list
+
+  - name: browsers_create
+    kind: function.lua
+    meta: { private: true, comment: "POST /browsers: Makes a browser." }
+    source: file://browsers.lua
+    method: create
+    imports:
+      web: kickside.browser_sessions.api:web
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:reach_checks
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.service:read_settings
+
+  - name: browsers_create.endpoint
+    kind: http.endpoint
+    meta: { comment: "Makes a browser." }
+    method: POST
+    path: /browsers
+    func: browsers_create
+
+  - name: browsers_defaults
+    kind: function.lua
+    meta: { private: true, comment: "GET /browser-defaults: What a new browser starts with." }
+    source: file://browsers.lua
+    method: defaults
+    imports:
+      web: kickside.browser_sessions.api:web
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:read_settings
+        - kickside.browser_sessions.service:reach_checks
+
+  - name: browsers_defaults.endpoint
+    kind: http.endpoint
+    meta: { comment: "What a new browser starts with." }
+    method: GET
+    path: /browser-defaults
+    func: browsers_defaults
+
+  - name: browsers_get
+    kind: function.lua
+    meta: { private: true, comment: "GET /browsers/{id}: One browser with its settings." }
+    source: file://browsers.lua
+    method: get
+    imports:
+      web: kickside.browser_sessions.api:web
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:reach_checks
+
+  - name: browsers_get.endpoint
+    kind: http.endpoint
+    meta: { comment: "One browser with its settings." }
+    method: GET
+    path: /browsers/{id}
+    func: browsers_get
+
+  - name: browsers_update
+    kind: function.lua
+    meta: { private: true, comment: "PATCH /browsers/{id}: Changes the name or the settings of a browser." }
+    source: file://browsers.lua
+    method: update
+    imports:
+      web: kickside.browser_sessions.api:web
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:reach_checks
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.service:read_settings
+
+  - name: browsers_update.endpoint
+    kind: http.endpoint
+    meta: { comment: "Changes the name or the settings of a browser." }
+    method: PATCH
+    path: /browsers/{id}
+    func: browsers_update
+
+  - name: browsers_delete
+    kind: function.lua
+    meta: { private: true, comment: "DELETE /browsers/{id}: Deletes a browser with its sign-in and its history." }
+    source: file://browsers.lua
+    method: delete
+    imports:
+      web: kickside.browser_sessions.api:web
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - wippy.browser.security:use
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:notify_people
+
+  - name: browsers_delete.endpoint
+    kind: http.endpoint
+    meta: { comment: "Deletes a browser with its sign-in and its history." }
+    method: DELETE
+    path: /browsers/{id}
+    func: browsers_delete
+
+  - name: browsers_sign_out
+    kind: function.lua
+    meta: { private: true, comment: "DELETE /browsers/{id}/sign-in: Deletes the sign-in of a browser." }
+    source: file://browsers.lua
+    method: sign_out
+    imports:
+      web: kickside.browser_sessions.api:web
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - wippy.browser.security:use
+
+  - name: browsers_sign_out.endpoint
+    kind: http.endpoint
+    meta: { comment: "Deletes the sign-in of a browser." }
+    method: DELETE
+    path: /browsers/{id}/sign-in
+    func: browsers_sign_out
+
+  - name: runs_list
+    kind: function.lua
+    meta: { private: true, comment: "GET /browser-runs: What agents did, of all browsers or of one." }
+    source: file://runs.lua
+    method: list
+    modules: [base64, funcs]
+    imports:
+      web: kickside.browser_sessions.api:web
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_history
+
+  - name: runs_list.endpoint
+    kind: http.endpoint
+    meta: { comment: "What agents did, of all browsers or of one." }
+    method: GET
+    path: /browser-runs
+    func: runs_list
+
+  - name: runs_get
+    kind: function.lua
+    meta: { private: true, comment: "GET /browser-runs/{id}: The steps of a run." }
+    source: file://runs.lua
+    method: get
+    modules: [base64, funcs]
+    imports:
+      web: kickside.browser_sessions.api:web
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_history
+
+  - name: runs_get.endpoint
+    kind: http.endpoint
+    meta: { comment: "The steps of a run." }
+    method: GET
+    path: /browser-runs/{id}
+    func: runs_get
+
+  - name: runs_picture
+    kind: function.lua
+    meta: { private: true, comment: "GET /browser-runs/{id}/pictures/{step}: The page after one step." }
+    source: file://runs.lua
+    method: picture
+    modules: [base64, funcs]
+    imports:
+      web: kickside.browser_sessions.api:web
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_history
+
+  - name: runs_picture.endpoint
+    kind: http.endpoint
+    meta: { comment: "The page after one step." }
+    method: GET
+    path: /browser-runs/{id}/pictures/{step}
+    func: runs_picture
+
+  - name: runs_delete
+    kind: function.lua
+    meta: { private: true, comment: "DELETE /browser-runs/{id}: Deletes a run with its pictures." }
+    source: file://runs.lua
+    method: delete
+    modules: [base64, funcs]
+    imports:
+      web: kickside.browser_sessions.api:web
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_history
+
+  - name: runs_delete.endpoint
+    kind: http.endpoint
+    meta: { comment: "Deletes a run with its pictures." }
+    method: DELETE
+    path: /browser-runs/{id}
+    func: runs_delete
+
+  - name: requests_list
+    kind: function.lua
+    meta: { private: true, comment: "GET /browser-requests: The pages that wait for a person." }
+    source: file://requests.lua
+    method: list
+    modules: [base64, time, registry]
+    imports:
+      web: kickside.browser_sessions.api:web
+      problems: kickside.browser_sessions.service:problems
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - wippy.browser.security:use
+        - wippy.browser.security:handoff
+        - kickside.browser_sessions.service:use_pages
+
+  - name: requests_list.endpoint
+    kind: http.endpoint
+    meta: { comment: "The pages that wait for a person." }
+    method: GET
+    path: /browser-requests
+    func: requests_list
+
+  - name: requests_start
+    kind: function.lua
+    meta: { private: true, comment: "POST /browser-requests: Opens a website for the person to sign in." }
+    source: file://requests.lua
+    method: start
+    modules: [base64, time, registry]
+    imports:
+      web: kickside.browser_sessions.api:web
+      problems: kickside.browser_sessions.service:problems
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - wippy.browser.security:use
+        - wippy.browser.security:handoff
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.service:reach_checks
+
+  - name: requests_start.endpoint
+    kind: http.endpoint
+    meta: { comment: "Opens a website for the person to sign in." }
+    method: POST
+    path: /browser-requests
+    func: requests_start
+
+  - name: requests_view
+    kind: function.lua
+    meta: { private: true, comment: "GET /browser-requests/{id}/view: The picture and the tabs of a page that waits." }
+    source: file://requests.lua
+    method: view
+    modules: [base64, time, registry]
+    imports:
+      web: kickside.browser_sessions.api:web
+      problems: kickside.browser_sessions.service:problems
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - wippy.browser.security:handoff
+
+  - name: requests_view.endpoint
+    kind: http.endpoint
+    meta: { comment: "The picture and the tabs of a page that waits." }
+    method: GET
+    path: /browser-requests/{id}/view
+    func: requests_view
+
+  - name: requests_controls
+    kind: function.lua
+    meta: { private: true, comment: "GET /browser-requests/{id}/controls: The names of the buttons and the fields of a page that waits." }
+    source: file://requests.lua
+    method: controls
+    modules: [base64, time, registry]
+    imports:
+      web: kickside.browser_sessions.api:web
+      problems: kickside.browser_sessions.service:problems
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - wippy.browser.security:handoff
+
+  - name: requests_controls.endpoint
+    kind: http.endpoint
+    meta: { comment: "The names of the buttons and the fields of a page that waits." }
+    method: GET
+    path: /browser-requests/{id}/controls
+    func: requests_controls
+
+  - name: requests_input
+    kind: function.lua
+    meta: { private: true, comment: "POST /browser-requests/{id}/input: One press, one text or one move of the person." }
+    source: file://requests.lua
+    method: input
+    modules: [base64, time, registry]
+    imports:
+      web: kickside.browser_sessions.api:web
+      problems: kickside.browser_sessions.service:problems
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - wippy.browser.security:handoff
+
+  - name: requests_input.endpoint
+    kind: http.endpoint
+    meta: { comment: "One press, one text or one move of the person." }
+    method: POST
+    path: /browser-requests/{id}/input
+    func: requests_input
+
+  - name: requests_attach
+    kind: function.lua
+    meta: { private: true, comment: "POST /browser-requests/{id}/attach: A part of a file that the page asks for." }
+    source: file://requests.lua
+    method: attach
+    modules: [base64, time, registry]
+    imports:
+      web: kickside.browser_sessions.api:web
+      problems: kickside.browser_sessions.service:problems
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - wippy.browser.security:handoff
+
+  - name: requests_attach.endpoint
+    kind: http.endpoint
+    meta: { comment: "A part of a file that the page asks for." }
+    method: POST
+    path: /browser-requests/{id}/attach
+    func: requests_attach
+
+  - name: requests_extend
+    kind: function.lua
+    meta: { private: true, comment: "POST /browser-requests/{id}/extend: Gives the person more time." }
+    source: file://requests.lua
+    method: extend
+    modules: [base64, time, registry]
+    imports:
+      web: kickside.browser_sessions.api:web
+      problems: kickside.browser_sessions.service:problems
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - wippy.browser.security:handoff
+        - kickside.browser_sessions.service:use_pages
+
+  - name: requests_extend.endpoint
+    kind: http.endpoint
+    meta: { comment: "Gives the person more time." }
+    method: POST
+    path: /browser-requests/{id}/extend
+    func: requests_extend
+
+  - name: requests_finish
+    kind: function.lua
+    meta: { private: true, comment: "POST /browser-requests/{id}/finish: Gives the page back to the agent." }
+    source: file://requests.lua
+    method: finish
+    modules: [base64, time, registry]
+    imports:
+      web: kickside.browser_sessions.api:web
+      problems: kickside.browser_sessions.service:problems
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - wippy.browser.security:use
+        - wippy.browser.security:handoff
+        - kickside.browser_sessions.service:use_pages
+
+  - name: requests_finish.endpoint
+    kind: http.endpoint
+    meta: { comment: "Gives the page back to the agent." }
+    method: POST
+    path: /browser-requests/{id}/finish
+    func: requests_finish
+
+  - name: requests_tidy
+    kind: function.lua
+    meta: { private: true, comment: "POST /browser-requests/{id}/tidy: Takes down the card of a request that is over." }
+    source: file://requests.lua
+    method: tidy
+    modules: [base64, time, registry]
+    imports:
+      web: kickside.browser_sessions.api:web
+      problems: kickside.browser_sessions.service:problems
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - wippy.browser.security:handoff
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.service:reach_inbox
+        - kickside.browser_sessions.service:notify_people
+
+  - name: requests_tidy.endpoint
+    kind: http.endpoint
+    meta: { comment: "Takes down the card of a request that is over." }
+    method: POST
+    path: /browser-requests/{id}/tidy
+    func: requests_tidy

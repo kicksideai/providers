@@ -1,0 +1,42 @@
+directories:
+    modules: .wippy
+    src: ./src
+modules:
+    - name: kickside/browser-sessions
+      version: 0.0.0
+    - name: kickside/component
+      version: 0.3.49
+      hash: 442608e6bde694ffbd0fe45877735e087447cdb9374a754e908174162c915ab3
+    - name: kickside/contract
+      version: 0.3.21
+      hash: 66eaecae5d76e83e2ea521c945fe838ae7531bffa03560b74b39beb7c95135bf
+    - name: kickside/core
+      version: 0.3.85
+      hash: af3bfd2c3834c5829d87461c3cf73ede93a6877ab4db21877e1a2769013ec50e
+    - name: kickside/execution
+      version: 0.2.15
+      hash: 3a90f96b47ff4f4a14f892b4dcbe476cfabdf307bd4ec60b1e098f4f36e46884
+    - name: kickside/jobs
+      version: 0.1.118
+      hash: 01ed7276f9719550e4ca26d7c9d8219ec344c2de5dd3ae503271033c4aeb6954
+    - name: kickside/realtime-dispatch
+      version: 0.1.1
+      hash: 6f0fa3625683510a1565afff3b40b6726ea5604b940b1627b787f6615683264d
+    - name: wippy/bootloader
+      version: 0.3.18
+      hash: c7e71b358539b450b49b55e725f60f2dac8218e1c596cf3a473ce71e36b10a9b
+    - name: wippy/browser
+      version: 0.0.8
+      hash: e8dc89bccc5f5934100347421845cfd17e3d392d6fb8af15b555235056c04398
+    - name: wippy/migration
+      version: 0.3.29
+      hash: ac116df297b54599a3169a836fcf7035f357974bdea1b0ac69e01b51107ce306
+    - name: wippy/security
+      version: 0.4.3
+      hash: f636859979e88b23647a78fb9aa8a553799de18750b0fb5fb085cbe21542c86c
+    - name: wippy/terminal
+      version: 0.4.6
+      hash: aa0c92b85c0dc2c96f00119a7eaa1ced569a2ac8899514d432aef0c910e73e63
+    - name: wippy/test
+      version: 0.4.25
+      hash: 7f173a9347ae2bc24ac01f9247696124cac6350b6c499e1d8a78950b49e45bae

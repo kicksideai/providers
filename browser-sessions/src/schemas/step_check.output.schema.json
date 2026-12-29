@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "allow",
+        "refuse"
+      ]
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "The question for the person, or the reason of a refusal for the agent."
+    },
+    "show": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "label",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "description": "More for the person to see."
+    }
+  }
+}

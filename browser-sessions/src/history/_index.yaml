@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.history
+
+entries:
+  - name: record
+    kind: function.lua
+    meta: { private: true, comment: "Method record of the history of browser runs." }
+    source: file://runs.lua
+    method: record
+    modules: [time, json, logger, ctx]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      run_rows: kickside.browser_sessions.persist:run_rows
+      run_text: kickside.browser_sessions.persist:run_text
+      picture_files: kickside.browser_sessions.persist:picture_files
+      picture_rows: kickside.browser_sessions.persist:picture_rows
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+    security:
+      policies:
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:use_picture_folder
+        - kickside.browser_sessions.persist:use_picture_bucket
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.persist:read_key
+        - kickside.browser_sessions.service:read_settings
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.service:reach_inbox
+
+  - name: runs
+    kind: function.lua
+    meta: { private: true, comment: "Method runs of the history of browser runs." }
+    source: file://runs.lua
+    method: runs
+    modules: [time, json, logger, ctx]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      run_rows: kickside.browser_sessions.persist:run_rows
+      run_text: kickside.browser_sessions.persist:run_text
+      picture_files: kickside.browser_sessions.persist:picture_files
+      picture_rows: kickside.browser_sessions.persist:picture_rows
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+    security:
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:use_picture_folder
+        - kickside.browser_sessions.persist:use_picture_bucket
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.persist:read_key
+        - kickside.browser_sessions.service:read_settings
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.service:reach_inbox
+
+  - name: steps
+    kind: function.lua
+    meta: { private: true, comment: "Method steps of the history of browser runs." }
+    source: file://runs.lua
+    method: steps
+    modules: [time, json, logger, ctx]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      run_rows: kickside.browser_sessions.persist:run_rows
+      run_text: kickside.browser_sessions.persist:run_text
+      picture_files: kickside.browser_sessions.persist:picture_files
+      picture_rows: kickside.browser_sessions.persist:picture_rows
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+    security:
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:use_picture_folder
+        - kickside.browser_sessions.persist:use_picture_bucket
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.persist:read_key
+        - kickside.browser_sessions.service:read_settings
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.service:reach_inbox
+
+  - name: picture
+    kind: function.lua
+    meta: { private: true, comment: "Method picture of the history of browser runs." }
+    source: file://runs.lua
+    method: picture
+    modules: [time, json, logger, ctx]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      run_rows: kickside.browser_sessions.persist:run_rows
+      run_text: kickside.browser_sessions.persist:run_text
+      picture_files: kickside.browser_sessions.persist:picture_files
+      picture_rows: kickside.browser_sessions.persist:picture_rows
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+    security:
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:use_picture_folder
+        - kickside.browser_sessions.persist:use_picture_bucket
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.persist:read_key
+        - kickside.browser_sessions.service:read_settings
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.service:reach_inbox
+
+  - name: delete
+    kind: function.lua
+    meta: { private: true, comment: "Method delete of the history of browser runs." }
+    source: file://runs.lua
+    method: delete
+    modules: [time, json, logger, ctx]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      run_rows: kickside.browser_sessions.persist:run_rows
+      run_text: kickside.browser_sessions.persist:run_text
+      picture_files: kickside.browser_sessions.persist:picture_files
+      picture_rows: kickside.browser_sessions.persist:picture_rows
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+      pages: kickside.browser_sessions.service:pages_lib
+      notice: kickside.browser_sessions.notice:notice
+    security:
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:use_picture_folder
+        - kickside.browser_sessions.persist:use_picture_bucket
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.persist:read_key
+        - kickside.browser_sessions.service:read_settings
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.service:reach_inbox
+
+  # The browser module tells the end of a page as itself. The function has no access to browsers of its own: it closes the run as the person
+  # of the page, with the access of a member.
+  - name: ended
+    kind: function.lua
+    meta: { private: true, comment: "Method ended of the history of browser runs." }
+    source: file://over.lua
+    method: ended
+    imports:
+      as_person: kickside.browser_sessions.service:as_person
+      problems: kickside.browser_sessions.service:problems
+    security:
+      actor:
+        id: system:kickside.browser_sessions.history
+      policies:
+        - kickside.browser_sessions.service:act_for_person
+        - kickside.browser_sessions.history:call_record
+
+  - name: member_scope
+    kind: registry.entry
+    meta: { private: true, comment: The scope of a member of the app. }
+    scope: ""
+
+  - name: call_record
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups: []
+    policy:
+      resources: ["kickside.browser_sessions.history:record", "kickside.browser_sessions.history:member_scope"]
+      actions: [funcs.call, registry.get]
+      effect: allow
+
+  - name: binding
+    kind: contract.binding
+    meta:
+      title: Encrypted history of browser runs
+      comment: Keeps the steps of each page of an agent, with pictures, in the database of the app.
+    contracts:
+      - contract: wippy.browser:run_history
+        methods:
+          record: kickside.browser_sessions.history:record
+          ended: kickside.browser_sessions.history:ended

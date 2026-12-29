@@ -1111,6 +1111,51 @@
       ],
       "pg_database": "kickside_test_xero",
       "extra_tests": []
+    },
+    "browser-sessions": {
+      "path": "browser-sessions",
+      "organization": "kickside",
+      "module": "browser-sessions",
+      "type": "plugin",
+      "visibility": "private",
+      "embed": [
+        "kickside.browser_sessions:ui_fs"
+      ],
+      "targets": [
+        "build",
+        "lint",
+        "check",
+        "test",
+        "test-pg",
+        "verify",
+        "test-other-store",
+        "test-pack",
+        "test-restart",
+        "test-bucket",
+        "test-kill",
+        "test-chromium",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_browser_sessions",
+      "extra_tests": [
+        [
+          "make",
+          "test-pack"
+        ],
+        [
+          "make",
+          "test-other-store"
+        ],
+        [
+          "make",
+          "test-chromium"
+        ]
+      ]
     }
   }
 }

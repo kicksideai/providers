@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.notice
+
+entries:
+  # The card shows the page itself, so the person can act without leaving the inbox.
+  - name: handoff_item
+    kind: registry.entry
+    meta:
+      type: inbox.item_type
+      value: kickside_browser_handoff
+      title: Browser page
+      icon: tabler:browser
+      color: amber
+      category: browser
+      severity: warn
+      component_tag: kickside-browser
+      component_base_path: kickside-browser
+      # The card goes when the person gives the page back, or opens it after its time.
+      action_owner: component
+
+  - name: notice
+    kind: library.lua
+    meta: { comment: Posts and removes the inbox card of a handoff. }
+    source: file://notice.lua
+    modules: [funcs, registry, security, logger, json, time]
+    imports:
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      pages: kickside.browser_sessions.service:pages_lib
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+      request_rows: kickside.browser_sessions.persist:request_rows
+
+  - name: started
+    kind: function.lua
+    meta: { private: true, comment: "Method started of the handoff notice." }
+    source: file://notice.lua
+    method: started
+    modules: [funcs, registry, security, logger, json, time]
+    imports:
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      pages: kickside.browser_sessions.service:pages_lib
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+      request_rows: kickside.browser_sessions.persist:request_rows
+    security:
+      policies:
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.service:reach_inbox
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+
+  - name: ended
+    kind: function.lua
+    meta: { private: true, comment: "Method ended of the handoff notice." }
+    source: file://notice.lua
+    method: ended
+    modules: [funcs, registry, security, logger, json, time]
+    imports:
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      pages: kickside.browser_sessions.service:pages_lib
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+      request_rows: kickside.browser_sessions.persist:request_rows
+    security:
+      policies:
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.service:reach_inbox
+        - kickside.browser_sessions.blocks:use_flow
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+
+  - name: over
+    kind: function.lua
+    meta: { private: true, comment: "Method over of the handoff notice." }
+    source: file://over.lua
+    method: over
+    imports:
+      as_person: kickside.browser_sessions.service:as_person
+      problems: kickside.browser_sessions.service:problems
+    security:
+      actor:
+        id: system:kickside.browser_sessions.notice
+      policies:
+        - kickside.browser_sessions.service:act_for_person
+        - kickside.browser_sessions.notice:call_ended
+
+  - name: call_ended
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups: []
+    policy:
+      resources: ["kickside.browser_sessions.notice:ended", "kickside.browser_sessions.history:member_scope"]
+      actions: [funcs.call, registry.get]
+      effect: allow
+
+  - name: binding
+    kind: contract.binding
+    meta:
+      title: Inbox card for a browser page
+      comment: Tells a person in the KickSide inbox that a page waits for them.
+    contracts:
+      - contract: wippy.browser:handoff_notice
+        methods:
+          started: kickside.browser_sessions.notice:started
+          ended: kickside.browser_sessions.notice:ended
+          over: kickside.browser_sessions.notice:over

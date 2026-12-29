@@ -1,0 +1,519 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions
+
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    wiki:
+      guides/browsers.md: file://docs/guides/browsers.md
+      guides/steps.md: file://docs/guides/steps.md
+      guides/page.md: file://docs/guides/page.md
+      guides/history.md: file://docs/guides/history.md
+      guides/automations.md: file://docs/guides/automations.md
+      guides/workflows.md: file://docs/guides/workflows.md
+      guides/agents.md: file://docs/guides/agents.md
+      guides/developers.md: file://docs/guides/developers.md
+    meta:
+      title: Browser sessions
+      description: Sign in to websites once, and let agents continue. Sign-ins of wippy/browser are kept encrypted for one person, and a page that needs a person comes to their inbox.
+
+  - name: types
+    kind: library.lua
+    meta: { comment: The shapes that the libraries share. }
+    source: file://types.lua
+
+  # The install of this module is also the choice of the store.
+  - name: dep.wippy.browser
+    version: ">=0.0.7"
+    kind: ns.dependency
+    meta:
+      comment: The browser module, with this module as its session store.
+    component: wippy/browser
+    parameters:
+      - name: wippy.browser.store:session_store
+        value: kickside.browser_sessions.store:binding
+      - name: wippy.browser.notice:handoff_notice
+        value: kickside.browser_sessions.notice:binding
+      - name: wippy.browser.history:run_history
+        value: kickside.browser_sessions.history:binding
+      - name: wippy.browser.protect:step_guard
+        value: kickside.browser_sessions.guard:binding
+
+  - name: dep.kickside.contract
+    version: "*"
+    kind: ns.dependency
+    meta:
+      comment: The cipher of the platform for secrets.
+    component: kickside/contract
+
+  - name: dep.kickside.component
+    version: "*"
+    kind: ns.dependency
+    meta:
+      comment: A browser is a component, with the sharing of the platform.
+    component: kickside/component
+
+  - name: dep.kickside.core
+    version: "*"
+    kind: ns.dependency
+    meta:
+      comment: The threads that keep the events of a browser.
+    component: kickside/core
+
+  - name: dep.wippy.migration
+    version: "*"
+    kind: ns.dependency
+    meta:
+      comment: Creates the tables.
+    component: wippy/migration
+
+  - name: target_db
+    kind: ns.requirement
+    meta:
+      value_kind: db.sql
+      description: The database that has the encrypted sessions.
+    targets:
+      - entry: kickside.browser_sessions.persist:db_config
+        path: .meta.db_id
+      - entry: kickside.browser_sessions.persist:use_database
+        path: .policy.resources
+      - entry: kickside.browser_sessions.migrations:01_browsers
+        path: .meta.target_db
+
+  - name: picture_folder
+    kind: ns.requirement
+    meta:
+      value_kind: fs.directory
+      description: The folder for the encrypted pictures of the history. They get a folder of their own in it.
+    targets:
+      - entry: kickside.browser_sessions.persist:picture_config
+        path: .meta.folder
+      - entry: kickside.browser_sessions.persist:use_picture_folder
+        path: .policy.resources
+
+  - name: picture_bucket
+    kind: ns.requirement
+    default: ""
+    meta:
+      value_kind: cloudstorage.s3
+      description: An S3 bucket for the encrypted pictures of the history. When it is empty, new pictures go to the folder.
+    targets:
+      - entry: kickside.browser_sessions.persist:picture_config
+        path: .meta.bucket
+      - entry: kickside.browser_sessions.persist:use_picture_bucket
+        path: .policy.resources +=
+
+  - name: api_router
+    kind: ns.requirement
+    meta:
+      value_kind: http.router
+      description: The HTTP router for signed-in users of the app.
+    targets:
+      - { entry: "kickside.browser_sessions.api:browsers_list.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:browsers_create.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:browsers_defaults.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:browsers_get.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:browsers_update.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:browsers_delete.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:browsers_sign_out.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:runs_list.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:runs_get.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:runs_picture.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:runs_delete.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:requests_list.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:requests_start.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:requests_view.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:requests_controls.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:requests_input.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:requests_attach.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:requests_extend.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:requests_finish.endpoint", path: .meta.router }
+      - { entry: "kickside.browser_sessions.api:requests_tidy.endpoint", path: .meta.router }
+
+  - name: ui_server
+    kind: ns.requirement
+    meta:
+      value_kind: http.service
+      description: The HTTP server that serves the screen.
+    targets:
+      - entry: kickside.browser_sessions:ui_static
+        path: .meta.server
+
+  - name: allow_http
+    kind: ns.requirement
+    default: false
+    meta:
+      description: Lets a person sign in to a website without https. Only for tests.
+    targets:
+      - entry: kickside.browser_sessions:config
+        path: .allow_http
+
+  - name: ui_fs
+    kind: fs.directory
+    directory: ./static
+    auto_init: true
+
+  - name: ui_static
+    kind: http.static
+    meta: { comment: Serves the screen. }
+    path: /kickside-browser
+    fs: kickside.browser_sessions:ui_fs
+    options:
+      cache: no-cache
+      mime_types:
+        .js: application/javascript
+        .css: text/css
+
+  - name: screen
+    kind: registry.entry
+    meta:
+      name: browser_sign_ins
+      type: view.component
+      title: Browser
+      announced: true
+      auto_register: true
+      tag_name: kickside-browser
+      base_path: kickside-browser
+      entry_point: index.js
+      icon: tabler:browser
+      description: The browsers of the person, and the pages that wait for them. As the body of an inbox card, it shows the one page of the card.
+      props:
+        type: object
+        properties:
+          route: { type: string, default: "", description: "Address after /browser-sign-ins: empty for the browsers, history, {browser}, {browser}/settings, run/{run} or request/{request}." }
+          data-meta: { type: string, default: "", description: The metadata of an inbox card. }
+          component-id: { type: string, default: "", description: Opens this browser. }
+          content: { type: string, default: "", description: The text of an inbox card. }
+
+  - name: nav_item
+    kind: registry.entry
+    meta:
+      type: ui.nav_item
+      section: ""
+      path: /browser-sign-ins
+      route_name: browser-sign-ins
+      title: Browser
+      comment: Browsers for your agents, their sign-ins and history, and the pages that need you.
+      icon: tabler:browser
+      order: 61
+      render: component
+      component_tag: kickside-browser
+
+  - name: config
+    kind: registry.entry
+    meta: {private: true}
+    allow_http: false
+
+  - name: setting.keep_sign_ins
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Keep sign-ins up to date.
+    namespace: kickside.browser_sessions
+    key: keep_sign_ins
+    value_type: bool
+    default: true
+    title: Keep sign-ins up to date
+    category: Sign-ins
+    order: 10
+    description: Saves what a website changes in its sign-in while an agent uses it, as a normal browser does. Off saves it only when a person or an agent asks. A browser can have its own choice.
+    scope: global
+    editable: true
+    visible: true
+    schema:
+      type: boolean
+
+  - name: setting.sign_in_days
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Days to keep a sign-in.
+    namespace: kickside.browser_sessions
+    key: sign_in_days
+    value_type: int
+    validate_func: kickside.browser_sessions.service:check_setting
+    default: 30
+    title: Days to keep a sign-in
+    category: Sign-ins
+    order: 20
+    description: Counted from its last save, so with the setting above from its last use. The website can end it earlier. A browser can have its own number. A change counts from the next save.
+    scope: global
+    editable: true
+    visible: true
+    schema:
+      type: integer
+      minimum: 1
+      maximum: 365
+
+  - name: setting.history_days
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Days to keep the history.
+    namespace: kickside.browser_sessions
+    key: history_days
+    value_type: int
+    validate_func: kickside.browser_sessions.service:check_setting
+    default: 7
+    title: Days to keep the history
+    category: History of agents
+    order: 30
+    description: The steps and pictures of each page that an agent opened. 0 keeps none. A browser can have its own number.
+    scope: global
+    editable: true
+    visible: true
+    schema:
+      type: integer
+      minimum: 0
+      maximum: 90
+
+  - name: setting.history_pages
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Pages in the history of a person.
+    namespace: kickside.browser_sessions
+    key: history_pages
+    value_type: int
+    validate_func: kickside.browser_sessions.service:check_setting
+    default: 200
+    title: Pages in the history of a person
+    category: History of agents
+    order: 40
+    description: When there are more, the oldest ones are deleted. A page that is still open stays. A change counts for a person with their next page.
+    scope: global
+    editable: true
+    visible: true
+    schema:
+      type: integer
+      minimum: 10
+      maximum: 5000
+
+  - name: setting.history_steps
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Steps of one page.
+    namespace: kickside.browser_sessions
+    key: history_steps
+    value_type: int
+    validate_func: kickside.browser_sessions.service:check_setting
+    default: 500
+    title: Steps of one page
+    category: History of agents
+    order: 50
+    description: What an agent does after these is not recorded, only the end of the page.
+    scope: global
+    editable: true
+    visible: true
+    schema:
+      type: integer
+      minimum: 10
+      maximum: 5000
+
+  - name: setting.history_megabytes
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Megabytes for the pictures of a person.
+    namespace: kickside.browser_sessions
+    key: history_megabytes
+    value_type: int
+    validate_func: kickside.browser_sessions.service:check_setting
+    default: 200
+    title: Megabytes for the pictures of a person
+    category: History of agents
+    order: 60
+    description: When they need more, the oldest pages are deleted. A page that needs more alone goes on without pictures.
+    scope: global
+    editable: true
+    visible: true
+    schema:
+      type: integer
+      minimum: 10
+      maximum: 10000
+
+  - name: setting.browsers_per_person
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Browsers of a person.
+    namespace: kickside.browser_sessions
+    key: browsers_per_person
+    value_type: int
+    validate_func: kickside.browser_sessions.service:check_setting
+    default: 50
+    title: Browsers of a person
+    category: Limits
+    order: 70
+    description: A person with this many cannot make another one.
+    scope: global
+    editable: true
+    visible: true
+    schema:
+      type: integer
+      minimum: 1
+      maximum: 1000
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+      comment: How sign-ins and the history of agents are kept.
+    key: browser-sessions
+    title: Browser sign-ins
+    icon: tabler:login
+    group: Agents
+    order: 66
+    namespace: kickside.browser_sessions
+    config:
+      description: How websites stay signed in for your agents, and what is kept of their work.
+
+  - name: step_check
+    kind: contract.definition
+    meta:
+      title: Check of a browser step
+      description: "Looks at a step that waits, such as an order, before the person does. It can answer allow or refuse, or ask the person with more to see. Each binding of an installed module stands in the settings of a browser, with the title of its meta. It works with the security actor of the person."
+    methods:
+      - name: check
+        description: Decides about one step. An error, or no answer in five seconds, asks the person.
+        input_schemas:
+          - definition: file://schemas/step_check.input.schema.json
+            format: application/schema+json
+        output_schemas:
+          - definition: file://schemas/step_check.output.schema.json
+            format: application/schema+json
+
+  - name: browser
+    kind: contract.binding
+    meta:
+      title: Browser
+      icon: tabler:browser
+      comment: A browser that agents use, with a sign-in and a history of its own.
+      class: [web_browser]
+      component:
+        icon: tabler:browser
+        create: {}
+        manage: { view: "kickside.browser_sessions:screen", deep_link: true }
+      events:
+        output:
+          - type: kickside.browser_sessions.events:help.requested
+          - type: kickside.browser_sessions.events:help.ended
+          - type: kickside.browser_sessions.events:run.started
+          - type: kickside.browser_sessions.events:run.ended
+          - type: kickside.browser_sessions.events:sign_in.saved
+      retention:
+        event_days: 30
+    contracts:
+      - contract: kickside.contract:component
+        context_required: [component_id]
+        methods:
+          get_status: kickside.core.threads:thread_status
+      - contract: kickside.contract:deletable
+        context_required: [component_id]
+        methods:
+          delete: kickside.browser_sessions.browsers:teardown
+
+  # The events of a browser as the start of an automation or a workflow.
+  - name: page_needs_person
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Page needs a person
+      comment: Start when an agent gives a page to its person, for example for a check that asks for a human. The event has the live page as a component, and goes to the inbox as it is.
+      icon: tabler:user-question
+    binding: kickside.browser_sessions:browser
+    event: kickside.browser_sessions.events:help.requested
+    config_schema:
+      thread_id:
+        type: string
+        picker: wc-component-picker
+        class: web_browser
+        required: true
+        role: primary
+        title: Browser
+
+  - name: page_request_ended
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Page request ended
+      comment: Start when a request to a person is over. Given to the inbox, it closes the item of the request.
+      icon: tabler:user-check
+    binding: kickside.browser_sessions:browser
+    event: kickside.browser_sessions.events:help.ended
+    config_schema:
+      thread_id:
+        type: string
+        picker: wc-component-picker
+        class: web_browser
+        required: true
+        role: primary
+        title: Browser
+
+  - name: run_started
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Browser run started
+      comment: Start when an agent opens a page in this browser.
+      icon: tabler:player-play
+    binding: kickside.browser_sessions:browser
+    event: kickside.browser_sessions.events:run.started
+    config_schema:
+      thread_id:
+        type: string
+        picker: wc-component-picker
+        class: web_browser
+        required: true
+        role: primary
+        title: Browser
+
+  - name: run_ended
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Browser run ended
+      comment: Start when an agent closes its page in this browser.
+      icon: tabler:player-stop
+    binding: kickside.browser_sessions:browser
+    event: kickside.browser_sessions.events:run.ended
+    config_schema:
+      thread_id:
+        type: string
+        picker: wc-component-picker
+        class: web_browser
+        required: true
+        role: primary
+        title: Browser
+
+  - name: sign_in_saved
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Sign-in saved
+      comment: Start when a sign-in of this browser is saved.
+      icon: tabler:key
+    binding: kickside.browser_sessions:browser
+    event: kickside.browser_sessions.events:sign_in.saved
+    config_schema:
+      thread_id:
+        type: string
+        picker: wc-component-picker
+        class: web_browser
+        required: true
+        role: primary
+        title: Browser
+
+  - name: encryption_key_variable
+    kind: ns.requirement
+    default: ENCRYPTION_KEY
+    meta:
+      description: The environment variable with the encryption key of the installation, 64 hexadecimal characters.
+    targets:
+      - entry: kickside.browser_sessions.persist:encryption_key
+        path: .default
+      - entry: kickside.browser_sessions.persist:read_key
+        path: '.policy.resources +='

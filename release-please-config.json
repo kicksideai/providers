@@ -319,6 +319,16 @@
         "xero/.wippy",
         "xero/wippy.lock"
       ]
+    },
+    "browser-sessions": {
+      "component": "browser-sessions",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "browser-sessions/test",
+        "browser-sessions/.wippy",
+        "browser-sessions/build-inputs"
+      ]
     }
   }
 }

@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.browsers
+
+entries:
+  - name: list
+    kind: function.lua
+    meta: { private: true, comment: "The browsers that the caller may see." }
+    source: file://manage.lua
+    method: list
+    modules: [security, ctx]
+    imports:
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+
+  - name: get
+    kind: function.lua
+    meta: { private: true, comment: "One browser with its settings." }
+    source: file://manage.lua
+    method: get
+    modules: [security, ctx]
+    imports:
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:reach_checks
+
+  - name: create
+    kind: function.lua
+    meta: { private: true, comment: "Makes a browser." }
+    source: file://manage.lua
+    method: create
+    modules: [security, ctx]
+    imports:
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:reach_checks
+        - kickside.browser_sessions.service:read_settings
+
+  - name: update
+    kind: function.lua
+    meta: { private: true, comment: "Changes the name or the settings of a browser." }
+    source: file://manage.lua
+    method: update
+    modules: [security, ctx]
+    imports:
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:reach_checks
+        - kickside.browser_sessions.service:read_settings
+
+  - name: remove
+    kind: function.lua
+    meta: { private: true, comment: "Deletes a browser with its sign-in and its history." }
+    source: file://manage.lua
+    method: remove
+    modules: [security, ctx]
+    imports:
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - wippy.browser.security:use
+        - kickside.browser_sessions.service:use_pages
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+
+  - name: teardown
+    kind: function.lua
+    meta: { private: true, comment: "KickSide calls it when the component of a browser goes." }
+    source: file://manage.lua
+    method: teardown
+    modules: [security, ctx]
+    imports:
+      browsers: kickside.browser_sessions.service:browsers
+    security:
+      policies:
+        - kickside.browser_sessions.service:reach_sign_ins
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:use_picture_folder
+        - kickside.browser_sessions.persist:use_picture_bucket
+        - kickside.browser_sessions.persist:read_config

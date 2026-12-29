@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.service
+
+entries:
+  - name: problems
+    kind: library.lua
+    meta: { comment: "The errors of the module, and the person who calls." }
+    source: file://problems.lua
+    modules: [security, time]
+
+  - name: live
+    kind: library.lua
+    meta: { comment: Tells the open screens of a person that something changed. }
+    source: file://live.lua
+    modules: [contract, logger]
+
+  - name: notify_people
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources: kickside.realtime:notify
+      actions: realtime.notify
+      effect: allow
+
+  - name: names
+    kind: library.lua
+    meta: { comment: The names of browsers for people. }
+    source: file://names.lua
+
+  - name: browsers
+    kind: library.lua
+    meta: { comment: "The browsers as components: names, access and settings." }
+    source: file://browsers.lua
+    modules: [uuid, time, logger, registry, contract]
+    imports:
+      component: kickside.component:component
+      browser_rows: kickside.browser_sessions.persist:browser_rows
+      session_rows: kickside.browser_sessions.persist:session_rows
+      run_rows: kickside.browser_sessions.persist:run_rows
+      feed: kickside.browser_sessions.service:feed
+      steps: kickside.browser_sessions.service:steps
+      opening: kickside.browser_sessions.service:opening
+      names: kickside.browser_sessions.service:names
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      run_text: kickside.browser_sessions.persist:run_text
+      open_pages: kickside.browser_sessions.service:open_pages
+      live: kickside.browser_sessions.service:live
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+
+  - name: feed
+    kind: library.lua
+    meta: { comment: The events of a browser on its thread. }
+    source: file://feed.lua
+    modules: [contract, security, logger]
+
+  - name: steps
+    kind: library.lua
+    meta: { comment: "The steps that wait for the yes of the person, and the usual ones." }
+    source: file://steps.lua
+    modules: [uuid, contract, registry]
+    imports:
+      names: kickside.browser_sessions.service:names
+      types: kickside.browser_sessions:types
+      problems: kickside.browser_sessions.service:problems
+
+  - name: opening
+    kind: library.lua
+    meta: { comment: "How the pages of a browser open: the screen, the language, the websites and the words for agents." }
+    source: file://opening.lua
+    modules: [time]
+    imports:
+      names: kickside.browser_sessions.service:names
+      types: kickside.browser_sessions:types
+      problems: kickside.browser_sessions.service:problems
+
+  - name: limits
+    kind: library.lua
+    meta: { comment: "How long things stay and how many there can be, from the settings of the app." }
+    source: file://limits.lua
+    modules: [contract, registry]
+    imports:
+      types: kickside.browser_sessions:types
+      problems: kickside.browser_sessions.service:problems
+
+  - name: pages
+    kind: store.memory
+    meta: { private: true, comment: The pages that a person opened on the screen. }
+    max_size: 1000
+    cleanup_interval: 5m
+
+  - name: pages_lib
+    kind: library.lua
+    meta: { comment: The list of the pages that a person opened on the screen. }
+    source: file://pages.lua
+    modules: [store]
+    imports:
+      types: kickside.browser_sessions:types
+
+  - name: open_pages
+    kind: library.lua
+    meta: { comment: Closes the open pages of a browser that goes away. }
+    source: file://open_pages.lua
+    modules: [contract]
+    imports:
+      pages: kickside.browser_sessions.service:pages_lib
+
+  - name: use_pages
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources: kickside.browser_sessions.service:pages
+      actions: [store.get, store.key.get, store.key.set, store.key.delete, store.key.list]
+      effect: allow
+
+  - name: reach_inbox
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources: kickside.inbox.sink:inbox_write
+      actions: [registry.get, funcs.call]
+      effect: allow
+
+  - name: check_setting
+    kind: function.lua
+    meta: { private: true, comment: "Checks a new value of a setting before it is stored." }
+    source: file://limits.lua
+    method: check
+    modules: [contract, registry]
+    imports:
+      types: kickside.browser_sessions:types
+      problems: kickside.browser_sessions.service:problems
+    security:
+      policies:
+        - kickside.browser_sessions.service:read_settings
+
+  # The sign-ins can be in another store of the app, which no list can name.
+  - name: reach_sign_ins
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources: '*'
+      actions: [registry.get, contract.get, contract.open, contract.call, funcs.call]
+      effect: allow
+
+  - name: read_settings
+    kind: security.policy
+    meta: {private: true}
+    groups: []
+    policy:
+      resources: ["kickside.settings:settings", "kickside.settings:settings_binding", "kickside.settings:get_namespace", "kickside.browser_sessions:setting.keep_sign_ins", "kickside.browser_sessions:setting.sign_in_days", "kickside.browser_sessions:setting.history_days", "kickside.browser_sessions:setting.history_pages", "kickside.browser_sessions:setting.history_steps", "kickside.browser_sessions:setting.history_megabytes", "kickside.browser_sessions:setting.browsers_per_person", get_namespace]
+      actions: [registry.get, contract.get, contract.open, contract.call, funcs.call]
+      effect: allow
+
+  # A binding of another module is reachable through the module access that its own module gives to members.
+  - name: reach_history
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources:
+        - kickside.browser_sessions.history:runs
+        - kickside.browser_sessions.history:steps
+        - kickside.browser_sessions.history:picture
+        - kickside.browser_sessions.history:delete
+      actions: [registry.get, contract.get, contract.open, contract.call, funcs.call]
+      effect: allow
+
+  - name: reach_checks
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources: kickside.browser_sessions:step_check
+      actions: [contract.get, contract.implementations]
+      effect: allow
+
+  - name: as_person
+    kind: library.lua
+    meta: { private: true, comment: Calls a function of this module for a person that the browser module names. }
+    source: file://as_person.lua
+    modules: [funcs, security, registry]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+
+  - name: act_for_person
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    groups: []
+    policy:
+      resources: "*"
+      actions: [security.actor.create, security.policy_group.get, funcs.security]
+      effect: allow

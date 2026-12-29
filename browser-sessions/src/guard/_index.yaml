@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.guard
+
+entries:
+  - name: rules
+    kind: function.lua
+    meta: { private: true, comment: "Method rules of the guard." }
+    source: file://guard.lua
+    method: rules
+    modules: [security, contract, logger]
+    imports:
+      browsers: kickside.browser_sessions.service:browsers
+      steps: kickside.browser_sessions.service:steps
+    security:
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+
+  - name: decide
+    kind: function.lua
+    meta: { private: true, comment: "Method decide of the guard." }
+    source: file://guard.lua
+    method: decide
+    modules: [security, contract, logger]
+    imports:
+      browsers: kickside.browser_sessions.service:browsers
+      steps: kickside.browser_sessions.service:steps
+    security:
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:reach_checks
+
+  - name: binding
+    kind: contract.binding
+    meta:
+      title: Steps of a browser that wait for its person
+      comment: Asks the person before an agent orders or pays, with the settings of the browser.
+    contracts:
+      - contract: wippy.browser:step_guard
+        methods:
+          rules: kickside.browser_sessions.guard:rules
+          decide: kickside.browser_sessions.guard:decide

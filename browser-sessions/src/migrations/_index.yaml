@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.migrations
+
+entries:
+  - name: 01_browsers
+    kind: function.lua
+    meta:
+      type: migration
+      comment: Create the tables of the browsers, their sign-ins, the history and the open requests.
+      timestamp: "2026-12-29T12:00:00Z"
+    source: file://01_browsers.lua
+    imports:
+      migration: wippy.migration:migration
+    method: migrate

@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.security
+
+entries:
+  # Every member of the app may open the screen. Each function of it works with the access of the person who calls it. The functions of the
+  # session store are in no policy: only the browser module calls them.
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Browser
+      surface: kickside.browser_sessions
+      intent: module_access
+      comment: Have browsers for agents, sign in to websites, share a browser, and take over a page that an agent gave to its person.
+      includes:
+        - kickside.browser_sessions.security:module_runtime
+        - kickside.browser_sessions.security:member_endpoints
+    groups: []
+    policy:
+      resources:
+        - kickside.browser_sessions:browser
+        - kickside.browser_sessions:screen
+        - kickside.browser_sessions:nav_item
+        - kickside.browser_sessions.agents:web_assistant
+        - kickside.browser_sessions:page_needs_person
+        - kickside.browser_sessions:page_request_ended
+        - kickside.browser_sessions:run_started
+        - kickside.browser_sessions:run_ended
+        - kickside.browser_sessions:sign_in_saved
+        - kickside.browser_sessions.events:help.requested
+        - kickside.browser_sessions.events:help.ended
+        - kickside.browser_sessions.events:run.started
+        - kickside.browser_sessions.events:run.ended
+        - kickside.browser_sessions.events:sign_in.saved
+        - kickside.browser_sessions.notice:handoff_item
+        - kickside.browser_sessions.browsers:list
+        - kickside.browser_sessions.browsers:get
+        - kickside.browser_sessions.browsers:create
+        - kickside.browser_sessions.browsers:update
+        - kickside.browser_sessions.browsers:remove
+      actions: [registry.get, registry.find]
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources:
+        - kickside.browser_sessions:browser
+        - kickside.browser_sessions.browsers:list
+        - kickside.browser_sessions.browsers:get
+        - kickside.browser_sessions.browsers:create
+        - kickside.browser_sessions.browsers:update
+        - kickside.browser_sessions.browsers:remove
+      actions: [contract.get, contract.open, contract.call, contract.implementations, contract.security, funcs.call, funcs.security]
+      effect: allow
+
+  - name: member_endpoints
+    kind: security.policy
+    meta: { private: true }
+    groups: []
+    policy:
+      resources:
+        - kickside.browser_sessions:screen
+        - kickside.browser_sessions:ui_static
+        - kickside.browser_sessions:nav_item
+        - kickside.browser_sessions.api:browsers_list.endpoint
+        - kickside.browser_sessions.api:browsers_create.endpoint
+        - kickside.browser_sessions.api:browsers_defaults.endpoint
+        - kickside.browser_sessions.api:browsers_get.endpoint
+        - kickside.browser_sessions.api:browsers_update.endpoint
+        - kickside.browser_sessions.api:browsers_delete.endpoint
+        - kickside.browser_sessions.api:browsers_sign_out.endpoint
+        - kickside.browser_sessions.api:runs_list.endpoint
+        - kickside.browser_sessions.api:runs_get.endpoint
+        - kickside.browser_sessions.api:runs_picture.endpoint
+        - kickside.browser_sessions.api:runs_delete.endpoint
+        - kickside.browser_sessions.api:requests_list.endpoint
+        - kickside.browser_sessions.api:requests_start.endpoint
+        - kickside.browser_sessions.api:requests_view.endpoint
+        - kickside.browser_sessions.api:requests_controls.endpoint
+        - kickside.browser_sessions.api:requests_input.endpoint
+        - kickside.browser_sessions.api:requests_attach.endpoint
+        - kickside.browser_sessions.api:requests_extend.endpoint
+        - kickside.browser_sessions.api:requests_finish.endpoint
+        - kickside.browser_sessions.api:requests_tidy.endpoint
+      actions: access
+      effect: allow
+
+  - name: tools
+    kind: security.policy
+    meta:
+      title: Browser tools
+      surface: kickside.browser_sessions
+      intent: tool_access
+      comment: Lets agents and workflows use the browsers of their person, and see and manage their sign-ins and history.
+    groups: []
+    policy:
+      resources:
+        - kickside.browser_sessions.traits:sessions_read
+        - kickside.browser_sessions.traits:sessions_manage
+        - kickside.browser_sessions.traits:reader
+        - kickside.browser_sessions.traits:controller
+        - kickside.browser_sessions.traits:browsing
+        - kickside.browser_sessions.blocks:block.visit
+        - kickside.browser_sessions.blocks:block.person
+        - kickside.browser_sessions.blocks:visit
+        - kickside.browser_sessions.blocks:arm
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      effect: allow
+
+  - name: user_security_scope
+    kind: ns.requirement
+    default: kickside.security.groups:members
+    meta:
+      value_kind: security.scope
+      description: Application group with member access to this module.
+    targets:
+      - { entry: "kickside.browser_sessions.security:module_access", path: ".groups +=" }
+      - { entry: "kickside.browser_sessions.security:module_runtime", path: ".groups +=" }
+      - { entry: "kickside.browser_sessions.security:member_endpoints", path: ".groups +=" }
+      - { entry: "kickside.browser_sessions.security:tools", path: ".groups +=" }
+      - { entry: "kickside.browser_sessions.history:member_scope", path: ".scope" }

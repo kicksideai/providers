@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.store
+
+entries:
+  - name: binding
+    kind: contract.binding
+    meta:
+      title: Encrypted browser sessions
+      comment: Keeps the sessions of wippy/browser in the database of the app.
+    contracts:
+      - contract: wippy.browser:session_store
+        methods:
+          load: kickside.browser_sessions.store:load
+          save: kickside.browser_sessions.store:save
+          check: kickside.browser_sessions.store:check
+          list: kickside.browser_sessions.store:list
+          delete: kickside.browser_sessions.store:delete
+
+  - name: load
+    kind: function.lua
+    meta:
+      private: true
+      comment: Method load of the session store.
+    source: file://store.lua
+    method: load
+    modules: [time, uuid]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      rows: kickside.browser_sessions.persist:session_rows
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      opening: kickside.browser_sessions.service:opening
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+    security:
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.persist:read_key
+        - kickside.browser_sessions.service:read_settings
+
+  - name: check
+    kind: function.lua
+    meta:
+      private: true
+      comment: Method check of the session store.
+    source: file://store.lua
+    method: check
+    modules: [time, uuid]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      rows: kickside.browser_sessions.persist:session_rows
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      opening: kickside.browser_sessions.service:opening
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+    security:
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.service:read_settings
+
+  - name: save
+    kind: function.lua
+    meta:
+      private: true
+      comment: Method save of the session store.
+    source: file://store.lua
+    method: save
+    modules: [time, uuid]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      rows: kickside.browser_sessions.persist:session_rows
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      opening: kickside.browser_sessions.service:opening
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+    security:
+      policies:
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+        - kickside.browser_sessions.persist:read_key
+        - kickside.browser_sessions.service:read_settings
+
+  - name: list
+    kind: function.lua
+    meta:
+      private: true
+      comment: Method list of the session store.
+    source: file://store.lua
+    method: list
+    modules: [time, uuid]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      rows: kickside.browser_sessions.persist:session_rows
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      opening: kickside.browser_sessions.service:opening
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+    security:
+      policies:
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config
+
+  - name: delete
+    kind: function.lua
+    meta:
+      private: true
+      comment: Method delete of the session store.
+    source: file://store.lua
+    method: delete
+    modules: [time, uuid]
+    imports:
+      problems: kickside.browser_sessions.service:problems
+      types: kickside.browser_sessions:types
+      live: kickside.browser_sessions.service:live
+      rows: kickside.browser_sessions.persist:session_rows
+      seal: kickside.browser_sessions.persist:seal
+      limits: kickside.browser_sessions.service:limits
+      opening: kickside.browser_sessions.service:opening
+      browsers: kickside.browser_sessions.service:browsers
+      feed: kickside.browser_sessions.service:feed
+    security:
+      policies:
+        - kickside.browser_sessions.service:notify_people
+        - kickside.browser_sessions.persist:use_database
+        - kickside.browser_sessions.persist:read_config

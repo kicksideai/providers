@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.browser_sessions.events
+
+entries:
+  # The fields from item_type to metadata are the ones of an inbox item, so an automation can pass the event to the inbox as it is.
+  - name: help.requested
+    kind: registry.entry
+    meta: { type: kickside.core.threads.event }
+    schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      required: [schema_version, browser_id, handoff_id, page_id, reason, person, expires_at, card, title, content]
+      properties:
+        schema_version: { type: integer, minimum: 1 }
+        browser_id: { type: string }
+        handoff_id: { type: string }
+        page_id: { type: string }
+        reason: { type: string, enum: [challenge, sign_in, approval, other] }
+        message: { type: string }
+        person: { type: string, description: "The person of the agent." }
+        expires_at: { type: string, format: date-time }
+        card:
+          type: object
+          description: The component that shows the page to the person.
+          required: [tag, title, props]
+          properties:
+            tag: { type: string }
+            title: { type: string }
+            props: { type: object }
+        item_type: { type: string }
+        title: { type: string }
+        content: { type: string }
+        priority: { type: string, enum: [low, normal, high, urgent] }
+        source_id: { type: string }
+        aggregate_key: { type: string }
+        status: { type: string, enum: [pending] }
+        metadata: { type: object }
+
+  - name: help.ended
+    kind: registry.entry
+    meta: { type: kickside.core.threads.event }
+    schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      required: [schema_version, browser_id, handoff_id, page_id, outcome, title, content]
+      properties:
+        schema_version: { type: integer, minimum: 1 }
+        browser_id: { type: string }
+        handoff_id: { type: string }
+        page_id: { type: string }
+        outcome: { type: string, enum: [done, cancelled, expired, page_ended] }
+        person: { type: string, description: "The person of the agent." }
+        title: { type: string }
+        content: { type: string }
+        source_id: { type: string }
+        aggregate_key: { type: string }
+        status: { type: string, enum: [resolved] }
+
+  - name: run.started
+    kind: registry.entry
+    meta: { type: kickside.core.threads.event }
+    schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      required: [schema_version, browser_id, run_id]
+      properties:
+        schema_version: { type: integer, minimum: 1 }
+        browser_id: { type: string }
+        run_id: { type: string }
+        person: { type: string, description: "The person of the agent." }
+        site: { type: string, description: "The start of the address, such as https://shop.example." }
+
+  - name: run.ended
+    kind: registry.entry
+    meta: { type: kickside.core.threads.event }
+    schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      required: [schema_version, browser_id, run_id]
+      properties:
+        schema_version: { type: integer, minimum: 1 }
+        browser_id: { type: string }
+        run_id: { type: string }
+        person: { type: string, description: "The person of the agent." }
+
+  - name: sign_in.saved
+    kind: registry.entry
+    meta: { type: kickside.core.threads.event }
+    schema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      required: [schema_version, browser_id, expires_at]
+      properties:
+        schema_version: { type: integer, minimum: 1 }
+        browser_id: { type: string }
+        expires_at: { type: string, format: date-time }
+        person: { type: string, description: "The person of the agent." }
