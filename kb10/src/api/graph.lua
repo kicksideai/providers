@@ -60,8 +60,9 @@ local function handler()
 
     local comp, comp_err = service:get({ component_id = kb_id })
     if not comp or not comp.success then
+        if comp_err then logger:warn("kb10 graph component lookup failed", { kb_id = kb_id, error = tostring(comp_err) }) end
         res:set_status(http.STATUS.NOT_FOUND)
-        res:write_json({ success = false, error = tostring(comp_err or "knowledge base not found") })
+        res:write_json({ success = false, error = "knowledge base not found" })
         return
     end
 
@@ -121,8 +122,9 @@ local function handler()
             res:write_json({ success = false, error = "load concept taxonomy failed" })
             return
         end
+        logger:warn("kb10 graph concept taxonomy conflict", { kb_id = kb_id, error = tostring(taxonomy_err) })
         res:set_status(http.STATUS.CONFLICT)
-        res:write_json({ success = false, error = "load concept taxonomy failed: " .. tostring(taxonomy_err) })
+        res:write_json({ success = false, error = "concept taxonomy conflict" })
         return
     end
     local root_id = taxonomy.root_id

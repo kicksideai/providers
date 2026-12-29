@@ -2,8 +2,10 @@ local trim = require("text_trim").trim
 local contract = require("contract")
 local logger = require("logger")
 local channel = require("channel")
+local security = require("security")
 local artifact_content_repo = require("artifact_content_repo")
 local artifact_parts_repo = require("artifact_parts_repo")
+local upload_query_repo = require("upload_query_repo")
 local ocr = require("ocr")
 local page_images = require("page_images")
 local doc2md = require("doc2md")
@@ -56,6 +58,7 @@ local MAX_ERROR_DETAIL_BYTES = 4096
 -- batches and each batch's text is checkpointed as it completes -- a later failure
 -- or termination keeps the pages already transcribed.
 local DEFAULT_BATCH_SIZE = 4
+local MAX_BATCH_SIZE = 16
 -- Per-page OCR call timeout override; 0 leaves the call to the model provider's
 -- request timeout. A hung provider is bounded by that timeout and by the job's
 -- execution ceiling, which each completed page renews.
@@ -89,8 +92,36 @@ end
 
 local function setting_int(ns: string, key: string, default: integer): integer
     local v = tonumber(get_setting(ns, key))
-    if v == nil then return default end
+    if v == nil or v ~= v or v == math.huge or v == -math.huge then return default end
     return math.floor(v) :: integer
+end
+
+local function clamp_batch_size(value: any, default: integer): integer
+    local v = tonumber(value)
+    if v == nil or v ~= v or v == math.huge or v == -math.huge or v < 1 then return default end
+    local floored = math.floor(v) :: integer
+    if floored > MAX_BATCH_SIZE then return MAX_BATCH_SIZE end
+    return floored
+end
+
+local function verify_upload_access(upload_id: string, storage_id: any, get_upload: any, get_actor: any): (boolean, string?)
+    local actor = get_actor()
+    if actor == nil then return true, nil end
+    local actor_id = actor:id()
+    if type(actor_id) ~= "string" or actor_id == "" then
+        return false, "permission denied"
+    end
+    local upload, lookup_err = get_upload(upload_id)
+    if lookup_err or type(upload) ~= "table" then
+        return false, "upload not found"
+    end
+    if upload.actor_id ~= actor_id then
+        return false, "permission denied"
+    end
+    if storage_id ~= nil and storage_id ~= "" and upload.storage_id ~= nil and upload.storage_id ~= storage_id then
+        return false, "storage pointer does not match upload"
+    end
+    return true, nil
 end
 
 local function page_number(artifact: any, fallback: integer): integer
@@ -265,6 +296,10 @@ local function updated_outcome(by_page: any, page: integer): any
 end
 
 local function run(params: any, deps: any): any
+    local should_verify_upload = deps == nil
+        or (type(deps) == "table" and (deps.verify_upload == true
+            or type(deps.get_upload) == "function"
+            or type(deps.get_actor) == "function"))
     deps = type(deps) == "table" and deps or {}
     local transcribe = deps.transcribe
     local persist = type(deps.persist) == "function" and deps.persist or persist_primary
@@ -275,6 +310,16 @@ local function run(params: any, deps: any): any
         return { success = true }
     end
     local upload_id = params.upload_id :: string
+
+    if should_verify_upload then
+        local get_upload = type(deps.get_upload) == "function" and deps.get_upload or upload_query_repo.get
+        local get_actor = type(deps.get_actor) == "function" and deps.get_actor or security.actor
+        local allowed, auth_err = verify_upload_access(upload_id, params.storage_id, get_upload, get_actor)
+        if not allowed then
+            log:warn("ocr: upload authorization failed", { upload_id = upload_id, reason = tostring(auth_err) })
+            return { success = false, error = tostring(auth_err), retriable = false }
+        end
+    end
 
     if not setting_bool("ocr_enabled", true) then return { success = true } end
 
@@ -301,10 +346,17 @@ local function run(params: any, deps: any): any
     if primary_err and not errors.is(primary_err, errors.NOT_FOUND) then
         return {success = false, error = tostring(primary_err)}
     end
-    if original == "" and primary then original = primary.content :: string end
-    local previous = primary and primary.metadata and primary.metadata.ocr_page_outcomes or {}
+    if original == "" and primary and type(primary.content) == "string" then
+        original = primary.content :: string
+    end
+    local raw_previous = primary and type(primary.metadata) == "table" and primary.metadata.ocr_page_outcomes or nil
+    local previous = type(raw_previous) == "table" and raw_previous or {}
     local by_page = {}
-    for _, outcome in ipairs(previous) do by_page[outcome.page] = outcome end
+    for _, outcome in ipairs(previous) do
+        if type(outcome) == "table" and outcome.page ~= nil then
+            by_page[outcome.page] = outcome
+        end
+    end
     local document_pages = page_images.text_pages(original)
     local marked = #document_pages > 0
     local targets = {}
@@ -332,7 +384,7 @@ local function run(params: any, deps: any): any
 
     local model = setting_str("ocr_model", DEFAULT_MODEL)
     local user_prompt = setting_str("ocr_prompt", "")
-    local batch_size = math.max(1, math.floor(tonumber(deps.batch_size) or setting_int(SETTINGS_NS, "ocr_batch_size", DEFAULT_BATCH_SIZE))) :: integer
+    local batch_size = clamp_batch_size(deps.batch_size or setting_int(SETTINGS_NS, "ocr_batch_size", DEFAULT_BATCH_SIZE), DEFAULT_BATCH_SIZE)
     local configured_timeout = setting_int(SETTINGS_NS, "ocr_call_timeout_ms", DEFAULT_CALL_TIMEOUT_MS)
     local call_timeout: integer? = configured_timeout > 0 and configured_timeout or nil
     local should_continue = build_should_continue(deps, params)
@@ -453,7 +505,9 @@ local function run(params: any, deps: any): any
             if errors.is(result.error, errors.UNAVAILABLE) then
                 backend_error = result.error
             -- Without a model the page stays pending: the same upload reads it once one exists.
-            elseif type(result.error) == "userdata" and (result.error:details() or {}).code == ocr.MODEL_MISSING then
+            elseif errors.is(result.error, errors.NOT_FOUND)
+                and type((result.error :: any).details) == "function"
+                and ((result.error :: any):details() or {}).code == ocr.MODEL_MISSING then
                 model_missing = true
             elseif result.error ~= nil then
                 if fail_page(item, result.error) then changed = true end
@@ -519,7 +573,7 @@ local function run(params: any, deps: any): any
 end
 
 local function process(params: any): any
-    return run(params, {})
+    return run(params, { verify_upload = true })
 end
 
-return { process = process, run = run, build_markdown = build_markdown }
+return { process = process, run = run, build_markdown = build_markdown, MAX_BATCH_SIZE = MAX_BATCH_SIZE }

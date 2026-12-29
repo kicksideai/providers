@@ -144,6 +144,32 @@ local function define_tests()
             local outsider = assert(security.named_scope("app:memory_outsider"))
             test.eq(outsider:evaluate(actor, "registry.get", "kickside.memory:memory"), "undefined")
         end)
+
+        test.it("uses exact-ID runtime grants without wildcards and denies internal workers and migrations", function()
+            local runtime = assert(registry.get("kickside.memory.security:module_runtime"))
+            for _, resource in ipairs(runtime.data.policy.resources or {}) do
+                test.is_nil(tostring(resource):find("*", 1, true), "module_runtime must not use wildcards: " .. tostring(resource))
+            end
+            local direct = assert(security.policy("kickside.memory.security:module_access"))
+            local actor = security.new_actor("memory-member", {})
+            test.eq(direct:evaluate(actor, "funcs.call", "kickside.memory.engine:query_func"), "undefined")
+            test.eq(direct:evaluate(actor, "registry.get", "kickside.memory.persist:items"), "undefined")
+            test.eq(direct:evaluate(actor, "registry.get", "kickside.memory.migrations:01_memory_schema"), "undefined")
+
+            local scope = composed()
+            for _, forbidden in ipairs({
+                "kickside.memory.engine:derive_worker",
+                "kickside.memory.engine:consolidate_worker",
+                "kickside.memory.engine:reembed_worker",
+                "kickside.memory.engine:ledger_projection",
+                "kickside.memory.migrations:01_memory_schema",
+                "kickside.memory.persist:items",
+                "kickside.memory.security:module_access",
+            }) do
+                test.eq(scope:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden)
+            end
+            test.eq(scope:evaluate(actor, "funcs.security", "kickside.memory.engine:query_func"), "undefined")
+        end)
     end)
 end
 

@@ -30,6 +30,35 @@ local trim = require("text_trim").trim
 
 local M = {}
 
+local MAX_ACTOR_NAME_BYTES = 128
+
+local function resolve_actor_name(actor: any, body_name: any): string?
+    if actor then
+        local meta = actor:meta()
+        if type(meta) == "table" then
+            local mname = trim(tostring(meta.name or meta.display_name or meta.email or ""))
+            if mname ~= "" then return mname:sub(1, MAX_ACTOR_NAME_BYTES) end
+        end
+    end
+    local name = type(body_name) == "string" and trim(body_name) or ""
+    if name ~= "" and name ~= "You" and name ~= "Member" then return name:sub(1, MAX_ACTOR_NAME_BYTES) end
+    return nil
+end
+
+local function resolve_actor_kind(actor: any): string
+    if actor then
+        local meta = actor:meta()
+        if type(meta) == "table" and (meta.kind == "agent" or meta.is_agent == true or meta.type == "agent") then
+            return "agent"
+        end
+        local aid = actor:id()
+        if type(aid) == "string" and aid:sub(1, 6) == "agent:" then
+            return "agent"
+        end
+    end
+    return "human"
+end
+
 local function reply_error(res: any, err: any)
     local status = http_errors.classify(err)
     local details = type(err) == "userdata" and err:details() or nil
@@ -137,6 +166,8 @@ function M.create()
 
     local actor = security.actor()
     local actor_id = actor and actor:id() or nil
+    local actor_kind = resolve_actor_kind(actor)
+    local actor_name = resolve_actor_name(actor, body.actor_name)
     local content = body.content
     local title = body.title
     if type(body.template_id) == "string" and uuid.validate(trim(body.template_id)) then
@@ -150,15 +181,15 @@ function M.create()
         content = content,
         content_type = body.content_type,
         external_id = body.external_id,
-        author_kind = body.author_kind or "human",
+        author_kind = actor_kind,
         actor_id = actor_id,
     })
     if create_err or not saved then reply_error(res, create_err); return end
 
     local org_opts: { [string]: any } = {
         last_editor_id = actor_id,
-        last_editor_name = type(body.actor_name) == "string" and body.actor_name or nil,
-        last_editor_kind = body.author_kind or "human",
+        last_editor_name = actor_name,
+        last_editor_kind = actor_kind,
     }
     if type(body.folder_id) == "string" and trim(body.folder_id) ~= "" then
         org_opts.folder_id = trim(body.folder_id)
@@ -270,16 +301,18 @@ function M.update()
 
     local actor = security.actor()
     local actor_id = actor and actor:id() or nil
+    local actor_kind = resolve_actor_kind(actor)
+    local actor_name = resolve_actor_name(actor, body.actor_name)
     local saved, edit_err = documents.edit(store_row.id, node_id, {
         title = body.title,
         content = body.content,
         content_type = body.content_type,
         expected_version = body.expected_version,
-        author_kind = body.author_kind or "human",
+        author_kind = actor_kind,
         actor_id = actor_id,
     })
     if edit_err or not saved then reply_error(res, edit_err); return end
-    library_org.touch_editor(store_row.id, node_id, actor_id, type(body.actor_name) == "string" and body.actor_name or nil, body.author_kind or "human")
+    library_org.touch_editor(store_row.id, node_id, actor_id, actor_name, actor_kind)
     wiki_structure.sync_document(store_row.id, node_id, saved.content)
 
     local queued, queue_err = queue_settled(kb_id, saved)
@@ -367,7 +400,7 @@ function M.restore()
     local saved, rest_err = documents.restore(store_row.id, node_id, target_version, expected_version, actor_id)
     if rest_err or not saved then reply_error(res, rest_err); return end
 
-    library_org.touch_editor(store_row.id, node_id, actor_id, type(body.actor_name) == "string" and body.actor_name or nil, "human")
+    library_org.touch_editor(store_row.id, node_id, actor_id, resolve_actor_name(actor, body.actor_name), resolve_actor_kind(actor))
     wiki_structure.sync_document(store_row.id, node_id, saved.content)
     -- Reset live CRDT room / stored live state so open & subsequent editors pick up the restored content.
     document_live.clear(store_row.id, node_id)

@@ -19,6 +19,7 @@ entries:
     source: file://kb_export.lua
     modules: [fs, json, sql, ctx]
     imports:
+      component: kickside.component:component
       ops: kickside.kb10.persist:ops
       portable_io: kickside.component.portability:portable_io
       folder_order: kickside.kb10.portability:folder_order
@@ -31,6 +32,7 @@ entries:
     source: file://kb_import.lua
     modules: [fs, uuid, ctx, sql, json, time, hash]
     imports:
+      component: kickside.component:component
       store: kickside.kb10.persist:store
       ops: kickside.kb10.persist:ops
       portable_io: kickside.component.portability:portable_io

@@ -228,9 +228,27 @@ return {run = test.run_cases(function()
                     test.is_true(errors.is(duplicate_err, errors.INVALID))
                     local _, refused = get_store_snapshot(untrusted, {component_ids = {other}})
                     test.is_true(errors.is(refused, errors.PERMISSION_DENIED))
-                    local detail = assert(get_store_snapshot(untrusted, {component_id = id}))
-                    test.is_nil(detail.stats)
-                    test.eq(detail.embedding_model, "test-model")
+                    -- Without component READ access, direct get_store on another KB is refused.
+                    local _, other_refused = get_store_snapshot(untrusted, {component_id = other})
+                    test.not_nil(other_refused)
+                    test.is_true(errors.is(other_refused, errors.PERMISSION_DENIED) or errors.is(other_refused, errors.NOT_FOUND))
+
+                    local db = assert(sql.get("app:db"))
+                    assert(db:execute([[INSERT INTO kickside_components
+                        (component_id, impl_id, private_context, created_at, updated_at)
+                        VALUES ($1, 'kickside.kb10:embeddable', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)]], { id }))
+                    assert(db:execute([[INSERT INTO kickside_component_access
+                        (access_id, subject_type, subject_id, component_id, source_component_id, access_mask, created_at)
+                        VALUES ($1, 'user', 'store-statistics-fixture', $2, $3, 1, CURRENT_TIMESTAMP)]], { uuid.v7(), id, id }))
+                    local ok_detail, detail_or_err = pcall(function()
+                        local detail = assert(get_store_snapshot(untrusted, {component_id = id}))
+                        test.is_nil(detail.stats)
+                        test.eq(detail.embedding_model, "test-model")
+                    end)
+                    assert(db:execute("DELETE FROM kickside_component_access WHERE component_id = $1", { id }))
+                    assert(db:execute("DELETE FROM kickside_components WHERE component_id = $1", { id }))
+                    assert(select(2, db:release()) == nil)
+                    if not ok_detail then error(detail_or_err) end
 
                     assert(store.delete_node(id, doc))
                     local after = assert(get_store_snapshot(scoped, {component_id = id, stats = true}))

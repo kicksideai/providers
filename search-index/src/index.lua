@@ -21,6 +21,8 @@ type Spec = {
     row_key: string,
     partition: string,
     columns: { string },
+    filter_columns: { string }?,
+    content_column: string?,
     fts: string,
     fts_key: string,
     tsvector: string,
@@ -45,14 +47,66 @@ index.VECTOR_DIMENSIONS = 512
 -- k and trims to the limit. The cap bounds the worst-case KNN scan.
 local VECTOR_OVERFETCH_FACTOR = 8
 local VECTOR_OVERFETCH_MAX = 500
+local MAX_LIMIT = 10000
+local MAX_EXPANDED_LIMIT = 40000
 
 -- Lexical ranks weigh three times a dense rank when the query carries a
 -- digit-bearing term, which anchors identifiers.
 local ANCHORED_LEXICAL_WEIGHT = 3
 
+local function invalid(message: string): error
+    return (errors.new({ kind = errors.INVALID, message = message }) :: error)
+end
+
+local function is_safe_identifier(value: any): boolean
+    return type(value) == "string" and (value :: string):match("^[A-Za-z_][A-Za-z0-9_]*$") ~= nil
+end
+
+local function validate_identifier(value: any, label: string): error?
+    if not is_safe_identifier(value) then
+        return invalid(label .. " must be a valid SQL identifier")
+    end
+    return nil
+end
+
+local function validate_limit(value: any, max_limit: integer): (integer?, error?)
+    if value == nil then return 10, nil end
+    if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge
+        or value < 1 or value > max_limit or math.floor(value) ~= value then
+        return nil, invalid("search limit must be an integer between 1 and " .. tostring(max_limit))
+    end
+    return math.floor(value) :: integer, nil
+end
+
+local function encode_vector_literal(vec: any): (string?, error?)
+    if type(vec) ~= "table" then
+        return nil, invalid("vector must be a non-empty array of finite numbers")
+    end
+    local n = #(vec :: { any })
+    if n == 0 then
+        return nil, invalid("vector must be a non-empty array of finite numbers")
+    end
+    local count = 0
+    for _ in pairs(vec :: { [any]: any }) do count = count + 1 end
+    if count ~= n then
+        return nil, invalid("vector must be a dense array of finite numbers")
+    end
+    local parts: { string } = {}
+    for i = 1, n do
+        local v = (vec :: { any })[i]
+        if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then
+            return nil, invalid("vector elements must be finite numbers")
+        end
+        parts[i] = tostring(v)
+    end
+    return "[" .. table.concat(parts, ",") .. "]", nil
+end
+
 -- Encode a vector as the "[a,b,c]" literal both vec0 and pgvector accept.
 function index.vector_literal(vec: { number }): string
-    return "[" .. table.concat(vec, ",") .. "]"
+    local literal, err = encode_vector_literal(vec)
+    if err or not literal then error(err) end
+    return literal
 end
 
 -- "$start,...,$start+n-1": numbered placeholders bind positionally on both
@@ -72,6 +126,18 @@ end
 
 -- Multi-row INSERT in batches that stay under SQLite's 999-parameter floor.
 function index.insert_rows_tx(tx: any, table_name: string, columns: { string }, rows: { any }): any?
+    local table_err = validate_identifier(table_name, "table_name")
+    if table_err then return table_err end
+    if type(columns) ~= "table" or #columns == 0 then
+        return invalid("insert_rows_tx requires at least one column")
+    end
+    for _, col in ipairs(columns) do
+        local col_err = validate_identifier(col, "column")
+        if col_err then return col_err end
+    end
+    if type(rows) ~= "table" then
+        return invalid("insert_rows_tx rows must be a list")
+    end
     if #rows == 0 then return nil end
     local batch_size = math.min(100, math.floor(999 / #columns))
     for first = 1, #rows, batch_size do
@@ -118,33 +184,76 @@ local function row_select(spec: Spec, alias_rows: string, alias_vectors: string?
     return table.concat(fields, ", ")
 end
 
+local function allowed_filter_columns(spec: Spec): { [string]: boolean }
+    local allowed: { [string]: boolean } = {}
+    if is_safe_identifier(spec.row_key) then allowed[spec.row_key] = true end
+    if is_safe_identifier(spec.vector_key) then allowed[spec.vector_key] = true end
+    if is_safe_identifier(spec.partition) then allowed[spec.partition] = true end
+    for _, col in ipairs(spec.columns or {}) do
+        if is_safe_identifier(col) then allowed[col] = true end
+    end
+    for _, col in ipairs(spec.filter_columns or {}) do
+        if is_safe_identifier(col) then allowed[col] = true end
+    end
+    return allowed
+end
+
 -- Appends " AND <alias>.<column> IN (...)" clauses; returns the next free index.
-local function append_filters(query: string, params: { any }, idx: integer, filters: { Filter }?, aliases: { [string]: string }): (string, integer)
-    if not filters then return query, idx end
+-- An empty filter allowlist (`values = {}`) emits a fail-closed false predicate.
+local function append_filters(spec: Spec, query: string, params: { any }, idx: integer, filters: { Filter }?, aliases: { [string]: string }): (string?, integer, error?)
+    if filters == nil then return query, idx, nil end
+    if type(filters) ~= "table" then
+        return nil, idx, invalid("search filters must be a list")
+    end
+    local allowed = allowed_filter_columns(spec)
     for _, filter in ipairs(filters) do
+        if type(filter) ~= "table" then
+            return nil, idx, invalid("each search filter must be a table")
+        end
+        local table_key = filter.table == nil and "rows" or filter.table
+        local alias = type(table_key) == "string" and aliases[table_key] or nil
+        if not alias then
+            return nil, idx, invalid("unknown search filter table")
+        end
+        local col = filter.column
+        if not is_safe_identifier(col) or not allowed[col] then
+            return nil, idx, invalid("search filter column must be a declared column")
+        end
         local values = filter.values
-        if values and #values > 0 then
-            local alias = aliases[filter.table or "rows"]
-            if #values == 1 then
-                idx = idx + 1
-                query = query .. " AND " .. alias .. "." .. filter.column .. " = $" .. idx
-                params[#params + 1] = values[1]
-            else
-                query = query .. " AND " .. alias .. "." .. filter.column .. " IN (" .. index.placeholders(#values, idx + 1) .. ")"
-                for _, v in ipairs(values) do params[#params + 1] = v end
-                idx = idx + #values
-            end
+        if type(values) ~= "table" then
+            return nil, idx, invalid("search filter values must be a list")
+        end
+        if #values == 0 then
+            query = query .. " AND 1 = 0"
+        elseif #values == 1 then
+            idx = idx + 1
+            query = query .. " AND " .. alias .. "." .. col .. " = $" .. idx
+            params[#params + 1] = values[1]
+        else
+            query = query .. " AND " .. alias .. "." .. col .. " IN (" .. index.placeholders(#values, idx + 1) .. ")"
+            for _, v in ipairs(values) do params[#params + 1] = v end
+            idx = idx + #values
         end
     end
-    return query, idx
+    return query, idx, nil
 end
 
 local function has_filters(filters: { Filter }?): boolean
-    if not filters then return false end
-    for _, filter in ipairs(filters) do
-        if filter.values and #filter.values > 0 then return true end
+    return type(filters) == "table" and #(filters :: { Filter }) > 0
+end
+
+local function validate_row_spec(spec: Spec): error?
+    if type(spec) ~= "table" then return invalid("search spec must be a table") end
+    local err = validate_identifier(spec.rows, "spec.rows")
+        or validate_identifier(spec.row_key, "spec.row_key")
+        or validate_identifier(spec.partition, "spec.partition")
+    if err then return err end
+    if type(spec.columns) ~= "table" then return invalid("spec.columns must be a list") end
+    for _, col in ipairs(spec.columns) do
+        local col_err = validate_identifier(col, "spec.columns")
+        if col_err then return col_err end
     end
-    return false
+    return nil
 end
 
 -- An HNSW index scan returns its ef_search nearest rows before the partition
@@ -172,7 +281,10 @@ local function filtered_hnsw_query(db: any, query: string, params: { any }): (an
         return nil, err
     end
     local _, commit_err = tx:commit()
-    if commit_err then return nil, commit_err end
+    if commit_err then
+        tx:rollback()
+        return nil, commit_err
+    end
     return rows, nil
 end
 
@@ -183,12 +295,18 @@ local function group_error(spec: Spec, opts: SearchOptions): error?
     return errors.new({kind = errors.INVALID, message = "search group must be a row column"})
 end
 
--- Nearest rows by vector distance. Each row carries `similarity` in [0, 1]:
--- exp(-distance) for vec0 L2, 1 - cosine_distance/2 for pgvector.
-function index.dense_search(db: any, spec: Spec, query_vector: { number }, opts: SearchOptions): (any, any?)
+local function dense_search_impl(db: any, spec: Spec, query_vector: { number }, opts: SearchOptions, max_limit: integer): (any, any?)
+    local spec_err = validate_row_spec(spec)
+        or validate_identifier(spec.vectors, "spec.vectors")
+        or validate_identifier(spec.vector_key, "spec.vector_key")
+        or validate_identifier(spec.vector_column or "embedding", "spec.vector_column")
+    if spec_err then return nil, spec_err end
     local invalid_group = group_error(spec, opts)
     if invalid_group then return nil, invalid_group end
-    local limit = opts.limit or 10
+    local limit, limit_err = validate_limit(opts.limit, max_limit)
+    if limit_err or not limit then return nil, limit_err end
+    local vec_lit, vec_err = encode_vector_literal(query_vector)
+    if vec_err or not vec_lit then return nil, vec_err end
     local sqlite, type_err = index.is_sqlite(db)
     if type_err then return nil, type_err end
     local vector_column = spec.vector_column or "embedding"
@@ -197,7 +315,8 @@ function index.dense_search(db: any, spec: Spec, query_vector: { number }, opts:
         " AND n." .. spec.partition .. " = e." .. spec.partition
     local params: { any }
     local idx: integer
-    local query: string
+    local query: string?
+    local filter_err: error?
     if opts.group_by then
         local group = opts.group_by :: string
         local distance = sqlite and ("vec_distance_L2(e." .. vector_column .. ", $1)") or
@@ -205,8 +324,9 @@ function index.dense_search(db: any, spec: Spec, query_vector: { number }, opts:
         query = "SELECT n." .. group .. " AS id, MIN(" .. distance .. ") AS vector_distance FROM " .. spec.rows ..
             " n JOIN " .. spec.vectors .. " e ON " .. owner_join ..
             " WHERE n." .. spec.partition .. " = $2 AND n." .. group .. " IS NOT NULL"
-        params = { index.vector_literal(query_vector), opts.partition }
-        query, idx = append_filters(query, params, 2, opts.filters, aliases)
+        params = { vec_lit, opts.partition }
+        query, idx, filter_err = append_filters(spec, query :: string, params, 2, opts.filters, aliases)
+        if filter_err or not query then return nil, filter_err end
         query = query .. " GROUP BY n." .. group .. " ORDER BY vector_distance, n." .. group .. " LIMIT $" .. (idx + 1)
     elseif sqlite then
         local knn_k = limit
@@ -216,19 +336,21 @@ function index.dense_search(db: any, spec: Spec, query_vector: { number }, opts:
         query = "SELECT " .. row_select(spec, "n", "e") .. ", e.distance AS vector_distance" ..
             " FROM " .. spec.vectors .. " e JOIN " .. spec.rows .. " n ON " .. owner_join ..
             " WHERE e." .. vector_column .. " MATCH $1 AND e." .. spec.partition .. " = $2 AND e.k = $3"
-        params = { index.vector_literal(query_vector), opts.partition, knn_k }
+        params = { vec_lit, opts.partition, knn_k }
         idx = 3
-        query, idx = append_filters(query, params, idx, opts.filters, aliases)
+        query, idx, filter_err = append_filters(spec, query :: string, params, idx, opts.filters, aliases)
+        if filter_err or not query then return nil, filter_err end
         idx = idx + 1
         query = query .. " ORDER BY e.distance LIMIT $" .. idx
     else
         query = "SELECT " .. row_select(spec, "n", nil) ..
-            ", e." .. vector_column .. " <=> ('" .. index.vector_literal(query_vector) .. "'::vector) AS vector_distance" ..
+            ", e." .. vector_column .. " <=> ($1::vector) AS vector_distance" ..
             " FROM " .. spec.rows .. " n JOIN " .. spec.vectors .. " e ON " .. owner_join ..
-            " WHERE n." .. spec.partition .. " = $1"
-        params = { opts.partition }
-        idx = 1
-        query, idx = append_filters(query, params, idx, opts.filters, aliases)
+            " WHERE n." .. spec.partition .. " = $2"
+        params = { vec_lit, opts.partition }
+        idx = 2
+        query, idx, filter_err = append_filters(spec, query :: string, params, idx, opts.filters, aliases)
+        if filter_err or not query then return nil, filter_err end
         idx = idx + 1
         query = query .. " ORDER BY vector_distance ASC LIMIT $" .. idx
     end
@@ -237,7 +359,7 @@ function index.dense_search(db: any, spec: Spec, query_vector: { number }, opts:
     if sqlite then
         rows, err = db:query(query, params)
     else
-        rows, err = filtered_hnsw_query(db, query, params)
+        rows, err = filtered_hnsw_query(db, query :: string, params)
     end
     if err then return nil, err end
     rows = rows or {}
@@ -248,6 +370,12 @@ function index.dense_search(db: any, spec: Spec, query_vector: { number }, opts:
     end
     decode_json_columns(spec, rows)
     return rows, nil
+end
+
+-- Nearest rows by vector distance. Each row carries `similarity` in [0, 1]:
+-- exp(-distance) for vec0 L2, 1 - cosine_distance/2 for pgvector.
+function index.dense_search(db: any, spec: Spec, query_vector: { number }, opts: SearchOptions): (any, any?)
+    return dense_search_impl(db, spec, query_vector, opts, MAX_LIMIT)
 end
 
 -- Query text never enters either engine's full-text grammar unquoted. Tokens are
@@ -283,13 +411,23 @@ function index.lexical_scope_token(partition: string): string
     end))
 end
 
--- Rows matching the query text, best first. Returns rows, error, and whether
--- the query was anchored.
-function index.lexical_search(db: any, spec: Spec, query_text: string, opts: SearchOptions): (any, any?, boolean)
+local function lexical_search_impl(db: any, spec: Spec, query_text: string, opts: SearchOptions, max_limit: integer): (any, any?, boolean)
+    local spec_err = validate_row_spec(spec)
+    if spec_err then return nil, spec_err, false end
     local invalid_group = group_error(spec, opts)
     if invalid_group then return nil, invalid_group, false end
+    local limit, limit_err = validate_limit(opts.limit, max_limit)
+    if limit_err or not limit then return nil, limit_err, false end
     local sqlite, type_err = index.is_sqlite(db)
     if type_err then return nil, type_err, false end
+    if sqlite then
+        local fts_err = validate_identifier(spec.fts, "spec.fts")
+            or validate_identifier(spec.fts_key, "spec.fts_key")
+        if fts_err then return nil, fts_err, false end
+    else
+        local ts_err = validate_identifier(spec.tsvector, "spec.tsvector")
+        if ts_err then return nil, ts_err, false end
+    end
     local match, anchored = lexical_query(query_text, sqlite :: boolean, spec.lexical_scope)
     if not match then return {}, nil, false end
     local params: { any } = { match, opts.partition }
@@ -303,10 +441,13 @@ function index.lexical_search(db: any, spec: Spec, query_text: string, opts: Sea
         end
         local token = index.lexical_scope_token(opts.partition)
         if sqlite then
-            params[1] = 'content : (' .. match .. ') AND scope_token : "' .. token .. '"'
+            local content_col = spec.content_column or "content"
+            local content_err = validate_identifier(content_col, "spec.content_column")
+            if content_err then return nil, content_err, anchored end
+            params[1] = content_col .. ' : (' .. match .. ') AND scope_token : "' .. token .. '"'
             -- Each highlighted range inserts two one-byte markers. Count only
             -- matches on this row, without the shared BM25 phrase statistics.
-            distance = "(length(CAST(n.content AS BLOB)) - length(CAST(highlight(" .. spec.fts ..
+            distance = "(length(CAST(n." .. content_col .. " AS BLOB)) - length(CAST(highlight(" .. spec.fts ..
                 ", 0, char(1), char(2)) AS BLOB)))"
         else
             -- GIN indexes lexemes without weights. The suffix distinguishes
@@ -321,14 +462,16 @@ function index.lexical_search(db: any, spec: Spec, query_text: string, opts: Sea
     if opts.group_by then
         selection = "n." .. opts.group_by .. " AS id, " .. distance .. " AS lexical_distance"
     end
-    local query = "SELECT " .. selection
+    local query: string? = "SELECT " .. selection
     if sqlite then
-        query = query .. " FROM " .. spec.fts .. " JOIN " .. spec.rows .. " n ON n." .. spec.row_key .. " = " .. spec.fts .. "." .. spec.fts_key ..
+        query = (query :: string) .. " FROM " .. spec.fts .. " JOIN " .. spec.rows .. " n ON n." .. spec.row_key .. " = " .. spec.fts .. "." .. spec.fts_key ..
             " WHERE " .. spec.fts .. " MATCH $1 AND n." .. spec.partition .. " = $2"
     else
-        query = query .. " FROM " .. spec.rows .. " n WHERE " .. predicate .. " AND n." .. spec.partition .. " = $2"
+        query = (query :: string) .. " FROM " .. spec.rows .. " n WHERE " .. predicate .. " AND n." .. spec.partition .. " = $2"
     end
-    query, idx = append_filters(query, params, idx, opts.filters, { rows = "n", vectors = "n" })
+    local filter_err: error?
+    query, idx, filter_err = append_filters(spec, query :: string, params, idx, opts.filters, { rows = "n", vectors = "n" })
+    if filter_err or not query then return nil, filter_err, anchored end
     if opts.group_by then
         query = query .. " AND n." .. opts.group_by .. " IS NOT NULL"
         query = "WITH matches AS MATERIALIZED (" .. query .. ") SELECT id, MIN(lexical_distance) AS lexical_distance FROM matches " ..
@@ -339,12 +482,19 @@ function index.lexical_search(db: any, spec: Spec, query_text: string, opts: Sea
         query = query .. " ORDER BY ts_rank(n." .. spec.tsvector .. ", to_tsquery('simple', $1), 32) DESC, n." .. spec.row_key
     end
     query = query .. " LIMIT $" .. (idx + 1)
-    params[#params + 1] = opts.limit or 10
+    params[#params + 1] = limit
     local rows, err = db:query(query, params)
     if err then return nil, err, anchored end
     rows = rows or {}
     decode_json_columns(spec, rows)
     return rows, nil, anchored
+end
+
+-- Rows matching the query text, best first. Returns rows, error, and whether
+-- the query was anchored.
+function index.lexical_search(db: any, spec: Spec, query_text: string, opts: SearchOptions): (any, any?, boolean)
+    local rows, err, anchored = lexical_search_impl(db, spec, query_text, opts, MAX_LIMIT)
+    return rows, err, anchored
 end
 
 -- Reciprocal-rank fusion of a dense and a lexical ranking by row id. Each
@@ -373,7 +523,10 @@ function index.fuse(dense: { any }, lexical: { any }, limit: integer, anchored: 
     end
     table.sort(rows, function(a, b)
         if a.hybrid_score ~= b.hybrid_score then return a.hybrid_score > b.hybrid_score end
-        return a.id < b.id
+        if type(a.id) == type(b.id) and (type(a.id) == "string" or type(a.id) == "number") then
+            return a.id < b.id
+        end
+        return tostring(a.id) < tostring(b.id)
     end)
     local results = {}
     for i = 1, math.min(limit, #rows) do
@@ -388,17 +541,19 @@ end
 -- query text, lexical and dense candidates (max(50, 4 * limit) each) are fused;
 -- when nothing matches lexically the dense ranking is returned unchanged.
 function index.search(db: any, spec: Spec, query_vector: { number }, opts: SearchOptions): (any, any?)
+    local limit, limit_err = validate_limit(opts.limit, MAX_LIMIT)
+    if limit_err or not limit then return nil, limit_err end
     if not opts.query_text or opts.query_text == "" then
-        return index.dense_search(db, spec, query_vector, opts)
+        return dense_search_impl(db, spec, query_vector, opts, MAX_LIMIT)
     end
-    local limit = opts.limit or 10
     local expanded: SearchOptions = {
-        partition = opts.partition, limit = math.max(50, limit * 4), filters = opts.filters, group_by = opts.group_by,
+        partition = opts.partition, limit = math.min(MAX_EXPANDED_LIMIT, math.max(50, limit * 4)),
+        filters = opts.filters, group_by = opts.group_by,
     }
-    local lexical, lex_err, anchored = index.lexical_search(db, spec, opts.query_text :: string, expanded)
+    local lexical, lex_err, anchored = lexical_search_impl(db, spec, opts.query_text :: string, expanded, MAX_EXPANDED_LIMIT)
     if lex_err then return nil, errors.wrap(lex_err, "lexical search failed") end
-    if #lexical == 0 then return index.dense_search(db, spec, query_vector, opts) end
-    local dense, vector_err = index.dense_search(db, spec, query_vector, expanded)
+    if #lexical == 0 then return dense_search_impl(db, spec, query_vector, opts, MAX_LIMIT) end
+    local dense, vector_err = dense_search_impl(db, spec, query_vector, expanded, MAX_EXPANDED_LIMIT)
     if vector_err then return nil, vector_err end
     return index.fuse(dense, lexical, limit, anchored), nil
 end

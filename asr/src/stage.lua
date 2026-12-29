@@ -2,8 +2,10 @@ local trim = require("text_trim").trim
 local contract = require("contract")
 local fs = require("fs")
 local logger = require("logger")
+local security = require("security")
 local artifact_content_repo = require("artifact_content_repo")
 local artifact_parts_repo = require("artifact_parts_repo")
+local upload_query_repo = require("upload_query_repo")
 
 local SETTINGS_CONTRACT = "kickside.settings:settings"
 local TRANSCRIBER_CONTRACT = "kickside.asr:transcriber"
@@ -11,8 +13,12 @@ local SETTINGS_NS = "kickside.asr"
 
 -- A transcriber holds the whole clip in memory.
 local DEFAULT_MAX_BYTES = 25 * 1024 * 1024
+local MAX_BYTES_CAP = 100 * 1024 * 1024
 local DEFAULT_MAX_TRANSCRIPT_BYTES = 5 * 1024 * 1024
+local MAX_TRANSCRIPT_BYTES_CAP = 20 * 1024 * 1024
 local DEFAULT_CALL_TIMEOUT_MS = 120000
+local MIN_CALL_TIMEOUT_MS = 1000
+local MAX_CALL_TIMEOUT_MS = 600000
 
 local log = logger:named("asr")
 
@@ -24,40 +30,61 @@ local function is_transcribable(mime: any): boolean
     return family:sub(1, 6) == "audio/" or family:sub(1, 6) == "video/"
 end
 
-local function get_setting(key: string): any
-    local def = contract.get(SETTINGS_CONTRACT)
-    if not def then return nil end
-    local inst = def:open()
-    if not inst then return nil end
-    local result = inst:get({ namespace = SETTINGS_NS, key = key })
-    if result and result.success then return result.value end
-    return nil
+local function is_finite_number(value: any): boolean
+    return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 end
 
-local function setting_bool(key: string, default: boolean): boolean
+local function is_safe_storage_path(path: any): boolean
+    if type(path) ~= "string" or path == "" then return false end
+    local s = path :: string
+    if s:find("%z") or s:find("\\", 1, true) then return false end
+    if s:sub(1, 1) == "/" then return false end
+    if s == ".." or s:sub(1, 3) == "../" or s:sub(-3) == "/.." or s:find("/../", 1, true) then
+        return false
+    end
+    return true
+end
+
+local function open_settings_reader(): (string) -> any
+    local inst: any = nil
+    local def = contract.get(SETTINGS_CONTRACT)
+    if def then inst = def:open() end
+    return function(key: string): any
+        if not inst then return nil end
+        local result = inst:get({ namespace = SETTINGS_NS, key = key })
+        if result and result.success then return result.value end
+        return nil
+    end
+end
+
+local function setting_bool(get_setting: (string) -> any, key: string, default: boolean): boolean
     local value = get_setting(key)
     if value == nil or value == "" then return default end
-    return value == true or tostring(value):lower() == "true"
+    if type(value) == "boolean" then return value end
+    local lower = tostring(value):lower()
+    if lower == "true" or lower == "1" then return true end
+    if lower == "false" or lower == "0" then return false end
+    return default
 end
 
-local function setting_str(key: string, default: string): string
+local function setting_str(get_setting: (string) -> any, key: string, default: string): string
     local value = get_setting(key)
     if type(value) == "string" and (value :: string) ~= "" then return value :: string end
     return default
 end
 
-local function setting_int(key: string, default: integer): integer
+local function setting_int(get_setting: (string) -> any, key: string, default: integer): integer
     local value = tonumber(get_setting(key))
-    if value == nil then return default end
-    return math.floor(value) :: integer
+    if not is_finite_number(value) then return default end
+    return math.floor(value :: number) :: integer
 end
 
 -- Stat before reading so an untrusted upload size cannot make us allocate a
 -- whole over-limit object. The post-read check remains necessary because a
 -- storage object may change between stat and read.
 local function read_audio(storage_id: any, storage_path: any, max_bytes: integer, get_storage: any): (string?, string?, string?)
-    if type(storage_id) ~= "string" or type(storage_path) ~= "string" then
-        return nil, "storage_pointer_missing", "upload has no storage pointer"
+    if type(storage_id) ~= "string" or storage_id == "" or not is_safe_storage_path(storage_path) then
+        return nil, "storage_pointer_missing", "upload has no valid storage pointer"
     end
 
     local storage, storage_err = get_storage(storage_id :: string)
@@ -70,10 +97,10 @@ local function read_audio(storage_id: any, storage_path: any, max_bytes: integer
         return nil, "storage_stat_failed", tostring(stat_err)
     end
     local reported_size = tonumber((info :: any).size)
-    if reported_size == nil or reported_size < 0 then
+    if not is_finite_number(reported_size) or (reported_size :: number) < 0 then
         return nil, "storage_stat_failed", "storage returned an invalid object size"
     end
-    if reported_size > max_bytes then
+    if (reported_size :: number) > max_bytes then
         return nil, "too_large", "storage reported " .. tostring(reported_size) .. " bytes"
     end
 
@@ -153,16 +180,24 @@ local function transcript_metadata(params: any): any
     return carried
 end
 
-local function persist_primary(upload_id: string, storage_id: any, text: string, metadata: any): (boolean, string?)
+local function persist_primary(upload_id: string, storage_id: any, text: string, metadata: any, cancel_ref: any?): (boolean, string?)
     local primary, primary_err = artifact_parts_repo.get_primary_content_artifact(upload_id)
     if not primary_err and primary then
-        local _, update_err = artifact_content_repo.update_content(upload_id, primary.artifact_id, text, { mime_type = "text/markdown" })
+        local _, update_err = artifact_content_repo.update_content(upload_id, primary.artifact_id, text, {
+            mime_type = "text/markdown",
+            metadata = metadata,
+            cancel_ref = cancel_ref,
+        })
         if update_err then return false, tostring(update_err) end
         return true, nil
+    end
+    if primary_err and not errors.is(primary_err, errors.NOT_FOUND) then
+        return false, tostring(primary_err)
     end
 
     local _, create_err = artifact_content_repo.create_artifact({
         upload_id = upload_id,
+        cancel_ref = cancel_ref,
         kind = "markdown",
         role = "primary",
         mime_type = "text/markdown",
@@ -176,10 +211,45 @@ local function persist_primary(upload_id: string, storage_id: any, text: string,
     return true, nil
 end
 
-local function positive_limit(value: any, default: integer): integer
+local function positive_limit(value: any, default: integer, cap: integer): integer
     local parsed = tonumber(value)
-    if parsed == nil or parsed < 1 then return default end
-    return math.floor(parsed) :: integer
+    if not is_finite_number(parsed) or (parsed :: number) < 1 then return default end
+    local floored = math.floor(parsed :: number) :: integer
+    if floored > cap then return cap end
+    return floored
+end
+
+local function clamp_timeout_ms(value: any, default: integer): integer
+    local parsed = tonumber(value)
+    if not is_finite_number(parsed) or (parsed :: number) < 1 then return default end
+    local floored = math.floor(parsed :: number) :: integer
+    if floored < MIN_CALL_TIMEOUT_MS then return MIN_CALL_TIMEOUT_MS end
+    if floored > MAX_CALL_TIMEOUT_MS then return MAX_CALL_TIMEOUT_MS end
+    return floored
+end
+
+local function verify_upload_access(
+    upload_id: string,
+    storage_id: any,
+    storage_path: any,
+    get_upload: any,
+    get_actor: any
+): (boolean, string?)
+    local upload, lookup_err = get_upload(upload_id)
+    if lookup_err or type(upload) ~= "table" then
+        return false, "upload not found"
+    end
+    if upload.storage_id ~= storage_id or upload.storage_path ~= storage_path then
+        return false, "storage pointer does not match upload"
+    end
+    local actor = get_actor()
+    if actor ~= nil then
+        local actor_id = actor:id()
+        if type(actor_id) ~= "string" or actor_id == "" or actor_id ~= upload.actor_id then
+            return false, "permission denied"
+        end
+    end
+    return true, nil
 end
 
 local function public_read_error(code: any): string
@@ -205,6 +275,12 @@ local function run(params: any, deps: any): any
         return read_audio(storage_id, storage_path, max_bytes, get_storage)
     end
     local persist = type(deps.persist) == "function" and deps.persist or persist_primary
+    local should_verify_upload = deps.verify_upload == true
+        or type(deps.get_upload) == "function"
+        or type(deps.get_actor) == "function"
+        or (deps.read == nil and deps.persist == nil)
+    local get_upload = type(deps.get_upload) == "function" and deps.get_upload or upload_query_repo.get
+    local get_actor = type(deps.get_actor) == "function" and deps.get_actor or security.actor
 
     -- Throwing here would record the upload as failed.
     if type(params) ~= "table" or type(params.upload_id) ~= "string" then
@@ -213,15 +289,39 @@ local function run(params: any, deps: any): any
     local upload_id = params.upload_id :: string
 
     if not is_transcribable(params.mime_type) then return { success = true } end
-    if not setting_bool("asr_enabled", true) then return { success = true } end
 
-    local max_bytes = positive_limit(deps.max_bytes or setting_int("asr_max_bytes", DEFAULT_MAX_BYTES), DEFAULT_MAX_BYTES)
-    local max_transcript_bytes = positive_limit(
-        deps.max_transcript_bytes or setting_int("asr_max_transcript_bytes", DEFAULT_MAX_TRANSCRIPT_BYTES),
-        DEFAULT_MAX_TRANSCRIPT_BYTES
+    local get_setting = type(deps.get_setting) == "function" and deps.get_setting or open_settings_reader()
+    if not setting_bool(get_setting, "asr_enabled", true) then return { success = true } end
+
+    if not is_safe_storage_path(params.storage_path) then
+        return { success = true, metadata = { asr_error = "storage_pointer_missing" } }
+    end
+
+    if should_verify_upload then
+        local allowed, auth_err = verify_upload_access(upload_id, params.storage_id, params.storage_path, get_upload, get_actor)
+        if not allowed then
+            log:warn("asr: upload authorization failed", { upload_id = upload_id, reason = tostring(auth_err) })
+            return { success = false, error = tostring(auth_err), retriable = false }
+        end
+    end
+
+    local max_bytes = positive_limit(
+        deps.max_bytes or setting_int(get_setting, "asr_max_bytes", DEFAULT_MAX_BYTES),
+        DEFAULT_MAX_BYTES,
+        MAX_BYTES_CAP
     )
-    local size = tonumber(params.size) or 0
-    if size > max_bytes then
+    local max_transcript_bytes = positive_limit(
+        deps.max_transcript_bytes or setting_int(get_setting, "asr_max_transcript_bytes", DEFAULT_MAX_TRANSCRIPT_BYTES),
+        DEFAULT_MAX_TRANSCRIPT_BYTES,
+        MAX_TRANSCRIPT_BYTES_CAP
+    )
+    local timeout_ms = clamp_timeout_ms(
+        deps.timeout_ms or setting_int(get_setting, "asr_call_timeout_ms", DEFAULT_CALL_TIMEOUT_MS),
+        DEFAULT_CALL_TIMEOUT_MS
+    )
+    local size = tonumber(params.size)
+    if not is_finite_number(size) then size = 0 end
+    if (size :: number) > max_bytes then
         log:info("asr: audio larger than the configured cap", { upload_id = upload_id, size = size, max_bytes = max_bytes })
         return { success = true, metadata = { asr_error = "too_large" } }
     end
@@ -244,8 +344,8 @@ local function run(params: any, deps: any): any
     local text, transcribe_err, truncated, outcome = transcribe({
         audio = bytes,
         mime = tostring(params.mime_type),
-        language = setting_str("asr_language", ""),
-        timeout_ms = setting_int("asr_call_timeout_ms", DEFAULT_CALL_TIMEOUT_MS),
+        language = setting_str(get_setting, "asr_language", ""),
+        timeout_ms = timeout_ms,
     })
     if outcome ~= nil then
         return { success = true, metadata = { asr_error = outcome } }
@@ -268,7 +368,7 @@ local function run(params: any, deps: any): any
         })
         return { success = true, metadata = { asr_error = "transcript_too_large" } }
     end
-    local ok, persist_err = persist(upload_id, params.storage_id, trimmed, transcript_metadata(params))
+    local ok, persist_err = persist(upload_id, params.storage_id, trimmed, transcript_metadata(params), params.cancel_ref)
     if not ok then
         log:warn("asr: could not store the transcript", { upload_id = upload_id, error = tostring(persist_err) })
         return { success = true, metadata = { asr_error = "persist_failed" } }
@@ -279,7 +379,17 @@ local function run(params: any, deps: any): any
 end
 
 local function process(params: any): any
-    return run(params, {})
+    return run(params, { verify_upload = true })
 end
 
-return { process = process, run = run, is_transcribable = is_transcribable }
+return {
+    process = process,
+    run = run,
+    is_transcribable = is_transcribable,
+    is_safe_storage_path = is_safe_storage_path,
+    persist_primary = persist_primary,
+    MAX_BYTES_CAP = MAX_BYTES_CAP,
+    MAX_TRANSCRIPT_BYTES_CAP = MAX_TRANSCRIPT_BYTES_CAP,
+    MIN_CALL_TIMEOUT_MS = MIN_CALL_TIMEOUT_MS,
+    MAX_CALL_TIMEOUT_MS = MAX_CALL_TIMEOUT_MS,
+}

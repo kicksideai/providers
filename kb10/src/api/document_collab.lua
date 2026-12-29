@@ -23,6 +23,35 @@ local trim = require("text_trim").trim
 
 local M = {}
 
+local MAX_ACTOR_NAME_BYTES = 128
+
+local function resolve_actor_name(actor: any, body_name: any): string?
+    if actor then
+        local meta = actor:meta()
+        if type(meta) == "table" then
+            local mname = trim(tostring(meta.name or meta.display_name or meta.email or ""))
+            if mname ~= "" then return mname:sub(1, MAX_ACTOR_NAME_BYTES) end
+        end
+    end
+    local name = type(body_name) == "string" and trim(body_name) or ""
+    if name ~= "" and name ~= "Member" and name ~= "You" then return name:sub(1, MAX_ACTOR_NAME_BYTES) end
+    return nil
+end
+
+local function resolve_actor_kind(actor: any): string
+    if actor then
+        local meta = actor:meta()
+        if type(meta) == "table" and (meta.kind == "agent" or meta.is_agent == true or meta.type == "agent") then
+            return "agent"
+        end
+        local aid = actor:id()
+        if type(aid) == "string" and aid:sub(1, 6) == "agent:" then
+            return "agent"
+        end
+    end
+    return "human"
+end
+
 local function reply_error(res: any, err: any)
     local status = http_errors.classify(err)
     local msg = request.safe_error(status, err, "kb10 document_collab request failed")
@@ -121,8 +150,8 @@ function M.create_suggestion()
     local actor = security.actor()
     local sug, err = document_collab.create_suggestion(store_row.id, node_id, {
         author_id = actor and actor:id() or nil,
-        author_name = body.author_name,
-        author_kind = body.author_kind or "agent",
+        author_name = resolve_actor_name(actor, body.author_name),
+        author_kind = resolve_actor_kind(actor),
         summary = body.summary,
         base_version = tonumber(body.base_version) or doc.version or 0,
         proposed_content = body.proposed_content,
@@ -206,18 +235,10 @@ function M.create_comment()
     local body, b_err = parse_json(req, 32768)
     if b_err or not body then reply_error(res, b_err); return end
     local actor = security.actor()
-    local resolved_name = type(body.author_name) == "string" and trim(body.author_name) or ""
-    if (resolved_name == "" or resolved_name == "Member" or resolved_name == "You") and actor then
-        local meta = actor:meta()
-        if type(meta) == "table" then
-            local mname = trim(tostring(meta.name or meta.display_name or meta.email or ""))
-            if mname ~= "" then resolved_name = mname end
-        end
-    end
     local comment, err = document_collab.create_comment(store_row.id, node_id, {
         author_id = actor and actor:id() or nil,
-        author_name = resolved_name ~= "" and resolved_name or body.author_name,
-        author_kind = body.author_kind or "human",
+        author_name = resolve_actor_name(actor, body.author_name),
+        author_kind = resolve_actor_kind(actor),
         body = body.body,
         anchor_quote = body.anchor_quote,
     })

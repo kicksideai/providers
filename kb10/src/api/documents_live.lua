@@ -88,17 +88,33 @@ local function resolve_target(kb_id: string, req: any): (any?, string?, error?)
     return row, node_id, nil
 end
 
+local MAX_ACTOR_NAME_BYTES = 128
+
 local function resolve_actor_name(actor: any, body_name: any): string?
-    local name = type(body_name) == "string" and trim(body_name) or ""
-    if name ~= "" and name ~= "You" then return name end
     if actor then
         local meta = actor:meta()
         if type(meta) == "table" then
             local mname = trim(tostring(meta.name or meta.display_name or meta.email or ""))
-            if mname ~= "" then return mname end
+            if mname ~= "" then return mname:sub(1, MAX_ACTOR_NAME_BYTES) end
         end
     end
-    return name ~= "" and name or nil
+    local name = type(body_name) == "string" and trim(body_name) or ""
+    if name ~= "" and name ~= "You" then return name:sub(1, MAX_ACTOR_NAME_BYTES) end
+    return nil
+end
+
+local function resolve_actor_kind(actor: any): string
+    if actor then
+        local meta = actor:meta()
+        if type(meta) == "table" and (meta.kind == "agent" or meta.is_agent == true or meta.type == "agent") then
+            return "agent"
+        end
+        local aid = actor:id()
+        if type(aid) == "string" and aid:sub(1, 6) == "agent:" then
+            return "agent"
+        end
+    end
+    return "human"
 end
 
 function M.join()
@@ -131,15 +147,12 @@ function M.join()
         format = body.format == "tiptap" and "tiptap" or nil,
         name = actor_name,
         color = type(body.color) == "string" and body.color or nil,
-        kind = body.kind == "agent" and "agent" or "human",
+        kind = resolve_actor_kind(actor),
     })
     if call_err or not ans then reply_error(res, call_err); return end
     if ans.ok ~= true then
         request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
         return
-    end
-    if type(ans.content) == "string" then
-        wiki_structure.sync_document(store_row.id, node_id, ans.content)
     end
     request.reply(res, http.STATUS.OK, {
         success = true,
@@ -211,19 +224,31 @@ function M.post_update()
     end
 
     if body.seed == true then
+        local force_reset = body.force == true
+        if force_reset then
+            local can_admin = select(1, request.validate_access(kb_id, component.ACCESS.ADMIN)) == true
+            if not can_admin then
+                request.reply(res, http.STATUS.FORBIDDEN, {
+                    success = false,
+                    error = "admin access required to force-reset live document state",
+                    code = "permission_denied",
+                })
+                return
+            end
+        end
         local ans, call_err = room_client.call(store_row.id, node_id, "seed", {
             actor_id = actor_id,
             can_write = true,
             update_bytes = raw_delta,
-            force = body.force == true,
+            force = force_reset,
         })
         if call_err or not ans then reply_error(res, call_err); return end
         if ans.ok ~= true then
             request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
             return
         end
-        if body.settle == true then
-            wiki_structure.sync_document(store_row.id, node_id, body.agent_content)
+        if type(ans.content) == "string" then
+            wiki_structure.sync_document(store_row.id, node_id, ans.content)
         end
         request.reply(res, http.STATUS.OK, {
             success = true,
@@ -239,7 +264,7 @@ function M.post_update()
     local ans, call_err = room_client.call(store_row.id, node_id, "apply_update", {
         actor_id = actor_id,
         can_write = true,
-        author_kind = body.author_kind == "agent" and "agent" or "human",
+        author_kind = resolve_actor_kind(actor),
         update_bytes = raw_delta,
     })
     if call_err or not ans then reply_error(res, call_err); return end
@@ -309,15 +334,12 @@ function M.presence()
         awareness_b64 = type(body.awareness_b64) == "string" and body.awareness_b64 or nil,
         name = resolve_actor_name(actor, body.name),
         color = type(body.color) == "string" and body.color or nil,
-        kind = body.kind == "agent" and "agent" or "human",
+        kind = resolve_actor_kind(actor),
     })
     if call_err or not ans then reply_error(res, call_err); return end
     if ans.ok ~= true then
         request.reply(res, room_reply_status(ans.code), { success = false, error = ans.error, code = ans.code })
         return
-    end
-    if type(ans.content) == "string" then
-        wiki_structure.sync_document(store_row.id, node_id, ans.content)
     end
     request.reply(res, http.STATUS.OK, { success = true })
 end

@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: app
+entries:
+- name: documents_live_security_test
+  kind: function.lua
+  source: file://documents_live_security_test.lua
+  method: run
+  meta: { type: test, suite: documents_live_security }
+  imports:
+    test: wippy.test:test
+    live: app:documents_live_security_handler
+    fixture: app:documents_live_security_fixture
+
+- name: documents_live_security_fixture
+  kind: library.lua
+  source: file://documents_live_security_fixture.lua
+  modules: [json, uuid]
+
+- name: documents_live_security_handler
+  kind: library.lua
+  source: file://src_link/api/documents_live.lua
+  modules: [json, base64, uuid]
+  imports:
+    http: app:documents_live_security_http
+    security: app:documents_live_security_sec
+    component: app:documents_live_security_comp
+    http_errors: kickside.contract:http_errors
+    request: app:documents_live_security_req
+    query_params: kickside.kb10.api:query_params
+    store: app:documents_live_security_store
+    document_live: app:documents_live_security_doclive
+    wiki_structure: app:documents_live_security_wiki
+    room_client: app:documents_live_security_room
+    yrs_engine: app:documents_live_security_yrs
+    text_trim: kickside.contract:text_trim
+
+- name: documents_live_security_http
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: { state: "app:documents_live_security_fixture" }
+
+- name: documents_live_security_sec
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: { state: "app:documents_live_security_fixture" }
+
+- name: documents_live_security_comp
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: { state: "app:documents_live_security_fixture" }
+
+- name: documents_live_security_req
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: { state: "app:documents_live_security_fixture" }
+
+- name: documents_live_security_store
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: { state: "app:documents_live_security_fixture" }
+
+- name: documents_live_security_doclive
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: { state: "app:documents_live_security_fixture" }
+
+- name: documents_live_security_wiki
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: { state: "app:documents_live_security_fixture" }
+
+- name: documents_live_security_room
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: { state: "app:documents_live_security_fixture" }
+
+- name: documents_live_security_yrs
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: { state: "app:documents_live_security_fixture" }

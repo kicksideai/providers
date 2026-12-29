@@ -355,6 +355,101 @@ local function define_tests()
             test.eq(index.vector_literal({ 1, 0.5 }), "[1,0.5]")
             test.eq(index.VECTOR_DIMENSIONS, 512)
         end)
+
+        test.it("rejects non-numeric, NaN, Inf, and SQL-injecting vectors", function()
+            local db = open()
+            local bad_vectors: { any } = {
+                {},
+                { "0']::vector); DROP TABLE si_rows; --" },
+                { 1, 0 / 0 },
+                { 1, math.huge },
+                { 1, -math.huge },
+                { 1, "2" },
+            }
+            for _, bad in ipairs(bad_vectors) do
+                local ok = pcall(function() index.vector_literal(bad :: any) end)
+                test.is_false(ok)
+                local rows, err = index.dense_search(db, SPEC, bad :: any, { partition = uuid.v7(), limit = 5 })
+                test.is_nil(rows)
+                test.is_true(errors.is(err, errors.INVALID), tostring(err))
+                local srows, serr = index.search(db, SPEC, bad :: any, { partition = uuid.v7(), limit = 5 })
+                test.is_nil(srows)
+                test.is_true(errors.is(serr, errors.INVALID), tostring(serr))
+            end
+            db:release()
+        end)
+
+        test.it("rejects invalid filter columns and tables and fails closed on empty filter allowlists", function()
+            local part = uuid.v7()
+            insert(part, "fact", "current", "searchable alpha", vector(1, 0))
+            local db = open()
+
+            local sqli_opts = {
+                partition = part,
+                limit = 5,
+                filters = { { column = "status = 'current' OR 1=1 --", values = { "x" } } },
+            }
+            local bad_table_opts = {
+                partition = part,
+                limit = 5,
+                filters = { { column = "status", values = { "current" }, table = "evil" } },
+            }
+            for _, opts in ipairs({ sqli_opts, bad_table_opts }) do
+                local dr, de = index.dense_search(db, SPEC, vector(1, 0), opts)
+                test.is_nil(dr)
+                test.is_true(errors.is(de, errors.INVALID), tostring(de))
+                local lr, le = index.lexical_search(db, SPEC, "searchable", opts)
+                test.is_nil(lr)
+                test.is_true(errors.is(le, errors.INVALID), tostring(le))
+            end
+
+            -- Fail-closed on empty allowlist across dense, lexical, and hybrid search.
+            local empty_values: { any } = {}
+            local empty_opts: any = { partition = part, limit = 5, filters = { { column = "status", values = empty_values } } }
+            local dr, de = index.dense_search(db, SPEC, vector(1, 0), empty_opts)
+            test.is_nil(de, tostring(de))
+            test.eq(#dr, 0)
+            local lr, le = index.lexical_search(db, SPEC, "searchable", empty_opts)
+            test.is_nil(le, tostring(le))
+            test.eq(#lr, 0)
+            local hr, he = index.search(db, SPEC, vector(1, 0), {
+                partition = part, limit = 5, query_text = "searchable",
+                filters = { { column = "status", values = empty_values } },
+            })
+            test.is_nil(he, tostring(he))
+            test.eq(#hr, 0)
+            db:release()
+        end)
+
+        test.it("guards insert_rows_tx columns, invalid search limits, and mixed-type fuse ids", function()
+            local db = open()
+            local tx = assert(db:begin())
+            local empty_col_err = index.insert_rows_tx(tx, "si_rows", {}, { { "a" } })
+            test.is_true(errors.is(empty_col_err, errors.INVALID), tostring(empty_col_err))
+            local bad_table_err = index.insert_rows_tx(tx, "si_rows; DROP TABLE si_rows", { "id" }, { { "a" } })
+            test.is_true(errors.is(bad_table_err, errors.INVALID), tostring(bad_table_err))
+            local bad_col_err = index.insert_rows_tx(tx, "si_rows", { "id, 1" }, { { "a" } })
+            test.is_true(errors.is(bad_col_err, errors.INVALID), tostring(bad_col_err))
+            tx:rollback()
+
+            for _, bad_limit in ipairs({ 0, -5, 1.5, 100001, 0 / 0, math.huge }) do
+                local rows, err = index.dense_search(db, SPEC, vector(1, 0), { partition = uuid.v7(), limit = bad_limit :: any })
+                test.is_nil(rows)
+                test.is_true(errors.is(err, errors.INVALID), tostring(err))
+                local srows, serr = index.search(db, SPEC, vector(1, 0), { partition = uuid.v7(), query_text = "row", limit = bad_limit :: any })
+                test.is_nil(srows)
+                test.is_true(errors.is(serr, errors.INVALID), tostring(serr))
+            end
+            db:release()
+
+            local fused = index.fuse(
+                { { id = 10, similarity = 0.5 }, { id = "20", similarity = 0.5 } },
+                { { id = "20" }, { id = 10 } },
+                2,
+                false
+            )
+            test.eq(#fused, 2)
+        end)
     end)
 end
 

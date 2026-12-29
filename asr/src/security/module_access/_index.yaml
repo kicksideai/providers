@@ -9,21 +9,14 @@ entries:
     intent: module_access
     includes:
     - kickside.asr.security:module_runtime
+    - kickside.asr.security:upload_stage_call
   groups: []
   policy:
     resources:
     - kickside.asr:*
-    - kickside.asr.security:*
     actions:
     - registry.get
     - registry.find
-    - contract.get
-    - contract.open
-    - contract.call
-    - contract.implementations
-    - contract.security
-    - funcs.call
-    - funcs.security
     effect: allow
 - name: module_runtime
   kind: security.policy
@@ -32,16 +25,35 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.asr:*
-    - kickside.asr.security:*
+    - kickside.asr:transcriber
     actions:
-    - registry.get
-    - registry.find
     - contract.get
     - contract.open
     - contract.call
     - contract.implementations
-    - contract.security
-    - funcs.call
-    - funcs.security
     effect: allow
+- name: upload_stage_call
+  kind: security.policy
+  meta:
+    private: true
+    comment: Allows the upload pipeline running as the uploading member to invoke the ASR stage.
+  groups: []
+  policy:
+    resources:
+    - kickside.asr:stage
+    actions:
+    - funcs.call
+    effect: allow
+- name: user_security_scope
+  kind: ns.requirement
+  default: kickside.security.groups:members
+  meta:
+    value_kind: security.scope
+    description: Application security group with member access to ASR discovery, transcriber contract, and upload stage.
+  targets:
+  - entry: kickside.asr.security:module_access
+    path: .groups +=
+  - entry: kickside.asr.security:module_runtime
+    path: .groups +=
+  - entry: kickside.asr.security:upload_stage_call
+    path: .groups +=

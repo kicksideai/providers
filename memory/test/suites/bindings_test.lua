@@ -218,12 +218,34 @@ local function define_tests()
                 { query = "tea", limit = 1.5 },
                 { query = "tea", offset = "again" },
                 { query = "tea", offset = 1.5 },
+                { query = "tea", offset = 1001 },
+                { query = string.rep("a", 4001) },
             }) do
                 local result, err = fixture.call_as(user,
                     "kickside.memory.engine:query_func", request, { component_id = id })
                 test.is_nil(result)
                 test.not_nil(err)
                 test.eq(err:kind(), errors.INVALID)
+            end
+        end)
+
+        test.it("enforces component ACL on direct binding calls across users", function()
+            local owner = fixture.user()
+            local intruder = fixture.user()
+            local id = fixture.memory(owner)
+            for _, case in ipairs({
+                { func = "kickside.memory.engine:get_store", req = { component_id = id }, ctx = {} },
+                { func = "kickside.memory.engine:update_config", req = { component_id = id, config = {} }, ctx = {} },
+                { func = "kickside.memory.engine:delete_store", req = { component_id = id }, ctx = {} },
+                { func = "kickside.memory.engine:create_store", req = { component_id = id, embedding_model = "test-embed" }, ctx = {} },
+                { func = "kickside.memory.engine:delete_func", req = {}, ctx = { component_id = id } },
+                { func = "kickside.memory.engine:query_func", req = { query = "tea" }, ctx = { component_id = id } },
+            }) do
+                local result, err = fixture.call_as(intruder, case.func, case.req, case.ctx)
+                test.is_nil(result, case.func)
+                test.not_nil(err, case.func)
+                test.is_true(errors.is(err, errors.PERMISSION_DENIED) or errors.is(err, errors.NOT_FOUND),
+                    case.func .. ": " .. tostring(err))
             end
         end)
     end)

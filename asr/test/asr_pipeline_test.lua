@@ -1,8 +1,16 @@
 local test = require("test")
 local funcs = require("funcs")
 local fs = require("fs")
+local security = require("security")
 local upload_record_repo = require("upload_record_repo")
 local artifact_parts_repo = require("artifact_parts_repo")
+
+local function call_as(actor_id: string, func_id: string, payload: any): (any, any)
+    local actor = assert(security.new_actor(actor_id, {}))
+    local policy = assert(security.policy("app:user"))
+    local scope = assert(security.new_scope({ policy }))
+    return funcs.new():with_actor(actor):with_scope(scope):call(func_id, payload)
+end
 
 -- Nothing in this path decodes the audio: the stage reads bytes and the bound
 -- transcriber reports how many it was handed, which is what makes the assertion
@@ -28,7 +36,7 @@ local function define_tests()
             test.is_nil(create_err)
             test.not_nil(upload, "the upload row was not created")
 
-            local result, call_err = funcs.call("kickside.asr:stage", {
+            local result, call_err = call_as("asr-test-user", "kickside.asr:stage", {
                 upload_id = UPLOAD_ID,
                 mime_type = "audio/ogg",
                 storage_id = STORAGE_ID,
@@ -71,7 +79,7 @@ local function define_tests()
                 storage_id = STORAGE_ID, storage_path = storage_path,
                 size = #AUDIO, metadata = { filename = "video.webm", asr_error = "too_large", asr_truncated = true },
             }
-            local first, first_err = funcs.call("kickside.asr:stage", params)
+            local first, first_err = call_as("asr-test-user", "kickside.asr:stage", params)
             test.is_nil(first_err)
             test.is_false(first.metadata.asr_error)
             test.is_false(first.metadata.asr_truncated)
@@ -82,7 +90,7 @@ local function define_tests()
             local _, rewrite_err = storage:writefile(storage_path, next_audio)
             test.is_nil(rewrite_err)
             params.size = #next_audio
-            local second, second_err = funcs.call("kickside.asr:stage", params)
+            local second, second_err = call_as("asr-test-user", "kickside.asr:stage", params)
             test.is_nil(second_err)
             test.is_false(second.metadata.asr_error)
             test.is_false(second.metadata.asr_truncated)
@@ -92,6 +100,41 @@ local function define_tests()
             local final, final_err = artifact_parts_repo.get_primary_content_artifact(upload_id)
             test.is_nil(final_err)
             test.eq(final.artifact_id, initial.artifact_id)
+        end)
+
+        test.it("rejects direct calls for another actor's upload or mismatched storage pointer", function()
+            local upload_id = "33333333-3333-4333-8333-333333333333"
+            local storage_path = "asr-test-owned.oga"
+            local storage = assert(fs.get(STORAGE_ID))
+            local _, write_err = storage:writefile(storage_path, AUDIO)
+            test.is_nil(write_err)
+            local _, create_err = upload_record_repo.create(
+                upload_id, "victim-user", #AUDIO, "audio/ogg",
+                STORAGE_ID, storage_path, "generic", {}
+            )
+            test.is_nil(create_err)
+
+            local denied, call_err = call_as("attacker-user", "kickside.asr:stage", {
+                upload_id = upload_id,
+                mime_type = "audio/ogg",
+                storage_id = STORAGE_ID,
+                storage_path = storage_path,
+                size = #AUDIO,
+            })
+            test.is_nil(call_err)
+            test.eq(denied.success, false)
+            test.eq(denied.error, "permission denied")
+
+            local bad_ptr, bad_ptr_err = call_as("victim-user", "kickside.asr:stage", {
+                upload_id = upload_id,
+                mime_type = "audio/ogg",
+                storage_id = STORAGE_ID,
+                storage_path = "different-file.oga",
+                size = #AUDIO,
+            })
+            test.is_nil(bad_ptr_err)
+            test.eq(bad_ptr.success, false)
+            test.eq(bad_ptr.error, "storage pointer does not match upload")
         end)
     end)
 end

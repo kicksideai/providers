@@ -11,9 +11,22 @@ local recall = require("memory_recall")
 local M = {}
 
 local SEARCH_MAX = 50
+local MAX_SEARCH_OFFSET = 1000
+local MAX_QUERY_CHARS = 4000
 
 local function tool_error(err: any, code: string?): any
-    return { success = false, error = tostring(err), code = code }
+    local message: string
+    if type(err) == "userdata" then
+        local kind = (err :: any):kind()
+        if kind == errors.INVALID or kind == errors.NOT_FOUND or kind == errors.PERMISSION_DENIED or kind == errors.CONFLICT then
+            message = (err :: any):message()
+        else
+            message = "memory operation failed"
+        end
+    else
+        message = tostring(err)
+    end
+    return { success = false, error = message, code = code }
 end
 
 function M.forget(args: any): (any?, error?)
@@ -38,14 +51,22 @@ function M.search(args: any): (any?, error?)
     if not context.read_enabled({}) then return tool_error("memory search is disabled"), nil end
     local query = types.trim(input.query)
     if query == "" then return tool_error("query is required"), nil end
+    if #query > MAX_QUERY_CHARS then return tool_error("query exceeds maximum length", "invalid_input"), nil end
     local memory_id, store, err = context.memory({}, component.ACCESS.READ)
     if err then return tool_error(err), nil end
-    local limit = math.floor(tonumber(input.limit) or tonumber(context.setting({}, "recall_limit")) or (store :: any).effective.recall_max_items)
+    local raw_limit = tonumber(input.limit) or tonumber(context.setting({}, "recall_limit")) or (store :: any).effective.recall_max_items
+    if type(raw_limit) ~= "number" or raw_limit ~= raw_limit or raw_limit == math.huge or raw_limit == -math.huge then
+        return tool_error("limit must be between 1 and " .. SEARCH_MAX), nil
+    end
+    local limit = math.floor(raw_limit)
     if limit < 1 or limit > SEARCH_MAX then return tool_error("limit must be between 1 and " .. SEARCH_MAX), nil end
     local offset = 0
     if input.cursor ~= nil then
         local parsed = tonumber(input.cursor)
-        if not parsed or parsed < 0 or math.floor(parsed) ~= parsed then return tool_error("cursor is invalid", "invalid_input"), nil end
+        if not parsed or parsed ~= parsed or parsed == math.huge or parsed == -math.huge
+            or parsed < 0 or parsed > MAX_SEARCH_OFFSET or math.floor(parsed) ~= parsed then
+            return tool_error("cursor is invalid", "invalid_input"), nil
+        end
         offset = math.floor(parsed)
     end
     local scopes, scopes_err = recall.visible_scopes(ctx.get("agent_id"))

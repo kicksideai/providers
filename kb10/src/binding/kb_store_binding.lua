@@ -5,9 +5,12 @@
 -- (persist:node_store + injection:materializer_store) and never cross the
 -- contract seam.
 
+local component = require("component")
 local store = require("store")
 local security = require("security")
 local kb10 = require("kb10")
+
+local COMPONENT_RETENTION_ACTOR = "system:kickside.component.retention"
 
 local M = {}
 
@@ -16,14 +19,31 @@ local function arg_table(args: any): kb10.Map
     return {}
 end
 
-function M.create_store(args: any): (any, string?)
+local function is_component_retention_actor(): boolean
+    local actor = security.actor()
+    return actor ~= nil and actor:id() == COMPONENT_RETENTION_ACTOR
+end
+
+local function authorize(component_id: any, access: integer): error?
+    if type(component_id) ~= "string" or component_id == "" then
+        return (errors.new({ kind = errors.INVALID, message = "component_id is required" }) :: error)
+    end
+    local _, access_err = component.validate_access(component_id, access)
+    return access_err
+end
+
+function M.create_store(args: any): (any, any?)
     local a = (arg_table(args) :: any) :: kb10.StoreCreateArgs
+    local access_err = authorize(a.component_id, component.ACCESS.WRITE)
+    if access_err then return nil, access_err end
     return store.create_store(a.component_id, a.embedding_model, a.config, a.opts)
 end
 
 function M.get_store(args: any): (any, error?)
     local a = arg_table(args)
     if a.component_ids == nil and a.stats ~= true then
+        local access_err = authorize(a.component_id, component.ACCESS.READ)
+        if access_err then return nil, access_err end
         return store.get_store(a.component_id)
     end
     if security.can("knowledge.store.stats", "kickside.knowledge:kb_store_lifecycle") ~= true then
@@ -54,13 +74,19 @@ function M.get_store(args: any): (any, error?)
     return rows[1]
 end
 
-function M.delete_store(args: any): (any, string?)
+function M.delete_store(args: any): (any, any?)
     local a = (arg_table(args) :: any) :: kb10.ComponentStoreArgs
+    if not is_component_retention_actor() then
+        local access_err = authorize(a.component_id, component.ACCESS.DELETE)
+        if access_err then return nil, access_err end
+    end
     return store.delete_store(a.component_id)
 end
 
-function M.update_config(args: any): (any, string?)
+function M.update_config(args: any): (any, any?)
     local a = (arg_table(args) :: any) :: kb10.ComponentStoreArgs
+    local access_err = authorize(a.component_id, component.ACCESS.WRITE)
+    if access_err then return nil, access_err end
     return store.update_config(a.component_id, a.config)
 end
 

@@ -377,6 +377,13 @@ local function define_tests()
             test.eq(get_path(owner, "/memory/" .. id .. "/items?q=tea&kind=rule").body.count, 0)
             test.eq(get_path(owner, "/memory/" .. id .. "/items?q=&status=current").body.count, 2)
             test.eq(get_path(stranger, "/memory/" .. id .. "/items?q=tea").status, 403)
+            -- Bounds search offset, query length, and list filter counts against DoS.
+            test.eq(get_path(owner, "/memory/" .. id .. "/items?q=tea&offset=1001").status, 400)
+            test.eq(get_path(owner, "/memory/" .. id .. "/items?offset=10001").status, 400)
+            test.eq(get_path(owner, "/memory/" .. id .. "/items?q=" .. string.rep("a", 4001)).status, 400)
+            local many_kinds: { string } = {}
+            for i = 1, 51 do many_kinds[i] = "fact" end
+            test.eq(get_path(owner, "/memory/" .. id .. "/items?kind=" .. table.concat(many_kinds, ",")).status, 400)
         end)
 
         test.it("pages canonical topics by family and kind with current counts", function()
