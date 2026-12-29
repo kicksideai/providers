@@ -41,8 +41,27 @@ local function runtime_identity(): (any, any)
     return security.new_actor("kb_portability_user", {}), security.named_scope("wippy.security:process")
 end
 
+local function ensure_component_access(component_id: string, actor_id: string, mask: integer?)
+    local db = assert(sql.get(APP_DB))
+    local existing = db:query("SELECT component_id FROM kickside_components WHERE component_id = $1", { component_id })
+    if not existing or #existing == 0 then
+        assert(db:execute([[INSERT INTO kickside_components
+            (component_id, impl_id, private_context, created_at, updated_at)
+            VALUES ($1, 'kickside.kb10:embeddable', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)]], { component_id }))
+    end
+    local grants = db:query("SELECT access_id FROM kickside_component_access WHERE component_id = $1 AND subject_type = 'user' AND subject_id = $2",
+        { component_id, actor_id })
+    if not grants or #grants == 0 then
+        assert(db:execute([[INSERT INTO kickside_component_access
+            (access_id, subject_type, subject_id, component_id, source_component_id, access_mask, created_at)
+            VALUES ($1, 'user', $2, $3, $4, $5, CURRENT_TIMESTAMP)]], { uuid.v7(), actor_id, component_id, component_id, mask or 15 }))
+    end
+    db:release()
+end
+
 local function transfer(name: string, store: string, path: string)
     local actor, scope = runtime_identity()
+    ensure_component_access(store, "kb_portability_user", 15)
     local result, err = funcs.new():with_actor(actor):with_scope(scope):with_context({component_id = store})
         :call("kickside.kb10.portability:" .. name, {storage_id = SCRATCH, path = path})
     test.is_nil(err, tostring(err))
@@ -298,6 +317,7 @@ local function define_tests()
             test.is_nil(nodes_err)
 
             local actor, scope = runtime_identity()
+            ensure_component_access(dst, "kb_portability_user", 15)
             local result, err = funcs.new():with_actor(actor):with_scope(scope)
                 :with_context({ component_id = dst })
                 :call("kickside.kb10.portability:import_into_func", { storage_id = SCRATCH, path = path })
@@ -364,6 +384,7 @@ local function define_tests()
             local path = "portability/" .. src
             local actor, scope = runtime_identity()
             local function portable(method, component_id)
+                ensure_component_access(component_id, "kb_portability_user", 15)
                 local result, err = funcs.new():with_actor(actor):with_scope(scope)
                     :with_context({ component_id = component_id })
                     :call("kickside.kb10.portability:" .. method, { storage_id = SCRATCH, path = path })
@@ -415,6 +436,7 @@ local function define_tests()
         test.it("returns the missing store part error before creating a knowledge store", function()
             local dst = uuid.v7()
             local actor, scope = runtime_identity()
+            ensure_component_access(dst, "kb_portability_user", 15)
             local result, call_err = funcs.new():with_actor(actor):with_scope(scope)
                 :with_context({ component_id = dst })
                 :call("kickside.kb10.portability:import_into_func", {
@@ -436,6 +458,8 @@ local function define_tests()
             local actor, scope = runtime_identity()
 
             local src_ids = build_source(src)
+            ensure_component_access(src, "kb_portability_user", 15)
+            ensure_component_access(dst, "kb_portability_user", 15)
 
             -- export ----------------------------------------------------------
             local exp = funcs.new():with_actor(actor):with_scope(scope)
@@ -1154,8 +1178,10 @@ local function define_tests()
         test.describe("import from an unreadable bundle", function()
             local function import_from(path: string): any
                 local actor, scope = runtime_identity()
+                local dst_id = uuid.v7()
+                ensure_component_access(dst_id, "kb_portability_user", 15)
                 return funcs.new():with_actor(actor):with_scope(scope)
-                    :with_context({ component_id = uuid.v7() })
+                    :with_context({ component_id = dst_id })
                     :call("kickside.kb10.portability:import_into_func", {
                         storage_id = SCRATCH, path = path, id_map = { components = {}, rows = {} },
                     })
@@ -1173,6 +1199,81 @@ local function define_tests()
                 storage:remove(path .. "/data/store.jsonl")
                 test.is_false(imp.success)
                 test.contains(imp.error, "read store")
+            end)
+        end)
+
+        test.describe("portability and binding ACL and path-traversal guards", function()
+            test.it("rejects unauthorized actors and path traversal on export_func and import_into_func", function()
+                local kb_id = uuid.v7()
+                ensure_component_access(kb_id, "kb_portability_user", 15)
+                local intruder = assert(security.new_actor("portability_intruder", {}))
+                local scope = assert(security.named_scope("wippy.security:process"))
+
+                for _, fn in ipairs({ "export_func", "import_into_func" }) do
+                    local denied, err = funcs.new():with_actor(intruder):with_scope(scope)
+                        :with_context({ component_id = kb_id })
+                        :call("kickside.kb10.portability:" .. fn, { storage_id = SCRATCH, path = "portability/safe" })
+                    test.is_nil(err, fn .. ": " .. tostring(err))
+                    test.is_false(denied.success, fn)
+                    test.eq(denied.error, "access denied", fn)
+                end
+
+                local owner = assert(security.new_actor("kb_portability_user", {}))
+                for _, bad_path in ipairs({ "", "../escape", "a/../../escape", "/abs/path", "win\\path", "nul\0byte", ".." }) do
+                    for _, fn in ipairs({ "export_func", "import_into_func" }) do
+                        local res, err = funcs.new():with_actor(owner):with_scope(scope)
+                            :with_context({ component_id = kb_id })
+                            :call("kickside.kb10.portability:" .. fn, { storage_id = SCRATCH, path = bad_path })
+                        test.is_nil(err, fn .. ": " .. tostring(err))
+                        test.is_false(res.success, fn .. " " .. tostring(bad_path))
+                        test.eq(res.error, "invalid archive path", fn .. " " .. tostring(bad_path))
+                    end
+                end
+            end)
+
+            test.it("enforces component ACL on embed_func, delete_func, and kb_store_lifecycle bindings", function()
+                local kb_id = uuid.v7()
+                ensure_component_access(kb_id, "kb_owner_actor", 15)
+                local intruder = assert(security.new_actor("kb_intruder_actor", {}))
+                local owner = assert(security.new_actor("kb_owner_actor", {}))
+                local scope = assert(security.named_scope("wippy.security:process"))
+
+                -- Direct embed_func without WRITE ACL is refused.
+                local embed_res, embed_err = funcs.new():with_actor(intruder):with_scope(scope)
+                    :with_context({ component_id = kb_id })
+                    :call("kickside.kb10.binding:embed_func", { content = "unauthorized content" })
+                test.is_nil(embed_err, tostring(embed_err))
+                test.is_false(embed_res.success)
+
+                -- Owner attaching an unreadable/foreign upload_id via embed_func is refused.
+                local foreign_upload = funcs.new():with_actor(owner):with_scope(scope)
+                    :with_context({ component_id = kb_id })
+                    :call("kickside.kb10.binding:embed_func", {
+                        content = "spoofed upload ref",
+                        metadata = { upload_id = uuid.v7() },
+                    })
+                test.is_false(foreign_upload.success)
+                test.eq(foreign_upload.error, "upload read access denied")
+
+                -- Direct delete_func without DELETE ACL is refused.
+                local del_res, del_err = funcs.new():with_actor(intruder):with_scope(scope)
+                    :with_context({ component_id = kb_id })
+                    :call("kickside.kb10.binding:delete_func", {})
+                test.is_nil(del_res)
+                test.not_nil(del_err)
+
+                -- Direct kb_store_lifecycle calls without ACL are refused.
+                for _, case in ipairs({
+                    { fn = "create_store", args = { component_id = kb_id, embedding_model = "unused", config = {}, opts = {} } },
+                    { fn = "get_store", args = { component_id = kb_id } },
+                    { fn = "update_config", args = { component_id = kb_id, config = {} } },
+                    { fn = "delete_store", args = { component_id = kb_id } },
+                }) do
+                    local res, call_err = funcs.new():with_actor(intruder):with_scope(scope)
+                        :call("kickside.kb10.binding:" .. case.fn, case.args)
+                    test.is_nil(res, case.fn)
+                    test.not_nil(call_err, case.fn)
+                end
             end)
         end)
     end)

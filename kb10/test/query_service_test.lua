@@ -5,6 +5,16 @@ local model_catalog = require("model_catalog")
 
 local function define_tests()
     test.describe("kb10 query service", function()
+        local real_security = query_service._security
+        local real_component = query_service._component
+        test.before_each(function()
+            query_service._security = { actor = function() return { id = function() return "query-test-user" end } end }
+            query_service._component = { ACCESS = { READ = 1 }, validate_access = function() return true, nil end }
+        end)
+        test.after_each(function()
+            query_service._security = real_security
+            query_service._component = real_component
+        end)
         -- A store whose hybrid search answers `count` ranked chunks; summary search is empty.
         local function ranked_store(count: integer, windows: { integer }?): any
             return {
@@ -623,6 +633,45 @@ local function define_tests()
             test.is_true(result.success)
             test.eq(result.items[1].id, "exact")
             test.eq(search_calls, 3)
+        end)
+
+        test.it("fails closed with PERMISSION_DENIED before store or LLM calls when unauthenticated or lacking READ access", function()
+            local previous_ctx, previous_llm, previous_store = query_service._ctx, query_service._llm, query_service._store
+            local store_calls, llm_calls = 0, 0
+            query_service._ctx = { get = function(): any return "victim-kb" end }
+            query_service._store = {
+                get_store = function(): (any, any)
+                    store_calls = store_calls + 1
+                    return { id = "store", config = {} }, nil
+                end,
+            }
+            query_service._llm = {
+                embed = function(): (any, any)
+                    llm_calls = llm_calls + 1
+                    return { result = { { 1, 0 } } }, nil
+                end,
+            }
+
+            query_service._security = { actor = function() return nil end }
+            local anon_res, anon_err = query_service.handle({ query = "secret" })
+            test.is_nil(anon_res)
+            test.is_true(errors.is(anon_err, errors.PERMISSION_DENIED), tostring(anon_err))
+
+            query_service._security = { actor = function() return { id = function() return "attacker" end } end }
+            query_service._component = {
+                ACCESS = { READ = 1 },
+                validate_access = function(cid: string, level: integer)
+                    test.eq(cid, "victim-kb")
+                    test.eq(level, 1)
+                    return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "access denied" })
+                end,
+            }
+            local denied_res, denied_err = query_service.handle({ query = "secret" })
+            query_service._ctx, query_service._llm, query_service._store = previous_ctx, previous_llm, previous_store
+            test.is_nil(denied_res)
+            test.is_true(errors.is(denied_err, errors.PERMISSION_DENIED), tostring(denied_err))
+            test.eq(store_calls, 0)
+            test.eq(llm_calls, 0)
         end)
 
     end)

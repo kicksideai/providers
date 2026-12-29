@@ -162,7 +162,7 @@ entries:
     meta:
       comment: Store lifecycle, embeddable, queryable, deletable and maintainable implementations.
     source: file://bindings.lua
-    modules: &binding_modules [ctx]
+    modules: &binding_modules [ctx, security, logger]
     imports: &binding_imports
       canonical_json: kickside.contract:canonical_json
       types: kickside.memory:types

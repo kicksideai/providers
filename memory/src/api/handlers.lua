@@ -17,7 +17,10 @@ local log = logger:named("memory.api")
 local M = {}
 
 local MAX_PAGE = 200
-local MAX_OFFSET = 1000000
+local MAX_OFFSET = 10000
+local MAX_SEARCH_OFFSET = 1000
+local MAX_QUERY_CHARS = 4000
+local MAX_LIST_FILTER_ITEMS = 50
 
 local function reply(res: any, status: any, payload: any)
     res:set_content_type(http.CONTENT.JSON)
@@ -95,12 +98,20 @@ local function paged(rows: { any }, limit: integer, offset: integer): ({ any }, 
     return page, #rows > limit and offset + limit or nil
 end
 
-local function list_param(req: any, name: string): { string }?
+local function list_param(req: any, name: string): ({ string }?, string?)
     local raw = types.trim(req:query(name))
-    if raw == "" then return nil end
+    if raw == "" then return nil, nil end
     local out: { string } = {}
-    for part in raw:gmatch("[^,]+") do out[#out + 1] = types.trim(part) end
-    return out
+    for part in raw:gmatch("[^,]+") do
+        local item = types.trim(part)
+        if item ~= "" then
+            out[#out + 1] = item
+            if #out > MAX_LIST_FILTER_ITEMS then
+                return nil, name .. " may specify at most " .. tostring(MAX_LIST_FILTER_ITEMS) .. " values"
+            end
+        end
+    end
+    return #out > 0 and out or nil, nil
 end
 
 function M.list_items()
@@ -109,8 +120,18 @@ function M.list_items()
     local limit, offset, page_err = page_params(req, 50)
     if page_err then return refuse(res, http.STATUS.BAD_REQUEST, page_err) end
     local query = types.trim(req:query("q"))
+    if #query > MAX_QUERY_CHARS then
+        return refuse(res, http.STATUS.BAD_REQUEST, "q must be at most " .. tostring(MAX_QUERY_CHARS) .. " bytes")
+    end
+    if query ~= "" and (offset :: integer) > MAX_SEARCH_OFFSET then
+        return refuse(res, http.STATUS.BAD_REQUEST, "offset must be an integer between 0 and " .. tostring(MAX_SEARCH_OFFSET) .. " for search queries")
+    end
+    local kinds, kinds_err = list_param(req, "kind")
+    if kinds_err then return refuse(res, http.STATUS.BAD_REQUEST, kinds_err) end
+    local statuses, statuses_err = list_param(req, "status")
+    if statuses_err then return refuse(res, http.STATUS.BAD_REQUEST, statuses_err) end
     local filter = {
-        kinds = list_param(req, "kind"), statuses = list_param(req, "status"), limit = (limit :: integer) + 1, offset = offset,
+        kinds = kinds, statuses = statuses, limit = (limit :: integer) + 1, offset = offset,
     }
     local rows, err
     if query == "" then
@@ -139,6 +160,9 @@ function M.list_memories()
     local limit, offset, page_err = page_params(req, 50)
     if page_err then return refuse(res, http.STATUS.BAD_REQUEST, page_err) end
     local query = types.trim(req:query("q")):lower()
+    if #query > MAX_QUERY_CHARS then
+        return refuse(res, http.STATUS.BAD_REQUEST, "q must be at most " .. tostring(MAX_QUERY_CHARS) .. " bytes")
+    end
     local matches, scanned = 0, 0
     local page: { any } = {}
     local more = false

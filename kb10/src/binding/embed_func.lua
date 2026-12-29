@@ -1,4 +1,9 @@
 local ctx = require("ctx")
+local logger = require("logger"):named("kb10.binding.embed")
+local component = require("component")
+local request = require("request")
+local upload_query_repo = require("upload_query_repo")
+local original_read = require("original_read")
 local thread_ingest = require("thread_ingest")
 
 type Map = { [string]: any }
@@ -13,8 +18,39 @@ local function shallow_copy(input: any): Map
     return out
 end
 
-local function default_source_ref(request: Map, metadata: Map, content_type: string, title: string): Map
-    if type(request.source_ref) == "table" then return shallow_copy(request.source_ref) end
+local function collect_upload_ids(req: Map, metadata: Map): { string }
+    local ids: { string } = {}
+    local seen: { [string]: boolean } = {}
+    local function add(value: any)
+        local uid = type(value) == "string" and trim(value) or ""
+        if uid ~= "" and not seen[uid] then
+            seen[uid] = true
+            ids[#ids + 1] = uid
+        end
+    end
+    add(metadata.upload_id)
+    if type(metadata.source_ref) == "table" then add(metadata.source_ref.upload_id) end
+    if type(req.source_ref) == "table" then add(req.source_ref.upload_id) end
+    return ids
+end
+
+local function authorize_upload_refs(req: Map, metadata: Map): string?
+    local ids = collect_upload_ids(req, metadata)
+    for _, upload_id in ipairs(ids) do
+        local upload, upload_err = upload_query_repo.get(upload_id)
+        if upload_err or not upload then
+            return "upload read access denied"
+        end
+        local _, access_err = original_read.authorize(upload :: any)
+        if access_err then
+            return "upload read access denied"
+        end
+    end
+    return nil
+end
+
+local function default_source_ref(req: Map, metadata: Map, content_type: string, title: string): Map
+    if type(req.source_ref) == "table" then return shallow_copy(req.source_ref) end
     if type(metadata.source_ref) == "table" then return shallow_copy(metadata.source_ref) end
 
     local kind = trim(metadata.kind)
@@ -42,12 +78,17 @@ local function default_source_ref(request: Map, metadata: Map, content_type: str
     }
 end
 
-local function handle(request: any)
-    local req = (type(request) == "table" and request or {}) :: Map
+local function handle(req_in: any)
+    local req = (type(req_in) == "table" and req_in or {}) :: Map
 
     local component_id = trim(ctx.get("component_id"))
     if component_id == "" then
         return { success = false, error = "component_id not found in context" }
+    end
+
+    local allowed, refusal = request.validate_access(component_id, component.ACCESS.WRITE)
+    if not allowed then
+        return { success = false, error = refusal or "access denied" }
     end
 
     local content = req.content
@@ -59,6 +100,11 @@ local function handle(request: any)
     if content_type == "" then content_type = "text/plain" end
 
     local metadata = shallow_copy(req.metadata)
+    local upload_ref_err = authorize_upload_refs(req, metadata)
+    if upload_ref_err then
+        return { success = false, error = upload_ref_err }
+    end
+
     metadata.source = trim(metadata.source) ~= "" and metadata.source or "kb10.embed_content"
     local title = trim(req.title or metadata.title or metadata.filename or metadata.source_url)
 
@@ -73,7 +119,11 @@ local function handle(request: any)
         trace_context = req.trace_context,
     })
     if ingest_err or not queued then
-        return { success = false, error = "ingest enqueue failed: " .. tostring(ingest_err) }
+        logger:error("kb10 embed_content ingest enqueue failed", { component_id = component_id, error = tostring(ingest_err) })
+        if type(ingest_err) == "userdata" and (ingest_err :: any):kind() == errors.INVALID then
+            return { success = false, error = (ingest_err :: any):message() }
+        end
+        return { success = false, error = "ingest enqueue failed" }
     end
 
     return {

@@ -383,6 +383,81 @@ local function define_tests()
 
             test.is_false(result.metadata.asr_truncated)
         end)
+
+        test.it("rejects path traversal and unsafe storage paths before reading storage", function()
+            for _, bad_path in ipairs({ "", "../secret.oga", "a/../../secret.oga", "/etc/passwd", "dir\\file.oga", "good\0.oga", ".." }) do
+                local set: StageDeps, calls: StageCalls = deps()
+                local result = stage.run(audio({ storage_path = bad_path }), set)
+                test.eq(result.success, true)
+                test.eq(result.metadata.asr_error, "storage_pointer_missing", tostring(bad_path))
+                test.eq(calls.reads, 0)
+                test.eq(#calls.transcribed, 0)
+            end
+        end)
+
+        test.it("enforces upload ownership and storage pointer binding when authorizing uploads", function()
+            local set: any, calls: StageCalls = deps()
+            set.get_upload = function(id: string)
+                if id == "up-1" then
+                    return { uuid = "up-1", actor_id = "owner-1", storage_id = "app:temp_fs", storage_path = "uploads/up-1.oga" }, nil
+                end
+                return nil, "not found"
+            end
+            set.get_actor = function()
+                return nil
+            end
+            local anon = stage.run(audio(), set)
+            test.eq(anon.success, false)
+            test.eq(anon.error, "permission denied")
+            test.eq(anon.retriable, false)
+            test.eq(calls.reads, 0)
+            test.eq(#calls.persisted, 0)
+
+            set.get_actor = function()
+                return { id = function() return "attacker-2" end }
+            end
+            local denied = stage.run(audio(), set)
+            test.eq(denied.success, false)
+            test.eq(denied.error, "permission denied")
+            test.eq(calls.reads, 0)
+            test.eq(#calls.persisted, 0)
+
+            -- Mismatched storage_path for owned upload must be rejected.
+            set.get_actor = function()
+                return { id = function() return "owner-1" end }
+            end
+            local mismatched = stage.run(audio({ storage_path = "uploads/other.oga" }), set)
+            test.eq(mismatched.success, false)
+            test.eq(mismatched.error, "storage pointer does not match upload")
+            test.eq(calls.reads, 0)
+
+            -- Matching owner and pointer succeeds.
+            local allowed = stage.run(audio(), set)
+            test.eq(allowed.success, true)
+            test.eq(calls.reads, 1)
+            test.eq(#calls.persisted, 1)
+        end)
+
+        test.it("clamps max_bytes, max_transcript_bytes, and timeout_ms safely including NaN", function()
+            local set: any, calls: StageCalls = deps()
+            set.max_bytes = 999999999999
+            set.max_transcript_bytes = 999999999999
+            set.timeout_ms = 999999999
+            local result = stage.run(audio({ size = stage.MAX_BYTES_CAP + 1 }), set)
+            test.eq(result.success, true)
+            test.eq(result.metadata.asr_error, "too_large")
+            test.eq(calls.reads, 0)
+
+            local ok_res = stage.run(audio({ size = 100 }), set)
+            test.eq(ok_res.success, true)
+            test.eq(calls.transcribed[1].timeout_ms, stage.MAX_CALL_TIMEOUT_MS)
+
+            -- NaN timeout falls back cleanly to default.
+            set.timeout_ms = 0 / 0
+            local nan_res = stage.run(audio({ size = 100 }), set)
+            test.eq(nan_res.success, true)
+            test.eq(calls.transcribed[2].timeout_ms, 120000)
+        end)
     end)
 end
 

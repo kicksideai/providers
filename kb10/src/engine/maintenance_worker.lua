@@ -84,17 +84,28 @@ function M.run_authorized(value: unknown): Outcome
     local verb = (M._verbs :: any)[run_type]
     if not verb then return failed("unknown kb10 maintenance run type: " .. run_type) end
 
+    -- Authorize WRITE on the target KB BEFORE reading or claiming the run record,
+    -- and never mutate the run record on denial so an unauthorized member cannot
+    -- DoS or fail another tenant's maintenance run.
+    local _, access_err = M._component.validate_access(kb_id, M._component.ACCESS.WRITE)
+    if access_err then
+        return {
+            ok = false,
+            access_denied = true,
+            job_error = "knowledge base access denied: " .. tostring(access_err),
+        }
+    end
+
     local record, read_err = M._runs.get(run_id)
     if not record then
-        return failed("the maintenance run could not be read: " .. tostring(read_err))
+        return failed(read_err and "the maintenance run could not be read" or "the maintenance run no longer exists")
     end
     -- The payload names the knowledge base this attempt gates access to and
     -- rewrites; the record names the knowledge base the run belongs to. A job
     -- that disagrees with its own record touches neither -- the record belongs to
-    -- whatever job does match it.
+    -- whatever job does match it. Do not leak record.component_id across tenants.
     if tostring((record :: any).component_id) ~= kb_id then
-        return failed("the maintenance run belongs to another knowledge base: " ..
-            tostring((record :: any).component_id))
+        return failed("the maintenance run does not match its knowledge base")
     end
     if tostring((record :: any).run_type) ~= run_type then
         return failed("the maintenance run is a " .. tostring((record :: any).run_type) ..
@@ -108,11 +119,6 @@ function M.run_authorized(value: unknown): Outcome
     if claim_err then return failed("the maintenance run could not be opened: " .. tostring(claim_err)) end
     if not claimed then
         return { ok = true, outcome = "declined", kb_id = kb_id, run_id = run_id, run_type = run_type }
-    end
-
-    local _, access_err = M._component.validate_access(kb_id, M._component.ACCESS.WRITE)
-    if access_err then
-        return fail_run(run_id, "knowledge base access denied: " .. tostring(access_err))
     end
 
     -- The counters land on the record as the verb walks the KB, so a surface
@@ -168,6 +174,9 @@ function M.run(value: unknown): Outcome
         { deferred_owner = "kickside.kb10.engine:maintenance_worker" })
     if run_err or not outcome then
         return fail_run(run_id, "the requester's identity could not be re-admitted: " .. tostring(run_err))
+    end
+    if type(outcome) == "table" and (outcome :: any).access_denied == true then
+        return fail_run(run_id, tostring((outcome :: any).job_error or "knowledge base access denied"))
     end
     return outcome :: Outcome
 end

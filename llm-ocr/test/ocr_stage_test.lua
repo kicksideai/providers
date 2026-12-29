@@ -1,11 +1,14 @@
 local test = require("test")
 local contract = require("contract")
 local fs = require("fs")
+local funcs = require("funcs")
+local security = require("security")
 local uuid_v4 = require("uuid").v4
 local upload_record_repo = require("upload_record_repo")
 local artifact_parts_repo = require("artifact_parts_repo")
 local image_processor = require("image_processor")
 local stage = require("stage")
+local ocr = require("ocr")
 local page_images = require("page_images")
 local artifact_content_repo = require("artifact_content_repo")
 
@@ -437,6 +440,108 @@ local function define_tests()
             test.eq(result.success, true)
             test.eq(calls, 0)
             set_setting("ocr_enabled", true)
+        end)
+
+        test.it("blocks unauthenticated, cross-user, traversal, and mismatched-pointer calls to kickside.llm_ocr:stage", function()
+            set_setting("ocr_enabled", true)
+            set_setting("ocr_images", true)
+            local params = seed_image(uuid_v4(), "private-receipt.png")
+            local attacker = assert(security.new_actor("attacker-user", {}))
+            local policy = assert(security.policy("app:user"))
+            local scope = assert(security.new_scope({ policy }))
+            local denied, call_err = funcs.new():with_actor(attacker):with_scope(scope):call("kickside.llm_ocr:stage", params)
+            test.is_nil(call_err)
+            test.eq(denied.success, false)
+            test.eq(denied.error, "permission denied")
+
+            -- Fail closed when no authenticated actor is present.
+            local anon = stage.run(params, {
+                get_actor = function() return nil end,
+                transcribe = function() error("must not transcribe without actor") end,
+            })
+            test.eq(anon.success, false)
+            test.eq(anon.error, "permission denied")
+            test.eq(anon.retriable, false)
+
+            local owner = assert(security.new_actor("ocr-test-user", {}))
+            local bad_storage, bad_err = funcs.new():with_actor(owner):with_scope(scope):call("kickside.llm_ocr:stage", {
+                upload_id = params.upload_id,
+                mime_type = params.mime_type,
+                storage_id = "app:other_storage",
+                storage_path = params.storage_path,
+            })
+            test.is_nil(bad_err)
+            test.eq(bad_storage.success, false)
+            test.eq(bad_storage.error, "storage pointer does not match upload")
+
+            local bad_path, bad_path_err = funcs.new():with_actor(owner):with_scope(scope):call("kickside.llm_ocr:stage", {
+                upload_id = params.upload_id,
+                mime_type = params.mime_type,
+                storage_id = params.storage_id,
+                storage_path = "other-upload.png",
+            })
+            test.is_nil(bad_path_err)
+            test.eq(bad_path.success, false)
+            test.eq(bad_path.error, "storage pointer does not match upload")
+
+            for _, traversal in ipairs({ "", "../secret.png", "a/../../secret.png", "/etc/passwd", "dir\\a.png", "a\0.png", ".." }) do
+                local trav, trav_err = funcs.new():with_actor(owner):with_scope(scope):call("kickside.llm_ocr:stage", {
+                    upload_id = params.upload_id,
+                    mime_type = params.mime_type,
+                    storage_id = params.storage_id,
+                    storage_path = traversal,
+                })
+                test.is_nil(trav_err)
+                test.eq(trav.success, false)
+                test.eq(trav.error, "storage pointer is invalid")
+            end
+        end)
+
+        test.it("caps ocr_batch_size and guards non-table outcomes and NaN timeouts", function()
+            test.eq(stage.MAX_BATCH_SIZE, 16)
+            test.is_nil(ocr.clamp_timeout_ms(0 / 0, ocr.PROVIDER_TIMEOUT_CAP_MS))
+            test.is_nil(ocr.clamp_timeout_ms(math.huge, ocr.PROVIDER_TIMEOUT_CAP_MS))
+            test.is_nil(ocr.clamp_timeout_ms(-math.huge, ocr.PROVIDER_TIMEOUT_CAP_MS))
+
+            local engine = ocr.new({
+                llm = {
+                    FINISH_REASON = { LENGTH = "length" },
+                    generate = function(_prompt: any, opts: any)
+                        local prepared, prep_err = opts.prepare_request({ model = { metadata = {} } })
+                        if prep_err then return nil, errors.new({ kind = errors.INVALID, message = prep_err }) end
+                        return { result = "ok:" .. tostring(prepared.max_tokens), finish_reason = "stop" }, nil
+                    end,
+                },
+                prompt = {
+                    ROLE = { USER = "user" },
+                    text = function(s: string) return { text = s } end,
+                    image_base64 = function(m: string, d: string) return { mime = m, data = d } end,
+                    new = function()
+                        return {
+                            add_system = function() end,
+                            add_message = function() end,
+                        }
+                    end,
+                },
+                base64 = { encode = function(s: string) return s, nil end },
+            })
+
+            -- Rejects invalid max_tokens (negative, zero, NaN, Inf, > cap, non-integer).
+            for _, bad_tok in ipairs({ 0, -10, 1.5, 0 / 0, math.huge, ocr.MAX_TOKENS_CAP + 1 }) do
+                local _, err = engine.prepare({ model = "vision", max_tokens = bad_tok })
+                test.not_nil(err, "expected max_tokens rejection for " .. tostring(bad_tok))
+            end
+
+            -- Rejects non-image and SVG mime types.
+            for _, bad_mime in ipairs({ "text/plain", "application/pdf", "image/svg+xml", "image/png\r\nX-Inject: 1" }) do
+                local _, err = engine.transcribe("png-bytes", { model = "vision", mime = bad_mime })
+                test.not_nil(err, "expected mime rejection for " .. tostring(bad_mime))
+            end
+
+            -- Handles a model card with nil name without crashing.
+            local text, ok_err = engine.transcribe("png-bytes", { model = "vision", mime = "image/png", max_tokens = 256 })
+            test.is_nil(ok_err, tostring(ok_err))
+            test.eq(text, "ok:256")
         end)
     end)
 end

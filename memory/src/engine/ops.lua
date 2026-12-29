@@ -197,8 +197,12 @@ end
 
 local SUGGESTIONS = 5
 local SUGGESTION_SCAN = 200
+local MAX_KEY_DISTANCE_LEN = 128
+local MAX_FORGET_KEY_LEN = 256
 
 local function key_distance(a: string, b: string): integer
+    if #a > MAX_KEY_DISTANCE_LEN then a = a:sub(1, MAX_KEY_DISTANCE_LEN) end
+    if #b > MAX_KEY_DISTANCE_LEN then b = b:sub(1, MAX_KEY_DISTANCE_LEN) end
     local previous: { integer } = {}
     for j = 0, #b do previous[j + 1] = j end
     for i = 1, #a do
@@ -215,6 +219,7 @@ end
 function M.forget_key(component_id: string, key: string, value: any): (any?, error?)
     local owner = types.actor_id()
     if owner == "" then return nil, types.invalid("forget requires a signed-in user") end
+    if #key > MAX_FORGET_KEY_LEN then return nil, types.invalid("key exceeds maximum length") end
     local scope_key = types.scope_key(types.SCOPE.OWNER, owner)
     local idempotency, hash_err = canonical_json.hash({ operation = "owner.forget_key", scope_key = scope_key, key = key, value = value })
     if hash_err then return nil, hash_err end

@@ -13,35 +13,30 @@ entries:
   policy:
     resources:
     - kickside.llm_ocr:*
-    - kickside.llm_ocr.security:*
     actions:
     - registry.get
     - registry.find
-    - contract.get
-    - contract.open
-    - contract.call
-    - contract.implementations
-    - contract.security
-    - funcs.call
-    - funcs.security
     effect: allow
 - name: module_runtime
   kind: security.policy
   meta:
     private: true
+    comment: Allows the upload pipeline running as the uploading member to invoke the LLM OCR stage.
   groups: []
   policy:
     resources:
-    - kickside.llm_ocr:*
-    - kickside.llm_ocr.security:*
+    - kickside.llm_ocr:stage
     actions:
-    - registry.get
-    - registry.find
-    - contract.get
-    - contract.open
-    - contract.call
-    - contract.implementations
-    - contract.security
     - funcs.call
-    - funcs.security
     effect: allow
+- name: user_security_scope
+  kind: ns.requirement
+  default: kickside.security.groups:members
+  meta:
+    value_kind: security.scope
+    description: Application security group with member access to LLM OCR discovery and upload stage.
+  targets:
+  - entry: kickside.llm_ocr.security:module_access
+    path: .groups +=
+  - entry: kickside.llm_ocr.security:module_runtime
+    path: .groups +=

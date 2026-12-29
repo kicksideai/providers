@@ -14,6 +14,7 @@ entries:
     imports:
       test: wippy.test:test
       placement: kickside.kb10.graph:concept_placement
+      placement_tools: kickside.kb10.graph:placement_tools
       flow: userspace.dataflow.flow:flow
       node_store: kickside.kb10.persist:node_store
 

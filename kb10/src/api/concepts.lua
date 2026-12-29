@@ -119,13 +119,14 @@ local function api_context(): (ApiContext?, string?)
 
     local comp, comp_err = service:get({ component_id = kb_id })
     if not comp or not comp.success then
-        reply(res, http.STATUS.NOT_FOUND, { success = false, error = tostring(comp_err or "knowledge base not found") })
+        if comp_err then logger:warn("kb10 concepts component lookup failed", { kb_id = kb_id, error = tostring(comp_err) }) end
+        reply(res, http.STATUS.NOT_FOUND, { success = false, error = "knowledge base not found" })
         return nil
     end
 
-    local kb_store, ks_err = node_store, nil
+    local kb_store = node_store
     if not kb_store then
-        reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = ks_err })
+        reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "knowledge store unavailable" })
         return nil
     end
 
@@ -171,7 +172,8 @@ local function taxonomy_root(store: any, store_id: string): (string?, number?, s
             logger:error("kb10 concept taxonomy lookup failed", { store_id = store_id, error = tostring(err) })
             return nil, http.STATUS.INTERNAL_ERROR, "load concept taxonomy failed"
         end
-        return nil, http.STATUS.CONFLICT, tostring(err)
+        logger:warn("kb10 concept taxonomy conflict", { store_id = store_id, error = tostring(err) })
+        return nil, http.STATUS.CONFLICT, "concept taxonomy conflict"
     end
     return taxonomy.root_id, nil, nil
 end
@@ -353,7 +355,8 @@ local function move_concept()
     })
     if patch_err then
         if errors.is(patch_err, errors.INVALID) then
-            return reply(res, http.STATUS.BAD_REQUEST, { success = false, error = tostring(patch_err) })
+            local msg = type(patch_err) == "userdata" and (patch_err :: any):message() or "invalid concept move"
+            return reply(res, http.STATUS.BAD_REQUEST, { success = false, error = msg })
         end
         logger:error("kb10 move concept patch failed", { kb_id = ctx.kb_id, node_id = node.id, error = tostring(patch_err) })
         return reply(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "parent edge update failed" })

@@ -15,18 +15,8 @@ entries:
     resources:
     - kickside.kb10:*
     - kickside.kb10.api:*
-    - kickside.kb10.binding:*
-    - kickside.kb10.digest:*
-    - kickside.kb10.engine:*
-    - kickside.kb10.graph:*
+    - kickside.kb10.engine.live:process_config
     - kickside.kb10.graph.agents:*
-    - kickside.kb10.injection:*
-    - kickside.kb10.engine.live:*
-    - kickside.kb10.migrations:*
-    - kickside.kb10.persist:*
-    - kickside.kb10.portability:*
-    - kickside.kb10.reader:*
-    - kickside.kb10.security:*
     - kickside.kb10.traits:*
     - kickside.kb10.ui:*
     actions:
@@ -88,37 +78,60 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.kb10:*
-    - kickside.kb10.api:*
-    - kickside.kb10.binding:*
-    - kickside.kb10.digest:*
-    - kickside.kb10.engine:*
-    - kickside.kb10.graph:*
-    - kickside.kb10.graph.agents:*
-    - kickside.kb10.injection:*
-    - kickside.kb10.engine.live:*
-    - kickside.kb10.migrations:*
-    - kickside.kb10.persist:*
-    - kickside.kb10.portability:*
-    - kickside.kb10.reader:*
-    - kickside.kb10.security:*
-    - kickside.kb10.traits:*
-    - kickside.kb10.ui:*
+    - kickside.kb10:kb_store_lifecycle
+    - kickside.kb10:embeddable
+    - kickside.kb10:queryable
+    - kickside.kb10:maintainable
+    - kickside.kb10.binding:embed_func
+    - kickside.kb10.binding:query_func
+    - kickside.kb10.binding:delete_func
+    - kickside.kb10.binding:schedule_resummarize_func
+    - kickside.kb10.binding:schedule_reembed_func
+    - kickside.kb10.binding:maintenance_status_func
+    - kickside.kb10.binding:create_store
+    - kickside.kb10.binding:get_store
+    - kickside.kb10.binding:delete_store
+    - kickside.kb10.binding:update_config
+    - kickside.kb10.portability:export_func
+    - kickside.kb10.portability:import_into_func
+    - kickside.kb10.traits:kb_get_node_tool
+    - kickside.kb10.traits:kb_browse_tool
+    - kickside.kb10.traits:kb_graph_tool
+    - kickside.kb10.traits:kb_summaries_tool
+    - kickside.kb10.traits:wiki_list_pages_tool
+    - kickside.kb10.traits:wiki_read_page_tool
+    - kickside.kb10.traits:wiki_links_tool
+    - kickside.kb10.engine:maintenance_worker_authorized
+    - kickside.kb10.graph:concept_placement
+    - kickside.kb10.graph:enrichment_flow
+    - kickside.kb10.graph:enrichment_state
+    - kickside.kb10.graph:browse_tree
+    - kickside.kb10.graph:create_concept
+    - kickside.kb10.graph:attach_document
+    - kickside.kb10.graph:move_document
+    - kickside.kb10.graph:merge_concept
+    - kickside.kb10.graph:get_concept_documents
+    - kickside.kb10.injection:matches_upload_publication
+    - kickside.kb10.injection:read_document_version
+    - kickside.kb10.injection:read_failed_upload_source
+    - kickside.kb10.injection:publication_outcomes
     actions:
     - contract.get
     - contract.open
     - contract.call
     - contract.implementations
-    - contract.security
     - funcs.call
-    - funcs.security
     effect: allow
 - name: user_security_scope
   kind: ns.requirement
   default: kickside.security.groups:members
   meta:
     value_kind: security.scope
-    description: Application security group allowed to use module HTTP endpoints.
+    description: Application security group allowed to use module HTTP endpoints, discovery, and runtime contracts.
   targets:
   - entry: kickside.kb10.security:kb10_endpoint_access
+    path: .groups +=
+  - entry: kickside.kb10.security:module_access
+    path: .groups +=
+  - entry: kickside.kb10.security:module_runtime
     path: .groups +=

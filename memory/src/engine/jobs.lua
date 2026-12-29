@@ -280,6 +280,31 @@ local function load_run(value: any, run_type: string): (any?, any?)
     return run, nil
 end
 
+local function authorize_run(value: any, run_type: string): (any?, any?)
+    local payload = type(value) == "table" and type(value.payload) == "table" and value.payload or {}
+    local run_id = types.trim(payload.run_id)
+    if run_id == "" then
+        return nil, { ok = false, job_error = "memory job payload is missing run_id", failure_class = "deterministic" }
+    end
+    local component_id = types.trim(payload.component_id)
+    if component_id == "" then
+        return nil, { ok = false, job_error = "memory job payload is missing component_id", failure_class = "deterministic" }
+    end
+    -- Authorize WRITE on the target component BEFORE reading the run, touching the
+    -- ledger, or claiming the run, and never call fail() on denial so an unauthorized
+    -- member cannot DoS or mutate another tenant's memory run.
+    local _, access_err = component.validate_access(component_id, component.ACCESS.WRITE)
+    if access_err then
+        return nil, {
+            ok = false,
+            access_denied = true,
+            job_error = "memory access denied: " .. tostring(access_err),
+            failure_class = "deterministic",
+        }
+    end
+    return load_run(value, run_type)
+end
+
 local function admit(value: any, run_type: string): any
     local run, refusal = load_run(value, run_type)
     if refusal then return refusal end
@@ -291,6 +316,13 @@ local function admit(value: any, run_type: string): any
     if run_err then
         return fail((run :: any).id, run_err)
     end
+    if type(outcome) == "table" and (outcome :: any).access_denied == true then
+        return fail((run :: any).id, errors.new({
+            kind = errors.PERMISSION_DENIED,
+            retryable = false,
+            message = tostring((outcome :: any).job_error or "memory access denied"),
+        }))
+    end
     return outcome
 end
 
@@ -299,8 +331,6 @@ local function claim(run: any, repeatable: boolean): any?
     if err then return fail(run.id, err) end
     if not (claimed :: any).claimed then return { ok = true, outcome = "declined", record = { status = "completed" } } end
     run.cycle = (claimed :: any).cycle
-    local _, access_err = component.validate_access(run.component_id, component.ACCESS.WRITE)
-    if access_err then return fail(run.id, types.failed("memory access denied", access_err)) end
     return nil
 end
 
@@ -317,7 +347,7 @@ function M.derive_run(value: any): any
 end
 
 function M.derive_authorized(value: any): any
-    local run, refusal = load_run(value, types.RUN_TYPE.DERIVE)
+    local run, refusal = authorize_run(value, types.RUN_TYPE.DERIVE)
     if refusal then return refusal end
     local terminal, terminal_err = ledger.accepted(run.component_id, "derive-failed:" .. run.id)
     if terminal_err then return fail(run.id, terminal_err) end
@@ -434,7 +464,7 @@ function M.consolidate_run(value: any): any
 end
 
 function M.consolidate_authorized(value: any): any
-    local run, refusal = load_run(value, types.RUN_TYPE.CONSOLIDATE)
+    local run, refusal = authorize_run(value, types.RUN_TYPE.CONSOLIDATE)
     if refusal then return refusal end
     local declined = claim(run, true)
     if declined then return declined end
@@ -485,7 +515,7 @@ function M.reembed_run(value: any): any
 end
 
 function M.reembed_authorized(value: any): any
-    local run, refusal = load_run(value, types.RUN_TYPE.REEMBED)
+    local run, refusal = authorize_run(value, types.RUN_TYPE.REEMBED)
     if refusal then return refusal end
     local declined = claim(run, false)
     if declined then return declined end

@@ -263,7 +263,7 @@ entries:
       suite: asr
       comment: Creates a real audio upload and runs the stage against it, so storage, the contract and the artifact repository are all exercised.
     source: file://asr_pipeline_test.lua
-    modules: [funcs, fs]
+    modules: [funcs, fs, security]
     imports:
       test: wippy.test:test
       upload_record_repo: kickside.uploads.persist:upload_record_repo

@@ -9,6 +9,8 @@ local security = require("security")
 local kb10_types = require("kb10_types")
 local materializer_lib = require("materializer_lib")
 local node_store = require("node_store")
+local projection_owner = require("projection_owner")
+local thread_ingest = require("thread_ingest")
 
 local TEST_ACTOR_ID = "graph_test_user"
 
@@ -64,9 +66,9 @@ local function uuid()
     return id
 end
 
-local function tool_exec(store_id, extra_context)
+local function make_tool_exec(store_id, extra_context)
     local actor, scope = test_runtime_identity()
-    local context = {
+    local context: { [string]: any } = {
         graph_store_id = store_id,
     }
     if type(extra_context) == "table" then
@@ -78,7 +80,7 @@ local function tool_exec(store_id, extra_context)
 end
 
 local function fetch_concept_tree(store_id)
-    return tool_exec(store_id):call("app:graph_fetch_tree", { store_id = store_id })
+    return make_tool_exec(store_id):call("app:graph_fetch_tree", { store_id = store_id })
 end
 
 local function define_tests()
@@ -90,6 +92,58 @@ local function define_tests()
         local all_stores: {string} = {}
         local all_components: {string} = {}
 
+        local function grant_component_access(component_id: string, actor_id: string, access_mask: integer)
+            local adb = assert(sql.get("app:db"))
+            assert(adb:execute([[INSERT INTO kickside_components
+                (component_id, impl_id, private_context, created_at, updated_at)
+                VALUES ($1, 'kickside.kb10:embeddable', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                ON CONFLICT (component_id) DO NOTHING]], { component_id }))
+            assert(adb:execute([[INSERT INTO kickside_component_access
+                (access_id, subject_type, subject_id, component_id, source_component_id, access_mask, created_at)
+                VALUES ($1, 'user', $2, $3, $4, $5, CURRENT_TIMESTAMP)]], { uuid(), actor_id, component_id, component_id, access_mask }))
+            adb:release()
+        end
+
+        local function provision_kb_component(component_id: string)
+            local adb = assert(sql.get("app:db"))
+            local now = adb:type() == sql.type.SQLITE and "strftime('%s', 'now')" or "now()"
+            assert(adb:execute(
+                "INSERT INTO app_users (user_id, email, full_name, password_hash, status, created_at, updated_at) VALUES ($1, $2, 'Graph Test User', '!test:no-password', 'active', " .. now .. ", " .. now .. ") ON CONFLICT (user_id) DO NOTHING",
+                { TEST_ACTOR_ID, TEST_ACTOR_ID .. "@kb10.test" }
+            ))
+            assert(adb:execute(
+                "INSERT INTO app_user_groups (user_id, group_id, created_at) VALUES ($1, 'app:user', " .. now .. ") ON CONFLICT (user_id, group_id) DO NOTHING",
+                { TEST_ACTOR_ID }
+            ))
+            adb:release()
+
+            local registered, register_err = projection_owner.register(TEST_ACTOR_ID, component_id, kb10_types.EMBED_BINDING,
+                { title = "Graph Test KB", class = "knowledge_base" })
+            if register_err or not registered or not registered.success then
+                error("register component: " .. tostring(register_err or (registered and registered.error)))
+            end
+
+            local actor, scope = test_runtime_identity()
+            local def = assert(contract.get("kickside.core:threads"))
+            local threads = assert((def :: any):with_actor(actor):with_scope(scope):open())
+            local _, ensure_err = threads:ensure_thread({
+                component_id = component_id,
+                impl_id = "kickside.kb10:engine_document",
+                thread_class = "kickside.knowledge.injection",
+            })
+            if ensure_err then error("ensure_thread failed: " .. tostring(ensure_err)) end
+        end
+
+        local function tool_exec(store_id: string, extra_context: any?)
+            local ctx_map: { [string]: any } = { graph_component_id = test_component_id }
+            if type(extra_context) == "table" then
+                for k, v in pairs(extra_context) do
+                    ctx_map[k] = v
+                end
+            end
+            return make_tool_exec(store_id, ctx_map)
+        end
+
         local function setup_store()
             local db_err
             db, db_err = sql.get("app:db")
@@ -97,6 +151,7 @@ local function define_tests()
             test.not_nil(db)
 
             test_component_id = uuid()
+            provision_kb_component(test_component_id)
             local store_id, err = kb_store():create_store({ component_id = test_component_id, embedding_model = "test-model", config = {} })
             if err then
                 error("create_store failed for component_id=" .. tostring(test_component_id) .. ": " .. tostring(err))
@@ -136,6 +191,7 @@ local function define_tests()
                 execute("DELETE FROM kb10_stores WHERE id = $1", { sid })
             end
             for _, cid in ipairs(all_components) do
+                thread_ingest.purge_thread(cid)
                 execute("DELETE FROM kickside_component_meta WHERE component_id = $1", { cid })
                 execute("DELETE FROM kickside_component_access WHERE component_id = $1", { cid })
                 execute("DELETE FROM kickside_components WHERE component_id = $1", { cid })
@@ -699,7 +755,7 @@ local function define_tests()
                 end
                 categorize(doc_id, concept_under(parent, "Placement Many Pinned", { locked = true }))
                 local result, err = tool_exec(test_store_id):call("kickside.kb10.graph:concept_placement", {
-                    store_id = test_store_id, document_node_id = doc_id, extraction_model = "class:fast",
+                    component_id = test_component_id, store_id = test_store_id, document_node_id = doc_id, extraction_model = "class:fast",
                 })
                 test.is_nil(err)
                 test.eq((result :: any).action, "locked_categorization_skipped")
@@ -857,13 +913,14 @@ local function define_tests()
         end)
 
         with_store("concept root rule", function()
-            local function fresh_store(): string
+            local function fresh_store(): (string, string)
                 local component_id = uuid()
+                provision_kb_component(component_id)
                 local store_id, err = kb_store():create_store({ component_id = component_id, embedding_model = "test-model", config = {} })
                 test.is_nil(err)
                 all_stores[#all_stores + 1] = store_id
                 all_components[#all_components + 1] = component_id
-                return store_id
+                return store_id, component_id
             end
             local function concept_in(store_id: string, label: string, parent_id: string?, metadata: any?): string
                 local meta = metadata or {}
@@ -888,7 +945,7 @@ local function define_tests()
             end)
 
             test.it("takes the single parentless concept when none is flagged", function()
-                local store_id = fresh_store()
+                local store_id, cid = fresh_store()
                 local placeholder = concept_in(store_id, "Placeholder")
                 local top = concept_in(store_id, "Top")
                 local _, edge_err = kb_store():insert_edge({ store_id = store_id, edge = {
@@ -897,7 +954,7 @@ local function define_tests()
                 local taxonomy, err = kb_store():concept_taxonomy({ store_id = store_id })
                 test.is_nil(err)
                 test.eq(taxonomy.root_id, top)
-                local tree, tree_err = tool_exec(store_id):call("kickside.kb10.graph:browse_tree", {})
+                local tree, tree_err = tool_exec(store_id, { graph_component_id = cid }):call("kickside.kb10.graph:browse_tree", {})
                 test.is_nil(tree_err)
                 test.eq(tree:sub(1, #("[Top] (id=" .. top)), "[Top] (id=" .. top)
             end)
@@ -910,12 +967,12 @@ local function define_tests()
                 test.not_nil(flagged_err)
                 test.contains(tostring(flagged_err), "ambiguous root concept")
 
-                local orphans = fresh_store()
+                local orphans, orphans_cid = fresh_store()
                 concept_in(orphans, "Loose A")
                 concept_in(orphans, "Loose B")
                 local _, orphan_err = kb_store():concept_taxonomy({ store_id = orphans })
                 test.contains(tostring(orphan_err), "ambiguous root concept")
-                local created, create_err = tool_exec(orphans):call("kickside.kb10.graph:create_concept", { label = "New" })
+                local created, create_err = tool_exec(orphans, { graph_component_id = orphans_cid }):call("kickside.kb10.graph:create_concept", { label = "New" })
                 test.is_nil(created)
                 test.contains(tostring(create_err), "ambiguous root concept")
             end)
@@ -1260,6 +1317,102 @@ local function define_tests()
                     test.eq("string", type(e.from_node_id), "get_edges_batch from_node_id must be a string")
                     test.eq("string", type(e.to_node_id), "get_edges_batch to_node_id must be a string")
                 end
+            end)
+        end)
+
+        with_store("graph tool and flow access control", function()
+            test.it("blocks cross-KB, mismatched-store, read-only write, and arbitrary enrichment_agent_id calls", function()
+                local concept_id, concept_err = kb_store():insert_node({ store_id = test_store_id, node = {
+                    node_type = "concept", content = "Victim topic", metadata = { label = "Victim Topic" },
+                } })
+                test.is_nil(concept_err)
+                local doc_id, doc_err = insert_materialized_node(test_store_id, {
+                    node_type = "document", content = "Victim doc", metadata = { title = "Victim Doc" },
+                })
+                test.is_nil(doc_err)
+
+                -- Create a second KB owned by attacker to verify attacker cannot pair
+                -- their own component_id with the victim's store_id.
+                local attacker_component_id = uuid()
+                local attacker_store_id, attacker_store_err = kb_store():create_store({
+                    component_id = attacker_component_id, embedding_model = "test-model", config = {},
+                })
+                test.is_nil(attacker_store_err)
+                all_stores[#all_stores + 1] = attacker_store_id
+                all_components[#all_components + 1] = attacker_component_id
+                grant_component_access(attacker_component_id, "graph-attacker", 3)
+
+                local scope = security.named_scope("wippy.security:process")
+                local attacker = security.new_actor("graph-attacker", {})
+
+                -- 1. Cross-KB calls without access on victim component_id must fail closed.
+                local cross_exec = funcs.new():with_actor(attacker):with_scope(scope):with_context({
+                    graph_store_id = test_store_id,
+                    graph_component_id = test_component_id,
+                })
+                local _, browse_err = cross_exec:call("kickside.kb10.graph:browse_tree", {})
+                test.is_true(errors.is(browse_err, errors.PERMISSION_DENIED), tostring(browse_err))
+                local _, docs_err = cross_exec:call("kickside.kb10.graph:get_concept_documents", { concept_id = concept_id })
+                test.is_true(errors.is(docs_err, errors.PERMISSION_DENIED), tostring(docs_err))
+                local _, create_err = cross_exec:call("kickside.kb10.graph:create_concept", { label = "Injected", parent_id = root_concept_id })
+                test.is_true(errors.is(create_err, errors.PERMISSION_DENIED), tostring(create_err))
+                local _, attach_err = cross_exec:call("kickside.kb10.graph:attach_document", { document_node_id = doc_id, concept_id = concept_id })
+                test.is_true(errors.is(attach_err, errors.PERMISSION_DENIED), tostring(attach_err))
+                local _, move_err = cross_exec:call("kickside.kb10.graph:move_document", { document_node_id = doc_id, concept_id = concept_id })
+                test.is_true(errors.is(move_err, errors.PERMISSION_DENIED), tostring(move_err))
+                local _, merge_err = cross_exec:call("kickside.kb10.graph:merge_concept", { from_id = concept_id, into_id = root_concept_id })
+                test.is_true(errors.is(merge_err, errors.PERMISSION_DENIED), tostring(merge_err))
+
+                -- 2. Attacker pairing their OWN component_id with victim's store_id must fail closed.
+                local spoof_exec = funcs.new():with_actor(attacker):with_scope(scope):with_context({
+                    graph_store_id = test_store_id,
+                    graph_component_id = attacker_component_id,
+                })
+                local _, spoof_browse_err = spoof_exec:call("kickside.kb10.graph:browse_tree", {})
+                test.is_true(errors.is(spoof_browse_err, errors.PERMISSION_DENIED), tostring(spoof_browse_err))
+                local _, spoof_create_err = spoof_exec:call("kickside.kb10.graph:create_concept", { label = "Spoofed", parent_id = root_concept_id })
+                test.is_true(errors.is(spoof_create_err, errors.PERMISSION_DENIED), tostring(spoof_create_err))
+
+                -- 3. READ-only caller may browse/list docs, but cannot mutate concepts.
+                grant_component_access(test_component_id, "graph-reader", 1)
+                local reader = security.new_actor("graph-reader", {})
+                local reader_exec = funcs.new():with_actor(reader):with_scope(scope):with_context({
+                    graph_store_id = test_store_id,
+                    graph_component_id = test_component_id,
+                })
+                local reader_tree, reader_tree_err = reader_exec:call("kickside.kb10.graph:browse_tree", {})
+                test.is_nil(reader_tree_err)
+                test.eq(type(reader_tree), "string")
+                local _, reader_write_err = reader_exec:call("kickside.kb10.graph:create_concept", { label = "Reader Write", parent_id = root_concept_id })
+                test.is_true(errors.is(reader_write_err, errors.PERMISSION_DENIED), tostring(reader_write_err))
+
+                -- 4. concept_placement denies attacker, mismatched store, and read-only caller.
+                local _, cp_cross_err = funcs.new():with_actor(attacker):with_scope(scope):call("kickside.kb10.graph:concept_placement", {
+                    component_id = test_component_id, store_id = test_store_id, document_node_id = doc_id, extraction_model = "class:fast",
+                })
+                test.is_true(errors.is(cp_cross_err, errors.PERMISSION_DENIED), tostring(cp_cross_err))
+                local _, cp_spoof_err = funcs.new():with_actor(attacker):with_scope(scope):call("kickside.kb10.graph:concept_placement", {
+                    component_id = attacker_component_id, store_id = test_store_id, document_node_id = doc_id, extraction_model = "class:fast",
+                })
+                test.is_true(errors.is(cp_spoof_err, errors.PERMISSION_DENIED), tostring(cp_spoof_err))
+                local _, cp_read_err = funcs.new():with_actor(reader):with_scope(scope):call("kickside.kb10.graph:concept_placement", {
+                    component_id = test_component_id, store_id = test_store_id, document_node_id = doc_id, extraction_model = "class:fast",
+                })
+                test.is_true(errors.is(cp_read_err, errors.PERMISSION_DENIED), tostring(cp_read_err))
+
+                -- 5. enrichment_flow denies attacker, mismatched store, and arbitrary unconfigured enrichment_agent_id.
+                local _, ef_cross_err = funcs.new():with_actor(attacker):with_scope(scope):call("kickside.kb10.graph:enrichment_flow", {
+                    component_id = test_component_id, store_id = test_store_id, enrichment_agent_id = "some-agent", message = "hi",
+                })
+                test.is_true(errors.is(ef_cross_err, errors.PERMISSION_DENIED), tostring(ef_cross_err))
+                local _, ef_spoof_err = funcs.new():with_actor(attacker):with_scope(scope):call("kickside.kb10.graph:enrichment_flow", {
+                    component_id = attacker_component_id, store_id = test_store_id, enrichment_agent_id = "some-agent", message = "hi",
+                })
+                test.is_true(errors.is(ef_spoof_err, errors.PERMISSION_DENIED), tostring(ef_spoof_err))
+                local _, ef_agent_err = tool_exec(test_store_id):call("kickside.kb10.graph:enrichment_flow", {
+                    component_id = test_component_id, store_id = test_store_id, enrichment_agent_id = "arbitrary-unconfigured-agent", message = "hi",
+                })
+                test.is_true(errors.is(ef_agent_err, errors.PERMISSION_DENIED), tostring(ef_agent_err))
             end)
         end)
     end)

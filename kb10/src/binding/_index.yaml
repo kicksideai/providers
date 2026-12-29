@@ -28,8 +28,10 @@ entries:
     modules:
       - ctx
       - json
+      - security
     imports:
       text_trim: kickside.contract:text_trim
+      component: kickside.component:component
       llm: wippy.llm:llm
       store: kickside.kb10.persist:store
       kc: kickside.kb10:types
@@ -46,8 +48,13 @@ entries:
     source: file://embed_func.lua
     modules:
       - ctx
+      - logger
     imports:
       text_trim: kickside.contract:text_trim
+      component: kickside.component:component
+      request: kickside.kb10.api:request
+      upload_query_repo: kickside.uploads.persist:upload_query_repo
+      original_read: kickside.uploads:original_read
       thread_ingest: kickside.knowledge.injection:thread_ingest
     method: handle
 
@@ -63,7 +70,9 @@ entries:
     source: file://delete_func.lua
     modules:
       - ctx
+      - security
     imports:
+      component: kickside.component:component
       store: kickside.kb10.persist:store
       thread_ingest: kickside.knowledge.injection:thread_ingest
     method: handle
@@ -114,6 +123,7 @@ entries:
     method: create_store
     modules: [security]
     imports: &kb_store_imports
+      component: kickside.component:component
       store: kickside.kb10.persist:store
       kb10: kickside.kb10:types
 

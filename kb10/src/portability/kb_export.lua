@@ -13,9 +13,21 @@ local fs = require("fs")
 local json = require("json")
 local sql = require("sql")
 local ctx = require("ctx")
+local component = require("component")
 local ops = require("ops")
 local pio = require("portable_io")
 local folder_order = require("folder_order")
+
+local function is_safe_archive_path(path: any): boolean
+    if type(path) ~= "string" or path == "" then return false end
+    local s = path :: string
+    if s:find("%z") or s:find("\\", 1, true) then return false end
+    if s:sub(1, 1) == "/" then return false end
+    if s == ".." or s:sub(1, 3) == "../" or s:sub(-3) == "/.." or s:find("/../", 1, true) then
+        return false
+    end
+    return true
+end
 
 local M = {}
 
@@ -187,10 +199,17 @@ local function impl(args: any): any
     if type(component_id) ~= "string" or component_id == "" then
         return { success = false, error = "no component_id in context" }
     end
+    local _, access_err = component.validate_access(component_id :: string, component.ACCESS.READ)
+    if access_err then
+        return { success = false, error = "access denied" }
+    end
     local storage_id = type(args) == "table" and (args :: any).storage_id or nil
     local path = type(args) == "table" and (args :: any).path or nil
-    if type(storage_id) ~= "string" or type(path) ~= "string" then
+    if type(storage_id) ~= "string" or storage_id == "" or type(path) ~= "string" then
         return { success = false, error = "storage_id and path are required" }
+    end
+    if not is_safe_archive_path(path) then
+        return { success = false, error = "invalid archive path" }
     end
 
     local storage, ferr = fs.get(storage_id :: string)

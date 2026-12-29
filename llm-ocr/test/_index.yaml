@@ -233,10 +233,11 @@ entries:
     kind: function.lua
     meta: { type: test, suite: llm_ocr }
     source: file://ocr_stage_test.lua
-    modules: [contract, fs, uuid]
+    modules: [contract, fs, uuid, funcs, security]
     imports:
       test: wippy.test:test
       stage: kickside.llm_ocr:stage_implementation
+      ocr: kickside.llm_ocr:ocr
       artifact_content_repo: kickside.uploads.persist:artifact_content_repo
       upload_record_repo: kickside.uploads.persist:upload_record_repo
       artifact_parts_repo: kickside.uploads.persist:artifact_parts_repo
@@ -363,7 +364,7 @@ entries:
     kind: function.lua
     meta: {type: test, suite: ocr_request_profiles}
     source: file://request_profile_stage_test.lua
-    modules: [contract, fs, uuid, json, base64]
+    modules: [contract, fs, uuid, json, base64, security]
     method: run
     imports:
       test: wippy.test:test

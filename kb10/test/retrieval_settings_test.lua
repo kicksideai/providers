@@ -3,9 +3,11 @@ local service = require("query_service")
 
 local function query(config: table, generation: any, gen_error: any, embedding_model: string?): (any, any, any)
     local previous_ctx, previous_store, previous_llm, previous_tuner = service._ctx, service._store, service._llm, service._tuner
-    local previous_query_log = service._query_log
+    local previous_query_log, previous_security, previous_component = service._query_log, service._security, service._component
     local calls = { generated = 0, embedded = {}, observed = 0, logged = 0 }
     service._ctx = { get = function(): any return "kb" end }
+    service._security = { actor = function() return { id = function() return "retrieval-settings-user" end } end }
+    service._component = { ACCESS = { READ = 1 }, validate_access = function() return true, nil end }
     service._store = {
         get_store = function(): (any, any)
             return { id = "store", embedding_model = embedding_model or "class:embed", config = config }, nil
@@ -47,7 +49,7 @@ local function query(config: table, generation: any, gen_error: any, embedding_m
     end }
     local result, err = service.handle({ query = "How do actors communicate?" })
     service._ctx, service._store, service._llm, service._tuner = previous_ctx, previous_store, previous_llm, previous_tuner
-    service._query_log = previous_query_log
+    service._query_log, service._security, service._component = previous_query_log, previous_security, previous_component
     return result, calls, err
 end
 

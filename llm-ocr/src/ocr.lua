@@ -15,6 +15,7 @@ local OCR_SYSTEM = "You are an OCR engine. Transcribe ALL text visible in the im
 
 local DEFAULT_USER = "Transcribe the text in this page."
 local DEFAULT_MAX_TOKENS = 4000
+local MAX_TOKENS_CAP = 32768
 -- The error code of a page no model of the application could read.
 local MODEL_MISSING = "model_missing"
 -- The bytes of a length-cut generation kept in its error, enough to read a
@@ -30,6 +31,7 @@ local PROVIDER_TIMEOUT_CAP_MS = 600000
 -- duration string ("90s", "120000ms", "2m"); returns nil when unparseable.
 local function to_ms(value: any): integer?
     if type(value) == "number" then
+        if value ~= value or value == math.huge or value == -math.huge then return nil end
         return math.floor(value) :: integer
     end
     if type(value) ~= "string" or value == "" then
@@ -37,7 +39,7 @@ local function to_ms(value: any): integer?
     end
     local num, unit = (value :: string):match("^%s*(%d+%.?%d*)%s*(%a*)%s*$")
     local n = tonumber(num)
-    if not n then return nil end
+    if not n or n ~= n or n == math.huge or n == -math.huge then return nil end
     if unit == "ms" then return math.floor(n) :: integer end
     if unit == "s" or unit == "" then return math.floor(n * 1000) :: integer end
     if unit == "m" then return math.floor(n * 60000) :: integer end
@@ -48,7 +50,7 @@ end
 -- nil when no positive timeout is requested, leaving the provider's timeout.
 local function clamp_timeout_ms(requested_ms: any, cap_ms: integer): integer?
     local ms = to_ms(requested_ms)
-    if ms == nil or ms <= 0 then return nil end
+    if ms == nil or ms ~= ms or ms == math.huge or ms == -math.huge or ms <= 0 then return nil end
     if ms < 1000 then ms = 1000 end
     if ms > cap_ms then ms = cap_ms end
     return ms
@@ -87,7 +89,9 @@ local function request_profile(card: any): (table?, string?)
         return nil, "ocr profile image_first must be a boolean"
     end
     local output_limit = declared.output_limit
-    if output_limit ~= nil and (type(output_limit) ~= "number" or output_limit < 1
+    if output_limit ~= nil and (type(output_limit) ~= "number" or output_limit ~= output_limit
+        or output_limit == math.huge or output_limit == -math.huge
+        or output_limit < 1 or output_limit > MAX_TOKENS_CAP
         or output_limit ~= math.floor(output_limit)) then
         return nil, "ocr profile output_limit must be a positive integer"
     end
@@ -141,30 +145,55 @@ local function new(runtime: any): any
         end
 
         local configured_prompt = type(opts.prompt) == "string" and opts.prompt ~= "" and opts.prompt or nil
-        local configured_limit = tonumber(opts.max_tokens)
+        local configured_limit: integer? = nil
+        if opts.max_tokens ~= nil then
+            local raw_limit = tonumber(opts.max_tokens)
+            if raw_limit == nil or raw_limit ~= raw_limit or raw_limit == math.huge or raw_limit == -math.huge
+                or raw_limit < 1 or raw_limit > MAX_TOKENS_CAP or math.floor(raw_limit) ~= raw_limit then
+                return nil, "ocr: max_tokens must be an integer between 1 and " .. tostring(MAX_TOKENS_CAP)
+            end
+            configured_limit = math.floor(raw_limit) :: integer
+        end
         local timeout_ms = clamp_timeout_ms(opts.timeout, PROVIDER_TIMEOUT_CAP_MS)
         local timeout = timeout_ms and math.ceil(timeout_ms / 1000) or nil
         local profiles = {}
-        local function prepared_profile(card: table): (table?, string?)
-            local name = card.name
-            local cached = profiles[name]
-            if cached then return cached.profile, cached.err end
+        local function prepared_profile(card: any): (table?, string?)
+            if type(card) ~= "table" then
+                return nil, "ocr: model card is required"
+            end
+            local name = type(card.name) == "string" and card.name ~= "" and card.name or nil
+            if name then
+                local cached = profiles[name]
+                if cached then return cached.profile, cached.err end
+            end
             local profile, err = request_profile(card)
             if profile then
                 profile.instruction = prompt.text(configured_prompt or profile.prompt or DEFAULT_USER)
                 profile.max_tokens = configured_limit or profile.output_limit or DEFAULT_MAX_TOKENS
             else
-                err = "ocr: model " .. tostring(name) .. ": " .. tostring(err)
+                err = "ocr: model " .. tostring(name or "unknown") .. ": " .. tostring(err)
             end
-            profiles[name] = {profile = profile, err = err}
+            if name then
+                profiles[name] = {profile = profile, err = err}
+            end
             return profile, err
         end
         return function(image_bytes: any, page: any): (string?, string | error | nil)
             if type(image_bytes) ~= "string" or image_bytes == "" then
                 return nil, "ocr: image bytes required"
             end
-            local mime = type(page) == "table" and page.mime or opts.mime
-            if type(mime) ~= "string" or mime == "" then mime = "image/png" end
+            local raw_mime = type(page) == "table" and page.mime or opts.mime
+            local mime = "image/png"
+            if raw_mime ~= nil and raw_mime ~= "" then
+                if type(raw_mime) ~= "string" then
+                    return nil, "ocr: unsupported image mime type"
+                end
+                local base = trim((raw_mime :: string):lower():match("^[^;]*") or "")
+                if base:sub(1, 6) ~= "image/" or base == "image/svg+xml" or not base:match("^image/[%w%.%+%-]+$") then
+                    return nil, "ocr: unsupported image mime type"
+                end
+                mime = base
+            end
             local encoded, enc_err = base64.encode(image_bytes)
             if enc_err or type(encoded) ~= "string" or encoded == "" then
                 return nil, "ocr: failed to encode image"
@@ -226,4 +255,5 @@ return {
     clamp_timeout_ms = clamp_timeout_ms,
     to_ms = to_ms,
     PROVIDER_TIMEOUT_CAP_MS = PROVIDER_TIMEOUT_CAP_MS,
+    MAX_TOKENS_CAP = MAX_TOKENS_CAP,
 }

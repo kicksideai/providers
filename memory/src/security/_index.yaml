@@ -13,26 +13,14 @@ entries:
     - kickside.memory.security:module_runtime
     - kickside.memory.security:endpoint_access
   groups: []
-  policy: &memory_runtime_policy
+  policy:
     resources:
     - kickside.memory:*
     - kickside.memory.agent:*
-    - kickside.memory.security:*
-    - kickside.memory.engine:*
-    - kickside.memory.persist:*
     - kickside.memory.api:*
-    - kickside.memory.events:*
-    - kickside.memory.migrations:*
     actions:
     - registry.get
     - registry.find
-    - contract.get
-    - contract.open
-    - contract.call
-    - contract.implementations
-    - contract.security
-    - funcs.call
-    - funcs.security
     effect: allow
 
 - name: module_runtime
@@ -40,7 +28,41 @@ entries:
   meta:
     private: true
   groups: []
-  policy: *memory_runtime_policy
+  policy:
+    resources:
+    - kickside.memory:memory_store
+    - kickside.memory:store_lifecycle
+    - kickside.memory:maintainable
+    - kickside.memory.agent:memory_binding
+    - kickside.memory.agent:lifecycle_binding
+    - kickside.memory.agent:checkpoint_binding
+    - kickside.memory.agent:memory_provider_recall
+    - kickside.memory.agent:memory_build
+    - kickside.memory.agent:memory_prompt
+    - kickside.memory.agent:search_tool
+    - kickside.memory.agent:forget_tool
+    - kickside.memory.agent:lifecycle
+    - kickside.memory.agent:checkpoint
+    - kickside.memory.engine:create_store
+    - kickside.memory.engine:get_store
+    - kickside.memory.engine:update_config
+    - kickside.memory.engine:delete_store
+    - kickside.memory.engine:delete_func
+    - kickside.memory.engine:embed_func
+    - kickside.memory.engine:query_func
+    - kickside.memory.engine:schedule_resummarize_func
+    - kickside.memory.engine:schedule_reembed_func
+    - kickside.memory.engine:maintenance_status_func
+    - kickside.memory.engine:derive_authorized
+    - kickside.memory.engine:consolidate_authorized
+    - kickside.memory.engine:reembed_authorized
+    actions:
+    - contract.get
+    - contract.open
+    - contract.call
+    - contract.implementations
+    - funcs.call
+    effect: allow
 
 - name: endpoint_access
   kind: security.policy

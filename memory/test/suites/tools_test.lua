@@ -276,6 +276,23 @@ local function define_tests()
             test.is_true(forgotten.success)
         end)
 
+        test.it("rejects oversized cursors, oversized queries, and oversized forget keys", function()
+            local user = fixture.user()
+            local id = fixture.memory(user)
+            local context = fixture.agent_context(id, "s-" .. user, "agent-a")
+
+            local huge_cursor = fixture.op(user, "tool_search", { input = { query = "hello", cursor = "1001" } }, context)
+            test.is_false(huge_cursor.success)
+            test.eq(huge_cursor.code, "invalid_input")
+
+            local huge_query = fixture.op(user, "tool_search", { input = { query = string.rep("x", 4001) } }, context)
+            test.is_false(huge_query.success)
+            test.eq(huge_query.code, "invalid_input")
+
+            local huge_key = fixture.op(user, "tool_forget", { input = { key = string.rep("k", 257) } }, context)
+            test.is_false(huge_key.success)
+        end)
+
     end)
 end
 local run_cases = test.run_cases(define_tests)

@@ -158,6 +158,8 @@ entries:
       kb10_types: kickside.kb10:types
       materializer_lib: kickside.kb10.injection:materializer_store
       node_store: kickside.kb10.persist:node_store
+      projection_owner: app:projection_owner_fixture
+      thread_ingest: kickside.knowledge.injection:thread_ingest
 
   - name: graph_change_probe
     kind: function.lua
@@ -765,10 +767,17 @@ entries:
     source: file://export_fault_adapter.lua
     modules: [json, sql, ctx]
     imports:
+      component: app:export_fault_component
       fs: app:export_fault_fs
       ops: app:export_fault_state
       portable_io: kickside.component.portability:portable_io
       folder_order: kickside.kb10.portability:folder_order
+
+  - name: export_fault_component
+    kind: library.lua
+    source: file://export_fault_component.lua
+    imports:
+      state: app:export_fault_state
 
   - name: export_fault_fs
     kind: library.lua
@@ -903,11 +912,14 @@ entries:
     meta: {type: test, suite: kb10_store_document_counts}
     source: file://store_document_counts_test.lua
     method: run
-    modules: [sql, uuid, contract, security]
+    modules: [sql, uuid, contract, security, funcs]
     imports:
       test: wippy.test:test
       store: kickside.kb10.persist:store
       writer: kickside.kb10.persist:writer
+      upload_record_repo: kickside.uploads.persist:upload_record_repo
+      artifact_content_repo: kickside.uploads.persist:artifact_content_repo
+      maintenance_runs: kickside.kb10.persist:maintenance_runs
 
   - name: maintenance_identity_upgrade_test
     kind: function.lua

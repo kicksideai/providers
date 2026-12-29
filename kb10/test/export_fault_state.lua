@@ -1,7 +1,9 @@
 local sql = require("sql")
-local M = {}
+local M = { ACCESS = { READ = 1, WRITE = 2 } }
 local counters = {}
 local fail_at = 0
+
+function M.validate_access(_id, _access) return 1, nil end
 
 function M.reset(at)
     fail_at = at

@@ -28,6 +28,8 @@ entries:
     component: app:source_delivery_component
     node_store: app:source_delivery_nodes
     uploads: app:source_delivery_uploads
+    upload_query_repo: app:source_delivery_upload_query
+    original_read: app:source_delivery_original_read
     http_errors: kickside.contract:http_errors
     kc: kickside.kb10:types
 
@@ -52,6 +54,16 @@ entries:
   imports: {state: "app:source_delivery_fixture"}
 
 - name: source_delivery_uploads
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: {state: "app:source_delivery_fixture"}
+
+- name: source_delivery_upload_query
+  kind: library.lua
+  source: file://source_delivery_dependency.lua
+  imports: {state: "app:source_delivery_fixture"}
+
+- name: source_delivery_original_read
   kind: library.lua
   source: file://source_delivery_dependency.lua
   imports: {state: "app:source_delivery_fixture"}

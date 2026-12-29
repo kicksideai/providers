@@ -9,6 +9,7 @@ local fs = require("fs")
 local uuid = require("uuid")
 local json = require("json")
 local base64 = require("base64")
+local security = require("security")
 local uploads = require("uploads")
 local content = require("content")
 local parts = require("parts")
@@ -27,7 +28,9 @@ local function seed(text)
     test.not_nil(storage)
     local _, write_err = storage:writefile(id .. ".pdf", "document fixture")
     test.is_nil(write_err)
-    local _, err = uploads.create(id, "ocr-profile-test", 16, "application/pdf", STORAGE,
+    local actor = security.actor()
+    local owner_id = actor and actor:id() or "ocr-profile-test"
+    local _, err = uploads.create(id, owner_id, 16, "application/pdf", STORAGE,
         id .. ".pdf", "documents", {}, "processing")
     test.is_nil(err)
     local _, image_err = content.create_artifact({upload_id = id, kind = "image", role = "rendered-page",
@@ -38,7 +41,7 @@ local function seed(text)
             mime_type = "text/markdown", content = text, storage_id = STORAGE, ordinal = 0})
         test.is_nil(text_err)
     end
-    return {upload_id = id, mime_type = "application/pdf", storage_id = STORAGE}
+    return {upload_id = id, mime_type = "application/pdf", storage_id = STORAGE, storage_path = id .. ".pdf"}
 end
 
 return {run = test.run_cases(function()

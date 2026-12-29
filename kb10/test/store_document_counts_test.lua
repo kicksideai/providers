@@ -2,10 +2,14 @@
 local test = require("test")
 local contract = require("contract")
 local security = require("security")
+local funcs = require("funcs")
 local sql = require("sql")
 local uuid = require("uuid")
 local store = require("store")
 local writer = require("writer")
+local upload_record_repo = require("upload_record_repo")
+local artifact_content_repo = require("artifact_content_repo")
+local maintenance_runs = require("maintenance_runs")
 
 local function assert_pages(store_id, documents, failures)
     local accepted = assert(store.browse_page(store_id, {scope = "documents"}))
@@ -228,9 +232,27 @@ return {run = test.run_cases(function()
                     test.is_true(errors.is(duplicate_err, errors.INVALID))
                     local _, refused = get_store_snapshot(untrusted, {component_ids = {other}})
                     test.is_true(errors.is(refused, errors.PERMISSION_DENIED))
-                    local detail = assert(get_store_snapshot(untrusted, {component_id = id}))
-                    test.is_nil(detail.stats)
-                    test.eq(detail.embedding_model, "test-model")
+                    -- Without component READ access, direct get_store on another KB is refused.
+                    local _, other_refused = get_store_snapshot(untrusted, {component_id = other})
+                    test.not_nil(other_refused)
+                    test.is_true(errors.is(other_refused, errors.PERMISSION_DENIED) or errors.is(other_refused, errors.NOT_FOUND))
+
+                    local db = assert(sql.get("app:db"))
+                    assert(db:execute([[INSERT INTO kickside_components
+                        (component_id, impl_id, private_context, created_at, updated_at)
+                        VALUES ($1, 'kickside.kb10:embeddable', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)]], { id }))
+                    assert(db:execute([[INSERT INTO kickside_component_access
+                        (access_id, subject_type, subject_id, component_id, source_component_id, access_mask, created_at)
+                        VALUES ($1, 'user', 'store-statistics-fixture', $2, $3, 1, CURRENT_TIMESTAMP)]], { uuid.v7(), id, id }))
+                    local ok_detail, detail_or_err = pcall(function()
+                        local detail = assert(get_store_snapshot(untrusted, {component_id = id}))
+                        test.is_nil(detail.stats)
+                        test.eq(detail.embedding_model, "test-model")
+                    end)
+                    assert(db:execute("DELETE FROM kickside_component_access WHERE component_id = $1", { id }))
+                    assert(db:execute("DELETE FROM kickside_components WHERE component_id = $1", { id }))
+                    assert(select(2, db:release()) == nil)
+                    if not ok_detail then error(detail_or_err) end
 
                     assert(store.delete_node(id, doc))
                     local after = assert(get_store_snapshot(scoped, {component_id = id, stats = true}))
@@ -263,6 +285,139 @@ return {run = test.run_cases(function()
                 assert_pages(id, 0, 1)
                 assert(store.delete_node(id, root))
                 assert_pages(id, 0, 0)
+            end)
+        end)
+
+        test.it("enforces cross-KB ACL on query_func and cross-user upload ACL on embed_func under member scope", function()
+            with_store(function(victim_kb)
+                local attacker_kb = uuid.v7()
+                assert(store.create_store(attacker_kb, "test-model", {}, {}))
+                local upload_id = uuid.v4()
+                local ok, err = pcall(function()
+                    local db = assert(sql.get("app:db"))
+                    assert(db:execute([[INSERT INTO kickside_components
+                        (component_id, impl_id, private_context, created_at, updated_at)
+                        VALUES ($1, 'kickside.kb10:embeddable', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)]], { victim_kb }))
+                    assert(db:execute([[INSERT INTO kickside_component_access
+                        (access_id, subject_type, subject_id, component_id, source_component_id, access_mask, created_at)
+                        VALUES ($1, 'user', 'victim-member', $2, $3, 15, CURRENT_TIMESTAMP)]], { uuid.v7(), victim_kb, victim_kb }))
+                    assert(db:execute([[INSERT INTO kickside_components
+                        (component_id, impl_id, private_context, created_at, updated_at)
+                        VALUES ($1, 'kickside.kb10:embeddable', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)]], { attacker_kb }))
+                    assert(db:execute([[INSERT INTO kickside_component_access
+                        (access_id, subject_type, subject_id, component_id, source_component_id, access_mask, created_at)
+                        VALUES ($1, 'user', 'attacker-member', $2, $3, 15, CURRENT_TIMESTAMP)]], { uuid.v7(), attacker_kb, attacker_kb }))
+                    assert(select(2, db:release()) == nil)
+
+                    local _, uerr = upload_record_repo.create(
+                        upload_id, "victim-member", 12, "text/plain",
+                        "app:uploads", upload_id .. ".txt", "generic", {}
+                    )
+                    test.is_nil(uerr)
+                    local artifact, aerr = artifact_content_repo.create_artifact({
+                        upload_id = upload_id, kind = "markdown", role = "primary", mime_type = "text/plain",
+                        content = "victim secret artifact body", storage_id = "app:uploads",
+                    })
+                    test.is_nil(aerr)
+                    local victim_run, rerr = maintenance_runs.create(victim_kb, "resummarize", {
+                        actor_id = "victim-member", actor_context = "{}",
+                    })
+                    test.is_nil(rerr)
+                    test.not_nil(victim_run)
+
+                    local strict_member_scope = assert(security.new_scope({
+                        assert(security.policy("kickside.kb10.security:module_access")),
+                        assert(security.policy("kickside.kb10.security:module_runtime")),
+                        assert(security.policy("kickside.uploads.security:module_access")),
+                        assert(security.policy("kickside.uploads.security:module_runtime")),
+                        assert(security.policy("kickside.uploads.security:uploads_resource_access")),
+                    }))
+                    local member_scope = assert(security.new_scope({
+                        assert(security.policy("kickside.kb10.security:module_access")),
+                        assert(security.policy("kickside.kb10.security:module_runtime")),
+                        assert(security.policy("kickside.uploads.security:module_access")),
+                        assert(security.policy("kickside.uploads.security:module_runtime")),
+                        assert(security.policy("kickside.uploads.security:uploads_resource_access")),
+                        assert(security.policy("app:user")),
+                    }))
+                    local attacker = assert(security.new_actor("attacker-member", {}))
+
+                    -- 1. Cross-KB direct query_func call under real member scope must be denied.
+                    local qres, qerr = funcs.new():with_actor(attacker):with_scope(member_scope)
+                        :with_context({ component_id = victim_kb })
+                        :call("kickside.kb10.binding:query_func", { query = "confidential" })
+                    test.is_nil(qres)
+                    test.is_true(errors.is(qerr, errors.PERMISSION_DENIED), tostring(qerr))
+
+                    -- 2. Direct embed_func under real member scope referencing another user's upload must be denied.
+                    local eres, eerr = funcs.new():with_actor(attacker):with_scope(member_scope)
+                        :with_context({ component_id = attacker_kb })
+                        :call("kickside.kb10.binding:embed_func", {
+                            content = "stolen upload link",
+                            metadata = { upload_id = upload_id },
+                        })
+                    test.is_nil(eerr)
+                    test.eq(eres.success, false)
+                    test.eq(eres.error, "upload read access denied")
+
+                    -- 3. Strict member scope (real module policies, no test wildcard) MUST NOT be able to
+                    -- call kickside.kb10.injection:content_extractor to read another user's upload artifact.
+                    local xres, xerr = funcs.new():with_actor(attacker):with_scope(strict_member_scope)
+                        :call("kickside.kb10.injection:content_extractor", {
+                            event = {
+                                id = "evt-1", seq = 1,
+                                type = "kickside.knowledge.events:content.upserted",
+                                external = { external_source = "knowledge.kb", external_id = "upload:" .. upload_id, external_version = "v1" },
+                                body = {
+                                    kb_id = attacker_kb, content_type = "text/plain", content_omitted = true,
+                                    source_ref = { kind = "upload", upload_id = upload_id, artifact_id = (artifact :: any).artifact_id },
+                                },
+                            },
+                        })
+                    test.is_nil(xres)
+                    test.not_nil(xerr)
+                    test.is_true(errors.is(xerr, errors.PERMISSION_DENIED), tostring(xerr))
+
+                    -- 4. Cross-tenant call to kickside.kb10.engine:maintenance_worker_authorized must be denied
+                    -- WITHOUT claiming or failing the victim's scheduled maintenance run.
+                    local mres, merr = funcs.new():with_actor(attacker):with_scope(member_scope)
+                        :call("kickside.kb10.engine:maintenance_worker_authorized", {
+                            payload = { kb_id = victim_kb, run_id = (victim_run :: any).id, run_type = "resummarize" },
+                        })
+                    test.is_nil(merr)
+                    test.eq((mres :: any).ok, false)
+                    test.eq((mres :: any).access_denied, true)
+                    local stored_run, stored_err = maintenance_runs.get((victim_run :: any).id)
+                    test.is_nil(stored_err)
+                    test.eq((stored_run :: any).status, "scheduled")
+                    test.is_nil((stored_run :: any).last_error)
+                    test.is_nil((stored_run :: any).finished_at)
+
+                    -- 5. Attacker passing their own kb_id + victim's run_id must be rejected
+                    -- WITHOUT leaking victim_kb in the error message or mutating victim_run.
+                    local spoof_res, spoof_err = funcs.new():with_actor(attacker):with_scope(member_scope)
+                        :call("kickside.kb10.engine:maintenance_worker_authorized", {
+                            payload = { kb_id = attacker_kb, run_id = (victim_run :: any).id, run_type = "resummarize" },
+                        })
+                    test.is_nil(spoof_err)
+                    test.eq((spoof_res :: any).ok, false)
+                    test.is_nil(tostring((spoof_res :: any).job_error or ""):find(victim_kb, 1, true),
+                        "maintenance error must not leak victim component_id: " .. tostring((spoof_res :: any).job_error))
+                    local stored_after, stored_after_err = maintenance_runs.get((victim_run :: any).id)
+                    test.is_nil(stored_after_err)
+                    test.eq((stored_after :: any).status, "scheduled")
+                end)
+                local cdb = assert(sql.get("app:db"))
+                cdb:execute("DELETE FROM kb10_maintenance_runs WHERE component_id = $1", { victim_kb })
+                cdb:execute("DELETE FROM kickside_upload_artifacts WHERE upload_id = $1", { upload_id })
+                cdb:execute("DELETE FROM kickside_uploads WHERE uuid = $1", { upload_id })
+                for _, cid in ipairs({ victim_kb, attacker_kb }) do
+                    cdb:execute("DELETE FROM kickside_component_access WHERE component_id = $1", { cid })
+                    cdb:execute("DELETE FROM kickside_components WHERE component_id = $1", { cid })
+                end
+                cdb:release()
+                store.delete_store(attacker_kb)
+                if not ok then error(err) end
             end)
         end)
     end)

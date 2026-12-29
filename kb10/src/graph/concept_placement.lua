@@ -1,5 +1,6 @@
 local logger = require("logger")
 local errors = require("errors")
+local component = require("component")
 local flow = require("flow")
 local kb_types = require("kb_types")
 local node_store = require("node_store")
@@ -76,6 +77,11 @@ local function run(
         return nil, (errors.new({ message = "extraction_model required", kind = errors.INVALID }) :: error)
     end
 
+    local store_data, auth_err = placement_tools.authorize_graph_access(component_id, store_id, component.ACCESS.WRITE)
+    if auth_err then
+        return nil, auth_err
+    end
+
     local store = node_store
 
     local doc_node, doc_err = store:get_node({ store_id = store_id, node_id = document_node_id })
@@ -107,19 +113,10 @@ local function run(
 
     local concept_context = ""
     local concept_prompt = ""
-    if component_id then
-        -- A store read failure must surface (as an enrichment error) rather than
-        -- silently drop the KB's concept context/prompt, which would place the
-        -- document under a degraded, incomplete taxonomy.
-        local store_data, store_err = store:get_store({ component_id = component_id })
-        if store_err then
-            return nil, (errors.new({ message = "load kb store config failed: " .. tostring(store_err), kind = errors.INTERNAL }) :: error)
-        end
-        if store_data then
-            local config = store_data.config or {}
-            concept_context = config.concept_context or ""
-            concept_prompt = config.concept_prompt or ""
-        end
+    if store_data then
+        local config = store_data.config or {}
+        concept_context = config.concept_context or ""
+        concept_prompt = config.concept_prompt or ""
     end
 
     local additional_prompt = ""
@@ -151,7 +148,7 @@ local function run(
     local tool_context: {[string]: any} = {
         graph_store_id = store_id,
         graph_component_id = component_id,
-        graph_embedding_model = embedding_model,
+        graph_embedding_model = store_data and store_data.embedding_model or nil,
         graph_link_depth = graph_link_depth,
     }
 
