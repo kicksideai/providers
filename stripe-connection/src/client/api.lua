@@ -40,6 +40,10 @@ local function flatten(target: { [string]: string }, prefix: string, value: any)
     if value == nil then return end
     if type(value) == "table" then
         if #value > 0 then
+            if prefix == "expand" and #value == 1 then
+                target["expand[]"] = tostring(value[1])
+                return
+            end
             for index, item in ipairs(value) do
                 flatten(target, prefix .. "[" .. tostring(index - 1) .. "]", item)
             end

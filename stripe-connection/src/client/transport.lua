@@ -99,6 +99,15 @@ local function list_params(opts: any?): { [string]: any }
         if type(opts.created) == "table" then
             params.created = opts.created
         end
+        if type(opts.expand) == "table" and #opts.expand > 0 then
+            local expand_list: { string } = {}
+            for _, field in ipairs(opts.expand) do
+                if type(field) == "string" and field ~= "" then
+                    expand_list[#expand_list + 1] = field
+                end
+            end
+            if #expand_list > 0 then params.expand = expand_list end
+        end
     end
     return params
 end

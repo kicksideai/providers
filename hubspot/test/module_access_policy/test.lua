@@ -130,6 +130,19 @@ local function define_tests()
             test.eq(writer_pol:evaluate(actor, "registry.get", "kickside.hubspot.traits:preset.writer"), "allow")
             test.eq(writer_pol:evaluate(actor, "funcs.call", "kickside.hubspot.traits:read_tool"), "allow")
             test.eq(writer_pol:evaluate(actor, "funcs.call", "kickside.hubspot.traits:write_tool"), "allow")
+
+            -- Scoped CRM attachment_parsers group policy grants fetch_attachment + attachment_fetcher
+            -- without exposing fetch_attachment to general module_access users.
+            local fetcher_entry = registry.get("kickside.hubspot.files:crm_attachment_fetcher_call")
+            test.not_nil(fetcher_entry)
+            test.eq(fetcher_entry.meta.private, true)
+            test.eq(fetcher_entry.data.groups[1], "kickside.crm.files:attachment_parsers")
+            local fetcher_pol = assert(security.policy("kickside.hubspot.files:crm_attachment_fetcher_call"))
+            test.eq(fetcher_pol:evaluate(actor, "funcs.call", "kickside.hubspot.files:fetch_attachment"), "allow")
+            test.eq(fetcher_pol:evaluate(actor, "funcs.call", "kickside.hubspot.traits:write_tool"), "undefined")
+            local decl_pol = assert(security.policy("kickside.hubspot.files:crm_attachment_parser_declaration"))
+            test.eq(decl_pol:evaluate(actor, "registry.get", "kickside.hubspot.files:attachment_fetcher"), "allow")
+            test.eq(decl_pol:evaluate(actor, "registry.find", "kickside.hubspot.files:attachment_fetcher"), "allow")
         end)
     end)
 end

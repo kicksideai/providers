@@ -123,20 +123,17 @@ local function batch_get_object(conn: unknown, ot: string, object_id: string, na
         local results = type(data.results) == "table" and (data.results :: { { [string]: JsonValue } }) or {}
         local row = results[1]
         if type(row) ~= "table" then
-            if not merged then
-                return { success = false, error = "not found", status_code = 404 }, nil
+            return { success = false, error = "not found", status_code = 404 }, nil
+        end
+        if not merged then
+            merged = {}
+            for k, v in pairs(row) do
+                if k ~= "properties" then (merged :: { [string]: JsonValue })[k] = v end
             end
-        else
-            if not merged then
-                merged = {}
-                for k, v in pairs(row) do
-                    if k ~= "properties" then (merged :: { [string]: JsonValue })[k] = v end
-                end
-            end
-            if type(row.properties) == "table" then
-                for k, v in pairs(row.properties :: { [string]: JsonValue }) do
-                    merged_props[k] = v
-                end
+        end
+        if type(row.properties) == "table" then
+            for k, v in pairs(row.properties :: { [string]: JsonValue }) do
+                merged_props[k] = v
             end
         end
     end

@@ -42,6 +42,10 @@ local function fail(code: string, detail: string): Failure
     return { error = code .. ": " .. detail }
 end
 
+local function is_numeric_label(label: string): boolean
+    return label:match("^%d+$") ~= nil or label:match("^0x[%da-f]+$") ~= nil
+end
+
 local function is_blocked_download_host(host: string): boolean
     local h = host:lower()
     if h == "" or h:sub(1, 1) == "." or h:sub(-1) == "." or h:find("..", 1, true) then
@@ -51,8 +55,10 @@ local function is_blocked_download_host(host: string): boolean
     if not h:find(".", 1, true) or not h:match("^[a-z0-9%.%-]+$") then
         return true
     end
-    -- Reject bare IPv4 / octal / decimal / hex numeric host representations.
-    if h:match("^[0-9%.]+$") or h:match("^0x[%da-f]+$") then
+    -- Reject all IPv4 forms (dotted-quad, short-form 127.1, 169.254.43518, octal 0177.0.0.1,
+    -- hex 0x7f.0.0.1, single integer 2130706433) via numeric/hex TLD check.
+    local last_label = h:match("([^%.]+)$") or ""
+    if is_numeric_label(last_label) then
         return true
     end
     if h == "localhost" or h:sub(-10) == ".localhost"

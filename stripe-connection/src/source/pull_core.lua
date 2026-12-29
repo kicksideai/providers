@@ -70,9 +70,6 @@ local function resolve_conn(args: any, keys_only: boolean)
     if cid == "" then
         cid = trim(cfg.connection_id)
     end
-    if cid == "" then
-        cid = trim(req.connection_id)
-    end
 
     local conn, err = transport.connect(cid ~= "" and cid or nil, false)
     if not conn then return nil, err end
@@ -98,26 +95,32 @@ local function normalize_row(kind: string, row: any): { [string]: any }
     return item
 end
 
+local function pad_uint(value: unknown, width: integer): string
+    local n = tonumber(value)
+    if not n or n ~= n or n < 0 or n == math.huge then n = 0 end
+    return string.format("%0" .. tostring(width) .. "d", math.floor(n))
+end
+
 local function row_version(kind: string, row: { [string]: any }): string
     if kind == "revenue_summary" then
         return table.concat({
-            tostring(row.mrr_minor or 0),
-            tostring(row.arr_minor or 0),
-            tostring(row.gross_charges_minor or 0),
-            tostring(row.refunded_minor or 0),
-            tostring(row.net_charges_minor or 0),
-            tostring(row.active_subscriptions or 0),
-            tostring(row.trialing_subscriptions or 0),
-            tostring(row.charge_count or 0),
+            pad_uint(row.mrr_minor, 16),
+            pad_uint(row.arr_minor, 16),
+            pad_uint(row.gross_charges_minor, 16),
+            pad_uint(row.refunded_minor, 16),
+            pad_uint(row.net_charges_minor, 16),
+            pad_uint(row.active_subscriptions, 12),
+            pad_uint(row.trialing_subscriptions, 12),
+            pad_uint(row.charge_count, 12),
         }, ":")
     end
     local parts: { string } = {}
     local ts = row.updated or row.created
-    parts[#parts + 1] = ts ~= nil and tostring(ts) or "0"
+    parts[#parts + 1] = pad_uint(ts, 16)
     if row.status ~= nil then parts[#parts + 1] = tostring(row.status) end
     if row.active ~= nil then parts[#parts + 1] = tostring(row.active) end
-    if row.amount_paid ~= nil then parts[#parts + 1] = tostring(row.amount_paid) end
-    if row.amount_refunded ~= nil then parts[#parts + 1] = tostring(row.amount_refunded) end
+    if row.amount_paid ~= nil then parts[#parts + 1] = pad_uint(row.amount_paid, 16) end
+    if row.amount_refunded ~= nil then parts[#parts + 1] = pad_uint(row.amount_refunded, 16) end
     return table.concat(parts, ":")
 end
 
@@ -167,7 +170,11 @@ local function pull_page(kind: string, args: any, keys_only: boolean)
     if not conn then return nil, err end
 
     if kind == "revenue_summary" then
-        local subs, subs_trunc, subs_failed, subs_err = transport.list_all(conn, transport.list_subscriptions, nil)
+        local subs, subs_trunc, subs_failed, subs_err = transport.list_all(
+            conn,
+            transport.list_subscriptions,
+            { expand = { "data.discounts.coupon" } }
+        )
         if subs_err then return nil, subs_err end
         if subs_failed then return from_result(subs_failed, "pull Stripe subscriptions for revenue_summary"), nil end
 

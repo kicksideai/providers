@@ -392,10 +392,20 @@ local function define_tests()
                 end,
             })
             local redir_res, redir_err = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
-            api._set_http_client_for_test(nil)
             test.is_nil(redir_res)
             test.not_nil(redir_err)
             test.is_true(tostring(redir_err):find("redirected", 1, true) ~= nil, tostring(redir_err))
+
+            api._set_http_client_for_test({
+                request = function(): (any, string?)
+                    return { status_code = 200, body = "<html>not json</html>" }, nil
+                end,
+            })
+            local bad_json_res, bad_json_err = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
+            api._set_http_client_for_test(nil)
+            test.is_nil(bad_json_res)
+            test.not_nil(bad_json_err)
+            test.is_true(errors.is(bad_json_err, errors.INTERNAL), tostring(bad_json_err))
         end)
 
         test.it("URL-encodes object_type segments across all object/property/association helpers (HS-9)", function()

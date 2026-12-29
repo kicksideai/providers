@@ -23,16 +23,34 @@ local function strip_trailing_slash(url: string): string
     return (url:gsub("/+$", ""))
 end
 
+local function is_numeric_label(label: string): boolean
+    return label:match("^%d+$") ~= nil or label:match("^0x[%da-f]+$") ~= nil
+end
+
 local function is_blocked_override_host(host: string): boolean
     local h = host:lower()
-    if h == "" or h == "localhost" or h:sub(-10) == ".localhost" or h:sub(-6) == ".local" or h:sub(-9) == ".internal" then
+    if h == "" or h:sub(1, 1) == "." or h:sub(-1) == "." or h:find("..", 1, true) then
         return true
     end
-    if h == "metadata.goog" or h == "instance-data" or h:sub(-14) == ".instance-data" then
+    -- Reject bracketed IPv6 literals, non-DNS chars, or single-label hostnames.
+    if h:sub(1, 1) == "[" or not h:find(".", 1, true) or not h:match("^[a-z0-9%.%-]+$") then
         return true
     end
-    -- Reject bracketed IPv6 literals and bare IPv4/decimal/hex IP literals.
-    if h:sub(1, 1) == "[" or h:match("^%d+%.%d+%.%d+%.%d+$") or h:match("^%d+$") or h:match("^0x[%da-f]+$") then
+    -- Reject all IPv4 forms (dotted-quad, short-form 127.1, 169.254.43518, octal 0177.0.0.1,
+    -- hex 0x7f.0.0.1, single integer 2130706433) via numeric/hex TLD check.
+    local last_label = h:match("([^%.]+)$") or ""
+    if is_numeric_label(last_label) then
+        return true
+    end
+    if h == "localhost"
+        or h:sub(-10) == ".localhost"
+        or h:sub(-6) == ".local"
+        or h:sub(-9) == ".internal"
+        or h:sub(-10) == ".home.arpa"
+        or h == "metadata.goog"
+        or h:sub(-14) == ".metadata.goog"
+        or h == "instance-data"
+        or h:sub(-14) == ".instance-data" then
         return true
     end
     return false

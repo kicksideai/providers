@@ -99,7 +99,11 @@ function M.get_revenue_summary(args: any)
     if type(args) == "table" and type(args.created) == "table" then
         ch_opts = { created = args.created }
     end
-    local subs, subs_trunc, subs_failed, subs_err = transport.list_all(conn, transport.list_subscriptions, nil)
+    local subs, subs_trunc, subs_failed, subs_err = transport.list_all(
+        conn,
+        transport.list_subscriptions,
+        { expand = { "data.discounts.coupon" } }
+    )
     if subs_err then return nil, subs_err end
     if subs_failed then return tool_result.domain_error(subs_failed.error, error_details(subs_failed)) end
     local charges, ch_trunc, ch_failed, ch_err = transport.list_all(conn, transport.list_charges, ch_opts)

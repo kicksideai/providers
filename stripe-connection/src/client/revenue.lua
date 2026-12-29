@@ -3,13 +3,18 @@
 -- Strictly partitions every total by lowercase ISO currency code so currencies
 -- such as USD, EUR, JPY, and KWD are never summed together.
 -- Handles unit_amount_decimal, tiered pricing, metered indicators, subscription
--- discounts/coupons, and exact amount_captured semantics.
+-- discounts/coupons (including unexpanded discount tracking and strict currency
+-- matching), and exact amount_captured semantics.
 
 local M = {}
 
+local function normalize_currency(raw: unknown): string?
+    if type(raw) ~= "string" then return nil end
+    return raw:lower():match("^%s*([a-z][a-z][a-z])%s*$")
+end
+
 local function ensure_bucket(buckets: { [string]: any }, raw_currency: unknown): any?
-    if type(raw_currency) ~= "string" then return nil end
-    local currency = raw_currency:lower():match("^%s*([a-z][a-z][a-z])%s*$")
+    local currency = normalize_currency(raw_currency)
     if not currency then return nil end
     local bucket = buckets[currency]
     if not bucket then
@@ -24,6 +29,7 @@ local function ensure_bucket(buckets: { [string]: any }, raw_currency: unknown):
             net_charges_minor = 0,
             charge_count = 0,
             unpriced_items = 0,
+            unpriced_discounts = 0,
         }
         buckets[currency] = bucket
     end
@@ -36,7 +42,7 @@ local function finite_number(value: unknown): number?
     return n
 end
 
--- monthly_equivalent converts a recurring line total (minor units) to monthly MRR.
+-- to_monthly converts a recurring line total (minor units) to monthly MRR.
 local function to_monthly(total: number, interval: string?, interval_count: number?): number
     local count = (interval_count and interval_count > 0) and interval_count or 1
     if interval == "month" then return total / count end
@@ -88,31 +94,51 @@ local function tiered_line_total(price: any, quantity: number): number?
     return total
 end
 
-local function collect_coupons(sub: any): { any }
+-- collect_coupons extracts expanded coupon tables AND counts unexpanded string
+-- discount/coupon IDs so missing expansions are surfaced rather than dropped.
+local function collect_coupons(sub: any): ({ any }, integer)
     local coupons: { any } = {}
-    if type(sub.discounts) == "table" then
+    local unexpanded = 0
+    if type(sub.discounts) == "table" and #sub.discounts > 0 then
         for _, disc in ipairs(sub.discounts) do
-            if type(disc) == "table" and type(disc.coupon) == "table" then
-                coupons[#coupons + 1] = disc.coupon
+            if type(disc) == "table" then
+                if type(disc.coupon) == "table" then
+                    coupons[#coupons + 1] = disc.coupon
+                elseif type(disc.coupon) == "string" and disc.coupon ~= "" then
+                    unexpanded = unexpanded + 1
+                end
+            elseif type(disc) == "string" and disc ~= "" then
+                unexpanded = unexpanded + 1
             end
         end
+    elseif type(sub.discount) == "table" then
+        if type(sub.discount.coupon) == "table" then
+            coupons[#coupons + 1] = sub.discount.coupon
+        elseif type(sub.discount.coupon) == "string" and sub.discount.coupon ~= "" then
+            unexpanded = unexpanded + 1
+        end
+    elseif type(sub.discount) == "string" and sub.discount ~= "" then
+        unexpanded = unexpanded + 1
     end
-    if #coupons == 0 and type(sub.discount) == "table" and type(sub.discount.coupon) == "table" then
-        coupons[#coupons + 1] = sub.discount.coupon
-    end
-    return coupons
+    return coupons, unexpanded
 end
 
--- apply_discounts applies subscription coupons (percent_off and currency-matching amount_off)
--- to a subscription's monthly recurring total in a given currency.
+-- apply_discounts applies subscription coupons to a currency bucket's monthly total:
+--   * percent_off is scale-invariant and applies to all currencies on the subscription.
+--   * amount_off strictly requires a matching coupon.currency (never applied across
+--     unrelated currencies); when all items share one billing interval it converts via
+--     that interval, and on synthetic mixed-interval subscriptions it falls back
+--     deterministically to monthly while flagging unpriced_discounts.
 local function apply_discounts(
     sub_mrr: number,
     currency: string,
     coupons: { any },
     interval: string?,
-    interval_count: number?
-): number
+    interval_count: number?,
+    mixed_intervals: boolean
+): (number, integer)
     local adjusted = sub_mrr
+    local unpriced = 0
     for _, coupon in ipairs(coupons) do
         local pct = finite_number(coupon.percent_off)
         if pct and pct > 0 then
@@ -123,14 +149,22 @@ local function apply_discounts(
             end
         end
         local amt = finite_number(coupon.amount_off)
-        local coupon_currency = type(coupon.currency) == "string" and coupon.currency:lower() or nil
-        if amt and amt > 0 and (coupon_currency == nil or coupon_currency == currency) then
-            local monthly_off = to_monthly(amt, interval or "month", interval_count or 1)
-            adjusted = adjusted - monthly_off
+        if amt and amt > 0 then
+            local coupon_currency = normalize_currency(coupon.currency)
+            if coupon_currency == nil then
+                unpriced = unpriced + 1
+            elseif coupon_currency == currency then
+                local eff_interval = mixed_intervals and "month" or (interval or "month")
+                local eff_count = mixed_intervals and 1 or (interval_count or 1)
+                if mixed_intervals then
+                    unpriced = unpriced + 1
+                end
+                adjusted = adjusted - to_monthly(amt, eff_interval, eff_count)
+            end
         end
     end
     if adjusted < 0 then adjusted = 0 end
-    return adjusted
+    return adjusted, unpriced
 end
 
 function M.summarize(subscriptions: { any }?, charges: { any }?): { currencies: { any } }
@@ -148,7 +182,14 @@ function M.summarize(subscriptions: { any }?, charges: { any }?): { currencies: 
             if bucket then
                 if status == "active" then
                     bucket.active_subscriptions = bucket.active_subscriptions + 1
-                    local sub_mrr_by_currency: { [string]: { mrr: number, interval: string?, interval_count: number? } } = {}
+                    local sub_mrr_by_currency: {
+                        [string]: {
+                            mrr: number,
+                            interval: string?,
+                            interval_count: number?,
+                            mixed_intervals: boolean,
+                        }
+                    } = {}
                     for _, item in ipairs(items) do
                         if type(item) == "table" and type(item.price) == "table" then
                             local price = item.price
@@ -157,7 +198,7 @@ function M.summarize(subscriptions: { any }?, charges: { any }?): { currencies: 
                             if item_bucket and recurring then
                                 local usage_type = type(recurring.usage_type) == "string" and recurring.usage_type or "licensed"
                                 local interval = type(recurring.interval) == "string" and recurring.interval or nil
-                                local interval_count = finite_number(recurring.interval_count)
+                                local interval_count = finite_number(recurring.interval_count) or 1
                                 local quantity = finite_number(item.quantity) or 1
                                 local line_total: number? = nil
                                 if usage_type == "metered" then
@@ -182,22 +223,42 @@ function M.summarize(subscriptions: { any }?, charges: { any }?): { currencies: 
                                     local c = item_bucket.currency
                                     local acc = sub_mrr_by_currency[c]
                                     if not acc then
-                                        acc = { mrr = 0, interval = interval, interval_count = interval_count }
+                                        acc = {
+                                            mrr = 0,
+                                            interval = interval,
+                                            interval_count = interval_count,
+                                            mixed_intervals = false,
+                                        }
                                         sub_mrr_by_currency[c] = acc
+                                    elseif acc.interval ~= interval or acc.interval_count ~= interval_count then
+                                        acc.mixed_intervals = true
                                     end
                                     acc.mrr = acc.mrr + mrr
                                 end
                             end
                         end
                     end
-                    local coupons = collect_coupons(sub)
+                    local coupons, unexpanded_discounts = collect_coupons(sub)
+                    if unexpanded_discounts > 0 then
+                        bucket.unpriced_discounts = bucket.unpriced_discounts + unexpanded_discounts
+                    end
                     for c, acc in pairs(sub_mrr_by_currency) do
                         local item_bucket = buckets[c]
                         if item_bucket then
-                            local discounted = #coupons > 0
-                                and apply_discounts(acc.mrr, c, coupons, acc.interval, acc.interval_count)
-                                or acc.mrr
+                            local discounted = acc.mrr
+                            local unpriced = 0
+                            if #coupons > 0 then
+                                discounted, unpriced = apply_discounts(
+                                    acc.mrr,
+                                    c,
+                                    coupons,
+                                    acc.interval,
+                                    acc.interval_count,
+                                    acc.mixed_intervals
+                                )
+                            end
                             item_bucket.mrr_minor = item_bucket.mrr_minor + discounted
+                            item_bucket.unpriced_discounts = item_bucket.unpriced_discounts + unpriced
                         end
                     end
                 elseif status == "trialing" then

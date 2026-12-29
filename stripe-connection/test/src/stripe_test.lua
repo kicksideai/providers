@@ -17,6 +17,7 @@ local test = require("test")
 local json = require("json")
 local funcs = require("funcs")
 local time = require("time")
+local registry = require("registry")
 local config = require("config")
 local output = require("output")
 local api = require("api")
@@ -86,6 +87,15 @@ local function define_tests()
             "http://stripe-proxy.example.com/provider-origins/stripe",
             "https://169.254.169.254/latest/meta-data",
             "https://localhost:8443/stripe",
+            "https://localhost.",
+            "https://metadata.goog.",
+            "https://foo.home.arpa/stripe",
+            "https://foo.metadata.goog/stripe",
+            "https://127.1/stripe",
+            "https://169.254.43518/stripe",
+            "https://0x7f.0.0.1/stripe",
+            "https://0177.0.0.1/stripe",
+            "https://2130706433/stripe",
             "https://user:pass@stripe-proxy.example.com",
         }) do
             config._endpoint_api_override = unsafe_override
@@ -286,6 +296,49 @@ local function define_tests()
         test.eq(eur.currency, "eur")
         test.eq(eur.mrr_minor, 8500)
         test.eq(eur.unpriced_items, 1)
+        test.eq(eur.unpriced_discounts, 0)
+
+        -- ST-9 R1: Unexpanded discount strings, strict coupon currency isolation, and mixed-interval determinism.
+        local edge = revenue.summarize({
+            -- Unexpanded discount ID strings must increment unpriced_discounts (never silently dropped).
+            {
+                status = "active",
+                currency = "usd",
+                discounts = { "di_unexpanded_1" },
+                items = { data = { { quantity = 1, price = { currency = "usd", unit_amount = 5000, recurring = { interval = "month", interval_count = 1 } } } } },
+            },
+            -- Multi-currency coupon check: USD amount_off coupon must NOT reduce EUR bucket; EUR bucket stays 4000.
+            {
+                status = "active",
+                currency = "eur",
+                discounts = { { coupon = { amount_off = 1000, currency = "usd" } } },
+                items = { data = { { quantity = 1, price = { currency = "eur", unit_amount = 4000, recurring = { interval = "month", interval_count = 1 } } } } },
+            },
+            -- Mixed-interval subscription with amount_off: deterministic monthly fallback independent of item order + flags unpriced_discounts.
+            {
+                status = "active",
+                currency = "gbp",
+                discounts = { { coupon = { amount_off = 300, currency = "gbp" } } },
+                items = {
+                    data = {
+                        { quantity = 1, price = { currency = "gbp", unit_amount = 12000, recurring = { interval = "year", interval_count = 1 } } },
+                        { quantity = 1, price = { currency = "gbp", unit_amount = 2000, recurring = { interval = "month", interval_count = 1 } } },
+                    },
+                },
+            },
+        }, {})
+        -- Sorted: eur, gbp, usd
+        test.eq(#edge.currencies, 3)
+        test.eq(edge.currencies[1].currency, "eur")
+        test.eq(edge.currencies[1].mrr_minor, 4000)
+        test.eq(edge.currencies[1].unpriced_discounts, 0)
+        test.eq(edge.currencies[2].currency, "gbp")
+        -- 12000/12 + 2000 - 300 = 2700 regardless of item order!
+        test.eq(edge.currencies[2].mrr_minor, 2700)
+        test.eq(edge.currencies[2].unpriced_discounts, 1)
+        test.eq(edge.currencies[3].currency, "usd")
+        test.eq(edge.currencies[3].mrr_minor, 5000)
+        test.eq(edge.currencies[3].unpriced_discounts, 1)
     end)
 
     -- ─── HTTP client SSRF, Idempotency-Key on DELETE (ST-4), deadline/body/redirect/5xx (ST-5)
@@ -481,6 +534,7 @@ local function define_tests()
         end
 
         local req_count = 0
+        local seen_sub_expand: { string } = {}
         api._http = {
             request = function(_method: string, url: string, opts: any)
                 req_count = req_count + 1
@@ -491,8 +545,8 @@ local function define_tests()
                             status_code = 200,
                             body = json.encode({
                                 data = {
-                                    { id = "cus_1", email = "a@example.test", created = 1700000000 },
-                                    { id = "cus_2", email = "b@example.test", created = 1700000100 },
+                                    { id = "cus_1", email = "a@example.test", created = 90 },
+                                    { id = "cus_2", email = "b@example.test", created = 100 },
                                 },
                                 has_more = true,
                             }),
@@ -508,6 +562,7 @@ local function define_tests()
                     }, nil
                 end
                 if url:find("/v1/subscriptions", 1, true) then
+                    seen_sub_expand[#seen_sub_expand + 1] = tostring((opts.query and opts.query["expand[]"]) or "")
                     local sa = opts.query and opts.query.starting_after
                     if not sa then
                         return {
@@ -552,8 +607,16 @@ local function define_tests()
         test.is_true(type(p1.items[1].dedup_key) == "string" and p1.items[1].dedup_key ~= "")
         test.eq(p1.items[1].payload.provider, "stripe-connection")
         test.eq(p1.items[1].payload.id, "cus_1")
-        test.eq(p1.items[1].occurred_at, "2023-11-14T22:13:20Z")
+        test.eq(p1.items[1].occurred_at, "1970-01-01T00:01:30Z")
+        -- R1: source_version must be strictly bytewise-monotonic ("90" < "100" when zero-padded!).
+        test.is_true(p1.items[1].source_version < p1.items[2].source_version,
+            tostring(p1.items[1].source_version) .. " must sort < " .. tostring(p1.items[2].source_version))
         test.eq(seen_cids[1], "conn-cfg-1")
+
+        -- R1: dead req.connection_id must NOT be accepted as connection selector when config.connection_id is absent.
+        local prev_cids_len = #seen_cids
+        pull_core.pull("customers", { cursor = nil, connection_id = "conn-dead-top-level", config = {} })
+        test.eq(seen_cids[prev_cids_len + 1], "")
 
         -- Page 2 with object cursor -> terminal page still has non-nil object next_cursor.
         local p2, err2 = pull_core.pull("customers", { cursor = p1.next_cursor, config = { connection_id = "conn-cfg-1" }, limit = 2 })
@@ -582,7 +645,8 @@ local function define_tests()
         test.eq(#k2.keys, 1)
         test.eq(k2.keys[1].item_key, "stripe:customers:cus_3")
 
-        -- revenue_summary paginates across both subscription pages (1000 + 2000 = 3000 MRR).
+        -- revenue_summary paginates across both subscription pages (1000 + 2000 = 3000 MRR)
+        -- AND sends expand[]=data.discounts.coupon on every subscription list page.
         local rev_page, rev_err = pull_core.pull("revenue_summary", { cursor = nil, config = { connection_id = "conn-cfg-1" } })
         test.eq(rev_err, nil)
         test.eq(rev_page.success, true)
@@ -592,6 +656,25 @@ local function define_tests()
         test.eq(rev_page.items[1].item_key, "stripe:revenue_summary:usd")
         test.eq(rev_page.items[1].payload.mrr_minor, 3000)
         test.eq(rev_page.items[1].payload.subscriptions_truncated, false)
+        test.eq(#seen_sub_expand, 2)
+        test.eq(seen_sub_expand[1], "data.discounts.coupon")
+        test.eq(seen_sub_expand[2], "data.discounts.coupon")
+
+        -- Validate pull & error envelopes directly against the live kickside.data:pullable output schema.
+        local contract_entry = assert(registry.get("kickside.data:pullable"))
+        local methods = (contract_entry.data and contract_entry.data.methods) or contract_entry.methods
+        local schema = json.decode(methods[1].output_schemas[1].definition)
+        local allowed_top = schema.properties
+        local allowed_item = schema["$defs"].DataSourceItem.properties
+        local allowed_err = schema["$defs"].DataError.properties
+        for k, _ in pairs(p1) do
+            test.not_nil(allowed_top[k], "undeclared pullable top-level field: " .. tostring(k))
+        end
+        for k, _ in pairs(p1.items[1]) do
+            test.not_nil(allowed_item[k], "undeclared DataSourceItem field: " .. tostring(k))
+        end
+        test.eq(type(p1.next_cursor), "table")
+        test.eq(type(p1.has_more), "boolean")
 
         -- Error envelopes: provider 401 -> DataError with auth_expired=true and NO items/next_cursor/has_more.
         local err_page, err_call = pull_core.pull("invoices", { cursor = nil, config = { connection_id = "conn-cfg-1" } })
@@ -602,6 +685,12 @@ local function define_tests()
         test.eq(err_page.items, nil)
         test.eq(err_page.next_cursor, nil)
         test.eq(err_page.has_more, nil)
+        for k, _ in pairs(err_page) do
+            test.not_nil(allowed_top[k], "undeclared pullable error-envelope field: " .. tostring(k))
+        end
+        for k, _ in pairs(err_page.error) do
+            test.not_nil(allowed_err[k], "undeclared DataError field: " .. tostring(k))
+        end
 
         -- Invalid non-object cursor -> DataError.
         local bad_cur = pull_core.pull("customers", { cursor = "cus_1", config = { connection_id = "conn-cfg-1" } })

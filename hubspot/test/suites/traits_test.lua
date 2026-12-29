@@ -407,6 +407,24 @@ local function define_tests()
             test.eq(record.id, "42")
             test.eq(record.properties.custom_portal_property_001, "val_custom_portal_property_001")
             test.eq(record.properties.custom_portal_property_250, "val_custom_portal_property_250")
+
+            -- Concurrent delete mid-read: if chunk 2 returns empty results, fail with 404 instead of partial record.
+            local chunk_num = 0
+            transport.connect = function(): (any, any) return { api_key = "pat" }, nil end
+            transport.list_properties = function(): any return { success = true, data = { results = definitions } } end
+            transport.batch_read_objects = function(_conn: any, _ot: string, ids: any, props: any): any
+                chunk_num = chunk_num + 1
+                if chunk_num == 2 then
+                    return { success = true, data = { results = {} } }
+                end
+                local map: { [string]: string } = {}
+                for _, p in ipairs(props) do map[p] = "val_" .. p end
+                return { success = true, data = { results = { { id = ids[1], properties = map } } } }
+            end
+            local deleted_mid_read: any = read_tool.handler({ action = "get_object", object_type = "contacts", object_id = "42" })
+            for key, value in pairs(saved) do transport[key] = value end
+            test.is_false(deleted_mid_read.success)
+            test.eq(deleted_mid_read.status_code, 404)
         end)
 
         test.it("handles NaN/inf offsets and limits safely in list_properties and list_pipelines (HS-10)", function()

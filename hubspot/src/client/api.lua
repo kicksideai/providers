@@ -196,13 +196,15 @@ local function ok(ok_codes: StatusSet?, status: integer): boolean
     return status == 200 or status == 201 or status == 204
 end
 
-local function decode_success(response: Response, evidence: config.PageEvidence?): unknown
+local function decode_success(response: Response, evidence: config.PageEvidence?): (unknown?, error?)
     if response.status_code == 204 or response.body == nil or response.body == "" then
-        return nil
+        return nil, nil
     end
     local body = response.body :: string
     local parsed, decode_err = json.decode(body)
-    if decode_err or parsed == nil then return response.body end
+    if decode_err or parsed == nil then
+        return nil, errors.new({ kind = errors.INTERNAL, message = "HubSpot returned an invalid JSON response" })
+    end
     -- Source mapping needs to distinguish a null property from an omitted one.
     -- Keep the usual decode for readers, raw payloads, nested JSON and paging.
     if evidence and body:find("null", 1, true) then
@@ -220,7 +222,7 @@ local function decode_success(response: Response, evidence: config.PageEvidence?
             end
         end
     end
-    return parsed
+    return parsed, nil
 end
 
 -- remaining_ms(deadline) -> the milliseconds left before the caller's
@@ -274,7 +276,9 @@ function M.request(conn: types.Conn, method: string, path: string, body: JsonVal
         end
 
         if ok(ok_codes, response.status_code) then
-            return ({ success = true, data = decode_success(response, evidence), status_code = response.status_code :: integer } :: types.Result)
+            local decoded, decode_err = decode_success(response, evidence)
+            if decode_err then return nil, decode_err end
+            return ({ success = true, data = decoded, status_code = response.status_code :: integer } :: types.Result)
         end
 
         local wait_ms = M.retry_after_ms(response)
