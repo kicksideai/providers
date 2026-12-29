@@ -6,11 +6,9 @@
 
 `kickside/vercel` splits agent permissions into three role-scoped capabilities and two MCP presets:
 
-| Entry | Role | Tools Included | Policy (`intent: tool_access`) |
-| --- | --- | --- | --- |
-| `kickside.vercel.traits:vercel_reader` | Inspection | All 8 read tools (`VercelGetUser`, `VercelListProjects`, `VercelGetProject`, `VercelListDeployments`, `VercelGetDeployment`, `VercelGetDeploymentEvents`, `VercelListDomains`, `VercelListEnvVars`) | `kickside.vercel.security:reader_tools` |
-| `kickside.vercel.traits:vercel_deployer` | Release Management | All 8 read tools + `VercelRedeploy`, `VercelPromoteDeployment`, `VercelRollbackDeployment`, `VercelCancelDeployment` | `kickside.vercel.security:operator_tools` |
-| `kickside.vercel.traits:vercel_operator` | Full Operations | All 8 read tools + all 5 write tools including `VercelUpsertEnvVar` | `kickside.vercel.security:operator_tools` |
+- `kickside.vercel.traits:vercel_reader` (Inspection, policy `kickside.vercel.security:reader_tools`) — all 8 read tools (`VercelGetUser`, `VercelListProjects`, `VercelGetProject`, `VercelListDeployments`, `VercelGetDeployment`, `VercelGetDeploymentEvents`, `VercelListDomains`, `VercelListEnvVars`).
+- `kickside.vercel.traits:vercel_deployer` (Release Management, policy `kickside.vercel.security:operator_tools`) — all 8 read tools plus `VercelRedeploy`, `VercelPromoteDeployment`, `VercelRollbackDeployment`, and `VercelCancelDeployment`.
+- `kickside.vercel.traits:vercel_operator` (Full Operations, policy `kickside.vercel.security:operator_tools`) — all 8 read tools plus all 5 write tools including `VercelUpsertEnvVar`.
 
 MCP presets:
 - `kickside.vercel.traits:preset.reader` — 8 read-only tools (`state.read`).
