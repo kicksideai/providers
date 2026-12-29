@@ -8,7 +8,7 @@ entries:
     meta:
       comment: Shared pull implementation for Stripe Connection data sources.
     source: file://pull_core.lua
-    modules: [ctx]
+    modules: [ctx, time]
     imports:
       transport: kickside.stripe_connection.client:transport
       revenue: kickside.stripe_connection.client:revenue
@@ -22,6 +22,7 @@ entries:
         - kickside.stripe_connection.security:secret_context_read
         - kickside.stripe_connection.security:deny_private_http
         - kickside.stripe_connection.security:deny_plain_http
+        - kickside.stripe_connection.security:deny_metadata_http
     source: file://pull.lua
     method: customers
     imports:

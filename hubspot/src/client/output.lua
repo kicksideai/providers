@@ -22,7 +22,19 @@ local function is_sensitive_key(key: unknown): boolean
         or name:find("cookie", 1, true) ~= nil
 end
 
+local function scrub_text(text: unknown): string
+    local value = tostring(text or "")
+    if value == "" then return "" end
+    value = value:gsub("[Bb]earer%s+[%w_%-%.%+/=]+", "Bearer " .. REDACTED)
+    value = value:gsub("pat%-[%w]+%-[%w%-]+", REDACTED)
+    value = value:gsub("hapikey=[^%s&\"']+", "hapikey=" .. REDACTED)
+    return value
+end
+
 local function sanitize(value: JsonValue, seen: Seen?): JsonValue
+    if type(value) == "string" then
+        return scrub_text(value)
+    end
     if type(value) ~= "table" then return value end
     seen = seen or {}
     if seen[value] then return "[circular]" end
@@ -42,6 +54,7 @@ local function sanitize(value: JsonValue, seen: Seen?): JsonValue
     return out
 end
 
+M.scrub_text = scrub_text
 M.sanitize = sanitize
 
 return M

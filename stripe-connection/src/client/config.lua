@@ -1,7 +1,8 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Stripe Connection endpoint allowlist and API key validation.
 -- Strictly allows only https://api.stripe.com (default port 443, no userinfo,
--- no query, no fragment) to eliminate SSRF vectors.
+-- no query, no fragment) or an explicit host-configured HTTPS endpoint_api override
+-- (blocking plain http://, userinfo, control chars, private/metadata targets).
 
 local registry = require("registry")
 
@@ -20,6 +21,21 @@ M._endpoint_api_override = nil :: string?
 
 local function strip_trailing_slash(url: string): string
     return (url:gsub("/+$", ""))
+end
+
+local function is_blocked_override_host(host: string): boolean
+    local h = host:lower()
+    if h == "" or h == "localhost" or h:sub(-10) == ".localhost" or h:sub(-6) == ".local" or h:sub(-9) == ".internal" then
+        return true
+    end
+    if h == "metadata.goog" or h == "instance-data" or h:sub(-14) == ".instance-data" then
+        return true
+    end
+    -- Reject bracketed IPv6 literals and bare IPv4/decimal/hex IP literals.
+    if h:sub(1, 1) == "[" or h:match("^%d+%.%d+%.%d+%.%d+$") or h:match("^%d+$") or h:match("^0x[%da-f]+$") then
+        return true
+    end
+    return false
 end
 
 function M.configured_api_base(): string
@@ -43,39 +59,20 @@ function M.configured_api_base(): string
     return M.DEFAULT_API_BASE
 end
 
--- validate_api_base permits strictly https://api.stripe.com (optional trailing slash),
--- or the exact host-configured kickside.stripe_connection:endpoint_api override when set.
-function M.validate_api_base(raw: unknown): (string?, string?)
-    local configured = M.configured_api_base()
-    if raw == nil or raw == "" then
-        return configured, nil
-    end
-    if type(raw) ~= "string" then
-        return nil, "Stripe API base URL must be a string"
-    end
-    local value = raw:match("^%s*(.-)%s*$")
-    if not value or value == "" then
-        return configured, nil
-    end
-    -- Reject any control chars, whitespace, query strings, fragments, or userinfo.
-    if value:find("[%c%s%?#]") then
+local function validate_https_url(value: string, configured: string): (string?, string?)
+    -- Reject any control chars, whitespace, backslashes, query strings, or fragments.
+    if value:find("[%c%s%?#\\]") then
         return nil, "Stripe API base URL must not contain whitespace, query parameters, or fragments"
     end
     local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$")
-    if not scheme or not rest then
+    if not scheme or not rest or rest == "" then
+        return nil, "Stripe API base URL must use https://"
+    end
+    if scheme:lower() ~= "https" then
         return nil, "Stripe API base URL must use https://"
     end
     if rest:find("@", 1, true) then
         return nil, "Stripe API base URL must not contain credentials"
-    end
-    if configured ~= M.DEFAULT_API_BASE and strip_trailing_slash(value) == configured then
-        if scheme:lower() ~= "http" and scheme:lower() ~= "https" then
-            return nil, "Stripe API base URL must use http:// or https://"
-        end
-        return configured, nil
-    end
-    if scheme:lower() ~= "https" then
-        return nil, "Stripe API base URL must use https://"
     end
     local authority, path = rest:match("^([^/]+)(/.*)$")
     if not authority then
@@ -83,11 +80,26 @@ function M.validate_api_base(raw: unknown): (string?, string?)
     end
     local host, port = authority:match("^([^:]+):(.*)$")
     if host then
-        if port ~= "443" then
-            return nil, "Stripe API base URL must use the default HTTPS port (443)"
+        if not port:match("^%d+$") then
+            return nil, "Stripe API base URL has an invalid port"
         end
     else
         host = authority
+        port = nil
+    end
+
+    if configured ~= M.DEFAULT_API_BASE and strip_trailing_slash(value) == configured then
+        if is_blocked_override_host(host) then
+            return nil, "Stripe API base URL override must target a public HTTPS hostname"
+        end
+        if path:find("..", 1, true) then
+            return nil, "Stripe API base URL must not contain path traversal"
+        end
+        return configured, nil
+    end
+
+    if port and port ~= "443" then
+        return nil, "Stripe API base URL must use the default HTTPS port (443)"
     end
     if host:lower() ~= ALLOWED_HOST then
         return nil, "Stripe API base URL must point to https://api.stripe.com"
@@ -96,6 +108,23 @@ function M.validate_api_base(raw: unknown): (string?, string?)
         return nil, "Stripe API base URL must not include a custom path"
     end
     return M.DEFAULT_API_BASE, nil
+end
+
+-- validate_api_base permits strictly https://api.stripe.com (optional trailing slash),
+-- or an explicit host-configured HTTPS kickside.stripe_connection:endpoint_api override.
+function M.validate_api_base(raw: unknown): (string?, string?)
+    local configured = M.configured_api_base()
+    if raw == nil or raw == "" then
+        return validate_https_url(configured, configured)
+    end
+    if type(raw) ~= "string" then
+        return nil, "Stripe API base URL must be a string"
+    end
+    local value = raw:match("^%s*(.-)%s*$")
+    if not value or value == "" then
+        return validate_https_url(configured, configured)
+    end
+    return validate_https_url(value, configured)
 end
 
 -- validate_api_key checks shape and extracts account mode ("live" or "test").

@@ -14,13 +14,18 @@ local VALID_REFUND_REASONS = {
     requested_by_customer = true,
 }
 
-local function connection_id(args: any): string?
-    if type(args) == "table" and type(args.connection_id) == "string" and args.connection_id ~= "" then
-        return args.connection_id
-    end
+local function resolve_connection_id(args: any): (string?, string?)
     local configured = ctx.get("connection_id")
-    if type(configured) == "string" and configured ~= "" then return configured end
-    return nil
+    local bound = type(configured) == "string" and configured ~= "" and configured or nil
+    local requested = type(args) == "table" and type(args.connection_id) == "string" and args.connection_id ~= ""
+        and args.connection_id or nil
+    if bound then
+        if requested and requested ~= bound then
+            return nil, "connection_id is pinned by the trait and cannot be overridden"
+        end
+        return bound, nil
+    end
+    return requested, nil
 end
 
 local function require_confirm_and_key(args: any): (string?, string?)
@@ -57,16 +62,23 @@ end
 function M.create_refund(args: any)
     local idem_key, verr = require_confirm_and_key(args)
     if not idem_key then return tool_result.domain_error(verr) end
+    local has_charge = type(args.charge) == "string" and args.charge ~= ""
+    local has_pi = type(args.payment_intent) == "string" and args.payment_intent ~= ""
+    if has_charge and has_pi then
+        return tool_result.domain_error("provide either charge or payment_intent, not both")
+    end
     if args.reason ~= nil and args.reason ~= "" then
         if type(args.reason) ~= "string" or not VALID_REFUND_REASONS[args.reason] then
             return tool_result.domain_error("reason must be one of: duplicate, fraudulent, requested_by_customer")
         end
     end
-    local conn, err = transport.connect(connection_id(args), true)
+    local cid, override_err = resolve_connection_id(args)
+    if override_err then return tool_result.domain_error(override_err) end
+    local conn, err = transport.connect(cid, true)
     if not conn then return nil, err end
     local res, req_err = transport.create_refund(conn, {
-        charge = type(args.charge) == "string" and args.charge or nil,
-        payment_intent = type(args.payment_intent) == "string" and args.payment_intent or nil,
+        charge = has_charge and args.charge or nil,
+        payment_intent = has_pi and args.payment_intent or nil,
         amount = args.amount,
         reason = type(args.reason) == "string" and args.reason or nil,
     }, idem_key)
@@ -80,7 +92,9 @@ function M.cancel_subscription(args: any)
     if type(args.subscription_id) ~= "string" or args.subscription_id == "" then
         return tool_result.domain_error("subscription_id is required")
     end
-    local conn, err = transport.connect(connection_id(args), true)
+    local cid, override_err = resolve_connection_id(args)
+    if override_err then return tool_result.domain_error(override_err) end
+    local conn, err = transport.connect(cid, true)
     if not conn then return nil, err end
     local res, req_err = transport.cancel_subscription(
         conn,

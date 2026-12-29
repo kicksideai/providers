@@ -1,4 +1,5 @@
 local test = require("test")
+local funcs = require("funcs")
 local core = require("pull_core")
 local api = require("api")
 local transport = require("transport")
@@ -1004,6 +1005,83 @@ local function define_tests()
             })
             local failures = conformance.format_failures(result)
             test.eq(result.success, true, type(failures) == "string" and failures or tostring(failures or ""))
+        end)
+
+        test.it("never advances archived_hw mid-pass across unordered archived pages (HS-3)", function()
+            local fake: any = { calls = 0 }
+            function fake.connect(component_id: string?): (any, any?)
+                return { component_id = component_id, api_key = "pat" }, nil
+            end
+            function fake.list_objects(_conn: any, _object_type: string, query: any): any
+                fake.calls = fake.calls + 1
+                if not query.after then
+                    -- Page 1 has a NEWER archived item (2026-06-05) and continues to p2.
+                    return { success = true, data = {
+                        results = {
+                            { id = "a-newer", archived = true, properties = { firstname = "Newer", lastmodifieddate = "2026-06-05T00:00:00Z" }, updatedAt = "2026-06-05T00:00:00Z" },
+                        },
+                        paging = { next = { after = "p2" } },
+                    } }
+                end
+                -- Page 2 has an OLDER archived item (2026-06-03) that is still > pass-start archived_hw (2026-06-01),
+                -- plus a previously-seen item (2026-05-01) that must be filtered out.
+                return { success = true, data = {
+                    results = {
+                        { id = "a-older-new", archived = true, properties = { firstname = "Mid", lastmodifieddate = "2026-06-03T00:00:00Z" }, updatedAt = "2026-06-03T00:00:00Z" },
+                        { id = "a-already-seen", archived = true, properties = { firstname = "Old", lastmodifieddate = "2026-05-01T00:00:00Z" }, updatedAt = "2026-05-01T00:00:00Z" },
+                    },
+                } }
+            end
+
+            local start_cursor = {
+                phase = "live_archived",
+                active_hw = "2026-06-05T00:00:00Z",
+                archived_hw = "2026-06-01T00:00:00Z",
+                connection_id = "conn1",
+                object_type = "contacts",
+            }
+            local p1 = core.pull({ cursor = start_cursor, config = { connection_id = "conn1" }, limit = 1 }, { object_type = "contacts" }, { transport = fake })
+            test.eq(p1.success, true)
+            test.eq(p1.has_more, true)
+            test.eq(#p1.items, 1)
+            test.eq(p1.items[1].item_key, "hubspot:contacts:a-newer")
+            -- archived_hw MUST remain at pass-start 2026-06-01 while archived_pass_max records 2026-06-05!
+            test.eq(p1.next_cursor.archived_hw, "2026-06-01T00:00:00Z")
+            test.eq(p1.next_cursor.archived_pass_max, "2026-06-05T00:00:00Z")
+
+            local p2 = core.pull({ cursor = p1.next_cursor, config = { connection_id = "conn1" }, limit = 2 }, { object_type = "contacts" }, { transport = fake })
+            test.eq(p2.success, true)
+            test.eq(p2.has_more, false)
+            test.eq(#p2.items, 1, "older-timestamp record on page 2 must NOT be dropped")
+            test.eq(p2.items[1].item_key, "hubspot:contacts:a-older-new")
+            test.eq(p2.items[1].op, "delete")
+            -- On final page, archived_hw commits to pass max (2026-06-05) and archived_pass_max clears.
+            test.eq(p2.next_cursor.archived_hw, "2026-06-05T00:00:00Z")
+            test.is_nil(p2.next_cursor.archived_pass_max)
+            test.eq(p2.next_cursor.phase, "live_active")
+        end)
+
+        test.it("gives bound ctx component_id precedence over req.component_id and config.connection_id in pull and sink (HS-5)", function()
+            local pull_res, pull_err = funcs.new()
+                :with_context({ component_id = "conn-bound" })
+                :call("app.suites:ctx_precedence_probe", {
+                    mode = "pull",
+                    req_component_id = "conn-hijack",
+                    cfg_connection_id = "conn-hijack-cfg",
+                })
+            test.is_nil(pull_err)
+            test.eq(pull_res.seen[1], "conn-bound")
+            test.eq(pull_res.page.success, true)
+
+            local sink_res, sink_err = funcs.new()
+                :with_context({ component_id = "conn-bound" })
+                :call("app.suites:ctx_precedence_probe", {
+                    mode = "sink",
+                    cfg_connection_id = "conn-hijack-cfg",
+                })
+            test.is_nil(sink_err)
+            test.eq(sink_res.seen[1], "conn-bound")
+            test.eq(sink_res.res.success, true)
         end)
     end)
 end

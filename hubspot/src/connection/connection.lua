@@ -6,7 +6,7 @@ local M = {}
 
 type StatusResult = { success: boolean, status: string?, details: unknown?, error: string? }
 type SimpleResult = { success: boolean, error: string?, status_code: integer?, details: unknown? }
-type ResourceRow = { type: string, id: string, name: string }
+type ResourceRow = { type: string, id: string, name: string, selectable: boolean }
 type DiscoverResult = { success: boolean, resources: { ResourceRow }?, error: string?, status_code: integer?, details: unknown? }
 
 local function open(): (types.Conn?, error?)
@@ -20,9 +20,15 @@ local function titleize(s: string): string
     return s:sub(1, 1):upper() .. s:sub(2)
 end
 
--- A failed HubSpot answer: its message, HTTP status and error body.
+-- A failed HubSpot answer: its message and HTTP status, keeping structured
+-- 4xx details while never forwarding raw 5xx or non-table upstream bodies.
 local function hubspot_failure(result: types.Result): SimpleResult
-    return { success = false, error = result.error, status_code = result.status_code, details = result.data }
+    local status = result.status_code
+    local details: unknown = nil
+    if (not status or status < 500) and type(result.data) == "table" then
+        details = result.data
+    end
+    return { success = false, error = result.error, status_code = status, details = details }
 end
 
 function M.test_connection(_args: unknown): (SimpleResult?, error?)
@@ -45,7 +51,7 @@ end
 function M.object_resources(): { ResourceRow }
     local resources: { ResourceRow } = {}
     for _, object_type in ipairs(transport.OBJECT_TYPES) do
-        resources[#resources + 1] = { type = "hubspot_object", id = object_type, name = titleize(object_type) }
+        resources[#resources + 1] = { type = "hubspot_object", id = object_type, name = titleize(object_type), selectable = true }
     end
     return resources
 end

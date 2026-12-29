@@ -14,6 +14,7 @@ entries:
       comment: Canonical HubSpot CRM pull pagination, cursor, hydration, and conformance coverage.
     source: file://pull_core_test.lua
     method: run
+    modules: [funcs]
     imports:
       api: kickside.hubspot.client:api
       transport: kickside.hubspot.client:transport
@@ -21,6 +22,15 @@ entries:
       pull_core: kickside.hubspot.source:pull_core
       conformance: kickside.automation.testing:pullable_conformance
       test: wippy.test:test
+
+  - name: ctx_precedence_probe
+    kind: function.lua
+    source: file://ctx_precedence_probe.lua
+    method: run
+    modules: [ctx]
+    imports:
+      pull_core: kickside.hubspot.source:pull_core
+      sink: kickside.hubspot.sink:object_sink
 
   - name: writable_port_validation_test
     kind: function.lua
@@ -71,6 +81,7 @@ entries:
     modules: [json, time]
     imports:
       api: kickside.hubspot.client:api
+      output: kickside.hubspot.client:output
       test: wippy.test:test
       types: kickside.hubspot.client:types
     method: run

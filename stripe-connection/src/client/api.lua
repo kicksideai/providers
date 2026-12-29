@@ -1,15 +1,21 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Stripe REST client for kickside/stripe-connection.
 -- Encodes bracketed form/query parameters, preserves exact minor-unit amounts,
--- validates https://api.stripe.com before every call, and never leaks secrets.
+-- validates https://api.stripe.com before every call, honors caller deadlines,
+-- bounds response size, blocks off-origin redirects, and never leaks secrets
+-- or raw 5xx/non-JSON upstream bodies.
 
 local http_client = require("http_client")
 local json = require("json")
+local time = require("time")
 local config = require("config")
 local output = require("output")
 local types = require("types")
 
 local M = {}
+
+M.MAX_RESPONSE_BODY = 10 * 1024 * 1024
+M.DEFAULT_TIMEOUT_S = 30
 
 -- Test seam so deterministic unit & harness suites never touch private IPs or the network.
 M._http = http_client
@@ -26,7 +32,7 @@ function M.minor_amount(value: unknown): integer?
     end
     if type(value) ~= "number" and type(value) ~= "string" then return nil end
     local number = tonumber(value)
-    if not number or number < 0 or number > 9007199254740991 or number % 1 ~= 0 then return nil end
+    if not number or number ~= number or number < 0 or number > 9007199254740991 or number % 1 ~= 0 then return nil end
     return math.floor(number)
 end
 
@@ -80,6 +86,64 @@ local function valid_path(path: string): boolean
         and not path:find("..", 1, true)
 end
 
+local function origin_of(url: string): string?
+    local scheme, authority = url:match("^([A-Za-z][A-Za-z0-9+.-]*)://([^/%?#]+)")
+    if not scheme or not authority then return nil end
+    local host, port = authority:match("^([^:]+):(%d+)$")
+    if host then
+        if scheme:lower() == "https" and port == "443" then
+            authority = host
+        end
+    end
+    return scheme:lower() .. "://" .. authority:lower()
+end
+
+local function resolve_timeout(conn: types.Conn, opts: { timeout: string? }?): (string?, error?)
+    local timeout_s = M.DEFAULT_TIMEOUT_S
+    if opts and type(opts.timeout) == "string" and opts.timeout ~= "" then
+        local parsed_s = tonumber(opts.timeout:match("^(%d+)s$"))
+        if parsed_s and parsed_s >= 1 and parsed_s < timeout_s then
+            timeout_s = math.floor(parsed_s)
+        elseif not conn.deadline or conn.deadline == "" then
+            return opts.timeout, nil
+        end
+    end
+    if type(conn.deadline) == "string" and conn.deadline ~= "" then
+        local parsed, parse_err = time.parse(time.RFC3339, conn.deadline)
+        if parse_err or not parsed then
+            return nil, errors.new({
+                kind = errors.INVALID,
+                message = "Invalid Stripe request deadline",
+            })
+        end
+        local remaining_s = math.floor(parsed:sub(time.now()):seconds())
+        if remaining_s < 1 then
+            return nil, errors.new({
+                kind = errors.TIMEOUT,
+                retryable = true,
+                message = "Stripe request deadline elapsed",
+            })
+        end
+        if remaining_s < timeout_s then
+            timeout_s = remaining_s
+        end
+    end
+    return tostring(timeout_s) .. "s", nil
+end
+
+local function safe_4xx_error_data(body: any, key: string): any?
+    if type(body) ~= "table" or type(body.error) ~= "table" then return nil end
+    local err_obj = body.error
+    local out: { [string]: any } = {}
+    if type(err_obj.type) == "string" then out.type = output.scrub_text(err_obj.type, key) end
+    if type(err_obj.code) == "string" then out.code = output.scrub_text(err_obj.code, key) end
+    if type(err_obj.param) == "string" then out.param = output.scrub_text(err_obj.param, key) end
+    if type(err_obj.decline_code) == "string" then out.decline_code = output.scrub_text(err_obj.decline_code, key) end
+    if type(err_obj.message) == "string" then out.message = output.scrub_text(err_obj.message, key) end
+    if next(out) == nil then return nil end
+    return { error = out }
+end
+
 function M.request(
     conn: types.Conn,
     method: string,
@@ -98,6 +162,10 @@ function M.request(
     if not key then
         return nil, errors.new({ kind = errors.INVALID, message = key_err or "Invalid Stripe API key" })
     end
+    local timeout_str, timeout_err = resolve_timeout(conn, opts)
+    if not timeout_str then
+        return nil, timeout_err
+    end
 
     local request_options: { [string]: any } = {
         headers = {
@@ -106,42 +174,56 @@ function M.request(
             ["User-Agent"] = "kickside-stripe-connection/1.0",
             ["Stripe-Version"] = config.STRIPE_VERSION,
         },
-        timeout = (opts and opts.timeout) or "30s",
+        timeout = timeout_str,
+        max_response_body = M.MAX_RESPONSE_BODY,
     }
     if method == "GET" or method == "DELETE" then
         local query = M.flat(params)
         if next(query) ~= nil then request_options.query = query end
     else
         request_options.form = M.flat(params)
-        if opts and type(opts.idempotency_key) == "string" and opts.idempotency_key ~= "" then
-            request_options.headers["Idempotency-Key"] = opts.idempotency_key
-        end
+    end
+    if method ~= "GET" and opts and type(opts.idempotency_key) == "string" and opts.idempotency_key ~= "" then
+        request_options.headers["Idempotency-Key"] = opts.idempotency_key
     end
 
     local response, transport_err = M._http.request(method, base_url .. path, request_options)
     if transport_err then
         return nil, errors.new({
             kind = errors.UNAVAILABLE,
-            retryable = true,
+            retryable = method == "GET",
             message = "Stripe request failed: " .. output.scrub_text(transport_err, key),
         })
     end
     if type(response) ~= "table" then
         return nil, errors.new({
             kind = errors.UNAVAILABLE,
-            retryable = true,
+            retryable = method == "GET",
             message = "Stripe returned no response",
         })
     end
 
+    -- Verify the final response URL did not redirect off-origin or downgrade scheme.
+    if type(response.url) == "string" and response.url ~= "" then
+        local expected_origin = origin_of(base_url)
+        local final_origin = origin_of(response.url)
+        if not expected_origin or not final_origin or final_origin ~= expected_origin then
+            return nil, errors.new({
+                kind = errors.UNAVAILABLE,
+                retryable = false,
+                message = "Stripe request was redirected to an unexpected host",
+            })
+        end
+    end
+
     local status = math.floor(tonumber(response.status_code) or 0)
     local body: any = nil
+    local body_is_json = false
     if type(response.body) == "string" and response.body ~= "" then
-        local decoded = json.decode(response.body)
-        if type(decoded) == "table" then
+        local decoded, decode_err = json.decode(response.body)
+        if not decode_err and type(decoded) == "table" then
             body = decoded
-        else
-            body = { raw = output.scrub_text(response.body, key) }
+            body_is_json = true
         end
     end
 
@@ -155,6 +237,12 @@ function M.request(
     end
 
     if status >= 200 and status < 300 then
+        if type(response.body) == "string" and response.body ~= "" and not body_is_json then
+            return nil, errors.new({
+                kind = errors.INTERNAL,
+                message = "Stripe returned an invalid JSON response",
+            })
+        end
         return {
             success = true,
             status_code = status,
@@ -164,7 +252,19 @@ function M.request(
     end
 
     local code, retryable = classify_status(status)
-    local message = "Stripe request failed"
+    if status >= 500 or status == 0 then
+        return {
+            success = false,
+            status_code = status,
+            error = "Stripe service unavailable (HTTP " .. tostring(status) .. ")",
+            error_code = code,
+            retryable = retryable,
+            data = nil,
+            request_id = request_id,
+        }, nil
+    end
+
+    local message = "Stripe request failed (HTTP " .. tostring(status) .. ")"
     if type(body) == "table" and type(body.error) == "table" and type(body.error.message) == "string" then
         message = output.scrub_text(body.error.message, key)
     end
@@ -174,7 +274,7 @@ function M.request(
         error = message,
         error_code = code,
         retryable = retryable,
-        data = output.sanitize(body, key),
+        data = safe_4xx_error_data(body, key),
         request_id = request_id,
     }, nil
 end

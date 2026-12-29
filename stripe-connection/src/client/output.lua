@@ -36,7 +36,7 @@ function M.scrub_text(text: unknown, secret: string?): string
     value = value:gsub("[rs]k_live_[%w_]+", REDACTED)
     value = value:gsub("[rs]k_test_[%w_]+", REDACTED)
     value = value:gsub("whsec_[%w_]+", REDACTED)
-    value = value:gsub("Bearer%s+[%w_%-%.]+", "Bearer " .. REDACTED)
+    value = value:gsub("[Bb]earer%s+[%w_%-%.%+/=]+", "Bearer " .. REDACTED)
     return value
 end
 

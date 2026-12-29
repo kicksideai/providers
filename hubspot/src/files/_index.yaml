@@ -25,7 +25,12 @@ entries:
   - name: fetch_attachment
     kind: function.lua
     security:
-      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
+      policies:
+        - kickside.hubspot.security:secret_context_dispatch
+        - kickside.hubspot.security:secret_context_read
+        - kickside.hubspot.security:deny_private_http
+        - kickside.hubspot.security:deny_plain_http
+        - kickside.hubspot.security:deny_metadata_http
     meta:
       comment: Resolve a HubSpot file id to bounded bytes for the declared uploads attachment fetcher.
     source: file://functions.lua

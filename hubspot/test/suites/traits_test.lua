@@ -369,6 +369,69 @@ local function define_tests()
             test.eq(rejected.status_code, 404)
             test.eq(rejected.data.category, "OBJECT_NOT_FOUND")
         end)
+
+        test.it("chunks get_object via POST batch_read_objects when portal has hundreds of properties to avoid HTTP 414 (HS-4)", function()
+            local saved = {
+                connect = transport.connect,
+                list_properties = transport.list_properties,
+                get_object = transport.get_object,
+                batch_read_objects = transport.batch_read_objects,
+            }
+            local get_calls = 0
+            local batch_calls: { any } = {}
+            local definitions: { any } = {}
+            for i = 1, 250 do
+                definitions[i] = { name = string.format("custom_portal_property_%03d", i) }
+            end
+            transport.connect = function(): (any, any) return { api_key = "pat" }, nil end
+            transport.list_properties = function(): any return { success = true, data = { results = definitions } } end
+            transport.get_object = function(): any
+                get_calls = get_calls + 1
+                return { success = true, data = { id = "1", properties = {} } }
+            end
+            transport.batch_read_objects = function(_conn: any, ot: string, ids: any, props: any): any
+                batch_calls[#batch_calls + 1] = { ot = ot, ids = ids, props = props }
+                local map: { [string]: string } = {}
+                for _, p in ipairs(props) do map[p] = "val_" .. p end
+                return { success = true, data = { results = { { id = ids[1], properties = map, createdAt = "2026-01-01T00:00:00Z" } } } }
+            end
+
+            local record: any = read_tool.handler({ action = "get_object", object_type = "contacts", object_id = "42" })
+            for key, value in pairs(saved) do transport[key] = value end
+
+            test.eq(get_calls, 0, "must use POST batch_read_objects instead of oversized GET query")
+            test.eq(#batch_calls, 3)
+            test.eq(#batch_calls[1].props, 100)
+            test.eq(#batch_calls[2].props, 100)
+            test.eq(#batch_calls[3].props, 50)
+            test.eq(record.id, "42")
+            test.eq(record.properties.custom_portal_property_001, "val_custom_portal_property_001")
+            test.eq(record.properties.custom_portal_property_250, "val_custom_portal_property_250")
+        end)
+
+        test.it("handles NaN/inf offsets and limits safely in list_properties and list_pipelines (HS-10)", function()
+            local saved = {
+                connect = transport.connect,
+                list_properties = transport.list_properties,
+                list_pipelines = transport.list_pipelines,
+            }
+            transport.connect = function(): (any, any) return { api_key = "pat" }, nil end
+            transport.list_properties = function(): any
+                return { success = true, data = { results = { { name = "p1", label = "P1", type = "string", fieldType = "text", groupName = "g" } } } }
+            end
+            transport.list_pipelines = function(): any
+                return { success = true, data = { results = { { id = "pipe1", label = "Sales", displayOrder = 0 } } } }
+            end
+            local props_res: any = read_tool.handler({ action = "list_properties", object_type = "deals", after = "nan", limit = 0 / 0 })
+            local pipes_res: any = read_tool.handler({ action = "list_pipelines", object_type = "deals", after = "nan", limit = math.huge })
+            for key, value in pairs(saved) do transport[key] = value end
+
+            test.eq(props_res.count, 1)
+            test.eq(props_res.after, "0")
+            test.eq(props_res.properties[1].name, "p1")
+            test.eq(#pipes_res.results, 1)
+            test.eq(pipes_res.results[1].id, "pipe1")
+        end)
     end)
 end
 

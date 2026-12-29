@@ -12,15 +12,32 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.hubspot:*
-    - kickside.hubspot.client:*
-    - kickside.hubspot.connection:*
-    - kickside.hubspot.files:*
-    - kickside.hubspot.security:*
-    - kickside.hubspot.sink:*
-    - kickside.hubspot.source:*
-    - kickside.hubspot.traits:*
-    - kickside.hubspot.ui:*
+    - kickside.hubspot:endpoints
+    - kickside.hubspot.client:config_defaults
+    - kickside.hubspot.client:default_field_mapping.standard
+    - kickside.hubspot.connection:hubspot_connection
+    - kickside.hubspot.connection:get_status
+    - kickside.hubspot.connection:test_connection
+    - kickside.hubspot.connection:discover_resources
+    - kickside.hubspot.connection:delete
+    - kickside.hubspot.sink:crm_sink
+    - kickside.hubspot.sink:crm
+    - kickside.hubspot.sink:write_crm
+    - kickside.hubspot.source:crm_source
+    - kickside.hubspot.source:crm
+    - kickside.hubspot.source:pull_crm
+    - kickside.hubspot.source:pull_crm_keys
+    - kickside.hubspot.source:association_source
+    - kickside.hubspot.source:crm_associations
+    - kickside.hubspot.source:pull_associations
+    - kickside.hubspot.source:pull_association_keys
+    - kickside.hubspot.traits:reader
+    - kickside.hubspot.traits:writer
+    - kickside.hubspot.traits:preset.reader
+    - kickside.hubspot.traits:preset.writer
+    - kickside.hubspot.traits:read_tool
+    - kickside.hubspot.traits:write_tool
+    - kickside.hubspot.ui:picker_view
     actions:
     - registry.get
     - registry.find
@@ -32,6 +49,7 @@ entries:
     - funcs.call
     - funcs.security
     effect: allow
+
 - name: module_runtime
   kind: security.policy
   meta:
@@ -39,15 +57,32 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.hubspot:*
-    - kickside.hubspot.client:*
-    - kickside.hubspot.connection:*
-    - kickside.hubspot.files:*
-    - kickside.hubspot.security:*
-    - kickside.hubspot.sink:*
-    - kickside.hubspot.source:*
-    - kickside.hubspot.traits:*
-    - kickside.hubspot.ui:*
+    - kickside.hubspot:endpoints
+    - kickside.hubspot.client:config_defaults
+    - kickside.hubspot.client:default_field_mapping.standard
+    - kickside.hubspot.connection:hubspot_connection
+    - kickside.hubspot.connection:get_status
+    - kickside.hubspot.connection:test_connection
+    - kickside.hubspot.connection:discover_resources
+    - kickside.hubspot.connection:delete
+    - kickside.hubspot.sink:crm_sink
+    - kickside.hubspot.sink:crm
+    - kickside.hubspot.sink:write_crm
+    - kickside.hubspot.source:crm_source
+    - kickside.hubspot.source:crm
+    - kickside.hubspot.source:pull_crm
+    - kickside.hubspot.source:pull_crm_keys
+    - kickside.hubspot.source:association_source
+    - kickside.hubspot.source:crm_associations
+    - kickside.hubspot.source:pull_associations
+    - kickside.hubspot.source:pull_association_keys
+    - kickside.hubspot.traits:reader
+    - kickside.hubspot.traits:writer
+    - kickside.hubspot.traits:preset.reader
+    - kickside.hubspot.traits:preset.writer
+    - kickside.hubspot.traits:read_tool
+    - kickside.hubspot.traits:write_tool
+    - kickside.hubspot.ui:picker_view
     actions:
     - registry.get
     - registry.find
@@ -58,4 +93,37 @@ entries:
     - contract.security
     - funcs.call
     - funcs.security
+    effect: allow
+
+- name: reader_tools
+  kind: security.policy
+  meta:
+    title: HubSpot Reader
+    surface: kickside.hubspot
+    intent: tool_access
+    comment: Read HubSpot CRM contacts, companies, deals, tasks, meetings, notes, emails, calls, owners, pipelines, and properties.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+    - kickside.hubspot.traits:reader
+    - kickside.hubspot.traits:preset.reader
+    - kickside.hubspot.traits:read_tool
+    effect: allow
+
+- name: writer_tools
+  kind: security.policy
+  meta:
+    title: HubSpot Writer
+    surface: kickside.hubspot
+    intent: tool_access
+    comment: Read and approval-gated write access to HubSpot CRM contacts, companies, deals, and tasks.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+    - kickside.hubspot.traits:writer
+    - kickside.hubspot.traits:preset.writer
+    - kickside.hubspot.traits:read_tool
+    - kickside.hubspot.traits:write_tool
     effect: allow

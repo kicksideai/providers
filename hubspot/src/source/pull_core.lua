@@ -34,6 +34,7 @@ type Row = {
 type Cursor = {
     phase: string?, after: string?, active_hw: string?,
     active_hw_ids: { string }?, archived_hw: string?,
+    archived_pass_max: string?,
     tie_ts: string?, tie_last_id: string?, resume_ts: string?,
     connection_id: string?, object_type: string?,
 }
@@ -452,15 +453,17 @@ local function pull_page(request: unknown, opts: Opts?, deps: Deps?, keys_only: 
         return data_error.invalid_config("HubSpot source transport is unavailable")
     end
     local tp = candidate :: Transport
-    -- The connection instance reaches this call three ways: the test seam, the
-    -- request field the reconcile key listing carries, and the component context
-    -- a binding open installs.
+    -- Connection authority precedence:
+    --   1. deps.component_id (internal unit-test seam)
+    --   2. ctx.get("component_id") (authoritative bound context from contract open)
+    --   3. req.component_id (reconcile pull_keys only, per automation/round/pull.lua)
+    --   4. config.connection_id (fallback when invoked without a binding context)
     local component_id = trim(deps.component_id)
     if component_id == "" then
-        component_id = trim(req.component_id)
-    end
-    if component_id == "" then
         component_id = trim(ctx.get("component_id"))
+    end
+    if component_id == "" and keys_only then
+        component_id = trim(req.component_id)
     end
 
     local config = type(req.config) == "table" and req.config :: Config or {}

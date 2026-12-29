@@ -6,6 +6,8 @@ local tool_result = require("tool_result")
 local DEFAULT_LIMIT = 25
 local MAX_LIMIT = 100
 local MAX_FILTERS = 6
+local MAX_GET_PROPERTIES_URL_BYTES = 1500
+local BATCH_PROPERTY_CHUNK = 100
 
 type JsonValue = nil | boolean | number | string | { JsonValue } | { [string]: JsonValue }
 type Query = { [string]: string | number }
@@ -70,17 +72,79 @@ local function connection_id(): string?
 end
 
 local function clamp_limit(args: Args): number
-    local n = tonumber(args.limit) or DEFAULT_LIMIT
+    local n = tonumber(args.limit)
+    if not n or n ~= n or n == math.huge or n == -math.huge then
+        return DEFAULT_LIMIT
+    end
     if n < 1 then n = 1 end
     if n > MAX_LIMIT then n = MAX_LIMIT end
     return math.floor(n)
 end
 
-local function props_csv(args: Args): string?
+local function parse_offset(raw: unknown): number
+    local n = tonumber(raw)
+    if not n or n ~= n or n == math.huge or n == -math.huge or n < 0 then
+        return 0
+    end
+    return math.floor(n)
+end
+
+local function prop_list(args: Args): { string }?
     if type(args.properties) == "table" and #(args.properties :: { string }) > 0 then
-        return table.concat(args.properties :: { string }, ",")
+        local out: { string } = {}
+        for _, item in ipairs(args.properties :: { unknown }) do
+            if type(item) == "string" and item ~= "" then out[#out + 1] = item end
+        end
+        if #out > 0 then return out end
     end
     return nil
+end
+
+local function props_csv(args: Args): string?
+    local list = prop_list(args)
+    if list then return table.concat(list, ",") end
+    return nil
+end
+
+-- Reads one record across chunked POST /batch/read calls when the requested
+-- property list would risk HTTP 414 URI Too Long on GET /objects/{type}/{id}.
+local function batch_get_object(conn: unknown, ot: string, object_id: string, names: { string }): (unknown?, error?)
+    local merged: { [string]: JsonValue }? = nil
+    local merged_props: { [string]: JsonValue } = {}
+    for start_idx = 1, #names, BATCH_PROPERTY_CHUNK do
+        local chunk: { string } = {}
+        for idx = start_idx, math.min(#names, start_idx + BATCH_PROPERTY_CHUNK - 1) do
+            chunk[#chunk + 1] = names[idx]
+        end
+        local res, req_err = transport.batch_read_objects(conn, ot, { object_id }, chunk)
+        if not res then return nil, req_err end
+        if not res.success then return res, nil end
+        local data = type(res.data) == "table" and (res.data :: { results: unknown? }) or {}
+        local results = type(data.results) == "table" and (data.results :: { { [string]: JsonValue } }) or {}
+        local row = results[1]
+        if type(row) ~= "table" then
+            if not merged then
+                return { success = false, error = "not found", status_code = 404 }, nil
+            end
+        else
+            if not merged then
+                merged = {}
+                for k, v in pairs(row) do
+                    if k ~= "properties" then (merged :: { [string]: JsonValue })[k] = v end
+                end
+            end
+            if type(row.properties) == "table" then
+                for k, v in pairs(row.properties :: { [string]: JsonValue }) do
+                    merged_props[k] = v
+                end
+            end
+        end
+    end
+    if not merged then
+        return { success = false, error = "not found", status_code = 404 }, nil
+    end
+    (merged :: { [string]: JsonValue }).properties = merged_props
+    return { success = true, status_code = 200, data = merged }, nil
 end
 
 local function present(value: unknown): boolean
@@ -168,18 +232,27 @@ local function handler(args: Args): (unknown, error?)
         local ot, terr = require_type(args)
         if not ot then return tool_result.domain_error(terr) end
         if not args.object_id or args.object_id == "" then return tool_result.domain_error("object_id required for get_object") end
-        local q: Query = {}
-        local p = props_csv(args)
-        if not p then
+        local names = prop_list(args)
+        if not names then
             local definitions, definitions_err = transport.list_properties(conn, ot)
             if not definitions then return nil, definitions_err end
             if not definitions.success then return tool_result.domain_error(definitions.error, definitions) end
-            local names: {string} = {}
-            for _, property in ipairs(definitions.data.results or {}) do names[#names + 1] = property.name end
-            p = table.concat(names, ",")
+            local def_data = type(definitions.data) == "table" and (definitions.data :: PropertyData) or ({} :: PropertyData)
+            names = {}
+            for _, property in ipairs(def_data.results or {}) do
+                if type(property.name) == "string" and property.name ~= "" then
+                    names[#names + 1] = property.name :: string
+                end
+            end
         end
-        q.properties = p
-        result, request_err = transport.get_object(conn, ot, args.object_id, q)
+        local csv = table.concat(names :: { string }, ",")
+        if #csv > MAX_GET_PROPERTIES_URL_BYTES then
+            result, request_err = batch_get_object(conn, ot, args.object_id, names :: { string })
+        else
+            local q: Query = {}
+            if csv ~= "" then q.properties = csv end
+            result, request_err = transport.get_object(conn, ot, args.object_id, q)
+        end
     elseif action == "search_objects" then
         local ot, terr = require_type(args)
         if not ot then return tool_result.domain_error(terr) end
@@ -236,7 +309,7 @@ local function handler(args: Args): (unknown, error?)
         local property_data = type(data) == "table" and (data :: PropertyData) or ({} :: PropertyData)
         local list = property_data.results or {}
         local out: { Property } = {}
-        local offset = math.max(0, math.floor(tonumber(args.after) or 0))
+        local offset = parse_offset(args.after)
         local limit = clamp_limit(args)
         local total = #list
         for index = offset + 1, math.min(total, offset + limit) do
@@ -274,7 +347,7 @@ local function handler(args: Args): (unknown, error?)
         local page = type(data) == "table" and (data :: PipelinePage) or ({} :: PipelinePage)
         local rows: { Pipeline } = {}
         local source = page.results or {}
-        local offset = math.max(0, math.floor(tonumber(args.after) or 0))
+        local offset = parse_offset(args.after)
         local limit = clamp_limit(args)
         for index = offset + 1, math.min(#source, offset + limit) do
             local pipeline = source[index]

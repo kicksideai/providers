@@ -182,6 +182,35 @@ local function define_tests()
             out = fetcher.fetch_attachment({ ref = "1" })
             test.eq(out.error, "no_access: download HTTP 403")
         end)
+
+        test.it("rejects unsafe signed download URLs and unsafe redirects before returning bytes (HS-2)", function()
+            local unsafe_urls = {
+                "http://cdn.example.test/signed/abc",
+                "https://169.254.169.254/latest/meta-data/",
+                "https://127.0.0.1/internal",
+                "https://10.0.0.5/secret",
+                "https://[::1]/secret",
+                "https://localhost/secret",
+                "https://metadata.google.internal/computeMetadata/v1/",
+                "https://user:pass@cdn.example.test/signed/abc",
+                "https://cdn.example.test:8443/signed/abc",
+                "https://2130706433/secret",
+                "file:///etc/passwd",
+            }
+            for _, bad_url in ipairs(unsafe_urls) do
+                local calls = stub({ signed = { success = true, status_code = 200, data = { url = bad_url } } })
+                local out = fetcher.fetch_attachment({ ref = "1" })
+                test.eq(calls.http, 0, "must not download unsafe URL " .. bad_url)
+                test.is_true(tostring(out.error):find("^download_failed:") ~= nil, bad_url .. " -> " .. tostring(out.error))
+                test.is_nil(out.bytes)
+            end
+
+            -- Unsafe redirect target on response.url must also be rejected.
+            stub({ response = { status_code = 200, url = "http://169.254.169.254/latest/meta-data/", body = "secret" } })
+            local redirected = fetcher.fetch_attachment({ ref = "1" })
+            test.is_true(tostring(redirected.error):find("^download_failed:") ~= nil, tostring(redirected.error))
+            test.is_nil(redirected.bytes)
+        end)
     end)
 
     test.describe("HubSpot attachment.fetcher declaration", function()

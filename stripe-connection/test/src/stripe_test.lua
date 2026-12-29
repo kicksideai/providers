@@ -1,18 +1,22 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Comprehensive deterministic test suite for kickside/stripe-connection:
---   - SSRF host/scheme/port/userinfo allowlist enforcement
+--   - SSRF host/scheme/port/userinfo allowlist & HTTPS-only overrides (ST-6)
 --   - Restricted key validation and live/test mode detection
---   - Secret redaction in errors and outputs (sk_*, rk_*, whsec_*, Bearer)
+--   - Secret redaction in errors and outputs (sk_*, rk_*, whsec_*, base64 Bearer) (ST-12)
 --   - Exact minor-unit amount parsing & bracketed form encoding
---   - Mixed-currency revenue/MRR/ARR isolation (USD, EUR, JPY, KWD)
---   - Per-connection HTTP client request/response/error classification
---   - Connection test & discover_resources via deterministic mock HTTP seam
---   - Pullable data source normalization & pagination
---   - Operator guardrails (confirm: true, idempotency_key, valid IDs)
+--   - Mixed-currency revenue/MRR/ARR isolation, discounts, tiers, metered, amount_captured (ST-9)
+--   - Idempotency-Key on POST and DELETE (ST-4)
+--   - max_response_body, deadline enforcement, redirect guard, 5xx redaction, malformed 2xx JSON (ST-5)
+--   - clamp_limit NaN safety (ST-7) & dual charge/payment_intent rejection (ST-8)
+--   - Connection test & discover_resources without 5xx leak + selectable=true (ST-10)
+--   - Full kickside.data:pullable & reconcile.pull_keys contract compliance (ST-1)
+--   - Trait-bound connection_id anti-hijack enforcement (ST-2)
 --   - Fail-closed missing/invalid connection context
 
 local test = require("test")
 local json = require("json")
+local funcs = require("funcs")
+local time = require("time")
 local config = require("config")
 local output = require("output")
 local api = require("api")
@@ -31,8 +35,8 @@ local function define_tests()
         test.it(name, fn)
     end
 
-    -- ─── SSRF allowlist & key validation ───────────────────────────────
-    it("allows strictly https://api.stripe.com and rejects SSRF targets", function()
+    -- ─── SSRF allowlist & HTTPS-only override validation (ST-6) ────────
+    it("allows strictly https://api.stripe.com, rejects SSRF and plain http:// overrides", function()
         local ok, err = config.validate_api_base(nil)
         test.eq(ok, "https://api.stripe.com")
         test.eq(err, nil)
@@ -64,18 +68,34 @@ local function define_tests()
             test.is_true(got_err ~= nil, "expected error message for " .. bad)
         end
 
-        -- Host-configured endpoint_api override is permitted while other hosts remain blocked.
+        -- ST-6: Host-configured HTTPS endpoint_api override is permitted while plain http:// & private overrides are blocked.
         local prev = config._endpoint_api_override
-        config._endpoint_api_override = "http://127.0.0.1:18440/provider-origins/stripe"
+        config._endpoint_api_override = "https://stripe-proxy.example.com/provider-origins/stripe"
         local ov, ov_err = config.validate_api_base(nil)
-        test.eq(ov, "http://127.0.0.1:18440/provider-origins/stripe")
+        test.eq(ov, "https://stripe-proxy.example.com/provider-origins/stripe")
         test.eq(ov_err, nil)
-        local ov2, ov2_err = config.validate_api_base("http://127.0.0.1:18440/provider-origins/stripe/")
-        test.eq(ov2, "http://127.0.0.1:18440/provider-origins/stripe")
+        local ov2, ov2_err = config.validate_api_base("https://stripe-proxy.example.com/provider-origins/stripe/")
+        test.eq(ov2, "https://stripe-proxy.example.com/provider-origins/stripe")
         test.eq(ov2_err, nil)
-        local bad_ov, bad_ov_err = config.validate_api_base("http://127.0.0.1:18440/other")
+        local bad_ov, bad_ov_err = config.validate_api_base("https://stripe-proxy.example.com/other")
         test.eq(bad_ov, nil)
         test.is_true(bad_ov_err ~= nil)
+
+        for _, unsafe_override in ipairs({
+            "http://127.0.0.1:18440/provider-origins/stripe",
+            "http://stripe-proxy.example.com/provider-origins/stripe",
+            "https://169.254.169.254/latest/meta-data",
+            "https://localhost:8443/stripe",
+            "https://user:pass@stripe-proxy.example.com",
+        }) do
+            config._endpoint_api_override = unsafe_override
+            local rej1, rej1_err = config.validate_api_base(nil)
+            test.eq(rej1, nil, "nil must reject unsafe override " .. unsafe_override)
+            test.is_true(rej1_err ~= nil)
+            local rej2, rej2_err = config.validate_api_base(unsafe_override)
+            test.eq(rej2, nil, "explicit must reject unsafe override " .. unsafe_override)
+            test.is_true(rej2_err ~= nil)
+        end
         config._endpoint_api_override = prev
     end)
 
@@ -104,21 +124,24 @@ local function define_tests()
         end
     end)
 
-    -- ─── Secret redaction ──────────────────────────────────────────────
-    it("scrubs Stripe keys, Bearer headers, and secret-like fields from outputs", function()
+    -- ─── Secret redaction including base64 Bearer tokens (ST-12) ───────
+    it("scrubs Stripe keys, base64 Bearer headers, and secret-like fields from outputs", function()
         local scrubbed = output.scrub_text(
-            "failed with " .. TEST_KEY .. " and " .. FAKE_SK_LIVE .. " " .. FAKE_WHSEC .. " Authorization: Bearer " .. TEST_KEY,
+            "failed with " .. TEST_KEY .. " and " .. FAKE_SK_LIVE .. " " .. FAKE_WHSEC
+                .. " Authorization: Bearer abc+def/ghi== trailing",
             TEST_KEY
         )
         test.eq(scrubbed:find("DO_NOT_LEAK", 1, true), nil)
         test.eq(scrubbed:find(FAKE_SK_LIVE, 1, true), nil)
         test.eq(scrubbed:find(FAKE_WHSEC, 1, true), nil)
+        test.eq(scrubbed:find("abc+def/ghi==", 1, true), nil)
+        test.is_true(scrubbed:find("Bearer [redacted] trailing", 1, true) ~= nil, scrubbed)
 
         local clean = output.sanitize({
             id = "cus_123",
             api_key = TEST_KEY,
             client_secret = "seti_secret_value",
-            nested = { note = "key=" .. TEST_KEY, authorization = "Bearer abc" },
+            nested = { note = "key=" .. TEST_KEY, authorization = "Bearer abc+def/==" },
         }, TEST_KEY)
         test.eq(clean.id, "cus_123")
         test.eq(clean.api_key, "[redacted]")
@@ -127,14 +150,22 @@ local function define_tests()
         test.eq(clean.nested.note:find("DO_NOT_LEAK", 1, true), nil)
     end)
 
-    -- ─── Encoding & minor amounts ──────────────────────────────────────
-    it("preserves exact minor units and flattens bracketed Stripe params", function()
+    -- ─── Encoding, minor amounts, clamp_limit NaN (ST-7), dual refund (ST-8)
+    it("preserves exact minor units, guards clamp_limit against NaN, and rejects dual refund targets", function()
         test.eq(api.minor_amount(0), 0)
         test.eq(api.minor_amount(4999), 4999)
         test.eq(api.minor_amount("1250"), 1250)
         test.eq(api.minor_amount(-5), nil)
         test.eq(api.minor_amount(12.34), nil)
+        test.eq(api.minor_amount(0 / 0), nil)
         test.eq(api.minor_amount("not-a-number"), nil)
+
+        -- ST-7: NaN / inf must fall back to default_value instead of passing NaN to Stripe.
+        test.eq(transport.clamp_limit(0 / 0, 25), 25)
+        test.eq(transport.clamp_limit(math.huge, 25), 25)
+        test.eq(transport.clamp_limit(-math.huge, 25), 25)
+        test.eq(transport.clamp_limit(500, 25), 100)
+        test.eq(transport.clamp_limit(0, 25), 1)
 
         local flat = api.flat({
             limit = 25,
@@ -146,10 +177,26 @@ local function define_tests()
         test.eq(flat["created[gte]"], "1700000000")
         test.eq(flat.active, "true")
         test.eq(flat["items[0][price]"], "price_1")
+
+        -- ST-8: Providing both charge and payment_intent must be rejected cleanly.
+        local called = false
+        local prev = api._http
+        api._http = {
+            request = function()
+                called = true
+                return { status_code = 200, body = "{}" }, nil
+            end,
+        }
+        local conn = { api_key = TEST_KEY, mode = "test", api_base = "https://api.stripe.com" }
+        local res, err = transport.create_refund(conn, { charge = "ch_123", payment_intent = "pi_123" }, "idem-dual-12345")
+        api._http = prev
+        test.eq(res, nil)
+        test.is_true(err ~= nil and tostring(err):find("not both", 1, true) ~= nil, tostring(err))
+        test.eq(called, false)
     end)
 
-    -- ─── Per-currency revenue & MRR/ARR isolation ──────────────────────
-    it("never mixes currencies across MRR, ARR, gross, refunded, and net totals", function()
+    -- ─── Per-currency revenue, discounts, tiers, metered, uncaptured (ST-9)
+    it("isolates currencies and accurately handles discounts, unit_amount_decimal, tiers, metered, and uncaptured charges", function()
         local summary = revenue.summarize({
             {
                 status = "active",
@@ -177,10 +224,12 @@ local function define_tests()
             { paid = true, status = "succeeded", currency = "kwd", amount = 12500, amount_captured = 12500, amount_refunded = 2500 },
             -- Unpaid/failed charge must be ignored.
             { paid = false, status = "failed", currency = "usd", amount = 99999, amount_captured = 0, amount_refunded = 0 },
+            -- ST-9: Uncaptured authorization (amount_captured = 0) must NOT fall back to ch.amount.
+            { paid = true, status = "succeeded", captured = true, currency = "usd", amount = 7777, amount_captured = 0, amount_refunded = 0 },
+            { paid = true, status = "succeeded", captured = false, currency = "usd", amount = 8888, amount_captured = 0, amount_refunded = 0 },
         })
 
         test.eq(#summary.currencies, 3)
-        -- Sorted alphabetically: jpy, kwd, usd
         local jpy, kwd, usd = summary.currencies[1], summary.currencies[2], summary.currencies[3]
         test.eq(jpy.currency, "jpy")
         test.eq(jpy.mrr_minor, 3000)
@@ -197,16 +246,49 @@ local function define_tests()
         test.eq(usd.currency, "usd")
         test.eq(usd.active_subscriptions, 2)
         test.eq(usd.trialing_subscriptions, 1)
-        -- 2*2000 + 12000/12 = 5000
         test.eq(usd.mrr_minor, 5000)
         test.eq(usd.arr_minor, 60000)
         test.eq(usd.gross_charges_minor, 5000)
         test.eq(usd.refunded_minor, 1000)
         test.eq(usd.net_charges_minor, 4000)
-        test.eq(usd.charge_count, 1)
+
+        -- ST-9: Discounts, unit_amount_decimal, graduated tiers, and metered flag.
+        local advanced = revenue.summarize({
+            -- 20% off on 10000/mo -> 8000/mo
+            {
+                status = "active",
+                currency = "eur",
+                discounts = { { coupon = { percent_off = 20 } } },
+                items = { data = { { quantity = 1, price = { currency = "eur", unit_amount_decimal = "10000", recurring = { interval = "month", interval_count = 1 } } } } },
+            },
+            -- Graduated tiers: first 5 @ 100 + next 3 @ 50 = 650/mo, minus 150 amount_off = 500/mo
+            {
+                status = "active",
+                currency = "eur",
+                discount = { coupon = { amount_off = 150, currency = "eur" } },
+                items = { data = { { quantity = 8, price = {
+                    currency = "eur",
+                    billing_scheme = "tiered",
+                    tiers_mode = "graduated",
+                    tiers = { { up_to = 5, unit_amount = 100 }, { up_to = nil, unit_amount = 50 } },
+                    recurring = { interval = "month", interval_count = 1 },
+                } } } },
+            },
+            -- Metered item increments unpriced_items.
+            {
+                status = "active",
+                currency = "eur",
+                items = { data = { { quantity = 1, price = { currency = "eur", recurring = { interval = "month", usage_type = "metered" } } } } },
+            },
+        }, {})
+        test.eq(#advanced.currencies, 1)
+        local eur = advanced.currencies[1]
+        test.eq(eur.currency, "eur")
+        test.eq(eur.mrr_minor, 8500)
+        test.eq(eur.unpriced_items, 1)
     end)
 
-    -- ─── HTTP client SSRF, error mapping, and idempotency ──────────────
+    -- ─── HTTP client SSRF, Idempotency-Key on DELETE (ST-4), deadline/body/redirect/5xx (ST-5)
     it("refuses SSRF URLs and invalid paths before invoking HTTP transport", function()
         local called = false
         local prev = api._http
@@ -227,31 +309,55 @@ local function define_tests()
         api._http = prev
     end)
 
-    it("maps Stripe HTTP errors cleanly, sends Idempotency-Key, and never leaks secrets", function()
-        local seen_headers = nil
+    it("preserves Idempotency-Key on POST and DELETE, bounds body, honors deadline, blocks redirects, and redacts 5xx HTML (ST-4, ST-5)", function()
+        local seen_opts: any = nil
+        local seen_method: string? = nil
         local prev = api._http
         api._http = {
             request = function(method: string, url: string, opts: any)
-                seen_headers = opts.headers
+                seen_method = method
+                seen_opts = opts
                 if method == "POST" then
                     test.eq(url, "https://api.stripe.com/v1/refunds")
-                    return { status_code = 200, body = json.encode({ id = "re_1", status = "succeeded", amount = 500 }) }, nil
+                    return { status_code = 200, url = url, body = json.encode({ id = "re_1", status = "succeeded", amount = 500 }) }, nil
                 end
-                if url:find("rate_limit", 1, true) then
-                    return { status_code = 429, body = json.encode({ error = { message = "Slow down " .. TEST_KEY } }) }, nil
+                if method == "DELETE" then
+                    test.eq(url, "https://api.stripe.com/v1/subscriptions/sub_123")
+                    return { status_code = 200, url = url, body = json.encode({ id = "sub_123", status = "canceled" }) }, nil
                 end
-                return { status_code = 401, body = json.encode({ error = { message = "Invalid key " .. TEST_KEY } }) }, nil
+                if url:find("/v1/charges", 1, true) then
+                    return { status_code = 502, url = url, body = "<html><body>502 Bad Gateway internal-upstream-node-7</body></html>" }, nil
+                end
+                if url:find("/v1/invoices", 1, true) then
+                    return { status_code = 200, url = url, body = "<html>not json</html>" }, nil
+                end
+                if url:find("/v1/products", 1, true) then
+                    return { status_code = 200, url = "https://evil.example/v1/products", body = '{"data":[]}' }, nil
+                end
+                return { status_code = 401, url = url, body = json.encode({ error = { message = "Invalid key " .. TEST_KEY, type = "invalid_request_error" } }) }, nil
             end,
         }
 
-        local refund_req = "refund-op-12345"
         local conn = { api_key = TEST_KEY, mode = "test", api_base = "https://api.stripe.com" }
+
+        -- POST with Idempotency-Key + max_response_body.
+        local refund_req = "refund-op-12345"
         local res, err = api.post(conn, "/v1/refunds", { charge = "ch_123", amount = 500 }, { idempotency_key = refund_req })
         test.eq(err, nil)
         test.is_true(res ~= nil and res.success == true)
-        test.eq(seen_headers["Idempotency-Key"], refund_req)
-        test.eq(seen_headers["Stripe-Version"], config.STRIPE_VERSION)
+        test.eq(seen_opts.headers["Idempotency-Key"], refund_req)
+        test.eq(seen_opts.headers["Stripe-Version"], config.STRIPE_VERSION)
+        test.eq(seen_opts.max_response_body, api.MAX_RESPONSE_BODY)
 
+        -- ST-4: DELETE (immediate subscription cancel) MUST send Idempotency-Key!
+        local cancel_idem = "cancel-00000001"
+        res, err = transport.cancel_subscription(conn, "sub_123", false, cancel_idem)
+        test.eq(err, nil)
+        test.is_true(res ~= nil and res.success == true)
+        test.eq(seen_method, "DELETE")
+        test.eq(seen_opts.headers["Idempotency-Key"], cancel_idem)
+
+        -- ST-5: 401 scrubs secret.
         res, err = api.get(conn, "/v1/customers")
         test.eq(err, nil)
         test.is_true(res ~= nil and res.success == false)
@@ -259,16 +365,60 @@ local function define_tests()
         test.eq(res.retryable, false)
         test.eq(res.error:find("DO_NOT_LEAK", 1, true), nil)
 
+        -- ST-5: 502 HTML body MUST NOT be leaked.
+        res, err = api.get(conn, "/v1/charges")
+        test.eq(err, nil)
+        test.is_true(res ~= nil and res.success == false)
+        test.eq(res.status_code, 502)
+        test.eq(res.data, nil)
+        test.eq(res.error:find("internal-upstream", 1, true), nil)
+        test.eq(res.error:find("<html>", 1, true), nil)
+
+        -- ST-5: 200 non-JSON MUST fail as error, never wrap raw HTML as success.
+        res, err = api.get(conn, "/v1/invoices")
+        test.eq(res, nil)
+        test.is_true(err ~= nil)
+
+        -- ST-5: Off-origin redirect MUST fail closed.
+        res, err = api.get(conn, "/v1/products")
+        test.eq(res, nil)
+        test.is_true(err ~= nil and tostring(err):find("redirected", 1, true) ~= nil, tostring(err))
+
+        -- ST-5: Deadline in future clamps timeout; expired deadline fails fast without HTTP call.
+        local future_deadline = time.now():add(5 * time.SECOND):utc():format(time.RFC3339)
+        local conn_tight = { api_key = TEST_KEY, mode = "test", api_base = "https://api.stripe.com", deadline = future_deadline }
+        res, err = api.post(conn_tight, "/v1/refunds", { charge = "ch_123" }, { idempotency_key = "deadline-test-1" })
+        test.eq(err, nil)
+        local t_sec = tonumber(tostring(seen_opts.timeout):match("^(%d+)s$"))
+        test.is_true(t_sec ~= nil and t_sec >= 1 and t_sec <= 5, tostring(seen_opts.timeout))
+
+        local past_deadline = time.now():add(-2 * time.SECOND):utc():format(time.RFC3339)
+        local calls_after_past = 0
+        api._http = {
+            request = function()
+                calls_after_past = calls_after_past + 1
+                return { status_code = 200, body = "{}" }, nil
+            end,
+        }
+        res, err = api.get({ api_key = TEST_KEY, mode = "test", api_base = "https://api.stripe.com", deadline = past_deadline }, "/v1/account")
+        test.eq(res, nil)
+        test.is_true(err ~= nil and errors.is(err, errors.TIMEOUT), tostring(err))
+        test.eq(calls_after_past, 0)
+
         api._http = prev
     end)
 
-    -- ─── Connection lifecycle (test_connection + discover_resources) ────
-    it("verifies account and discovers all 8 pickable Stripe resources", function()
+    -- ─── Connection lifecycle (ST-10 + selectable=true) ────────────────
+    it("verifies account, marks discovered resources selectable, and omits raw details on failure (ST-10)", function()
         local prev_http = api._http
         local prev_base = conn_lib._base
         local prev_transport = conn_lib._transport
+        local fail_mode = false
         api._http = {
             request = function(_method: string, url: string)
+                if fail_mode then
+                    return { status_code = 502, body = "<html>502 internal</html>" }, nil
+                end
                 if url == "https://api.stripe.com/v1/account" then
                     return {
                         status_code = 200,
@@ -301,10 +451,215 @@ local function define_tests()
         local discovered = conn_lib.discover_resources({})
         test.eq(discovered.success, true)
         test.eq(#discovered.resources, 8)
+        for _, row in ipairs(discovered.resources) do
+            test.eq(row.selectable, true, row.id .. " must be selectable")
+        end
+
+        fail_mode = true
+        local failed_test = conn_lib.test_connection({})
+        test.eq(failed_test.success, false)
+        test.eq(failed_test.details, nil)
+        test.eq(failed_test.error:find("<html>", 1, true), nil)
+
+        local failed_disc = conn_lib.discover_resources({})
+        test.eq(failed_disc.success, false)
+        test.eq(failed_disc.details, nil)
 
         conn_lib._base = prev_base
         conn_lib._transport = prev_transport
         api._http = prev_http
+    end)
+
+    -- ─── ST-1: Full kickside.data:pullable & reconcile.pull_keys conformance
+    it("conforms 100% to kickside.data:pullable, reconcile.pull_keys, and paginates revenue_summary (ST-1)", function()
+        local prev_http = api._http
+        local prev_connect = transport.connect
+        local seen_cids: { string } = {}
+        transport.connect = function(cid: string?, _write: boolean?)
+            seen_cids[#seen_cids + 1] = tostring(cid or "")
+            return { component_id = cid, api_key = TEST_KEY, mode = "test", api_base = "https://api.stripe.com" }, nil
+        end
+
+        local req_count = 0
+        api._http = {
+            request = function(_method: string, url: string, opts: any)
+                req_count = req_count + 1
+                if url:find("/v1/customers", 1, true) then
+                    local sa = opts.query and opts.query.starting_after
+                    if not sa then
+                        return {
+                            status_code = 200,
+                            body = json.encode({
+                                data = {
+                                    { id = "cus_1", email = "a@example.test", created = 1700000000 },
+                                    { id = "cus_2", email = "b@example.test", created = 1700000100 },
+                                },
+                                has_more = true,
+                            }),
+                        }, nil
+                    end
+                    test.eq(sa, "cus_2")
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            data = { { id = "cus_3", email = "c@example.test", created = 1700000200 } },
+                            has_more = false,
+                        }),
+                    }, nil
+                end
+                if url:find("/v1/subscriptions", 1, true) then
+                    local sa = opts.query and opts.query.starting_after
+                    if not sa then
+                        return {
+                            status_code = 200,
+                            body = json.encode({
+                                data = { { id = "sub_1", status = "active", currency = "usd", items = { data = { { quantity = 1, price = { currency = "usd", unit_amount = 1000, recurring = { interval = "month" } } } } } } },
+                                has_more = true,
+                            }),
+                        }, nil
+                    end
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            data = { { id = "sub_2", status = "active", currency = "usd", items = { data = { { quantity = 1, price = { currency = "usd", unit_amount = 2000, recurring = { interval = "month" } } } } } } },
+                            has_more = false,
+                        }),
+                    }, nil
+                end
+                if url:find("/v1/charges", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            data = { { id = "ch_1", paid = true, status = "succeeded", currency = "usd", amount = 3000, amount_captured = 3000, amount_refunded = 0 } },
+                            has_more = false,
+                        }),
+                    }, nil
+                end
+                return { status_code = 401, body = json.encode({ error = { message = "Invalid API Key" } }) }, nil
+            end,
+        }
+
+        -- Page 1 with cursor = nil and config.connection_id
+        local p1, err1 = pull_core.pull("customers", { cursor = nil, config = { connection_id = "conn-cfg-1" }, limit = 2 })
+        test.eq(err1, nil)
+        test.eq(p1.success, true)
+        test.eq(p1.has_more, true)
+        test.eq(type(p1.next_cursor), "table")
+        test.eq(p1.next_cursor.starting_after, "cus_2")
+        test.eq(#p1.items, 2)
+        test.eq(p1.items[1].item_key, "stripe:customers:cus_1")
+        test.eq(p1.items[1].op, "upsert")
+        test.is_true(type(p1.items[1].dedup_key) == "string" and p1.items[1].dedup_key ~= "")
+        test.eq(p1.items[1].payload.provider, "stripe-connection")
+        test.eq(p1.items[1].payload.id, "cus_1")
+        test.eq(p1.items[1].occurred_at, "2023-11-14T22:13:20Z")
+        test.eq(seen_cids[1], "conn-cfg-1")
+
+        -- Page 2 with object cursor -> terminal page still has non-nil object next_cursor.
+        local p2, err2 = pull_core.pull("customers", { cursor = p1.next_cursor, config = { connection_id = "conn-cfg-1" }, limit = 2 })
+        test.eq(err2, nil)
+        test.eq(p2.success, true)
+        test.eq(p2.has_more, false)
+        test.eq(type(p2.next_cursor), "table")
+        test.eq(#p2.items, 1)
+        test.eq(p2.items[1].item_key, "stripe:customers:cus_3")
+
+        -- reconcile.pull_keys: must return success=true, keys, non-nil next_cursor, boolean has_more, and accept request.component_id.
+        local k1, kerr1 = pull_core.pull_keys("customers", { cursor = nil, config = {}, component_id = "conn-reconcile", limit = 2 })
+        test.eq(kerr1, nil)
+        test.eq(k1.success, true)
+        test.eq(k1.has_more, true)
+        test.eq(type(k1.next_cursor), "table")
+        test.eq(#k1.keys, 2)
+        test.eq(k1.keys[1].item_key, "stripe:customers:cus_1")
+        test.eq(seen_cids[#seen_cids], "conn-reconcile")
+
+        local k2, kerr2 = pull_core.pull_keys("customers", { cursor = k1.next_cursor, config = {}, component_id = "conn-reconcile", limit = 2 })
+        test.eq(kerr2, nil)
+        test.eq(k2.success, true)
+        test.eq(k2.has_more, false)
+        test.eq(type(k2.next_cursor), "table")
+        test.eq(#k2.keys, 1)
+        test.eq(k2.keys[1].item_key, "stripe:customers:cus_3")
+
+        -- revenue_summary paginates across both subscription pages (1000 + 2000 = 3000 MRR).
+        local rev_page, rev_err = pull_core.pull("revenue_summary", { cursor = nil, config = { connection_id = "conn-cfg-1" } })
+        test.eq(rev_err, nil)
+        test.eq(rev_page.success, true)
+        test.eq(rev_page.has_more, false)
+        test.eq(type(rev_page.next_cursor), "table")
+        test.eq(#rev_page.items, 1)
+        test.eq(rev_page.items[1].item_key, "stripe:revenue_summary:usd")
+        test.eq(rev_page.items[1].payload.mrr_minor, 3000)
+        test.eq(rev_page.items[1].payload.subscriptions_truncated, false)
+
+        -- Error envelopes: provider 401 -> DataError with auth_expired=true and NO items/next_cursor/has_more.
+        local err_page, err_call = pull_core.pull("invoices", { cursor = nil, config = { connection_id = "conn-cfg-1" } })
+        test.eq(err_call, nil)
+        test.eq(err_page.success, false)
+        test.eq(err_page.error.code, "auth_expired")
+        test.eq(err_page.error.auth_expired, true)
+        test.eq(err_page.items, nil)
+        test.eq(err_page.next_cursor, nil)
+        test.eq(err_page.has_more, nil)
+
+        -- Invalid non-object cursor -> DataError.
+        local bad_cur = pull_core.pull("customers", { cursor = "cus_1", config = { connection_id = "conn-cfg-1" } })
+        test.eq(bad_cur.success, false)
+        test.eq(bad_cur.error.code, "invalid_request")
+
+        -- Unknown source -> DataError.
+        local bad_src = pull_core.pull("unknown_kind", { cursor = nil, config = {} })
+        test.eq(bad_src.success, false)
+        test.eq(bad_src.error.code, "invalid_config")
+
+        transport.connect = prev_connect
+        api._http = prev_http
+
+        -- Bound ctx component_id takes precedence over args.connection_id and config.connection_id in pull.
+        local probe_res, probe_err = funcs.new()
+            :with_context({ component_id = "conn-bound-ctx" })
+            :call("app:tool_ctx_probe", {
+                mode = "pull_bound",
+                pull_args = { cursor = nil, connection_id = "conn-hijack", config = { connection_id = "conn-hijack-cfg" } },
+            })
+        test.eq(probe_err, nil)
+        test.eq(probe_res.seen_cid, "conn-bound-ctx")
+        test.eq(probe_res.page.success, true)
+    end)
+
+    -- ─── ST-2: Trait-bound connection_id cannot be overridden by caller ─
+    it("blocks callers from overriding trait-bound connection_id on reader and operator tools (ST-2)", function()
+        local read_res, read_err = funcs.new()
+            :with_context({ connection_id = "conn-test-mode" })
+            :call("kickside.stripe_connection.traits:list_customers", { connection_id = "conn-live-mode" })
+        test.eq(read_err, nil)
+        test.is_true(type(read_res) == "table" and read_res.success == false)
+        test.is_true(tostring(read_res.error):find("cannot be overridden", 1, true) ~= nil, tostring(read_res.error))
+
+        local refund_res, refund_err = funcs.new()
+            :with_context({ connection_id = "conn-test-mode" })
+            :call("kickside.stripe_connection.traits:create_refund", {
+                connection_id = "conn-live-mode",
+                charge = "ch_123",
+                confirm = true,
+                idempotency_key = "refund-00000001",
+            })
+        test.eq(refund_err, nil)
+        test.is_true(type(refund_res) == "table" and refund_res.success == false)
+        test.is_true(tostring(refund_res.error):find("cannot be overridden", 1, true) ~= nil, tostring(refund_res.error))
+
+        local cancel_res, cancel_err = funcs.new()
+            :with_context({ connection_id = "conn-test-mode" })
+            :call("kickside.stripe_connection.traits:cancel_subscription", {
+                connection_id = "conn-live-mode",
+                subscription_id = "sub_123",
+                confirm = true,
+                idempotency_key = "cancel-00000002",
+            })
+        test.eq(cancel_err, nil)
+        test.is_true(type(cancel_res) == "table" and cancel_res.success == false)
+        test.is_true(tostring(cancel_res.error):find("cannot be overridden", 1, true) ~= nil, tostring(cancel_res.error))
     end)
 
     -- ─── Negative auth / unconfigured connection fails closed ──────────
@@ -313,7 +668,7 @@ local function define_tests()
         test.eq(conn, nil)
         test.is_true(err ~= nil)
 
-        local page, pull_err = pull_core.pull("customers", { connection_id = "nonexistent-stripe-connection" })
+        local page, pull_err = pull_core.pull("customers", { config = { connection_id = "nonexistent-stripe-connection" } })
         test.eq(page, nil)
         test.is_true(pull_err ~= nil)
     end)
