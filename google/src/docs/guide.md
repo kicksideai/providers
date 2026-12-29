@@ -19,9 +19,9 @@ Default sign-in scopes stay minimal (`openid`, `userinfo.profile`, `userinfo.ema
 
 Implemented driver methods:
 
-- `describe` (`kickside.google.mailbox:describe`): reports the Gmail account address, supported capabilities (`labels: true`, native threads, full Gmail search, `changes: true`), `missing_scopes` when granted permissions omit compose or send scopes, and byte/recipient/page limits.
+- `describe` (`kickside.google.mailbox:describe`): reports the Gmail account address, supported capabilities (`labels: true`, native threads, `server_search: limited` with `unsupported_query: ["body"]`, `changes: true`), `missing_scopes` when granted permissions omit compose or send scopes, and byte/recipient/page limits.
 - `list_folders` (`kickside.google.mailbox:list_folders`): lists Gmail system folders (`INBOX`, `SENT`, `DRAFT`, `TRASH`, `SPAM` mapped to canonical roles) and user labels with message and unread counts.
-- `search` (`kickside.google.mailbox:search`): executes full Gmail search queries combining `from`, `to`, `subject`, `body`, `text`, `since`, `before`, `unread`, `flagged`, `has_attachments`, `label`, and `rfc_message_id` with AND semantics, returning newest-first pages.
+- `search` (`kickside.google.mailbox:search`): executes Gmail search queries combining `from`, `to`, `subject`, `text`, `since`, `before`, `unread`, `flagged`, `has_attachments`, `label`, and `rfc_message_id` with AND semantics (refusing body-only `body` queries cleanly as `unsupported_query`), returning newest-first pages.
 - `get_messages` (`kickside.google.mailbox:get_messages`): reads up to 50 messages per call without changing `UNREAD` state, strips HTML scripts and styles when falling back from HTML-only bodies, truncates strictly on UTF-8 character boundaries, and reports missing IDs in `failures`.
 - `get_thread` (`kickside.google.mailbox:get_thread`): returns conversation messages sorted oldest-first with cursor pagination.
 - `get_attachment` (`kickside.google.mailbox:get_attachment`): validates attachment metadata and enforces `max_bytes` (up to 25 MiB) both before and after base64url decoding.

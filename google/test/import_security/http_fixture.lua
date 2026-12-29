@@ -10,6 +10,60 @@ end
 
 local LIVE_PDF = "%PDF-1.4\n\0\1\2\255\254 end"
 
+local function url_decode(s: string): string
+    return (s:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16) :: integer) end))
+end
+
+local function count_parts_depth(fields: string): integer
+    local depth = 0
+    for _ in fields:gmatch("parts%(") do depth = depth + 1 end
+    return depth
+end
+
+local function project_part(part: any, include_data: boolean, remaining_depth: integer): any
+    if type(part) ~= "table" then return part end
+    local out: { [string]: any } = {
+        mimeType = part.mimeType,
+        filename = part.filename,
+        headers = part.headers,
+    }
+    if type(part.body) == "table" then
+        local b: { [string]: any } = {
+            size = part.body.size,
+            attachmentId = part.body.attachmentId,
+        }
+        if include_data then b.data = part.body.data end
+        out.body = b
+    end
+    if remaining_depth > 0 and type(part.parts) == "table" then
+        local children: { any } = {}
+        for _, child in ipairs(part.parts) do
+            children[#children + 1] = project_part(child, include_data, remaining_depth - 1)
+        end
+        out.parts = children
+    end
+    return out
+end
+
+local function project_message(msg: any, fields: string?): any
+    if type(fields) ~= "string" or fields == "" then return msg end
+    local include_data = fields:find("body/data", 1, true) ~= nil
+    local depth = count_parts_depth(fields)
+    local copy: { [string]: any } = {
+        id = msg.id,
+        threadId = msg.threadId,
+        labelIds = msg.labelIds,
+        snippet = msg.snippet,
+        historyId = msg.historyId,
+        internalDate = msg.internalDate,
+        sizeEstimate = msg.sizeEstimate,
+    }
+    if type(msg.payload) == "table" then
+        copy.payload = project_part(msg.payload, include_data, depth)
+    end
+    return copy
+end
+
 local function handle_gmail_mailbox_fixture(endpoint: string, auth: string): any?
     if auth == "Bearer mailbox-429-tok" then
         return {
@@ -61,6 +115,8 @@ local function handle_gmail_mailbox_fixture(endpoint: string, auth: string): any
 
     local path = endpoint:match("^https://gmail%.googleapis%.com/gmail/v1/users/me([^?]*)") or ""
     local qstr = endpoint:match("%?(.*)$") or ""
+    local raw_fields = qstr:match("fields=([^&]+)")
+    local fields = raw_fields and url_decode(raw_fields) or nil
 
     local msg1 = {
         id = "gm-1",
@@ -131,7 +187,7 @@ local function handle_gmail_mailbox_fixture(endpoint: string, auth: string): any
         }
     end
     if path == "/messages/gm-1" then
-        return { status_code = 200, body = json.encode(msg1) }
+        return { status_code = 200, body = json.encode(project_message(msg1, fields)) }
     end
     if path == "/messages/gm-1/attachments/att-live-1" then
         return {
@@ -140,9 +196,10 @@ local function handle_gmail_mailbox_fixture(endpoint: string, auth: string): any
         }
     end
     if path == "/threads/th-1" then
+        local msgs = { project_message(msg1, fields) }
         return {
             status_code = 200,
-            body = json.encode({ id = "th-1", historyId = "500", messages = { msg1 } }),
+            body = json.encode({ id = "th-1", historyId = "500", messages = msgs }),
         }
     end
     if path == "/history" then

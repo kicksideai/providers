@@ -63,11 +63,11 @@ contract with `meta.provider: google` and `context_required: [component_id]`.
 It implements all 7 canonical mailbox operations:
 
 - `describe` — account address, Gmail capabilities (`labels`, native threads,
-  full server search, `changes`), missing write/compose scopes, and size/page limits.
+  `server_search: limited` with `unsupported_query: ["body"]`, `changes`), missing write/compose scopes, and size/page limits.
 - `list_folders` — Gmail system folders (`INBOX`, `SENT`, `DRAFT`, `TRASH`,
   `SPAM` mapped to canonical roles) and user labels with message/unread counts.
-- `search` — full Gmail search combining all 12 query fields with AND semantics,
-  newest-first ordering, and opaque cursor pagination.
+- `search` — Gmail search combining supported query fields with AND semantics
+  (refusing body-only `body` queries as `unsupported_query`), newest-first ordering, and opaque cursor pagination.
 - `get_messages` — reads messages without modifying `UNREAD` state, extracts and
   sanitizes MIME/HTML bodies with UTF-8 boundary truncation, and reports missing
   IDs in `failures`.

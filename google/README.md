@@ -88,7 +88,9 @@ Configure the Google OAuth client in Settings, authorize a connection, and grant
 contract methods (`describe`, `list_folders`, `search`, `get_messages`,
 `get_thread`, `get_attachment`, `changes`) for authorized Google OAuth
 connections (`meta.provider: google`, `context_required: [component_id]`).
-It supports full Gmail search (all 12 query fields), Gmail `historyId`
+It supports Gmail search (`from`, `to`, `subject`, `text`, `since`, `before`,
+`unread`, `flagged`, `has_attachments`, `label`, `rfc_message_id`, refusing
+body-only `body` queries as `unsupported_query`), Gmail `historyId`
 incremental sync with `404` expiry recovery, UTF-8 safe body truncation,
 pre- and post-decode attachment size caps (up to 25 MiB), and strict caller
 ACL + scope enforcement.

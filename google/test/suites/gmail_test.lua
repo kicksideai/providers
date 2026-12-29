@@ -146,6 +146,38 @@ local function define_tests()
             transport.request_json = orig_req
             test.eq(http_calls, 0)
         end)
+
+        test.it("strictly validates base64url payloads and rejects misplaced or excessive padding", function()
+            local ok1, err1 = gmail.decode_base64url_strict(gmail._encode_base64url("hello world!"))
+            test.is_nil(err1)
+            test.eq(ok1, "hello world!")
+
+            local ok2, err2 = gmail.decode_base64url_strict("YWJj")
+            test.is_nil(err2)
+            test.eq(ok2, "abc")
+
+            local ok3, err3 = gmail.decode_base64url_strict("YQ==")
+            test.is_nil(err3)
+            test.eq(ok3, "a")
+
+            local ok4, err4 = gmail.decode_base64url_strict("YWJ=")
+            test.is_nil(err4)
+            test.eq(ok4, "ab")
+
+            for _, bad in ipairs({
+                "YW=Jj",
+                "YQ===",
+                "YWJj=",
+                "Y==",
+                "YQ=",
+                "YWJj!@#",
+                "A",
+            }) do
+                local dec, derr = gmail.decode_base64url_strict(bad)
+                test.is_nil(dec, "must reject invalid base64url: " .. bad)
+                test.not_nil(derr, "must return error for: " .. bad)
+            end
+        end)
     end)
 end
 

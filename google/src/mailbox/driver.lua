@@ -23,12 +23,17 @@ local SCOPE_COMPOSE = "https://www.googleapis.com/auth/gmail.compose"
 local SCOPE_SEND = "https://www.googleapis.com/auth/gmail.send"
 local SCOPE_MAIL_ALL = "https://mail.google.com/"
 
-local SUMMARY_FIELDS = "id,threadId,labelIds,snippet,historyId,internalDate,sizeEstimate,"
-    .. "payload(mimeType,filename,headers,body/size,body/attachmentId,"
-    .. "parts(mimeType,filename,headers,body/size,body/attachmentId,"
-    .. "parts(mimeType,filename,headers,body/size,body/attachmentId)))"
+local function build_part_fields(depth: integer): string
+    local base = "mimeType,filename,headers,body/size,body/attachmentId"
+    if depth <= 0 then return base end
+    return base .. ",parts(" .. build_part_fields(depth - 1) .. ")"
+end
+
+-- Covers nested multipart structures up to depth 6 without pulling large body/data blobs.
+local SUMMARY_FIELDS = "id,threadId,labelIds,snippet,historyId,internalDate,sizeEstimate,payload(" .. build_part_fields(6) .. ")"
 local THREAD_SUMMARY_FIELDS = "id,historyId,messages(" .. SUMMARY_FIELDS .. ")"
 local LABEL_FIELDS = "id,name,type,messagesTotal,messagesUnread"
+local UNSUPPORTED_QUERY = { "body" }
 
 local SYSTEM_FOLDERS: { [string]: { role: string, name: string } } = {
     INBOX = { role = "inbox", name = "Inbox" },
@@ -293,7 +298,9 @@ local function extract_part_attachments(payload: any): { { [string]: unknown } }
         local body = type(part.body) == "table" and part.body or nil
         local filename = trim(part.filename)
         local att_id = body and type(body.attachmentId) == "string" and body.attachmentId ~= "" and body.attachmentId or nil
-        if att_id or (filename ~= "" and body and type(body.data) == "string" and body.data ~= "") then
+        local has_inline_bytes = filename ~= "" and body ~= nil
+            and ((type(body.data) == "string" and body.data ~= "") or (type(body.size) == "number" and body.size > 0))
+        if att_id or has_inline_bytes then
             local pheaders = type(part.headers) == "table" and part.headers or {}
             local disp = tostring(gmail.get_header(pheaders, "Content-Disposition") or ""):lower()
             local cid = strip_angle_brackets(gmail.get_header(pheaders, "Content-ID"))
@@ -492,8 +499,8 @@ function M.build_query(query: unknown): (string?, error?)
     elseif q.has_attachments == false then
         parts[#parts + 1] = "-has:attachment"
     end
-    if type(q.body) == "string" and q.body ~= "" then
-        parts[#parts + 1] = quote_gmail_term(q.body)
+    if q.body ~= nil then
+        return nil, mailbox_err(errors.INVALID, "unsupported_query", "body-only search is not supported by Gmail; use text instead", { field = "body" })
     end
     if type(q.text) == "string" and q.text ~= "" then
         parts[#parts + 1] = quote_gmail_term(q.text)
@@ -522,11 +529,11 @@ local function decode_cursor(cursor: unknown): ({ [string]: unknown }?, error?)
     return decoded :: { [string]: unknown }, nil
 end
 
-local function parse_scopes(scopes_granted: unknown): { [string]: boolean }?
-    if type(scopes_granted) ~= "string" then return nil end
-    local s = trim(scopes_granted)
-    if s == "" then return nil end
+local function parse_scopes(scopes_granted: unknown): { [string]: boolean }
     local out: { [string]: boolean } = {}
+    if type(scopes_granted) ~= "string" then return out end
+    local s = trim(scopes_granted)
+    if s == "" then return out end
     for tok in s:gmatch("%S+") do
         out[tok] = true
     end
@@ -578,6 +585,22 @@ local function is_scope_error_body(data: any, message: string): boolean
         end
     end
     return false
+end
+
+local function is_response_too_large_error(err: error): boolean
+    local details = err:details()
+    if type(details) == "table" then
+        local c = tostring((details :: { code: unknown? }).code or "")
+        if c == "message_too_large" or c == "response_too_large" or c == "body_too_large" then
+            return true
+        end
+    end
+    local msg = err:message():lower()
+    return msg:find("max_response_body", 1, true) ~= nil
+        or msg:find("response body", 1, true) ~= nil and (msg:find("exceed", 1, true) ~= nil or msg:find("limit", 1, true) ~= nil or msg:find("too large", 1, true) ~= nil)
+        or msg:find("body too large", 1, true) ~= nil
+        or msg:find("exceeds maximum", 1, true) ~= nil
+        or msg:find("size limit", 1, true) ~= nil
 end
 
 local function map_transport_error(err: error): error
@@ -736,7 +759,7 @@ function M.new(deps: Deps?)
                     return nil, mailbox_err(errors.PERMISSION_DENIED, "needs_reauth", "Google connection requires reauthorization")
                 end
                 scopes = parse_scopes(info.scopes_granted)
-                if scopes and not has_read_scope(scopes) then
+                if not has_read_scope(scopes) then
                     return nil, mailbox_err(errors.PERMISSION_DENIED, "scope_missing", "Google connection is missing required Gmail read scope", {
                         missing_scopes = { SCOPE_READONLY },
                     })
@@ -821,25 +844,23 @@ function M.new(deps: Deps?)
         end
         local account: { [string]: unknown } = { address = address, aliases = {} }
         if auth.account_name then account.name = auth.account_name end
-        local can_draft = auth.scopes == nil or has_draft_scope(auth.scopes)
-        local can_send = auth.scopes == nil or has_send_scope(auth.scopes)
+        local can_draft = auth.scopes ~= nil and has_draft_scope(auth.scopes)
+        local can_send = auth.scopes ~= nil and has_send_scope(auth.scopes)
         local missing: { string } = {}
-        if auth.scopes then
-            if not can_draft and not can_send then
-                missing[#missing + 1] = SCOPE_MODIFY
-            elseif not can_draft then
-                missing[#missing + 1] = SCOPE_COMPOSE
-            elseif not can_send then
-                missing[#missing + 1] = SCOPE_SEND
-            end
+        if not can_draft and not can_send then
+            missing[#missing + 1] = SCOPE_MODIFY
+        elseif not can_draft then
+            missing[#missing + 1] = SCOPE_COMPOSE
+        elseif not can_send then
+            missing[#missing + 1] = SCOPE_SEND
         end
         local out: { [string]: unknown } = {
             account = account,
             capabilities = {
                 labels = true,
                 threads = "native",
-                server_search = "full",
-                unsupported_query = {},
+                server_search = "limited",
+                unsupported_query = UNSUPPORTED_QUERY,
                 send = can_send,
                 drafts = can_draft,
                 changes = true,
@@ -942,9 +963,6 @@ function M.new(deps: Deps?)
             page.has_more = true
             page.next_cursor = encode_cursor({ page_token = data.nextPageToken })
         end
-        if type(data.resultSizeEstimate) == "number" and data.resultSizeEstimate >= 0 then
-            page.total = math.floor(data.resultSizeEstimate)
-        end
         return page, nil
     end
 
@@ -953,8 +971,11 @@ function M.new(deps: Deps?)
         if not auth then return nil, aerr end
         local input = type(req) == "table" and req or {}
         local ids = input.ids
-        if type(ids) ~= "table" or #(ids :: { unknown }) == 0 then
+        if type(ids) ~= "table" then
             return nil, mailbox_err(errors.INVALID, "unsupported_query", "ids list is required")
+        end
+        if #(ids :: { unknown }) == 0 then
+            return { messages = {}, failures = {} }, nil
         end
         local detail = input.detail == "summary" and "summary" or "body"
         local max_body_bytes = clamp_int(input.max_body_bytes, 65536, 0, BODY_MAX)
@@ -1076,8 +1097,9 @@ function M.new(deps: Deps?)
         local max_bytes = math.min(math.floor(raw_max), MAX_MESSAGE_BYTES)
         local ropts = req_options(input :: { deadline: string? })
 
-        -- Inspect message structure first so we get filename/content_type and enforce size cap before downloading.
-        local msg_res, msg_err = gm.get_message(auth.conn, mid, "full", SUMMARY_FIELDS, ropts)
+        -- Fetch full message structure (no fields truncation) so arbitrarily nested MIME parts
+        -- and inline body.data attachments resolve identically to get_messages(detail="body").
+        local msg_res, msg_err = gm.get_message(auth.conn, mid, "full", nil, ropts)
         if msg_err then return nil, map_transport_error(msg_err) end
         if type(msg_res) ~= "table" or msg_res.success ~= true then
             return nil, map_result_error(msg_res, "failed to read Gmail message for attachment")
@@ -1105,7 +1127,12 @@ function M.new(deps: Deps?)
             local http_cap = math.min(MAX_ATTACHMENT_HTTP_BYTES, math.ceil(max_bytes * 4 / 3) + 65536)
             local att_opts = req_options(input :: { deadline: string? }, http_cap)
             local att_res, att_err = gm.get_attachment(auth.conn, mid, aid, att_opts)
-            if att_err then return nil, map_transport_error(att_err) end
+            if att_err then
+                if is_response_too_large_error(att_err) then
+                    return nil, mailbox_err(errors.INVALID, "message_too_large", "attachment exceeds max_bytes limit")
+                end
+                return nil, map_transport_error(att_err)
+            end
             if type(att_res) ~= "table" or att_res.success ~= true then
                 return nil, map_result_error(att_res, "failed to download Gmail attachment")
             end

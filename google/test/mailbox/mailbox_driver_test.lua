@@ -142,7 +142,10 @@ type SampleOpts = {
     in_reply_to: string?,
     attached: boolean?,
     att_declared_size: integer?,
+    att_omit_size: boolean?,
     att_bad_b64: boolean?,
+    inline_attached: boolean?,
+    deep_attached: boolean?,
     thread: string?,
     extra_headers: { { name: string, value: string } }?,
 }
@@ -201,16 +204,54 @@ local function make_gmail_msg(num: integer, opts: SampleOpts)
     local att_map: { [string]: { size: integer, data: string } } = {}
     if opts.attached then
         local aid = "att-" .. tostring(num)
+        local att_body: { [string]: unknown } = { attachmentId = aid }
+        if not opts.att_omit_size then
+            att_body.size = opts.att_declared_size or #PDF_BYTES
+        end
         parts[#parts + 1] = {
             mimeType = "application/pdf",
             filename = "plan.pdf",
             headers = { { name = "Content-Disposition", value = 'attachment; filename="plan.pdf"' } },
-            body = { size = opts.att_declared_size or #PDF_BYTES, attachmentId = aid },
+            body = att_body,
         }
         att_map[aid] = {
             size = #PDF_BYTES,
             data = opts.att_bad_b64 and "!!!not-valid-base64!!!" or b64url(PDF_BYTES),
         }
+    end
+    if opts.inline_attached then
+        parts[#parts + 1] = {
+            mimeType = "text/plain",
+            filename = "inline-note.txt",
+            headers = { { name = "Content-Disposition", value = 'inline; filename="inline-note.txt"' } },
+            body = { size = #"inline-bytes-ok", data = b64url("inline-bytes-ok") },
+        }
+    end
+    if opts.deep_attached then
+        local aid = "att-deep-" .. tostring(num)
+        -- Depth 4: payload (0) -> related (1) -> alternative (2) -> mixed (3) -> attachment (4)
+        parts[#parts + 1] = {
+            mimeType = "multipart/related",
+            parts = {
+                {
+                    mimeType = "multipart/alternative",
+                    parts = {
+                        {
+                            mimeType = "multipart/mixed",
+                            parts = {
+                                {
+                                    mimeType = "application/pdf",
+                                    filename = "deep-plan.pdf",
+                                    headers = { { name = "Content-Disposition", value = 'attachment; filename="deep-plan.pdf"' } },
+                                    body = { size = #PDF_BYTES, attachmentId = aid },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        }
+        att_map[aid] = { size = #PDF_BYTES, data = b64url(PDF_BYTES) }
     end
 
     local preview_src = opts.text or ("Plain text " .. tostring(num))
@@ -282,6 +323,63 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
         min_valid_hid = current_hid
     end
 
+    local function project_part(part: any, include_data: boolean, remaining_depth: integer): any
+        if type(part) ~= "table" then return part end
+        local out: { [string]: any } = {
+            mimeType = part.mimeType,
+            filename = part.filename,
+            headers = part.headers,
+        }
+        if type(part.body) == "table" then
+            local b: { [string]: any } = {
+                size = part.body.size,
+                attachmentId = part.body.attachmentId,
+            }
+            if include_data then b.data = part.body.data end
+            out.body = b
+        end
+        if remaining_depth > 0 and type(part.parts) == "table" then
+            local children: { any } = {}
+            for _, child in ipairs(part.parts) do
+                children[#children + 1] = project_part(child, include_data, remaining_depth - 1)
+            end
+            out.parts = children
+        end
+        return out
+    end
+
+    local function project_msg(m: any, fields: string?): any
+        if type(fields) ~= "string" or fields == "" then return m end
+        local include_data = fields:find("body/data", 1, true) ~= nil
+        local depth = 0
+        for _ in fields:gmatch("parts%(") do depth = depth + 1 end
+        local copy: { [string]: any } = {
+            id = m.id,
+            threadId = m.threadId,
+            labelIds = m.labelIds,
+            snippet = m.snippet,
+            historyId = m.historyId,
+            internalDate = m.internalDate,
+            sizeEstimate = m.sizeEstimate,
+        }
+        if type(m.payload) == "table" then
+            copy.payload = project_part(m.payload, include_data, depth)
+        end
+        return copy
+    end
+
+    local function has_any_attachment(part: any): boolean
+        if type(part) ~= "table" then return false end
+        if type(part.body) == "table" and (part.body.attachmentId or (type(part.filename) == "string" and part.filename ~= "")) then
+            return true
+        end
+        if type(part.parts) == "table" then
+            for _, child in ipairs(part.parts) do
+                if has_any_attachment(child) then return true end
+            end
+        end
+        return false
+    end
     local function find_msg(id: string): any?
         for _, m in ipairs(messages) do
             if m.id == id then return m end
@@ -351,10 +449,10 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
             rem = rem:gsub("is:starred", "")
         end
         if q:find("%-has:attachment") then
-            if next(m._attachments) ~= nil then return false end
+            if has_any_attachment(m.payload) then return false end
             rem = rem:gsub("%-has:attachment", "")
         elseif q:find("has:attachment", 1, true) then
-            if next(m._attachments) == nil then return false end
+            if not has_any_attachment(m.payload) then return false end
             rem = rem:gsub("has:attachment", "")
         end
         for free in rem:gmatch('"([^"]+)"') do
@@ -428,17 +526,17 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
             end
             return { success = true, status_code = 200, data = resp }, nil
         end,
-        get_message = function(_conn: any, id: string)
+        get_message = function(_conn: any, id: string, _format: string?, fields: string?)
             local m = find_msg(id)
             if not m then
                 return { success = false, status_code = 404, error = "Requested entity was not found." }, nil
             end
-            return { success = true, status_code = 200, data = m }, nil
+            return { success = true, status_code = 200, data = project_msg(m, fields) }, nil
         end,
-        get_thread = function(_conn: any, thread_id: string)
+        get_thread = function(_conn: any, thread_id: string, _format: string?, fields: string?)
             local matched: { any } = {}
             for _, m in ipairs(messages) do
-                if m.threadId == thread_id then matched[#matched + 1] = m end
+                if m.threadId == thread_id then matched[#matched + 1] = project_msg(m, fields) end
             end
             if #matched == 0 then
                 return { success = false, status_code = 404, error = "Requested entity was not found." }, nil
@@ -490,7 +588,7 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
         end,
     }
 
-    local function make_comp(allowed: boolean, provider_override: string?, scopes_override: string?, state_override: string?)
+    local function make_comp(allowed: boolean, provider_override: string?, scopes_override: any?, state_override: string?, omit_get_info: boolean?)
         return {
             ACCESS = { READ = 1, WRITE = 2 },
             validate_access = function()
@@ -503,20 +601,29 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
             end,
             open = function()
                 if not allowed then return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "denied" }) end
-                return {
+                local conn: { [string]: any } = {
                     component_id = "gm-conn-1",
                     get_access_token = function()
                         return { success = true, access_token = "mock-tok", token_type = "Bearer" }, nil
                     end,
-                    get_info = function()
+                }
+                if not omit_get_info then
+                    conn.get_info = function()
+                        local granted = scopes_override
+                        if scopes_override == "USE_NIL" then
+                            granted = nil
+                        elseif scopes_override == nil then
+                            granted = bopts.scopes or SCOPE_READONLY
+                        end
                         return {
                             component_id = "gm-conn-1",
                             provider = provider_override or bopts.provider or "google",
                             connection_state = state_override or bopts.state or "connected",
-                            scopes_granted = scopes_override ~= nil and scopes_override or (bopts.scopes or SCOPE_READONLY),
+                            scopes_granted = granted,
                         }, nil
-                    end,
-                }, nil
+                    end
+                end
+                return conn, nil
             end,
         }
     end
@@ -526,6 +633,9 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
         stranger = driver_lib.new({ component = make_comp(false), gmail = mock_gmail, component_id = "gm-conn-1" }),
         foreign = driver_lib.new({ component = make_comp(true, "microsoft"), gmail = mock_gmail, component_id = "gm-conn-1" }),
         no_scope = driver_lib.new({ component = make_comp(true, "google", "openid https://www.googleapis.com/auth/drive.readonly"), gmail = mock_gmail, component_id = "gm-conn-1" }),
+        empty_scope = driver_lib.new({ component = make_comp(true, "google", ""), gmail = mock_gmail, component_id = "gm-conn-1" }),
+        nil_scope = driver_lib.new({ component = make_comp(true, "google", "USE_NIL"), gmail = mock_gmail, component_id = "gm-conn-1" }),
+        no_info_driver = driver_lib.new({ component = make_comp(true, "google", nil, nil, true), gmail = mock_gmail, component_id = "gm-conn-1" }),
         modify_driver = driver_lib.new({ component = make_comp(true, "google", SCOPE_MODIFY), gmail = mock_gmail, component_id = "gm-conn-1" }),
         reauth_driver = driver_lib.new({ component = make_comp(true, "google", SCOPE_READONLY, "needs_reauth"), gmail = mock_gmail, component_id = "gm-conn-1" }),
         deliver = deliver,
@@ -533,6 +643,8 @@ local function make_gmail_backend(backend_opts: { scopes: string?, provider: str
         remove_msg = remove_msg,
         expire_history = expire_history,
         get_att_downloads = function(): integer return attachment_download_calls end,
+        mock_gmail = mock_gmail,
+        make_comp = make_comp,
     }
 end
 
@@ -589,14 +701,23 @@ local function define_tests()
             test.eq(about.account.address, "me@example.test")
             test.is_true(about.capabilities.labels)
             test.eq(about.capabilities.threads, "native")
-            test.eq(about.capabilities.server_search, "full")
-            test.eq(#about.capabilities.unsupported_query, 0)
+            test.eq(about.capabilities.server_search, "limited")
+            test.eq(#about.capabilities.unsupported_query, 1)
+            test.eq(about.capabilities.unsupported_query[1], "body")
             test.is_true(about.capabilities.changes)
             test.is_false(about.capabilities.send)
             test.is_false(about.capabilities.drafts)
             test.not_nil(about.missing_scopes)
             test.eq(about.missing_scopes[1], SCOPE_MODIFY)
             test.is_true(about.limits.page_max >= 1 and about.limits.page_max <= 100)
+
+            -- When scope metadata is absent (no get_info), describe still fails closed on send/drafts.
+            local ni_about, ni_err = b.no_info_driver:describe({})
+            test.is_nil(ni_err)
+            test.is_false(ni_about.capabilities.send)
+            test.is_false(ni_about.capabilities.drafts)
+            test.not_nil(ni_about.missing_scopes)
+            test.eq(ni_about.missing_scopes[1], SCOPE_MODIFY)
 
             local mod_about, mderr = b.modify_driver:describe({})
             test.is_nil(mderr)
@@ -636,6 +757,7 @@ local function define_tests()
                 local page, serr = b.driver:search({ query = {}, folder_id = "INBOX", limit = 3, cursor = cursor })
                 test.is_nil(serr)
                 test.is_nil(reply_problem("search", page))
+                test.is_nil(page.total, "search must omit Gmail approximate resultSizeEstimate")
                 test.is_true(#page.messages <= 3)
                 for _, m in ipairs(page.messages) do
                     test.is_nil(seen_m[m.id])
@@ -653,8 +775,12 @@ local function define_tests()
             test.eq(#by_to.messages, 7)
             local by_subj = assert(b.driver:search({ query = { subject = "spring" }, folder_id = "INBOX", limit = 50 }))
             test.eq(#by_subj.messages, 2)
-            local by_body = assert(b.driver:search({ query = { body = "number" }, folder_id = "INBOX", limit = 50 }))
-            test.eq(#by_body.messages, 1)
+            -- body-only search is honestly refused naming field="body" (Gmail has no body-only operator).
+            local by_body, body_err = b.driver:search({ query = { body = "number" }, folder_id = "INBOX", limit = 50 })
+            test.is_nil(by_body)
+            test.not_nil(body_err)
+            test.eq(body_err:details().code, "unsupported_query")
+            test.eq(body_err:details().field, "body")
             local by_text = assert(b.driver:search({ query = { text = "Budget" }, folder_id = "INBOX", limit = 50 }))
             test.eq(#by_text.messages, 2)
             local by_since = assert(b.driver:search({ query = { since = "2026-03-06T00:00:00Z" }, folder_id = "INBOX", limit = 50 }))
@@ -723,6 +849,13 @@ local function define_tests()
             test.is_nil(reply_problem("get_messages", sum_res))
             test.eq(sum_res.messages[1].text, "")
             test.is_false(sum_res.messages[1].truncated)
+
+            -- Empty ids list returns empty messages/failures per contract schema.
+            local empty_res, empty_err = b.driver:get_messages({ ids = {}, detail = "body", max_body_bytes = 1024 })
+            test.is_nil(empty_err)
+            test.is_nil(reply_problem("get_messages", empty_res))
+            test.eq(#empty_res.messages, 0)
+            test.eq(#empty_res.failures, 0)
         end)
 
         test.it("orders threads oldest-first with pagination and enforces pre-download and post-decode attachment size caps", function()
@@ -774,6 +907,61 @@ local function define_tests()
             local bad_b64, b64_err = b.driver:get_attachment({ message_id = "gm-19", attachment_id = "att-19", max_bytes = 1000 })
             test.is_nil(bad_b64)
             test.eq(b64_err:details().code, "unavailable")
+
+            -- Inline body.data attachment (no attachmentId) resolves consistently across search,
+            -- get_messages(summary/body), and get_attachment even under strict Gmail fields projection.
+            b.deliver(make_gmail_msg(26, { inline_attached = true, subject = "Inline note" }))
+            local s_inl = assert(b.driver:search({ query = { rfc_message_id = "sample-26@example.test" }, folder_id = "INBOX", limit = 10 }))
+            test.eq(#s_inl.messages, 1)
+            test.is_true(s_inl.messages[1].has_attachments)
+            local m_inl_sum = assert(b.driver:get_messages({ ids = { "gm-26" }, detail = "summary", max_body_bytes = 0 }))
+            test.eq(#m_inl_sum.messages[1].attachments, 1)
+            test.eq(m_inl_sum.messages[1].attachments[1].id, "inline:1")
+            local m_inl_body = assert(b.driver:get_messages({ ids = { "gm-26" }, detail = "body", max_body_bytes = 4096 }))
+            test.eq(#m_inl_body.messages[1].attachments, 1)
+            test.eq(m_inl_body.messages[1].attachments[1].id, "inline:1")
+            local att_inl, att_inl_err = b.driver:get_attachment({ message_id = "gm-26", attachment_id = "inline:1", max_bytes = 1000 })
+            test.is_nil(att_inl_err)
+            test.is_nil(reply_problem("get_attachment", att_inl))
+            test.eq(att_inl.filename, "inline-note.txt")
+            test.eq(att_inl.content, "inline-bytes-ok")
+
+            -- Depth-4 nested MIME attachment resolves consistently across search, get_thread,
+            -- get_messages(summary/body), and get_attachment under strict fields projection.
+            b.deliver(make_gmail_msg(27, { deep_attached = true, thread = "th-deep", subject = "Deep MIME" }))
+            local s_deep = assert(b.driver:search({ query = { rfc_message_id = "sample-27@example.test" }, folder_id = "INBOX", limit = 10 }))
+            test.eq(#s_deep.messages, 1)
+            test.is_true(s_deep.messages[1].has_attachments)
+            local th_deep = assert(b.driver:get_thread({ thread_id = "th-deep", limit = 10 }))
+            test.eq(#th_deep.messages, 1)
+            test.is_true(th_deep.messages[1].has_attachments)
+            local m_deep_sum = assert(b.driver:get_messages({ ids = { "gm-27" }, detail = "summary", max_body_bytes = 0 }))
+            test.eq(#m_deep_sum.messages[1].attachments, 1)
+            test.eq(m_deep_sum.messages[1].attachments[1].id, "att-deep-27")
+            local att_deep, att_deep_err = b.driver:get_attachment({ message_id = "gm-27", attachment_id = "att-deep-27", max_bytes = 1000 })
+            test.is_nil(att_deep_err)
+            test.is_nil(reply_problem("get_attachment", att_deep))
+            test.eq(att_deep.filename, "deep-plan.pdf")
+            test.eq(att_deep.content, PDF_BYTES)
+
+            -- When Gmail omits part.body.size and http_client rejects response exceeding max_response_body,
+            -- get_attachment maps the transport error cleanly to message_too_large (not unavailable).
+            b.deliver(make_gmail_msg(28, { attached = true, att_omit_size = true }))
+            local cap_gmail: { [string]: any } = {}
+            for k, v in pairs(b.mock_gmail) do cap_gmail[k] = v end
+            cap_gmail.get_attachment = function()
+                return nil, errors.new({
+                    kind = errors.UNAVAILABLE,
+                    message = "Google GET request failed: response body exceeds maximum allowed size",
+                    retryable = true,
+                })
+            end
+            local cap_drv = driver_lib.new({ component = b.make_comp(true), gmail = cap_gmail, component_id = "gm-conn-1" })
+            local cap_res, cap_err = cap_drv:get_attachment({ message_id = "gm-28", attachment_id = "att-28", max_bytes = 1024 })
+            test.is_nil(cap_res)
+            test.not_nil(cap_err)
+            test.is_true(errors.is(cap_err, errors.INVALID))
+            test.eq(cap_err:details().code, "message_too_large")
         end)
 
         test.it("supports historyId baseline, since scan, idempotent limit=1 incremental sync, updated/removed events, and 404 expiry recovery", function()
@@ -874,11 +1062,14 @@ local function define_tests()
                 end
             end
 
-            local ns_res, ns_err = b.no_scope:describe({})
-            test.is_nil(ns_res)
-            test.not_nil(ns_err)
-            test.is_true(errors.is(ns_err, errors.PERMISSION_DENIED))
-            test.eq(ns_err:details().code, "scope_missing")
+            -- Missing, empty-string (""), and nil scopes_granted ALL fail closed with scope_missing!
+            for _, scope_drv in ipairs({ b.no_scope, b.empty_scope, b.nil_scope }) do
+                local ns_res, ns_err = scope_drv:describe({})
+                test.is_nil(ns_res)
+                test.not_nil(ns_err)
+                test.is_true(errors.is(ns_err, errors.PERMISSION_DENIED))
+                test.eq(ns_err:details().code, "scope_missing")
+            end
 
             local ra_res, ra_err = b.reauth_driver:describe({})
             test.is_nil(ra_res)

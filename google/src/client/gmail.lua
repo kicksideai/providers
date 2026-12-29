@@ -147,8 +147,15 @@ function gmail.decode_base64url_strict(data: unknown): (string?, string?)
     end
     local compact = (data :: string):gsub("%s+", "")
     if compact == "" then return "", nil end
-    if compact:find("[^A-Za-z0-9%-%_+/=]") then
-        return nil, "base64url payload contains invalid characters"
+    local body_part, pad_part = compact:match("^([A-Za-z0-9%-%_+/]*)(=*)$")
+    if not body_part or not pad_part then
+        return nil, "base64url payload contains invalid characters or misplaced padding"
+    end
+    if #pad_part > 2 then
+        return nil, "base64url payload has invalid padding"
+    end
+    if #pad_part > 0 and (#compact % 4 ~= 0) then
+        return nil, "base64url payload has misaligned padding"
     end
     local b64 = compact:gsub("-", "+"):gsub("_", "/")
     local remainder = #b64 % 4
