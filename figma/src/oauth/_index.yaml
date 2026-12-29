@@ -1,0 +1,272 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.figma.oauth
+entries:
+  - name: client_id
+    kind: env.variable
+    variable: FIGMA_CLIENT_ID
+    meta:
+      comment: Figma OAuth 2.0 application Client ID.
+
+  - name: setting_client_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.figma.oauth:validate_secret_setting
+    namespace: kickside.figma.oauth
+    key: client_id
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Client ID
+    order: 10
+    description: Figma OAuth 2.0 application Client ID from the Figma Developer Portal.
+    scope: global
+    editable: true
+
+  - name: client_secret
+    kind: env.variable
+    variable: FIGMA_CLIENT_SECRET
+    meta:
+      private: true
+      comment: Figma OAuth 2.0 application Client Secret.
+
+  - name: setting_client_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.figma.oauth:validate_secret_setting
+    namespace: kickside.figma.oauth
+    key: client_secret
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Client Secret
+    order: 20
+    description: Figma OAuth 2.0 application Client Secret (used with HTTP Basic auth on https://api.figma.com/v1/oauth/token).
+    scope: global
+    editable: true
+
+  - name: setting_webhook_passcode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.figma.oauth:validate_webhook_passcode
+    namespace: kickside.figma.oauth
+    key: webhook_passcode
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Webhook Passcode
+    order: 30
+    description: Optional admin-protected Figma Webhooks v2 passcode (max 100 chars) used by verify_webhook_passcode on OAuth connections unless overridden in private_context.
+    scope: global
+    editable: true
+
+  - name: validate_secret_setting
+    kind: function.lua
+    meta:
+      comment: Validates optional Figma OAuth secret string settings (no control characters).
+    source: file://validate_settings.lua
+    method: validate_secret_setting
+    imports:
+      url_guard: kickside.figma.client:url_guard
+
+  - name: validate_webhook_passcode
+    kind: function.lua
+    meta:
+      comment: Validates optional Figma Webhooks v2 passcode (1-100 printable characters, no control chars).
+    source: file://validate_settings.lua
+    method: validate_webhook_passcode
+    imports:
+      url_guard: kickside.figma.client:url_guard
+
+  - name: validate_access_mode
+    kind: function.lua
+    meta:
+      comment: Validates Figma access_mode setting as read_only or read_write.
+    source: file://validate_settings.lua
+    method: validate_access_mode
+    imports:
+      url_guard: kickside.figma.client:url_guard
+
+  - name: validate_default_team_id
+    kind: function.lua
+    meta:
+      comment: Validates optional Figma default_team_id setting as 1-32 decimal digits.
+    source: file://validate_settings.lua
+    method: validate_default_team_id
+    imports:
+      url_guard: kickside.figma.client:url_guard
+
+  - name: validate_allowed_file_keys
+    kind: function.lua
+    meta:
+      comment: Validates optional comma-separated Figma allowed_file_keys allowlist.
+    source: file://validate_settings.lua
+    method: validate_allowed_file_keys
+    imports:
+      url_guard: kickside.figma.client:url_guard
+
+  - name: validate_timeout_seconds
+    kind: function.lua
+    meta:
+      comment: Validates Figma timeout_seconds setting as an integer string between 5 and 120.
+    source: file://validate_settings.lua
+    method: validate_timeout_seconds
+    imports:
+      url_guard: kickside.figma.client:url_guard
+
+  - name: setting_access_mode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.figma.oauth:validate_access_mode
+    namespace: kickside.figma.oauth
+    key: access_mode
+    value_type: string
+    default: read_only
+    title: Access Mode
+    order: 40
+    description: Controls whether mutating comment and reaction operations are permitted on OAuth 2.0 connections (read_only or read_write).
+    scope: global
+    editable: true
+
+  - name: setting_default_team_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.figma.oauth:validate_default_team_id
+    namespace: kickside.figma.oauth
+    key: default_team_id
+    value_type: string
+    default: ''
+    title: Default Team ID
+    order: 50
+    description: Optional numeric Figma Team ID used as default for project discovery, component listing, and team sources.
+    scope: global
+    editable: true
+
+  - name: setting_allowed_file_keys
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.figma.oauth:validate_allowed_file_keys
+    namespace: kickside.figma.oauth
+    key: allowed_file_keys
+    value_type: string
+    default: ''
+    title: Allowed File Keys
+    order: 60
+    description: Optional comma-separated list of Figma file keys. When configured, file reads, image exports, comments, sources, and comment sink writes are restricted strictly to these files.
+    scope: global
+    editable: true
+
+  - name: setting_timeout_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.figma.oauth:validate_timeout_seconds
+    namespace: kickside.figma.oauth
+    key: timeout_seconds
+    value_type: string
+    default: '30'
+    title: Request Timeout (seconds)
+    order: 70
+    description: HTTP request timeout in seconds (5-120, default 30).
+    scope: global
+    editable: true
+
+  - name: provider
+    kind: registry.entry
+    meta:
+      type: component
+      title: Figma
+      comment: Authorize Figma with OAuth 2.0 granular scopes (persisted token storage and automatic refresh).
+      group: Design
+      tags:
+        - figma
+        - design
+        - design-review
+        - components
+        - oauth
+      class:
+        - connection
+        - oauth_connection
+      component:
+        icon: tabler:brand-figma
+      oauth_provider: figma
+    description: Connect Figma via OAuth 2.0 using granular permission scopes and automatic token refresh.
+    component_contract_id: kickside.oauth:oauth_connection
+    connector_contract:
+      implementation_id: kickside.oauth:base_connector
+      context_values:
+        oauth_authorization_endpoint: https://www.figma.com/oauth
+        oauth_token_endpoint: https://api.figma.com/v1/oauth/token
+        oauth_client_id_env: kickside.figma.oauth:client_id
+        oauth_client_secret_env: kickside.figma.oauth:client_secret
+        oauth_client_id_setting: kickside.figma.oauth:client_id
+        oauth_client_secret_setting: kickside.figma.oauth:client_secret
+        oauth_use_pkce: false
+        oauth_token_auth_method: client_secret_basic
+        oauth_token_body_encoding: form
+        oauth_scope_separator: ' '
+        oauth_extra_auth_params: {}
+        oauth_error_texts:
+          invalid_grant: Figma ended this OAuth 2.0 session. Reconnect your Figma account to resume access.
+    default_scopes:
+      - current_user:read
+      - file_content:read
+      - file_metadata:read
+      - file_comments:read
+      - projects:read
+      - team_library_content:read
+      - library_assets:read
+    available_scopes:
+      - name: Current User (Read)
+        description: Read the authenticated Figma user's ID, handle, and email (GET /v1/me).
+        scope: current_user:read
+      - name: File Content (Read)
+        description: Read file document trees, frames, nodes, and image exports.
+        scope: file_content:read
+      - name: File Metadata (Read)
+        description: Read lightweight file metadata without downloading the full document tree.
+        scope: file_metadata:read
+      - name: File Versions (Read)
+        description: Read file version history snapshots.
+        scope: file_versions:read
+      - name: File Comments (Read)
+        description: Read design review comments on Figma files.
+        scope: file_comments:read
+      - name: File Comments (Write)
+        description: Post, reply to, react to, and delete comments on Figma files.
+        scope: file_comments:write
+      - name: Projects (Read)
+        description: List team projects and project files (v1 projects API; note Figma's planned v2 folders:read migration).
+        scope: projects:read
+      - name: Team Library Content (Read)
+        description: List published design-system components and styles for a team (GET /v1/teams/:team_id/components).
+        scope: team_library_content:read
+      - name: Library Assets (Read)
+        description: Read individual published component and style assets by key.
+        scope: library_assets:read
+      - name: Webhooks (Read)
+        description: Inspect Figma Webhooks v2 subscriptions.
+        scope: webhooks:read
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: figma
+    title: Figma
+    icon: tabler:brand-figma
+    group: Integrations
+    order: 49
+    namespace: kickside.figma.oauth
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.figma.oauth
+      title: Figma
+      icon: tabler:brand-figma
+      help: Figma OAuth 2.0 application credentials and workspace policy defaults. Secret credentials (client_id, client_secret, webhook_passcode) are admin-protected. Policy guardrails (access_mode, default_team_id, allowed_file_keys, timeout_seconds) are read strictly from protected private_context and these settings — never from user-writable public_meta.

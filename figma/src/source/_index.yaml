@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.figma.source
+
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable and reconcile.pull_keys implementation for all 3 Figma sources (figma_project_files, figma_file_comments, figma_team_components).
+    source: file://pull_core.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.figma.client:service
+      url_guard: kickside.figma.client:url_guard
+
+  - name: pull_project_files
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.figma.security:secret_context_dispatch
+        - kickside.figma.security:secret_context_read
+        - kickside.figma.security:component_oauth_read
+        - kickside.figma.security:settings_read
+        - kickside.figma.security:provider_http_egress_policy
+        - kickside.figma.security:deny_private_http
+        - kickside.figma.security:deny_plain_http
+        - kickside.figma.security:deny_metadata_http
+    source: file://pull.lua
+    method: project_files
+    imports: &pull_imports
+      pull_core: kickside.figma.source:pull_core
+
+  - { name: pull_file_comments, kind: function.lua, security: *source_security, source: file://pull.lua, method: file_comments, imports: *pull_imports }
+  - { name: pull_team_components, kind: function.lua, security: *source_security, source: file://pull.lua, method: team_components, imports: *pull_imports }
+
+  - { name: pull_project_files_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: project_files_keys, imports: *pull_imports }
+  - { name: pull_file_comments_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: file_comments_keys, imports: *pull_imports }
+  - { name: pull_team_components_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: team_components_keys, imports: *pull_imports }
+
+  - name: figma_project_files_source
+    kind: contract.binding
+    meta:
+      title: Figma Project Files
+      icon: tabler:brand-figma
+      comment: Pull Figma files from a team or project incrementally by last_modified with allowed_file_keys scoping and key reconciliation.
+      provider: figma
+      group: Design
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.figma.source:pull_project_files
+
+  - name: figma_file_comments_source
+    kind: contract.binding
+    meta:
+      title: Figma File Comments
+      icon: tabler:message-circle
+      comment: Pull design review comments on a Figma file ordered deterministically by created_at / resolved_at watermark with allowed_file_keys scoping and key reconciliation.
+      provider: figma
+      group: Design
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.figma.source:pull_file_comments
+
+  - name: figma_team_components_source
+    kind: contract.binding
+    meta:
+      title: Figma Team Components
+      icon: tabler:components
+      comment: Pull published design-system components from a Figma team library using cursor pagination with key reconciliation.
+      provider: figma
+      group: Design
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.figma.source:pull_team_components
+
+  - name: figma_project_files
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Figma Project Files
+      comment: Stream Figma files from a team or project with fixed-width UTC RFC3339NANO last_modified versions and key reconciliation.
+      icon: tabler:brand-figma
+    binding: kickside.figma.source:figma_project_files_source
+    reconcile:
+      pull_keys: kickside.figma.source:pull_project_files_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: figma
+      team_id:
+        picker: wc-schema-form
+        required: false
+        title: Team ID
+        description: Optional numeric Figma Team ID (syncs all projects in the team when project_id is omitted; falls back to connection default_team_id).
+      project_id:
+        picker: wc-schema-form
+        required: false
+        title: Project ID
+        description: Optional numeric Figma Project ID to sync files from a single project.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"figma"},"resource":{"type":"string","const":"figma_project_files"},"file_key":{"type":"string"},"name":{"type":["string","null"]},"project_id":{"type":"string"},"project_name":{"type":["string","null"]},"team_id":{"type":["string","null"]},"last_modified":{"type":["string","null"]},"thumbnail_url":{"type":["string","null"]},"url":{"type":"string"}},"required":["provider","resource","file_key","project_id"]}'
+
+  - name: figma_file_comments
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Figma File Comments
+      comment: Stream design review comments on a Figma file with deterministic created_at/resolved_at watermarks and key reconciliation.
+      icon: tabler:message-circle
+    binding: kickside.figma.source:figma_file_comments_source
+    reconcile:
+      pull_keys: kickside.figma.source:pull_file_comments_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: figma
+      file_key:
+        picker: wc-schema-form
+        required: true
+        title: File Key
+        description: Target Figma file key to sync comments from (enforces connection allowed_file_keys).
+      as_md:
+        picker: wc-schema-form
+        required: false
+        title: Markdown Format
+        description: Optional boolean to fetch comment text formatted as Markdown.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"figma"},"resource":{"type":"string","const":"figma_file_comments"},"file_key":{"type":"string"},"id":{"type":"string"},"parent_id":{"type":["string","null"]},"message":{"type":"string"},"created_at":{"type":["string","null"]},"resolved_at":{"type":["string","null"]},"order_id":{"type":["string","null"]},"user":{"type":["object","null"]},"client_meta":{"type":["object","null"]}},"required":["provider","resource","file_key","id","message"]}'
+
+  - name: figma_team_components
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Figma Team Components
+      comment: Stream published design-system library components for a Figma team using cursor pagination and key reconciliation.
+      icon: tabler:components
+    binding: kickside.figma.source:figma_team_components_source
+    reconcile:
+      pull_keys: kickside.figma.source:pull_team_components_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: figma
+      team_id:
+        picker: wc-schema-form
+        required: false
+        title: Team ID
+        description: Optional numeric Figma Team ID (falls back to connection default_team_id).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"figma"},"resource":{"type":"string","const":"figma_team_components"},"team_id":{"type":"string"},"key":{"type":"string"},"file_key":{"type":["string","null"]},"node_id":{"type":["string","null"]},"name":{"type":["string","null"]},"description":{"type":"string"},"created_at":{"type":["string","null"]},"updated_at":{"type":["string","null"]},"thumbnail_url":{"type":["string","null"]},"containing_frame":{"type":["object","null"]}},"required":["provider","resource","team_id","key"]}'

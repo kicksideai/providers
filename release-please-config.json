@@ -359,6 +359,16 @@
         "asana/.wippy",
         "asana/wippy.lock"
       ]
+    },
+    "figma": {
+      "component": "figma",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "figma/test",
+        "figma/.wippy",
+        "figma/wippy.lock"
+      ]
     }
   }
 }

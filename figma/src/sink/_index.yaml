@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.figma.sink
+
+entries:
+  - name: comment_sink_lib
+    kind: library.lua
+    meta:
+      comment: At-most-once Figma Comment writable sink enforcing writable_sink.origin, ACCESS.WRITE, read_write mode, allowed_file_keys -> item invalid_request, dest_ref { file_key, comment_id } noop parity, and contract-valid provider_unavailable on missing comment_id after 2xx POST.
+    source: file://comment_sink.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.figma.client:service
+      url_guard: kickside.figma.client:url_guard
+      writable: kickside.data:writable_sink
+
+  - name: write_comment
+    kind: function.lua
+    security:
+      policies:
+        - kickside.figma.security:secret_context_dispatch
+        - kickside.figma.security:secret_context_read
+        - kickside.figma.security:component_oauth_read
+        - kickside.figma.security:settings_read
+        - kickside.figma.security:provider_http_egress_policy
+        - kickside.figma.security:deny_private_http
+        - kickside.figma.security:deny_plain_http
+        - kickside.figma.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for Figma design review comment delivery (at_most_once, requires read_write mode).
+    source: file://write_comment.lua
+    method: write
+    modules: [ctx]
+    imports:
+      implementation: kickside.figma.sink:comment_sink_lib
+
+  - name: figma_comment_sink
+    kind: contract.binding
+    meta:
+      title: Figma Comment Sink
+      icon: tabler:message-plus
+      comment: Post design review comments onto a Figma file with at_most_once delivery semantics and allowed_file_keys enforcement (requires read_write connection mode).
+      provider: figma
+      group: Design
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.figma.sink:write_comment
+
+  - name: figma_comment
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Figma Comment Sink
+      comment: Deliver review comments to Figma files with at_most_once semantics, dest_ref noop parity, and allowed_file_keys guardrails (requires read_write mode).
+      icon: tabler:message-plus
+    binding: kickside.figma.sink:figma_comment_sink
+    operations:
+      upsert: {}
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: figma
+        title: Figma connection
+        description: Figma connection configured with access_mode = read_write.
+      file_key:
+        picker: wc-schema-form
+        required: false
+        title: Default File Key
+        description: Optional default Figma file key used when input records do not specify file_key.
+    input_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "description": "Comment record to post onto a Figma file (flat fields or nested under record).",
+        "properties": {
+          "file_key": { "type": "string", "description": "Target Figma file key (optional if config.file_key is set)." },
+          "message": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Comment message body." },
+          "comment_id": { "type": "string", "description": "Optional parent comment ID to reply in-thread." },
+          "client_meta": {
+            "type": "object",
+            "description": "Optional pin coordinates { x, y } or frame anchor { node_id, node_offset?: { x, y } }."
+          },
+          "record": { "type": "object", "description": "Optional nested comment record object." }
+        }
+      }
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "deleted", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "file_key": { "type": "string" },
+              "comment_id": { "type": "string" }
+            },
+            "required": ["file_key", "comment_id"]
+          },
+          "dest_version": { "type": "string", "description": "UTC RFC3339NANO created_at timestamp or comment_id returned by Figma." },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "auth_expired",
+                  "rate_limited",
+                  "invalid_config",
+                  "invalid_request",
+                  "not_found",
+                  "conflict",
+                  "permission_denied",
+                  "provider_unavailable",
+                  "provider_error",
+                  "cursor_expired",
+                  "history_unavailable",
+                  "stalled",
+                  "dependency_missing",
+                  "effect_pending",
+                  "idempotency_conflict",
+                  "unknown"
+                ]
+              },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": {
+                "type": "string",
+                "enum": ["item", "flow", "connection", "provider", "capacity", "identity"]
+              },
+              "provider_code": { "type": "string" },
+              "details": { "type": "object" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }
