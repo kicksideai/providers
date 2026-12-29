@@ -6,14 +6,18 @@ entries:
   - name: wordpress_connection
     kind: contract.binding
     meta:
+      read_access: admin
       secret_fields:
         - {path: [application_password], type: string}
+        - {path: [wc_consumer_key], type: string}
+        - {path: [wc_consumer_secret], type: string}
+        - {path: [wc_webhook_secret], type: string}
       title: WordPress
-      comment: Connect a self-hosted WordPress site with a username and an application password with capability-scoped content and site operations.
+      comment: Connect a self-hosted WordPress site (with optional WooCommerce REST API v3 support) using an application password and optional scoped WooCommerce credentials.
       icon: tabler:brand-wordpress
       provider: wordpress
       group: Content
-      tags: [wordpress, cms, blog, content]
+      tags: [wordpress, woocommerce, cms, ecommerce, store, blog, content]
       class:
         - connection
       credential_schema:
@@ -38,6 +42,37 @@ entries:
             required: true
             placeholder: xxxx xxxx xxxx xxxx xxxx xxxx
             help: Create it in WordPress under Users > <user> > Application Passwords on this site. The account login password does not work.
+          - key: wc_consumer_key
+            label: WooCommerce consumer key
+            type: password
+            required: false
+            advanced: true
+            placeholder: ck_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+            help: Optional WooCommerce REST API v3 consumer key (WooCommerce > Settings > Advanced > REST API). When paired with consumer secret, WooCommerce calls use these scoped keys instead of the WordPress application password.
+          - key: wc_consumer_secret
+            label: WooCommerce consumer secret
+            type: password
+            required: false
+            advanced: true
+            placeholder: cs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+            help: Optional WooCommerce REST API v3 consumer secret paired with the consumer key.
+          - key: wc_access_mode
+            label: WooCommerce access mode
+            type: select
+            required: false
+            advanced: true
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for store reporting & sync)" }
+              - { value: read_write, label: "Read & write (allows approval-gated WooCommerce mutations & product sink)" }
+            help: Controls whether WooCommerce write tools and the WooCommerce product sink are allowed on this connection. Standard WordPress tools are unaffected.
+          - key: wc_webhook_secret
+            label: WooCommerce webhook secret
+            type: password
+            required: false
+            advanced: true
+            placeholder: whsec_...
+            help: Optional WooCommerce webhook secret used for constant-time HMAC-SHA256 X-WC-Webhook-Signature verification.
     contracts:
       - contract: kickside.contract:component
         context_required: [component_id]

@@ -1,0 +1,499 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+-- Consolidated WooCommerce REST API v3 kickside.data:pullable sources
+-- (wc_products, wc_orders, wc_customers) with reconcile.pull_keys.
+local api = require("api")
+local ctx = require("ctx")
+local output = require("output")
+local transport = require("transport")
+local types = require("types")
+local wc = require("wc")
+local writable = require("writable")
+
+local M = {}
+
+type Map = { [string]: unknown }
+
+local DEFAULT_PER_PAGE = 20
+local MAX_PER_PAGE = 50
+local MAX_SEEN_AT_WM = 200
+local EMPTY_RETRY_MS = 250
+
+local function limit_for(requested: unknown): integer
+    local n = math.tointeger(tonumber(requested)) or DEFAULT_PER_PAGE
+    if n < 1 then return 1 end
+    if n > MAX_PER_PAGE then return MAX_PER_PAGE end
+    return n
+end
+
+local function load_seen(raw: unknown): { [string]: string }
+    local out: { [string]: string } = {}
+    if type(raw) ~= "table" then return out end
+    for k, v in pairs(raw :: Map) do
+        if type(k) == "string" and k ~= "" and type(v) == "string" and v ~= "" then
+            out[k] = v :: string
+        end
+    end
+    return out
+end
+
+local function bound_seen(map: { [string]: string }): { [string]: string }
+    local keys: { string } = {}
+    for k in pairs(map) do
+        keys[#keys + 1] = k
+    end
+    if #keys <= MAX_SEEN_AT_WM then return map end
+    table.sort(keys)
+    local out: { [string]: string } = {}
+    for i = 1, MAX_SEEN_AT_WM do
+        local k = keys[i]
+        out[k] = map[k]
+    end
+    return out
+end
+
+local function merge_seen(a: { [string]: string }, b: { [string]: string }): { [string]: string }
+    local merged: { [string]: string } = {}
+    for k, v in pairs(a) do merged[k] = v end
+    for k, v in pairs(b) do
+        if not merged[k] or v > merged[k] then
+            merged[k] = v
+        end
+    end
+    return bound_seen(merged)
+end
+
+local function open_source(req: types.PullRequest): (types.Conn?, types.SourceConfig?, string?, Map?)
+    local config: types.SourceConfig = type(req.config) == "table" and (req.config :: types.SourceConfig) or {}
+    local component_id = ctx.get("component_id") or req.component_id
+    if component_id ~= nil and config.connection_id ~= nil and component_id ~= config.connection_id then
+        return nil, nil, nil, writable.fail("WooCommerce source connection does not match its binding context")
+    end
+    local conn, err = transport.connect((component_id or config.connection_id) :: string?, false)
+    if not conn then return nil, nil, nil, api.failure(nil, err) end
+    local dl = req.deadline or ctx.get("deadline")
+    local deadline = type(dl) == "string" and dl ~= "" and (dl :: string) or nil
+    return conn, config, deadline, nil
+end
+
+local function item_key(site_url: string, kind: string, id: integer): string
+    return site_url .. "#" .. kind .. ":" .. tostring(id)
+end
+
+local function timestamp_of(row: Map): string?
+    return wc.validate_timestamp(row.date_modified_gmt) or wc.validate_timestamp(row.date_created_gmt)
+end
+
+local function version_of(projected: Map, ts: string?): string
+    local stamp = ts or "1970-01-01T00:00:00Z"
+    return stamp .. ":" .. tostring(projected.version or "")
+end
+
+local function pull_incremental(req: types.PullRequest, kind: string, endpoint: string, project: (types.Conn, unknown) -> Map?, allowed_statuses: { [string]: boolean }): Map
+    local conn, config, deadline, failed = open_source(req)
+    if not conn or not config then return failed :: Map end
+
+    local status = "any"
+    if config.status ~= nil and config.status ~= "" then
+        if not allowed_statuses[config.status :: string] then
+            return writable.fail("Invalid WooCommerce source status filter", "invalid_config", false, "flow")
+        end
+        status = config.status :: string
+    end
+
+    local backfill_since: string? = nil
+    if config.backfill_since ~= nil and config.backfill_since ~= "" then
+        backfill_since = wc.validate_timestamp(config.backfill_since)
+        if not backfill_since then
+            return writable.fail("WooCommerce backfill_since must be an ISO-8601 UTC timestamp", "invalid_config", false, "flow")
+        end
+    end
+
+    local scope = conn.component_id .. "\0" .. conn.site_url .. "#" .. kind .. "#" .. status
+    local size = limit_for(req.limit)
+    local cursor: types.Cursor = type(req.cursor) == "table" and (req.cursor :: types.Cursor) or {}
+    if cursor.scope and cursor.scope ~= scope then
+        return writable.fail("WooCommerce source scope changed; create a new Sync", "invalid_config", false, "flow")
+    end
+
+    local in_sweep = cursor.page ~= nil
+    local page: integer = in_sweep and math.max(1, math.tointeger(tonumber(cursor.page)) or 1) or 1
+    local prev_wm: string? = in_sweep and cursor.prev_wm or cursor.watermark
+    local prev_seen = load_seen(in_sweep and cursor.prev_seen or cursor.seen)
+    local sweep_wm: string? = in_sweep and cursor.sweep_wm or prev_wm
+    local sweep_seen = load_seen(in_sweep and cursor.sweep_seen or nil)
+    local active_since: string? = in_sweep and cursor.active_since or (prev_wm or backfill_since)
+
+    if in_sweep and cursor.size ~= size then
+        page = 1
+        sweep_wm = prev_wm
+        sweep_seen = {}
+    end
+
+    local query: types.Query = {
+        page = page,
+        per_page = size,
+        orderby = "modified",
+        order = "asc",
+        status = status,
+    }
+    if active_since then
+        query.modified_after = active_since
+        query.dates_are_gmt = true
+    end
+
+    local response, err = api.request_wc_json(conn, "GET", endpoint, query, nil, deadline)
+    if not response then return api.failure(nil, err) end
+    if not response.success then
+        if page > 1 and response.upstream_code == "rest_post_invalid_page_number" then
+            local final_wm = sweep_wm or prev_wm or backfill_since
+            local final_seen: { [string]: string } = {}
+            if final_wm then
+                if prev_wm == final_wm then
+                    final_seen = merge_seen(prev_seen, sweep_seen)
+                elseif sweep_wm == final_wm then
+                    final_seen = bound_seen(sweep_seen)
+                end
+            end
+            return {
+                success = true,
+                items = {},
+                has_more = false,
+                next_cursor = { scope = scope, watermark = final_wm, seen = final_seen },
+            }
+        end
+        return api.failure(response, nil)
+    end
+    if type(response.data) ~= "table" then
+        return writable.fail("WooCommerce returned a non-array source page", "provider_unavailable", true, "provider")
+    end
+
+    local rows = response.data :: { unknown }
+    local items: { Map } = {}
+    local emitted: { [string]: boolean } = {}
+
+    for _, raw in ipairs(rows) do
+        local projected = project(conn, raw)
+        if projected then
+            local id = projected.id :: integer
+            local id_str = tostring(id)
+            local ts = timestamp_of(projected)
+            local ver = version_of(projected, ts)
+
+            if ts then
+                if not sweep_wm or ts > sweep_wm then
+                    sweep_wm = ts
+                    sweep_seen = { [id_str] = ver }
+                elseif ts == sweep_wm then
+                    if not sweep_seen[id_str] or ver > sweep_seen[id_str] then
+                        sweep_seen[id_str] = ver
+                    end
+                end
+            end
+
+            local before_backfill = (prev_wm == nil and backfill_since ~= nil and ts ~= nil and ts < backfill_since)
+            local already_seen = false
+            if prev_wm ~= nil and ts ~= nil then
+                if ts < prev_wm then
+                    already_seen = true
+                elseif ts == prev_wm and prev_seen[id_str] == ver then
+                    already_seen = true
+                end
+            end
+
+            if not before_backfill and not already_seen and not emitted[id_str] then
+                emitted[id_str] = true
+                local key = item_key(conn.site_url, kind, id)
+                local op = projected.status == "trash" and "delete" or "upsert"
+                local payload: Map = {
+                    external_source = "woocommerce",
+                    external_id = key,
+                    external_version = ver,
+                    source_version = ver,
+                    site_url = conn.site_url,
+                    record = projected,
+                }
+                items[#items + 1] = {
+                    item_key = key,
+                    source_version = ver,
+                    dedup_key = key .. ":" .. op .. ":" .. ver,
+                    op = op,
+                    occurred_at = ts,
+                    payload = payload,
+                }
+            end
+        end
+    end
+
+    local total_pages = api.header_integer(response.headers, "X-WP-TotalPages")
+    local has_more: boolean
+    if total_pages ~= nil then
+        has_more = page < total_pages
+    else
+        has_more = #rows >= size
+    end
+
+    local next_cursor: Map
+    if has_more then
+        next_cursor = {
+            scope = scope,
+            page = page + 1,
+            size = size,
+            active_since = active_since,
+            prev_wm = prev_wm,
+            prev_seen = bound_seen(prev_seen),
+            sweep_wm = sweep_wm,
+            sweep_seen = bound_seen(sweep_seen),
+        }
+    else
+        local final_wm = sweep_wm or prev_wm or backfill_since
+        local final_seen: { [string]: string } = {}
+        if final_wm then
+            if prev_wm == final_wm then
+                final_seen = merge_seen(prev_seen, sweep_seen)
+            elseif sweep_wm == final_wm then
+                final_seen = bound_seen(sweep_seen)
+            end
+        end
+        next_cursor = {
+            scope = scope,
+            watermark = final_wm,
+            seen = final_seen,
+        }
+    end
+
+    local out: Map = {
+        success = true,
+        items = items,
+        has_more = has_more,
+        next_cursor = next_cursor,
+    }
+    if has_more and #items == 0 then
+        out.retry_after_ms = EMPTY_RETRY_MS
+    end
+    return out
+end
+
+-- Customers endpoint does not natively support modified_after; paginate
+-- deterministically by id ascending with bounded cursor and full-version hashing.
+local function pull_customers_impl(req: types.PullRequest): Map
+    local conn, config, deadline, failed = open_source(req)
+    if not conn or not config then return failed :: Map end
+
+    local role = "customer"
+    if config.role ~= nil and config.role ~= "" then
+        if not wc.CUSTOMER_ROLES[config.role :: string] then
+            return writable.fail("Invalid WooCommerce customer role filter", "invalid_config", false, "flow")
+        end
+        role = config.role :: string
+    end
+
+    local backfill_since: string? = nil
+    if config.backfill_since ~= nil and config.backfill_since ~= "" then
+        backfill_since = wc.validate_timestamp(config.backfill_since)
+        if not backfill_since then
+            return writable.fail("WooCommerce backfill_since must be an ISO-8601 UTC timestamp", "invalid_config", false, "flow")
+        end
+    end
+
+    local scope = conn.component_id .. "\0" .. conn.site_url .. "#wc_customer#" .. role
+    local size = limit_for(req.limit)
+    local cursor: types.Cursor = type(req.cursor) == "table" and (req.cursor :: types.Cursor) or {}
+    if cursor.scope and cursor.scope ~= scope then
+        return writable.fail("WooCommerce source scope changed; create a new Sync", "invalid_config", false, "flow")
+    end
+
+    local page: integer = cursor.page and math.max(1, math.tointeger(tonumber(cursor.page)) or 1) or 1
+    if cursor.size and cursor.size ~= size then page = 1 end
+
+    local query: types.Query = {
+        page = page,
+        per_page = size,
+        orderby = "id",
+        order = "asc",
+        role = role,
+    }
+    local response, err = api.request_wc_json(conn, "GET", "/customers", query, nil, deadline)
+    if not response then return api.failure(nil, err) end
+    if not response.success then
+        if page > 1 and response.upstream_code == "rest_post_invalid_page_number" then
+            return { success = true, items = {}, has_more = false, next_cursor = { scope = scope } }
+        end
+        return api.failure(response, nil)
+    end
+    if type(response.data) ~= "table" then
+        return writable.fail("WooCommerce returned a non-array customer page", "provider_unavailable", true, "provider")
+    end
+
+    local rows = response.data :: { unknown }
+    local items: { Map } = {}
+    local last_id: integer = cursor.last_id or 0
+
+    for _, raw in ipairs(rows) do
+        local projected = wc.project_customer(conn, raw)
+        if projected then
+            local id = projected.id :: integer
+            last_id = math.max(last_id, id)
+            local ts = timestamp_of(projected)
+            local created = wc.validate_timestamp(projected.date_created_gmt)
+            local before_backfill = (backfill_since ~= nil and created ~= nil and created < backfill_since)
+            if not before_backfill then
+                local key = item_key(conn.site_url, "wc_customer", id)
+                local ver = version_of(projected, ts)
+                items[#items + 1] = {
+                    item_key = key,
+                    source_version = ver,
+                    dedup_key = key .. ":upsert:" .. ver,
+                    op = "upsert",
+                    occurred_at = ts,
+                    payload = {
+                        external_source = "woocommerce",
+                        external_id = key,
+                        external_version = ver,
+                        source_version = ver,
+                        site_url = conn.site_url,
+                        record = projected,
+                    },
+                }
+            end
+        end
+    end
+
+    local total_pages = api.header_integer(response.headers, "X-WP-TotalPages")
+    local has_more: boolean
+    if total_pages ~= nil then
+        has_more = page < total_pages
+    else
+        has_more = #rows >= size
+    end
+
+    local next_cursor: Map = has_more
+        and { scope = scope, page = page + 1, size = size, last_id = last_id }
+        or { scope = scope }
+    local out: Map = {
+        success = true,
+        items = items,
+        has_more = has_more,
+        next_cursor = next_cursor,
+    }
+    if has_more and #items == 0 then
+        out.retry_after_ms = EMPTY_RETRY_MS
+    end
+    return out
+end
+
+local function reconcile_keys(req: types.PullRequest, kind: string, endpoint: string, extra_query: (types.SourceConfig) -> (types.Query?, Map?)): Map
+    local conn, config, deadline, failed = open_source(req)
+    if not conn or not config then return failed :: Map end
+
+    local extra, q_fail = extra_query(config)
+    if q_fail then return q_fail end
+
+    local scope = conn.component_id .. "\0" .. conn.site_url .. "#" .. kind .. "#keys"
+    local size = limit_for(req.limit)
+    local cursor: types.Cursor = type(req.cursor) == "table" and (req.cursor :: types.Cursor) or {}
+    if cursor.scope and cursor.scope ~= scope then
+        return writable.fail("WooCommerce reconcile scope changed; create a new Sync", "invalid_config", false, "flow")
+    end
+
+    local page: integer = cursor.page and math.max(1, math.tointeger(tonumber(cursor.page)) or 1) or 1
+    if cursor.size and cursor.size ~= size then page = 1 end
+
+    local query: types.Query = { page = page, per_page = size, orderby = "id", order = "asc" }
+    for k, v in pairs(extra or {}) do query[k] = v end
+
+    local response, err = api.request_wc_json(conn, "GET", endpoint, query, nil, deadline)
+    if not response then return api.failure(nil, err) end
+    if not response.success then
+        if page > 1 and response.upstream_code == "rest_post_invalid_page_number" then
+            return { success = true, keys = {}, has_more = false, next_cursor = { scope = scope } }
+        end
+        return api.failure(response, nil)
+    end
+    if type(response.data) ~= "table" then
+        return writable.fail("WooCommerce returned a non-array reconcile page", "provider_unavailable", true, "provider")
+    end
+
+    local rows = response.data :: { unknown }
+    local keys: { string } = {}
+    for _, raw in ipairs(rows) do
+        if type(raw) == "table" then
+            local row = raw :: Map
+            local id = output.id(row.id)
+            if id and row.status ~= "trash" then
+                keys[#keys + 1] = item_key(conn.site_url, kind, id)
+            end
+        end
+    end
+
+    local total_pages = api.header_integer(response.headers, "X-WP-TotalPages")
+    local has_more: boolean
+    if total_pages ~= nil then
+        has_more = page < total_pages
+    else
+        has_more = #rows >= size
+    end
+
+    local out: Map = {
+        success = true,
+        keys = keys,
+        has_more = has_more,
+        next_cursor = has_more and { scope = scope, page = page + 1, size = size } or { scope = scope },
+    }
+    if has_more and #keys == 0 then
+        out.retry_after_ms = EMPTY_RETRY_MS
+    end
+    return out
+end
+
+function M.pull_wc_products(req: types.PullRequest): Map
+    return pull_incremental(req, "wc_product", "/products", wc.project_product, wc.PRODUCT_STATUSES)
+end
+
+function M.wc_products_keys(req: types.PullRequest): Map
+    return reconcile_keys(req, "wc_product", "/products", function(cfg: types.SourceConfig): (types.Query?, Map?)
+        local status = "any"
+        if cfg.status ~= nil and cfg.status ~= "" then
+            if not wc.PRODUCT_STATUSES[cfg.status :: string] then
+                return nil, writable.fail("Invalid WooCommerce product status filter", "invalid_config", false, "flow")
+            end
+            status = cfg.status :: string
+        end
+        return { status = status }, nil
+    end)
+end
+
+function M.pull_wc_orders(req: types.PullRequest): Map
+    return pull_incremental(req, "wc_order", "/orders", wc.project_order, wc.ORDER_STATUSES)
+end
+
+function M.wc_orders_keys(req: types.PullRequest): Map
+    return reconcile_keys(req, "wc_order", "/orders", function(cfg: types.SourceConfig): (types.Query?, Map?)
+        local status = "any"
+        if cfg.status ~= nil and cfg.status ~= "" then
+            if not wc.ORDER_STATUSES[cfg.status :: string] then
+                return nil, writable.fail("Invalid WooCommerce order status filter", "invalid_config", false, "flow")
+            end
+            status = cfg.status :: string
+        end
+        return { status = status }, nil
+    end)
+end
+
+function M.pull_wc_customers(req: types.PullRequest): Map
+    return pull_customers_impl(req)
+end
+
+function M.wc_customers_keys(req: types.PullRequest): Map
+    return reconcile_keys(req, "wc_customer", "/customers", function(cfg: types.SourceConfig): (types.Query?, Map?)
+        local role = "customer"
+        if cfg.role ~= nil and cfg.role ~= "" then
+            if not wc.CUSTOMER_ROLES[cfg.role :: string] then
+                return nil, writable.fail("Invalid WooCommerce customer role filter", "invalid_config", false, "flow")
+            end
+            role = cfg.role :: string
+        end
+        return { role = role }, nil
+    end)
+end
+
+return M

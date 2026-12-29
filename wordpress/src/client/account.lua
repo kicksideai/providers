@@ -35,6 +35,10 @@ function M.get(conn: types.Conn, deadline: string?): (types.Account?, error?)
         moderator = caps.moderate_comments == true,
         administrator = caps.manage_options == true or caps.list_users == true or caps.activate_plugins == true
             or caps.switch_themes == true or caps.delete_others_posts == true or caps.delete_others_pages == true,
+        commerce_reader = caps.manage_woocommerce == true or caps.read_shop_order == true
+            or caps.edit_products == true or caps.view_woocommerce_reports == true,
+        commerce_manager = caps.manage_woocommerce == true or caps.edit_products == true
+            or caps.edit_shop_orders == true or caps.edit_shop_coupons == true,
     }
     return account :: types.Account
 end

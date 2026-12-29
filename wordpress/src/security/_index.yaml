@@ -14,6 +14,10 @@ entries:
     - kickside.wordpress:*
     - kickside.wordpress.source:*
     - kickside.wordpress.connection:*
+    - kickside.wordpress.woocommerce:verify_wc_webhook_signature
+    - kickside.wordpress.woocommerce:normalize_wc_webhook_payload
+    - kickside.wordpress.docs:pages.woocommerce_setup
+    - kickside.wordpress.docs:pages.woocommerce_sync_and_webhooks
     actions:
     - registry.get
     - registry.find
@@ -171,4 +175,60 @@ entries:
       - kickside.wordpress.traits:user_update
       - kickside.wordpress.traits:settings_update
       - kickside.wordpress.traits:navigation_manage
+    effect: allow
+
+- name: commerce_reader_tools
+  kind: security.policy
+  meta:
+    title: WooCommerce Reader
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Read WooCommerce products, variations, orders, order notes, customers, coupons, sales reports, and verify webhook signatures.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:commerce_reader
+      - kickside.wordpress.traits:wc_list_products
+      - kickside.wordpress.traits:wc_get_product
+      - kickside.wordpress.traits:wc_list_product_variations
+      - kickside.wordpress.traits:wc_list_orders
+      - kickside.wordpress.traits:wc_get_order
+      - kickside.wordpress.traits:wc_list_order_notes
+      - kickside.wordpress.traits:wc_list_customers
+      - kickside.wordpress.traits:wc_list_coupons
+      - kickside.wordpress.traits:wc_get_sales_report
+      - kickside.wordpress.traits:wc_verify_webhook
+    effect: allow
+
+- name: commerce_manager_tools
+  kind: security.policy
+  meta:
+    title: WooCommerce Manager
+    includes: [kickside.wordpress.security:commerce_writable_bindings]
+    surface: kickside.wordpress
+    intent: tool_access
+    comment: Create or update WooCommerce products, update order statuses, add order notes, create coupons, and run the WooCommerce product sink.
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, funcs.call, funcs.security]
+    resources:
+      - kickside.wordpress.traits:commerce_manager
+      - kickside.wordpress.traits:wc_create_product
+      - kickside.wordpress.traits:wc_update_product
+      - kickside.wordpress.traits:wc_update_order_status
+      - kickside.wordpress.traits:wc_create_order_note
+      - kickside.wordpress.traits:wc_create_coupon
+      - kickside.wordpress.sink:wc_product_write
+    effect: allow
+
+- name: commerce_writable_bindings
+  kind: security.policy
+  meta: {private: true}
+  groups: []
+  policy:
+    actions: [registry.get, registry.find, contract.get, contract.open, contract.call, contract.implementations, contract.security]
+    resources:
+      - kickside.wordpress.sink:wc_product
+      - kickside.wordpress.sink:wc_product_sink
     effect: allow

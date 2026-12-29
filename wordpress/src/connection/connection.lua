@@ -57,6 +57,7 @@ function M.discover_resources(args: shapes.DiscoveryRequest?): (shapes.Discovery
     local search = output.bound(args.q, 200):lower()
     local site = conn.site_url .. "#site"
     local authors = conn.site_url .. "#authors"
+    local wc_store = conn.site_url .. "#woocommerce"
     local tax_prefix = conn.site_url .. "#taxonomy:"
     local rows: {shapes.Resource} = {}
     local function add(resource: shapes.Resource)
@@ -103,6 +104,32 @@ function M.discover_resources(args: shapes.DiscoveryRequest?): (shapes.Discovery
         end
         if matches("Authors", search) then
             add({ id = authors, name = "Authors", parent_id = site, type = "wordpress_authors", selectable = false, drillable = true })
+        end
+        local namespaces = api.discover_namespaces(conn, args.deadline)
+        local has_wc = false
+        for _, ns in ipairs(type(namespaces) == "table" and namespaces or {}) do
+            if ns == "wc/v3" then has_wc = true break end
+        end
+        if has_wc and matches("WooCommerce store", search) then
+            add({ id = wc_store, name = "WooCommerce", parent_id = site, type = "woocommerce_store", selectable = false, drillable = true })
+        end
+        table.sort(rows, function(a, b) return a.id < b.id end)
+        return { success = true, resources = rows }
+    end
+
+    if args.parent_id == wc_store then
+        for _, col in ipairs({
+            { slug = "products", name = "WooCommerce Products" },
+            { slug = "orders", name = "WooCommerce Orders" },
+            { slug = "customers", name = "WooCommerce Customers" },
+            { slug = "coupons", name = "WooCommerce Coupons" },
+        }) do
+            if matches(col.slug .. " " .. col.name, search) then
+                add({
+                    id = wc_store .. ":" .. col.slug, name = col.name, parent_id = wc_store,
+                    type = "woocommerce_collection", selectable = true, drillable = false,
+                })
+            end
         end
         table.sort(rows, function(a, b) return a.id < b.id end)
         return { success = true, resources = rows }

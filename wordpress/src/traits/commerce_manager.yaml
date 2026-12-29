@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.traits
+
+entries:
+
+  - name: wc_create_product
+    kind: function.lua
+    security: &wc_write_security
+      policies:
+        - kickside.wordpress.security:secret_context_dispatch
+        - kickside.wordpress.security:secret_context_read
+        - kickside.wordpress.security:deny_private_http
+        - kickside.wordpress.security:deny_plain_http
+    source: file://tool.lua
+    method: create_product
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      approval: { required: true, approve_all: true }
+      public: true
+      title: WooCommerceCreateProduct
+      llm_alias: WooCommerceCreateProduct
+      llm_description: Create a new WooCommerce product (requires confirm=true and wc_access_mode=read_write). Defaults to draft status.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"required":["confirm","name"],"properties":{"connection_id":{"type":"string","maxLength":2048},"confirm":{"type":"boolean"},"name":{"type":"string","minLength":1,"maxLength":512},"type":{"type":"string","enum":["simple","grouped","external","variable"]},"status":{"type":"string","enum":["draft","pending","private","publish"]},"sku":{"type":"string","maxLength":100},"regular_price":{"type":"string","maxLength":32},"sale_price":{"type":"string","maxLength":32},"description":{"type":"string","maxLength":65536},"short_description":{"type":"string","maxLength":4096},"manage_stock":{"type":"boolean"},"stock_quantity":{"type":"integer","minimum":0},"stock_status":{"type":"string","enum":["instock","outofstock","onbackorder"]},"catalog_visibility":{"type":"string","enum":["visible","catalog","search","hidden"]},"categories":{"type":"array","maxItems":50,"items":{"type":"integer","minimum":1}},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: &wc_write_output |
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+
+  - name: wc_update_product
+    kind: function.lua
+    security: *wc_write_security
+    source: file://tool.lua
+    method: update_product
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      approval: { required: true, approve_all: true }
+      public: true
+      title: WooCommerceUpdateProduct
+      llm_alias: WooCommerceUpdateProduct
+      llm_description: Update an existing WooCommerce product by ID (requires confirm=true and wc_access_mode=read_write).
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"required":["confirm","id"],"properties":{"connection_id":{"type":"string","maxLength":2048},"confirm":{"type":"boolean"},"id":{"type":"integer","minimum":1},"name":{"type":"string","minLength":1,"maxLength":512},"status":{"type":"string","enum":["draft","pending","private","publish"]},"sku":{"type":"string","maxLength":100},"regular_price":{"type":"string","maxLength":32},"sale_price":{"type":"string","maxLength":32},"description":{"type":"string","maxLength":65536},"short_description":{"type":"string","maxLength":4096},"manage_stock":{"type":"boolean"},"stock_quantity":{"type":"integer","minimum":0},"stock_status":{"type":"string","enum":["instock","outofstock","onbackorder"]},"catalog_visibility":{"type":"string","enum":["visible","catalog","search","hidden"]},"categories":{"type":"array","maxItems":50,"items":{"type":"integer","minimum":1}},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_write_output
+
+  - name: wc_update_order_status
+    kind: function.lua
+    security: *wc_write_security
+    source: file://tool.lua
+    method: update_order_status
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      approval: { required: true, approve_all: true }
+      public: true
+      title: WooCommerceUpdateOrderStatus
+      llm_alias: WooCommerceUpdateOrderStatus
+      llm_description: Update the status of a WooCommerce order (requires confirm=true and wc_access_mode=read_write).
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"required":["confirm","id","status"],"properties":{"connection_id":{"type":"string","maxLength":2048},"confirm":{"type":"boolean"},"id":{"type":"integer","minimum":1},"status":{"type":"string","enum":["pending","processing","on-hold","completed","cancelled","refunded","failed"]},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_write_output
+
+  - name: wc_create_order_note
+    kind: function.lua
+    security: *wc_write_security
+    source: file://tool.lua
+    method: create_order_note
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      approval: { required: true, approve_all: true }
+      public: true
+      title: WooCommerceCreateOrderNote
+      llm_alias: WooCommerceCreateOrderNote
+      llm_description: Add an internal or customer-visible note to a WooCommerce order (requires confirm=true and wc_access_mode=read_write).
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"required":["confirm","order_id","note"],"properties":{"connection_id":{"type":"string","maxLength":2048},"confirm":{"type":"boolean"},"order_id":{"type":"integer","minimum":1},"note":{"type":"string","minLength":1,"maxLength":4096},"customer_note":{"type":"boolean"},"added_by_user":{"type":"boolean"},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_write_output
+
+  - name: wc_create_coupon
+    kind: function.lua
+    security: *wc_write_security
+    source: file://tool.lua
+    method: create_coupon
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      approval: { required: true, approve_all: true }
+      public: true
+      title: WooCommerceCreateCoupon
+      llm_alias: WooCommerceCreateCoupon
+      llm_description: Create a WooCommerce discount coupon (requires confirm=true and wc_access_mode=read_write).
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"required":["confirm","code","amount"],"properties":{"connection_id":{"type":"string","maxLength":2048},"confirm":{"type":"boolean"},"code":{"type":"string","minLength":1,"maxLength":100},"amount":{"type":"string","maxLength":32},"discount_type":{"type":"string","enum":["percent","fixed_cart","fixed_product"]},"description":{"type":"string","maxLength":2048},"date_expires_gmt":{"type":"string","maxLength":64},"usage_limit":{"type":"integer","minimum":1},"usage_limit_per_user":{"type":"integer","minimum":1},"minimum_amount":{"type":"string","maxLength":32},"maximum_amount":{"type":"string","maxLength":32},"individual_use":{"type":"boolean"},"free_shipping":{"type":"boolean"},"product_ids":{"type":"array","maxItems":200,"items":{"type":"integer","minimum":1}},"excluded_product_ids":{"type":"array","maxItems":200,"items":{"type":"integer","minimum":1}},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_write_output

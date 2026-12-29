@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.traits
+
+entries:
+
+  - name: wc_list_products
+    kind: function.lua
+    security: &wc_read_security
+      policies:
+        - kickside.wordpress.security:secret_context_dispatch
+        - kickside.wordpress.security:secret_context_read
+        - kickside.wordpress.security:deny_private_http
+        - kickside.wordpress.security:deny_plain_http
+    source: file://tool.lua
+    method: list_products
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      public: true
+      title: WooCommerceListProducts
+      llm_alias: WooCommerceListProducts
+      llm_description: List WooCommerce products with optional status, type, SKU, stock, category, search, modified_after, and pagination filters.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"search":{"type":"string","maxLength":256},"status":{"type":"string","enum":["any","draft","pending","private","publish"]},"type":{"type":"string","enum":["simple","grouped","external","variable"]},"sku":{"type":"string","maxLength":100},"category":{"type":"integer","minimum":1},"stock_status":{"type":"string","enum":["instock","outofstock","onbackorder"]},"orderby":{"type":"string","enum":["date","id","include","title","slug","price","popularity","rating","modified"]},"order":{"type":"string","enum":["asc","desc"]},"modified_after":{"type":"string","maxLength":64},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: &wc_read_output |
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"data":{},"error":{"type":"string"},"total":{"type":"integer"},"total_pages":{"type":"integer"},"next_page":{"type":"string"},"status_code":{"type":"integer"},"error_kind":{"type":"string"},"retry_after_ms":{"type":"integer"}}}
+
+  - name: wc_get_product
+    kind: function.lua
+    security: *wc_read_security
+    source: file://tool.lua
+    method: get_product
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      public: true
+      title: WooCommerceGetProduct
+      llm_alias: WooCommerceGetProduct
+      llm_description: Get a single WooCommerce product by integer ID.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"required":["id"],"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_read_output
+
+  - name: wc_list_product_variations
+    kind: function.lua
+    security: *wc_read_security
+    source: file://tool.lua
+    method: list_product_variations
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      public: true
+      title: WooCommerceListProductVariations
+      llm_alias: WooCommerceListProductVariations
+      llm_description: List variations for a variable WooCommerce product by product_id.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"required":["product_id"],"properties":{"connection_id":{"type":"string","maxLength":2048},"product_id":{"type":"integer","minimum":1},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"search":{"type":"string","maxLength":256},"status":{"type":"string","enum":["any","draft","pending","private","publish"]},"stock_status":{"type":"string","enum":["instock","outofstock","onbackorder"]},"sku":{"type":"string","maxLength":100},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_read_output
+
+  - name: wc_list_orders
+    kind: function.lua
+    security: *wc_read_security
+    source: file://tool.lua
+    method: list_orders
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      public: true
+      title: WooCommerceListOrders
+      llm_alias: WooCommerceListOrders
+      llm_description: List WooCommerce orders with optional status, customer, product, date range, modified_after, search, and pagination filters.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"search":{"type":"string","maxLength":256},"status":{"type":"string","enum":["any","pending","processing","on-hold","completed","cancelled","refunded","failed","trash"]},"customer":{"type":"integer","minimum":1},"product":{"type":"integer","minimum":1},"orderby":{"type":"string","enum":["date","id","include","title","slug","modified"]},"order":{"type":"string","enum":["asc","desc"]},"modified_after":{"type":"string","maxLength":64},"after":{"type":"string","maxLength":64},"before":{"type":"string","maxLength":64},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_read_output
+
+  - name: wc_get_order
+    kind: function.lua
+    security: *wc_read_security
+    source: file://tool.lua
+    method: get_order
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      public: true
+      title: WooCommerceGetOrder
+      llm_alias: WooCommerceGetOrder
+      llm_description: Get a single WooCommerce order by integer ID.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"required":["id"],"properties":{"connection_id":{"type":"string","maxLength":2048},"id":{"type":"integer","minimum":1},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_read_output
+
+  - name: wc_list_order_notes
+    kind: function.lua
+    security: *wc_read_security
+    source: file://tool.lua
+    method: list_order_notes
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      public: true
+      title: WooCommerceListOrderNotes
+      llm_alias: WooCommerceListOrderNotes
+      llm_description: List internal or customer notes attached to a WooCommerce order.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"required":["order_id"],"properties":{"connection_id":{"type":"string","maxLength":2048},"order_id":{"type":"integer","minimum":1},"type":{"type":"string","enum":["any","customer","internal"]},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_read_output
+
+  - name: wc_list_customers
+    kind: function.lua
+    security: *wc_read_security
+    source: file://tool.lua
+    method: list_customers
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      public: true
+      title: WooCommerceListCustomers
+      llm_alias: WooCommerceListCustomers
+      llm_description: List WooCommerce customers with optional role, email, search, sorting, and pagination filters.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"search":{"type":"string","maxLength":256},"email":{"type":"string","maxLength":256},"role":{"type":"string","enum":["all","administrator","editor","author","contributor","subscriber","customer","shop_manager"]},"orderby":{"type":"string","enum":["id","include","name","registered_date"]},"order":{"type":"string","enum":["asc","desc"]},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_read_output
+
+  - name: wc_list_coupons
+    kind: function.lua
+    security: *wc_read_security
+    source: file://tool.lua
+    method: list_coupons
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      public: true
+      title: WooCommerceListCoupons
+      llm_alias: WooCommerceListCoupons
+      llm_description: List WooCommerce discount coupons with optional code, search, sorting, and pagination filters.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":100},"search":{"type":"string","maxLength":256},"code":{"type":"string","maxLength":100},"orderby":{"type":"string","enum":["date","id","include","title","slug","modified"]},"order":{"type":"string","enum":["asc","desc"]},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_read_output
+
+  - name: wc_get_sales_report
+    kind: function.lua
+    security: *wc_read_security
+    source: file://tool.lua
+    method: get_sales_report
+    imports:
+      implementation: kickside.wordpress.woocommerce:service
+    meta:
+      type: tool
+      public: true
+      title: WooCommerceGetSalesReport
+      llm_alias: WooCommerceGetSalesReport
+      llm_description: Get aggregated WooCommerce sales metrics for a predefined period or YYYY-MM-DD date range.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"properties":{"connection_id":{"type":"string","maxLength":2048},"period":{"type":"string","enum":["week","month","last_month","year"]},"date_min":{"type":"string","maxLength":10},"date_max":{"type":"string","maxLength":10},"deadline":{"type":"string","format":"date-time"}}}
+      output_schema: *wc_read_output
+
+  # Zero-egress secret-isolated webhook signature verification tool.
+  - name: wc_verify_webhook
+    kind: function.lua
+    security:
+      policies:
+        - kickside.wordpress.security:secret_context_dispatch
+        - kickside.wordpress.security:secret_context_read
+    source: file://tool.lua
+    method: verify_wc_webhook_signature
+    imports:
+      implementation: kickside.wordpress.woocommerce:webhook
+    meta:
+      type: tool
+      public: true
+      title: WooCommerceVerifyWebhook
+      llm_alias: WooCommerceVerifyWebhook
+      llm_description: Verify a WooCommerce X-WC-Webhook-Signature (base64 HMAC-SHA256) against the raw request body using the connection's wc_webhook_secret. Performs zero outbound network calls.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |
+        {"type":"object","additionalProperties":false,"required":["payload"],"properties":{"connection_id":{"type":"string","maxLength":2048},"payload":{"type":"string","maxLength":2097152},"signature":{"type":"string","maxLength":512},"headers":{"type":"object","additionalProperties":true},"normalize":{"type":"boolean"}}}
+      output_schema: |
+        {"type":"object","additionalProperties":false,"required":["success"],"properties":{"success":{"type":"boolean"},"valid":{"type":"boolean"},"normalized":{"type":"object"},"error":{"type":"string"}}}

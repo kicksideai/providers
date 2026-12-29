@@ -3,6 +3,7 @@ local M = {}
 
 M.PROVIDER = "wordpress"
 M.API_PATH = "/wp-json/wp/v2"
+M.WC_API_PATH = "/wp-json/wc/v3"
 M.MODE_CREDENTIAL = "credential"
 
 -- RATE_LIMIT_BACKOFF_MS is the wait on a 429 without a Retry-After header.
@@ -27,7 +28,10 @@ type Upload = {bytes: string, mime: string, filename: string}
 type Download = {content: string, content_type: string?}
 type Account = {
     id: integer, name: string, slug: string, roles: {string}, capabilities: {[string]: boolean},
-    traits: {reader: boolean, editor: boolean, publisher: boolean, moderator: boolean, administrator: boolean},
+    traits: {
+        reader: boolean, editor: boolean, publisher: boolean, moderator: boolean, administrator: boolean,
+        commerce_reader: boolean, commerce_manager: boolean,
+    },
 }
 type RequestOptions = {headers: {[string]: string}, timeout: string, max_response_body: integer, body: string?}
 
@@ -42,7 +46,14 @@ type Result = {
     retry_after_ms: integer?,
 }
 
-type CredentialContext = {site_url: string?, username: string?, application_password: string?}
+type CredentialContext = {
+    site_url: string?,
+    username: string?,
+    application_password: string?,
+    wc_consumer_key: string?,
+    wc_consumer_secret: string?,
+    wc_access_mode: string?,
+}
 
 type Conn = {
     component_id: string,
@@ -50,12 +61,20 @@ type Conn = {
     site_url: string,
     username: string,
     application_password: string,
+    wc_consumer_key: string?,
+    wc_consumer_secret: string?,
+    wc_access_mode: string?,
 }
 
-type SourceConfig = {connection_id: string?, taxonomy: string?, post_type: string?, backfill_since: string?}
+type SourceConfig = {
+    connection_id: string?, taxonomy: string?, post_type: string?, backfill_since: string?,
+    status: string?, role: string?,
+}
 type Cursor = {scope: string?, page: integer?, size: integer?, last_id: integer?, total: integer?, watermark: string?,
     lower: string?, cutoff: string?, status: string?, filters: boolean?, pass: integer?, digest: string?,
-    expected: string?, first: boolean?}
+    expected: string?, first: boolean?,
+    seen: {[string]: string}?, prev_wm: string?, prev_seen: {[string]: string}?,
+    sweep_wm: string?, sweep_seen: {[string]: string}?, active_since: string?}
 type PullRequest = {component_id: string?, config: SourceConfig?, limit: integer?, deadline: string?, cursor: Cursor?}
 type AttachmentRef = {id: integer?, version: string?, kind: string?, site: string?, selection: string?}
 type AttachmentRequest = {component_id: string?, ref: AttachmentRef?, deadline: string?}

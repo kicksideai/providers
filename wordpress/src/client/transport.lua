@@ -43,12 +43,41 @@ function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?
     local site_url, site_err = api.normalize_site_url(ctx.site_url)
     if site_err or not site_url then return nil, site_err end
 
+    local wc_key: string? = nil
+    local wc_secret: string? = nil
+    if ctx.wc_consumer_key ~= nil and ctx.wc_consumer_key ~= "" then
+        if type(ctx.wc_consumer_key) ~= "string" or (ctx.wc_consumer_key :: string):find("[:%c]") then
+            return nil, errors.new({ kind = errors.INVALID, message = "WooCommerce consumer key is invalid" })
+        end
+        wc_key = ctx.wc_consumer_key :: string
+    end
+    if ctx.wc_consumer_secret ~= nil and ctx.wc_consumer_secret ~= "" then
+        if type(ctx.wc_consumer_secret) ~= "string" or (ctx.wc_consumer_secret :: string):find("%c") then
+            return nil, errors.new({ kind = errors.INVALID, message = "WooCommerce consumer secret is invalid" })
+        end
+        wc_secret = ctx.wc_consumer_secret :: string
+    end
+    if (wc_key ~= nil) ~= (wc_secret ~= nil) then
+        return nil, errors.new({ kind = errors.INVALID, message = "WooCommerce consumer key and consumer secret must both be set together" })
+    end
+
+    local wc_access_mode = "read_only"
+    if ctx.wc_access_mode ~= nil and ctx.wc_access_mode ~= "" then
+        if ctx.wc_access_mode ~= "read_only" and ctx.wc_access_mode ~= "read_write" then
+            return nil, errors.new({ kind = errors.INVALID, message = "WooCommerce wc_access_mode must be read_only or read_write" })
+        end
+        wc_access_mode = ctx.wc_access_mode :: string
+    end
+
     return ({
         component_id = component_id :: string,
         mode = types.MODE_CREDENTIAL,
         site_url = site_url :: string,
         username = username :: string,
         application_password = password :: string,
+        wc_consumer_key = wc_key,
+        wc_consumer_secret = wc_secret,
+        wc_access_mode = wc_access_mode,
     } :: types.Conn), nil
 end
 
