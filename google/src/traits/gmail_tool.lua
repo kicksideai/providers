@@ -229,7 +229,7 @@ local function dispatch(args: Args, mode: string?): (any?, error?)
         if type(limit) ~= "number" or limit < 1 or limit > 500 or limit ~= math.floor(limit) then
             return tool_result.domain_error("max_results must be an integer between 1 and 500")
         end
-        if not offset or offset < 0 or offset ~= math.floor(offset) then
+        if not offset or offset ~= offset or offset == math.huge or offset == -math.huge or offset < 0 or offset ~= math.floor(offset) then
             return tool_result.domain_error("page_token must be a nonnegative label offset")
         end
         local r, r_err = gmail.list_labels(conn, input.fields)

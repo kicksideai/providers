@@ -116,8 +116,10 @@ entries:
       comment: Gmail draft sink operations.
     source: file://gmail_draft_sink_test.lua
     method: run
+    modules: [registry, json]
     imports:
       sink: kickside.google.sink:gmail_draft_lib
+      gmail: kickside.google.client:gmail
       test: wippy.test:test
 
   - name: drive_attachment_test

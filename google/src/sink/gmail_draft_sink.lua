@@ -11,6 +11,53 @@ local function fail(message: any, retriable: boolean?, code: string?, scope: str
     return writable.fail(tostring(message), code or "provider_unavailable", retriable == true, scope or "provider")
 end
 
+local function non_negative_int(v: any): integer?
+    local n = tonumber(v)
+    if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then return nil end
+    return math.max(0, math.floor(n))
+end
+
+local function from_error(err: any, fallback: string, for_connect: boolean?): any
+    if err == nil then
+        if for_connect then
+            local out = fail(fallback, false, "auth_expired", "connection")
+            out.error.auth_expired = true
+            return out
+        end
+        return fail(fallback, true, "provider_unavailable", "provider")
+    end
+    if errors.is(err, errors.PERMISSION_DENIED) then
+        local out = fail(err, false, "auth_expired", "connection")
+        out.error.auth_expired = true
+        return out
+    elseif errors.is(err, errors.INVALID) then
+        if for_connect then
+            return fail(err, false, "invalid_config", "flow")
+        end
+        return fail(err, false, "invalid_request", "item")
+    elseif errors.is(err, errors.NOT_FOUND) then
+        if for_connect then
+            return fail(err, false, "invalid_config", "flow")
+        end
+        return fail(err, false, "not_found", "flow")
+    elseif errors.is(err, errors.RATE_LIMITED) then
+        local out = fail(err, true, "rate_limited", "provider")
+        local details = type(err) == "userdata" and err.details and err:details() or nil
+        if type(details) == "table" then
+            out.retry_after_ms = non_negative_int(details.retry_after_ms)
+        end
+        return out
+    elseif errors.is(err, errors.UNAVAILABLE) or errors.is(err, errors.TIMEOUT) then
+        return fail(err, true, "provider_unavailable", "provider")
+    end
+    if for_connect then
+        local out = fail(err, false, "auth_expired", "connection")
+        out.error.auth_expired = true
+        return out
+    end
+    return fail(err, true, "provider_unavailable", "provider")
+end
+
 local function from_result(result: any, fallback: string): any
     if type(result) ~= "table" then
         return fail(fallback, true, "provider_unavailable", "provider")
@@ -35,8 +82,8 @@ local function from_result(result: any, fallback: string): any
     end
     local out = fail(message, retriable, code, scope)
     if code == "auth_expired" then out.error.auth_expired = true end
-    if code == "rate_limited" and tonumber(result.retry_after_ms) then
-        out.retry_after_ms = tonumber(result.retry_after_ms)
+    if code == "rate_limited" then
+        out.retry_after_ms = non_negative_int(result.retry_after_ms)
     end
     return out
 end
@@ -78,7 +125,7 @@ end
 local function recovered_draft(gm, conn, message_id, expected_digest)
     local recovered, call_err = gm.find_draft_by_message_id(conn, message_id)
     if call_err then
-        return nil, fail(call_err, true, "provider_unavailable", "provider")
+        return nil, from_error(call_err, "Gmail draft recovery failed", false)
     end
     if type(recovered) ~= "table" or recovered.success ~= true then
         return nil, from_result(recovered, "Gmail draft recovery failed")
@@ -116,7 +163,7 @@ function M.write(req, deps)
     local conn, cerr = tp.connect(connection_id, true)
     if cerr and errors.is(cerr, errors.PERMISSION_DENIED) then return nil, cerr end
     if cerr or not conn then
-        return fail(cerr or "Google connection unavailable", false, "auth_expired", "connection")
+        return from_error(cerr, "Google connection unavailable", true)
     end
     local result, call_err
     if op == "delete" then
@@ -155,7 +202,7 @@ function M.write(req, deps)
                 return recovery_failure
             end
             if recovered then
-                return { success = true, result = "replayed", replayed = true, dest_ref = recovered }
+                return { success = true, result = "created", dest_ref = recovered }
             end
             message.message_id = message_id
             message.idempotency_digest = digest
@@ -163,7 +210,7 @@ function M.write(req, deps)
         end
     end
     if call_err then
-        return fail(call_err, true, "provider_unavailable", "provider")
+        return from_error(call_err, "Gmail draft write failed", false)
     end
     if type(result) ~= "table" or result.success ~= true then
         return from_result(result, "Gmail draft write failed")

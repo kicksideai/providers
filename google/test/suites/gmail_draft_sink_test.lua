@@ -1,5 +1,25 @@
 local test = require("test")
 local sink = require("sink")
+local real_gmail = require("gmail")
+local registry = require("registry")
+local json = require("json")
+
+local function writable_output_schema(): string
+ local entry = assert(registry.get("kickside.data:writable"))
+ for _, method in ipairs(entry.data.methods) do
+  if method.name == "write" then return method.output_schemas[1].definition end
+ end
+ error("Missing kickside.data:writable write output schema")
+end
+
+local function assert_schema(result: any)
+ local encoded, encode_err = json.encode(result)
+ test.is_nil(encode_err)
+ local valid, schema_err = json.validate_string(writable_output_schema(), encoded)
+ test.is_nil(schema_err, tostring(schema_err))
+ test.is_true(valid, "response must satisfy kickside.data:writable output schema: " .. tostring(encoded))
+end
+
 local function fake()
  local f: any = { calls={} }; function f.connect(id) f.calls[#f.calls+1]={connect=id}; return {},nil end; return f
 end
@@ -22,10 +42,12 @@ local function define()
    local f=fake(); local d=deps(f)
    function d.gmail.update_draft(_,id,m) f.calls[#f.calls+1]={update=id}; return {success=true,data={id=id,message={threadId="t1"}}} end
    local r=sink.write({origin="auto-1",config={connection_id="g"},sink_op="update",identity_key="draft-1",idempotency_key="draft-1@2",dest_ref={draft_id="d1"},input={to="recipient@example.test"}},d)
+   assert_schema(r)
    test.eq(r.success,true); test.eq(r.dest_ref.draft_id,"d1"); test.eq(f.calls[2].update,"d1")
   end)
   test.it("creates a draft with a fake transport and never sends", function()
    local f=fake(); local r=sink.write({origin="auto-1",config={connection_id="google-1"},identity_key="approval",idempotency_key="approval-1",input={to="recipient@example.test",body="Approved"}},deps(f))
+   assert_schema(r)
    test.eq(r.success,true); test.eq(r.result,"created"); test.eq(r.dest_ref.draft_id,"d1")
    test.eq(f.calls[3].create.to,"recipient@example.test")
    test.ok(f.calls[3].create.message_id:find("@draft.local>",1,true) ~= nil)
@@ -34,8 +56,10 @@ local function define()
   test.it("requires a valid writing origin matching automation_ref", function()
    local f=fake()
    local missing=sink.write({config={connection_id="g"},identity_key="approval",idempotency_key="approval-1",input={to="recipient@example.test"}},deps(f))
+   assert_schema(missing)
    test.eq(missing.success,false); test.eq(missing.error.code,"invalid_request"); test.eq(missing.error.retriable,false); test.eq(#f.calls,0)
    local mismatch=sink.write({origin="auto-1",automation_ref={id="auto-2"},config={connection_id="g"},identity_key="approval",idempotency_key="approval-1",input={to="recipient@example.test"}},deps(f))
+   assert_schema(mismatch)
    test.eq(mismatch.success,false); test.eq(mismatch.error.code,"invalid_request"); test.eq(mismatch.error.retriable,false); test.eq(#f.calls,0)
   end)
   test.it("requires a configured account and recipient", function()
@@ -44,9 +68,10 @@ local function define()
   end)
   test.it("requires an idempotency key for create", function()
    local r=sink.write({origin="auto-1",config={connection_id="g"},input={to="recipient@example.test"}},deps(fake()))
+   assert_schema(r)
    test.eq(r.success,false); test.eq(r.error.retriable,false)
   end)
-  test.it("recovers an already-created draft without creating another", function()
+  test.it("recovers an already-created draft without creating another and conforms to writable schema", function()
    local f=fake()
    local first=sink.write({origin="auto-1",config={connection_id="g"},identity_key="approval",idempotency_key="approval-1",input={to="recipient@example.test",body="Approved"}},deps(f))
    local created=f.calls[3].create
@@ -54,7 +79,9 @@ local function define()
     {name="X-Wippy-Idempotency-Digest",value=created.idempotency_digest},
    }}}}
    local second=sink.write({origin="auto-1",config={connection_id="g"},identity_key="approval",idempotency_key="approval-1",input={to="recipient@example.test",body="Approved"}},deps(f))
-   test.eq(first.result,"created"); test.eq(second.result,"replayed"); test.eq(second.replayed,true)
+   assert_schema(first)
+   assert_schema(second)
+   test.eq(first.result,"created"); test.eq(second.result,"created"); test.is_nil(second.replayed)
    test.eq(second.dest_ref.draft_id,"existing-draft"); test.eq(#f.calls,5)
   end)
   test.it("rejects reuse of a key with a different payload", function()
@@ -63,6 +90,7 @@ local function define()
     {name="X-Wippy-Idempotency-Digest",value="different"},
    }}}}
    local r=sink.write({origin="auto-1",config={connection_id="g"},identity_key="approval",idempotency_key="approval-1",input={to="recipient@example.test",body="Approved"}},deps(f))
+   assert_schema(r)
    test.eq(r.success,false); test.eq(r.error.retriable,false); test.eq(r.error.code,"conflict")
   end)
   test.it("classifies permanent 4xx errors as non-retriable and transient errors as retriable", function()
@@ -71,24 +99,73 @@ local function define()
     { res = {success=false, status_code=401, error="unauthorized"}, code="auth_expired", retriable=false, scope="connection", auth_expired=true },
     { res = {success=false, status_code=403, error="forbidden"}, code="permission_denied", retriable=false, scope="flow" },
     { res = {success=false, status_code=404, error="not found"}, code="not_found", retriable=false, scope="flow" },
-    { res = {success=false, status_code=429, error="rate limited", error_kind="rate_limited", retry_after_ms=5000}, code="rate_limited", retriable=true, scope="provider", retry_after_ms=5000 },
+    { res = {success=false, status_code=429, error="rate limited", error_kind="rate_limited", retry_after_ms=5000.7}, code="rate_limited", retriable=true, scope="provider", retry_after_ms=5000 },
+    { res = {success=false, status_code=429, error="rate limited neg", error_kind="rate_limited", retry_after_ms=-10}, code="rate_limited", retriable=true, scope="provider", retry_after_ms=0 },
+    { res = {success=false, status_code=429, error="rate limited nan", error_kind="rate_limited", retry_after_ms=0/0}, code="rate_limited", retriable=true, scope="provider", retry_after_ms=nil },
     { res = {success=false, status_code=503, error="backend unavailable"}, code="provider_unavailable", retriable=true, scope="provider" },
     { res = {success=false, status_code=200, error="malformed JSON", error_kind="invalid_response"}, code="provider_unavailable", retriable=true, scope="provider" },
    }) do
     local f=fake(); local d=deps(f)
     function d.gmail.create_draft() return case.res end
     local r=sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},d)
+    assert_schema(r)
+    test.eq(r.success,false)
+    test.eq(r.error.code,case.code)
+    test.eq(r.error.retriable,case.retriable)
+    test.eq(r.error.scope,case.scope)
+    if case.auth_expired then test.eq(r.error.auth_expired,true) end
+    test.eq(r.retry_after_ms,case.retry_after_ms)
+   end
+  end)
+  test.it("classifies typed call_err and connect errors accurately", function()
+   for _, case in ipairs({
+    { err = errors.new({kind=errors.PERMISSION_DENIED, message="needs reauth"}), code="auth_expired", retriable=false, scope="connection", auth_expired=true },
+    { err = errors.new({kind=errors.INVALID, message="invalid payload"}), code="invalid_request", retriable=false, scope="item" },
+    { err = errors.new({kind=errors.RATE_LIMITED, message="throttled", details={retry_after_ms=2500}}), code="rate_limited", retriable=true, scope="provider", retry_after_ms=2500 },
+    { err = errors.new({kind=errors.UNAVAILABLE, message="network timeout"}), code="provider_unavailable", retriable=true, scope="provider" },
+   }) do
+    local f=fake(); local d=deps(f)
+    function d.gmail.create_draft() return nil, case.err end
+    local r=sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},d)
+    assert_schema(r)
     test.eq(r.success,false)
     test.eq(r.error.code,case.code)
     test.eq(r.error.retriable,case.retriable)
     test.eq(r.error.scope,case.scope)
     if case.auth_expired then test.eq(r.error.auth_expired,true) end
     if case.retry_after_ms then test.eq(r.retry_after_ms,case.retry_after_ms) end
+
+    local rf=fake(); local rd=deps(rf)
+    function rd.gmail.find_draft_by_message_id() return nil, case.err end
+    local rr=sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},rd)
+    assert_schema(rr)
+    test.eq(rr.error.code,case.code)
+    test.eq(rr.error.retriable,case.retriable)
    end
-   local f=fake(); local d=deps(f)
-   function d.gmail.create_draft() return nil, errors.new({kind=errors.UNAVAILABLE, message="network timeout"}) end
-   local r=sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test",body="hi"}},d)
-   test.eq(r.success,false); test.eq(r.error.code,"provider_unavailable"); test.eq(r.error.retriable,true)
+
+   for _, case in ipairs({
+    { err = errors.new({kind=errors.UNAVAILABLE, message="db busy"}), code="provider_unavailable", retriable=true, scope="provider" },
+    { err = errors.new({kind=errors.TIMEOUT, message="connect timeout"}), code="provider_unavailable", retriable=true, scope="provider" },
+    { err = errors.new({kind=errors.INVALID, message="bad component id"}), code="invalid_config", retriable=false, scope="flow" },
+    { err = errors.new({kind=errors.NOT_FOUND, message="connection deleted"}), code="invalid_config", retriable=false, scope="flow" },
+   }) do
+    local f=fake(); function f.connect() return nil, case.err end
+    local r=sink.write({origin="auto-1",config={connection_id="g"},identity_key="k",idempotency_key="ik",input={to="a@example.test"}},deps(f))
+    assert_schema(r)
+    test.eq(r.success,false)
+    test.eq(r.error.code,case.code)
+    test.eq(r.error.retriable,case.retriable)
+    test.eq(r.error.scope,case.scope)
+   end
+  end)
+  test.it("classifies invalid draft_id on delete as permanent invalid_request", function()
+   local f=fake()
+   local r=sink.write({origin="auto-1",config={connection_id="g"},sink_op="delete",identity_key="approval",idempotency_key="del-bad",dest_ref={draft_id="../other"},input={}},{transport=f, gmail=real_gmail})
+   assert_schema(r)
+   test.eq(r.success,false)
+   test.eq(r.error.code,"invalid_request")
+   test.eq(r.error.retriable,false)
+   test.eq(r.error.scope,"item")
   end)
   test.it("deletes a draft and removes it from the fixture store", function()
    local drafts={}
@@ -115,13 +192,16 @@ local function define()
     return {success=true,data={id=id,deleted=true}}
    end
    local created=sink.write({origin="auto-1",config={connection_id="g"},identity_key="approval",idempotency_key="approval-del-1",input={to="recipient@example.test",body="Remove me"}},d)
+   assert_schema(created)
    test.eq(created.success,true); test.eq(created.result,"created")
    local message_id=f.calls[3].create.message_id
    local deleted=sink.write({origin="auto-1",config={connection_id="g"},sink_op="delete",identity_key="approval",idempotency_key="approval-del-2",dest_ref={draft_id=created.dest_ref.draft_id},input={}},d)
+   assert_schema(deleted)
    test.eq(deleted.success,true); test.eq(deleted.result,"deleted"); test.is_nil(deleted.dest_ref)
    test.eq(f.calls[5].delete,"d1"); test.is_nil(drafts["d1"])
    test.is_nil(d.gmail.find_draft_by_message_id({},message_id).data)
    local missing=sink.write({origin="auto-1",config={connection_id="g"},sink_op="delete",identity_key="approval",idempotency_key="approval-del-3",input={}},d)
+   assert_schema(missing)
    test.eq(missing.success,false); test.eq(missing.error.retriable,false)
   end)
   test.it("returns the refusal of a connection its caller may not use", function()

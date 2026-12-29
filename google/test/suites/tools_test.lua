@@ -742,7 +742,44 @@ local function define_tests()
             transport.request_json, transport.request_raw = orig_req, orig_raw
         end)
 
-        test.it("guards nil and non-table provider data in calendar and gmail tools", function()
+        test.it("validates analytics property_id and account_id before making HTTP calls", function()
+            local seen: { any } = {}
+            local orig_req = stub(transport, "request_json", function(_, method: string, endpoint: string, _body: any, query: any): any
+                seen[#seen + 1] = { method = method, endpoint = endpoint, query = query }
+                return { success = true, data = {} }
+            end)
+            local conn: any = { access_token = "token" }
+
+            for _, bad in ipairs({ "", "properties/", "../other", "properties/../other", "123/extra", "123?x=1", "123#frag", "123\\x", "123\n4", "123\0" }) do
+                test.is_false(analytics.run_report(conn, bad, {}).success, "bad property_id: " .. bad)
+            end
+            for _, bad in ipairs({ "", "accounts/", "../other", "accounts/../other", "123/extra", "123?x=1", "123#frag", "123 OR parent:accounts/999", "123\n4" }) do
+                test.is_false(analytics.list_properties(conn, bad).success, "bad account_id: " .. bad)
+            end
+            test.eq(#seen, 0, "invalid analytics identifiers must make zero HTTP calls")
+
+            test.is_true(analytics.run_report(conn, "123456", {}).success)
+            test.is_true(analytics.run_report(conn, "properties/123456", {}).success)
+            test.is_true(analytics.list_properties(conn, "accounts/789").success)
+            test.contains(seen[1].endpoint, "/properties/123456:runReport")
+            test.contains(seen[2].endpoint, "/properties/123456:runReport")
+            test.eq(seen[3].query.filter, "parent:accounts/789")
+
+            transport.request_json = orig_req
+        end)
+
+        test.it("rejects non-finite Gmail list_labels page_token offsets", function()
+            local orig_req = stub(transport, "request_json", function(): any
+                error("should not call Gmail API on invalid offset")
+            end)
+            for _, bad in ipairs({ "inf", "-inf", "nan", "-1", "1.5" }) do
+                local res: any = gmail_tool.read_handler({ action = "list_labels", page_token = bad })
+                test.is_false(res.success, "must reject offset: " .. bad)
+            end
+            transport.request_json = orig_req
+        end)
+
+        test.it("guards nil and non-table provider data in calendar and gmail read/write handlers", function()
             local orig_req = stub(transport, "request_json", function(): any
                 return { success = true, data = nil }
             end)
@@ -753,18 +790,21 @@ local function define_tests()
             test.eq(#cal_list.data.items, 0)
             local cal_get = calendar.get_event(conn, "primary", "e1")
             test.is_true(cal_get.success)
-            local cal_created: any = calendar_tool.handler({
+            local cal_listed: any = calendar_tool.read_handler({ action = "list_events" })
+            test.is_true(cal_listed.success)
+            test.eq(#cal_listed.events, 0)
+            local cal_created: any = calendar_tool.write_handler({
                 action = "create_event", summary = "S", start_date = "2026-10-01", end_date = "2026-10-02",
             })
             test.is_true(cal_created.success)
-            local cal_updated: any = calendar_tool.handler({
+            local cal_updated: any = calendar_tool.write_handler({
                 action = "update_event", event_id = "e1", summary = "S",
             })
             test.is_true(cal_updated.success)
-            local thread: any = gmail_tool.handler({ action = "get_thread", thread_id = "t1" })
+            local thread: any = gmail_tool.read_handler({ action = "get_thread", thread_id = "t1" })
             test.eq(type(thread), "table")
             test.eq(#thread.messages, 0)
-            local draft: any = gmail_tool.handler({ action = "get_draft", draft_id = "d1" })
+            local draft: any = gmail_tool.read_handler({ action = "get_draft", draft_id = "d1" })
             test.eq(type(draft), "table")
 
             transport.request_json = orig_req

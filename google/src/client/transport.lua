@@ -91,34 +91,27 @@ local function cap_text(s: string, limit: number): string
     return s:sub(1, limit) .. "... [truncated]"
 end
 
-local function looks_like_html(body: string): boolean
-    local prefix = body:sub(1, 512):lower()
-    return prefix:find("<!doctype%s+html") ~= nil or prefix:find("<html[%s>]") ~= nil
-end
-
--- Pull a clean message (JSON error.message, else the redacted/bounded raw body),
--- the HTTP status and the redacted error body from a Google error response.
+-- Pull a clean message (redacted/bounded JSON error.message, else a generic
+-- HTTP status message without echoing raw non-JSON/5xx bodies), the HTTP status,
+-- and the redacted JSON error body on non-5xx responses.
 local function extract_error(response: any, redact: any?): (string, number, any)
     local status_code: number = (response and response.status_code or 0) :: number
-    local error_text = "request failed"
+    local fallback = status_code > 0
+        and ("Google API rejected request (HTTP " .. tostring(status_code) .. ")")
+        or "request failed"
+    local error_text = fallback
     local data: any = nil
     if response and response.body and response.body ~= "" then
         local body: string = response.body :: string
         local parsed: any = json.decode(body)
         if type(parsed) == "table" then
-            data = scrub_value(parsed, redact)
-            if type(data.error) == "table" and data.error.message then
-                error_text = cap_text(tostring(data.error.message), MAX_ERROR_BODY_BYTES)
-            else
-                error_text = cap_text(scrub_text(body, redact), MAX_ERROR_BODY_BYTES)
+            local cleaned = scrub_value(parsed, redact)
+            if type(cleaned.error) == "table" and type(cleaned.error.message) == "string" and cleaned.error.message ~= "" then
+                error_text = cap_text(cleaned.error.message, MAX_ERROR_BODY_BYTES)
             end
-        elseif looks_like_html(body) then
-            error_text = "HTTP " .. tostring(status_code) .. " upstream HTML error"
-            data = nil
-        else
-            local safe_body = cap_text(scrub_text(body, redact), MAX_ERROR_BODY_BYTES)
-            error_text = safe_body
-            data = safe_body
+            if status_code < 500 then
+                data = cleaned
+            end
         end
     end
     return error_text, status_code, data

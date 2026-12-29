@@ -247,22 +247,22 @@ end
 
 function gmail.delete_draft(conn: google_types.Connection, draft_id: string): (google_types.Result?, error?)
     local id, id_err = path_segment(draft_id, "draft_id")
-    if not id then return { success = false, error = id_err } end
+    if not id then return { success = false, status_code = 400, error = id_err } end
     return transport.request_json(conn, "DELETE", api_base() .. "/drafts/" .. id)
 end
 
 function gmail.list_drafts(conn: google_types.Connection, max_results: number?, page_token: string?): (google_types.Result?, error?)
     local size, size_err = pagination.page_size(max_results, 10, 500, "max_results")
-    if size_err then return { success = false, error = size_err } end
+    if size_err then return { success = false, status_code = 400, error = size_err } end
     local parts: { string } = { "maxResults=" .. size }
     if page_token and page_token ~= "" then parts[#parts + 1] = "pageToken=" .. encode_param(page_token) end
     return transport.request_json(conn, "GET", api_base() .. "/drafts?" .. table.concat(parts, "&"))
 end
 
 function gmail.find_draft_by_message_id(conn: google_types.Connection, message_id: string): (google_types.Result?, error?)
-    if not message_id or message_id == "" then return { success = false, error = "message_id is required" } end
+    if not message_id or message_id == "" then return { success = false, status_code = 400, error = "message_id is required" } end
     local parts, parts_err = list_query(1, "rfc822msgid:" .. message_id, nil)
-    if parts_err or not parts then return { success = false, error = parts_err or "invalid draft query" } end
+    if parts_err or not parts then return { success = false, status_code = 400, error = parts_err or "invalid draft query" } end
     local listed, listed_err = transport.request_json(conn, "GET", api_base() .. "/drafts?" .. table.concat(parts, "&"))
     if not listed then return nil, listed_err end
     if listed.success ~= true then return listed end
@@ -271,13 +271,13 @@ function gmail.find_draft_by_message_id(conn: google_types.Connection, message_i
         return { success = true, data = nil }
     end
     local draft_id = tostring(drafts[1].id or "")
-    if draft_id == "" then return { success = false, error = "matching Gmail draft has no id" } end
+    if draft_id == "" then return { success = false, status_code = 400, error = "matching Gmail draft has no id" } end
     return gmail.get_draft(conn, draft_id)
 end
 
 function gmail.get_draft(conn: google_types.Connection, draft_id: string, format: string?, fields: string?): (google_types.Result?, error?)
     local id, id_err = path_segment(draft_id, "draft_id")
-    if not id then return { success = false, error = id_err } end
+    if not id then return { success = false, status_code = 400, error = id_err } end
     local query = "?format=" .. encode_param(format or "full")
     if fields then query = query .. "&fields=" .. encode_param(fields) end
     return transport.request_json(conn, "GET", api_base() .. "/drafts/" .. id .. query)

@@ -25,30 +25,39 @@ local function define_tests()
             test.eq(code, 403)
         end)
 
-        test.it("returns the whole raw body and the error body of a non-JSON error when within cap", function()
-            local raw = string.rep("upstream proxy failure ", 40)
+        test.it("suppresses raw non-JSON, HTML, XML, and 5xx error bodies and redacts credentials in extract_error", function()
+            local raw = "upstream proxy failure: internal stack trace at /srv/secret"
             local message, status, data = transport.extract_error({ status_code = 502, body = raw })
-            test.eq(message, raw)
+            test.eq(message, "Google API rejected request (HTTP 502)")
             test.eq(status, 502)
-            test.eq(data, raw)
+            test.is_nil(data)
+
+            local xml = "<?xml version='1.0'?><Error><Message>Internal stack</Message></Error>"
+            local xml_msg, xml_status, xml_data = transport.extract_error({ status_code = 500, body = xml })
+            test.eq(xml_msg, "Google API rejected request (HTTP 500)")
+            test.eq(xml_status, 500)
+            test.is_nil(xml_data)
+
+            local html = "<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1><p>" .. string.rep("leak ", 500) .. "</p></body></html>"
+            local html_msg, html_status, html_data = transport.extract_error({ status_code = 502, body = html })
+            test.eq(html_msg, "Google API rejected request (HTTP 502)")
+            test.eq(html_status, 502)
+            test.is_nil(html_data)
+
+            local json_500 = '{"debug":"stack trace","code":500}'
+            local j500_msg, j500_status, j500_data = transport.extract_error({ status_code = 500, body = json_500 })
+            test.eq(j500_msg, "Google API rejected request (HTTP 500)")
+            test.eq(j500_status, 500)
+            test.is_nil(j500_data)
+
             local json_message, _, json_data = transport.extract_error({ status_code = 404, body = '{"error":{"code":404,"message":"File not found"}}' })
             test.eq(json_message, "File not found")
             test.eq(json_data.error.code, 404)
-        end)
 
-        test.it("suppresses raw HTML 5xx pages, caps long bodies, and redacts credentials in extract_error", function()
-            local html = "<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1><p>" .. string.rep("leak ", 500) .. "</p></body></html>"
-            local html_msg, html_status, html_data = transport.extract_error({ status_code = 502, body = html })
-            test.eq(html_status, 502)
-            test.is_nil(html_data)
-            test.is_nil(html_msg:find("<html", 1, true))
-            test.contains(html_msg, "502")
-
-            local huge = string.rep("error detail ", 200)
-            local capped_msg, _, capped_data = transport.extract_error({ status_code = 500, body = huge })
-            test.is_true(#capped_msg < #huge)
+            local huge_msg = '{"error":{"code":400,"message":"' .. string.rep("detail ", 300) .. '"}}'
+            local capped_msg = transport.extract_error({ status_code = 400, body = huge_msg })
+            test.is_true(#capped_msg < #huge_msg)
             test.contains(capped_msg, "... [truncated]")
-            test.eq(capped_data, capped_msg)
 
             local leaky = '{"error":{"code":401,"message":"Rejected Bearer ya29.secret-token-xyz and access_token=tok123&client_secret=sec456"}}'
             local clean_msg, _, clean_data = transport.extract_error({ status_code = 401, body = leaky })
