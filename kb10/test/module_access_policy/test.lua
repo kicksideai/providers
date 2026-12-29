@@ -258,6 +258,10 @@ local function define_tests()
             end
             test.eq(runtime_policy:evaluate(actor, "funcs.security", "kickside.kb10.binding:embed_func"), "undefined")
             test.eq(runtime_policy:evaluate(actor, "funcs.call", "kickside.kb10.binding:embed_func"), "allow")
+
+            local access_policy = assert(security.policy("kickside.kb10.security:module_access"))
+            test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:process_config"), "allow")
+            test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:doc_room"), "undefined")
         end)
     end)
 end

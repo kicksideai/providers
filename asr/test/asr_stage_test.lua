@@ -404,6 +404,16 @@ local function define_tests()
                 return nil, "not found"
             end
             set.get_actor = function()
+                return nil
+            end
+            local anon = stage.run(audio(), set)
+            test.eq(anon.success, false)
+            test.eq(anon.error, "permission denied")
+            test.eq(anon.retriable, false)
+            test.eq(calls.reads, 0)
+            test.eq(#calls.persisted, 0)
+
+            set.get_actor = function()
                 return { id = function() return "attacker-2" end }
             end
             local denied = stage.run(audio(), set)

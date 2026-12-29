@@ -2,6 +2,8 @@ local trim = require("text_trim").trim
 local text_limits = require("text_limits")
 local ctx = require("ctx")
 local json = require("json")
+local security = require("security")
+local component = require("component")
 local llm = require("llm")
 local store = require("store")
 local kc = require("kc")
@@ -13,7 +15,7 @@ local model_budget = require("model_budget")
 local analysis = require("analysis_model")
 
 local VECTOR_DIMENSIONS = store.VECTOR_DIMENSIONS
-local M = { _ctx = ctx, _llm = llm, _store = store, _query_log = query_log, _tuner = tuner }
+local M = { _ctx = ctx, _security = security, _component = component, _llm = llm, _store = store, _query_log = query_log, _tuner = tuner }
 local DEFAULT_LIMIT = 10
 local DEFAULT_SUMMARY_MULTIPLIER = 3
 local MAX_SUMMARIES = 20
@@ -357,6 +359,15 @@ local function handle(request)
     local component_id = M._ctx.get("component_id")
     if type(component_id) ~= "string" or component_id == "" then
         return nil, errors.new({ kind = errors.INTERNAL, message = "component_id not found in context" })
+    end
+
+    local actor = M._security.actor()
+    if not actor then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "authentication required" })
+    end
+    local _, access_err = M._component.validate_access(component_id, M._component.ACCESS.READ)
+    if access_err then
+        return nil, access_err
     end
 
     local query_text = request.query

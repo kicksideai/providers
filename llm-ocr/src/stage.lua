@@ -104,12 +104,28 @@ local function clamp_batch_size(value: any, default: integer): integer
     return floored
 end
 
-local function verify_upload_access(upload_id: string, storage_id: any, get_upload: any, get_actor: any): (boolean, string?)
+local function is_safe_storage_path(path: any): boolean
+    if type(path) ~= "string" or path == "" then return false end
+    local s = path :: string
+    if s:find("%z") or s:find("\\", 1, true) then return false end
+    if s:sub(1, 1) == "/" then return false end
+    if s == ".." or s:sub(1, 3) == "../" or s:sub(-3) == "/.." or s:find("/../", 1, true) then
+        return false
+    end
+    return true
+end
+
+local function verify_upload_access(upload_id: string, storage_id: any, storage_path: any, get_upload: any, get_actor: any): (boolean, string?)
     local actor = get_actor()
-    if actor == nil then return true, nil end
+    if actor == nil then
+        return false, "permission denied"
+    end
     local actor_id = actor:id()
     if type(actor_id) ~= "string" or actor_id == "" then
         return false, "permission denied"
+    end
+    if not is_safe_storage_path(storage_path) then
+        return false, "storage pointer is invalid"
     end
     local upload, lookup_err = get_upload(upload_id)
     if lookup_err or type(upload) ~= "table" then
@@ -118,7 +134,10 @@ local function verify_upload_access(upload_id: string, storage_id: any, get_uplo
     if upload.actor_id ~= actor_id then
         return false, "permission denied"
     end
-    if storage_id ~= nil and storage_id ~= "" and upload.storage_id ~= nil and upload.storage_id ~= storage_id then
+    if upload.storage_id ~= nil and upload.storage_id ~= "" and upload.storage_id ~= storage_id then
+        return false, "storage pointer does not match upload"
+    end
+    if upload.storage_path ~= storage_path then
         return false, "storage pointer does not match upload"
     end
     return true, nil
@@ -311,10 +330,14 @@ local function run(params: any, deps: any): any
     end
     local upload_id = params.upload_id :: string
 
+    if params.storage_path ~= nil and not is_safe_storage_path(params.storage_path) then
+        return { success = false, error = "storage pointer is invalid", retriable = false }
+    end
+
     if should_verify_upload then
         local get_upload = type(deps.get_upload) == "function" and deps.get_upload or upload_query_repo.get
         local get_actor = type(deps.get_actor) == "function" and deps.get_actor or security.actor
-        local allowed, auth_err = verify_upload_access(upload_id, params.storage_id, get_upload, get_actor)
+        local allowed, auth_err = verify_upload_access(upload_id, params.storage_id, params.storage_path, get_upload, get_actor)
         if not allowed then
             log:warn("ocr: upload authorization failed", { upload_id = upload_id, reason = tostring(auth_err) })
             return { success = false, error = tostring(auth_err), retriable = false }
@@ -576,4 +599,10 @@ local function process(params: any): any
     return run(params, { verify_upload = true })
 end
 
-return { process = process, run = run, build_markdown = build_markdown, MAX_BATCH_SIZE = MAX_BATCH_SIZE }
+return {
+    process = process,
+    run = run,
+    build_markdown = build_markdown,
+    is_safe_storage_path = is_safe_storage_path,
+    MAX_BATCH_SIZE = MAX_BATCH_SIZE,
+}

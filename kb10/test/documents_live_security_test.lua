@@ -62,6 +62,18 @@ return {
                 test.eq(fixture.room_calls[1].op, "apply_update")
                 test.eq(fixture.room_calls[1].payload.author_kind, "human")
             end)
+
+            test.it("falls back to actor:id() instead of untrusted body.name when actor meta has no name", function()
+                fixture.reset({
+                    access_mask = 1,
+                    actor_id = "user-42",
+                    actor_meta = {},
+                    body = { name = "Spoofed Admin" },
+                })
+                live.join()
+                test.eq(fixture.status, 200)
+                test.eq(fixture.room_calls[1].payload.name, "user-42")
+            end)
         end)
     end),
 }

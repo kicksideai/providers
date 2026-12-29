@@ -7,7 +7,7 @@ entries:
     meta: { type: test, suite: kb10_analysis }
     source: file://analysis_entrypoints_test.lua
     method: run
-    modules: [registry, contract, security, uuid]
+    modules: [registry, contract, security, uuid, sql]
     imports:
       test: wippy.test:test
       store: kickside.kb10.persist:store

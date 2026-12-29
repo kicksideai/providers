@@ -41,7 +41,7 @@ local function seed(text)
             mime_type = "text/markdown", content = text, storage_id = STORAGE, ordinal = 0})
         test.is_nil(text_err)
     end
-    return {upload_id = id, mime_type = "application/pdf", storage_id = STORAGE}
+    return {upload_id = id, mime_type = "application/pdf", storage_id = STORAGE, storage_path = id .. ".pdf"}
 end
 
 return {run = test.run_cases(function()

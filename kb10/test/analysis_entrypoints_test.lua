@@ -4,12 +4,31 @@ local registry = require("registry")
 local contract = require("contract")
 local security = require("security")
 local uuid = require("uuid")
+local sql = require("sql")
 local store = require("store")
 local materializer = require("materializer")
 local models = require("models")
 local kb_answer = require("kb_answer")
 local source_worker = require("source_worker")
 local digest = require("digest")
+
+local function grant_analysis_access(component_id: string)
+    local db = assert(sql.get("app:db"))
+    assert(db:execute([[INSERT INTO kickside_components
+        (component_id, impl_id, private_context, created_at, updated_at)
+        VALUES ($1, 'kickside.kb10:embeddable', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)]], { component_id }))
+    assert(db:execute([[INSERT INTO kickside_component_access
+        (access_id, subject_type, subject_id, component_id, source_component_id, access_mask, created_at)
+        VALUES ($1, 'user', 'analysis-test', $2, $3, 1, CURRENT_TIMESTAMP)]], { uuid.v7(), component_id, component_id }))
+    assert(select(2, db:release()) == nil)
+end
+
+local function revoke_analysis_access(component_id: string)
+    local db = assert(sql.get("app:db"))
+    db:execute("DELETE FROM kickside_component_access WHERE component_id = $1", { component_id })
+    db:execute("DELETE FROM kickside_components WHERE component_id = $1", { component_id })
+    db:release()
+end
 
 local function define_tests()
     test.describe("analysis availability through engine descriptors", function()
@@ -25,6 +44,7 @@ local function define_tests()
                     local config = { analysis_model = model, enable_reranking = false }
                     if rewrite then config.analysis_model = false end
                     assert(store.create_store(id, model, config, { kb_type = "document" }))
+                    grant_analysis_access(id)
                     local document = assert(store.insert_node(id, { node_type = "document", content = "Reference" }))
                     for index = 1, 45 do
                         local kind = index == 45 and "summary" or "chunk"
@@ -65,6 +85,7 @@ local function define_tests()
                         test.eq(second.items[1].id, baseline.items[count - 8].id)
                     end
                 end)
+                revoke_analysis_access(id)
                 test.is_nil(select(2, store.delete_store(id)))
                 test.is_nil(select(2, models.delete_card(model)))
                 if not ok then error(failure) end
@@ -125,6 +146,7 @@ local function define_tests()
                     local _, create_err = store.create_store(id, name, { analysis_model = configured },
                         { kb_type = kind, is_graph = kind == "wiki" })
                     test.is_nil(create_err)
+                    grant_analysis_access(id)
                     local descriptor, descriptor_err = registry.get("kickside.kb10:engine_" .. kind)
                     test.is_nil(descriptor_err)
                     local definition, definition_err = contract.get("kickside.contract:queryable")
@@ -194,6 +216,7 @@ local function define_tests()
                         test.contains(tostring(err), "document analysis failed")
                     end
                 end)
+                revoke_analysis_access(id)
                 local _, delete_err = store.delete_store(id)
                 test.is_nil(delete_err)
                 local _, card_err = models.delete_card(name)

@@ -28,8 +28,10 @@ entries:
     modules:
       - ctx
       - json
+      - security
     imports:
       text_trim: kickside.contract:text_trim
+      component: kickside.component:component
       llm: wippy.llm:llm
       store: kickside.kb10.persist:store
       kc: kickside.kb10:types

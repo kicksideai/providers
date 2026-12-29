@@ -13,8 +13,9 @@ entries:
     security:
       policies: [kickside.kb10.graph:placement_registry, kickside.kb10.graph:placement_agent_spawn]
     method: run
-    modules: [logger]
+    modules: [logger, security]
     imports:
+      component: kickside.component:component
       flow: userspace.dataflow.flow:flow
       kb_types: kickside.kb10:types
       node_store: kickside.kb10.persist:node_store
@@ -29,7 +30,10 @@ entries:
     meta: { internal: true }
     security:
       policies: [kickside.kb10.graph:placement_registry, kickside.kb10.graph:placement_agent_spawn]
+    modules: [security]
     imports:
+      component: kickside.component:component
+      placement_tools: kickside.kb10.graph:placement_tools
       flow: userspace.dataflow.flow:flow
       kb_types: kickside.kb10:types
 
@@ -136,10 +140,11 @@ entries:
       name: placement_tools
       comment: Concept placement tool handlers (browse, create, place, and move concepts) shared by the graph tools.
     source: file://placement_tools.lua
-    modules: [json, logger, ctx]
+    modules: [json, logger, ctx, security]
     imports:
       text_trim: kickside.contract:text_trim
       tool_result: kickside.contract:tool_result
+      component: kickside.component:component
       graph_fn: kickside.kb10.graph:graph_functions
       llm: wippy.llm:llm
       kb_types: kickside.kb10:types

@@ -134,7 +134,14 @@ local function run_tests()
         test.it("reloads encrypted Models profiles through an uncached query entry", function()
             local id = uuid.v7()
             local name = "keyless-" .. id
+            local db = assert(sql.get("app:db"))
             local ok, failure = pcall(function()
+                assert(db:execute([[INSERT INTO kickside_components
+                    (component_id, impl_id, private_context, created_at, updated_at)
+                    VALUES ($1, 'kickside.kb10:embeddable', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)]], { id }))
+                assert(db:execute([[INSERT INTO kickside_component_access
+                    (access_id, subject_type, subject_id, component_id, source_component_id, access_mask, created_at)
+                    VALUES ($1, 'user', 'keyless-reader', $2, $3, 15, CURRENT_TIMESTAMP)]], { uuid.v7(), id, id }))
                 local profile, profile_err = models.create_profile({ id = name, name = name,
                     provider_id = "app.analysis:provider", api_key = "fixture-model-secret" })
                 test.is_nil(profile_err, tostring(profile_err))
@@ -169,6 +176,9 @@ local function run_tests()
             test.is_nil(card_err, tostring(card_err))
             local _, profile_err = models.delete_profile(name)
             test.is_nil(profile_err, tostring(profile_err))
+            assert(db:execute("DELETE FROM kickside_component_access WHERE component_id=$1", { id }))
+            assert(db:execute("DELETE FROM kickside_components WHERE component_id=$1", { id }))
+            db:release()
             if not ok then error(failure) end
         end)
     end)

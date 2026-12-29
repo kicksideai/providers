@@ -70,6 +70,7 @@ function M.run_for_component(component_id: string, opts: TreatmentOptions?)
 
     local tool_context = {
         graph_store_id = store_id,
+        graph_component_id = component_id,
         graph_embedding_model = store_row.embedding_model,
     }
     local tools = {

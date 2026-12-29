@@ -1,5 +1,6 @@
 local test = require("test")
 local placement = require("placement")
+local placement_tools = require("placement_tools")
 local flow = require("flow")
 local node_store = require("node_store")
 
@@ -11,12 +12,15 @@ local function define_tests()
             local original_get_all_edges = node_store.get_all_edges
             local original_browse_nodes = node_store.browse_nodes
             local original_get_store = node_store.get_store
+            local original_authorize = placement_tools.authorize_graph_access
             local input
             local rules = "Create a concept named Northwind returns operations and attach the document."
+            local store_row = { id = "store", config = { concept_prompt = rules, concept_context = "Northwind warehouses" } }
             node_store.get_node = function() return { content = "Northwind returns within 17 days", metadata = { title = "Handbook" } }, nil end
             node_store.get_all_edges = function() return {}, nil end
             node_store.browse_nodes = function() return {}, nil end
-            node_store.get_store = function() return { config = { concept_prompt = rules, concept_context = "Northwind warehouses" } }, nil end
+            node_store.get_store = function() return store_row, nil end
+            placement_tools.authorize_graph_access = function() return store_row, nil end
             flow.create = function()
                 return {
                     with_title = function(self) return self end,
@@ -38,6 +42,7 @@ local function define_tests()
             node_store.get_all_edges = original_get_all_edges
             node_store.browse_nodes = original_browse_nodes
             node_store.get_store = original_get_store
+            placement_tools.authorize_graph_access = original_authorize
             if not ok then error(result) end
             test.is_nil(missing)
             test.is_true(errors.is(missing_err, errors.INVALID))

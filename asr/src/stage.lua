@@ -235,19 +235,23 @@ local function verify_upload_access(
     get_upload: any,
     get_actor: any
 ): (boolean, string?)
+    local actor = get_actor()
+    if actor == nil then
+        return false, "permission denied"
+    end
+    local actor_id = actor:id()
+    if type(actor_id) ~= "string" or actor_id == "" then
+        return false, "permission denied"
+    end
     local upload, lookup_err = get_upload(upload_id)
     if lookup_err or type(upload) ~= "table" then
         return false, "upload not found"
     end
+    if actor_id ~= upload.actor_id then
+        return false, "permission denied"
+    end
     if upload.storage_id ~= storage_id or upload.storage_path ~= storage_path then
         return false, "storage pointer does not match upload"
-    end
-    local actor = get_actor()
-    if actor ~= nil then
-        local actor_id = actor:id()
-        if type(actor_id) ~= "string" or actor_id == "" or actor_id ~= upload.actor_id then
-            return false, "permission denied"
-        end
     end
     return true, nil
 end

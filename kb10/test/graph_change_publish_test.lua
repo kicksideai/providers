@@ -215,11 +215,27 @@ local function define_tests()
         end)
 
         test.it("returns the append failure to the caller when the event cannot be written", function()
+            -- Provision an authorized KB component + store without a primary thread
+            -- so access + store ownership checks pass and emit_graph_change fails on append.
             local unprovisioned = uuid()
-            local result, err = tool_exec(store_id, unprovisioned):call("kickside.kb10.graph:create_concept", {
-                label = "Unpublished Topic",
-                parent_id = root_id,
-            })
+            local registered, reg_err = projection_owner.register(OWNER, unprovisioned, kb10_types.EMBED_BINDING,
+                { title = "Non-KB Component", class = "other" })
+            test.is_nil(reg_err)
+            test.is_true(registered and registered.success)
+            local unthreaded_store, s_err = node_store:create_store({ component_id = unprovisioned, embedding_model = "test-model", config = {} })
+            test.is_nil(s_err)
+            local unthreaded_root, r_err = node_store:insert_node({ store_id = unthreaded_store, node = {
+                node_type = "concept", content = "Root", metadata = { label = "Root", is_root = true },
+            } })
+            test.is_nil(r_err)
+            local ok, result, err = pcall(function()
+                return tool_exec(unthreaded_store, unprovisioned):call("kickside.kb10.graph:create_concept", {
+                    label = "Unpublished Topic",
+                    parent_id = unthreaded_root,
+                })
+            end)
+            cleanup_kb(unprovisioned, unthreaded_store)
+            if not ok then error(result) end
             test.is_nil(result)
             test.contains(tostring(err), "graph change event append failed")
         end)

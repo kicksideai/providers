@@ -442,7 +442,7 @@ local function define_tests()
             set_setting("ocr_enabled", true)
         end)
 
-        test.it("blocks cross-user direct calls to kickside.llm_ocr:stage and mismatched storage_id", function()
+        test.it("blocks unauthenticated, cross-user, traversal, and mismatched-pointer calls to kickside.llm_ocr:stage", function()
             set_setting("ocr_enabled", true)
             set_setting("ocr_images", true)
             local params = seed_image(uuid_v4(), "private-receipt.png")
@@ -454,15 +454,47 @@ local function define_tests()
             test.eq(denied.success, false)
             test.eq(denied.error, "permission denied")
 
+            -- Fail closed when no authenticated actor is present.
+            local anon = stage.run(params, {
+                get_actor = function() return nil end,
+                transcribe = function() error("must not transcribe without actor") end,
+            })
+            test.eq(anon.success, false)
+            test.eq(anon.error, "permission denied")
+            test.eq(anon.retriable, false)
+
             local owner = assert(security.new_actor("ocr-test-user", {}))
             local bad_storage, bad_err = funcs.new():with_actor(owner):with_scope(scope):call("kickside.llm_ocr:stage", {
                 upload_id = params.upload_id,
                 mime_type = params.mime_type,
                 storage_id = "app:other_storage",
+                storage_path = params.storage_path,
             })
             test.is_nil(bad_err)
             test.eq(bad_storage.success, false)
             test.eq(bad_storage.error, "storage pointer does not match upload")
+
+            local bad_path, bad_path_err = funcs.new():with_actor(owner):with_scope(scope):call("kickside.llm_ocr:stage", {
+                upload_id = params.upload_id,
+                mime_type = params.mime_type,
+                storage_id = params.storage_id,
+                storage_path = "other-upload.png",
+            })
+            test.is_nil(bad_path_err)
+            test.eq(bad_path.success, false)
+            test.eq(bad_path.error, "storage pointer does not match upload")
+
+            for _, traversal in ipairs({ "", "../secret.png", "a/../../secret.png", "/etc/passwd", "dir\\a.png", "a\0.png", ".." }) do
+                local trav, trav_err = funcs.new():with_actor(owner):with_scope(scope):call("kickside.llm_ocr:stage", {
+                    upload_id = params.upload_id,
+                    mime_type = params.mime_type,
+                    storage_id = params.storage_id,
+                    storage_path = traversal,
+                })
+                test.is_nil(trav_err)
+                test.eq(trav.success, false)
+                test.eq(trav.error, "storage pointer is invalid")
+            end
         end)
 
         test.it("caps ocr_batch_size and guards non-table outcomes and NaN timeouts", function()

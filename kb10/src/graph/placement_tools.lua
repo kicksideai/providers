@@ -2,6 +2,8 @@ local trim = require("text_trim").trim
 local logger = require("logger")
 local ctx = require("ctx")
 local json = require("json")
+local security = require("security")
+local component = require("component")
 local graph_fn = require("graph_fn")
 local llm = require("llm")
 local kb_types = require("kb_types")
@@ -10,11 +12,33 @@ local thread_ingest = require("thread_ingest")
 local tool_result = require("tool_result")
 
 local log = logger:named("kb.placement_tools")
+local ENRICHMENT_SERVICE_ACTOR = "kickside.kb10.graph:enrichment_service"
 
 local function graph_component_id(): string?
     local component_id = ctx.get("graph_component_id") :: string?
     if type(component_id) == "string" and component_id ~= "" then return component_id end
     return nil
+end
+
+local function authorize_graph_access(component_id: any, store_id: any, access_level: integer): (any?, error?)
+    if type(component_id) ~= "string" or component_id == "" or type(store_id) ~= "string" or store_id == "" then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "graph component_id and store_id are required" })
+    end
+    local actor = security.actor()
+    if not actor then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "authentication required" })
+    end
+    if actor:id() ~= ENRICHMENT_SERVICE_ACTOR then
+        local _, access_err = component.validate_access(component_id, access_level)
+        if access_err then
+            return nil, access_err
+        end
+    end
+    local store_row, store_err = node_store:get_store({ component_id = component_id })
+    if store_err or type(store_row) ~= "table" or store_row.id ~= store_id then
+        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "store does not belong to component" })
+    end
+    return store_row, nil
 end
 
 local function emit_graph_change(fields: any): error?
@@ -208,6 +232,8 @@ end
 local function browse_tree(args: table): (any?, error?)
     local store_id: string? = ctx.get("graph_store_id") :: string?
     if not store_id then return tool_result.domain_error("no store_id in context") end
+    local _, auth_err = authorize_graph_access(graph_component_id(), store_id, component.ACCESS.READ)
+    if auth_err then return nil, auth_err end
 
     local tree, err = graph_fn.fetch_concept_tree({ store_id = store_id })
     if not tree then return nil, err end
@@ -225,6 +251,8 @@ local function create_concept(args: CreateConceptArgs): any
     local embedding_model: string? = ctx.get("graph_embedding_model") :: string?
 
     if not store_id then return tool_result.domain_error("no store_id in context") end
+    local _, auth_err = authorize_graph_access(graph_component_id(), store_id, component.ACCESS.WRITE)
+    if auth_err then return nil, auth_err end
 
     local store = node_store
 
@@ -318,6 +346,8 @@ end
 local function categorize_document(args: AttachDocumentArgs, replace: boolean): any
     local store_id: string? = ctx.get("graph_store_id") :: string?
     if not store_id then return tool_result.domain_error("no store_id in context") end
+    local _, auth_err = authorize_graph_access(graph_component_id(), store_id, component.ACCESS.WRITE)
+    if auth_err then return nil, auth_err end
 
     local document_node_id = args.document_node_id
     local concept_id = args.concept_id
@@ -357,6 +387,8 @@ end
 local function get_concept_documents(args: GetConceptDocumentsArgs): any
     local store_id: string? = ctx.get("graph_store_id") :: string?
     if not store_id then return tool_result.domain_error("no store_id in context") end
+    local _, auth_err = authorize_graph_access(graph_component_id(), store_id, component.ACCESS.READ)
+    if auth_err then return nil, auth_err end
 
     local concept_id = args.concept_id
     if not concept_id then return tool_result.domain_error("concept_id is required") end
@@ -402,6 +434,8 @@ type MergeConceptArgs = {
 local function merge_concept(args: MergeConceptArgs): any
     local store_id: string? = ctx.get("graph_store_id") :: string?
     if not store_id then return tool_result.domain_error("no store_id in context") end
+    local _, auth_err = authorize_graph_access(graph_component_id(), store_id, component.ACCESS.WRITE)
+    if auth_err then return nil, auth_err end
     local store = node_store
     local from_id = args.from_id
     local into_id = args.into_id
@@ -440,6 +474,7 @@ local function merge_concept(args: MergeConceptArgs): any
 end
 
 return {
+    authorize_graph_access = authorize_graph_access,
     browse_tree = browse_tree,
     create_concept = create_concept,
     attach_document = attach_document,

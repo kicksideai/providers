@@ -25,16 +25,16 @@ local M = {}
 
 local MAX_ACTOR_NAME_BYTES = 128
 
-local function resolve_actor_name(actor: any, body_name: any): string?
+local function resolve_actor_name(actor: any, _body_name: any): string?
     if actor then
         local meta = actor:meta()
         if type(meta) == "table" then
             local mname = trim(tostring(meta.name or meta.display_name or meta.email or ""))
             if mname ~= "" then return mname:sub(1, MAX_ACTOR_NAME_BYTES) end
         end
+        local aid = trim(tostring(actor:id() or ""))
+        if aid ~= "" then return aid:sub(1, MAX_ACTOR_NAME_BYTES) end
     end
-    local name = type(body_name) == "string" and trim(body_name) or ""
-    if name ~= "" and name ~= "Member" and name ~= "You" then return name:sub(1, MAX_ACTOR_NAME_BYTES) end
     return nil
 end
 

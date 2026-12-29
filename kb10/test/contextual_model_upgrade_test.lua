@@ -37,8 +37,11 @@ end
 
 local function search(id: string, doc: string): (any, any, any)
     local previous_ctx, previous_llm = query_service._ctx, query_service._llm
+    local previous_security, previous_component = query_service._security, query_service._component
     local calls = { analysis = 0, reranking = 0 }
     query_service._ctx = { get = function(): string return id end }
+    query_service._security = { actor = function() return { id = function() return "upgrade-test-user" end } end }
+    query_service._component = { ACCESS = { READ = 1 }, validate_access = function() return true, nil end }
     query_service._llm = {
         embed = function(input: any): any
             local vectors = {}
@@ -56,6 +59,7 @@ local function search(id: string, doc: string): (any, any, any)
     }
     local ok, result, err = pcall(query_service.handle, { query = "reference" })
     query_service._ctx, query_service._llm = previous_ctx, previous_llm
+    query_service._security, query_service._component = previous_security, previous_component
     if not ok then error(result) end
     return result, calls, err
 end

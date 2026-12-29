@@ -15,6 +15,7 @@ entries:
     resources:
     - kickside.kb10:*
     - kickside.kb10.api:*
+    - kickside.kb10.engine.live:process_config
     - kickside.kb10.graph.agents:*
     - kickside.kb10.traits:*
     - kickside.kb10.ui:*
