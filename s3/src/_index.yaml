@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.s3
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide S3 Object Storage
+      comment: Universal S3-compatible data-plane object storage connector (Cloudflare R2, AWS S3, MinIO, Backblaze B2, DigitalOcean Spaces, Wasabi) with pure-Lua AWS SigV4 signing, presigned GET/PUT URLs, bucket and prefix guardrails, approval-gated writes, and a pullable object feed.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Optional host-supplied S3 endpoint override for local or CI mock HTTP testing.
+    endpoints:
+      override: ''
+
+  - name: endpoint_override
+    kind: ns.requirement
+    meta:
+      comment: Optional host-supplied S3 endpoint override used only for CI or mock HTTP testing. Leave empty in production to enforce strict public HTTPS:443 SSRF checks against each connection endpoint_url.
+      description: Optional host-supplied S3 endpoint override for CI/mock HTTP testing.
+    default: ''
+    targets:
+      - entry: kickside.s3:endpoints
+        path: .endpoints.override
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed S3-compatible data-plane client contract bound to an S3 connection component so downstream modules access Cloudflare R2, AWS S3, or MinIO without ever reading raw credentials.
+    methods:
+      - name: list_buckets
+        description: List buckets allowed by the bound S3 connection allowlist.
+      - name: list_objects
+        description: List objects (ListObjectsV2) in an allowed bucket under an optional key prefix.
+      - name: head_object
+        description: Read object metadata (size, ETag, Content-Type, Last-Modified) without downloading content.
+      - name: get_object_text
+        description: Download UTF-8/text object content bounded by max_object_bytes.
+      - name: presign_get_url
+        description: Generate a time-limited AWS SigV4 presigned GET URL bounded by max_presign_seconds.
+      - name: put_object_text
+        description: Upload text object content (requires WRITE access, read_write access_mode, and respects max_object_bytes).
+      - name: presign_put_url
+        description: Generate a time-limited AWS SigV4 presigned PUT URL (requires WRITE access, read_write access_mode, and respects max_presign_seconds).
+      - name: copy_object
+        description: Copy an object within allowed buckets and prefixes (requires WRITE access and read_write access_mode).
+      - name: delete_object
+        description: Permanently delete a single object key with confirm=true (requires WRITE access and read_write access_mode).
+      - name: sync_projected_storage
+        description: Idempotently project this connection into volatile RAM-backed env.variable pairs plus config.aws (${env:...} placeholders, zero plaintext secrets in registry) and cloudstorage.s3 entries under kickside.s3.projected:* (requires ADMIN access + projection_admin policy).
+      - name: get_projected_entry
+        description: Inspect the projected kickside.s3.projected:<name> cloudstorage.s3 registry entry ID and metadata for mapping into kickside/uploads or kickside/storage-s3.

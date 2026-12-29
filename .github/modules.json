@@ -1422,6 +1422,30 @@
       ],
       "pg_database": "kickside_test_datadog",
       "extra_tests": []
+    },
+    "s3": {
+      "path": "s3",
+      "organization": "kickside",
+      "module": "s3",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_s3",
+      "extra_tests": []
     }
   }
 }

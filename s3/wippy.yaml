@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: s3
+type: plugin
+description: "Universal S3-compatible object storage connector (Cloudflare R2, AWS S3, MinIO, Backblaze B2, DigitalOcean Spaces, Wasabi) with pure-Lua AWS SigV4 signing, presigned GET/PUT URLs, bucket and prefix guardrails, approval-gated mutations, and a pullable object feed."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - s3
+  - r2
+  - cloudflare-r2
+  - minio
+  - object-storage
+  - storage
+  - infrastructure
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

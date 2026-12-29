@@ -625,6 +625,16 @@
       "module": "datadog",
       "engine": "postgres",
       "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C datadog lockrefresh\ncd datadog/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_datadog\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 --ns 'kickside.datadog' --ns 'kickside.datadog.*'\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path datadog '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config datadog --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "s3",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C s3 lockrefresh\ncd s3/test\nwippy lint --ns 'kickside.s3' --ns 'kickside.s3.*'\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path s3 '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config s3 --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "s3",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C s3 lockrefresh\ncd s3/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_s3\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 --ns 'kickside.s3' --ns 'kickside.s3.*'\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path s3 '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config s3 --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
     }
   ]
 }

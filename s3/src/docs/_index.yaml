@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.s3.docs
+entries:
+  - name: pages.connectors.s3.cloudflare-r2
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/s3/cloudflare-r2.md
+      title: Cloudflare R2 setup guide
+      document_kind: guide
+      status: stable
+      content: file://cloudflare-r2.md
+
+  - name: pages.connectors.s3.aws-s3-iam
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/s3/aws-s3-iam.md
+      title: AWS S3 IAM least-privilege and prefix isolation
+      document_kind: guide
+      status: stable
+      content: file://aws-s3-iam.md
+
+  - name: pages.connectors.s3.presigned-staging
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/s3/presigned-staging.md
+      title: Presigned staging for RunPod and external workers
+      document_kind: guide
+      status: stable
+      content: file://presigned-staging.md
+
+  - name: pages.connectors.s3.kb10-and-workflows
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/s3/kb10-and-workflows.md
+      title: Composing S3/R2 with KB10, Uploads, Storage S3, and Workflows
+      document_kind: guide
+      status: stable
+      content: file://kb10-and-workflows.md

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: s3-test
+type: application
+description: Standalone S3/R2 data-plane contract, SigV4, SSRF, guardrail, pullable source, auth isolation, and native cloudstorage.s3 projection test harness.
+directories:
+  src: .
+  modules: .wippy

@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.s3.source
+
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for S3/R2 object feeds.
+    source: file://pull_core.lua
+    modules: [ctx, time, uuid]
+    imports:
+      service: kickside.s3.client:service
+
+  - name: pull_objects
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.s3.security:secret_context_dispatch
+        - kickside.s3.security:secret_context_read
+        - kickside.s3.security:deny_private_http
+        - kickside.s3.security:deny_plain_http
+    meta:
+      comment: kickside.data:pullable.pull for S3/R2 objects under an allowed bucket and prefix.
+    source: file://pull.lua
+    method: objects
+    imports:
+      pull_core: kickside.s3.source:pull_core
+
+  - name: pull_objects_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only S3/R2 object listing used by Data Sync reconciliation.
+    source: file://pull.lua
+    method: objects_keys
+    imports:
+      pull_core: kickside.s3.source:pull_core
+
+  - name: s3_objects_source
+    kind: contract.binding
+    meta:
+      title: S3 Objects
+      icon: tabler:bucket
+      comment: Pull S3/R2 objects under a configured bucket and prefix with ETag, size, and last_modified metadata.
+      provider: s3
+      group: Infrastructure
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.s3.source:pull_objects
+
+  - name: s3_objects
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: S3 Objects
+      comment: Poll S3/R2 objects under an allowed bucket and prefix for KB10 ingestion, Dashboards, and Workflows.
+      icon: tabler:bucket
+    binding: kickside.s3.source:s3_objects_source
+    reconcile:
+      pull_keys: kickside.s3.source:pull_objects_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: s3
+      bucket:
+        picker: wc-schema-form
+        required: false
+        title: Bucket
+        description: Optional bucket override (defaults to connection default_bucket; must be in allowed_buckets).
+      prefix:
+        picker: wc-schema-form
+        required: false
+        title: Prefix
+        description: Optional object key prefix (must start with connection allowed_prefix when configured).
+      max_keys:
+        picker: wc-schema-form
+        required: false
+        title: Page size
+        description: Maximum objects per page (1-1000, default 100).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"s3"},"id":{"type":"string"},"bucket":{"type":"string"},"key":{"type":"string"},"etag":{"type":["string","null"]},"size":{"type":"integer"},"last_modified":{"type":["string","null"]},"storage_class":{"type":["string","null"]}},"required":["provider","id","bucket","key","size"]}'
