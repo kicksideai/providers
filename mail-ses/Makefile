@@ -5,11 +5,14 @@ SHELL := bash
 ENCRYPTION_KEY ?= 0000000000000000000000000000000000000000000000000000000000000000
 export ENCRYPTION_KEY
 
-.PHONY: lockrefresh lint check-dependencies check-docs test test-pg verify publish
+.PHONY: setup lockrefresh lint check-dependencies check-docs test test-pg verify publish
+setup:
+	cd test && $(WIPPY) install
+
 lockrefresh:
 	cd test && $(WIPPY) update
 
-lint:
+lint: setup
 	cd test && $(WIPPY) lint --ns 'kickside.mail.ses' --ns 'kickside.mail.ses.*' $(WIPPY_ARGS)
 
 test-pg: WIPPY_PROFILE = --profile postgres

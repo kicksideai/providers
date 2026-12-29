@@ -278,10 +278,11 @@ function M.list_operations(catalog: any, filters: any?): { total: integer, offse
     local q_filter = trim(f.query):lower()
     local method_filter = trim(f.method):upper()
     local kind_filter = trim(f.kind):lower()
-    local limit = type(f.limit) == "number" and math.floor(f.limit) or 50
+    local raw_limit = type(f.limit) == "number" and f.limit or 50
+    local limit: integer = (raw_limit == raw_limit and raw_limit ~= math.huge and raw_limit ~= -math.huge) and math.floor(raw_limit) or 50
     if limit < 1 then limit = 1 elseif limit > 100 then limit = 100 end
-    local offset = type(f.offset) == "number" and math.floor(f.offset) or 0
-    if offset < 0 then offset = 0 end
+    local raw_offset = type(f.offset) == "number" and f.offset or 0
+    local offset: integer = (raw_offset == raw_offset and raw_offset ~= math.huge and raw_offset ~= -math.huge and raw_offset >= 0) and math.floor(raw_offset) or 0
 
     local matched: { any } = {}
     for _, op in ipairs(catalog.operations) do

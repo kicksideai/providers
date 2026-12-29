@@ -21,8 +21,24 @@ local FORBIDDEN_CUSTOM_HEADERS: { [string]: boolean } = {
     ["transfer-encoding"] = true,
     connection = true,
     cookie = true,
+    authorization = true,
     ["proxy-authorization"] = true,
 }
+
+local function add_secret_variants(list: { string }, seen: { [string]: boolean }, value: string)
+    local function push(v: any)
+        if type(v) == "string" and #v >= 4 and not seen[v] then
+            seen[v] = true
+            list[#list + 1] = v
+        end
+    end
+    push(value)
+    push(url_guard.encode_component(value))
+    local encoded, enc_err = json.encode(value)
+    if not enc_err and type(encoded) == "string" and #encoded >= 2 then
+        push(encoded:sub(2, -2))
+    end
+end
 
 local function redact(text: string, secrets: { string }): string
     local out = text
@@ -37,13 +53,17 @@ end
 
 local function collect_secrets(auth: { [string]: any }): { string }
     local list: { string } = {}
+    local seen: { [string]: boolean } = {}
     if type(auth.secret) == "string" and auth.secret ~= "" then
-        list[#list + 1] = auth.secret :: string
+        add_secret_variants(list, seen, auth.secret :: string)
         if auth.mode == "basic" and type(auth.username) == "string" then
             local enc = base64.encode((auth.username :: string) .. ":" .. (auth.secret :: string))
-            if type(enc) == "string" and enc ~= "" then list[#list + 1] = enc end
+            if type(enc) == "string" and enc ~= "" then
+                add_secret_variants(list, seen, enc)
+            end
         end
     end
+    table.sort(list, function(a: string, b: string): boolean return #a > #b end)
     return list
 end
 
@@ -114,17 +134,23 @@ local function resolve_timeout(deadline: string?): string?
     return tostring(math.max(1, math.min(30, math.floor(rem)))) .. "s"
 end
 
-function M.merge_custom_headers(target: { [string]: string }, custom: any, owns_auth: boolean): error?
+function M.merge_custom_headers(target: { [string]: string }, custom: any, owns_auth: boolean, auth_header_name: string?): error?
     if custom == nil then return nil end
     if type(custom) ~= "table" then
         return errors.new({ kind = errors.INVALID, message = "headers must be an object" })
+    end
+    local blocked_auth_header: string? = nil
+    if type(auth_header_name) == "string" and auth_header_name ~= "" then
+        blocked_auth_header = auth_header_name:lower()
     end
     for k, v in pairs(custom :: { [string]: any }) do
         if type(k) ~= "string" or k == "" or k:find("[%c%s:]") then
             return errors.new({ kind = errors.INVALID, message = "Invalid request header name" })
         end
         local lk = k:lower()
-        if FORBIDDEN_CUSTOM_HEADERS[lk] or (owns_auth and lk == "authorization") then
+        if FORBIDDEN_CUSTOM_HEADERS[lk]
+            or (owns_auth and lk == "authorization")
+            or (blocked_auth_header ~= nil and lk == blocked_auth_header) then
             return errors.new({ kind = errors.INVALID, message = "Header override not permitted: " .. k })
         end
         local sv = tostring(v)
@@ -154,7 +180,11 @@ function M.execute(params: {
         ["User-Agent"] = "kickside-openapi-provider",
     }
     local owns_auth = auth.mode ~= "none" and auth.mode ~= nil
-    local h_err = M.merge_custom_headers(req_headers, params.headers, owns_auth)
+    local auth_header_name: string? = nil
+    if auth.mode == "api_key_header" and type(auth.api_key_name) == "string" and auth.api_key_name ~= "" then
+        auth_header_name = auth.api_key_name :: string
+    end
+    local h_err = M.merge_custom_headers(req_headers, params.headers, owns_auth, auth_header_name)
     if h_err then return nil, h_err end
 
     local req_query: { [string]: any } = {}
@@ -204,6 +234,14 @@ function M.execute(params: {
         if not reply then
             return nil, errors.new({ kind = errors.UNAVAILABLE, message = "OpenAPI request returned no response" })
         end
+        local final_url = reply.url
+        if type(final_url) ~= "string" or final_url == "" then
+            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "OpenAPI response omitted final URL; refusing unverified redirect target" })
+        end
+        local parsed_final, final_err = url_guard.parse_https_url(final_url, true)
+        if not parsed_final or parsed_final.origin ~= params.base.origin then
+            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "OpenAPI request redirected to an untrusted origin" })
+        end
         response = reply
         local code = tonumber(reply.status_code) or 0
         if code == 301 or code == 302 or code == 303 or code == 307 or code == 308 then
@@ -224,6 +262,13 @@ function M.execute(params: {
     end
 
     local status_code = tonumber(response.status_code) or 0
+    if status_code >= 500 then
+        return {
+            success = false,
+            status_code = status_code,
+            error = "Upstream API returned server error (HTTP " .. tostring(status_code) .. ")",
+        }, nil
+    end
     local raw_body = type(response.body) == "string" and (response.body :: string) or ""
     local truncated = false
     if #raw_body > max_bytes then
@@ -262,15 +307,21 @@ local function parse_query_string(raw: string?): { [string]: any }?
     return out
 end
 
-function M.fetch_spec(spec_url: string, auth: { [string]: any }, deadline: string?): (string?, error?)
+function M.fetch_spec(spec_url: string, auth: { [string]: any }, deadline: string?, pinned_origin: string?): (string?, error?)
     local parsed, err = url_guard.parse_https_url(spec_url, true)
     if not parsed then return nil, err end
+    -- Never forward API credentials to a spec_url on a different origin (or when
+    -- pinned_origin is omitted). Only same-origin spec fetches receive conn.auth.
+    local effective_auth: { [string]: any } = { mode = "none" }
+    if type(pinned_origin) == "string" and pinned_origin ~= "" and parsed.origin == pinned_origin then
+        effective_auth = auth or { mode = "none" }
+    end
     local res, req_err = M.execute({
         base = { origin = parsed.origin, host = parsed.host, path = "", full = parsed.origin },
         method = "GET",
         rel_path = parsed.path == "" and "/" or parsed.path,
         query = parse_query_string(parsed.query),
-        auth = auth,
+        auth = effective_auth,
         deadline = deadline,
         max_bytes = M.MAX_SPEC_BYTES,
     })

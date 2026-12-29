@@ -48,9 +48,21 @@ local function request_once(component_id: string, operation: string, args: any, 
     return (payload :: any).result, nil
 end
 
+function M.required_access(operation: any): (integer?, error?)
+    if operation == "list_tools" then
+        return component.ACCESS.READ, nil
+    elseif operation == "call_tool" then
+        return component.ACCESS.WRITE, nil
+    end
+    return nil, errors.new({ kind = errors.INVALID, message = "unknown MCP operation" })
+end
+
 function M.request(component_id: string, operation: string, args: any): (any?, error?)
-    -- Validate caller READ access before resolving private connection state.
-    local _, access_err = component.validate_access(component_id, component.ACCESS.READ)
+    local required, op_err = M.required_access(operation)
+    if op_err or not required then return nil, op_err end
+    -- Validate caller access (READ for discovery, WRITE for mutating tool calls)
+    -- before resolving private connection state.
+    local _, access_err = component.validate_access(component_id, required)
     if access_err then return nil, access_err end
     -- Resolve/renew OAuth in the admitted caller's identity. Resident workers
     -- are service processes and must never impersonate users to mutate tokens.

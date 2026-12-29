@@ -314,6 +314,27 @@ return {run = test.run_cases(function()
             test.is_true(#detail <= 512)
         end)
 
+        test.it("rejects attachment filenames with CR/LF/control chars and disallowed dispositions before egress", function()
+            for _, invalid in ipairs({
+                {name = "CRLF in filename", attachment = {filename = "report.pdf\r\nContent-Type: text/html", content_type = "application/pdf", content = "pdf", disposition = "attachment"}},
+                {name = "LF in filename", attachment = {filename = "report.pdf\nX-Injected: 1", content_type = "application/pdf", content = "pdf", disposition = "attachment"}},
+                {name = "CR in filename", attachment = {filename = "report.pdf\rX-Injected: 1", content_type = "application/pdf", content = "pdf", disposition = "attachment"}},
+                {name = "NUL in filename", attachment = {filename = "report.pdf\0.txt", content_type = "application/pdf", content = "pdf", disposition = "attachment"}},
+                {name = "empty filename", attachment = {filename = "", content_type = "application/pdf", content = "pdf", disposition = "attachment"}},
+                {name = "invalid disposition field name", attachment = {filename = "report.pdf", content_type = "application/pdf", content = "pdf", disposition = "to"}},
+                {name = "header-injecting disposition", attachment = {filename = "report.pdf", content_type = "application/pdf", content = "pdf", disposition = 'attachment"\r\nX-Injected: 1'}},
+            }) do
+                local input = cases.fixture_message("Invalid attachment " .. invalid.name)
+                input.attachments = {invalid.attachment}
+                local result, err = cases.transport(input)
+                test.is_nil(result, invalid.name)
+                test.not_nil(err, invalid.name)
+                test.eq(errors.INVALID, err:kind(), invalid.name)
+                test.eq("invalid_attachment", err:details().code, invalid.name)
+                test.eq(0, #cases.requests("POST", input.subject), invalid.name)
+            end
+        end)
+
         test.it("marks an accepted 200 without a provider ID as sent", function()
             local input = cases.fixture_message("HTTP 200")
             local queued = assert(cases.send(owner, input))

@@ -34,6 +34,26 @@ function M.list_tools(args: any): (any?, error?)
     if args.cursor ~= nil and (type(args.cursor) ~= "string" or args.cursor == "") then
         return nil, errors.new({kind = errors.INVALID, message = "cursor must be a nonempty provider token"})
     end
+    local fields: { string } = {}
+    if args.fields ~= nil then
+        if type(args.fields) ~= "table" then
+            return nil, errors.new({kind = errors.INVALID, message = "fields must be an array of strings"})
+        end
+        local raw_fields = args.fields :: { [any]: any }
+        local count = #raw_fields
+        for i = 1, count do
+            local field = raw_fields[i]
+            if type(field) ~= "string" or field == "" then
+                return nil, errors.new({kind = errors.INVALID, message = "fields must contain only non-empty strings"})
+            end
+            fields[i] = field
+        end
+        for k in pairs(raw_fields) do
+            if type(k) ~= "number" or k < 1 or k > count or math.floor(k) ~= k then
+                return nil, errors.new({kind = errors.INVALID, message = "fields must be an array of strings"})
+            end
+        end
+    end
     local component_id, err = base.component_id()
     if not component_id then return nil, err end
     local page, list_err = broker.request(component_id, "list_tools", {cursor = args.cursor})
@@ -41,7 +61,7 @@ function M.list_tools(args: any): (any?, error?)
     local rows = {}
     for _, tool in ipairs(page.tools) do
         local row: any = {name = tool.name, title = tool.title}
-        for _, field in ipairs(args.fields or {}) do
+        for _, field in ipairs(fields) do
             if field == "*" then
                 for key, value in pairs(tool) do row[key] = value end
             else row[field] = tool[field] end

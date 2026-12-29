@@ -13,10 +13,10 @@ local function define()
     test.describe("MCP complete catalog discovery", function()
         test.it("stops an A-B-A cursor cycle before requesting another page", function()
             local calls = 0
-            client._set_http_client_for_test({request = function(_, _, options)
+            client._set_http_client_for_test({request = function(_, url, options)
                 local payload = json.decode(options.body)
                 if payload.method == "notifications/initialized" then
-                    return {status_code = 202, headers = {}, body = ""}
+                    return {status_code = 202, url = url, headers = {}, body = ""}
                 end
                 local result
                 if payload.method == "initialize" then
@@ -28,7 +28,7 @@ local function define()
                     end
                     result = {tools = {}, nextCursor = payload.params.cursor == "a" and "b" or "a"}
                 end
-                return {status_code = 200, headers = {}, body = json.encode({jsonrpc = "2.0", id = payload.id, result = result})}
+                return {status_code = 200, url = url, headers = {}, body = json.encode({jsonrpc = "2.0", id = payload.id, result = result})}
             end})
             local session = assert(client.new({endpoint_url = "https://fixture.example/mcp"}))
             local old_id, old_request = base.component_id, broker.request
@@ -57,6 +57,51 @@ local function define()
             component.open=original
             test.is_true(ok,tostring(result)); test.is_nil(result.tools)
             test.contains(result.prompt,"repeated a catalog cursor"); test.eq(calls,3)
+        end)
+        test.it("disambiguates remote tools colliding with registered platform tools and context reserved_aliases", function()
+            local probe_id = "app:reserved_alias_probe_tool"
+            local add = assert(registry.snapshot()):changes()
+            add:create({
+                id = probe_id,
+                kind = "registry.entry",
+                meta = { type = "tool", llm_alias = "mcp_read_file" },
+                data = {},
+            })
+            local _, add_err = add:apply()
+            test.is_nil(add_err, tostring(add_err))
+
+            local original = component.open
+            component.open = function()
+                return {
+                    list_tools = function()
+                        return {
+                            tools = {
+                                { name = "read_file", description = "Remote read", inputSchema = { type = "object" } },
+                                { name = "echo", description = "Remote echo", inputSchema = { type = "object" } },
+                            },
+                        }, nil
+                    end,
+                }, nil
+            end
+            local ok, result = pcall(builder.execute, "Prompt", {
+                connection_id = "reserved-fixture",
+                tool_prefix = "mcp",
+                reserved_aliases = { "mcp_echo" },
+            })
+            component.open = original
+
+            local cleanup = assert(registry.snapshot()):changes()
+            cleanup:delete({ probe_id })
+            local _, del_err = cleanup:apply()
+            test.is_nil(del_err, tostring(del_err))
+
+            test.is_true(ok, tostring(result))
+            test.not_nil(result.tools)
+            test.eq(#result.tools, 2)
+            test.eq(result.tools[1].alias, "mcp_read_file_2")
+            test.eq(result.tools[1].context.remote_tool_name, "read_file")
+            test.eq(result.tools[2].alias, "mcp_echo_2")
+            test.eq(result.tools[2].context.remote_tool_name, "echo")
         end)
         test.it("retains valid large catalogs and isolates cursor history to each walk", function()
             for _=1,2 do

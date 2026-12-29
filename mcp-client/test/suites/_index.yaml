@@ -24,7 +24,7 @@ entries:
       comment: MCP protocol decoding, HTTP client sessions, dynamic tool surface, supervisor start, and credential reconnect rollback.
     source: file://protocol_test.lua
     method: run
-    modules: [json, registry, process]
+    modules: [json, registry, process, security, uuid]
     imports:
       test: wippy.test:test
       protocol: kickside.mcp_client:protocol
@@ -35,6 +35,8 @@ entries:
       mcp_connection: kickside.mcp_client:connection_implementation
       base: kickside.connection:base_connection
       broker: kickside.mcp_client:broker
+      worker: kickside.mcp_client:worker
+      component: kickside.component:component
 
   - name: http_diagnostics_test
     kind: function.lua

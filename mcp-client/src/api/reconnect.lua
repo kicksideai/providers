@@ -3,6 +3,7 @@ local json = require("json")
 local logger = require("logger")
 local component = require("component")
 local client = require("client")
+local catalog = require("catalog")
 local CLIENT_CONTRACT = "kickside.mcp_client:client"
 
 local function write(res: any, status: any, payload: any)
@@ -31,10 +32,27 @@ local function update_context(service: any, component_id: string, value: any): (
     return true, nil
 end
 
--- Rotate the private connection context as one externally observable operation.
--- A failed probe or metadata update restores the previous context before the
--- caller receives an error. If restoration itself fails, report that explicitly
--- instead of claiming that the old connection is usable.
+local function probe_candidate_config(normalized: any): (any?, error?)
+    local session, open_err = client.new(normalized)
+    if open_err or not session then
+        return nil, open_err or errors.new({ kind = errors.UNAVAILABLE, message = "MCP handshake failed" })
+    end
+    local count = 0
+    local list_err = catalog.each_page(function(cursor: string?): (any?, error?)
+        return client.list_tools(session, cursor)
+    end, function(page)
+        count = count + #page.tools
+    end)
+    pcall(function() client.close(session) end)
+    if list_err then return nil, list_err end
+    return { success = true, details = { tool_count = count } }, nil
+end
+
+-- Rotate the private connection context cleanly: when probe_candidate is supplied
+-- (always true on live HTTP requests), probe the candidate config BEFORE writing
+-- persisted credentials so failed probes never overwrite active state. If a
+-- post-write step (such as metadata update or legacy instance probe) fails, roll
+-- back cleanly and never reflect raw upstream/5xx error text to callers.
 local function reconnect_connection(
     component_api: any,
     instance: any,
@@ -42,30 +60,53 @@ local function reconnect_connection(
     component_id: string,
     old_context: any,
     normalized: any,
-    name: any
+    name: any,
+    probe_candidate: ((any) -> (any?, any?))?
 ): (any?, string?, any?)
+    local probe: any = nil
+    if type(probe_candidate) == "function" then
+        local pre_probe, pre_err = probe_candidate(normalized)
+        if pre_err or not pre_probe then
+            logger:warn("mcp reconnect candidate probe failed", {
+                component_id = component_id,
+                probe_error = tostring(pre_err or "probe failed"),
+            })
+            return nil,
+                "New credentials failed verification; the existing connection was not modified.",
+                http.STATUS.BAD_REQUEST
+        end
+        probe = pre_probe
+    end
+
     local updated, update_err = update_context(service, component_id, normalized)
     if not updated then
         logger:error("mcp reconnect update failed", { component_id = component_id, error = tostring(update_err) })
         return nil, "connection update failed", http.STATUS.INTERNAL_ERROR
     end
 
-    local probe, probe_err = instance:test_connection({})
-    if probe_err then
-        local restored, restore_err = update_context(service, component_id, old_context or {})
-        if not restored then
-            logger:error("mcp reconnect rollback failed", {
+    if not probe then
+        local post_probe, probe_err = instance:test_connection({})
+        if probe_err then
+            logger:warn("mcp reconnect post-write probe failed", {
                 component_id = component_id,
-                restore_error = tostring(restore_err),
                 probe_error = tostring(probe_err),
             })
+            local restored, restore_err = update_context(service, component_id, old_context or {})
+            if not restored then
+                logger:error("mcp reconnect rollback failed", {
+                    component_id = component_id,
+                    restore_error = tostring(restore_err),
+                    probe_error = tostring(probe_err),
+                })
+                return nil,
+                    "New credentials failed and the previous connection could not be restored.",
+                    http.STATUS.INTERNAL_ERROR
+            end
             return nil,
-                "New credentials failed and the previous connection could not be restored.",
-                http.STATUS.INTERNAL_ERROR
+                "New credentials failed; the previous connection was restored.",
+                http.STATUS.BAD_REQUEST
         end
-        return nil,
-            "New credentials failed; the previous connection was restored. " .. tostring(probe_err),
-            http.STATUS.BAD_REQUEST
+        probe = post_probe
     end
 
     if type(name) == "string" and name ~= "" then
@@ -109,7 +150,11 @@ local function handler()
     local normalized, config_err = client.validate_config(body.private_context)
     if config_err or not normalized then write(res, http.STATUS.BAD_REQUEST, { success = false, error = tostring(config_err) }); return end
     local instance, open_err = component.open(component_id, component.ACCESS.WRITE, CLIENT_CONTRACT)
-    if open_err or not instance then write(res, http.STATUS.FORBIDDEN, { success = false, error = "connection unavailable: " .. tostring(open_err) }); return end
+    if open_err or not instance then
+        logger:warn("mcp reconnect connection open denied", { component_id = component_id, error = tostring(open_err) })
+        write(res, http.STATUS.FORBIDDEN, { success = false, error = "connection unavailable" })
+        return
+    end
     local old_context, old_err = component.get_private_runtime_context(component_id)
     if old_err then
         logger:error("mcp reconnect context read failed", { component_id = component_id, error = tostring(old_err) })
@@ -119,7 +164,7 @@ local function handler()
     local service, service_err = component.get_service()
     if service_err or not service then write(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "component service unavailable" }); return end
     local probe, reconnect_err, reconnect_status = reconnect_connection(
-        component, instance, service, component_id, old_context, normalized, body.name
+        component, instance, service, component_id, old_context, normalized, body.name, probe_candidate_config
     )
     if reconnect_err then
         write(res, reconnect_status or http.STATUS.INTERNAL_ERROR, { success = false, error = reconnect_err }); return
@@ -127,4 +172,4 @@ local function handler()
     write(res, http.STATUS.OK, { success = true, component_id = component_id, tool_count = probe.details.tool_count })
 end
 
-return { handler = handler, reconnect_connection = reconnect_connection }
+return { handler = handler, reconnect_connection = reconnect_connection, probe_candidate_config = probe_candidate_config }
