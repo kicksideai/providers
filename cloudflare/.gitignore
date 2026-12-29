@@ -1,0 +1,6 @@
+.wippy/
+.local/
+test/.wippy/
+test/.local/
+test/wippy.lock.runtime.lock
+*.log

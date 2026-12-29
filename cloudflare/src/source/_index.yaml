@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.cloudflare.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared pull implementation for Cloudflare kickside.data:pullable sources.
+    source: file://pull.lua
+    modules: [ctx]
+    imports:
+      service: kickside.cloudflare.client:service
+
+  - name: pull_r2_buckets
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.cloudflare.security:secret_context_dispatch
+        - kickside.cloudflare.security:secret_context_read
+        - kickside.cloudflare.security:provider_http_egress_policy
+        - kickside.cloudflare.security:deny_private_http
+        - kickside.cloudflare.security:deny_plain_http
+        - kickside.cloudflare.security:deny_metadata_http
+    source: file://pull.lua
+    method: r2_buckets
+    modules: [ctx]
+    imports:
+      service: kickside.cloudflare.client:service
+
+  - name: pull_r2_buckets_keys
+    kind: function.lua
+    security: *source_security
+    source: file://pull.lua
+    method: r2_buckets_keys
+    modules: [ctx]
+    imports:
+      service: kickside.cloudflare.client:service
+
+  - name: pull_dns_records
+    kind: function.lua
+    security: *source_security
+    source: file://pull.lua
+    method: dns_records
+    modules: [ctx]
+    imports:
+      service: kickside.cloudflare.client:service
+
+  - name: pull_dns_records_keys
+    kind: function.lua
+    security: *source_security
+    source: file://pull.lua
+    method: dns_records_keys
+    modules: [ctx]
+    imports:
+      service: kickside.cloudflare.client:service
+
+  - name: r2_buckets_source
+    kind: contract.binding
+    meta:
+      title: Cloudflare R2 Buckets
+      icon: tabler:database
+      comment: Pull Cloudflare R2 bucket metadata from a connected Cloudflare account (respects bucket_allowlist).
+      provider: cloudflare
+      group: Infrastructure
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.cloudflare.source:pull_r2_buckets
+
+  - name: dns_records_source
+    kind: contract.binding
+    meta:
+      title: Cloudflare DNS Records
+      icon: tabler:cloud
+      comment: Pull DNS records from a connected Cloudflare zone (respects zone_allowlist).
+      provider: cloudflare
+      group: Infrastructure
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.cloudflare.source:pull_dns_records
+
+  - name: r2_buckets
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Cloudflare R2 Buckets
+      comment: Pull Cloudflare R2 buckets from a connected account for inventory, drift checks, or storage workflows.
+      icon: tabler:database
+    binding: kickside.cloudflare.source:r2_buckets_source
+    reconcile:
+      pull_keys: kickside.cloudflare.source:pull_r2_buckets_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: cloudflare
+      account_id:
+        picker: wc-schema-form
+        required: false
+        title: Account ID
+        description: Optional 32-hex Cloudflare account ID (defaults to connection account_id).
+      name_contains:
+        picker: wc-schema-form
+        required: false
+        title: Bucket Name Filter
+        description: Optional substring filter applied to R2 bucket names.
+      jurisdiction:
+        picker: wc-schema-form
+        required: false
+        title: R2 Jurisdiction
+        description: Optional R2 jurisdiction scope.
+        enum: [default, eu, fedramp]
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"cloudflare"},"resource":{"type":"string","const":"r2_buckets"},"id":{"type":"string"},"account_id":{"type":"string"},"name":{"type":"string"},"creation_date":{"type":["string","null"]},"location":{"type":["string","null"]},"storage_class":{"type":["string","null"]},"jurisdiction":{"type":["string","null"]}},"required":["provider","resource","id","account_id","name"]}'
+
+  - name: dns_records
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Cloudflare DNS Records
+      comment: Pull DNS records from a connected Cloudflare zone for drift monitoring, auditing, or downstream automations.
+      icon: tabler:cloud
+    binding: kickside.cloudflare.source:dns_records_source
+    reconcile:
+      pull_keys: kickside.cloudflare.source:pull_dns_records_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: cloudflare
+      zone_id:
+        picker: wc-schema-form
+        required: true
+        title: Zone ID
+        description: 32-hex Cloudflare zone ID to pull DNS records from.
+      type:
+        picker: wc-schema-form
+        required: false
+        title: Record Type
+        description: Optional DNS record type filter (e.g. A, AAAA, CNAME, TXT, MX).
+      name:
+        picker: wc-schema-form
+        required: false
+        title: Record Name
+        description: Optional DNS record name filter (e.g. api.example.com).
+      content:
+        picker: wc-schema-form
+        required: false
+        title: Record Content
+        description: Optional DNS record value filter.
+      proxied:
+        picker: wc-schema-form
+        type: boolean
+        required: false
+        title: Proxied Only
+        description: Optional filter for Cloudflare-proxied DNS records.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"cloudflare"},"resource":{"type":"string","const":"dns_records"},"id":{"type":"string"},"zone_id":{"type":"string"},"zone_name":{"type":["string","null"]},"type":{"type":["string","null"]},"name":{"type":["string","null"]},"content":{"type":["string","null"]},"ttl":{"type":["integer","null"]},"proxied":{"type":["boolean","null"]},"priority":{"type":["integer","null"]},"comment":{"type":["string","null"]},"data":{"type":["object","null"]},"tags":{"type":"array","items":{"type":"string"}},"modified_on":{"type":["string","null"]}},"required":["provider","resource","id","zone_id"]}'

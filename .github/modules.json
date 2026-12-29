@@ -1016,6 +1016,29 @@
       ],
       "pg_database": "kickside_test_quickbooks",
       "extra_tests": []
+    },
+    "cloudflare": {
+      "path": "cloudflare",
+      "organization": "kickside",
+      "module": "cloudflare",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_cloudflare",
+      "extra_tests": []
     }
   }
 }
