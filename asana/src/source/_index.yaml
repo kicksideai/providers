@@ -1,0 +1,279 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.asana.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Asana projects, tasks, and users.
+    source: file://pull_core.lua
+    modules:
+      - ctx
+      - hash
+      - time
+    imports:
+      service: kickside.asana.client:service
+      timestamp: kickside.asana.client:timestamp
+      url_guard: kickside.asana.client:url_guard
+
+  - name: pull_projects
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.asana.security:secret_context_dispatch
+        - kickside.asana.security:secret_context_read
+        - kickside.asana.security:settings_read
+        - kickside.asana.security:component_oauth_read
+        - kickside.asana.security:provider_http_egress_policy
+        - kickside.asana.security:deny_private_http
+        - kickside.asana.security:deny_plain_http
+        - kickside.asana.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for Asana projects.
+    source: file://pull.lua
+    method: projects
+    imports: &source_imports
+      pull_core: kickside.asana.source:pull_core
+
+  - name: pull_projects_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Asana project listing for Data Sync reconcile.
+    source: file://pull.lua
+    method: projects_keys
+    imports: *source_imports
+
+  - name: pull_tasks
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for Asana tasks.
+    source: file://pull.lua
+    method: tasks
+    imports: *source_imports
+
+  - name: pull_tasks_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Asana task listing for Data Sync reconcile.
+    source: file://pull.lua
+    method: tasks_keys
+    imports: *source_imports
+
+  - name: pull_users
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for Asana workspace users.
+    source: file://pull.lua
+    method: users
+    imports: *source_imports
+
+  - name: pull_users_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Asana user listing for Data Sync reconcile.
+    source: file://pull.lua
+    method: users_keys
+    imports: *source_imports
+
+  # ─── Contract Bindings ───────────────────────────────────────────────
+  - name: projects_source
+    kind: contract.binding
+    meta:
+      title: Asana Projects
+      icon: tabler:folders
+      comment: Pull Asana projects across a workspace with bounded cursor pagination and deterministic source_version.
+      provider: asana
+      group: Productivity
+      class: [kickside.project_management, kickside.productivity]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.asana.source:pull_projects
+
+  - name: tasks_source
+    kind: contract.binding
+    meta:
+      title: Asana Tasks
+      icon: tabler:checklist
+      comment: Pull Asana tasks from a project or section incrementally using modified_since watermarks.
+      provider: asana
+      group: Productivity
+      class: [kickside.project_management, kickside.productivity]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.asana.source:pull_tasks
+
+  - name: users_source
+    kind: contract.binding
+    meta:
+      title: Asana Users
+      icon: tabler:users
+      comment: Pull Asana workspace members with deterministic content-hash source_version.
+      provider: asana
+      group: Productivity
+      class: [kickside.project_management, kickside.productivity]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.asana.source:pull_users
+
+  # ─── Automation Ports ────────────────────────────────────────────────
+  - name: asana_projects
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Asana Projects
+      comment: Watch Asana projects across a workspace for metadata and status updates.
+      icon: tabler:folders
+    binding: kickside.asana.source:projects_source
+    reconcile:
+      pull_keys: kickside.asana.source:pull_projects_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: asana
+      workspace_gid:
+        picker: wc-schema-form
+        required: false
+        title: Workspace GID
+        description: Optional Asana Workspace numeric GID (falls back to connection default_workspace_gid).
+      archived:
+        picker: wc-schema-form
+        required: false
+        title: Archived filter
+        description: Optional boolean filter (true for archived only, false for active only).
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339/ISO-8601 timestamp; only projects modified at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "asana" },
+          "workspace_gid": { "type": "string" },
+          "gid": { "type": "string" },
+          "name": { "type": "string" },
+          "archived": { "type": "boolean" },
+          "completed": { "type": "boolean" },
+          "color": { "type": ["string", "null"] },
+          "public": { "type": "boolean" },
+          "notes": { "type": ["string", "null"] },
+          "due_on": { "type": ["string", "null"] },
+          "owner_gid": { "type": ["string", "null"] },
+          "owner_name": { "type": ["string", "null"] },
+          "permalink_url": { "type": ["string", "null"] },
+          "created_at": { "type": ["string", "null"] },
+          "modified_at": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "workspace_gid", "gid", "name"]
+      }
+
+  - name: asana_tasks
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Asana Tasks
+      comment: Watch Asana tasks in a project or section incrementally via modified_since.
+      icon: tabler:checklist
+    binding: kickside.asana.source:tasks_source
+    reconcile:
+      pull_keys: kickside.asana.source:pull_tasks_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: asana
+      project_gid:
+        picker: wc-schema-form
+        required: false
+        title: Project GID
+        description: Asana Project numeric GID to sync tasks from (provide exactly one of project_gid or section_gid; mutually exclusive).
+      section_gid:
+        picker: wc-schema-form
+        required: false
+        title: Section GID
+        description: Asana Section numeric GID to sync tasks from (provide exactly one of project_gid or section_gid; mutually exclusive).
+      completed_since:
+        picker: wc-schema-form
+        required: false
+        title: Completed since
+        description: Optional RFC3339/ISO-8601 timestamp or 'now' to limit completed tasks.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339/ISO-8601 timestamp; only tasks modified at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "asana" },
+          "workspace_gid": { "type": "string" },
+          "gid": { "type": "string" },
+          "name": { "type": "string" },
+          "notes": { "type": ["string", "null"] },
+          "completed": { "type": "boolean" },
+          "completed_at": { "type": ["string", "null"] },
+          "due_on": { "type": ["string", "null"] },
+          "due_at": { "type": ["string", "null"] },
+          "start_on": { "type": ["string", "null"] },
+          "assignee_gid": { "type": ["string", "null"] },
+          "assignee_name": { "type": ["string", "null"] },
+          "project_gids": { "type": "array", "items": { "type": "string" } },
+          "permalink_url": { "type": ["string", "null"] },
+          "created_at": { "type": ["string", "null"] },
+          "modified_at": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "workspace_gid", "gid", "name"]
+      }
+
+  - name: asana_users
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Asana Users
+      comment: Watch Asana workspace members for directory synchronization.
+      icon: tabler:users
+    binding: kickside.asana.source:users_source
+    reconcile:
+      pull_keys: kickside.asana.source:pull_users_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: asana
+      workspace_gid:
+        picker: wc-schema-form
+        required: false
+        title: Workspace GID
+        description: Optional Asana Workspace numeric GID (falls back to connection default_workspace_gid).
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "asana" },
+          "workspace_gid": { "type": "string" },
+          "gid": { "type": "string" },
+          "name": { "type": "string" },
+          "email": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "workspace_gid", "gid", "name"]
+      }

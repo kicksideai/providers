@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: asana-test
+type: application
+description: Standalone Asana REST API v1.0 contract, OAuth, workspace settings, allowlist, SSRF, capacity rate-limit, webhook HMAC-SHA256, pullable source, at_most_once writable task sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

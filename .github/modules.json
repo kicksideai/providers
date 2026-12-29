@@ -1204,6 +1204,30 @@
       ],
       "pg_database": "kickside_test_calendly",
       "extra_tests": []
+    },
+    "asana": {
+      "path": "asana",
+      "organization": "kickside",
+      "module": "asana",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_asana",
+      "extra_tests": []
     }
   }
 }
