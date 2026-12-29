@@ -1,6 +1,7 @@
 local test = require("test")
 local channel = require("channel")
 local worker = require("worker")
+local uuid = require("uuid")
 
 local function define_tests()
     test.describe("Telegram polling worker reliability", function()
@@ -84,67 +85,43 @@ local function define_tests()
             test.eq(final_offset, 11)
         end)
 
-        test.it("persists offset after each committed batch and resumes from persisted offset across restarts", function()
-            local stored_offset: number? = nil
-            local save_calls = 0
+        test.it("persists and reloads polling_offset against the real DB without an actor or component lifecycle events", function()
+            local funcs = require("funcs")
+            local security = require("security")
+            local sql = require("sql")
 
-            local function make_store()
-                return {
-                    load_offset = function() return stored_offset end,
-                    save_offset = function(_id: string, val: number)
-                        save_calls = save_calls + 1
-                        stored_offset = val
-                        return true, nil
-                    end,
-                }
+            local comp_id = "tg-offset-it-" .. uuid.v4()
+            local function lifecycle_count(): number
+                local db = sql.get("app:db")
+                test.not_nil(db)
+                if not db then return -1 end
+                local rows, qerr = db:query("SELECT COUNT(*) AS c FROM kickside_component_events WHERE component_id = $1", { comp_id })
+                db:release()
+                if qerr or type(rows) ~= "table" or type(rows[1]) ~= "table" then return 0 end
+                return tonumber((rows[1] :: any).c) or 0
             end
 
-            -- Run 1: processes update 41, persists offset 42, then stops on CANCEL before next poll ack.
-            local ev1 = channel.new(4)
-            local store1 = make_store()
-            local run1_polls = 0
-            worker._run_loop({ component_id = "c1", bot_token = "tok" }, { component_id = "c1", host = "h" }, ev1, {
-                api = {
-                    delete_webhook = function() return { success = true, data = true }, nil end,
-                    get_updates = function(_conn: any, opts: any)
-                        run1_polls = run1_polls + 1
-                        if run1_polls == 1 then
-                            test.is_nil(opts.offset)
-                            return { success = true, data = { { update_id = 41, message = { chat = { type = "private" } } } } }, nil
-                        end
-                        ev1:send({ kind = process.event.CANCEL })
-                        return { success = true, data = {} }, nil
-                    end,
-                },
-                dispatch = function() return true end,
-                load_offset = store1.load_offset,
-                save_offset = store1.save_offset,
-                wait_or_stop = function() return false end,
-            })
-            test.eq(stored_offset, 42)
-            test.eq(save_calls, 1)
-
-            -- Run 2 (restarted worker): must load persisted offset 42 on its very first getUpdates call!
-            local ev2 = channel.new(4)
-            local store2 = make_store()
-            local first_offset_seen: number? = nil
-            worker._run_loop({ component_id = "c1", bot_token = "tok" }, { component_id = "c1", host = "h" }, ev2, {
-                api = {
-                    delete_webhook = function() return { success = true, data = true }, nil end,
-                    get_updates = function(_conn: any, opts: any)
-                        first_offset_seen = opts.offset
-                        ev2:send({ kind = process.event.CANCEL })
-                        return { success = true, data = {} }, nil
-                    end,
-                },
-                dispatch = function() return true end,
-                load_offset = store2.load_offset,
-                save_offset = store2.save_offset,
-                wait_or_stop = function() return false end,
-            })
-            test.eq(first_offset_seen, 42, "restarted worker must resume from persisted polling_offset")
+            local before_events = lifecycle_count()
+            -- Invoke with NO actor and a scope that ONLY permits calling the probe,
+            -- proving the probe works strictly via polling_offset_storage + polling_offset_registry.
+            local call_pol = security.policy("app.suites:polling_probe_call_only")
+            local res, call_err = funcs.new()
+                :with_scope(assert(security.new_scope({ call_pol })))
+                :call("app.suites:polling_worker_real_probe", { component_id = comp_id })
+            test.is_nil(call_err, tostring(call_err))
+            test.not_nil(res)
+            test.is_nil(res.run1_first_offset)
+            test.eq(res.run1_final, 102)
+            test.is_true(res.mono_ok, tostring(res.mono_err))
+            test.is_nil(res.load_err)
+            test.eq(res.after_mono, 102, "offset must be monotonic and never regress")
+            test.eq(res.run2_first_offset, 102, "restarted worker must load persisted offset from real DB without an actor")
+            test.is_true(res.del_ok, tostring(res.del_err))
+            test.eq(lifecycle_count(), before_events, "offset persistence must NOT emit component lifecycle events")
         end)
     end)
 end
 
-return { run = test.run_cases(define_tests) }
+return {
+    run = test.run_cases(define_tests),
+}

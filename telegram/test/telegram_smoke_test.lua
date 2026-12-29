@@ -93,11 +93,13 @@ local function define_tests()
             get("kickside.telegram.polling:polling.service")
             local worker_entry = get("kickside.telegram.polling:worker")
             local sec = value(worker_entry, "security") or {}
-            local has_offset_trust = false
+            local has_storage, has_registry = false, false
             for _, p in ipairs(sec.policies or {}) do
-                if p == "kickside.telegram.polling:polling_offset_trust" then has_offset_trust = true end
+                if p == "kickside.telegram.polling:polling_offset_storage" then has_storage = true end
+                if p == "kickside.telegram.polling:polling_offset_registry" then has_registry = true end
             end
-            test.is_true(has_offset_trust, "polling worker must attach polling_offset_trust to persist polling_offset")
+            test.is_true(has_storage, "polling worker must attach polling_offset_storage")
+            test.is_true(has_registry, "polling worker must attach polling_offset_registry")
             get("kickside.telegram.polling:dm_dispatch_proc")
             get("kickside.telegram.polling:channel_dispatch_proc")
         end)

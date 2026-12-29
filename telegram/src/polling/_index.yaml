@@ -24,23 +24,36 @@ entries:
       comment: Process registry name of the Telegram polling hub.
     source: file://consts.lua
 
-  - name: polling_offset_trust
+  - name: offset_store
+    kind: library.lua
+    meta:
+      private: true
+      comment: Durable per-connection Telegram polling offset store backed by target_db.
+    source: file://offset_store.lua
+    modules: [sql, registry, time]
+
+  - name: polling_offset_storage
     kind: security.policy
     meta:
       private: true
       service_only: true
-      comment: Allows the Telegram polling worker to persist its polling_offset on Telegram connection components only.
+      comment: Allows the Telegram polling worker to open the linked host DB to load and persist per-connection polling offsets.
     policy:
       resources: '*'
-      actions: component.runtime_meta.write
+      actions: [db.get]
       effect: allow
-      conditions:
-        - field: meta.class
-          operator: eq
-          value: connection
-        - field: meta.provider
-          operator: eq
-          value: telegram
+
+  - name: polling_offset_registry
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Allows the Telegram polling worker to read polling.service metadata to resolve the linked target_db resource.
+    policy:
+      resources:
+        - kickside.telegram.polling:polling.service
+      actions: [registry.get]
+      effect: allow
 
   - name: worker
     kind: process.lua
@@ -48,7 +61,8 @@ entries:
       policies:
         - kickside.telegram.security:secret_private_dispatch
         - kickside.telegram.security:secret_context_read
-        - kickside.telegram.polling:polling_offset_trust
+        - kickside.telegram.polling:polling_offset_storage
+        - kickside.telegram.polling:polling_offset_registry
     meta:
       comment: One per-connection Telegram long-poll worker; forwards updates to DM/channel receivers.
     source: file://worker.lua
@@ -58,6 +72,7 @@ entries:
       text_trim: kickside.provider_text:trim
       component: kickside.component:component
       api: kickside.telegram.client:api
+      offset_store: kickside.telegram.polling:offset_store
 
   - name: hub
     kind: process.lua

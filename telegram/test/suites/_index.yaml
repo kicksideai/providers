@@ -247,13 +247,34 @@ entries:
       text_trim: kickside.provider_text:trim
       component: kickside.component:component
       api: kickside.telegram.client:api
+      offset_store: kickside.telegram.polling:offset_store
+
+  - name: polling_probe_call_only
+    kind: security.policy
+    policy:
+      resources: [app.suites:polling_worker_real_probe]
+      actions: [funcs.call]
+      effect: allow
+
+  - name: polling_worker_real_probe
+    kind: function.lua
+    security:
+      policies:
+        - kickside.telegram.polling:polling_offset_storage
+        - kickside.telegram.polling:polling_offset_registry
+    source: file://polling_worker_real_probe.lua
+    method: probe_real_persistence
+    modules: [channel, process]
+    imports:
+      worker: app.suites:polling_worker_source
+      offset_store: kickside.telegram.polling:offset_store
 
   - name: polling_worker_test
     kind: function.lua
     meta: { type: test, suite: telegram }
     source: file://polling_worker_test.lua
     method: run
-    modules: [channel, process]
+    modules: [channel, process, funcs, security, sql, uuid]
     imports:
       test: wippy.test:test
       worker: app.suites:polling_worker_source

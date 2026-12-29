@@ -4,6 +4,7 @@ local time = require("time")
 local channel = require("channel")
 local logger = require("logger")
 local api = require("api")
+local offset_store = require("offset_store")
 
 local M = {}
 
@@ -65,24 +66,19 @@ local function ensure_webhook_deleted(client: any, conn: any, events_ch: any, wa
 end
 
 local function load_persisted_offset(component_id: string): number?
-    if component_id == "" then return nil end
-    local rows, err = component.query({
-        component_ids = { component_id },
-        include = { meta = true },
-        limit = 1,
-    })
-    if err or type(rows) ~= "table" or type(rows[1]) ~= "table" then return nil end
-    local meta = (rows[1] :: any).meta
-    local raw = type(meta) == "table" and tonumber((meta :: any).polling_offset) or nil
-    if raw and raw == raw and raw >= 0 and raw < math.huge and raw == math.floor(raw) then
-        return raw
+    local offset, err = offset_store.load(component_id)
+    if err then
+        log:warn("telegram polling offset load failed", {
+            component_id = component_id,
+            error = tostring(err),
+        })
+        return nil
     end
-    return nil
+    return offset
 end
 
 local function save_persisted_offset(component_id: string, offset: number): (boolean, any?)
-    if component_id == "" then return false, "component_id is empty" end
-    return component.set_runtime_meta(component_id, { polling_offset = offset })
+    return offset_store.save(component_id, offset)
 end
 
 function M._run_loop(conn: any, args: any, events_ch: any, deps: any?): number?
