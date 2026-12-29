@@ -8,6 +8,8 @@ local uuid = require("uuid")
 local store = require("store")
 local writer = require("writer")
 local upload_record_repo = require("upload_record_repo")
+local artifact_content_repo = require("artifact_content_repo")
+local maintenance_runs = require("maintenance_runs")
 
 local function assert_pages(store_id, documents, failures)
     local accepted = assert(store.browse_page(store_id, {scope = "documents"}))
@@ -309,10 +311,27 @@ return {run = test.run_cases(function()
 
                     local _, uerr = upload_record_repo.create(
                         upload_id, "victim-member", 12, "text/plain",
-                        "app:temp_fs", upload_id .. ".txt", "generic", {}
+                        "app:uploads", upload_id .. ".txt", "generic", {}
                     )
                     test.is_nil(uerr)
+                    local artifact, aerr = artifact_content_repo.create_artifact({
+                        upload_id = upload_id, kind = "markdown", role = "primary", mime_type = "text/plain",
+                        content = "victim secret artifact body", storage_id = "app:uploads",
+                    })
+                    test.is_nil(aerr)
+                    local victim_run, rerr = maintenance_runs.create(victim_kb, "resummarize", {
+                        actor_id = "victim-member", actor_context = "{}",
+                    })
+                    test.is_nil(rerr)
+                    test.not_nil(victim_run)
 
+                    local strict_member_scope = assert(security.new_scope({
+                        assert(security.policy("kickside.kb10.security:module_access")),
+                        assert(security.policy("kickside.kb10.security:module_runtime")),
+                        assert(security.policy("kickside.uploads.security:module_access")),
+                        assert(security.policy("kickside.uploads.security:module_runtime")),
+                        assert(security.policy("kickside.uploads.security:uploads_resource_access")),
+                    }))
                     local member_scope = assert(security.new_scope({
                         assert(security.policy("kickside.kb10.security:module_access")),
                         assert(security.policy("kickside.kb10.security:module_runtime")),
@@ -340,8 +359,43 @@ return {run = test.run_cases(function()
                     test.is_nil(eerr)
                     test.eq(eres.success, false)
                     test.eq(eres.error, "upload read access denied")
+
+                    -- 3. Strict member scope (real module policies, no test wildcard) MUST NOT be able to
+                    -- call kickside.kb10.injection:content_extractor to read another user's upload artifact.
+                    local xres, xerr = funcs.new():with_actor(attacker):with_scope(strict_member_scope)
+                        :call("kickside.kb10.injection:content_extractor", {
+                            event = {
+                                id = "evt-1", seq = 1,
+                                type = "kickside.knowledge.events:content.upserted",
+                                external = { external_source = "knowledge.kb", external_id = "upload:" .. upload_id, external_version = "v1" },
+                                body = {
+                                    kb_id = attacker_kb, content_type = "text/plain", content_omitted = true,
+                                    source_ref = { kind = "upload", upload_id = upload_id, artifact_id = (artifact :: any).artifact_id },
+                                },
+                            },
+                        })
+                    test.is_nil(xres)
+                    test.not_nil(xerr)
+                    test.is_true(errors.is(xerr, errors.PERMISSION_DENIED), tostring(xerr))
+
+                    -- 4. Cross-tenant call to kickside.kb10.engine:maintenance_worker_authorized must be denied
+                    -- WITHOUT claiming or failing the victim's scheduled maintenance run.
+                    local mres, merr = funcs.new():with_actor(attacker):with_scope(member_scope)
+                        :call("kickside.kb10.engine:maintenance_worker_authorized", {
+                            payload = { kb_id = victim_kb, run_id = (victim_run :: any).id, run_type = "resummarize" },
+                        })
+                    test.is_nil(merr)
+                    test.eq((mres :: any).ok, false)
+                    test.eq((mres :: any).access_denied, true)
+                    local stored_run, stored_err = maintenance_runs.get((victim_run :: any).id)
+                    test.is_nil(stored_err)
+                    test.eq((stored_run :: any).status, "scheduled")
+                    test.is_nil((stored_run :: any).last_error)
+                    test.is_nil((stored_run :: any).finished_at)
                 end)
                 local cdb = assert(sql.get("app:db"))
+                cdb:execute("DELETE FROM kb10_maintenance_runs WHERE component_id = $1", { victim_kb })
+                cdb:execute("DELETE FROM kickside_upload_artifacts WHERE upload_id = $1", { upload_id })
                 cdb:execute("DELETE FROM kickside_uploads WHERE uuid = $1", { upload_id })
                 for _, cid in ipairs({ victim_kb, attacker_kb }) do
                     cdb:execute("DELETE FROM kickside_component_access WHERE component_id = $1", { cid })

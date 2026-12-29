@@ -148,7 +148,7 @@ local function run(
     local tool_context: {[string]: any} = {
         graph_store_id = store_id,
         graph_component_id = component_id,
-        graph_embedding_model = embedding_model,
+        graph_embedding_model = store_data and store_data.embedding_model or nil,
         graph_link_depth = graph_link_depth,
     }
 

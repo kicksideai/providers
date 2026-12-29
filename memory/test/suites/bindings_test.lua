@@ -248,6 +248,44 @@ local function define_tests()
                     case.func .. ": " .. tostring(err))
             end
         end)
+
+        test.it("refuses cross-tenant derive_authorized, consolidate_authorized, and reembed_authorized without mutating runs", function()
+            local owner = fixture.user()
+            local intruder = fixture.user()
+            local id = fixture.memory(owner)
+            local derive_id = "cross-derive:" .. id
+            local reembed_id = "cross-reembed:" .. id
+            local consolidate_id = "consolidate:" .. id
+
+            local derr = fixture.insert_run(id, derive_id, "scheduled", { span = {}, owner_id = owner })
+            test.is_nil(derr, tostring(derr))
+            local db = fixture.db()
+            local _, rerr = db:execute([[INSERT INTO kickside_memory_runs
+                (id, component_id, run_type, status, input, created_at)
+                VALUES ($1, $2, 'reembed', 'scheduled', '{}', '2026-01-01T00:00:00Z')]],
+                { reembed_id, id })
+            db:release()
+            test.is_nil(rerr, tostring(rerr))
+
+            for _, case in ipairs({
+                { func = "kickside.memory.engine:derive_authorized", run_id = derive_id },
+                { func = "kickside.memory.engine:consolidate_authorized", run_id = consolidate_id },
+                { func = "kickside.memory.engine:reembed_authorized", run_id = reembed_id },
+            }) do
+                local res, call_err = fixture.call_as(intruder, case.func, {
+                    payload = { component_id = id, run_id = case.run_id },
+                    job = {},
+                })
+                test.is_nil(call_err, case.func .. ": " .. tostring(call_err))
+                test.not_nil(res, case.func)
+                test.is_false(res.ok, case.func)
+                test.is_true(res.access_denied, case.func)
+                local stored = fixture.op(owner, "run", { run_id = case.run_id })
+                test.not_nil(stored, case.func)
+                test.eq(stored.status, "scheduled", case.func .. " must leave victim run untouched")
+                test.is_nil(stored.last_error, case.func .. " must not stamp error on victim run")
+            end
+        end)
     end)
 end
 

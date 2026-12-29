@@ -21,7 +21,7 @@ local function run(args: any): (any, any)
     local tool_context = {
         graph_store_id = args.store_id,
         graph_component_id = args.component_id,
-        graph_embedding_model = args.embedding_model,
+        graph_embedding_model = store_data.embedding_model,
     }
     local tools = {
         { id = kb_types.TOOL_BROWSE_TREE, context = tool_context },

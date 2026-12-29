@@ -432,6 +432,25 @@ local function define_tests()
             test.is_true(errors.is(bad_col_err, errors.INVALID), tostring(bad_col_err))
             tx:rollback()
 
+            -- Regression: >999 columns must clamp batch_size to >= 1 instead of 0 (infinite loop).
+            local wide_cols: { string } = {}
+            local wide_row: { any } = {}
+            for i = 1, 1000 do
+                wide_cols[i] = "c" .. tostring(i)
+                wide_row[i] = i
+            end
+            local wide_calls = 0
+            local stub_tx = {
+                execute = function(_self: any, _sql: string, args: { any })
+                    wide_calls = wide_calls + 1
+                    test.eq(#args, 1000)
+                    return {}, nil
+                end,
+            }
+            local wide_err = index.insert_rows_tx(stub_tx, "si_rows", wide_cols, { wide_row })
+            test.is_nil(wide_err, tostring(wide_err))
+            test.eq(wide_calls, 1)
+
             for _, bad_limit in ipairs({ 0, -5, 1.5, 100001, 0 / 0, math.huge }) do
                 local rows, err = index.dense_search(db, SPEC, vector(1, 0), { partition = uuid.v7(), limit = bad_limit :: any })
                 test.is_nil(rows)

@@ -250,6 +250,7 @@ local function define_tests()
                 "kickside.kb10.persist:node_store",
                 "kickside.kb10.security:module_access",
                 "kickside.kb10.engine:maintenance_worker",
+                "kickside.kb10.injection:content_extractor",
                 "kickside.kb10.injection:source_worker",
                 "kickside.kb10.injection:digest_worker",
                 "kickside.kb10.injection:source_repair_boot",

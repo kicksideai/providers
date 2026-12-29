@@ -231,7 +231,9 @@ local function define_tests()
         end)
 
         -- The job path is reachable without an HTTP request, so the frozen
-        -- identity is checked again here before the KB is rewritten.
+        -- identity is checked again here before the KB is rewritten. When the
+        -- queue worker (worker.run) re-admits the run's own frozen identity and
+        -- WRITE access has been revoked, the worker fails the run record cleanly.
         test.it("refuses a run whose frozen identity may not write the knowledge base", function()
             local id = kb_id()
             local run, create_err = runs.create(id, "resummarize", test_identity_row)
@@ -245,8 +247,14 @@ local function define_tests()
                     return { success = true }, nil
                 end,
             }
+            worker._identity = {
+                from_row = function(actor_id: string): (any, string?) return { principal = actor_id }, nil end,
+                run_as = function(_identity: any, _fn_id: string, value: any): (any, string?)
+                    return worker.run_authorized(value), nil
+                end,
+            }
 
-            local outcome = worker.run_authorized({ payload = { kb_id = id, run_id = (run :: any).id,
+            local outcome = worker.run({ payload = { kb_id = id, run_id = (run :: any).id,
                                                      run_type = "resummarize" } })
             test.is_false((outcome :: any).ok)
             test.is_false(ran, "a denied run rewrites nothing")
@@ -257,6 +265,44 @@ local function define_tests()
 
             cleanup(db(), id)
             restore()
+        end)
+
+        test.it("refuses unauthorized direct run_authorized calls without mutating scheduled or running runs", function()
+            for _, already_running in ipairs({ false, true }) do
+                local id = kb_id()
+                local run, create_err = runs.create(id, "resummarize", test_identity_row)
+                test.is_nil(create_err, "create run: " .. tostring(create_err))
+                local run_id = (run :: any).id
+                if already_running then
+                    local claimed, claim_err = runs.claim(run_id)
+                    test.is_nil(claim_err)
+                    test.is_true(claimed)
+                end
+
+                local ran = false
+                worker._component = denying_component()
+                worker._verbs = {
+                    resummarize = function(): (any, string?)
+                        ran = true
+                        return { success = true }, nil
+                    end,
+                }
+
+                local outcome = worker.run_authorized({ payload = { kb_id = id, run_id = run_id,
+                                                         run_type = "resummarize" } })
+                test.is_false((outcome :: any).ok)
+                test.is_true((outcome :: any).access_denied)
+                test.is_false(ran, "unauthorized caller must not execute maintenance verb")
+
+                local stored, read_err = runs.get(run_id)
+                test.is_nil(read_err, "read run: " .. tostring(read_err))
+                test.eq(already_running and "running" or "scheduled", (stored :: any).status)
+                test.is_nil((stored :: any).last_error)
+                test.is_nil((stored :: any).finished_at)
+
+                cleanup(db(), id)
+                restore()
+            end
         end)
 
         -- The queue is at-least-once: a lapsed lease puts a job back on it while

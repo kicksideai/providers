@@ -918,6 +918,8 @@ entries:
       store: kickside.kb10.persist:store
       writer: kickside.kb10.persist:writer
       upload_record_repo: kickside.uploads.persist:upload_record_repo
+      artifact_content_repo: kickside.uploads.persist:artifact_content_repo
+      maintenance_runs: kickside.kb10.persist:maintenance_runs
 
   - name: maintenance_identity_upgrade_test
     kind: function.lua

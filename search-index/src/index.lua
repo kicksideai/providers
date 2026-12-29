@@ -139,7 +139,7 @@ function index.insert_rows_tx(tx: any, table_name: string, columns: { string }, 
         return invalid("insert_rows_tx rows must be a list")
     end
     if #rows == 0 then return nil end
-    local batch_size = math.min(100, math.floor(999 / #columns))
+    local batch_size = math.max(1, math.min(100, math.floor(999 / #columns)))
     for first = 1, #rows, batch_size do
         local values: { string } = {}
         local args: { any } = {}
