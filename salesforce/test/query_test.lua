@@ -100,7 +100,8 @@ local function define_tests()
             test.eq(e401:details().code, "needs_reauth")
 
             local e403 = failure.refused({ status_code = 403, error = "Provider rejected request (HTTP 403)" })
-            test.eq(e403:details().code, "api_disabled")
+            test.eq(e403:details().code, "forbidden")
+            test.contains(e403:message(), "API access or permission denied")
 
             local e404 = failure.refused({ status_code = 404, error = "Provider rejected request (HTTP 404)" })
             test.eq(e404:details().code, "not_found")
@@ -108,14 +109,22 @@ local function define_tests()
             local e429 = failure.refused({ status_code = 429, error = "Provider rejected request (HTTP 429)", retry_after_ms = 5000 })
             test.eq(e429:details().code, "rate_limited")
 
-            local e503 = failure.refused({ status_code = 503, error = "Provider rejected request (HTTP 503)" })
+            local e503 = failure.refused({ status_code = 503, error = "Provider rejected request (HTTP 503)", retry_after_ms = 5000, error_kind = "rate_limited" })
             test.is_true(errors.is(e503, errors.UNAVAILABLE))
+            test.eq(e503:details().code, "unavailable")
+            test.is_true(e503:retryable() == true)
 
             local vendor_rl = failure.refused({
                 status_code = 403,
                 error = 'Provider rejected request (HTTP 403): [{"errorCode":"REQUEST_LIMIT_EXCEEDED","message":"TotalRequests Limit exceeded."}]',
             })
             test.eq(vendor_rl:details().code, "rate_limited")
+
+            local vendor_api = failure.refused({
+                status_code = 403,
+                error = 'Provider rejected request (HTTP 403): [{"errorCode":"API_DISABLED_FOR_ORG","message":"API is not enabled for this Organization or Partner"}]',
+            })
+            test.eq(vendor_api:details().code, "api_disabled")
 
             local vendor_data = failure.refused({
                 status_code = 400,

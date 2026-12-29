@@ -137,8 +137,6 @@ entries:
       comment: Watch bank and card transactions across every account the connection shares.
       icon: tabler:receipt
     binding: kickside.simplefin.source:transactions_source
-    reconcile:
-      pull_keys: kickside.simplefin.source:pull_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker

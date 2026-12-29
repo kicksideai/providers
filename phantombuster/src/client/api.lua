@@ -114,7 +114,7 @@ end
 -- A PhantomBuster answer is a Result (a failed answer carries the message, HTTP
 -- status and error body); a request that cannot be encoded or sent is a typed
 -- error.
-M.request_json = capacity_http.wrap(function(conn: types.Conn, method: string, path: string, body: any?, query: { [string]: any }?): (types.Result?, error?)
+M.request_json = capacity_http.wrap(function(conn: types.Conn, method: string, path: string, body: any?, query: { [string]: any }?, allow_raw: boolean?): (types.Result?, error?)
     local opts: { headers: { [string]: string }, body: string?, timeout: string, max_response_body: number } = {
         headers = headers(conn.api_key),
         timeout = TIMEOUT,
@@ -137,10 +137,18 @@ M.request_json = capacity_http.wrap(function(conn: types.Conn, method: string, p
     local status_code = (response and response.status_code or 0) :: integer
     if status_code >= 200 and status_code < 300 then
         local data: any = nil
-        if response and response.body and response.body ~= "" then
+        if response and type(response.body) == "string" and response.body ~= "" then
             local parsed, decode_err = json.decode(response.body :: string)
-            if decode_err or parsed == nil then
-                data = response.body
+            if decode_err ~= nil then
+                if allow_raw == true then
+                    data = response.body
+                else
+                    return {
+                        success = false,
+                        error = "PhantomBuster returned malformed JSON (HTTP " .. tostring(status_code) .. ")",
+                        status_code = status_code,
+                    }
+                end
             else
                 data = parsed
             end
@@ -161,8 +169,8 @@ M.request_json = capacity_http.wrap(function(conn: types.Conn, method: string, p
         retry_after_ms = code == 429 and capacity_http.retry_after(response, 60000) or nil }
 end)
 
-function M.get(conn: types.Conn, path: string, query: { [string]: any }?): (types.Result?, error?)
-    return M.request_json(conn, "GET", path, nil, query)
+function M.get(conn: types.Conn, path: string, query: { [string]: any }?, allow_raw: boolean?): (types.Result?, error?)
+    return M.request_json(conn, "GET", path, nil, query, allow_raw)
 end
 
 function M.post(conn: types.Conn, path: string, body: any?): (types.Result?, error?)
@@ -216,7 +224,7 @@ end
 function M.get_container_output(conn: types.Conn, container_id: string, mode: string?): (types.Result?, error?)
     local query: { [string]: any } = { id = container_id }
     if mode and mode ~= "" then query.mode = mode end
-    return M.get(conn, "/api/v2/containers/fetch-output", query)
+    return M.get(conn, "/api/v2/containers/fetch-output", query, mode == "raw")
 end
 
 function M.get_result_object(conn: types.Conn, container_id: string): (types.Result?, error?)

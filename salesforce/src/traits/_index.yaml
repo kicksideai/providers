@@ -37,7 +37,7 @@ entries:
   - name: describe_tool
     kind: function.lua
     security:
-      policies: [kickside.salesforce.security:secret_context_dispatch, kickside.salesforce.security:deny_plain_http, kickside.salesforce.security:deny_metadata_http]
+      policies: [kickside.salesforce.security:secret_context_dispatch, kickside.salesforce.security:deny_private_http, kickside.salesforce.security:deny_plain_http, kickside.salesforce.security:deny_metadata_http]
     meta:
       type: tool
       mcp:
@@ -59,7 +59,7 @@ entries:
   - name: search_tool
     kind: function.lua
     security:
-      policies: [kickside.salesforce.security:secret_context_dispatch, kickside.salesforce.security:deny_plain_http, kickside.salesforce.security:deny_metadata_http]
+      policies: [kickside.salesforce.security:secret_context_dispatch, kickside.salesforce.security:deny_private_http, kickside.salesforce.security:deny_plain_http, kickside.salesforce.security:deny_metadata_http]
     meta:
       type: tool
       mcp:
@@ -81,7 +81,7 @@ entries:
   - name: list_tool
     kind: function.lua
     security:
-      policies: [kickside.salesforce.security:secret_context_dispatch, kickside.salesforce.security:deny_plain_http, kickside.salesforce.security:deny_metadata_http]
+      policies: [kickside.salesforce.security:secret_context_dispatch, kickside.salesforce.security:deny_private_http, kickside.salesforce.security:deny_plain_http, kickside.salesforce.security:deny_metadata_http]
     meta:
       type: tool
       mcp:
@@ -103,7 +103,7 @@ entries:
   - name: get_tool
     kind: function.lua
     security:
-      policies: [kickside.salesforce.security:secret_context_dispatch, kickside.salesforce.security:deny_plain_http, kickside.salesforce.security:deny_metadata_http]
+      policies: [kickside.salesforce.security:secret_context_dispatch, kickside.salesforce.security:deny_private_http, kickside.salesforce.security:deny_plain_http, kickside.salesforce.security:deny_metadata_http]
     meta:
       type: tool
       mcp:

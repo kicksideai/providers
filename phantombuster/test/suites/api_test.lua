@@ -89,6 +89,22 @@ local function define_tests()
             test.is_true(errors.is(redir_err, errors.PERMISSION_DENIED))
 
             api._http = { request = function(): (any, any)
+                return { status_code = 200, body = "<html>not json</html>" }, nil
+            end }
+            local bad_json, bad_json_err = api.get(conn, "/api/v2/orgs/fetch")
+            test.is_nil(bad_json_err)
+            test.is_false(bad_json.success)
+            test.eq(bad_json.status_code, 200)
+
+            api._http = { request = function(): (any, any)
+                return { status_code = 200, body = "line 1\nline 2" }, nil
+            end }
+            local raw_out, raw_err = api.get_container_output(conn, "c-1", "raw")
+            test.is_nil(raw_err)
+            test.is_true(raw_out.success)
+            test.eq(raw_out.data, "line 1\nline 2")
+
+            api._http = { request = function(): (any, any)
                 return { status_code = 502, body = "<html>upstream internal stacktrace</html>" }, nil
             end }
             local err502, err502_err = api.get(conn, "/api/v2/orgs/fetch")

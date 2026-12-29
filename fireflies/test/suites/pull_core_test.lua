@@ -465,6 +465,15 @@ local function define_tests()
             test.is_true(res.success)
             test.eq(#res.items, 1)
             test.eq(res.items[1].item_key, "fireflies:transcript:t2")
+
+            function fake.get_transcript(_conn: any, _id: string): any
+                return { success = true, data = { transcript = nil } }
+            end
+            local empty_full = core.pull({ limit = 2 }, { default_shape = "transcript" }, { transport = fake, component_id = "c1" })
+            test.is_true(empty_full.success)
+            test.eq(#empty_full.items, 0)
+            test.eq(empty_full.has_more, true)
+            test.eq(empty_full.retry_after_ms, 0)
         end)
 
         test.it("pull_keys ignores live/hw cursor and backfill_since so reconcile never drops live items", function()

@@ -26,11 +26,14 @@ function M.discover_resources(args: types.Object?): (types.Object?, error?)
             return nil, errors.new({kind = errors.INVALID, message = "parent_id must be a valid Dropbox folder path or id"})
         end
         local pid = args.parent_id :: string
-        if pid:sub(1, 1) ~= "/" and pid:sub(1, 3) ~= "id:" and pid:sub(1, 3) ~= "ns:" then
+        if pid == "/" then
+            params.path = ""
+        elseif pid:sub(1, 1) ~= "/" and pid:sub(1, 3) ~= "id:" and pid:sub(1, 3) ~= "ns:" then
             return nil, errors.new({kind = errors.INVALID, message = "parent_id must start with '/', 'id:', or 'ns:'"})
+        else
+            parent_id = pid
+            params.path = pid
         end
-        parent_id = pid
-        params.path = pid
     end
     local action = service.config.discovery_action
     if args and args.cursor then action = "continue_list_folder"; params = {cursor = args.cursor} end

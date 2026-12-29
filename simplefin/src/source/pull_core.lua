@@ -247,11 +247,15 @@ local function same_window(window: Window, offset: number): any
     return { phase = "backfill", from = window.from, offset = offset }
 end
 
-local function reconcile_boundary(config: any, cursor: any, now: number): (number?, string?, any?)
+local function reconcile_boundary(config: any, cursor: any, _now: number): (number?, string?, any?)
     local cfg: any = type(config) == "table" and config or {}
     local c: any = type(cursor) == "table" and cursor or {}
     if type(c.scope_key) == "string" and type(c.from) == "number" then
         return c.from, c.scope_key, nil
+    end
+
+    if cfg.last_days ~= nil then
+        return nil, nil, err("invalid_request", "pull_keys refuses rolling last_days boundaries; provide an immutable RFC3339 since timestamp", "flow")
     end
 
     if cfg.since ~= nil then
@@ -263,28 +267,7 @@ local function reconcile_boundary(config: any, cursor: any, now: number): (numbe
         return since, scope_key, nil
     end
 
-    if cfg.last_days ~= nil then
-        local days = tonumber(cfg.last_days)
-        if type(cfg.last_days) ~= "number" or days == nil or days ~= days or days == math.huge or days <= 0 or days ~= math.floor(days) then
-            return nil, nil, err("invalid_request", "pull_keys.last_days must be a positive integer", "flow")
-        end
-        local since = now - days * DAY
-        local scope_key = "simplefin:transactions:" .. tostring(since)
-        return since, scope_key, nil
-    end
-
-    if cfg.backfill_since ~= nil then
-        if type(cfg.backfill_since) ~= "string" or protocol.to_epoch(cfg.backfill_since) == nil then
-            return nil, nil, err("invalid_request", "pull_keys.backfill_since must be an RFC3339 timestamp", "flow")
-        end
-        local since = protocol.to_epoch(cfg.backfill_since) :: number
-        local scope_key = "simplefin:transactions:" .. tostring(since)
-        return since, scope_key, nil
-    end
-
-    local since = now - M.DEFAULT_BACKFILL
-    local scope_key = "simplefin:transactions:" .. tostring(since)
-    return since, scope_key, nil
+    return nil, nil, err("invalid_request", "pull_keys requires an explicit immutable RFC3339 since boundary", "flow")
 end
 
 local function reconcile_window(cursor: any, config: any, now: number): (KeyWindow?, any?)

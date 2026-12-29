@@ -57,6 +57,9 @@ local function define_tests()
                 test.is_true(has_item(entry.meta.mcp.required_scopes, "state.read"))
                 test.is_false(has_item(entry.meta.mcp.required_scopes, "state.write"))
                 test.is_true(has_item(entry.data.security.policies, NS .. ".security:secret_context_dispatch"))
+                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_private_http"))
+                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_plain_http"))
+                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_metadata_http"))
                 test.is_true(has_item(trait.data.tools, spec.id))
             end
 

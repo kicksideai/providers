@@ -397,7 +397,9 @@ function M.pull(req: any, opts: Opts?, deps: Deps?): (any?, error?)
             next_cursor.titles = titles
             next_cursor.title_dates = title_dates
         end
-        return { success = true, items = items, next_cursor = next_cursor, has_more = true }
+        local out: any = { success = true, items = items, next_cursor = next_cursor, has_more = true }
+        if #items == 0 then out.retry_after_ms = 0 end
+        return out
     end
     -- caught up (or window boundary) -> live: next tick emits only items newer than hw
     local next_cursor: any = { phase = "live", skip = 0, hw = page_max }

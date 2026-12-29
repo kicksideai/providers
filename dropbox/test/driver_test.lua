@@ -90,6 +90,13 @@ local function cases()
             test.eq(seen_params.path, "id:folder-1")
             test.eq(child_res.resources[1].parent_id, "id:folder-1")
 
+            local slash_res, slash_err = connection_impl.discover_resources({ parent_id = "/" })
+            test.is_nil(slash_err)
+            test.is_true(slash_res.success)
+            test.eq(seen_action, "list_folder")
+            test.eq(seen_params.path, "")
+            test.is_nil(slash_res.resources[1].parent_id)
+
             local page_res, page_err = connection_impl.discover_resources({ cursor = "c2" })
             test.is_nil(page_err)
             test.is_true(page_res.success)
