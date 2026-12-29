@@ -1,0 +1,289 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.supabase.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Supabase
+      surface: kickside.supabase
+      intent: module_access
+      includes:
+        - kickside.supabase.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.supabase:definition
+        - kickside.supabase:client
+        - kickside.supabase:endpoints
+        - kickside.supabase.connection:connection
+        - kickside.supabase.connection:get_status
+        - kickside.supabase.connection:test_connection
+        - kickside.supabase.connection:discover_resources
+        - kickside.supabase.connection:delete
+        - kickside.supabase.connection:list_tables
+        - kickside.supabase.connection:select_rows
+        - kickside.supabase.connection:call_rpc_readonly
+        - kickside.supabase.connection:list_buckets
+        - kickside.supabase.connection:list_objects
+        - kickside.supabase.connection:create_signed_url
+        - kickside.supabase.connection:list_auth_users
+        - kickside.supabase.connection:insert_rows
+        - kickside.supabase.connection:update_rows
+        - kickside.supabase.connection:delete_rows
+        - kickside.supabase.connection:call_rpc
+        - kickside.supabase.connection:invoke_edge_function
+        - kickside.supabase.connection:delete_objects
+        - kickside.supabase.source:pull_table_rows
+        - kickside.supabase.source:pull_table_rows_keys
+        - kickside.supabase.source:supabase_table_rows_source
+        - kickside.supabase.source:supabase_table_rows
+        - kickside.supabase.sink:write_table_row
+        - kickside.supabase.sink:supabase_table_sink
+        - kickside.supabase.sink:supabase_table
+        - kickside.supabase.docs:pages.setup
+        - kickside.supabase.docs:pages.safety_model
+        - kickside.supabase.docs:pages.data_sync_and_workflows
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.supabase:client
+        - kickside.supabase:endpoints
+        - kickside.supabase.connection:connection
+        - kickside.supabase.connection:get_status
+        - kickside.supabase.connection:test_connection
+        - kickside.supabase.connection:discover_resources
+        - kickside.supabase.connection:delete
+        - kickside.supabase.connection:list_tables
+        - kickside.supabase.connection:select_rows
+        - kickside.supabase.connection:call_rpc_readonly
+        - kickside.supabase.connection:list_buckets
+        - kickside.supabase.connection:list_objects
+        - kickside.supabase.connection:create_signed_url
+        - kickside.supabase.connection:list_auth_users
+        - kickside.supabase.connection:insert_rows
+        - kickside.supabase.connection:update_rows
+        - kickside.supabase.connection:delete_rows
+        - kickside.supabase.connection:call_rpc
+        - kickside.supabase.connection:invoke_edge_function
+        - kickside.supabase.connection:delete_objects
+        - kickside.supabase.source:pull_table_rows
+        - kickside.supabase.source:pull_table_rows_keys
+        - kickside.supabase.source:supabase_table_rows_source
+        - kickside.supabase.sink:write_table_row
+        - kickside.supabase.sink:supabase_table_sink
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Supabase Reader
+      surface: kickside.supabase
+      intent: tool_access
+      comment: Read-only access to Supabase PostgREST tables, read-only RPCs, Storage buckets/objects/signed URLs, and sanitized Auth users.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.supabase.traits:supabase_reader
+        - kickside.supabase.traits:preset.reader
+        - kickside.supabase.traits:list_tables_tool
+        - kickside.supabase.traits:select_rows_tool
+        - kickside.supabase.traits:call_rpc_readonly_tool
+        - kickside.supabase.traits:list_buckets_tool
+        - kickside.supabase.traits:list_objects_tool
+        - kickside.supabase.traits:create_signed_url_tool
+        - kickside.supabase.traits:list_auth_users_tool
+      effect: allow
+
+  - name: data_writer_tools
+    kind: security.policy
+    meta:
+      title: Supabase Data Writer
+      surface: kickside.supabase
+      intent: tool_access
+      comment: Supabase read tools plus approval-gated PostgREST row insert/update/delete and mutating RPC calls.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.supabase.traits:supabase_reader
+        - kickside.supabase.traits:supabase_data_writer
+        - kickside.supabase.traits:preset.reader
+        - kickside.supabase.traits:preset.data_writer
+        - kickside.supabase.traits:list_tables_tool
+        - kickside.supabase.traits:select_rows_tool
+        - kickside.supabase.traits:call_rpc_readonly_tool
+        - kickside.supabase.traits:list_buckets_tool
+        - kickside.supabase.traits:list_objects_tool
+        - kickside.supabase.traits:create_signed_url_tool
+        - kickside.supabase.traits:list_auth_users_tool
+        - kickside.supabase.traits:insert_rows_tool
+        - kickside.supabase.traits:update_rows_tool
+        - kickside.supabase.traits:delete_rows_tool
+        - kickside.supabase.traits:call_rpc_tool
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Supabase Operator
+      surface: kickside.supabase
+      intent: tool_access
+      comment: Full Supabase read tools plus all approval-gated PostgREST writes, RPCs, Edge Function invocations, and Storage object deletions.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.supabase.traits:supabase_reader
+        - kickside.supabase.traits:supabase_data_writer
+        - kickside.supabase.traits:supabase_operator
+        - kickside.supabase.traits:preset.reader
+        - kickside.supabase.traits:preset.data_writer
+        - kickside.supabase.traits:preset.operator
+        - kickside.supabase.traits:list_tables_tool
+        - kickside.supabase.traits:select_rows_tool
+        - kickside.supabase.traits:call_rpc_readonly_tool
+        - kickside.supabase.traits:list_buckets_tool
+        - kickside.supabase.traits:list_objects_tool
+        - kickside.supabase.traits:create_signed_url_tool
+        - kickside.supabase.traits:list_auth_users_tool
+        - kickside.supabase.traits:insert_rows_tool
+        - kickside.supabase.traits:update_rows_tool
+        - kickside.supabase.traits:delete_rows_tool
+        - kickside.supabase.traits:call_rpc_tool
+        - kickside.supabase.traits:invoke_edge_function_tool
+        - kickside.supabase.traits:delete_objects_tool
+      effect: allow
+
+  - name: user_security_scope
+    kind: ns.requirement
+    default: kickside.security.groups:members
+    meta:
+      value_kind: security.scope
+      description: Application member scope granted access to the Supabase provider module.
+      comment: Attaches application members to kickside.supabase.security:module_access and module_runtime.
+    targets:
+      - { entry: kickside.supabase.security:module_access, path: ".groups +=" }
+      - { entry: kickside.supabase.security:module_runtime, path: ".groups +=" }
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.supabase.connection:connection
+      effect: allow
+
+  - name: provider_http_egress_policy
+    kind: security.policy.expr
+    meta:
+      private: true
+      service_only: true
+      comment: Permits outbound HTTPS requests strictly to https://<project_ref>.supabase.co(:443)?/(rest/v1/|storage/v1/|auth/v1/|functions/v1/).
+    policy:
+      actions:
+        - http_client.request
+      resources:
+        - 'https://*'
+      expression: 'resource matches "^https://[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\\.supabase\\.co(:443)?/(rest/v1/|storage/v1/|auth/v1/|functions/v1/)"'
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - http_client.private_ip
+        - http_client.insecure_tls
+        - http_client.unix_socket
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'http://169.254.*'
+        - 'https://100.100.100.200*'
+        - 'http://100.100.100.200*'
+        - 'https://[::ffff:100.100.100.200]*'
+        - 'http://[::ffff:100.100.100.200]*'
+        - 'https://[::ffff:6464:64c8]*'
+        - 'http://[::ffff:6464:64c8]*'
+        - 'https://[fd00:ec2::254]*'
+        - 'http://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'http://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'http://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'http://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'http://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'http://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'http://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'https://metadata.google.internal*'
+        - 'http://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'http://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://instance-data*'
+      effect: deny

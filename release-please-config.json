@@ -409,6 +409,16 @@
         "twilio/.wippy",
         "twilio/wippy.lock"
       ]
+    },
+    "supabase": {
+      "component": "supabase",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "supabase/test",
+        "supabase/.wippy",
+        "supabase/wippy.lock"
+      ]
     }
   }
 }
