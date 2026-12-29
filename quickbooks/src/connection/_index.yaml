@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.quickbooks.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [access_token], type: string }
+      title: QuickBooks Online (access token)
+      comment: Connect a QuickBooks Online company with a short-lived Bearer access token (for sandboxes or externally managed tokens). For production companies with 60-minute token expiry and rotating refresh tokens, use QuickBooks Online OAuth 2.0 (kickside.quickbooks.oauth:provider).
+      icon: tabler:receipt-2
+      provider: quickbooks
+      group: Finance
+      tags: [quickbooks, accounting, finance, invoices, bookkeeping, intuit]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: realm_id
+            label: Company ID (Realm ID)
+            type: text
+            required: true
+            placeholder: "1234567890123456"
+            help: QuickBooks Online Company ID (Realm ID), 4–32 decimal digits.
+          - key: environment
+            label: Environment
+            type: select
+            required: false
+            default: production
+            options:
+              - { value: production, label: "Production (quickbooks.api.intuit.com)" }
+              - { value: sandbox, label: "Sandbox (sandbox-quickbooks.api.intuit.com)" }
+            help: QuickBooks Online target environment (defaults to production).
+          - key: access_token
+            label: OAuth2 access token
+            type: password
+            required: true
+            placeholder: eyJlbmMiOi...
+            help: Short-lived QuickBooks Online Bearer access token stored encrypted in private component context. For persisted token refresh and rotation, authorize via QuickBooks Online OAuth 2.0 instead.
+          - key: minor_version
+            label: API minor version
+            type: text
+            required: false
+            default: "75"
+            placeholder: "75"
+            help: QuickBooks Online Accounting API minorversion query parameter (digits, default 75).
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for reporting, inspection, and accounting sync sources)" }
+              - { value: read_write, label: "Read & write (allows approval-gated customer, invoice, payment, and void operations plus customer sink writes)" }
+            help: Controls whether mutating QuickBooks operations are permitted on this connection.
+          - key: max_invoice_amount
+            label: Maximum write amount cap
+            type: text
+            required: false
+            placeholder: "5000.00"
+            help: Optional positive decimal cap (e.g. 5000.00) enforced on invoice creation and payment recording. Leave empty for no connection-level cap.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: "30"
+            placeholder: "30"
+            help: HTTP request timeout in seconds (5–120, parsed as integer string).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.quickbooks.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.quickbooks.connection:get_status
+          test_connection: kickside.quickbooks.connection:test_connection
+          discover_resources: kickside.quickbooks.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.quickbooks.connection:delete
+      - contract: kickside.quickbooks:client
+        context_required:
+          - component_id
+        methods:
+          get_company_info: kickside.quickbooks.connection:get_company_info
+          list_customers: kickside.quickbooks.connection:list_customers
+          get_customer: kickside.quickbooks.connection:get_customer
+          list_invoices: kickside.quickbooks.connection:list_invoices
+          get_invoice: kickside.quickbooks.connection:get_invoice
+          list_payments: kickside.quickbooks.connection:list_payments
+          list_bills: kickside.quickbooks.connection:list_bills
+          list_accounts: kickside.quickbooks.connection:list_accounts
+          list_items: kickside.quickbooks.connection:list_items
+          get_report: kickside.quickbooks.connection:get_report
+          create_customer: kickside.quickbooks.connection:create_customer
+          update_customer: kickside.quickbooks.connection:update_customer
+          create_invoice: kickside.quickbooks.connection:create_invoice
+          send_invoice: kickside.quickbooks.connection:send_invoice
+          record_payment: kickside.quickbooks.connection:record_payment
+          void_invoice: kickside.quickbooks.connection:void_invoice
+
+  - name: get_status
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: get_status
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: delete
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: delete
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: test_connection
+    kind: function.lua
+    security: &conn_http_security
+      policies:
+        - kickside.quickbooks.security:secret_context_dispatch
+        - kickside.quickbooks.security:secret_context_read
+        - kickside.quickbooks.security:component_oauth_read
+        - kickside.quickbooks.security:settings_read
+        - kickside.quickbooks.security:provider_http_egress_policy
+        - kickside.quickbooks.security:deny_private_http
+        - kickside.quickbooks.security:deny_plain_http
+        - kickside.quickbooks.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.quickbooks.client:service
+
+  - { name: discover_resources, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: discover_resources, modules: [ctx], imports: *conn_imports }
+  - { name: get_company_info, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_company_info, modules: [ctx], imports: *conn_imports }
+  - { name: list_customers, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_customers, modules: [ctx], imports: *conn_imports }
+  - { name: get_customer, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_customer, modules: [ctx], imports: *conn_imports }
+  - { name: list_invoices, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_invoices, modules: [ctx], imports: *conn_imports }
+  - { name: get_invoice, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_invoice, modules: [ctx], imports: *conn_imports }
+  - { name: list_payments, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_payments, modules: [ctx], imports: *conn_imports }
+  - { name: list_bills, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_bills, modules: [ctx], imports: *conn_imports }
+  - { name: list_accounts, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_accounts, modules: [ctx], imports: *conn_imports }
+  - { name: list_items, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_items, modules: [ctx], imports: *conn_imports }
+  - { name: get_report, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: get_report, modules: [ctx], imports: *conn_imports }
+  - { name: create_customer, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: create_customer, modules: [ctx], imports: *conn_imports }
+  - { name: update_customer, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: update_customer, modules: [ctx], imports: *conn_imports }
+  - { name: create_invoice, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: create_invoice, modules: [ctx], imports: *conn_imports }
+  - { name: send_invoice, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: send_invoice, modules: [ctx], imports: *conn_imports }
+  - { name: record_payment, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: record_payment, modules: [ctx], imports: *conn_imports }
+  - { name: void_invoice, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: void_invoice, modules: [ctx], imports: *conn_imports }

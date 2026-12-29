@@ -269,6 +269,16 @@
         "vercel/.wippy",
         "vercel/wippy.lock"
       ]
+    },
+    "quickbooks": {
+      "component": "quickbooks",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "quickbooks/test",
+        "quickbooks/.wippy",
+        "quickbooks/wippy.lock"
+      ]
     }
   }
 }

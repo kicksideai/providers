@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.quickbooks.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/quickbooks/setup.md
+      title: QuickBooks Online Setup and OAuth2 Credentials
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/quickbooks/safety-model.md
+      title: QuickBooks Online Safety Model, Query Guards, and Write Caps
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.accounting_sync_and_reconciliation
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/quickbooks/accounting-sync-and-reconciliation.md
+      title: QuickBooks Online Accounting Sync, Reconciliation, and Customer Sink
+      document_kind: guide
+      status: stable
+      content: file://accounting-sync-and-reconciliation.md

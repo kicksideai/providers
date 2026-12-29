@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.quickbooks.sink
+
+entries:
+  - name: customer_sink_lib
+    kind: library.lua
+    meta:
+      comment: Idempotent QuickBooks Online Customer writable sink enforcing writable_sink.origin, ACCESS.WRITE, read_write mode, SyncToken concurrency on updates, and typed capacity RATE_LIMITED pass-through.
+    source: file://customer_sink.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.quickbooks.client:service
+      url_guard: kickside.quickbooks.client:url_guard
+      writable: kickside.data:writable_sink
+
+  - name: write_customer
+    kind: function.lua
+    security:
+      policies:
+        - kickside.quickbooks.security:secret_context_dispatch
+        - kickside.quickbooks.security:secret_context_read
+        - kickside.quickbooks.security:component_oauth_read
+        - kickside.quickbooks.security:settings_read
+        - kickside.quickbooks.security:provider_http_egress_policy
+        - kickside.quickbooks.security:deny_private_http
+        - kickside.quickbooks.security:deny_plain_http
+        - kickside.quickbooks.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for idempotent QuickBooks Online Customer upserts (requires read_write mode).
+    source: file://write_customer.lua
+    method: write
+    modules: [ctx]
+    imports:
+      implementation: kickside.quickbooks.sink:customer_sink_lib
+
+  - name: qbo_customer_sink
+    kind: contract.binding
+    meta:
+      title: QuickBooks Customer Sink
+      icon: tabler:user-plus
+      comment: Idempotently upsert Customer records into QuickBooks Online (requires read_write connection mode).
+      provider: quickbooks
+      group: Finance
+      delivery: at_least_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.quickbooks.sink:write_customer
+
+  - name: qbo_customer
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: QuickBooks Customer Sink
+      comment: Sync customer records into QuickBooks Online via idempotent lookup-and-upsert with SyncToken concurrency (requires read_write mode).
+      icon: tabler:user-plus
+    binding: kickside.quickbooks.sink:qbo_customer_sink
+    operations:
+      upsert: {}
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: quickbooks
+        title: QuickBooks connection
+        description: QuickBooks Online connection configured with access_mode = read_write.
+    input_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "description": "Customer record to upsert into QuickBooks Online (flat customer fields or nested under record).",
+        "properties": {
+          "display_name": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Unique QuickBooks customer DisplayName." },
+          "company_name": { "type": "string", "maxLength": 100 },
+          "given_name": { "type": "string", "maxLength": 100 },
+          "family_name": { "type": "string", "maxLength": 100 },
+          "email": { "type": "string", "description": "Primary email address." },
+          "phone": { "type": "string", "maxLength": 30 },
+          "notes": { "type": "string", "maxLength": 2000 },
+          "active": { "type": "boolean" },
+          "record": { "type": "object", "description": "Optional nested customer record object." }
+        }
+      }
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "deleted", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "realm_id": { "type": "string" },
+              "entity": { "type": "string", "const": "Customer" },
+              "id": { "type": "string" }
+            },
+            "required": ["realm_id", "entity", "id"]
+          },
+          "dest_version": { "type": "string", "description": "UTC RFC3339NANO LastUpdatedTime or SyncToken returned by QuickBooks." },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "auth_expired",
+                  "rate_limited",
+                  "invalid_config",
+                  "invalid_request",
+                  "not_found",
+                  "conflict",
+                  "permission_denied",
+                  "provider_unavailable",
+                  "provider_error",
+                  "cursor_expired",
+                  "history_unavailable",
+                  "stalled",
+                  "dependency_missing",
+                  "effect_pending",
+                  "idempotency_conflict",
+                  "unknown"
+                ]
+              },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": {
+                "type": "string",
+                "enum": ["item", "flow", "connection", "provider", "capacity", "identity"]
+              },
+              "provider_code": { "type": "string" },
+              "details": { "type": "object" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }

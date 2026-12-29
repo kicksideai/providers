@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.quickbooks.oauth
+entries:
+  - name: client_id
+    kind: env.variable
+    variable: QUICKBOOKS_CLIENT_ID
+    meta:
+      comment: Intuit OAuth2 application Client ID.
+
+  - name: setting_client_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.quickbooks.oauth
+    key: client_id
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Client ID
+    order: 10
+    description: Intuit OAuth2 application Client ID from the Intuit Developer Portal.
+    scope: global
+    editable: true
+
+  - name: client_secret
+    kind: env.variable
+    variable: QUICKBOOKS_CLIENT_SECRET
+    meta:
+      private: true
+      comment: Intuit OAuth2 application Client Secret.
+
+  - name: setting_client_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.quickbooks.oauth
+    key: client_secret
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Client Secret
+    order: 20
+    description: Intuit OAuth2 application Client Secret (used with HTTP Basic auth for token exchange and refresh).
+    scope: global
+    editable: true
+
+  - name: validate_realm_id
+    kind: function.lua
+    meta:
+      comment: Validates QuickBooks Online Company ID (Realm ID) as 4-32 decimal digits.
+    source: file://validate_realm_id.lua
+    method: validate
+    imports:
+      url_guard: kickside.quickbooks.client:url_guard
+
+  - name: validate_environment
+    kind: function.lua
+    meta:
+      comment: Validates QuickBooks Online environment setting as production or sandbox.
+    source: file://validate_realm_id.lua
+    method: validate_environment
+    imports:
+      url_guard: kickside.quickbooks.client:url_guard
+
+  - name: validate_minor_version
+    kind: function.lua
+    meta:
+      comment: Validates QuickBooks Online minor_version setting as 1-4 digits.
+    source: file://validate_realm_id.lua
+    method: validate_minor_version
+    imports:
+      url_guard: kickside.quickbooks.client:url_guard
+
+  - name: validate_access_mode
+    kind: function.lua
+    meta:
+      comment: Validates QuickBooks Online access_mode setting as read_only or read_write.
+    source: file://validate_realm_id.lua
+    method: validate_access_mode
+    imports:
+      url_guard: kickside.quickbooks.client:url_guard
+
+  - name: validate_max_invoice_amount
+    kind: function.lua
+    meta:
+      comment: Validates optional QuickBooks Online max_invoice_amount write cap setting.
+    source: file://validate_realm_id.lua
+    method: validate_max_invoice_amount
+    imports:
+      url_guard: kickside.quickbooks.client:url_guard
+
+  - name: validate_timeout_seconds
+    kind: function.lua
+    meta:
+      comment: Validates QuickBooks Online timeout_seconds setting as an integer string between 5 and 120.
+    source: file://validate_realm_id.lua
+    method: validate_timeout_seconds
+    imports:
+      url_guard: kickside.quickbooks.client:url_guard
+
+  - name: setting_realm_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.quickbooks.oauth:validate_realm_id
+    namespace: kickside.quickbooks.oauth
+    key: realm_id
+    value_type: string
+    default: ''
+    title: Default Company ID (Realm ID)
+    order: 30
+    description: Admin-configured workspace QuickBooks Online Company ID (Realm ID, 4-32 digits) for OAuth2 connections unless set in protected private_context.
+    scope: global
+    editable: true
+
+  - name: setting_environment
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.quickbooks.oauth:validate_environment
+    namespace: kickside.quickbooks.oauth
+    key: environment
+    value_type: string
+    default: production
+    title: Environment
+    order: 40
+    description: QuickBooks Online target environment (production or sandbox).
+    scope: global
+    editable: true
+
+  - name: setting_minor_version
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.quickbooks.oauth:validate_minor_version
+    namespace: kickside.quickbooks.oauth
+    key: minor_version
+    value_type: string
+    default: '75'
+    title: API Minor Version
+    order: 50
+    description: QuickBooks Online Accounting API minorversion query parameter (default 75).
+    scope: global
+    editable: true
+
+  - name: setting_access_mode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.quickbooks.oauth:validate_access_mode
+    namespace: kickside.quickbooks.oauth
+    key: access_mode
+    value_type: string
+    default: read_only
+    title: Access Mode
+    order: 60
+    description: Controls whether mutating operations are permitted on OAuth2 connections (read_only or read_write).
+    scope: global
+    editable: true
+
+  - name: setting_max_invoice_amount
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.quickbooks.oauth:validate_max_invoice_amount
+    namespace: kickside.quickbooks.oauth
+    key: max_invoice_amount
+    value_type: string
+    default: ''
+    title: Max Write Amount Cap
+    order: 70
+    description: Optional positive decimal cap (e.g. 5000.00) enforced on invoice creation and payment recording.
+    scope: global
+    editable: true
+
+  - name: setting_timeout_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    validate_func: kickside.quickbooks.oauth:validate_timeout_seconds
+    namespace: kickside.quickbooks.oauth
+    key: timeout_seconds
+    value_type: string
+    default: '30'
+    title: Request Timeout (seconds)
+    order: 80
+    description: HTTP request timeout in seconds (5-120, default 30).
+    scope: global
+    editable: true
+
+  - name: provider
+    kind: registry.entry
+    meta:
+      type: component
+      title: QuickBooks Online
+      comment: Authorize QuickBooks Online with Intuit OAuth 2.0 (persisted token rotation and automatic refresh).
+      group: Finance
+      tags:
+        - quickbooks
+        - accounting
+        - finance
+        - oauth
+      class:
+        - connection
+        - oauth_connection
+      component:
+        icon: tabler:receipt-2
+      oauth_provider: quickbooks
+    description: Connect QuickBooks Online via Intuit OAuth 2.0 with persisted refresh-token rotation.
+    component_contract_id: kickside.oauth:oauth_connection
+    connector_contract:
+      implementation_id: kickside.oauth:base_connector
+      context_values:
+        oauth_authorization_endpoint: https://appcenter.intuit.com/connect/oauth2
+        oauth_token_endpoint: https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer
+        oauth_client_id_env: kickside.quickbooks.oauth:client_id
+        oauth_client_secret_env: kickside.quickbooks.oauth:client_secret
+        oauth_client_id_setting: kickside.quickbooks.oauth:client_id
+        oauth_client_secret_setting: kickside.quickbooks.oauth:client_secret
+        oauth_use_pkce: false
+        oauth_token_auth_method: client_secret_basic
+        oauth_token_body_encoding: form
+        oauth_scope_separator: ' '
+        oauth_extra_auth_params: {}
+        oauth_error_texts:
+          invalid_grant: QuickBooks Online ended this OAuth2 session. Reconnect the company to resume access.
+    default_scopes:
+      - com.intuit.quickbooks.accounting
+    available_scopes:
+      - name: Accounting
+        description: Access QuickBooks Online Accounting API v3 (customers, invoices, payments, bills, accounts, items, reports).
+        scope: com.intuit.quickbooks.accounting
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: quickbooks
+    title: QuickBooks Online
+    icon: tabler:receipt-2
+    group: Integrations
+    order: 48
+    namespace: kickside.quickbooks.oauth
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.quickbooks.oauth
+      title: QuickBooks Online
+      icon: tabler:receipt-2
+      help: Intuit OAuth 2.0 application credentials and admin-controlled workspace settings for QuickBooks Online. Production connections should use OAuth 2.0 so KickSide persists 60-minute access tokens and rotating refresh tokens automatically. Security guardrails (access_mode, max_invoice_amount, environment, timeout_seconds) and realm_id are read strictly from protected private_context and these admin-only settings — never from user-writable public_meta. For multi-company deployments, use per-company access-token connections (stored in protected private_context) until kickside/oauth persists Intuit callback realmId in private_context automatically.

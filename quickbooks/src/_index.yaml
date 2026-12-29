@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.quickbooks
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide QuickBooks Online
+      comment: QuickBooks Online Accounting API v3 connector with canonical kickside/oauth persistence and token rotation, injection-safe query builder, typed kickside.quickbooks:client contract, read-only default, max_invoice_amount guardrails, approval-gated bookkeeping & operator tools, 4 pullable accounting sources with reconcile, and an idempotent writable customer sink.
+
+  - name: env_storage
+    kind: ns.requirement
+    meta:
+      value_kind: env.storage
+      comment: Host env storage for QuickBooks Online OAuth application credentials.
+      description: Host env storage for QuickBooks Online OAuth application credentials.
+    targets:
+      - entry: kickside.quickbooks.oauth:client_id
+        path: .storage
+      - entry: kickside.quickbooks.oauth:client_secret
+        path: .storage
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: dep.kickside.oauth
+    kind: ns.dependency
+    component: kickside/oauth
+    version: '>=0.1.54'
+
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '>=0.3.30'
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed QuickBooks Online client contract bound to a QuickBooks connection component so downstream modules invoke Accounting API v3 without ever reading raw OAuth credentials.
+    methods:
+      - name: get_company_info
+        description: Read QuickBooks Online CompanyInfo metadata for the connected realm_id.
+      - name: list_customers
+        description: Query QuickBooks Online Customers via the injection-safe QBO query builder.
+      - name: get_customer
+        description: Fetch a single QuickBooks Online Customer by numeric ID.
+      - name: list_invoices
+        description: Query QuickBooks Online Invoices via the injection-safe QBO query builder.
+      - name: get_invoice
+        description: Fetch a single QuickBooks Online Invoice by numeric ID.
+      - name: list_payments
+        description: Query QuickBooks Online Payments via the injection-safe QBO query builder.
+      - name: list_bills
+        description: Query QuickBooks Online Bills via the injection-safe QBO query builder.
+      - name: list_accounts
+        description: Query QuickBooks Online Chart of Accounts via the injection-safe QBO query builder.
+      - name: list_items
+        description: Query QuickBooks Online Items (products and services) via the injection-safe QBO query builder.
+      - name: get_report
+        description: Fetch an allowlisted QuickBooks Online financial report (ProfitAndLoss, BalanceSheet, CashFlow, AgedReceivables, AgedPayables).
+      - name: create_customer
+        description: Create a new QuickBooks Online Customer (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: update_customer
+        description: Sparse-update an existing QuickBooks Online Customer with optimistic concurrency SyncToken (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: create_invoice
+        description: Create a QuickBooks Online Invoice with validated customer ref, positive line amounts, and max_invoice_amount cap enforcement (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: send_invoice
+        description: Email an existing QuickBooks Online Invoice to a validated recipient address (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: record_payment
+        description: Record a QuickBooks Online customer Payment with positive total_amt, optional linked invoice refs, and max_invoice_amount cap enforcement (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: void_invoice
+        description: Void an existing QuickBooks Online Invoice using invoice_id and SyncToken (requires WRITE access, read_write access_mode, and confirm=true).
