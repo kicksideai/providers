@@ -515,6 +515,16 @@
       "module": "browser-sessions",
       "engine": "chromium",
       "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C browser-sessions lockrefresh\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_browser_sessions\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nargs=\"--set vars.pg_database=$database --set vars.pg_host=$PGHOST --set vars.pg_port=$PGPORT\"\nmake -C browser-sessions test-chromium test-kill WIPPY_TEST_ARGS=\"$args\"\n"
+    },
+    {
+      "module": "zoom",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C zoom lockrefresh\ncd zoom/test\nwippy lint --ns 'kickside.zoom' --ns 'kickside.zoom.*'\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path zoom '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config zoom --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "zoom",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C zoom lockrefresh\ncd zoom/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_zoom\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 --ns 'kickside.zoom' --ns 'kickside.zoom.*'\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path zoom '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config zoom --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
     }
   ]
 }

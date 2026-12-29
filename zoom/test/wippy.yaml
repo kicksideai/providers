@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: zoom-test
+type: application
+description: Standalone Zoom REST API v2, granular OAuth 2.0 PKCE S256, SSRF/URL guard, secret-isolated webhook verification, allowed_host_domains guardrails, 3 pullable sources with 30-day recording chunking, at-most-once meeting sink, and narrow-scope auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

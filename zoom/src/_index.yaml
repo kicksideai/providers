@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zoom
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Zoom
+      comment: Zoom REST API v2 connector with granular OAuth 2.0 PKCE S256 token rotation, manual access-token support, strict https://api.zoom.us/v2/ egress pinning, secret-isolated webhook verification, read-only default, allowed_host_domains guardrails, approval-gated scheduling & operator tools, 3 pullable sources with 30-day recording chunking and reconcile, and an at-most-once writable meeting sink.
+
+  - name: env_storage
+    kind: ns.requirement
+    meta:
+      value_kind: env.storage
+      comment: Host env storage for Zoom OAuth application credentials.
+      description: Host env storage for Zoom OAuth application credentials.
+    targets:
+      - entry: kickside.zoom.oauth:client_id
+        path: .storage
+      - entry: kickside.zoom.oauth:client_secret
+        path: .storage
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: dep.kickside.oauth
+    kind: ns.dependency
+    component: kickside/oauth
+    version: '>=0.1.54'
+
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '>=0.3.30'
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Zoom REST API v2 client contract bound to a Zoom connection component so downstream modules invoke Meetings, Cloud Recordings, Transcript metadata, Users, Webinars, and secret-isolated Webhook helpers without ever reading raw credentials.
+    methods:
+      - name: get_user
+        description: Fetch a Zoom user profile by user_id, email, or 'me'.
+      - name: list_users
+        description: List Zoom users with status and pagination filters.
+      - name: list_meetings
+        description: List scheduled, live, upcoming, or previous Zoom meetings for a user.
+      - name: get_meeting
+        description: Fetch details and settings for a single Zoom meeting by numeric ID.
+      - name: list_recordings
+        description: List cloud recordings and transcript metadata for a user within a bounded date window (up to 30 days per Zoom API request).
+      - name: get_recording
+        description: Fetch cloud recording files and transcript metadata for a single meeting ID or UUID.
+      - name: list_past_participants
+        description: List participants who attended a past Zoom meeting by meeting ID or UUID.
+      - name: list_webinars
+        description: List Zoom webinars for a user with pagination.
+      - name: create_meeting
+        description: Create a Zoom meeting for a host user (requires WRITE access, read_write access_mode, allowed_host_domains compliance, and confirm=true).
+      - name: update_meeting
+        description: Update an existing Zoom meeting via PATCH /v2/meetings/{meetingId} (requires WRITE access, read_write access_mode, allowed_host_domains compliance, and confirm=true).
+      - name: delete_meeting
+        description: Delete a Zoom meeting via DELETE /v2/meetings/{meetingId} (requires WRITE access, read_write access_mode, allowed_host_domains compliance, and confirm=true).
+      - name: add_meeting_registrant
+        description: Register an attendee for a registration-enabled Zoom meeting (requires WRITE access, read_write access_mode, allowed_host_domains compliance, and confirm=true).
+      - name: verify_webhook_signature
+        description: Constant-time HMAC-SHA256 verification of Zoom x-zm-signature and x-zm-request-timestamp replay window (secret-isolated, zero HTTP egress).
+      - name: create_url_validation_response
+        description: Compute Zoom endpoint.url_validation HMAC-SHA256 encryptedToken response without exposing webhook_secret_token (secret-isolated, zero HTTP egress).
+      - name: normalize_webhook_payload
+        description: Pure metadata-only normalizer for Zoom webhook JSON payloads (zero policies, zero HTTP egress).

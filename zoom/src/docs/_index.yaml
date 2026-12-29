@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zoom.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/zoom/setup.md
+      title: Zoom Setup, Granular OAuth 2.0, and Connection Configuration
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/zoom/safety-model.md
+      title: Zoom Safety Model, Domain Allowlists, and Secret Isolation
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.meetings_recordings_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/zoom/meetings-recordings-and-webhooks.md
+      title: Zoom Meetings, 30-Day Cloud Recording Sync, Meeting Sink, and Webhooks
+      document_kind: guide
+      status: stable
+      content: file://meetings-recordings-and-webhooks.md
