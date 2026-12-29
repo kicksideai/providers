@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pagerduty.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for PagerDuty incidents and on-calls sources.
+    source: file://pull_core.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.pagerduty.client:service
+
+  - name: pull_incidents
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.pagerduty.security:secret_context_dispatch
+        - kickside.pagerduty.security:secret_context_read
+        - kickside.pagerduty.security:provider_http_egress_policy
+        - kickside.pagerduty.security:deny_private_http
+        - kickside.pagerduty.security:deny_plain_http
+        - kickside.pagerduty.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for PagerDuty incidents.
+    source: file://pull.lua
+    method: pull_incidents
+    imports:
+      pull_core: kickside.pagerduty.source:pull_core
+
+  - name: pull_incidents_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Reconcile key listing for PagerDuty incidents.
+    source: file://pull.lua
+    method: pull_incidents_keys
+    imports:
+      pull_core: kickside.pagerduty.source:pull_core
+
+  - name: pull_oncalls
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for active PagerDuty on-call shifts (complete snapshot).
+    source: file://pull.lua
+    method: pull_oncalls
+    imports:
+      pull_core: kickside.pagerduty.source:pull_core
+
+  - name: pull_oncalls_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Reconcile key listing for active PagerDuty on-call shifts.
+    source: file://pull.lua
+    method: pull_oncalls_keys
+    imports:
+      pull_core: kickside.pagerduty.source:pull_core
+
+  - name: pagerduty_incidents_source
+    kind: contract.binding
+    meta:
+      title: PagerDuty Incidents
+      icon: tabler:bell-ringing
+      comment: Pull triggered, acknowledged, or resolved PagerDuty incidents for triage workflows, Dashboards, or Slack/Work sync.
+      provider: pagerduty
+      group: Operations
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.pagerduty.source:pull_incidents
+
+  - name: pagerduty_oncalls_source
+    kind: contract.binding
+    meta:
+      title: PagerDuty On-Calls
+      icon: tabler:calendar-user
+      comment: Complete inventory of active PagerDuty on-call shifts across schedules and escalation policies.
+      provider: pagerduty
+      group: Operations
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.pagerduty.source:pull_oncalls
+
+  - name: pagerduty_incidents
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: PagerDuty Incidents
+      comment: Stream PagerDuty incidents into triage blocks, Work/Linear syncs, Slack alerts, or Dashboards.
+      icon: tabler:bell-ringing
+    binding: kickside.pagerduty.source:pagerduty_incidents_source
+    reconcile:
+      pull_keys: kickside.pagerduty.source:pull_incidents_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: pagerduty
+        title: PagerDuty connection
+      service_ids:
+        picker: wc-schema-form
+        required: false
+        title: Service IDs
+        description: Optional comma-separated PagerDuty service IDs to scope polling (must satisfy connection allowed_service_ids).
+      statuses:
+        picker: wc-schema-form
+        required: false
+        title: Statuses
+        description: Optional comma-separated incident statuses (triggered, acknowledged, resolved; defaults to triggered,acknowledged,resolved).
+      urgencies:
+        picker: wc-schema-form
+        required: false
+        title: Urgencies
+        description: Optional comma-separated incident urgencies (high, low).
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339 timestamp. Only incidents updated or created at or after this instant are emitted.
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "const": "pagerduty" },
+          "id": { "type": "string" },
+          "incident_number": { "type": ["number", "null"] },
+          "title": { "type": "string" },
+          "status": { "type": "string" },
+          "urgency": { "type": "string" },
+          "service_id": { "type": "string" },
+          "service_summary": { "type": "string" },
+          "escalation_policy_id": { "type": ["string", "null"] },
+          "escalation_policy_summary": { "type": ["string", "null"] },
+          "incident_key": { "type": ["string", "null"] },
+          "created_at": { "type": ["string", "null"] },
+          "updated_at": { "type": ["string", "null"] },
+          "last_status_change_at": { "type": ["string", "null"] },
+          "html_url": { "type": ["string", "null"] },
+          "content": { "type": "string" },
+          "content_type": { "type": "string" }
+        },
+        "required": ["provider", "id", "title", "status", "urgency", "service_id", "service_summary", "content", "content_type"]
+      }
+
+  - name: pagerduty_oncalls
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: PagerDuty On-Calls
+      comment: Complete snapshot of active PagerDuty on-call shifts for escalation routing and staffing Dashboards.
+      icon: tabler:calendar-user
+    binding: kickside.pagerduty.source:pagerduty_oncalls_source
+    reconcile:
+      pull_keys: kickside.pagerduty.source:pull_oncalls_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: pagerduty
+        title: PagerDuty connection
+      schedule_ids:
+        picker: wc-schema-form
+        required: false
+        title: Schedule IDs
+        description: Optional comma-separated PagerDuty schedule IDs to filter on-call shifts.
+      escalation_policy_ids:
+        picker: wc-schema-form
+        required: false
+        title: Escalation policy IDs
+        description: Optional comma-separated PagerDuty escalation policy IDs to filter on-call shifts.
+      earliest:
+        picker: wc-schema-form
+        required: false
+        title: Earliest only
+        description: Optional boolean flag (true/false) to return only the earliest shift per policy and escalation level.
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "const": "pagerduty" },
+          "escalation_level": { "type": "integer" },
+          "user_id": { "type": "string" },
+          "user_summary": { "type": "string" },
+          "schedule_id": { "type": ["string", "null"] },
+          "schedule_summary": { "type": ["string", "null"] },
+          "escalation_policy_id": { "type": "string" },
+          "escalation_policy_summary": { "type": "string" },
+          "start_time": { "type": ["string", "null"] },
+          "end_time": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "escalation_level", "user_id", "user_summary", "escalation_policy_id", "escalation_policy_summary"]
+      }

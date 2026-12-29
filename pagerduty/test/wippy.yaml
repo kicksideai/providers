@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: pagerduty-test
+type: application
+description: Standalone PagerDuty REST API v2 contract, SSRF, service-allowlist, read-only enforcement, Webhooks v3 HMAC, pullable source, escalation/triage block, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

@@ -449,6 +449,16 @@
         "s3/.wippy",
         "s3/wippy.lock"
       ]
+    },
+    "pagerduty": {
+      "component": "pagerduty",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "pagerduty/test",
+        "pagerduty/.wippy",
+        "pagerduty/wippy.lock"
+      ]
     }
   }
 }
