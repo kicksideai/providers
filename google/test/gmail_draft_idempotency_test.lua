@@ -27,6 +27,7 @@ end
 
 local function request(body)
     return {
+        origin = "automation-test",
         config = { connection_id = "google-test" },
         sink_op = "create",
         identity_key = "approval",

@@ -24,22 +24,47 @@ local function google_error(r: any): any
     return tool_result.domain_error(r.error, r)
 end
 
+local READS: { [string]: boolean } = { list_presentations = true, get_presentation = true, read_presentation = true }
 local WRITES: { [string]: boolean } = { create_presentation = true }
 
-local function handler(args: Args): (any?, error?)
-    local conn, err = transport.connect(connection_id(), WRITES[args.action])
+local function dispatch(args: Args, mode: string?): (any?, error?)
+    local input: any = type(args) == "table" and args or {}
+    local action = input.action
+    if mode == "read" then
+        if type(action) == "string" and WRITES[action] then
+            return tool_result.fail(errors.PERMISSION_DENIED,
+                "write action '" .. action .. "' is not permitted on read-only tool",
+                { code = "invalid_action", action = action })
+        end
+        if type(action) ~= "string" or not READS[action] then
+            return tool_result.domain_error("unknown read action '" .. tostring(action) .. "'",
+                { code = "invalid_action" })
+        end
+    elseif mode == "write" then
+        if type(action) == "string" and READS[action] then
+            return tool_result.fail(errors.PERMISSION_DENIED,
+                "read action '" .. action .. "' is not permitted on write tool",
+                { code = "invalid_action", action = action })
+        end
+        if type(action) ~= "string" or not WRITES[action] then
+            return tool_result.domain_error("unknown write action '" .. tostring(action) .. "'",
+                { code = "invalid_action" })
+        end
+    end
+
+    local is_write = mode == "write" or (mode == nil and type(action) == "string" and WRITES[action] == true)
+    local conn, err = transport.connect(connection_id(), is_write)
     if not conn then return nil, err end
 
-    local action = args.action
-
     if action == "list_presentations" then
-        local r, r_err = slides.list_presentations(conn, args.max_results, args.page_token, args.fields)
+        local r, r_err = slides.list_presentations(conn, input.max_results, input.page_token, input.fields)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        return { success = true, presentations = r.data and r.data.files or {}, next_page_token = r.data and r.data.nextPageToken }
+        local data: any = type(r.data) == "table" and r.data or {}
+        return { success = true, presentations = type(data.files) == "table" and data.files or {}, next_page_token = data.nextPageToken }
 
     elseif action == "get_presentation" then
-        local presentation_id = args.presentation_id
+        local presentation_id = input.presentation_id
         if not presentation_id then return tool_result.domain_error("presentation_id required") end
         local r, r_err = slides.get_presentation(conn, presentation_id)
         if not r then return nil, r_err end
@@ -47,16 +72,16 @@ local function handler(args: Args): (any?, error?)
         return tool_result.ok(r.data)
 
     elseif action == "read_presentation" then
-        local presentation_id = args.presentation_id
+        local presentation_id = input.presentation_id
         if not presentation_id then return tool_result.domain_error("presentation_id required") end
         local r, r_err = slides.read_presentation(conn, presentation_id)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        local p: any = r.data or {}
+        local p: any = type(r.data) == "table" and r.data or {}
         return { success = true, presentation_id = p.presentationId or presentation_id, title = p.title, slides = slides.slide_texts(p) }
 
     elseif action == "create_presentation" then
-        local title = args.title
+        local title = input.title
         if not title then return tool_result.domain_error("title required") end
         local r, r_err = slides.create_presentation(conn, title)
         if not r then return nil, r_err end
@@ -69,4 +94,16 @@ local function handler(args: Args): (any?, error?)
     end
 end
 
-return { handler = handler }
+local function handler(args: Args): (any?, error?)
+    return dispatch(args, nil)
+end
+
+local function read_handler(args: Args): (any?, error?)
+    return dispatch(args, "read")
+end
+
+local function write_handler(args: Args): (any?, error?)
+    return dispatch(args, "write")
+end
+
+return { handler = handler, read_handler = read_handler, write_handler = write_handler }

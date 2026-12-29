@@ -38,6 +38,9 @@ local function request(conn: google_types.Connection, method: string, endpoint: 
     if result.error_kind == "rate_limited" then
         return nil, capacity_http.rate_limit("Google Search Console rate limit reached.", result.retry_after_ms or 60000)
     end
+    if result.error_kind == "invalid_response" then
+        return nil, errors.new({kind = errors.UNAVAILABLE, message = REQUEST_FAILED})
+    end
     if not result.success then
         return {success = false, status_code = result.status_code, error = rejection_message(result.status_code)}, nil
     end

@@ -25,7 +25,7 @@ local function define_tests()
             test.eq(code, 403)
         end)
 
-        test.it("returns the whole raw body and the error body of a non-JSON error", function()
+        test.it("returns the whole raw body and the error body of a non-JSON error when within cap", function()
             local raw = string.rep("upstream proxy failure ", 40)
             local message, status, data = transport.extract_error({ status_code = 502, body = raw })
             test.eq(message, raw)
@@ -34,6 +34,45 @@ local function define_tests()
             local json_message, _, json_data = transport.extract_error({ status_code = 404, body = '{"error":{"code":404,"message":"File not found"}}' })
             test.eq(json_message, "File not found")
             test.eq(json_data.error.code, 404)
+        end)
+
+        test.it("suppresses raw HTML 5xx pages, caps long bodies, and redacts credentials in extract_error", function()
+            local html = "<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1><p>" .. string.rep("leak ", 500) .. "</p></body></html>"
+            local html_msg, html_status, html_data = transport.extract_error({ status_code = 502, body = html })
+            test.eq(html_status, 502)
+            test.is_nil(html_data)
+            test.is_nil(html_msg:find("<html", 1, true))
+            test.contains(html_msg, "502")
+
+            local huge = string.rep("error detail ", 200)
+            local capped_msg, _, capped_data = transport.extract_error({ status_code = 500, body = huge })
+            test.is_true(#capped_msg < #huge)
+            test.contains(capped_msg, "... [truncated]")
+            test.eq(capped_data, capped_msg)
+
+            local leaky = '{"error":{"code":401,"message":"Rejected Bearer ya29.secret-token-xyz and access_token=tok123&client_secret=sec456"}}'
+            local clean_msg, _, clean_data = transport.extract_error({ status_code = 401, body = leaky })
+            test.is_nil(clean_msg:find("ya29.secret-token-xyz", 1, true))
+            test.is_nil(clean_msg:find("tok123", 1, true))
+            test.is_nil(clean_msg:find("sec456", 1, true))
+            test.contains(clean_msg, "[redacted]")
+            test.is_nil(clean_data.error.message:find("ya29.secret-token-xyz", 1, true))
+        end)
+
+        test.it("validates and percent-encodes URL path segments", function()
+            local ok_seg, ok_err = transport.path_segment("abc-123_XYZ", "id")
+            test.is_nil(ok_err)
+            test.eq(ok_seg, "abc-123_XYZ")
+
+            local holiday, holiday_err = transport.path_segment("en.usa#holiday@group.v.calendar.google.com", "calendar_id", { allow_hash = true })
+            test.is_nil(holiday_err)
+            test.eq(holiday, "en.usa%23holiday%40group.v.calendar.google.com")
+
+            for _, bad in ipairs({ "", ".", "..", "a..b", "a/b", "a\\b", "a?b", "a#b", "a\nb", "a\rb", "a\0b" }) do
+                local seg, err = transport.path_segment(bad, "id")
+                test.is_nil(seg)
+                test.not_nil(err)
+            end
         end)
     end)
 end

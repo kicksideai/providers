@@ -1,3 +1,3 @@
 local implementation = require("implementation")
 
-return { handler = implementation.handler }
+return { handler = implementation.write_handler }

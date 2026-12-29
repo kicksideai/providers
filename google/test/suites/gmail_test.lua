@@ -1,5 +1,6 @@
 local test = require("test")
 local gmail = require("gmail")
+local transport = require("transport")
 
 local function define_tests()
     test.describe("Gmail service", function()
@@ -76,6 +77,45 @@ local function define_tests()
             test.eq(record.threadId, "thread-1")
             test.eq(record.to, "bob@example.test")
             test.eq(record.body, body)
+        end)
+
+        test.it("rejects RFC 822 CR, LF, and NUL header injection before making any HTTP call", function()
+            local http_calls = 0
+            local orig_req = transport.request_json
+            transport.request_json = function(): any
+                http_calls = http_calls + 1
+                return { success = true, data = {} }
+            end
+            local conn: any = { access_token = "token" }
+            local fields = {
+                "from", "to", "cc", "bcc", "reply_to",
+                "message_id", "in_reply_to", "references", "idempotency_digest", "subject",
+            }
+            local payloads = {
+                "victim@example.test\r\nBcc: attacker@evil.test",
+                "victim@example.test\nBcc: attacker@evil.test",
+                "victim@example.test\rBcc: attacker@evil.test",
+                "victim@example.test\0Bcc: attacker@evil.test",
+            }
+            for _, field in ipairs(fields) do
+                for _, bad in ipairs(payloads) do
+                    local msg: any = { to = "ok@example.test", subject = "OK", body = "Body\r\nLine2" }
+                    msg[field] = bad
+                    local encoded, encode_err = gmail._encode_rfc822(msg)
+                    test.is_nil(encoded, field .. " must reject CR/LF/NUL")
+                    test.not_nil(encode_err)
+
+                    local created = gmail.create_draft(conn, msg)
+                    test.is_false(created.success, "create_draft must reject injected " .. field)
+                    test.eq(created.status_code, 400)
+
+                    local updated = gmail.update_draft(conn, "draft-1", msg)
+                    test.is_false(updated.success, "update_draft must reject injected " .. field)
+                    test.eq(updated.status_code, 400)
+                end
+            end
+            transport.request_json = orig_req
+            test.eq(http_calls, 0, "rejected header injections must make zero HTTP calls")
         end)
     end)
 end

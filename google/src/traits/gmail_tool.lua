@@ -69,7 +69,8 @@ local function draft_row(conn: any, entry: any, args: Args): (any?, any?, error?
     local r, err = gmail.get_draft(conn, entry.id, args.fields and "full" or "metadata", args.fields)
     if not r then return nil, nil, err end
     if not r.success then return nil, r, nil end
-    return args.fields and r.data or { id = r.data.id, message = gmail.message_row(r.data.message) }, nil, nil
+    local data: any = type(r.data) == "table" and r.data or {}
+    return args.fields and data or { id = data.id, message = gmail.message_row(data.message) }, nil, nil
 end
 
 local function compose(args: Args): any
@@ -137,28 +138,61 @@ local function compose_reply(conn: any, args: Args): (any?, any?, error?)
     return message, nil, nil
 end
 
+local READS: { [string]: boolean } = {
+    list_messages = true,
+    get_message = true,
+    list_threads = true,
+    get_thread = true,
+    list_labels = true,
+    list_drafts = true,
+    get_draft = true,
+}
 local WRITES: { [string]: boolean } = { create_draft = true, update_draft = true, delete_draft = true }
 
-local function handler(args: Args): (any?, error?)
-    local conn, err = transport.connect(connection_id(), WRITES[args.action])
+local function dispatch(args: Args, mode: string?): (any?, error?)
+    local input: any = type(args) == "table" and args or {}
+    local action = input.action
+    if mode == "read" then
+        if type(action) == "string" and WRITES[action] then
+            return tool_result.fail(errors.PERMISSION_DENIED,
+                "write action '" .. action .. "' is not permitted on read-only tool",
+                { code = "invalid_action", action = action })
+        end
+        if type(action) ~= "string" or not READS[action] then
+            return tool_result.domain_error("unknown read action '" .. tostring(action) .. "'",
+                { code = "invalid_action" })
+        end
+    elseif mode == "write" then
+        if type(action) == "string" and READS[action] then
+            return tool_result.fail(errors.PERMISSION_DENIED,
+                "read action '" .. action .. "' is not permitted on write tool",
+                { code = "invalid_action", action = action })
+        end
+        if type(action) ~= "string" or not WRITES[action] then
+            return tool_result.domain_error("unknown write action '" .. tostring(action) .. "'",
+                { code = "invalid_action" })
+        end
+    end
+
+    local is_write = mode == "write" or (mode == nil and type(action) == "string" and WRITES[action] == true)
+    local conn, err = transport.connect(connection_id(), is_write)
     if not conn then return nil, err end
 
-    local action = args.action
-    if action == "list_drafts" and args.metadata_headers ~= nil then
+    if action == "list_drafts" and input.metadata_headers ~= nil then
         return tool_result.domain_error("metadata_headers is supported for message/thread lists; the Gmail drafts API does not support it")
     end
 
     if action == "list_messages" then
-        local r, r_err = gmail.list_messages(conn, args.query, args.max_results, args.page_token)
+        local r, r_err = gmail.list_messages(conn, input.query, input.max_results, input.page_token)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        local page, failed, page_err = list_page(conn, r.data, "messages", message_row, args)
+        local page, failed, page_err = list_page(conn, r.data, "messages", message_row, input)
         if page_err then return nil, page_err end
         if failed then return google_error(failed) end
         return tool_result.ok(page)
 
     elseif action == "get_message" then
-        local message_id = args.message_id
+        local message_id = input.message_id
         if not message_id then return tool_result.domain_error("message_id required") end
         local r, r_err = gmail.get_message(conn, message_id)
         if not r then return nil, r_err end
@@ -166,73 +200,76 @@ local function handler(args: Args): (any?, error?)
         return tool_result.ok(gmail.message_record(r.data))
 
     elseif action == "list_threads" then
-        local r, r_err = gmail.list_threads(conn, args.query, args.max_results, args.page_token)
+        local r, r_err = gmail.list_threads(conn, input.query, input.max_results, input.page_token)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        local page, failed, page_err = list_page(conn, r.data, "threads", thread_row, args)
+        local page, failed, page_err = list_page(conn, r.data, "threads", thread_row, input)
         if page_err then return nil, page_err end
         if failed then return google_error(failed) end
         return tool_result.ok(page)
 
     elseif action == "get_thread" then
-        local thread_id = args.thread_id
+        local thread_id = input.thread_id
         if not thread_id then return tool_result.domain_error("thread_id required") end
         local r, r_err = gmail.get_thread(conn, thread_id)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
+        local data: any = type(r.data) == "table" and r.data or {}
         local thread: any = {}
-        for key, value in pairs(r.data) do thread[key] = value end
+        for key, value in pairs(data) do thread[key] = value end
         local messages: { any } = {}
-        for _, m in ipairs(r.data.messages or {}) do messages[#messages + 1] = gmail.message_record(m) end
+        local raw_messages = type(data.messages) == "table" and data.messages or {}
+        for _, m in ipairs(raw_messages) do messages[#messages + 1] = gmail.message_record(m) end
         thread.messages = messages
-        return thread
+        return tool_result.ok(thread)
 
     elseif action == "list_labels" then
-        local limit = args.max_results or 10
-        local offset = args.page_token == nil and 0 or tonumber(args.page_token)
+        local limit = input.max_results or 10
+        local offset = input.page_token == nil and 0 or tonumber(input.page_token)
         if type(limit) ~= "number" or limit < 1 or limit > 500 or limit ~= math.floor(limit) then
             return tool_result.domain_error("max_results must be an integer between 1 and 500")
         end
         if not offset or offset < 0 or offset ~= math.floor(offset) then
             return tool_result.domain_error("page_token must be a nonnegative label offset")
         end
-        local r, r_err = gmail.list_labels(conn, args.fields)
+        local r, r_err = gmail.list_labels(conn, input.fields)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        local labels = r.data and r.data.labels or {}
+        local labels = type(r.data) == "table" and type(r.data.labels) == "table" and r.data.labels or {}
         local rows: {any} = {}
         for index = offset + 1, math.min(#labels, offset + limit) do
             local label = labels[index]
-            rows[#rows + 1] = args.fields and label or {id = label.id, name = label.name, type = label.type}
+            rows[#rows + 1] = input.fields and label or {id = label.id, name = label.name, type = label.type}
         end
         return {success = true, labels = rows,
             next_page_token = offset + #rows < #labels and tostring(offset + #rows) or nil}
 
     elseif action == "list_drafts" then
-        local r, r_err = gmail.list_drafts(conn, args.max_results, args.page_token)
+        local r, r_err = gmail.list_drafts(conn, input.max_results, input.page_token)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        local page, failed, page_err = list_page(conn, r.data, "drafts", draft_row, args)
+        local page, failed, page_err = list_page(conn, r.data, "drafts", draft_row, input)
         if page_err then return nil, page_err end
         if failed then return google_error(failed) end
         return tool_result.ok(page)
 
     elseif action == "get_draft" then
-        local draft_id = args.draft_id
+        local draft_id = input.draft_id
         if not draft_id then return tool_result.domain_error("draft_id required") end
         local r, r_err = gmail.get_draft(conn, draft_id)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
+        local data: any = type(r.data) == "table" and r.data or {}
         local draft: any = {}
-        for key, value in pairs(r.data) do draft[key] = value end
-        draft.message = gmail.message_record(r.data.message)
-        return draft
+        for key, value in pairs(data) do draft[key] = value end
+        draft.message = gmail.message_record(data.message)
+        return tool_result.ok(draft)
 
     elseif action == "create_draft" then
-        if not (args.to or args.subject or args.body or args.html) then
+        if not (input.to or input.subject or input.body or input.html) then
             return tool_result.domain_error("provide at least one of to, subject, body, html")
         end
-        local message, failed, m_err = compose_reply(conn, args)
+        local message, failed, m_err = compose_reply(conn, input)
         if m_err then return nil, m_err end
         if failed then return failed end
         local r, r_err = gmail.create_draft(conn, message)
@@ -241,9 +278,9 @@ local function handler(args: Args): (any?, error?)
         return tool_result.ok(r.data)
 
     elseif action == "update_draft" then
-        local draft_id = args.draft_id
+        local draft_id = input.draft_id
         if not draft_id then return tool_result.domain_error("draft_id required") end
-        local message, failed, m_err = compose_reply(conn, args)
+        local message, failed, m_err = compose_reply(conn, input)
         if m_err then return nil, m_err end
         if failed then return failed end
         local r, r_err = gmail.update_draft(conn, draft_id, message)
@@ -252,7 +289,7 @@ local function handler(args: Args): (any?, error?)
         return tool_result.ok(r.data)
 
     elseif action == "delete_draft" then
-        local draft_id = args.draft_id
+        local draft_id = input.draft_id
         if not draft_id then return tool_result.domain_error("draft_id required") end
         local r, r_err = gmail.delete_draft(conn, draft_id)
         if not r then return nil, r_err end
@@ -264,4 +301,16 @@ local function handler(args: Args): (any?, error?)
     end
 end
 
-return { handler = handler }
+local function handler(args: Args): (any?, error?)
+    return dispatch(args, nil)
+end
+
+local function read_handler(args: Args): (any?, error?)
+    return dispatch(args, "read")
+end
+
+local function write_handler(args: Args): (any?, error?)
+    return dispatch(args, "write")
+end
+
+return { handler = handler, read_handler = read_handler, write_handler = write_handler }

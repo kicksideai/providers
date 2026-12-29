@@ -12,7 +12,7 @@ return {request = function(method: string, endpoint: string, options: any): (any
                 upstream = options.headers.Authorization}})
     end
     if endpoint:find("deadline.example", 1, true) then
-        return {status_code = 200, body = json.encode({timeout = options.timeout})}, nil
+        return {status_code = 200, body = json.encode({timeout = options.timeout, max_response_body = options.max_response_body})}, nil
     end
     if endpoint:find("private.example", 1, true) then
         endpoint = endpoint:gsub("127%.0%.0%.1", "127.0.0.2"):gsub("private%.example", "empty.example")
