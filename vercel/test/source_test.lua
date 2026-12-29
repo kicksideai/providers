@@ -409,7 +409,18 @@ local function define_tests()
                 test.is_false(rl.success)
                 test.eq(rl.error.code, "rate_limited")
                 test.is_true(rl.error.retriable)
-                test.eq(rl.retry_after_ms, 7000)
+                test.eq(rl.error.retry_after_ms, 7000)
+                test.is_nil(rl.retry_after_ms)
+            end)
+
+            -- Huge Retry-After header must be clamped to 300000 ms
+            with_mocks(cfg, function()
+                return { status_code = 429, headers = { ["Retry-After"] = "999999" }, body = '{"error":{"code":"rate_limited","message":"Too many requests"}}' }, nil
+            end, function()
+                local rl, rle = pull_core.pull({ cursor = nil, limit = 10, config = { connection_id = "conn-1" } })
+                test.is_nil(rle)
+                test.is_false(rl.success)
+                test.eq(rl.error.retry_after_ms, 300000)
             end)
 
             with_mocks(cfg, function()
@@ -432,6 +443,116 @@ local function define_tests()
                 test.is_true(down.error.retriable)
                 test.is_true(tostring(down.error.message):find(stub_token, 1, true) == nil)
             end)
+        end)
+
+        test.it("short-circuits prev_pending polling on 429/401, retains newest 50 pending builds, forwards req.deadline, and omits occurred_at when created_at missing", function()
+            local cfg = { token = stub_token, access_mode = "read_only" }
+            local five_pending = {
+                { id = "dpl_p1", state = "BUILDING" },
+                { id = "dpl_p2", state = "BUILDING" },
+                { id = "dpl_p3", state = "BUILDING" },
+                { id = "dpl_p4", state = "BUILDING" },
+                { id = "dpl_p5", state = "BUILDING" },
+            }
+
+            -- 429 short-circuit: must stop after 1 HTTP call
+            local calls_429 = 0
+            with_mocks(cfg, function()
+                calls_429 = calls_429 + 1
+                return { status_code = 429, headers = { ["Retry-After"] = "5" }, body = '{"error":{"code":"rate_limited","message":"Slow down"}}' }, nil
+            end, function()
+                local res, err = pull_core.pull({
+                    cursor = { high_water_ms = 1730000100000, pending = five_pending },
+                    limit = 10,
+                    config = { connection_id = "conn-1" },
+                })
+                test.is_nil(err)
+                test.is_false(res.success)
+                test.eq(calls_429, 1)
+                test.eq(res.error.code, "rate_limited")
+                test.eq(res.error.retry_after_ms, 5000)
+            end)
+
+            -- 401 short-circuit: must stop after 1 HTTP call
+            local calls_401 = 0
+            with_mocks(cfg, function()
+                calls_401 = calls_401 + 1
+                return { status_code = 401, body = '{"error":{"code":"forbidden","message":"Revoked"}}' }, nil
+            end, function()
+                local res, err = pull_core.pull({
+                    cursor = { high_water_ms = 1730000100000, pending = five_pending },
+                    limit = 10,
+                    config = { connection_id = "conn-1" },
+                })
+                test.is_nil(err)
+                test.is_false(res.success)
+                test.eq(calls_401, 1)
+                test.eq(res.error.code, "auth_expired")
+                test.is_true(res.error.auth_expired)
+            end)
+
+            -- >50 pending eviction: seed 50 old BUILDING builds, poll returns 3 new BUILDING builds -> retains newest 50
+            local fifty_old = {}
+            for i = 1, 50 do
+                fifty_old[i] = { id = string.format("dpl_old_%02d", i), state = "BUILDING" }
+            end
+            with_mocks(cfg, function(_method, url)
+                if url:find("/v13/deployments/", 1, true) then
+                    local id = url:match("/v13/deployments/([^%?]+)")
+                    return {
+                        status_code = 200,
+                        body = json.encode({ id = id, name = "web-prod", projectId = "prj_web", readyState = "BUILDING", createdAt = 1730000000000 }),
+                    }, nil
+                end
+                return {
+                    status_code = 200,
+                    body = json.encode({
+                        deployments = {
+                            { uid = "dpl_new_3", name = "web-prod", projectId = "prj_web", readyState = "BUILDING", createdAt = 1730000300000 },
+                            { uid = "dpl_new_2", name = "web-prod", projectId = "prj_web", readyState = "BUILDING", createdAt = 1730000200000 },
+                            { uid = "dpl_new_1", name = "web-prod", projectId = "prj_web", readyState = "BUILDING", createdAt = 1730000100000 },
+                        },
+                        pagination = { count = 3, next = nil },
+                    }),
+                }, nil
+            end, function()
+                local res, err = pull_core.pull({
+                    cursor = { high_water_ms = 1730000050000, pending = fifty_old },
+                    limit = 10,
+                    config = { connection_id = "conn-1" },
+                })
+                test.is_nil(err)
+                test.is_true(res.success)
+                test.not_nil(res.next_cursor.pending)
+                test.eq(#res.next_cursor.pending, 50)
+                test.eq(res.next_cursor.pending[1].id, "dpl_new_3")
+                test.eq(res.next_cursor.pending[2].id, "dpl_new_2")
+                test.eq(res.next_cursor.pending[3].id, "dpl_new_1")
+                test.eq(res.next_cursor.pending[4].id, "dpl_old_01")
+                test.eq(res.next_cursor.pending[50].id, "dpl_old_47")
+            end)
+
+            -- req.deadline forwarding in pull_keys (and pull)
+            local seen_deadlines = {}
+            local fake_svc = {
+                list_deployments = function(_cid, _args, dl)
+                    seen_deadlines[#seen_deadlines + 1] = dl
+                    return { success = true, deployments = {}, next_until = nil }, nil
+                end,
+            }
+            local dl_res, dl_err = pull_core.pull_keys({
+                cursor = nil,
+                limit = 10,
+                deadline = "2030-01-01T00:00:00Z",
+                config = { connection_id = "conn-1" },
+            }, nil, { service = fake_svc })
+            test.is_nil(dl_err)
+            test.is_true(dl_res.success)
+            test.eq(seen_deadlines[1], "2030-01-01T00:00:00Z")
+
+            -- Deterministic item_from: missing/0 created_at omits occurred_at instead of calling time.now()
+            local item_no_ts = pull_core.item_from({ id = "dpl_nots", name = "web", state = "READY" })
+            test.is_nil(item_no_ts.occurred_at)
         end)
     end)
 end

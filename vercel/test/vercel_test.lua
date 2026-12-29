@@ -198,6 +198,18 @@ local function define_tests()
                         status_code = 200,
                         body = json.encode({ id = "dpl_other", name = "other-app", projectId = "prj_other", readyState = "READY", target = "production" }),
                     }, nil
+                elseif url:find("/v13/deployments/my-app-preview.vercel.app", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({ id = "dpl_pinned_42", name = "web-prod", projectId = "prj_web", readyState = "READY", target = "preview" }),
+                    }, nil
+                elseif url:find("/v3/deployments/dpl_pinned_42/events", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            { id = "ev_pin", type = "stdout", text = "Pinned build event", created = 1730000100200 },
+                        }),
+                    }, nil
                 elseif url:find("/v3/deployments/dpl_ok1/events", 1, true) then
                     return {
                         status_code = 200,
@@ -230,6 +242,13 @@ local function define_tests()
                 test.eq(#evs.events, 1)
                 test.is_true(evs.events[1].text:find(stub_token, 1, true) == nil)
                 test.is_true(evs.events[1].text:find("[REDACTED]", 1, true) ~= nil)
+
+                -- Mutable hostname alias must pin resolved immutable deployment.id (dpl_pinned_42) for /events
+                local pin_evs, pin_err = service.get_deployment_events("conn-1", { deployment_id = "my-app-preview.vercel.app" })
+                test.is_nil(pin_err)
+                test.eq(pin_evs.deployment_id, "dpl_pinned_42")
+                test.eq(#pin_evs.events, 1)
+                test.eq(pin_evs.events[1].text, "Pinned build event")
 
                 -- Account-wide list_domains denied when allowlist is active
                 local denied_dom, ddom_err = service.list_domains("conn-1", {})
@@ -400,7 +419,7 @@ local function define_tests()
                 test.is_true(saw_write)
             end)
 
-            -- Even when allowed_project_ids is unset, cross-project deployment_id mismatch must be rejected
+            -- Even when allowed_project_ids is unset, cross-project deployment_id mismatch must be rejected on promote AND redeploy
             with_mocks({ token = stub_token, access_mode = "read_write" }, function(method, url)
                 if method == "GET" and url:find("/v13/deployments/dpl_other", 1, true) then
                     return { status_code = 200, body = json.encode({ id = "dpl_other", name = "other-app", projectId = "prj_other" }) }, nil
@@ -412,6 +431,24 @@ local function define_tests()
                 local mm, mme = service.promote_deployment("conn-1", { project_id = "prj_web", deployment_id = "dpl_other", confirm = true })
                 test.is_nil(mm)
                 test.eq(mme:kind(), errors.PERMISSION_DENIED)
+
+                local rd_mm, rd_mme = service.redeploy("conn-1", { project_id = "prj_web", deployment_id = "dpl_other", name = "web-prod" })
+                test.is_nil(rd_mm)
+                test.eq(rd_mme:kind(), errors.PERMISSION_DENIED)
+            end)
+
+            -- Redeploy with allowed_project_ids containing two projects must reject mixing dpl from prj_a with project_id = prj_b
+            with_mocks({ token = stub_token, access_mode = "read_write", allowed_project_ids = "prj_a, prj_b" }, function(method, url)
+                if method == "GET" and url:find("/v13/deployments/dpl_a1", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "dpl_a1", name = "app-a", projectId = "prj_a" }) }, nil
+                elseif method == "GET" and url:find("/v9/projects/prj_b", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "prj_b", name = "app-b" }) }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected: " .. method .. " " .. url })
+            end, function()
+                local mix, mix_err = service.redeploy("conn-1", { project_id = "prj_b", deployment_id = "dpl_a1" })
+                test.is_nil(mix)
+                test.eq(mix_err:kind(), errors.PERMISSION_DENIED)
             end)
         end)
 

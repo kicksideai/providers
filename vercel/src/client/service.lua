@@ -101,12 +101,17 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
     }, nil
 end
 
+local function project_not_allowed_error(msg: string?): error
+    return errors.new({
+        kind = errors.PERMISSION_DENIED,
+        details = { reason = "project_not_allowed" },
+        message = msg or "Project is not permitted by connection allowed_project_ids",
+    })
+end
+
 local function assert_project_allowed(conn: any, project_id: any, project_name: any): error?
     if not url_guard.project_allowed(project_id, project_name, conn.allowed_projects) then
-        return errors.new({
-            kind = errors.PERMISSION_DENIED,
-            message = "Project is not permitted by connection allowed_project_ids",
-        })
+        return project_not_allowed_error()
     end
     return nil
 end
@@ -241,26 +246,17 @@ local function check_project_ref_allowed(conn: any, project_ref: string, deadlin
     -- Fast fail-closed denial without upstream HTTP when ref is an explicit prj_* ID
     -- and the allowlist contains only prj_* IDs.
     if lower_ref:sub(1, 4) == "prj_" and not url_guard.has_non_id_entries(allowed) then
-        return nil, nil, errors.new({
-            kind = errors.PERMISSION_DENIED,
-            message = "Project is not permitted by connection allowed_project_ids",
-        })
+        return nil, nil, project_not_allowed_error()
     end
     -- Resolve authoritative project record to handle ID vs name allowlist entries.
     local pres, perr = M._api.get_project(conn, project_ref, deadline)
     if not pres then return nil, nil, perr end
     if not pres.success then
-        return nil, nil, errors.new({
-            kind = errors.PERMISSION_DENIED,
-            message = "Project is not permitted by connection allowed_project_ids",
-        })
+        return nil, nil, project_not_allowed_error()
     end
     local proj = normalize_project(pres.data)
     if not url_guard.project_allowed(proj.id, proj.name, allowed) then
-        return nil, nil, errors.new({
-            kind = errors.PERMISSION_DENIED,
-            message = "Project is not permitted by connection allowed_project_ids",
-        })
+        return nil, nil, project_not_allowed_error()
     end
     return (proj.id ~= "" and proj.id or project_ref), proj, nil
 end
@@ -310,10 +306,7 @@ local function verify_deployment_in_allowlist(conn: any, deployment_ref: string,
         local allowed_ok, a_err = deployment_project_allowed(conn, dep.project_id, deadline, nil)
         if a_err then return nil, a_err end
         if not allowed_ok then
-            return nil, errors.new({
-                kind = errors.PERMISSION_DENIED,
-                message = "Deployment project is not permitted by connection allowed_project_ids",
-            })
+            return nil, project_not_allowed_error("Deployment project is not permitted by connection allowed_project_ids")
         end
     end
     return { success = true, deployment = dep }, nil
@@ -574,14 +567,19 @@ function M.get_deployment_events(connection_id: any, args: any, deadline: string
     local dep_ref, id_err = url_guard.validate_deployment_ref(a.deployment_id or a.id_or_url, "deployment_id")
     if not dep_ref then return nil, id_err end
 
+    local target_dep_id: string = dep_ref :: string
     if conn.allowed_projects then
         local check, c_err = verify_deployment_in_allowlist(conn, dep_ref :: string, deadline)
         if not check then return nil, c_err end
         if not check.success then return check, nil end
+        -- Pin the resolved immutable deployment ID rather than re-querying a mutable hostname/alias.
+        if type(check.deployment) == "table" and type(check.deployment.id) == "string" and check.deployment.id ~= "" then
+            target_dep_id = check.deployment.id
+        end
     end
 
     local limit = clamp_int(a.limit, 100, 1, MAX_EVENTS)
-    local res, r_err = M._api.get_deployment_events(conn, dep_ref :: string, {
+    local res, r_err = M._api.get_deployment_events(conn, target_dep_id, {
         limit = limit,
         direction = a.direction,
         builds = a.builds == true,
@@ -600,7 +598,7 @@ function M.get_deployment_events(connection_id: any, args: any, deadline: string
     end
     return {
         success = true,
-        deployment_id = dep_ref,
+        deployment_id = target_dep_id,
         events = out,
         truncated = #rows > limit or nil,
     }, nil
@@ -710,21 +708,28 @@ function M.redeploy(connection_id: any, args: any, deadline: string?): (any?, er
     if type(a.project_id) == "string" and trim(a.project_id) ~= "" then
         local pref, p_err = url_guard.validate_project_ref(a.project_id, "project_id")
         if not pref then return nil, p_err end
-        local canonical_ref, _, allow_err = check_project_ref_allowed(conn, pref :: string, deadline)
-        if not canonical_ref then return nil, allow_err end
-        project_id = canonical_ref
-    end
-
-    -- Verify the source deployment itself belongs to an allowed project when allowlist is active,
-    -- or resolve its name when the caller omitted name.
-    if conn.allowed_projects or project_name == "" then
+        local target_project_id, dep_or_fail, v_err = verify_deployment_belongs_to_project(
+            conn,
+            pref :: string,
+            dep_id :: string,
+            deadline
+        )
+        if v_err then return nil, v_err end
+        if not target_project_id then return dep_or_fail, nil end
+        project_id = target_project_id
+        if project_name == "" and type(dep_or_fail) == "table" then
+            project_name = (dep_or_fail :: { [string]: any }).name or ""
+        end
+    elseif conn.allowed_projects or project_name == "" then
+        -- Verify the source deployment belongs to an allowed project when allowlist is active,
+        -- or resolve its name when the caller omitted name.
         local existing, ex_err = verify_deployment_in_allowlist(conn, dep_id :: string, deadline)
         if not existing then return nil, ex_err end
         if not existing.success then return existing, nil end
         if project_name == "" then
             project_name = existing.deployment.name or ""
         end
-        if not project_id and existing.deployment.project_id then
+        if existing.deployment.project_id then
             project_id = existing.deployment.project_id
         end
     end

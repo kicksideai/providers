@@ -37,7 +37,7 @@ MCP presets: `kickside.vercel.traits:preset.reader` (8 read tools) and `kickside
 - **Secret-free environment variable inspection:** `list_env_vars` returns ONLY metadata (`id`, `key`, `type`, `target`, `updatedAt`) and **never** returns `value` for any environment variable (`plain`, `encrypted`, `secret`, `sensitive`, or `system`). `upsert_env_var` never echoes submitted values back.
 - **Strict HTTPS:443 origin allowlist:** Function-scoped policies deny `http_client.private_ip` and plain `http://` requests, and `url_guard` enforces `https://api.vercel.com` on port `443`, blocks redirects, userinfo, fragments, and path traversal, and redacts Bearer tokens and `5xx` upstream bodies.
 - **Read-only default & project allowlist:** Connections default to `read_only`. Writes require component `WRITE` ACL, `access_mode == "read_write"`, human approval, and matching `allowed_project_ids` when set.
-- **Exact-ID least privilege:** `module_access`, `module_runtime`, `reader_tools`, and `operator_tools` enumerate exact entry IDs with zero `*` wildcards.
+- **Exact-ID least privilege:** `module_access`, `module_runtime`, `reader_tools`, `deployer_tools`, and `operator_tools` enumerate exact entry IDs with zero `*` wildcards.
 
 ### Instance endpoints
 

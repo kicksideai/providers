@@ -17,6 +17,7 @@ M.MAX_RESPONSE_BYTES = 1024 * 1024
 M.DEFAULT_TIMEOUT_SECONDS = 15
 M.MIN_TIMEOUT_SECONDS = 5
 M.MAX_TIMEOUT_SECONDS = 120
+M.MAX_RETRY_AFTER_MS = 300000
 
 local function trim(v: any): string
     if type(v) ~= "string" then return "" end
@@ -97,7 +98,7 @@ local function parse_retry_after_ms(headers: any): number?
     if not raw then return nil end
     local sec = tonumber(trim(raw))
     if sec and sec == sec and sec > 0 then
-        return math.floor(sec * 1000)
+        return math.min(M.MAX_RETRY_AFTER_MS, math.floor(sec * 1000))
     end
     return nil
 end

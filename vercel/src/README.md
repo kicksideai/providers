@@ -20,4 +20,4 @@ Connect your Vercel account or team to KickSide to inspect projects, deployments
 - **Zero secret value exposure:** `list_env_vars` strips `value` unconditionally and returns only `{ id, key, type, target, updatedAt }`.
 - **Transport hardening:** Every outbound HTTP function enforces `deny_private_http`, `deny_plain_http`, `https:443` on `api.vercel.com`, redirect rejection, Bearer token redaction, and `5xx` body redaction.
 - **Explicit confirmation & approval:** All 5 mutating tools declare `approval: { required: true, approve_all: true }`, and `VercelPromoteDeployment`, `VercelRollbackDeployment`, and `VercelUpsertEnvVar` additionally require `confirm: true`.
-- **Least-privilege policies:** `module_access`, `module_runtime`, `reader_tools`, and `operator_tools` enumerate exact entry IDs with zero `*` wildcards.
+- **Least-privilege policies:** `module_access`, `module_runtime`, `reader_tools`, `deployer_tools`, and `operator_tools` enumerate exact entry IDs with zero `*` wildcards; tool access is strictly split across `reader_tools`, `deployer_tools`, and `operator_tools` (`intent: tool_access`).

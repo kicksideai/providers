@@ -57,10 +57,11 @@ entries:
             help: Optional Vercel webhook integration secret used for constant-time HMAC-SHA1 x-vercel-signature verification.
           - key: timeout_seconds
             label: Request timeout (seconds)
-            type: number
+            type: text
             required: false
             advanced: true
-            default: 15
+            default: "15"
+            placeholder: "15"
             help: HTTP request timeout in seconds (5–120).
     contracts:
       - contract: kickside.contract:component

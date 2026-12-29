@@ -1,11 +1,12 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Shared kickside.data:pullable implementation for Vercel deployment records.
--- Tracks non-terminal deployments across polls so state transitions
+-- Tracks non-terminal deployments across polls (retaining newest MAX_PENDING
+-- entries and short-circuiting on 401/403/429) so state transitions
 -- (QUEUED/INITIALIZING/BUILDING -> READY/ERROR/CANCELED) are never dropped by
 -- Vercel's createdAt-based `since` filter, loops internally across filtered-out
 -- pages (emitting retry_after_ms when bounded cap is hit with empty items),
--- honors backfill_since, supports reconcile pull_keys, and maps errors to the
--- canonical kickside.data DataError taxonomy.
+-- honors backfill_since and req.deadline, supports reconcile pull_keys, and
+-- maps errors to the canonical kickside.data DataError taxonomy.
 
 local ctx = require("ctx")
 local time = require("time")
@@ -47,14 +48,13 @@ local function data_failure(code: string, message: string, retriable: boolean, s
         auth_expired = (code == "auth_expired"),
         scope = scope,
     }
-    local out: { [string]: any } = {
+    if retry_after_ms ~= nil then
+        err_obj.retry_after_ms = retry_after_ms
+    end
+    return {
         success = false,
         error = err_obj,
     }
-    if retry_after_ms ~= nil then
-        out.retry_after_ms = retry_after_ms
-    end
-    return out
 end
 
 local function failure_from_result(result: any, action: string): { [string]: any }
@@ -79,6 +79,14 @@ local function failure_from_result(result: any, action: string): { [string]: any
     return data_failure("provider_error", msg, false, "provider")
 end
 
+local function is_project_not_allowed_error(err: error?): boolean
+    if not err or not errors.is(err, errors.PERMISSION_DENIED) then return false end
+    local ok, details = pcall(function()
+        return (err :: any):details()
+    end)
+    return ok and type(details) == "table" and (details :: { [string]: any }).reason == "project_not_allowed"
+end
+
 local function parse_since_ms(raw: any): (number?, string?)
     if raw == nil then return nil, nil end
     if type(raw) == "number" then
@@ -98,10 +106,10 @@ local function parse_since_ms(raw: any): (number?, string?)
     return math.floor(parsed:unix() * 1000), nil
 end
 
-local function ms_to_rfc3339(ms: any): string
+local function ms_to_rfc3339(ms: any): string?
     local n = tonumber(ms)
     if not n or n ~= n or n <= 0 then
-        return time.now():utc():format(time.RFC3339)
+        return nil
     end
     local sec = math.floor(n / 1000)
     local nsec = math.floor((n % 1000) * 1000000)
@@ -165,17 +173,28 @@ local function load_pending(raw: any): { { id: string, state: string } }
     return out
 end
 
-local function encode_pending(pending_map: { [string]: string }, order: { string }): { { id: string, state: string } }?
+-- Encodes pending entries newest-first (freshly discovered non-terminal builds
+-- first, followed by surviving carried entries) and caps at MAX_PENDING so
+-- older stuck builds are evicted instead of starving newly created deployments.
+local function encode_pending(
+    pending_map: { [string]: string },
+    fresh_order: { string },
+    carried_order: { string }
+): { { id: string, state: string } }?
     local out: { { id: string, state: string } } = {}
     local seen: { [string]: boolean } = {}
-    for _, id in ipairs(order) do
-        local st = pending_map[id]
-        if st and not seen[id] then
-            seen[id] = true
-            out[#out + 1] = { id = id, state = st }
-            if #out >= MAX_PENDING then break end
+    local function append_list(order: { string })
+        for _, id in ipairs(order) do
+            if #out >= MAX_PENDING then return end
+            local st = pending_map[id]
+            if st and not seen[id] then
+                seen[id] = true
+                out[#out + 1] = { id = id, state = st }
+            end
         end
     end
+    append_list(fresh_order)
+    append_list(carried_order)
     if #out == 0 then return nil end
     return out
 end
@@ -218,21 +237,28 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
         since_ts = backfill_ms
     end
 
+    -- Prefer ctx deadline; fall back to req.deadline (matches platform round/pull.lua).
     local deadline_raw = ctx.get("deadline")
-    local deadline: string? = type(deadline_raw) == "string" and deadline_raw or nil
+    if type(deadline_raw) ~= "string" or deadline_raw == "" then
+        deadline_raw = r.deadline
+    end
+    local deadline: string? = (type(deadline_raw) == "string" and deadline_raw ~= "") and deadline_raw or nil
 
     local items: { any } = {}
     local emitted_ids: { [string]: boolean } = {}
     local pending_map: { [string]: string } = {}
-    local pending_order: { string } = {}
+    local fresh_pending_order: { string } = {}
+    local carried_pending_order: { string } = {}
 
-    local function track_pending(id: string, st: string)
+    local function track_pending(id: string, st: string, is_fresh: boolean)
         if id == "" or TERMINAL_STATES[st] then
             pending_map[id] = nil
             return
         end
-        if not pending_map[id] then
-            pending_order[#pending_order + 1] = id
+        if is_fresh then
+            fresh_pending_order[#fresh_pending_order + 1] = id
+        else
+            carried_pending_order[#carried_pending_order + 1] = id
         end
         pending_map[id] = st
     end
@@ -245,14 +271,15 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
         for _, entry in ipairs(prev_pending) do
             local dep_res, dep_err = svc.get_deployment(component_id, { deployment_id = entry.id }, deadline)
             if dep_err then
-                if errors.is(dep_err, errors.PERMISSION_DENIED) then
-                    -- Drop if project became disallowed; otherwise keep for retry on transient errors.
-                    if not tostring(dep_err):find("allowed_project_ids", 1, true) then
-                        return nil, dep_err
-                    end
-                elseif not errors.is(dep_err, errors.NOT_FOUND) then
+                if is_project_not_allowed_error(dep_err) then
+                    -- Project removed from allowed_project_ids: drop from pending.
+                elseif errors.is(dep_err, errors.PERMISSION_DENIED) then
+                    return nil, dep_err
+                elseif errors.is(dep_err, errors.NOT_FOUND) then
+                    return data_failure("not_found", tostring(dep_err), false, "connection"), nil
+                else
                     -- Transient error: keep in pending to retry on next poll.
-                    track_pending(entry.id, entry.state)
+                    track_pending(entry.id, entry.state, false)
                 end
             elseif type(dep_res) == "table" and dep_res.success == true and type(dep_res.deployment) == "table" then
                 local dep = dep_res.deployment :: { [string]: any }
@@ -266,17 +293,24 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
                     end
                 end
                 if not TERMINAL_STATES[new_state] then
-                    track_pending(entry.id, new_state)
+                    track_pending(entry.id, new_state, false)
                 end
-            elseif type(dep_res) == "table" and dep_res.status_code ~= 404 then
-                -- Rate limit / 5xx on single deployment check: keep pending for next cycle.
-                track_pending(entry.id, entry.state)
+            elseif type(dep_res) == "table" then
+                local st = tonumber(dep_res.status_code) or 0
+                if st == 401 or st == 403 or st == 429 or dep_res.error_kind == "rate_limited" then
+                    -- Short-circuit immediately on auth/rate-limit errors instead of
+                    -- burning remaining pending-poll HTTP calls.
+                    return failure_from_result(dep_res, "poll Vercel pending deployment"), nil
+                elseif st ~= 404 then
+                    -- Transient 5xx on single deployment check: keep pending for next cycle.
+                    track_pending(entry.id, entry.state, false)
+                end
             end
         end
     else
         -- Mid-pagination: preserve previously tracked pending IDs intact.
         for _, entry in ipairs(prev_pending) do
-            track_pending(entry.id, entry.state)
+            track_pending(entry.id, entry.state, false)
         end
     end
 
@@ -334,7 +368,7 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
                         if dep_id ~= "" then emitted_ids[dep_id] = true end
                     end
                     if dep_id ~= "" then
-                        track_pending(dep_id, dep_state)
+                        track_pending(dep_id, dep_state, true)
                     end
                     if created_ms > max_created then
                         max_created = created_ms
@@ -372,7 +406,7 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
     end
 
     local has_more = (next_until ~= nil) and (not reached_backfill_boundary)
-    local encoded_pending = encode_pending(pending_map, pending_order)
+    local encoded_pending = encode_pending(pending_map, fresh_pending_order, carried_pending_order)
     local next_cursor: { [string]: any }
     if has_more then
         next_cursor = {

@@ -40,8 +40,8 @@ local function define_tests()
             test.eq(by_key.allowed_project_ids.type, "text")
             test.eq(by_key.webhook_secret.type, "password")
             test.is_true(by_key.webhook_secret.advanced)
-            test.eq(by_key.timeout_seconds.type, "number")
-            test.eq(by_key.timeout_seconds.default, 15)
+            test.eq(by_key.timeout_seconds.type, "text")
+            test.eq(by_key.timeout_seconds.default, "15")
             test.is_true(by_key.timeout_seconds.advanced)
         end)
 
@@ -137,11 +137,12 @@ local function define_tests()
             end
         end)
 
-        test.it("uses exact entry IDs (zero wildcards) in module_access, module_runtime, reader_tools, and operator_tools", function()
+        test.it("uses exact entry IDs (zero wildcards) and enforces real reader/deployer/operator policy boundaries", function()
             for _, pol_id in ipairs({
                 "kickside.vercel.security:module_access",
                 "kickside.vercel.security:module_runtime",
                 "kickside.vercel.security:reader_tools",
+                "kickside.vercel.security:deployer_tools",
                 "kickside.vercel.security:operator_tools",
             }) do
                 local pol = assert(registry.get(pol_id), pol_id)
@@ -152,18 +153,57 @@ local function define_tests()
                 end
             end
 
-            local reader_pol = assert(registry.get("kickside.vercel.security:reader_tools"))
-            test.eq(reader_pol.meta.intent, "tool_access")
-            for _, res in ipairs(reader_pol.data.policy.resources) do
-                test.is_true(tostring(res):find("redeploy", 1, true) == nil)
-                test.is_true(tostring(res):find("promote", 1, true) == nil)
-                test.is_true(tostring(res):find("rollback", 1, true) == nil)
-                test.is_true(tostring(res):find("cancel", 1, true) == nil)
-                test.is_true(tostring(res):find("upsert", 1, true) == nil)
+            local actor = security.new_actor(uuid.v7(), {})
+            local mod_access = assert(security.policy("kickside.vercel.security:module_access"))
+            local mod_runtime = assert(security.policy("kickside.vercel.security:module_runtime"))
+            local reader_pol = assert(security.policy("kickside.vercel.security:reader_tools"))
+            local deployer_pol = assert(security.policy("kickside.vercel.security:deployer_tools"))
+            local operator_pol = assert(security.policy("kickside.vercel.security:operator_tools"))
+
+            test.eq(assert(registry.get("kickside.vercel.security:reader_tools")).meta.intent, "tool_access")
+            test.eq(assert(registry.get("kickside.vercel.security:deployer_tools")).meta.intent, "tool_access")
+            test.eq(assert(registry.get("kickside.vercel.security:operator_tools")).meta.intent, "tool_access")
+
+            -- module_access and module_runtime MUST NOT shadow *_tool policies
+            local all_tools = {
+                "kickside.vercel.traits:get_user_tool",
+                "kickside.vercel.traits:list_projects_tool",
+                "kickside.vercel.traits:get_project_tool",
+                "kickside.vercel.traits:list_deployments_tool",
+                "kickside.vercel.traits:get_deployment_tool",
+                "kickside.vercel.traits:get_deployment_events_tool",
+                "kickside.vercel.traits:list_domains_tool",
+                "kickside.vercel.traits:list_env_vars_tool",
+                "kickside.vercel.traits:redeploy_tool",
+                "kickside.vercel.traits:promote_deployment_tool",
+                "kickside.vercel.traits:rollback_deployment_tool",
+                "kickside.vercel.traits:cancel_deployment_tool",
+                "kickside.vercel.traits:upsert_env_var_tool",
+            }
+            for _, tool_id in ipairs(all_tools) do
+                test.eq(mod_access:evaluate(actor, "funcs.call", tool_id), "undefined", "module_access must not grant " .. tool_id)
+                test.eq(mod_runtime:evaluate(actor, "funcs.call", tool_id), "undefined", "module_runtime must not grant " .. tool_id)
             end
 
-            local operator_pol = assert(registry.get("kickside.vercel.security:operator_tools"))
-            test.eq(operator_pol.meta.intent, "tool_access")
+            -- reader_tools allows read tools only
+            test.eq(reader_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:list_projects_tool"), "allow")
+            test.eq(reader_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:redeploy_tool"), "undefined")
+            test.eq(reader_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:upsert_env_var_tool"), "undefined")
+
+            -- deployer_tools allows vercel_deployer, read tools, and the 4 deploy tools; denies env-var writes & operator entries
+            test.eq(deployer_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:vercel_deployer"), "allow")
+            test.eq(deployer_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:list_deployments_tool"), "allow")
+            test.eq(deployer_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:redeploy_tool"), "allow")
+            test.eq(deployer_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:promote_deployment_tool"), "allow")
+            test.eq(deployer_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:rollback_deployment_tool"), "allow")
+            test.eq(deployer_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:cancel_deployment_tool"), "allow")
+            test.eq(deployer_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:upsert_env_var_tool"), "undefined")
+            test.eq(deployer_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:vercel_operator"), "undefined")
+            test.eq(deployer_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:preset.operator"), "undefined")
+
+            -- operator_tools allows all 13 tools including upsert_env_var_tool
+            test.eq(operator_pol:evaluate(actor, "registry.get", "kickside.vercel.traits:vercel_operator"), "allow")
+            test.eq(operator_pol:evaluate(actor, "funcs.call", "kickside.vercel.traits:upsert_env_var_tool"), "allow")
 
             for _, sec_id in ipairs({
                 "kickside.vercel.security:secret_context_dispatch",

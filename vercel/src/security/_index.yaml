@@ -38,24 +38,6 @@ entries:
         - kickside.vercel.source:deployments
         - kickside.vercel.source:pull_deployments
         - kickside.vercel.source:pull_deployments_keys
-        - kickside.vercel.traits:vercel_reader
-        - kickside.vercel.traits:vercel_deployer
-        - kickside.vercel.traits:vercel_operator
-        - kickside.vercel.traits:preset.reader
-        - kickside.vercel.traits:preset.operator
-        - kickside.vercel.traits:get_user_tool
-        - kickside.vercel.traits:list_projects_tool
-        - kickside.vercel.traits:get_project_tool
-        - kickside.vercel.traits:list_deployments_tool
-        - kickside.vercel.traits:get_deployment_tool
-        - kickside.vercel.traits:get_deployment_events_tool
-        - kickside.vercel.traits:list_domains_tool
-        - kickside.vercel.traits:list_env_vars_tool
-        - kickside.vercel.traits:redeploy_tool
-        - kickside.vercel.traits:promote_deployment_tool
-        - kickside.vercel.traits:rollback_deployment_tool
-        - kickside.vercel.traits:cancel_deployment_tool
-        - kickside.vercel.traits:upsert_env_var_tool
         - kickside.vercel.docs:pages.overview_and_security
         - kickside.vercel.docs:pages.deployment_operations
         - kickside.vercel.docs:pages.release_automation_recipes
@@ -103,19 +85,6 @@ entries:
         - kickside.vercel.source:deployments
         - kickside.vercel.source:pull_deployments
         - kickside.vercel.source:pull_deployments_keys
-        - kickside.vercel.traits:get_user_tool
-        - kickside.vercel.traits:list_projects_tool
-        - kickside.vercel.traits:get_project_tool
-        - kickside.vercel.traits:list_deployments_tool
-        - kickside.vercel.traits:get_deployment_tool
-        - kickside.vercel.traits:get_deployment_events_tool
-        - kickside.vercel.traits:list_domains_tool
-        - kickside.vercel.traits:list_env_vars_tool
-        - kickside.vercel.traits:redeploy_tool
-        - kickside.vercel.traits:promote_deployment_tool
-        - kickside.vercel.traits:rollback_deployment_tool
-        - kickside.vercel.traits:cancel_deployment_tool
-        - kickside.vercel.traits:upsert_env_var_tool
       actions:
         - registry.get
         - registry.find
@@ -149,6 +118,32 @@ entries:
         - kickside.vercel.traits:get_deployment_events_tool
         - kickside.vercel.traits:list_domains_tool
         - kickside.vercel.traits:list_env_vars_tool
+      effect: allow
+
+  - name: deployer_tools
+    kind: security.policy
+    meta:
+      title: Vercel Deployer
+      surface: kickside.vercel
+      intent: tool_access
+      comment: Read access plus approval-gated Vercel deployment lifecycle operations (redeploy, promote, rollback, cancel) without environment variable write access.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.vercel.traits:vercel_deployer
+        - kickside.vercel.traits:get_user_tool
+        - kickside.vercel.traits:list_projects_tool
+        - kickside.vercel.traits:get_project_tool
+        - kickside.vercel.traits:list_deployments_tool
+        - kickside.vercel.traits:get_deployment_tool
+        - kickside.vercel.traits:get_deployment_events_tool
+        - kickside.vercel.traits:list_domains_tool
+        - kickside.vercel.traits:list_env_vars_tool
+        - kickside.vercel.traits:redeploy_tool
+        - kickside.vercel.traits:promote_deployment_tool
+        - kickside.vercel.traits:rollback_deployment_tool
+        - kickside.vercel.traits:cancel_deployment_tool
       effect: allow
 
   - name: operator_tools
