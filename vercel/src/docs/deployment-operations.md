@@ -26,9 +26,9 @@ Every mutating tool requires **four** independent gates before reaching Vercel:
 4. Project membership in `allowed_project_ids` (when configured).
 
 High-impact production mutations additionally require explicit `confirm: true`:
-- `VercelPromoteDeployment` — shifts live production traffic to a ready deployment.
+- `VercelPromoteDeployment` — calls Vercel's `POST /v10/projects/{idOrName}/promote/{deploymentId}` endpoint to shift live production domains to a ready **production-target** deployment (for example a staged production build created with `--skip-domain`). To promote a **preview** deployment to production, use `VercelRedeploy` with `target: "production"` instead.
 - `VercelRollbackDeployment` — immediately points production back to a previous deployment.
-- `VercelUpsertEnvVar` — creates or updates a project environment variable without echoing its value.
+- `VercelUpsertEnvVar` — creates or updates a project environment variable without echoing its value in the tool response (note: the submitted value passes through tool arguments and approval records; manage high-sensitivity secrets directly in Vercel or restrict operator access).
 
 ## Using `kickside.vercel:client` from Lua Modules
 

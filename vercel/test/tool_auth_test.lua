@@ -175,9 +175,13 @@ local function define_tests()
                 test.is_true(sec.meta.service_only, sec_id .. " must set service_only: true")
             end
 
+            -- Verify get_status delegates to base.get_status without secret_context_read or outbound HTTP policies
+            local status_fn = assert(registry.get("kickside.vercel.connection:get_status"))
+            local status_pols = status_fn.data and status_fn.data.security and status_fn.data.security.policies or {}
+            test.eq(#status_pols, 0, "get_status must delegate to base.get_status with no live HTTP/secret policies")
+
             -- Verify every outbound HTTP function.lua attaches deny_private_http and deny_plain_http
             local http_fns = {
-                "kickside.vercel.connection:get_status",
                 "kickside.vercel.connection:test_connection",
                 "kickside.vercel.connection:discover_resources",
                 "kickside.vercel.connection:get_user",

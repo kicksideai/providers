@@ -62,7 +62,11 @@ entries:
       require human approval and a connection configured with access_mode = read_write.
       VercelPromoteDeployment and VercelRollbackDeployment change live production
       traffic and require explicit confirm: true after verifying the target
-      project_id and deployment_id. Never attempt to read or modify secret env values
+      project_id and deployment_id. Note that VercelPromoteDeployment calls
+      Vercel's /v10/projects/{idOrName}/promote/{deploymentId} endpoint, which
+      applies to production-target deployments (such as staged production builds);
+      to promote a preview deployment to production, use VercelRedeploy with
+      target: "production". Never attempt to read or modify secret env values
       under this capability.
     tools:
       - kickside.vercel.traits:get_user_tool
@@ -102,7 +106,9 @@ entries:
       VercelRollbackDeployment, VercelCancelDeployment, VercelUpsertEnvVar) require
       human approval and access_mode = read_write. VercelPromoteDeployment,
       VercelRollbackDeployment, and VercelUpsertEnvVar additionally require explicit
-      confirm: true. Confirm project_id, deployment_id, target environment, and key
+      confirm: true. Note that VercelPromoteDeployment applies to production-target
+      deployments (use VercelRedeploy with target: "production" to promote a preview
+      deployment). Confirm project_id, deployment_id, target environment, and key
       names with the operator before triggering production mutations.
     tools:
       - kickside.vercel.traits:get_user_tool
@@ -430,7 +436,7 @@ entries:
       approval: { required: true, approve_all: true }
       title: Promote Vercel Deployment
       llm_alias: VercelPromoteDeployment
-      llm_description: Promote a ready Vercel deployment to production traffic. Requires human approval, explicit confirm=true, WRITE access, and read_write access_mode.
+      llm_description: Promote a ready production-target Vercel deployment (e.g. a staged production build) to live production domains via /v10/projects/{idOrName}/promote/{deploymentId}. To promote a preview deployment to production, use VercelRedeploy with target="production" instead. Requires human approval, explicit confirm=true, WRITE access, and read_write access_mode.
       mcp:
         required_scopes:
           - state.read

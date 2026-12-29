@@ -333,10 +333,7 @@ function M.list_env_vars(conn: any, project_ref: string, opts: { [string]: any }
     local ref, err = url_guard.validate_project_ref(project_ref, "project_id")
     if not ref then return nil, err end
     local o = type(opts) == "table" and (opts :: { [string]: any }) or {}
-    local params: { [string]: string? } = {
-        decrypt = "false",
-    }
-    if type(o.target) == "string" and trim(o.target) ~= "" then params.target = trim(o.target) end
+    local params: { [string]: string? } = {}
     if type(o.git_branch) == "string" and trim(o.git_branch) ~= "" then params.gitBranch = trim(o.git_branch) end
     return send_request(conn, "GET", "/v9/projects/" .. url_guard.encode_component(ref :: string) .. "/env", params, nil, true, deadline, nil)
 end

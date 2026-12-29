@@ -94,7 +94,7 @@ local function define_tests()
             end)
         end)
 
-        test.it("strips ALL env var values unconditionally on list_env_vars (hard secret redaction invariant)", function()
+        test.it("strips ALL env var values unconditionally and filters target client-side on list_env_vars", function()
             local cfg = {
                 token = stub_token,
                 team_id = "team_acme123",
@@ -109,15 +109,17 @@ local function define_tests()
             with_mocks(cfg, function(method, url)
                 test.eq(method, "GET")
                 test.is_true(url:find("/v9/projects/prj_web/env", 1, true) ~= nil)
-                test.is_true(url:find("decrypt=false", 1, true) ~= nil)
+                -- Must NOT send deprecated decrypt=false or unsupported target query params
+                test.is_true(url:find("decrypt=", 1, true) == nil)
+                test.is_true(url:find("target=", 1, true) == nil)
                 return {
                     status_code = 200,
                     body = json.encode({
                         envs = {
                             { id = "env_1", key = "PUBLIC_HOST", value = leaked_secrets[1], type = "plain", target = { "production" }, updatedAt = 1730000010000, decrypted = true },
                             { id = "env_2", key = "DATABASE_URL", value = leaked_secrets[2], type = "encrypted", target = { "production", "preview" }, updatedAt = 1730000020000 },
-                            { id = "env_3", key = "STRIPE_KEY", value = leaked_secrets[3], type = "sensitive", target = { "production" }, updatedAt = 1730000030000 },
-                            { id = "env_4", key = "JWT_SECRET", value = leaked_secrets[4], type = "secret", target = { "production" }, updatedAt = 1730000040000 },
+                            { id = "env_3", key = "PREVIEW_FLAG", value = leaked_secrets[3], type = "sensitive", target = { "preview" }, updatedAt = 1730000030000 },
+                            { id = "env_4", key = "DEV_JWT_SECRET", value = leaked_secrets[4], type = "secret", target = { "development" }, updatedAt = 1730000040000 },
                         },
                     }),
                 }, nil
@@ -139,6 +141,18 @@ local function define_tests()
                 local encoded = assert(json.encode(res))
                 for _, s in ipairs(leaked_secrets) do
                     test.is_true(encoded:find(s, 1, true) == nil, "secret leaked in list_env_vars output: " .. s)
+                end
+
+                -- Client-side target="production" filter excludes preview-only and development-only vars
+                local prod_res, prod_err = service.list_env_vars("conn-1", { project_id = "prj_web", target = "production" })
+                test.is_nil(prod_err)
+                test.is_true(prod_res.success)
+                test.eq(#prod_res.env_vars, 2)
+                test.eq(prod_res.env_vars[1].key, "PUBLIC_HOST")
+                test.eq(prod_res.env_vars[2].key, "DATABASE_URL")
+                local prod_encoded = assert(json.encode(prod_res))
+                for _, s in ipairs(leaked_secrets) do
+                    test.is_true(prod_encoded:find(s, 1, true) == nil)
                 end
             end)
         end)
@@ -261,7 +275,7 @@ local function define_tests()
             end
         end)
 
-        test.it("enforces confirm=true and WRITE ACL on promote, rollback, and upsert_env_var without echoing secret values", function()
+        test.it("enforces confirm=true, authoritative project/deployment allowlists, and WRITE ACL on mutations without echoing secrets", function()
             local cfg = {
                 token = stub_token,
                 team_id = "team_acme123",
@@ -270,8 +284,17 @@ local function define_tests()
             }
             local env_secret_val = "s3cr3t_API_KEY_xyz987654"
             with_mocks(cfg, function(method, url, opts)
-                if method == "GET" and url:find("/v13/deployments/dpl_old", 1, true) then
+                if method == "GET" and url:find("/v9/projects/web-prod", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "prj_web", name = "web-prod", framework = "nextjs" }) }, nil
+                elseif method == "GET" and url:find("/v13/deployments/dpl_old", 1, true) then
                     return { status_code = 200, body = json.encode({ id = "dpl_old", name = "web-prod", projectId = "prj_web" }) }, nil
+                elseif method == "GET" and url:find("/v13/deployments/dpl_new", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "dpl_new", name = "web-prod", projectId = "prj_web" }) }, nil
+                elseif method == "GET" and url:find("/v13/deployments/dpl_spoof", 1, true) then
+                    -- Mutable deployment.name tries to spoof allowed project ID/name while real projectId is foreign
+                    return { status_code = 200, body = json.encode({ id = "dpl_spoof", name = "prj_web", projectId = "prj_evil" }) }, nil
+                elseif method == "GET" and url:find("/v13/deployments/dpl_other", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "dpl_other", name = "other-app", projectId = "prj_other" }) }, nil
                 elseif method == "POST" and url:find("/v13/deployments", 1, true) then
                     return { status_code = 200, body = json.encode({ id = "dpl_new", name = "web-prod", projectId = "prj_web", readyState = "BUILDING" }) }, nil
                 elseif method == "POST" and url:find("/v10/projects/prj_web/promote/dpl_new", 1, true) then
@@ -319,6 +342,26 @@ local function define_tests()
                 test.is_nil(p_forb)
                 test.eq(pe_forb:kind(), errors.PERMISSION_DENIED)
 
+                -- Deployment belonging to another project (or spoofing name == allowed project ID) must fail on promote & rollback
+                local p_spoof, pe_spoof = service.promote_deployment("conn-1", { project_id = "prj_web", deployment_id = "dpl_spoof", confirm = true })
+                test.is_nil(p_spoof)
+                test.eq(pe_spoof:kind(), errors.PERMISSION_DENIED)
+
+                local rb_other, rbe_other = service.rollback_deployment("conn-1", { project_id = "prj_web", deployment_id = "dpl_other", confirm = true })
+                test.is_nil(rb_other)
+                test.eq(rbe_other:kind(), errors.PERMISSION_DENIED)
+
+                -- Also verify spoofed name is blocked on get_deployment
+                local gd_spoof, gde_spoof = service.get_deployment("conn-1", { deployment_id = "dpl_spoof" })
+                test.is_nil(gd_spoof)
+                test.eq(gde_spoof:kind(), errors.PERMISSION_DENIED)
+
+                -- Project name resolves consistently to allowed prj_web ID on promote
+                local pr_by_name, prn_err = service.promote_deployment("conn-1", { project_id = "web-prod", deployment_id = "dpl_new", confirm = true })
+                test.is_nil(prn_err)
+                test.is_true(pr_by_name.promoted)
+                test.eq(pr_by_name.project_id, "prj_web")
+
                 -- Valid writes succeed
                 local rd, rd_err = service.redeploy("conn-1", { deployment_id = "dpl_old", target = "production" })
                 test.is_nil(rd_err)
@@ -355,6 +398,20 @@ local function define_tests()
                     if mask == service._component.ACCESS.WRITE then saw_write = true end
                 end
                 test.is_true(saw_write)
+            end)
+
+            -- Even when allowed_project_ids is unset, cross-project deployment_id mismatch must be rejected
+            with_mocks({ token = stub_token, access_mode = "read_write" }, function(method, url)
+                if method == "GET" and url:find("/v13/deployments/dpl_other", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "dpl_other", name = "other-app", projectId = "prj_other" }) }, nil
+                elseif method == "GET" and url:find("/v9/projects/prj_web", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "prj_web", name = "web-prod" }) }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected: " .. method .. " " .. url })
+            end, function()
+                local mm, mme = service.promote_deployment("conn-1", { project_id = "prj_web", deployment_id = "dpl_other", confirm = true })
+                test.is_nil(mm)
+                test.eq(mme:kind(), errors.PERMISSION_DENIED)
             end)
         end)
 

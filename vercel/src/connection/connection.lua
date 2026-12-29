@@ -20,15 +20,8 @@ function M.test_connection(_args: unknown): (any?, error?)
     return service.test_connection(id, deadline_str())
 end
 
-function M.get_status(_args: unknown): (any?, error?)
-    local id, err = base.component_id()
-    if not id then return nil, err end
-    local res, r_err = service.test_connection(id, deadline_str())
-    if not res then return nil, r_err end
-    if res.success == false then
-        return { success = false, status = "error", error = res.error, details = res }, nil
-    end
-    return { success = true, status = "ok", details = res }, nil
+function M.get_status(args: any): (any?, error?)
+    return base.get_status(args)
 end
 
 function M.discover_resources(_args: unknown): (any?, error?)

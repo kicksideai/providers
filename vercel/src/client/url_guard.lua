@@ -230,6 +230,16 @@ function M.parse_allowed_projects(csv: any): { [string]: boolean }?
     return out
 end
 
+function M.has_non_id_entries(allowed: { [string]: boolean }?): boolean
+    if not allowed then return false end
+    for entry, _ in pairs(allowed) do
+        if entry:sub(1, 4) ~= "prj_" then
+            return true
+        end
+    end
+    return false
+end
+
 function M.project_allowed(project_id: any, project_name: any, allowed: { [string]: boolean }?): boolean
     if not allowed then return true end
     local id = trim(project_id)
@@ -239,13 +249,25 @@ function M.project_allowed(project_id: any, project_name: any, allowed: { [strin
     return false
 end
 
+-- Authoritative deployment-level allowlist check: when project_id is present,
+-- only matches project_id directly (never trusts mutable deployment.name unless
+-- no project_id is present). Callers with name-based allowlists should resolve
+-- the authoritative project record via get_project(project_id) first.
+function M.deployment_project_id_allowed(project_id: any, allowed: { [string]: boolean }?): boolean
+    if not allowed then return true end
+    local id = trim(project_id)
+    if id == "" then return false end
+    return allowed[id:lower()] == true
+end
+
 function M.encode_component(s: string): string
     return (s:gsub("[^%w%-%_%.%~]", function(c: string): string
         return string.format("%%%02X", string.byte(c))
     end))
 end
 
--- Defensively redacts explicit secrets, Vercel token patterns, and Bearer
+-- Defensively redacts explicit secrets (length >= 4 chars to avoid corrupting
+-- unrelated short tokens in error text), Vercel token patterns, and Bearer
 -- credential values before returning error details.
 function M.redact(text: any, secrets: { string }?): string
     local out = tostring(text or "")

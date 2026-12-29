@@ -29,12 +29,12 @@ When `allowed_project_ids` is configured on a connection:
 
 `kickside/vercel` enforces a hard secret-redaction invariant equivalent to Kubernetes Secret denial:
 
-- `VercelListEnvVars` / `client:list_env_vars` passes `decrypt=false` to Vercel **and** projects every returned row strictly to `{ id, key, type, target, updatedAt }`.
+- `VercelListEnvVars` / `client:list_env_vars` projects every returned row strictly to `{ id, key, type, target, updatedAt }` (and applies any `target` filter client-side).
 - Environment variable `value` fields are **never** returned for any variable type (`plain`, `encrypted`, `secret`, `sensitive`, or `system`).
-- `VercelUpsertEnvVar` / `client:upsert_env_var` passes the submitted value to Vercel without ever echoing it back in responses or error details.
+- `VercelUpsertEnvVar` / `client:upsert_env_var` passes the submitted value to Vercel without echoing it back in responses or error details. **Disclosure note:** because `VercelUpsertEnvVar` accepts the new value in tool input arguments, that value passes through agent tool-call context and KickSide Inbox approval payloads. For high-sensitivity production secrets (such as database master passwords or signing keys), manage values directly in the Vercel Dashboard or restrict `vercel_operator` capability assignment.
 
 ## 4. Transport & Webhook Security
 
 - **Origin guard:** Outbound requests are restricted to `https://api.vercel.com` on port `443`. Userinfo (`@`), fragments (`#`), control characters, path traversal (`..`, `%2e`, `%2f`), plain HTTP, and private IP ranges are blocked at both `url_guard` and function-scoped Wippy security policies (`deny_private_http`, `deny_plain_http`).
-- **Redirect & 5xx protection:** `3xx` redirects and cross-origin redirects are rejected so Bearer tokens can never leak. Upstream `5xx` bodies are redacted (`[5xx response body redacted]`).
+- **Redirect, redaction & 5xx protection:** Outbound requests inspect the HTTP response after receipt, rejecting any `3xx` redirect status and any final response URL (`reply.url`) whose origin differs from `https://api.vercel.com`. Upstream `5xx` bodies are replaced with `[5xx response body redacted]`. `url_guard.redact` redacts `Bearer` tokens, `vc*_*` tokens, and explicit secret strings of length `>= 4` characters (the 4-character minimum avoids corrupting unrelated short substrings in error messages).
 - **Webhook verification:** `client:verify_webhook_signature` verifies `x-vercel-signature` using constant-time HMAC-SHA1 against the connection's stored `webhook_secret` without exposing the secret.

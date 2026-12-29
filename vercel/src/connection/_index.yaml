@@ -101,12 +101,6 @@ entries:
 
   - name: get_status
     kind: function.lua
-    security: &conn_http_security
-      policies:
-        - kickside.vercel.security:secret_context_dispatch
-        - kickside.vercel.security:secret_context_read
-        - kickside.vercel.security:deny_private_http
-        - kickside.vercel.security:deny_plain_http
     source: file://connection.lua
     method: get_status
     modules: [ctx]
@@ -116,7 +110,12 @@ entries:
 
   - name: test_connection
     kind: function.lua
-    security: *conn_http_security
+    security: &conn_http_security
+      policies:
+        - kickside.vercel.security:secret_context_dispatch
+        - kickside.vercel.security:secret_context_read
+        - kickside.vercel.security:deny_private_http
+        - kickside.vercel.security:deny_plain_http
     source: file://connection.lua
     method: test_connection
     modules: [ctx]

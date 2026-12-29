@@ -1,7 +1,11 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Shared kickside.data:pullable implementation for Vercel deployment records.
--- Emits canonical pullable items with cursor pagination, backfill_since support,
--- DataError taxonomy, and reconcile pull_keys.
+-- Tracks non-terminal deployments across polls so state transitions
+-- (QUEUED/INITIALIZING/BUILDING -> READY/ERROR/CANCELED) are never dropped by
+-- Vercel's createdAt-based `since` filter, loops internally across filtered-out
+-- pages (emitting retry_after_ms when bounded cap is hit with empty items),
+-- honors backfill_since, supports reconcile pull_keys, and maps errors to the
+-- canonical kickside.data DataError taxonomy.
 
 local ctx = require("ctx")
 local time = require("time")
@@ -11,6 +15,24 @@ local M = {}
 
 local DEFAULT_LIMIT = 50
 local MAX_LIMIT = 100
+local MAX_PENDING = 50
+local MAX_INTERNAL_PAGES = 5
+local EMPTY_PAGE_RETRY_AFTER_MS = 100
+
+local TERMINAL_STATES: { [string]: boolean } = {
+    READY = true,
+    ERROR = true,
+    CANCELED = true,
+}
+
+local STATE_RANK: { [string]: number } = {
+    QUEUED = 1,
+    INITIALIZING = 2,
+    BUILDING = 3,
+    CANCELED = 4,
+    ERROR = 4,
+    READY = 5,
+}
 
 local function trim(v: any): string
     if type(v) ~= "string" then return "" end
@@ -22,11 +44,9 @@ local function data_failure(code: string, message: string, retriable: boolean, s
         code = code,
         message = tostring(message),
         retriable = retriable,
+        auth_expired = (code == "auth_expired"),
         scope = scope,
     }
-    if code == "auth_expired" then
-        err_obj.auth_expired = true
-    end
     local out: { [string]: any } = {
         success = false,
         error = err_obj,
@@ -91,14 +111,18 @@ end
 function M.item_from(dep: { [string]: any }): { [string]: any }
     local id = tostring(dep.id or dep.uid or "")
     local state = tostring(dep.state or "UNKNOWN")
-    local version_ts = tonumber(dep.ready_at) or tonumber(dep.created_at) or 0
+    local rank = STATE_RANK[state] or 0
+    local version_ts = tonumber(dep.ready_at) or tonumber(dep.building_at) or tonumber(dep.created_at) or 0
+    local version_int = math.floor(version_ts)
     local occurred_at = ms_to_rfc3339(dep.created_at)
     local key = "vercel:deployment:" .. id
+    -- Bytewise-monotonic across both timestamp growth and lifecycle state progression
+    local source_version = string.format("%013d:%d:%s", version_int, rank, state)
     return {
         item_key = key,
-        dedup_key = key .. ":" .. state .. ":" .. tostring(math.floor(version_ts)),
+        dedup_key = key .. ":" .. state .. ":" .. tostring(version_int),
         op = "upsert",
-        source_version = tostring(math.floor(version_ts)),
+        source_version = source_version,
         occurred_at = occurred_at,
         payload = {
             provider = "vercel",
@@ -120,6 +144,40 @@ function M.item_from(dep: { [string]: any }): { [string]: any }
             error_message = dep.error_message,
         },
     }
+end
+
+local function load_pending(raw: any): { { id: string, state: string } }
+    local out: { { id: string, state: string } } = {}
+    if type(raw) ~= "table" then return out end
+    local seen: { [string]: boolean } = {}
+    for _, entry in ipairs(raw :: { any }) do
+        if type(entry) == "table" then
+            local et = entry :: { [string]: any }
+            local id = trim(et.id)
+            local st = trim(et.state)
+            if id ~= "" and not seen[id] then
+                seen[id] = true
+                out[#out + 1] = { id = id, state = st ~= "" and st or "UNKNOWN" }
+                if #out >= MAX_PENDING then break end
+            end
+        end
+    end
+    return out
+end
+
+local function encode_pending(pending_map: { [string]: string }, order: { string }): { { id: string, state: string } }?
+    local out: { { id: string, state: string } } = {}
+    local seen: { [string]: boolean } = {}
+    for _, id in ipairs(order) do
+        local st = pending_map[id]
+        if st and not seen[id] then
+            seen[id] = true
+            out[#out + 1] = { id = id, state = st }
+            if #out >= MAX_PENDING then break end
+        end
+    end
+    if #out == 0 then return nil end
+    return out
 end
 
 function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
@@ -144,11 +202,15 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
     if limit < 1 then limit = 1 end
     if limit > MAX_LIMIT then limit = MAX_LIMIT end
 
+    local state_filter = type(config.state) == "string" and trim(config.state) ~= "" and trim(config.state):upper() or nil
+    local target_filter = type(config.target) == "string" and trim(config.target) ~= "" and trim(config.target):lower() or nil
+    local project_filter = type(config.project_id) == "string" and trim(config.project_id) ~= "" and trim(config.project_id) or nil
+
     local cursor = type(r.cursor) == "table" and (r.cursor :: { [string]: any }) or {}
-    local until_ts = tonumber(cursor.until_ts)
+    local initial_until = tonumber(cursor.until_ts)
     local high_water = tonumber(cursor.high_water_ms) or 0
     local since_ts: number? = nil
-    if until_ts then
+    if initial_until then
         since_ts = tonumber(cursor.since_ts)
     elseif high_water > 0 then
         since_ts = high_water
@@ -156,71 +218,188 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
         since_ts = backfill_ms
     end
 
-    local deadline = ctx.get("deadline")
-    local res, s_err = svc.list_deployments(component_id, {
-        project_id = type(config.project_id) == "string" and trim(config.project_id) ~= "" and trim(config.project_id) or nil,
-        target = type(config.target) == "string" and trim(config.target) ~= "" and trim(config.target) or nil,
-        state = type(config.state) == "string" and trim(config.state) ~= "" and trim(config.state) or nil,
-        limit = limit,
-        until_ts = until_ts,
-        since_ts = since_ts,
-    }, type(deadline) == "string" and deadline or nil)
+    local deadline_raw = ctx.get("deadline")
+    local deadline: string? = type(deadline_raw) == "string" and deadline_raw or nil
 
-    if s_err then
-        if errors.is(s_err, errors.PERMISSION_DENIED) then
-            return nil, s_err
-        end
-        if errors.is(s_err, errors.INVALID) then
-            return data_failure("invalid_config", tostring(s_err), false, "flow"), nil
-        end
-        if errors.is(s_err, errors.NOT_FOUND) then
-            return data_failure("auth_expired", tostring(s_err), false, "connection"), nil
-        end
-        return data_failure("provider_unavailable", tostring(s_err), true, "provider"), nil
-    end
-
-    if type(res) ~= "table" or res.success ~= true then
-        return failure_from_result(res, "list Vercel deployments"), nil
-    end
-
-    local deployments = type(res.deployments) == "table" and (res.deployments :: { any }) or {}
     local items: { any } = {}
+    local emitted_ids: { [string]: boolean } = {}
+    local pending_map: { [string]: string } = {}
+    local pending_order: { string } = {}
+
+    local function track_pending(id: string, st: string)
+        if id == "" or TERMINAL_STATES[st] then
+            pending_map[id] = nil
+            return
+        end
+        if not pending_map[id] then
+            pending_order[#pending_order + 1] = id
+        end
+        pending_map[id] = st
+    end
+
+    -- Re-poll previously non-terminal deployments on fresh poll cycles so state
+    -- transitions (BUILDING -> READY/ERROR/CANCELED) are never missed when
+    -- high_water_ms advances past their createdAt timestamp.
+    local prev_pending = load_pending(cursor.pending)
+    if initial_until == nil then
+        for _, entry in ipairs(prev_pending) do
+            local dep_res, dep_err = svc.get_deployment(component_id, { deployment_id = entry.id }, deadline)
+            if dep_err then
+                if errors.is(dep_err, errors.PERMISSION_DENIED) then
+                    -- Drop if project became disallowed; otherwise keep for retry on transient errors.
+                    if not tostring(dep_err):find("allowed_project_ids", 1, true) then
+                        return nil, dep_err
+                    end
+                elseif not errors.is(dep_err, errors.NOT_FOUND) then
+                    -- Transient error: keep in pending to retry on next poll.
+                    track_pending(entry.id, entry.state)
+                end
+            elseif type(dep_res) == "table" and dep_res.success == true and type(dep_res.deployment) == "table" then
+                local dep = dep_res.deployment :: { [string]: any }
+                local new_state = tostring(dep.state or "UNKNOWN")
+                if new_state ~= entry.state then
+                    local matches_state = (not state_filter) or (new_state == state_filter)
+                    local matches_target = (not target_filter) or (tostring(dep.target or ""):lower() == target_filter)
+                    if matches_state and matches_target then
+                        items[#items + 1] = M.item_from(dep)
+                        emitted_ids[entry.id] = true
+                    end
+                end
+                if not TERMINAL_STATES[new_state] then
+                    track_pending(entry.id, new_state)
+                end
+            elseif type(dep_res) == "table" and dep_res.status_code ~= 404 then
+                -- Rate limit / 5xx on single deployment check: keep pending for next cycle.
+                track_pending(entry.id, entry.state)
+            end
+        end
+    else
+        -- Mid-pagination: preserve previously tracked pending IDs intact.
+        for _, entry in ipairs(prev_pending) do
+            track_pending(entry.id, entry.state)
+        end
+    end
+
     local max_created = high_water
-    for _, raw in ipairs(deployments) do
-        if type(raw) == "table" then
-            local dep = raw :: { [string]: any }
-            local created_ms = tonumber(dep.created_at) or 0
-            if not backfill_ms or created_ms == 0 or created_ms >= backfill_ms then
-                items[#items + 1] = M.item_from(dep)
-                if created_ms > max_created then
-                    max_created = created_ms
+    local cur_until = initial_until
+    local seen_untils: { [number]: boolean } = {}
+    if cur_until then seen_untils[cur_until] = true end
+
+    local next_until: number? = nil
+    local reached_backfill_boundary = false
+
+    -- Loop internally up to MAX_INTERNAL_PAGES when a page is completely
+    -- filtered out by allowed_project_ids or backfill_since so pagination is
+    -- never silently truncated.
+    for _page = 1, MAX_INTERNAL_PAGES do
+        local res, s_err = svc.list_deployments(component_id, {
+            project_id = project_filter,
+            target = target_filter,
+            state = state_filter,
+            limit = limit,
+            until_ts = cur_until,
+            since_ts = since_ts,
+        }, deadline)
+
+        if s_err then
+            if errors.is(s_err, errors.PERMISSION_DENIED) then
+                return nil, s_err
+            end
+            if errors.is(s_err, errors.INVALID) then
+                return data_failure("invalid_config", tostring(s_err), false, "flow"), nil
+            end
+            if errors.is(s_err, errors.NOT_FOUND) then
+                return data_failure("not_found", tostring(s_err), false, "connection"), nil
+            end
+            return data_failure("provider_unavailable", tostring(s_err), true, "provider"), nil
+        end
+
+        if type(res) ~= "table" or res.success ~= true then
+            return failure_from_result(res, "list Vercel deployments"), nil
+        end
+
+        local deployments = type(res.deployments) == "table" and (res.deployments :: { any }) or {}
+        local page_all_before_backfill = backfill_ms ~= nil and #deployments > 0
+
+        for _, raw in ipairs(deployments) do
+            if type(raw) == "table" then
+                local dep = raw :: { [string]: any }
+                local dep_id = tostring(dep.id or dep.uid or "")
+                local created_ms = tonumber(dep.created_at) or 0
+                if not backfill_ms or created_ms == 0 or created_ms >= backfill_ms then
+                    page_all_before_backfill = false
+                    local dep_state = tostring(dep.state or "UNKNOWN")
+                    if not emitted_ids[dep_id] then
+                        items[#items + 1] = M.item_from(dep)
+                        if dep_id ~= "" then emitted_ids[dep_id] = true end
+                    end
+                    if dep_id ~= "" then
+                        track_pending(dep_id, dep_state)
+                    end
+                    if created_ms > max_created then
+                        max_created = created_ms
+                    end
                 end
             end
         end
+
+        local candidate_next = tonumber(res.next_until)
+        if candidate_next and backfill_ms and candidate_next < backfill_ms then
+            reached_backfill_boundary = true
+            next_until = nil
+            break
+        end
+        if page_all_before_backfill then
+            reached_backfill_boundary = true
+            next_until = nil
+            break
+        end
+
+        if candidate_next and not seen_untils[candidate_next] then
+            next_until = candidate_next
+        else
+            next_until = nil
+        end
+
+        if #items > 0 or not next_until then
+            break
+        end
+
+        -- Page produced zero items after filtering but upstream has older pages;
+        -- continue scanning internally up to MAX_INTERNAL_PAGES.
+        seen_untils[next_until] = true
+        cur_until = next_until
     end
 
-    local next_until = tonumber(res.next_until)
-    local has_more = next_until ~= nil and #items > 0 and next_until ~= until_ts
+    local has_more = (next_until ~= nil) and (not reached_backfill_boundary)
+    local encoded_pending = encode_pending(pending_map, pending_order)
     local next_cursor: { [string]: any }
     if has_more then
         next_cursor = {
             until_ts = next_until,
             since_ts = since_ts,
             high_water_ms = max_created,
+            pending = encoded_pending,
         }
     else
         next_cursor = {
             high_water_ms = max_created,
+            pending = encoded_pending,
         }
     end
 
-    return {
+    local out: { [string]: any } = {
         success = true,
         items = items,
         next_cursor = next_cursor,
         has_more = has_more,
         coverage = { mode = "delta" },
-    }, nil
+    }
+    -- Per kickside.data:pullable contract: has_more=true with empty items requires retry_after_ms.
+    if has_more and #items == 0 then
+        out.retry_after_ms = EMPTY_PAGE_RETRY_AFTER_MS
+    end
+    return out, nil
 end
 
 function M.pull_keys(req: any, opts: any?, deps: any?): (any?, error?)
