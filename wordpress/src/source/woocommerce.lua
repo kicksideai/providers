@@ -23,6 +23,14 @@ local FORMAT = "2006-01-02T15:04:05Z"
 local ZERO = "0001-01-01T00:00:00Z"
 local EMPTY_RETRY_MS = 250
 
+local SOURCE_PRODUCT_STATUSES: { [string]: boolean } = {
+    any = true, draft = true, pending = true, private = true, publish = true,
+}
+local SOURCE_ORDER_STATUSES: { [string]: boolean } = {
+    any = true, pending = true, processing = true, ["on-hold"] = true,
+    completed = true, cancelled = true, refunded = true, failed = true,
+}
+
 local function limit_for(requested: unknown): integer
     local n = math.tointeger(tonumber(requested)) or DEFAULT_PER_PAGE
     if n < 1 then return 1 end
@@ -111,16 +119,44 @@ local function is_json_array(t: unknown): boolean
     return max_idx == count
 end
 
+local function finalize_incremental_cursor(
+    scope: string,
+    prev_wm: string?,
+    prev_seen: { [string]: string },
+    sweep_wm: string?,
+    sweep_seen: { [string]: string },
+    backfill_since: string?
+): Map
+    local final_wm = sweep_wm or prev_wm or backfill_since
+    local final_seen: { [string]: string } = {}
+    if final_wm then
+        if prev_wm == final_wm then
+            final_seen = merge_seen(prev_seen, sweep_seen)
+        elseif sweep_wm == final_wm then
+            final_seen = bound_seen(sweep_seen)
+        end
+    end
+    return { scope = scope, watermark = final_wm, seen = final_seen }
+end
+
 local function pull_incremental(req: types.PullRequest, kind: string, endpoint: string, project: (types.Conn, unknown) -> Map?, allowed_statuses: { [string]: boolean }): Map
     local conn, config, deadline, failed = open_source(req)
     if not conn or not config then return failed :: Map end
 
-    local status = "any"
+    local config_status = "any"
     if config.status ~= nil and config.status ~= "" then
+        if config.status == "trash" then
+            return writable.fail(
+                "WooCommerce source status filter cannot be 'trash'; use 'any' to receive trashed records as delete operations",
+                "invalid_config",
+                false,
+                "flow"
+            )
+        end
         if not allowed_statuses[config.status :: string] then
             return writable.fail("Invalid WooCommerce source status filter", "invalid_config", false, "flow")
         end
-        status = config.status :: string
+        config_status = config.status :: string
     end
 
     local backfill_since: string? = nil
@@ -131,7 +167,11 @@ local function pull_incremental(req: types.PullRequest, kind: string, endpoint: 
         end
     end
 
-    local scope = conn.component_id .. "\0" .. conn.site_url .. "#" .. kind .. "#" .. status
+    -- WooCommerce `status=any` excludes trashed records (matching WP_Query).
+    -- When config_status == "any", run the active pass followed by an explicit
+    -- `status=trash` pass so trashed items emit `op = "delete"`.
+    local scan_trash = (config_status == "any")
+    local scope = conn.component_id .. "\0" .. conn.site_url .. "#" .. kind .. "#" .. config_status
     local size = limit_for(req.limit)
     local cursor: types.Cursor = type(req.cursor) == "table" and (req.cursor :: types.Cursor) or {}
     if cursor.scope and cursor.scope ~= scope then
@@ -140,15 +180,19 @@ local function pull_incremental(req: types.PullRequest, kind: string, endpoint: 
 
     local in_sweep = cursor.page ~= nil
     local page: integer = in_sweep and math.max(1, math.tointeger(tonumber(cursor.page)) or 1) or 1
+    local phase: string = (in_sweep and type(cursor.status) == "string" and (cursor.status == config_status or (scan_trash and cursor.status == "trash")))
+        and (cursor.status :: string)
+        or config_status
     local prev_wm: string? = in_sweep and cursor.prev_wm or cursor.watermark
     local prev_seen = load_seen(in_sweep and cursor.prev_seen or cursor.seen)
-    local sweep_wm: string? = in_sweep and cursor.sweep_wm or prev_wm
+    local sweep_wm: string? = in_sweep and cursor.sweep_wm or (prev_wm or backfill_since)
     local sweep_seen = load_seen(in_sweep and cursor.sweep_seen or nil)
     local active_since: string? = in_sweep and cursor.active_since or (prev_wm or backfill_since)
 
     if in_sweep and cursor.size ~= size then
         page = 1
-        sweep_wm = prev_wm
+        phase = config_status
+        sweep_wm = prev_wm or backfill_since
         sweep_seen = {}
     end
 
@@ -157,7 +201,7 @@ local function pull_incremental(req: types.PullRequest, kind: string, endpoint: 
         per_page = size,
         orderby = "modified",
         order = "asc",
-        status = status,
+        status = phase,
     }
     -- WooCommerce maps modified_after to WP_Date_Query's exclusive `after` (>).
     -- Shift backward by OVERLAP_SECONDS so same-second modifications at prev_wm
@@ -167,24 +211,57 @@ local function pull_incremental(req: types.PullRequest, kind: string, endpoint: 
         query.dates_are_gmt = true
     end
 
+    local function transition_to_trash(): Map
+        return {
+            success = true,
+            items = {},
+            has_more = true,
+            retry_after_ms = 0,
+            next_cursor = {
+                scope = scope,
+                page = 1,
+                size = size,
+                status = "trash",
+                active_since = active_since,
+                prev_wm = prev_wm,
+                prev_seen = bound_seen(prev_seen),
+                sweep_wm = sweep_wm,
+                sweep_seen = bound_seen(sweep_seen),
+            },
+        }
+    end
+
     local response, err = api.request_wc_json(conn, "GET", endpoint, query, nil, deadline)
     if not response then return api.failure(nil, err) end
     if not response.success then
-        if page > 1 and response.upstream_code == "rest_post_invalid_page_number" then
-            local final_wm = sweep_wm or prev_wm or backfill_since
-            local final_seen: { [string]: string } = {}
-            if final_wm then
-                if prev_wm == final_wm then
-                    final_seen = merge_seen(prev_seen, sweep_seen)
-                elseif sweep_wm == final_wm then
-                    final_seen = bound_seen(sweep_seen)
+        local trash_inaccessible = phase == "trash" and (
+            response.status_code == 403
+            or response.status_code == 401
+            or (response.status_code == 400 and response.upstream_code == "rest_invalid_param")
+        )
+        if trash_inaccessible then
+            if response.status_code == 401 then
+                local auth_check, auth_err = api.request_wc_json(conn, "GET", endpoint, { per_page = 1, status = "any" }, nil, deadline)
+                if not auth_check or not auth_check.success then
+                    return api.failure(auth_check, auth_err)
                 end
             end
             return {
                 success = true,
                 items = {},
                 has_more = false,
-                next_cursor = { scope = scope, watermark = final_wm, seen = final_seen },
+                next_cursor = finalize_incremental_cursor(scope, prev_wm, prev_seen, sweep_wm, sweep_seen, backfill_since),
+            }
+        end
+        if page > 1 and response.upstream_code == "rest_post_invalid_page_number" then
+            if phase ~= "trash" and scan_trash then
+                return transition_to_trash()
+            end
+            return {
+                success = true,
+                items = {},
+                has_more = false,
+                next_cursor = finalize_incremental_cursor(scope, prev_wm, prev_seen, sweep_wm, sweep_seen, backfill_since),
             }
         end
         return api.failure(response, nil)
@@ -204,8 +281,9 @@ local function pull_incremental(req: types.PullRequest, kind: string, endpoint: 
             local id_str = tostring(id)
             local ts = timestamp_of(projected)
             local ver = version_of(projected, ts)
+            local before_backfill = (prev_wm == nil and backfill_since ~= nil and ts ~= nil and ts < backfill_since)
 
-            if ts then
+            if ts and not before_backfill then
                 if not sweep_wm or ts > sweep_wm then
                     sweep_wm = ts
                     sweep_seen = { [id_str] = ver }
@@ -214,7 +292,6 @@ local function pull_incremental(req: types.PullRequest, kind: string, endpoint: 
                 end
             end
 
-            local before_backfill = (prev_wm == nil and backfill_since ~= nil and ts ~= nil and ts < backfill_since)
             local already_seen = false
             if prev_wm ~= nil and ts ~= nil then
                 if ts < prev_wm then
@@ -227,7 +304,7 @@ local function pull_incremental(req: types.PullRequest, kind: string, endpoint: 
             if not before_backfill and not already_seen and not emitted[id_str] then
                 emitted[id_str] = true
                 local key = item_key(conn.site_url, kind, id)
-                local op = projected.status == "trash" and "delete" or "upsert"
+                local op = (phase == "trash" or projected.status == "trash") and "delete" or "upsert"
                 local payload: Map = {
                     external_source = "woocommerce",
                     external_id = key,
@@ -249,19 +326,35 @@ local function pull_incremental(req: types.PullRequest, kind: string, endpoint: 
     end
 
     local total_pages = api.header_integer(response.headers, "X-WP-TotalPages")
-    local has_more: boolean
+    local page_has_more: boolean
     if total_pages ~= nil then
-        has_more = page < total_pages
+        page_has_more = page < total_pages
     else
-        has_more = #rows >= size
+        page_has_more = #rows >= size
     end
 
     local next_cursor: Map
-    if has_more then
+    local has_more: boolean
+    if page_has_more then
+        has_more = true
         next_cursor = {
             scope = scope,
             page = page + 1,
             size = size,
+            status = phase,
+            active_since = active_since,
+            prev_wm = prev_wm,
+            prev_seen = bound_seen(prev_seen),
+            sweep_wm = sweep_wm,
+            sweep_seen = bound_seen(sweep_seen),
+        }
+    elseif phase ~= "trash" and scan_trash then
+        has_more = true
+        next_cursor = {
+            scope = scope,
+            page = 1,
+            size = size,
+            status = "trash",
             active_since = active_since,
             prev_wm = prev_wm,
             prev_seen = bound_seen(prev_seen),
@@ -269,20 +362,8 @@ local function pull_incremental(req: types.PullRequest, kind: string, endpoint: 
             sweep_seen = bound_seen(sweep_seen),
         }
     else
-        local final_wm = sweep_wm or prev_wm or backfill_since
-        local final_seen: { [string]: string } = {}
-        if final_wm then
-            if prev_wm == final_wm then
-                final_seen = merge_seen(prev_seen, sweep_seen)
-            elseif sweep_wm == final_wm then
-                final_seen = bound_seen(sweep_seen)
-            end
-        end
-        next_cursor = {
-            scope = scope,
-            watermark = final_wm,
-            seen = final_seen,
-        }
+        has_more = false
+        next_cursor = finalize_incremental_cursor(scope, prev_wm, prev_seen, sweep_wm, sweep_seen, backfill_since)
     end
 
     local out: Map = {
@@ -520,14 +601,22 @@ local function reconcile_keys(req: types.PullRequest, kind: string, endpoint: st
 end
 
 function M.pull_wc_products(req: types.PullRequest): Map
-    return pull_incremental(req, "wc_product", "/products", wc.project_product, wc.PRODUCT_STATUSES)
+    return pull_incremental(req, "wc_product", "/products", wc.project_product, SOURCE_PRODUCT_STATUSES)
 end
 
 function M.wc_products_keys(req: types.PullRequest): Map
     return reconcile_keys(req, "wc_product", "/products", function(cfg: types.SourceConfig): (types.Query?, string?, Map?)
         local status = "any"
         if cfg.status ~= nil and cfg.status ~= "" then
-            if not wc.PRODUCT_STATUSES[cfg.status :: string] then
+            if cfg.status == "trash" then
+                return nil, nil, writable.fail(
+                    "WooCommerce source status filter cannot be 'trash'; use 'any' to reconcile live products",
+                    "invalid_config",
+                    false,
+                    "flow"
+                )
+            end
+            if not SOURCE_PRODUCT_STATUSES[cfg.status :: string] then
                 return nil, nil, writable.fail("Invalid WooCommerce product status filter", "invalid_config", false, "flow")
             end
             status = cfg.status :: string
@@ -537,14 +626,22 @@ function M.wc_products_keys(req: types.PullRequest): Map
 end
 
 function M.pull_wc_orders(req: types.PullRequest): Map
-    return pull_incremental(req, "wc_order", "/orders", wc.project_order, wc.ORDER_STATUSES)
+    return pull_incremental(req, "wc_order", "/orders", wc.project_order, SOURCE_ORDER_STATUSES)
 end
 
 function M.wc_orders_keys(req: types.PullRequest): Map
     return reconcile_keys(req, "wc_order", "/orders", function(cfg: types.SourceConfig): (types.Query?, string?, Map?)
         local status = "any"
         if cfg.status ~= nil and cfg.status ~= "" then
-            if not wc.ORDER_STATUSES[cfg.status :: string] then
+            if cfg.status == "trash" then
+                return nil, nil, writable.fail(
+                    "WooCommerce source status filter cannot be 'trash'; use 'any' to reconcile live orders",
+                    "invalid_config",
+                    false,
+                    "flow"
+                )
+            end
+            if not SOURCE_ORDER_STATUSES[cfg.status :: string] then
                 return nil, nil, writable.fail("Invalid WooCommerce order status filter", "invalid_config", false, "flow")
             end
             status = cfg.status :: string

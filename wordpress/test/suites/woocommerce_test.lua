@@ -557,6 +557,21 @@ local function define_tests()
                 return (raw:gsub("%%(%x%x)", function(hex: string) return string.char(tonumber(hex, 16) :: number) end))
             end
 
+            local function filter_by_status(rows: { any }, url: string): { any }
+                local status_param = decode_param(url, "status") or "any"
+                local out: { any } = {}
+                for _, r in ipairs(rows) do
+                    local st = tostring(r.status or "")
+                    -- Strictly mirror WooCommerce WP_Query: `status=any` EXCLUDES `trash`!
+                    if status_param == "any" then
+                        if st ~= "trash" then out[#out + 1] = r end
+                    elseif st == status_param then
+                        out[#out + 1] = r
+                    end
+                end
+                return out
+            end
+
             local function filter_by_exclusive_modified_after(rows: { any }, url: string): { any }
                 local ma = decode_param(url, "modified_after")
                 if not ma then return rows end
@@ -595,21 +610,41 @@ local function define_tests()
                 return list
             end
 
+            -- Helper to drain all pages + trash pass of an incremental sweep.
+            local function drain_pull(pull_fn: (any) -> any, config: any, limit: integer, start_cursor: any): ({ any }, any)
+                local collected: { any } = {}
+                local cur = start_cursor
+                for _ = 1, 10 do
+                    local res = pull_fn({ config = config, limit = limit, cursor = cur })
+                    test.is_true(res.success, tostring(res.error and res.error.message))
+                    for _, item in ipairs(res.items or {}) do
+                        collected[#collected + 1] = item
+                    end
+                    cur = res.next_cursor
+                    if not res.has_more then return collected, cur end
+                end
+                error("pull sweep did not terminate within 10 pages")
+            end
+
             with_http(function(_method, url, _opts)
                 local path = assert(url:match("/wp%-json/wc/v3([^?]+)"))
                 if path == "/products" then
+                    local by_status = filter_by_status(all_products(), url)
                     if url:find("orderby=id", 1, true) then
                         test.is_nil((url:find("modified_after=", 1, true)))
-                        return paged_reply(all_products(), url)
+                        return paged_reply(by_status, url)
                     end
-                    local filtered = filter_by_exclusive_modified_after(all_products(), url)
-                    return paged_reply(filtered, url)
+                    return paged_reply(filter_by_exclusive_modified_after(by_status, url), url)
                 elseif path == "/orders" then
-                    local orders = { { id = 501, status = "processing", total = "30.00", date_modified_gmt = modified } }
+                    local orders = {
+                        { id = 501, status = "processing", total = "30.00", date_modified_gmt = modified },
+                        { id = 502, status = "trash", total = "15.00", date_modified_gmt = modified },
+                    }
+                    local by_status = filter_by_status(orders, url)
                     if url:find("orderby=id", 1, true) then
-                        return paged_reply(orders, url)
+                        return paged_reply(by_status, url)
                     end
-                    return paged_reply(filter_by_exclusive_modified_after(orders, url), url)
+                    return paged_reply(filter_by_exclusive_modified_after(by_status, url), url)
                 elseif path == "/customers" then
                     test.is_nil((url:find("modified_after=", 1, true)))
                     test.contains(url, "orderby=id")
@@ -617,34 +652,47 @@ local function define_tests()
                 end
                 return { status_code = 404, body = "{}" }
             end, function()
-                -- 1) Initial 2-page incremental sweep (limit=2 over 3 rows).
-                local p1 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 2 })
+                -- 1) Initial 2-phase sweep (active `status=any` excludes trash, followed by explicit `status=trash` pass!).
+                local p1 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 1 })
                 test.is_true(p1.success)
                 test.is_true(p1.has_more)
-                test.eq(#p1.items, 2)
+                test.eq(#p1.items, 1)
                 test.eq(p1.items[1].item_key, "https://shop.example.com#wc_product:11")
-                test.eq(p1.items[2].item_key, "https://shop.example.com#wc_product:12")
+                test.eq(p1.items[1].op, "upsert")
 
-                local p2 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 2, cursor = p1.next_cursor })
+                local p2 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 1, cursor = p1.next_cursor })
                 test.is_true(p2.success)
-                test.is_false(p2.has_more)
+                test.is_true(p2.has_more) -- transitions to status=trash pass!
                 test.eq(#p2.items, 1)
-                test.eq(p2.items[1].item_key, "https://shop.example.com#wc_product:13")
-                test.eq(p2.items[1].op, "delete")
-                test.eq(p2.next_cursor.watermark, modified_z)
+                test.eq(p2.items[1].item_key, "https://shop.example.com#wc_product:12")
+                test.eq(p2.next_cursor.status, "trash")
+
+                local p3 = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 1, cursor = p2.next_cursor })
+                test.is_true(p3.success)
+                test.is_false(p3.has_more)
+                test.eq(#p3.items, 1)
+                test.eq(p3.items[1].item_key, "https://shop.example.com#wc_product:13")
+                test.eq(p3.items[1].op, "delete")
+                test.eq(p3.next_cursor.watermark, modified_z)
+
+                -- Reject config.status == "trash" consistently on both pull and reconcile.
+                local bad_pull = wc_source.pull_wc_products({ config = { connection_id = id, status = "trash" }, limit = 10 })
+                test.is_false(bad_pull.success)
+                test.eq(bad_pull.error.code, "invalid_config")
+                local bad_rec = wc_source.wc_products_keys({ config = { connection_id = id, status = "trash" }, limit = 10 })
+                test.is_false(bad_rec.success)
+                test.eq(bad_rec.error.code, "invalid_config")
 
                 -- 2) Finding 1 regression: a brand-new product modified later in the EXACT SAME SECOND
                 --    as prev_wm MUST NOT be lost under strict exclusive `ts > modified_after`!
                 prod4 = { id = 14, name = "SameSecondNew", status = "publish", price = "44.00", date_modified_gmt = modified }
-                local s_a = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 10, cursor = p2.next_cursor })
-                test.is_true(s_a.success)
-                test.is_false(s_a.has_more)
-                test.eq(#s_a.items, 1)
-                test.eq(s_a.items[1].item_key, "https://shop.example.com#wc_product:14")
+                local s_a_items, s_a_cursor = drain_pull(wc_source.pull_wc_products, { connection_id = id }, 10, p3.next_cursor)
+                test.eq(#s_a_items, 1)
+                test.eq(s_a_items[1].item_key, "https://shop.example.com#wc_product:14")
 
-                -- Re-pulling unchanged state emits 0 items.
-                local s_empty = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 10, cursor = s_a.next_cursor })
-                test.eq(#s_empty.items, 0)
+                -- Re-pulling unchanged state emits 0 items across both active + trash passes.
+                local s_empty_items, s_empty_cursor = drain_pull(wc_source.pull_wc_products, { connection_id = id }, 10, s_a_cursor)
+                test.eq(#s_empty_items, 0)
 
                 -- 3) Finding 2 regression: same-second edit that produces a LEXICOGRAPHICALLY SMALLER
                 --    SHA-256 source_version MUST emit ONCE and then converge to 0 items (no infinite loop!).
@@ -664,23 +712,20 @@ local function define_tests()
                 assert(chosen_price, "expected to find a same-second edit with lexicographically smaller hash")
                 prod1.price = chosen_price
 
-                local s_edit = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 10, cursor = s_empty.next_cursor })
-                test.is_true(s_edit.success)
-                test.is_false(s_edit.has_more)
-                test.eq(#s_edit.items, 1)
-                test.eq(s_edit.items[1].item_key, "https://shop.example.com#wc_product:11")
-                test.is_true(s_edit.items[1].source_version < v_before)
+                local s_edit_items, s_edit_cursor = drain_pull(wc_source.pull_wc_products, { connection_id = id }, 10, s_empty_cursor)
+                test.eq(#s_edit_items, 1)
+                test.eq(s_edit_items[1].item_key, "https://shop.example.com#wc_product:11")
+                test.is_true(s_edit_items[1].source_version < v_before)
 
                 -- Immediately subsequent pull MUST emit 0 items (convergence proven!).
-                local s_converged = wc_source.pull_wc_products({ config = { connection_id = id }, limit = 10, cursor = s_edit.next_cursor })
-                test.is_true(s_converged.success)
-                test.eq(#s_converged.items, 0)
+                local s_conv_items, s_conv_cursor = drain_pull(wc_source.pull_wc_products, { connection_id = id }, 10, s_edit_cursor)
+                test.eq(#s_conv_items, 0)
 
                 -- Cursor size is strictly bounded well below 256 KiB.
-                local encoded_cursor = json.encode(s_converged.next_cursor)
+                local encoded_cursor = json.encode(s_conv_cursor)
                 test.is_true(#encoded_cursor < 256 * 1024)
 
-                -- 4) 2-pass verified reconcile for products (excludes trash id 13), orders, and customers.
+                -- 4) 2-pass verified reconcile for products (excludes trash id 13), orders (excludes trash id 502), and customers.
                 local r0 = wc_source.wc_products_keys({ config = { connection_id = id }, limit = 10 })
                 test.is_true(r0.success)
                 test.is_true(r0.has_more) -- initial cursor reset
@@ -693,14 +738,18 @@ local function define_tests()
                 test.is_false(r2.has_more) -- pass 2 matches pass 1
                 test.eq(#r2.keys, 3)
 
-                -- Orders pull + 2-pass reconcile.
-                local o1 = wc_source.pull_wc_orders({ config = { connection_id = id }, limit = 10 })
-                test.is_true(o1.success)
-                test.eq(o1.items[1].item_key, "https://shop.example.com#wc_order:501")
+                -- Orders pull (active + trash delete) + 2-pass reconcile (live order 501 only).
+                local o_items = drain_pull(wc_source.pull_wc_orders, { connection_id = id }, 10, nil)
+                test.eq(#o_items, 2)
+                test.eq(o_items[1].item_key, "https://shop.example.com#wc_order:501")
+                test.eq(o_items[1].op, "upsert")
+                test.eq(o_items[2].item_key, "https://shop.example.com#wc_order:502")
+                test.eq(o_items[2].op, "delete")
                 local ok0 = wc_source.wc_orders_keys({ config = { connection_id = id }, limit = 10 })
                 local ok1 = wc_source.wc_orders_keys({ config = { connection_id = id }, limit = 10, cursor = ok0.next_cursor })
                 local ok2 = wc_source.wc_orders_keys({ config = { connection_id = id }, limit = 10, cursor = ok1.next_cursor })
                 test.is_false(ok2.has_more)
+                test.eq(#ok2.keys, 1)
                 test.eq(ok2.keys[1], "https://shop.example.com#wc_order:501")
 
                 -- Customers pull + deterministic version change + 2-pass reconcile.
@@ -715,6 +764,26 @@ local function define_tests()
                 local ck2 = wc_source.wc_customers_keys({ config = { connection_id = id }, limit = 10, cursor = ck1.next_cursor })
                 test.is_false(ck2.has_more)
                 test.eq(ck2.keys[1], "https://shop.example.com#wc_customer:77")
+            end)
+
+            -- 4b) Audit R2 regression: backfill_since watermark MUST NOT regress when
+            --     OVERLAP_SECONDS returns a row inside [backfill_since - 60s, backfill_since),
+            --     and 403 during trash pass gracefully finishes the sweep without error.
+            local bf_since = "2026-04-01T12:00:00Z"
+            local pre_bf_row = { id = 91, name = "PreBackfill", status = "publish", price = "5.00", date_modified_gmt = "2026-04-01T11:59:30" }
+            with_http(function(_method, url, _opts)
+                if url:find("status=trash", 1, true) then
+                    return { status_code = 403, body = '{"code":"woocommerce_rest_cannot_view"}' }
+                end
+                local filtered = filter_by_exclusive_modified_after(filter_by_status({ pre_bf_row }, url), url)
+                return paged_reply(filtered, url)
+            end, function()
+                local bf_items, bf_cursor = drain_pull(wc_source.pull_wc_products, {
+                    connection_id = id,
+                    backfill_since = bf_since,
+                }, 10, nil)
+                test.eq(#bf_items, 0)
+                test.eq(bf_cursor.watermark, bf_since)
             end)
 
             -- 5) Finding 3 regression: mid-reconcile deletion/drift (X-WP-Total change,

@@ -203,6 +203,13 @@ local function project_address(conn: types.Conn, raw: unknown): Map?
     }
 end
 
+local function attach_version(out: Map): Map?
+    local digest, err = canonical.hash(out)
+    if err or type(digest) ~= "string" or digest == "" then return nil end
+    out.version = digest
+    return out
+end
+
 function M.project_product(conn: types.Conn, raw: unknown): Map?
     if type(raw) ~= "table" then return nil end
     local row = raw :: Map
@@ -231,8 +238,7 @@ function M.project_product(conn: types.Conn, raw: unknown): Map?
         date_created_gmt = visible_opt(conn, row.date_created_gmt, 64),
         date_modified_gmt = visible_opt(conn, row.date_modified_gmt, 64),
     }
-    out.version = (canonical.hash(out))
-    return out
+    return attach_version(out)
 end
 
 function M.project_variation(conn: types.Conn, raw: unknown): Map?
@@ -270,8 +276,7 @@ function M.project_variation(conn: types.Conn, raw: unknown): Map?
         date_created_gmt = visible_opt(conn, row.date_created_gmt, 64),
         date_modified_gmt = visible_opt(conn, row.date_modified_gmt, 64),
     }
-    out.version = (canonical.hash(out))
-    return out
+    return attach_version(out)
 end
 
 function M.project_order(conn: types.Conn, raw: unknown): Map?
@@ -319,8 +324,7 @@ function M.project_order(conn: types.Conn, raw: unknown): Map?
         date_paid_gmt = visible_opt(conn, row.date_paid_gmt, 64),
         date_completed_gmt = visible_opt(conn, row.date_completed_gmt, 64),
     }
-    out.version = (canonical.hash(out))
-    return out
+    return attach_version(out)
 end
 
 function M.project_order_note(conn: types.Conn, raw: unknown): Map?
@@ -356,8 +360,7 @@ function M.project_customer(conn: types.Conn, raw: unknown): Map?
         date_created_gmt = visible_opt(conn, row.date_created_gmt, 64),
         date_modified_gmt = visible_opt(conn, row.date_modified_gmt, 64),
     }
-    out.version = (canonical.hash(out))
-    return out
+    return attach_version(out)
 end
 
 function M.project_coupon(conn: types.Conn, raw: unknown): Map?
@@ -382,8 +385,7 @@ function M.project_coupon(conn: types.Conn, raw: unknown): Map?
         date_created_gmt = visible_opt(conn, row.date_created_gmt, 64),
         date_modified_gmt = visible_opt(conn, row.date_modified_gmt, 64),
     }
-    out.version = (canonical.hash(out))
-    return out
+    return attach_version(out)
 end
 
 local function project_sales_report(conn: types.Conn, raw: unknown): Map?
