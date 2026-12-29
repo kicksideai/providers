@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pipedrive.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Pipedrive deals, persons, and organizations using API v2 cursor pagination and updated_since incremental watermarks.
+    source: file://pull_core.lua
+    modules:
+      - ctx
+      - json
+      - time
+    imports:
+      service: kickside.pipedrive.client:service
+      timestamp: kickside.pipedrive.client:timestamp
+
+  - name: pull_deals
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.pipedrive.security:secret_context_dispatch
+        - kickside.pipedrive.security:secret_context_read
+        - kickside.pipedrive.security:settings_read
+        - kickside.pipedrive.security:db_config_read
+        - kickside.pipedrive.security:component_oauth_read
+        - kickside.pipedrive.security:provider_http_egress_policy
+        - kickside.pipedrive.security:deny_private_http
+        - kickside.pipedrive.security:deny_plain_http
+        - kickside.pipedrive.security:deny_oauth_host_http
+        - kickside.pipedrive.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for Pipedrive deals.
+    source: file://pull.lua
+    method: deals
+    imports: &source_imports
+      pull_core: kickside.pipedrive.source:pull_core
+
+  - name: pull_deals_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Pipedrive deal listing for Data Sync reconcile.
+    source: file://pull.lua
+    method: deals_keys
+    imports: *source_imports
+
+  - name: pull_persons
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for Pipedrive persons.
+    source: file://pull.lua
+    method: persons
+    imports: *source_imports
+
+  - name: pull_persons_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Pipedrive person listing for Data Sync reconcile.
+    source: file://pull.lua
+    method: persons_keys
+    imports: *source_imports
+
+  - name: pull_organizations
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for Pipedrive organizations.
+    source: file://pull.lua
+    method: organizations
+    imports: *source_imports
+
+  - name: pull_organizations_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Pipedrive organization listing for Data Sync reconcile.
+    source: file://pull.lua
+    method: organizations_keys
+    imports: *source_imports
+
+  # ─── Contract Bindings ───────────────────────────────────────────────
+  - name: deals_source
+    kind: contract.binding
+    meta:
+      title: Pipedrive Deals
+      icon: tabler:briefcase
+      comment: Pull Pipedrive deals incrementally via API v2 updated_since and cursor pagination.
+      provider: pipedrive
+      group: CRM
+      class: [kickside.crm, kickside.sales]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.pipedrive.source:pull_deals
+
+  - name: persons_source
+    kind: contract.binding
+    meta:
+      title: Pipedrive Persons
+      icon: tabler:users
+      comment: Pull Pipedrive persons (contacts) incrementally via API v2 updated_since and cursor pagination.
+      provider: pipedrive
+      group: CRM
+      class: [kickside.crm, kickside.sales]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.pipedrive.source:pull_persons
+
+  - name: organizations_source
+    kind: contract.binding
+    meta:
+      title: Pipedrive Organizations
+      icon: tabler:building
+      comment: Pull Pipedrive organizations incrementally via API v2 updated_since and cursor pagination.
+      provider: pipedrive
+      group: CRM
+      class: [kickside.crm, kickside.sales]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.pipedrive.source:pull_organizations
+
+  # ─── Automation Ports ────────────────────────────────────────────────
+  - name: pipedrive_deals
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Pipedrive Deals
+      comment: Watch Pipedrive deals across pipeline, stage, value, and status changes.
+      icon: tabler:briefcase
+    binding: kickside.pipedrive.source:deals_source
+    reconcile:
+      pull_keys: kickside.pipedrive.source:pull_deals_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: pipedrive
+      pipeline_id:
+        picker: wc-schema-form
+        required: false
+        title: Pipeline ID
+        description: Optional positive integer Pipedrive pipeline ID filter.
+      stage_id:
+        picker: wc-schema-form
+        required: false
+        title: Stage ID
+        description: Optional positive integer Pipedrive stage ID filter.
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Deal status
+        description: Optional Pipedrive deal status filter (omit to include all non-deleted deals).
+        enum: [open, won, lost, deleted]
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339 timestamp. Only deals updated at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "pipedrive" },
+          "domain": { "type": "string" },
+          "id": { "type": "integer" },
+          "title": { "type": "string" },
+          "value": { "type": ["number", "null"] },
+          "currency": { "type": ["string", "null"] },
+          "status": { "type": ["string", "null"] },
+          "pipeline_id": { "type": ["integer", "null"] },
+          "stage_id": { "type": ["integer", "null"] },
+          "owner_id": { "type": ["integer", "null"] },
+          "person_id": { "type": ["integer", "null"] },
+          "org_id": { "type": ["integer", "null"] },
+          "probability": { "type": ["number", "null"] },
+          "expected_close_date": { "type": ["string", "null"] },
+          "lost_reason": { "type": ["string", "null"] },
+          "is_deleted": { "type": "boolean" },
+          "add_time": { "type": ["string", "null"] },
+          "update_time": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "domain", "id", "title"]
+      }
+
+  - name: pipedrive_persons
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Pipedrive Persons
+      comment: Watch Pipedrive persons (contacts) for profile, email, phone, and organization updates.
+      icon: tabler:users
+    binding: kickside.pipedrive.source:persons_source
+    reconcile:
+      pull_keys: kickside.pipedrive.source:pull_persons_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: pipedrive
+      org_id:
+        picker: wc-schema-form
+        required: false
+        title: Organization ID
+        description: Optional positive integer Pipedrive organization ID filter.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339 timestamp. Only persons updated at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "pipedrive" },
+          "domain": { "type": "string" },
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "first_name": { "type": ["string", "null"] },
+          "last_name": { "type": ["string", "null"] },
+          "org_id": { "type": ["integer", "null"] },
+          "owner_id": { "type": ["integer", "null"] },
+          "emails": { "type": "array" },
+          "phones": { "type": "array" },
+          "is_deleted": { "type": "boolean" },
+          "add_time": { "type": ["string", "null"] },
+          "update_time": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "domain", "id", "name"]
+      }
+
+  - name: pipedrive_organizations
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Pipedrive Organizations
+      comment: Watch Pipedrive organizations for account and ownership updates.
+      icon: tabler:building
+    binding: kickside.pipedrive.source:organizations_source
+    reconcile:
+      pull_keys: kickside.pipedrive.source:pull_organizations_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: pipedrive
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339 timestamp. Only organizations updated at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "pipedrive" },
+          "domain": { "type": "string" },
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "owner_id": { "type": ["integer", "null"] },
+          "address": { "type": ["string", "null"] },
+          "is_deleted": { "type": "boolean" },
+          "add_time": { "type": ["string", "null"] },
+          "update_time": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "domain", "id", "name"]
+      }

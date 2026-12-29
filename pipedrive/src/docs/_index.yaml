@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pipedrive.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/pipedrive/setup.md
+      title: Pipedrive Connector Setup and Workspace Settings
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/pipedrive/safety-model.md
+      title: Pipedrive Safety Model, Pipeline Guardrails, and Transport Security
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.crm_sync_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/pipedrive/crm-sync-and-webhooks.md
+      title: Pipedrive CRM Data Syncs, Deal Sink, and Webhooks v2 Verification
+      document_kind: guide
+      status: stable
+      content: file://crm-sync-and-webhooks.md

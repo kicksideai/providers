@@ -379,6 +379,16 @@
         "grafana/.wippy",
         "grafana/wippy.lock"
       ]
+    },
+    "pipedrive": {
+      "component": "pipedrive",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "pipedrive/test",
+        "pipedrive/.wippy",
+        "pipedrive/wippy.lock"
+      ]
     }
   }
 }

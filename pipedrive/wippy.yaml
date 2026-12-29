@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: pipedrive
+type: plugin
+description: "Connect Pipedrive CRM REST API v2 and v1 via OAuth2 or API token with admin-validated pipeline/value guardrails, 15 curated read/write tools, constant-time webhook verification, 3 pullable CRM sources, and a writable deal sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - pipedrive
+  - crm
+  - sales
+  - deals
+  - contacts
+  - pipelines
+  - activities
+  - oauth
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

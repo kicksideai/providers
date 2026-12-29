@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: pipedrive-test
+type: application
+description: Standalone Pipedrive CRM REST API v2/v1 contract, OAuth, workspace guardrails, SSRF, capacity rate-limit, webhook verification/normalization, pullable sources, writable deal sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

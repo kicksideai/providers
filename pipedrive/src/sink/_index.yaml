@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pipedrive.sink
+entries:
+  - name: deal_sink
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:writable implementation for Pipedrive Deals (at_most_once upsert).
+    source: file://deal_sink.lua
+    modules:
+      - ctx
+    imports:
+      writable: kickside.data:writable_sink
+      service: kickside.pipedrive.client:service
+      url_guard: kickside.pipedrive.client:url_guard
+      timestamp: kickside.pipedrive.client:timestamp
+
+  - name: write_deal
+    kind: function.lua
+    security:
+      policies:
+        - kickside.pipedrive.security:secret_context_dispatch
+        - kickside.pipedrive.security:secret_context_read
+        - kickside.pipedrive.security:settings_read
+        - kickside.pipedrive.security:db_config_read
+        - kickside.pipedrive.security:component_oauth_read
+        - kickside.pipedrive.security:provider_http_egress_policy
+        - kickside.pipedrive.security:deny_private_http
+        - kickside.pipedrive.security:deny_plain_http
+        - kickside.pipedrive.security:deny_oauth_host_http
+        - kickside.pipedrive.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for Pipedrive Deals.
+    source: file://deal_sink.lua
+    method: write
+    modules:
+      - ctx
+    imports:
+      writable: kickside.data:writable_sink
+      service: kickside.pipedrive.client:service
+      url_guard: kickside.pipedrive.client:url_guard
+      timestamp: kickside.pipedrive.client:timestamp
+
+  - name: pipedrive_deal_sink
+    kind: contract.binding
+    meta:
+      title: Pipedrive Deal
+      icon: tabler:briefcase
+      comment: Create or update Pipedrive deals (at_most_once) enforcing read_write mode, allowed_pipeline_ids, max_deal_value, and strict domain-scoped dest_ref validation.
+      provider: pipedrive
+      group: CRM
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        context_required: [component_id]
+        methods:
+          write: kickside.pipedrive.sink:write_deal
+
+  - name: pipedrive_deal
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Pipedrive Deal
+      comment: Upsert deals into a connected Pipedrive CRM account with pipeline and deal value guardrails.
+      icon: tabler:briefcase
+    binding: kickside.pipedrive.sink:pipedrive_deal_sink
+    operations:
+      upsert: {}
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: pipedrive
+    input_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Deal title." },
+          "value": { "type": "number", "minimum": 0, "maximum": 1000000000, "description": "Optional monetary value." },
+          "currency": { "type": "string", "minLength": 3, "maxLength": 3, "description": "Optional 3-letter ISO currency code." },
+          "pipeline_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer pipeline ID." },
+          "stage_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer stage ID." },
+          "person_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer person ID." },
+          "org_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer organization ID." },
+          "owner_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer owner user ID." },
+          "status": { "type": "string", "enum": ["open", "won", "lost"], "description": "Optional deal status." },
+          "expected_close_date": { "type": "string", "minLength": 10, "maxLength": 10, "description": "Optional expected close date (YYYY-MM-DD)." },
+          "lost_reason": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Optional lost reason." }
+        }
+      }
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "deleted", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entity": { "type": "string", "const": "Deal" },
+              "domain": { "type": "string" },
+              "id": { "type": "integer", "minimum": 1 }
+            },
+            "required": ["entity", "domain", "id"]
+          },
+          "dest_version": { "type": "string", "description": "Fixed-width UTC RFC3339NANO update_time version." },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "scope": { "type": "string" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }

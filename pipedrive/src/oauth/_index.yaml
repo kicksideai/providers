@@ -1,0 +1,268 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pipedrive.oauth
+entries:
+  - name: client_id
+    kind: env.variable
+    variable: PIPEDRIVE_CLIENT_ID
+    meta:
+      private: true
+      comment: Pipedrive OAuth 2.0 application client ID.
+
+  - name: client_secret
+    kind: env.variable
+    variable: PIPEDRIVE_CLIENT_SECRET
+    meta:
+      private: true
+      comment: Pipedrive OAuth 2.0 application client secret.
+
+  - name: validate_client_id
+    kind: function.lua
+    meta:
+      comment: Validates Pipedrive OAuth client_id secret setting.
+    source: file://validate_settings.lua
+    method: validate_client_id
+
+  - name: validate_client_secret
+    kind: function.lua
+    meta:
+      comment: Validates Pipedrive OAuth client_secret secret setting.
+    source: file://validate_settings.lua
+    method: validate_client_secret
+
+  - name: validate_access_mode
+    kind: function.lua
+    meta:
+      comment: Validates Pipedrive workspace access_mode setting (read_only or read_write).
+    source: file://validate_settings.lua
+    method: validate_access_mode
+
+  - name: validate_allowed_pipeline_ids
+    kind: function.lua
+    meta:
+      comment: Validates Pipedrive workspace allowed_pipeline_ids comma-separated positive integer list.
+    source: file://validate_settings.lua
+    method: validate_allowed_pipeline_ids
+
+  - name: validate_max_deal_value
+    kind: function.lua
+    meta:
+      comment: Validates Pipedrive workspace max_deal_value cap setting.
+    source: file://validate_settings.lua
+    method: validate_max_deal_value
+
+  - name: validate_timeout_seconds
+    kind: function.lua
+    meta:
+      comment: Validates Pipedrive workspace timeout_seconds setting (5-120).
+    source: file://validate_settings.lua
+    method: validate_timeout_seconds
+
+  - name: validate_webhook_secret
+    kind: function.lua
+    meta:
+      comment: Validates Pipedrive workspace webhook_secret secret setting.
+    source: file://validate_settings.lua
+    method: validate_webhook_secret
+
+  - name: setting_client_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.pipedrive.oauth
+    key: client_id
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: OAuth client ID
+    order: 10
+    description: Pipedrive OAuth 2.0 application client ID.
+    scope: global
+    editable: true
+    validate_func: kickside.pipedrive.oauth:validate_client_id
+
+  - name: setting_client_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.pipedrive.oauth
+    key: client_secret
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: OAuth client secret
+    order: 20
+    description: Pipedrive OAuth 2.0 application client secret.
+    scope: global
+    editable: true
+    validate_func: kickside.pipedrive.oauth:validate_client_secret
+
+  - name: setting_access_mode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.pipedrive.oauth
+    key: access_mode
+    value_type: string
+    default: read_only
+    title: Default access mode
+    order: 30
+    description: Workspace-level access mode ceiling for Pipedrive connections (read_only or read_write). Workspace read_only always wins over connection settings.
+    scope: global
+    editable: true
+    validate_func: kickside.pipedrive.oauth:validate_access_mode
+    schema:
+      type: string
+      enum:
+        - read_only
+        - read_write
+
+  - name: setting_allowed_pipeline_ids
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.pipedrive.oauth
+    key: allowed_pipeline_ids
+    value_type: string
+    default: ''
+    title: Allowed pipeline IDs
+    order: 40
+    description: Optional comma-separated list of positive integer Pipedrive pipeline IDs permitted for deal mutations (e.g. 1, 2). Intersected with connection-level allowlists.
+    scope: global
+    editable: true
+    validate_func: kickside.pipedrive.oauth:validate_allowed_pipeline_ids
+
+  - name: setting_max_deal_value
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.pipedrive.oauth
+    key: max_deal_value
+    value_type: string
+    default: ''
+    title: Max deal value
+    order: 50
+    description: Optional workspace cap on deal monetary value for deal creation and updates (e.g. 50000). When both workspace and connection caps are set, the smaller cap wins.
+    scope: global
+    editable: true
+    validate_func: kickside.pipedrive.oauth:validate_max_deal_value
+
+  - name: setting_timeout_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.pipedrive.oauth
+    key: timeout_seconds
+    value_type: string
+    default: '30'
+    title: Request timeout (seconds)
+    order: 60
+    description: Outbound HTTP request timeout in seconds for Pipedrive API calls (integer 5 to 120).
+    scope: global
+    editable: true
+    validate_func: kickside.pipedrive.oauth:validate_timeout_seconds
+
+  - name: setting_webhook_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.pipedrive.oauth
+    key: webhook_secret
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Webhook secret / Basic auth credentials
+    order: 70
+    description: Optional Pipedrive Webhooks v2 HTTP Basic auth credentials (user:password) or shared webhook secret used for constant-time verification on OAuth connections.
+    scope: global
+    editable: true
+    validate_func: kickside.pipedrive.oauth:validate_webhook_secret
+
+  - name: provider
+    kind: registry.entry
+    meta:
+      type: component
+      title: Pipedrive
+      comment: Authorize Pipedrive CRM REST API v2 and v1 with OAuth 2.0.
+      group: CRM
+      tags:
+        - pipedrive
+        - crm
+        - sales
+        - deals
+        - oauth
+      class:
+        - connection
+        - oauth_connection
+      component:
+        icon: tabler:briefcase
+      oauth_provider: pipedrive
+    description: Connect Pipedrive CRM with OAuth 2.0.
+    component_contract_id: kickside.oauth:oauth_connection
+    connector_contract:
+      implementation_id: kickside.oauth:base_connector
+      context_values:
+        oauth_authorization_endpoint: https://oauth.pipedrive.com/oauth/authorize
+        oauth_token_endpoint: https://oauth.pipedrive.com/oauth/token
+        oauth_client_id_env: kickside.pipedrive.oauth:client_id
+        oauth_client_secret_env: kickside.pipedrive.oauth:client_secret
+        oauth_client_id_setting: kickside.pipedrive.oauth:client_id
+        oauth_client_secret_setting: kickside.pipedrive.oauth:client_secret
+        oauth_token_auth_method: client_secret_basic
+        oauth_token_body_encoding: form
+        oauth_scope_separator: ' '
+        oauth_token_fields:
+          - api_domain
+        oauth_extra_auth_params: {}
+    default_scopes:
+      - base
+      - deals:full
+      - contacts:full
+      - activities:full
+      - users:read
+      - search:read
+    available_scopes:
+      - name: Base account access
+        description: Basic authorized user settings, currencies, and /users/me profile.
+        scope: base
+      - name: Deals (read & write)
+        description: Read, create, and update Pipedrive deals, notes, pipelines, and stages.
+        scope: deals:full
+      - name: Deals (read-only)
+        description: Read-only access to Pipedrive deals, pipelines, stages, and deal notes.
+        scope: deals:read
+      - name: Contacts (read & write)
+        description: Read, create, and update Pipedrive persons, organizations, and contact notes.
+        scope: contacts:full
+      - name: Contacts (read-only)
+        description: Read-only access to Pipedrive persons and organizations.
+        scope: contacts:read
+      - name: Activities (read & write)
+        description: Read, create, and update Pipedrive calls, meetings, and tasks.
+        scope: activities:full
+      - name: Activities (read-only)
+        description: Read-only access to Pipedrive activities.
+        scope: activities:read
+      - name: Users (read-only)
+        description: List and inspect Pipedrive account users.
+        scope: users:read
+      - name: Global item search (read-only)
+        description: Search across deals, persons, organizations, leads, and products.
+        scope: search:read
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: pipedrive
+    title: Pipedrive
+    icon: tabler:briefcase
+    group: Integrations
+    order: 57
+    namespace: kickside.pipedrive.oauth
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.pipedrive.oauth
+      title: Pipedrive
+      icon: tabler:briefcase
+      help: Pipedrive OAuth 2.0 application credentials and workspace CRM guardrails (access mode, allowed pipeline IDs, max deal value, request timeout, and webhook secret).
