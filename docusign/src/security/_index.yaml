@@ -1,0 +1,400 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.docusign.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: DocuSign
+      surface: kickside.docusign
+      intent: module_access
+      includes:
+        - kickside.docusign.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.docusign:client
+        - kickside.docusign:endpoints
+        - kickside.docusign.oauth:provider
+        - kickside.docusign.oauth:provider_demo
+        - kickside.docusign.oauth:settings_block
+        - kickside.docusign.connection:connection
+        - kickside.docusign.connection:get_status
+        - kickside.docusign.connection:test_connection
+        - kickside.docusign.connection:discover_resources
+        - kickside.docusign.connection:delete
+        - kickside.docusign.connection:get_account
+        - kickside.docusign.connection:list_templates
+        - kickside.docusign.connection:get_template
+        - kickside.docusign.connection:list_envelopes
+        - kickside.docusign.connection:get_envelope
+        - kickside.docusign.connection:list_recipients
+        - kickside.docusign.connection:list_documents
+        - kickside.docusign.connection:create_envelope_from_template
+        - kickside.docusign.connection:send_draft_envelope
+        - kickside.docusign.connection:void_envelope
+        - kickside.docusign.connection:resend_envelope
+        - kickside.docusign.connection:verify_webhook_signature
+        - kickside.docusign.connection:normalize_webhook_payload
+        - kickside.docusign.source:envelopes_source
+        - kickside.docusign.source:docusign_envelopes
+        - kickside.docusign.source:pull_envelopes
+        - kickside.docusign.source:pull_envelopes_keys
+        - kickside.docusign.source:templates_source
+        - kickside.docusign.source:docusign_templates
+        - kickside.docusign.source:pull_templates
+        - kickside.docusign.source:pull_templates_keys
+        - kickside.docusign.sink:docusign_envelope_sink
+        - kickside.docusign.sink:docusign_envelope
+        - kickside.docusign.sink:write_envelope
+        - kickside.docusign.docs:pages.setup
+        - kickside.docusign.docs:pages.safety_model
+        - kickside.docusign.docs:pages.envelopes_and_webhooks
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.docusign:client
+        - kickside.docusign:endpoints
+        - kickside.docusign.oauth:provider
+        - kickside.docusign.oauth:provider_demo
+        - kickside.docusign.connection:connection
+        - kickside.docusign.connection:get_status
+        - kickside.docusign.connection:test_connection
+        - kickside.docusign.connection:discover_resources
+        - kickside.docusign.connection:delete
+        - kickside.docusign.connection:get_account
+        - kickside.docusign.connection:list_templates
+        - kickside.docusign.connection:get_template
+        - kickside.docusign.connection:list_envelopes
+        - kickside.docusign.connection:get_envelope
+        - kickside.docusign.connection:list_recipients
+        - kickside.docusign.connection:list_documents
+        - kickside.docusign.connection:create_envelope_from_template
+        - kickside.docusign.connection:send_draft_envelope
+        - kickside.docusign.connection:void_envelope
+        - kickside.docusign.connection:resend_envelope
+        - kickside.docusign.connection:verify_webhook_signature
+        - kickside.docusign.connection:normalize_webhook_payload
+        - kickside.docusign.source:envelopes_source
+        - kickside.docusign.source:docusign_envelopes
+        - kickside.docusign.source:pull_envelopes
+        - kickside.docusign.source:pull_envelopes_keys
+        - kickside.docusign.source:templates_source
+        - kickside.docusign.source:docusign_templates
+        - kickside.docusign.source:pull_templates
+        - kickside.docusign.source:pull_templates_keys
+        - kickside.docusign.sink:docusign_envelope_sink
+        - kickside.docusign.sink:docusign_envelope
+        - kickside.docusign.sink:write_envelope
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_management
+    kind: security.policy
+    meta:
+      title: Administer DocuSign settings
+      surface: kickside.docusign
+      intent: module_management
+      comment: Exposes DocuSign workspace setting definitions and validators to administrators.
+    groups: []
+    policy:
+      resources:
+        - kickside.docusign.oauth:provider
+        - kickside.docusign.oauth:provider_demo
+        - kickside.docusign.oauth:settings_block
+        - kickside.docusign.oauth:setting_client_id
+        - kickside.docusign.oauth:setting_client_secret
+        - kickside.docusign.oauth:setting_demo_client_id
+        - kickside.docusign.oauth:setting_demo_client_secret
+        - kickside.docusign.oauth:setting_default_account_id
+        - kickside.docusign.oauth:setting_demo_default_account_id
+        - kickside.docusign.oauth:setting_access_mode
+        - kickside.docusign.oauth:setting_allowed_recipient_domains
+        - kickside.docusign.oauth:setting_timeout_seconds
+        - kickside.docusign.oauth:setting_connect_hmac_key
+        - kickside.docusign.oauth:setting_demo_connect_hmac_key
+        - kickside.docusign.oauth:validate_client_id
+        - kickside.docusign.oauth:validate_client_secret
+        - kickside.docusign.oauth:validate_demo_client_id
+        - kickside.docusign.oauth:validate_demo_client_secret
+        - kickside.docusign.oauth:validate_account_id
+        - kickside.docusign.oauth:validate_demo_account_id
+        - kickside.docusign.oauth:validate_access_mode
+        - kickside.docusign.oauth:validate_allowed_recipient_domains
+        - kickside.docusign.oauth:validate_timeout_seconds
+        - kickside.docusign.oauth:validate_connect_hmac_key
+      actions:
+        - registry.get
+        - registry.find
+        - funcs.call
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: DocuSign Reader
+      surface: kickside.docusign
+      intent: tool_access
+      comment: Read-only access to DocuSign account details, templates, envelopes, recipients, and document metadata.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.docusign.traits:docusign_reader
+        - kickside.docusign.traits:preset.reader
+        - kickside.docusign.traits:get_account_tool
+        - kickside.docusign.traits:list_templates_tool
+        - kickside.docusign.traits:get_template_tool
+        - kickside.docusign.traits:list_envelopes_tool
+        - kickside.docusign.traits:get_envelope_tool
+        - kickside.docusign.traits:list_recipients_tool
+        - kickside.docusign.traits:list_documents_tool
+      effect: allow
+
+  - name: sender_tools
+    kind: security.policy
+    meta:
+      title: DocuSign Sender
+      surface: kickside.docusign
+      intent: tool_access
+      comment: Read access plus approval-gated envelope creation, draft sending, and notification resending (without void authority).
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.docusign.traits:docusign_reader
+        - kickside.docusign.traits:preset.reader
+        - kickside.docusign.traits:docusign_sender
+        - kickside.docusign.traits:preset.sender
+        - kickside.docusign.traits:get_account_tool
+        - kickside.docusign.traits:list_templates_tool
+        - kickside.docusign.traits:get_template_tool
+        - kickside.docusign.traits:list_envelopes_tool
+        - kickside.docusign.traits:get_envelope_tool
+        - kickside.docusign.traits:list_recipients_tool
+        - kickside.docusign.traits:list_documents_tool
+        - kickside.docusign.traits:create_envelope_from_template_tool
+        - kickside.docusign.traits:send_draft_envelope_tool
+        - kickside.docusign.traits:resend_envelope_tool
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: DocuSign Operator
+      surface: kickside.docusign
+      intent: tool_access
+      comment: Full DocuSign inspection plus approval-gated envelope creation, draft sending, resending, and voiding.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.docusign.traits:docusign_reader
+        - kickside.docusign.traits:preset.reader
+        - kickside.docusign.traits:docusign_sender
+        - kickside.docusign.traits:preset.sender
+        - kickside.docusign.traits:docusign_operator
+        - kickside.docusign.traits:preset.operator
+        - kickside.docusign.traits:get_account_tool
+        - kickside.docusign.traits:list_templates_tool
+        - kickside.docusign.traits:get_template_tool
+        - kickside.docusign.traits:list_envelopes_tool
+        - kickside.docusign.traits:get_envelope_tool
+        - kickside.docusign.traits:list_recipients_tool
+        - kickside.docusign.traits:list_documents_tool
+        - kickside.docusign.traits:create_envelope_from_template_tool
+        - kickside.docusign.traits:send_draft_envelope_tool
+        - kickside.docusign.traits:void_envelope_tool
+        - kickside.docusign.traits:resend_envelope_tool
+      effect: allow
+
+  - name: provider_http_egress_policy
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Restricts outbound HTTPS requests strictly to DocuSign OAuth userinfo and regional eSignature REST API v2.1 account endpoints.
+    policy:
+      actions:
+        - http_client.request
+      resources: 'https://*'
+      effect: allow
+      conditions:
+        - field: resource
+          operator: matches
+          value: '^https://(account(-d)?\.docusign\.com(:443)?/oauth/userinfo$|(demo|[a-z0-9]([a-z0-9-]*[a-z0-9])?)\.docusign\.net(:443)?/restapi/v2\.1/accounts/)'
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.docusign.connection:connection
+        - kickside.oauth:oauth_connection
+      effect: allow
+
+  - name: settings_read
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Least-privilege read of non-secret DocuSign workspace settings via kickside.settings:settings:get_namespace.
+    policy:
+      resources:
+        - kickside.settings:settings
+        - kickside.settings:settings_binding
+        - kickside.settings:get_namespace
+        - get_namespace
+        - security
+      actions:
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.security
+        - funcs.call
+      effect: allow
+
+  - name: settings_admin_read
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Allows secret-isolated Connect webhook signature verification to read the admin-scoped connect_hmac_key setting.
+    policy:
+      resources:
+        - kickside.settings.api:list_settings.endpoint
+      actions:
+        - access
+      effect: allow
+
+  - name: component_oauth_read
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Least-privilege access to validate component access and read DocuSign OAuth connection info and access tokens without wildcards.
+    policy:
+      resources:
+        - kickside.component:component_service
+        - kickside.component:db_config
+        - kickside.component.binding:component_service_impl
+        - kickside.component.binding:get_access_context_func
+        - kickside.component.binding:query_components_func
+        - get_access_context
+        - query
+        - kickside.oauth:oauth_connection_contract
+        - kickside.oauth:oauth_connection
+        - kickside.oauth:db_config
+        - kickside.oauth.binding:get_info_func
+        - kickside.oauth.binding:get_access_token_func
+        - get_info
+        - get_access_token
+        - ENCRYPTION_KEY
+        - security
+      actions:
+        - registry.get
+        - env.get
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.security
+        - funcs.call
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - http_client.private_ip
+        - http_client.insecure_tls
+        - http_client.unix_socket
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'https://100.100.100.200*'
+        - 'https://[::ffff:100.100.100.200]*'
+        - 'https://[::ffff:6464:64c8]*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://169.254.*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe80:*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://100.100.100.200*'
+        - 'http://[::ffff:100.100.100.200]*'
+        - 'http://[::ffff:6464:64c8]*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
+      effect: deny

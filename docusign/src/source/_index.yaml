@@ -1,0 +1,197 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.docusign.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for DocuSign envelopes and templates.
+    source: file://pull_core.lua
+    modules:
+      - ctx
+      - time
+    imports:
+      service: kickside.docusign.client:service
+
+  - name: pull_envelopes
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.docusign.security:provider_http_egress_policy
+        - kickside.docusign.security:deny_private_http
+        - kickside.docusign.security:deny_plain_http
+        - kickside.docusign.security:deny_metadata_http
+        - kickside.docusign.security:secret_context_dispatch
+        - kickside.docusign.security:secret_context_read
+        - kickside.docusign.security:settings_read
+        - kickside.docusign.security:component_oauth_read
+    meta:
+      comment: kickside.data:pullable.pull for the DocuSign envelopes automation source.
+    source: file://pull.lua
+    method: envelopes
+    imports:
+      pull_core: kickside.docusign.source:pull_core
+
+  - name: pull_envelopes_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only DocuSign envelope listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: envelopes_keys
+    imports:
+      pull_core: kickside.docusign.source:pull_core
+
+  - name: pull_templates
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for the DocuSign templates automation source.
+    source: file://pull.lua
+    method: templates
+    imports:
+      pull_core: kickside.docusign.source:pull_core
+
+  - name: pull_templates_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only DocuSign template listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: templates_keys
+    imports:
+      pull_core: kickside.docusign.source:pull_core
+
+  - name: envelopes_source
+    kind: contract.binding
+    meta:
+      title: DocuSign Envelopes
+      icon: tabler:writing-sign
+      comment: Pull DocuSign envelope status updates on a schedule for contract tracking Dashboards, notifications, and downstream Workflows.
+      provider: docusign
+      group: Productivity
+      class: [kickside.documents, kickside.productivity]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.docusign.source:pull_envelopes
+
+  - name: docusign_envelopes
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: DocuSign Envelopes
+      comment: Stream DocuSign envelopes with incremental watermark pagination and same-second tie preservation.
+      icon: tabler:writing-sign
+    binding: kickside.docusign.source:envelopes_source
+    reconcile:
+      pull_keys: kickside.docusign.source:pull_envelopes_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: docusign
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Envelope status filter
+        description: Optional comma-separated statuses (created, sent, delivered, signed, completed, declined, voided).
+      folder_ids:
+        picker: wc-schema-form
+        required: false
+        title: Folder IDs
+        description: Optional comma-separated DocuSign folder IDs.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339 timestamp. Only envelopes modified at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "docusign" },
+          "account_id": { "type": "string" },
+          "envelope_id": { "type": "string" },
+          "status": { "type": ["string", "null"] },
+          "email_subject": { "type": ["string", "null"] },
+          "created_date_time": { "type": ["string", "null"] },
+          "sent_date_time": { "type": ["string", "null"] },
+          "delivered_date_time": { "type": ["string", "null"] },
+          "completed_date_time": { "type": ["string", "null"] },
+          "voided_date_time": { "type": ["string", "null"] },
+          "voided_reason": { "type": ["string", "null"] },
+          "status_changed_date_time": { "type": ["string", "null"] },
+          "last_modified_date_time": { "type": ["string", "null"] },
+          "sender_name": { "type": ["string", "null"] },
+          "sender_email": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "account_id", "envelope_id"]
+      }
+
+  - name: templates_source
+    kind: contract.binding
+    meta:
+      title: DocuSign Templates
+      icon: tabler:writing-sign
+      comment: Pull the DocuSign template catalog on a schedule for indexing, governance, and template discovery.
+      provider: docusign
+      group: Productivity
+      class: [kickside.documents, kickside.productivity]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.docusign.source:pull_templates
+
+  - name: docusign_templates
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: DocuSign Templates
+      comment: Stream DocuSign templates across paginated complete catalog passes.
+      icon: tabler:writing-sign
+    binding: kickside.docusign.source:templates_source
+    reconcile:
+      pull_keys: kickside.docusign.source:pull_templates_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: docusign
+      folder_ids:
+        picker: wc-schema-form
+        required: false
+        title: Folder IDs
+        description: Optional comma-separated DocuSign template folder IDs.
+      search_text:
+        picker: wc-schema-form
+        required: false
+        title: Search text
+        description: Optional template name/description search filter.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "docusign" },
+          "account_id": { "type": "string" },
+          "template_id": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": ["string", "null"] },
+          "shared": { "type": ["string", "null"] },
+          "folder_id": { "type": ["string", "null"] },
+          "folder_name": { "type": ["string", "null"] },
+          "created": { "type": ["string", "null"] },
+          "last_modified": { "type": ["string", "null"] },
+          "page_count": { "type": ["integer", "number", "null"] },
+          "owner_name": { "type": ["string", "null"] },
+          "owner_email": { "type": ["string", "null"] },
+          "email_subject": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "account_id", "template_id", "name"]
+      }

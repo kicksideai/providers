@@ -1039,6 +1039,30 @@
       ],
       "pg_database": "kickside_test_cloudflare",
       "extra_tests": []
+    },
+    "docusign": {
+      "path": "docusign",
+      "organization": "kickside",
+      "module": "docusign",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_docusign",
+      "extra_tests": []
     }
   }
 }

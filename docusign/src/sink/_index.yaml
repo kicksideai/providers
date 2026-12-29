@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.docusign.sink
+entries:
+  - name: envelope_sink
+    kind: library.lua
+    meta:
+      comment: Idempotent kickside.data:writable DocuSign envelope sink implementation.
+    source: file://envelope_sink.lua
+    modules:
+      - ctx
+    imports:
+      writable: kickside.data:writable_sink
+      service: kickside.docusign.client:service
+      url_guard: kickside.docusign.client:url_guard
+
+  - name: write_envelope
+    kind: function.lua
+    security:
+      policies:
+        - kickside.docusign.security:provider_http_egress_policy
+        - kickside.docusign.security:deny_private_http
+        - kickside.docusign.security:deny_plain_http
+        - kickside.docusign.security:deny_metadata_http
+        - kickside.docusign.security:secret_context_dispatch
+        - kickside.docusign.security:secret_context_read
+        - kickside.docusign.security:settings_read
+        - kickside.docusign.security:component_oauth_read
+    meta:
+      comment: kickside.data:writable.write handler for creating DocuSign envelopes from templates with idempotent dest_ref noop.
+    source: file://write.lua
+    method: write
+    imports:
+      envelope_sink: kickside.docusign.sink:envelope_sink
+
+  - name: docusign_envelope_sink
+    kind: contract.binding
+    meta:
+      title: Create DocuSign Envelope
+      comment: Create a draft or sent DocuSign envelope from a template with strict dest_ref idempotency so re-syncs never send duplicate signature requests.
+      provider: docusign
+      icon: tabler:writing-sign
+      group: Productivity
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.docusign.sink:write_envelope
+
+  - name: docusign_envelope
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Create DocuSign Envelope
+      comment: Idempotent writable destination creating DocuSign envelopes from templates (defaults to draft unless configured to send).
+      icon: tabler:writing-sign
+    binding: kickside.docusign.sink:docusign_envelope_sink
+    operations:
+      upsert: {}
+    input_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["template_roles"],
+        "properties": {
+          "template_id": { "type": "string", "description": "DocuSign template ID (falls back to config.template_id when omitted)." },
+          "status": { "type": "string", "enum": ["created", "sent"], "description": "Target envelope status: 'created' (draft) or 'sent'." },
+          "email_subject": { "type": "string", "description": "Optional email subject override." },
+          "email_blurb": { "type": "string", "description": "Optional email body." },
+          "template_roles": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["role_name", "name", "email"],
+              "properties": {
+                "role_name": { "type": "string" },
+                "name": { "type": "string" },
+                "email": { "type": "string" },
+                "routing_order": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: docusign
+      template_id:
+        picker: wc-schema-form
+        required: false
+        title: Default Template ID
+        description: Optional fallback DocuSign template ID used when input.template_id is omitted.
+      default_status:
+        picker: wc-schema-form
+        required: false
+        title: Default Status
+        description: Default envelope status when input.status is omitted ('created' for safe drafts or 'sent').
+        enum: [created, sent]

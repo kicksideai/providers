@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.docusign.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/docusign/setup.md
+      title: DocuSign Connector Setup and Authentication
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/docusign/safety-model.md
+      title: DocuSign Connector Security and Safety Model
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.envelopes_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/docusign/envelopes-and-webhooks.md
+      title: DocuSign Envelopes, Automation Sources, Sink, and Connect Webhooks
+      document_kind: guide
+      status: stable
+      content: file://envelopes-and-webhooks.md

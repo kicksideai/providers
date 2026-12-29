@@ -289,6 +289,16 @@
         "cloudflare/.wippy",
         "cloudflare/wippy.lock"
       ]
+    },
+    "docusign": {
+      "component": "docusign",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "docusign/test",
+        "docusign/.wippy",
+        "docusign/wippy.lock"
+      ]
     }
   }
 }

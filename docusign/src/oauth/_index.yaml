@@ -1,0 +1,381 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.docusign.oauth
+entries:
+  - name: client_id
+    kind: env.variable
+    variable: DOCUSIGN_CLIENT_ID
+    meta:
+      private: true
+      comment: DocuSign Production OAuth integration key (client id).
+
+  - name: client_secret
+    kind: env.variable
+    variable: DOCUSIGN_CLIENT_SECRET
+    meta:
+      private: true
+      comment: DocuSign Production OAuth secret key (client secret).
+
+  - name: demo_client_id
+    kind: env.variable
+    variable: DOCUSIGN_DEMO_CLIENT_ID
+    meta:
+      private: true
+      comment: DocuSign Developer Demo OAuth integration key (client id).
+
+  - name: demo_client_secret
+    kind: env.variable
+    variable: DOCUSIGN_DEMO_CLIENT_SECRET
+    meta:
+      private: true
+      comment: DocuSign Developer Demo OAuth secret key (client secret).
+
+  - name: validate_client_id
+    kind: function.lua
+    meta: { comment: Validates the DocuSign Production OAuth client_id setting. }
+    source: file://validate.lua
+    method: client_id
+
+  - name: validate_client_secret
+    kind: function.lua
+    meta: { comment: Validates the DocuSign Production OAuth client_secret setting. }
+    source: file://validate.lua
+    method: client_secret
+
+  - name: validate_demo_client_id
+    kind: function.lua
+    meta: { comment: Validates the DocuSign Developer Demo OAuth demo_client_id setting. }
+    source: file://validate.lua
+    method: demo_client_id
+
+  - name: validate_demo_client_secret
+    kind: function.lua
+    meta: { comment: Validates the DocuSign Developer Demo OAuth demo_client_secret setting. }
+    source: file://validate.lua
+    method: demo_client_secret
+
+  - name: validate_account_id
+    kind: function.lua
+    meta: { comment: Validates the optional DocuSign Production default_account_id setting. }
+    source: file://validate.lua
+    method: default_account_id
+
+  - name: validate_demo_account_id
+    kind: function.lua
+    meta: { comment: Validates the optional DocuSign Developer Demo demo_default_account_id setting. }
+    source: file://validate.lua
+    method: demo_default_account_id
+
+  - name: validate_access_mode
+    kind: function.lua
+    meta: { comment: Validates the DocuSign workspace access_mode setting (read_only or read_write). }
+    source: file://validate.lua
+    method: access_mode
+
+  - name: validate_allowed_recipient_domains
+    kind: function.lua
+    meta: { comment: Validates the comma-separated allowed_recipient_domains setting. }
+    source: file://validate.lua
+    method: allowed_recipient_domains
+
+  - name: validate_timeout_seconds
+    kind: function.lua
+    meta: { comment: Validates the DocuSign outbound HTTP timeout_seconds setting (5-120). }
+    source: file://validate.lua
+    method: timeout_seconds
+
+  - name: validate_connect_hmac_key
+    kind: function.lua
+    meta: { comment: Validates the optional DocuSign Connect HMAC-SHA256 signing key setting. }
+    source: file://validate.lua
+    method: connect_hmac_key
+
+  - name: setting_client_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: client_id
+    title: Production Integration Key (Client ID)
+    value_type: secret
+    read_access: admin
+    default: ''
+    description: DocuSign Production OAuth Integration Key (client_id) for account.docusign.com.
+    scope: global
+    editable: true
+    order: 10
+    validate_func: kickside.docusign.oauth:validate_client_id
+
+  - name: setting_client_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: client_secret
+    title: Production Secret Key (Client Secret)
+    value_type: secret
+    read_access: admin
+    default: ''
+    description: DocuSign Production OAuth Secret Key (client_secret) for account.docusign.com.
+    scope: global
+    editable: true
+    order: 20
+    validate_func: kickside.docusign.oauth:validate_client_secret
+
+  - name: setting_demo_client_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: demo_client_id
+    title: Demo Integration Key (Client ID)
+    value_type: secret
+    read_access: admin
+    default: ''
+    description: DocuSign Developer Demo OAuth Integration Key (demo_client_id) for account-d.docusign.com.
+    scope: global
+    editable: true
+    order: 25
+    validate_func: kickside.docusign.oauth:validate_demo_client_id
+
+  - name: setting_demo_client_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: demo_client_secret
+    title: Demo Secret Key (Client Secret)
+    value_type: secret
+    read_access: admin
+    default: ''
+    description: DocuSign Developer Demo OAuth Secret Key (demo_client_secret) for account-d.docusign.com.
+    scope: global
+    editable: true
+    order: 26
+    validate_func: kickside.docusign.oauth:validate_demo_client_secret
+
+  - name: setting_default_account_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: default_account_id
+    title: Default Production Account ID
+    value_type: string
+    default: ''
+    description: Optional Production DocuSign Account ID to select from /oauth/userinfo for Production OAuth connections. Leave blank to use the user's default DocuSign account.
+    scope: global
+    editable: true
+    order: 30
+    validate_func: kickside.docusign.oauth:validate_account_id
+
+  - name: setting_demo_default_account_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: demo_default_account_id
+    title: Default Demo Account ID
+    value_type: string
+    default: ''
+    description: Optional Developer Demo DocuSign Account ID to select from /oauth/userinfo for Demo OAuth connections. Leave blank to use the user's default Demo account.
+    scope: global
+    editable: true
+    order: 35
+    validate_func: kickside.docusign.oauth:validate_demo_account_id
+
+  - name: setting_access_mode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: access_mode
+    title: Access Mode
+    value_type: string
+    default: read_only
+    description: Workspace default access mode for DocuSign OAuth connections ("read_only" or "read_write").
+    scope: global
+    editable: true
+    order: 40
+    schema:
+      type: string
+      enum: [read_only, read_write]
+    validate_func: kickside.docusign.oauth:validate_access_mode
+
+  - name: setting_allowed_recipient_domains
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: allowed_recipient_domains
+    title: Allowed Recipient Domains
+    value_type: string
+    default: ''
+    description: Optional comma-separated list of permitted recipient email domains for OAuth connections (for example, acme.com, partners.acme.com).
+    scope: global
+    editable: true
+    order: 50
+    validate_func: kickside.docusign.oauth:validate_allowed_recipient_domains
+
+  - name: setting_timeout_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: timeout_seconds
+    title: Request Timeout (seconds)
+    value_type: int
+    default: 15
+    description: Outbound DocuSign HTTP timeout in seconds (5 to 120) for OAuth connections.
+    scope: global
+    editable: true
+    order: 60
+    schema:
+      type: integer
+      minimum: 5
+      maximum: 120
+    validate_func: kickside.docusign.oauth:validate_timeout_seconds
+
+  - name: setting_connect_hmac_key
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: connect_hmac_key
+    title: Production Connect HMAC Key
+    value_type: secret
+    read_access: admin
+    default: ''
+    description: Optional DocuSign Production Connect HMAC-SHA256 signing secret used to verify X-DocuSign-Signature-1..N webhook headers on Production OAuth connections.
+    scope: global
+    editable: true
+    order: 70
+    validate_func: kickside.docusign.oauth:validate_connect_hmac_key
+
+  - name: setting_demo_connect_hmac_key
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.docusign.oauth
+    key: demo_connect_hmac_key
+    title: Demo Connect HMAC Key
+    value_type: secret
+    read_access: admin
+    default: ''
+    description: Optional DocuSign Developer Demo Connect HMAC-SHA256 signing secret used to verify X-DocuSign-Signature-1..N webhook headers on Demo OAuth connections.
+    scope: global
+    editable: true
+    order: 75
+    validate_func: kickside.docusign.oauth:validate_connect_hmac_key
+
+  - name: provider
+    kind: registry.entry
+    meta:
+      type: component
+      title: DocuSign
+      comment: Authorize DocuSign eSignature (Production) with OAuth2.
+      group: Productivity
+      tags:
+        - docusign
+        - esignature
+        - envelopes
+        - contracts
+        - oauth
+      class:
+        - connection
+        - oauth_connection
+      component:
+        icon: tabler:writing-sign
+      oauth_provider: docusign
+    description: Connect DocuSign eSignature (Production — account.docusign.com) with OAuth2.
+    component_contract_id: kickside.oauth:oauth_connection
+    connector_contract:
+      implementation_id: kickside.oauth:base_connector
+      context_values:
+        oauth_authorization_endpoint: https://account.docusign.com/oauth/auth
+        oauth_token_endpoint: https://account.docusign.com/oauth/token
+        oauth_client_id_env: kickside.docusign.oauth:client_id
+        oauth_client_secret_env: kickside.docusign.oauth:client_secret
+        oauth_client_id_setting: kickside.docusign.oauth:client_id
+        oauth_client_secret_setting: kickside.docusign.oauth:client_secret
+        oauth_use_pkce: true
+        oauth_pkce_method: S256
+        oauth_token_auth_method: client_secret_basic
+        oauth_token_body_encoding: form
+        oauth_scope_separator: ' '
+        oauth_extra_auth_params: {}
+    default_scopes:
+      - signature
+      - extended
+    available_scopes:
+      - name: signature
+        description: Read and send DocuSign envelopes and templates via eSignature REST API v2.1.
+        scope: signature
+      - name: extended
+        description: Issue refresh tokens for long-lived OAuth2 connections.
+        scope: extended
+
+  - name: provider_demo
+    kind: registry.entry
+    meta:
+      type: component
+      title: DocuSign (Demo)
+      comment: Authorize DocuSign eSignature Developer Demo (account-d.docusign.com) with OAuth2.
+      group: Productivity
+      tags:
+        - docusign
+        - docusign-demo
+        - esignature
+        - envelopes
+        - contracts
+        - sandbox
+        - oauth
+      class:
+        - connection
+        - oauth_connection
+      component:
+        icon: tabler:writing-sign
+      oauth_provider: docusign-demo
+    description: Connect DocuSign eSignature Developer Demo (account-d.docusign.com) with OAuth2.
+    component_contract_id: kickside.oauth:oauth_connection
+    connector_contract:
+      implementation_id: kickside.oauth:base_connector
+      context_values:
+        oauth_authorization_endpoint: https://account-d.docusign.com/oauth/auth
+        oauth_token_endpoint: https://account-d.docusign.com/oauth/token
+        oauth_client_id_env: kickside.docusign.oauth:demo_client_id
+        oauth_client_secret_env: kickside.docusign.oauth:demo_client_secret
+        oauth_client_id_setting: kickside.docusign.oauth:demo_client_id
+        oauth_client_secret_setting: kickside.docusign.oauth:demo_client_secret
+        oauth_use_pkce: true
+        oauth_pkce_method: S256
+        oauth_token_auth_method: client_secret_basic
+        oauth_token_body_encoding: form
+        oauth_scope_separator: ' '
+        oauth_extra_auth_params: {}
+    default_scopes:
+      - signature
+      - extended
+    available_scopes:
+      - name: signature
+        description: Read and send DocuSign envelopes and templates in the Developer Demo environment.
+        scope: signature
+      - name: extended
+        description: Issue refresh tokens for long-lived Developer Demo OAuth2 connections.
+        scope: extended
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: docusign
+    title: DocuSign
+    icon: tabler:writing-sign
+    group: Integrations
+    order: 42
+    namespace: kickside.docusign.oauth
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.docusign.oauth
+      title: DocuSign
+      help: OAuth2 application credentials and workspace defaults for DocuSign eSignature (Production and Developer Demo) connections. Manual access-token connections configure their own credentials independently.
