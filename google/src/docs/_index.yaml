@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.google.docs
+entries:
+  - name: guide
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/google/guide.md
+      title: Google Workspace Connector Guide
+      document_kind: guide
+      status: stable
+      content: file://guide.md

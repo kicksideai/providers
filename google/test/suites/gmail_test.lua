@@ -117,6 +117,67 @@ local function define_tests()
             transport.request_json = orig_req
             test.eq(http_calls, 0, "rejected header injections must make zero HTTP calls")
         end)
+
+        test.it("rejects RFC 822 drafts exceeding 500 recipients before making any HTTP call", function()
+            local http_calls = 0
+            local orig_req = transport.request_json
+            transport.request_json = function(): any
+                http_calls = http_calls + 1
+                return { success = true, data = {} }
+            end
+            local conn: any = { access_token = "token" }
+            local addrs: { string } = {}
+            for i = 1, 200 do addrs[i] = "u" .. tostring(i) .. "@example.test" end
+            local msg: any = {
+                to = table.concat(addrs, ", "),
+                cc = table.concat(addrs, ", "),
+                bcc = table.concat(addrs, ", "),
+                subject = "Too many",
+                body = "Hi",
+            }
+            local encoded, enc_err = gmail._encode_rfc822(msg)
+            test.is_nil(encoded)
+            test.not_nil(enc_err)
+            test.is_true(tostring(enc_err):find("500", 1, true) ~= nil)
+
+            local created = gmail.create_draft(conn, msg)
+            test.is_false(created.success)
+            test.eq(created.status_code, 400)
+            transport.request_json = orig_req
+            test.eq(http_calls, 0)
+        end)
+
+        test.it("strictly validates base64url payloads and rejects misplaced or excessive padding", function()
+            local ok1, err1 = gmail.decode_base64url_strict(gmail._encode_base64url("hello world!"))
+            test.is_nil(err1)
+            test.eq(ok1, "hello world!")
+
+            local ok2, err2 = gmail.decode_base64url_strict("YWJj")
+            test.is_nil(err2)
+            test.eq(ok2, "abc")
+
+            local ok3, err3 = gmail.decode_base64url_strict("YQ==")
+            test.is_nil(err3)
+            test.eq(ok3, "a")
+
+            local ok4, err4 = gmail.decode_base64url_strict("YWJ=")
+            test.is_nil(err4)
+            test.eq(ok4, "ab")
+
+            for _, bad in ipairs({
+                "YW=Jj",
+                "YQ===",
+                "YWJj=",
+                "Y==",
+                "YQ=",
+                "YWJj!@#",
+                "A",
+            }) do
+                local dec, derr = gmail.decode_base64url_strict(bad)
+                test.is_nil(dec, "must reject invalid base64url: " .. bad)
+                test.not_nil(derr, "must return error for: " .. bad)
+            end
+        end)
     end)
 end
 

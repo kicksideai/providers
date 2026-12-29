@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: app.mailbox
+entries:
+  - name: least_priv_runtime
+    kind: security.policy
+    meta:
+      type: test_support
+      comment: Minimal test-harness policy granting kickside.mailbox:driver and the harness get_info override; grants zero kickside.google* resources.
+    policy:
+      resources:
+        - kickside.mailbox:driver
+        - app.search_console:get_info
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: least_priv_security_frame
+    kind: security.policy
+    meta:
+      type: test_support
+      comment: Permits actor/scope frame propagation and exact mailbox/component/oauth contract method calls without granting any kickside.google* resources.
+    policy:
+      resources: '*'
+      actions:
+        - contract.security
+        - funcs.security
+      effect: allow
+
+  - name: least_priv_db
+    kind: security.policy
+    meta:
+      type: test_support
+      comment: Grants db.get on app:db for component and oauth persistence reads in the standalone harness.
+    policy:
+      resources:
+        - app:db
+      actions:
+        - db.get
+      effect: allow
+
+  - name: least_priv_contract_methods
+    kind: security.policy
+    meta:
+      type: test_support
+      comment: Exact contract.call method names for component, oauth, and mailbox driver dispatch.
+    policy:
+      resources:
+        - get_access_context
+        - query
+        - get_access_token
+        - get_info
+        - describe
+        - list_folders
+        - search
+        - get_messages
+        - get_thread
+        - get_attachment
+        - changes
+      actions:
+        - contract.call
+      effect: allow
+
+  - name: foreign_connection
+    kind: contract.binding
+    meta:
+      type: test_support
+      class: [connection]
+      provider: microsoft
+      title: Foreign test connection
+    contracts:
+      - contract: kickside.contract:component
+        methods:
+          get_status: app:capacity_status
+
+  - name: seed_connection
+    kind: function.lua
+    meta: { type: test_support }
+    source: file://mailbox_driver_test.lua
+    method: seed_connection
+    modules: [base64, contract, ctx, funcs, json, registry, security, time, uuid]
+    imports:
+      test: wippy.test:test
+      driver_lib: kickside.google.mailbox:driver_lib
+      gmail: kickside.google.client:gmail
+      component: kickside.component:component
+      connection_manager: kickside.oauth:connection_manager
+
+  - name: seed_foreign
+    kind: function.lua
+    meta: { type: test_support }
+    source: file://mailbox_driver_test.lua
+    method: seed_foreign
+    modules: [base64, contract, ctx, funcs, json, registry, security, time, uuid]
+    imports:
+      test: wippy.test:test
+      driver_lib: kickside.google.mailbox:driver_lib
+      gmail: kickside.google.client:gmail
+      component: kickside.component:component
+      connection_manager: kickside.oauth:connection_manager
+
+  - name: share_read
+    kind: function.lua
+    meta: { type: test_support }
+    source: file://mailbox_driver_test.lua
+    method: share_read
+    modules: [base64, contract, ctx, funcs, json, registry, security, time, uuid]
+    imports:
+      test: wippy.test:test
+      driver_lib: kickside.google.mailbox:driver_lib
+      gmail: kickside.google.client:gmail
+      component: kickside.component:component
+      connection_manager: kickside.oauth:connection_manager
+
+  - name: mailbox_driver_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: google_mailbox
+      comment: Comprehensive Gmail kickside.mailbox:driver contract, security, sync, and live dispatch tests.
+    source: file://mailbox_driver_test.lua
+    method: run
+    modules: [base64, contract, ctx, funcs, json, registry, security, time, uuid]
+    imports:
+      test: wippy.test:test
+      driver_lib: kickside.google.mailbox:driver_lib
+      gmail: kickside.google.client:gmail
+      component: kickside.component:component
+      connection_manager: kickside.oauth:connection_manager

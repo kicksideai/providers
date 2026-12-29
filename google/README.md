@@ -80,6 +80,20 @@ Configure the Google OAuth client in Settings, authorize a connection, and grant
 ## Reference
 
 - [Module reference](src/README.md)
+- [Connector guide](src/docs/guide.md)
+
+### Shared Mailbox Driver
+
+`kickside.google.mailbox:driver` implements all 7 `kickside.mailbox:driver`
+contract methods (`describe`, `list_folders`, `search`, `get_messages`,
+`get_thread`, `get_attachment`, `changes`) for authorized Google OAuth
+connections (`meta.provider: google`, `context_required: [component_id]`).
+It supports Gmail search (`from`, `to`, `subject`, `text`, `since`, `before`,
+`unread`, `flagged`, `has_attachments`, `label`, `rfc_message_id`, refusing
+body-only `body` queries as `unsupported_query`), Gmail `historyId`
+incremental sync with `404` expiry recovery, UTF-8 safe body truncation,
+pre- and post-decode attachment size caps (up to 25 MiB), and strict caller
+ACL + scope enforcement.
 
 ### Agent tools
 
