@@ -469,6 +469,16 @@
         "zendesk/.wippy",
         "zendesk/wippy.lock"
       ]
+    },
+    "shopify": {
+      "component": "shopify",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "shopify/test",
+        "shopify/.wippy",
+        "shopify/wippy.lock"
+      ]
     }
   }
 }

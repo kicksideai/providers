@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.shopify.sink
+
+entries:
+  - name: product_catalog_lib
+    kind: library.lua
+    meta:
+      comment: PIM-to-Shopify writable catalog sink enforcing read_write mode and ACCESS.WRITE.
+    source: file://product_catalog_sink.lua
+    modules: [ctx]
+    imports:
+      service: kickside.shopify.client:service
+      url_guard: kickside.shopify.client:url_guard
+
+  - name: write_product_catalog
+    kind: function.lua
+    security:
+      policies:
+        - kickside.shopify.security:secret_context_dispatch
+        - kickside.shopify.security:secret_context_read
+        - kickside.shopify.security:provider_http_egress_policy
+        - kickside.shopify.security:deny_private_http
+        - kickside.shopify.security:deny_plain_http
+        - kickside.shopify.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for syncing PIM product records into Shopify (requires read_write access_mode).
+    source: file://write_product_catalog.lua
+    method: write
+    modules: [ctx]
+    imports:
+      implementation: kickside.shopify.sink:product_catalog_lib
+
+  - name: product_catalog_sink
+    kind: contract.binding
+    meta:
+      title: Shopify Product Catalog Sink
+      icon: tabler:package-import
+      comment: Upsert or archive Shopify catalog products from KickSide PIM (requires read_write connection mode).
+      provider: shopify
+      group: Commerce
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        methods:
+          write: kickside.shopify.sink:write_product_catalog
+
+  - name: product_catalog
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Shopify Product Catalog Sink
+      comment: Sync product catalog records from KickSide PIM into a connected Shopify store (requires read_write mode).
+      icon: tabler:package-import
+    binding: kickside.shopify.sink:product_catalog_sink
+    operations:
+      upsert: {}
+      delete:
+        requires_dest_ref: false
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: shopify
+        title: Shopify connection
+        description: Shopify connection configured with access_mode = read_write.
+    input_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "product_id": { "type": "string", "description": "Existing Shopify numeric product ID for update or archive." },
+          "title": { "type": "string", "description": "Product title (required on create)." },
+          "body_html": { "type": "string", "description": "Product HTML description." },
+          "vendor": { "type": "string", "description": "Product vendor / brand." },
+          "product_type": { "type": "string", "description": "Product category / type." },
+          "status": { "type": "string", "enum": ["active", "archived", "draft"], "description": "Shopify product publication status." },
+          "tags": { "type": "string", "description": "Comma-separated Shopify product tags." },
+          "variants": { "type": "array", "description": "Optional Shopify product variants array (price, sku, option1, etc.)." }
+        }
+      }
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "deleted", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "object_type": { "type": "string", "const": "product" },
+              "object_id": { "type": "string" }
+            },
+            "required": ["object_type", "object_id"]
+          },
+          "dest_version": { "type": "string", "description": "Shopify product updated_at timestamp." },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "auth_expired",
+                  "rate_limited",
+                  "invalid_config",
+                  "invalid_request",
+                  "not_found",
+                  "conflict",
+                  "permission_denied",
+                  "provider_unavailable",
+                  "provider_error",
+                  "cursor_expired",
+                  "history_unavailable",
+                  "stalled",
+                  "dependency_missing",
+                  "effect_pending",
+                  "idempotency_conflict",
+                  "unknown"
+                ]
+              },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "retry_after_ms": { "type": "integer", "minimum": 0 },
+              "auth_expired": { "type": "boolean" },
+              "scope": {
+                "type": "string",
+                "enum": ["item", "flow", "connection", "provider", "capacity", "identity"]
+              },
+              "provider_code": { "type": "string" },
+              "details": { "type": "object" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }

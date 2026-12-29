@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.shopify
+
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Shopify
+      comment: Shopify Admin REST API (2025-01) commerce connector with typed kickside.shopify:client contract, read-only default, refund ceiling guardrail, webhook HMAC verification, pullable sources, PIM catalog sink, and approval-gated operator tools.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.22'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Optional instance API origin override for mock HTTP testing; defaults to per-connection https://{shop_domain}.
+    endpoints:
+      api: https://myshopify.com
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Optional host-supplied Shopify API origin override (for mock HTTP testing). Defaults to https://myshopify.com (uses per-connection https://{shop_domain}).
+      description: Optional host-supplied Shopify API origin override (for mock HTTP testing).
+    default: https://myshopify.com
+    targets:
+      - entry: kickside.shopify:endpoints
+        path: .endpoints.api
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Shopify Admin REST API client contract bound to a Shopify connection component so downstream modules never read raw access tokens or webhook secrets.
+    methods:
+      - name: get_shop
+        description: Fetch store profile, domain, currency, plan, and timezone for the bound Shopify connection.
+      - name: list_products
+        description: List catalog products with optional status, vendor, product_type, collection_id, and cursor pagination.
+      - name: get_product
+        description: Read full product details including variants and inventory item IDs by numeric product_id.
+      - name: list_inventory_levels
+        description: Read inventory levels by location_ids or inventory_item_ids (defaults to all store locations when omitted).
+      - name: list_orders
+        description: List orders with optional status, financial_status, fulfillment_status, date range, and cursor pagination.
+      - name: get_order
+        description: Read a single order by numeric order_id including line items, fulfillments, and refunds.
+      - name: list_customers
+        description: List or search customers with optional query string and cursor pagination.
+      - name: get_customer
+        description: Read a single customer profile by numeric customer_id.
+      - name: get_sales_summary
+        description: Compute per-currency gross sales, discounts, tax, refunds, net sales, order counts, and AOV without mixing currencies.
+      - name: update_product
+        description: Update a Shopify product's title, body_html, vendor, product_type, status, tags, or variants (requires WRITE access and read_write access_mode).
+      - name: adjust_inventory
+        description: Adjust available inventory at a location for an inventory_item_id (requires WRITE access and read_write access_mode).
+      - name: create_fulfillment
+        description: Create an order fulfillment with optional tracking info and customer notification (requires WRITE access and read_write access_mode).
+      - name: add_order_note_tags
+        description: Set or append order notes and tags on an order (requires WRITE access and read_write access_mode).
+      - name: cancel_order
+        description: Cancel a Shopify order with mandatory confirm=true and idempotency_key (requires WRITE access, read_write access_mode, and respects max_refund_amount).
+      - name: create_refund
+        description: Issue a full or partial refund with mandatory confirm=true, idempotency_key, and strict max_refund_amount guardrail enforcement.
+      - name: verify_webhook_hmac
+        description: Verify a Shopify X-Shopify-Hmac-Sha256 header against a raw webhook payload in constant time using the connection's stored webhook_secret.

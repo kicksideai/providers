@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: shopify
+type: plugin
+description: "Connect Shopify stores via the Admin REST API (2025-01) for products, inventory, orders, customers, per-currency sales summaries, webhook HMAC verification, PIM catalog sync sink, pullable automation sources, and approval-gated commerce mutations."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - shopify
+  - commerce
+  - ecommerce
+  - catalog
+  - orders
+  - fulfillment
+  - inventory
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

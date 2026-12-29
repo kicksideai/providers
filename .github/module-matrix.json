@@ -655,6 +655,16 @@
       "module": "zendesk",
       "engine": "postgres",
       "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C zendesk lockrefresh\ncd zendesk/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_zendesk\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 --ns 'kickside.zendesk' --ns 'kickside.zendesk.*'\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path zendesk '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config zendesk --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "shopify",
+      "engine": "sqlite",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C shopify lockrefresh\ncd shopify/test\nwippy lint --ns 'kickside.shopify' --ns 'kickside.shopify.*'\nwippy test 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path shopify '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config shopify --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
+    },
+    {
+      "module": "shopify",
+      "engine": "postgres",
+      "commands": "set -euo pipefail\nsource_root=\"$PWD\"\nexport TMPDIR=\"$source_root/.scratch\"\nmkdir -p \"$TMPDIR\"\nmake -C shopify lockrefresh\ncd shopify/test\ndatabase=\"ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_shopify\"\ncreatedb \"$database\"\ntrap 'dropdb \"$database\"' EXIT\nwippy lint --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 --ns 'kickside.shopify' --ns 'kickside.shopify.*'\nwippy test --profile postgres --set \"vars.pg_database=$database\" --set vars.pg_host=127.0.0.1 --set vars.pg_port=5433 2>&1 | tee .wippy-test.log\nLC_ALL=C sed -E 's/\\x1B\\[[0-?]*[ -/]*[@-~]//g' .wippy-test.log > .wippy-test.clean.log\nawk '/No tests found/ { empty=1 } /^[[:space:]]*FAILED([[:space:]]|$)/ { failed=1 } /^[[:space:]]*PASSED([[:space:]]|$)/ { passed=1 } END { exit(empty || failed || !passed) }' .wippy-test.clean.log\ncd \"$source_root\"\nversion=$(jq -er --arg path shopify '.[$path] // \"0.1.0\"' .release-please-manifest.json)\nwippy publish --config shopify --version \"$version\" --dry-run --create --module-visibility public --module-type plugin\n"
     }
   ]
 }

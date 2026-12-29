@@ -1493,6 +1493,30 @@
       ],
       "pg_database": "kickside_test_zendesk",
       "extra_tests": []
+    },
+    "shopify": {
+      "path": "shopify",
+      "organization": "kickside",
+      "module": "shopify",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_shopify",
+      "extra_tests": []
     }
   }
 }

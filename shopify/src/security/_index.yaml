@@ -1,0 +1,371 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.shopify.security
+
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Shopify
+      surface: kickside.shopify
+      intent: module_access
+      includes:
+        - kickside.shopify.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.shopify:definition
+        - kickside.shopify:client
+        - kickside.shopify:endpoints
+        - kickside.shopify.connection:connection
+        - kickside.shopify.connection:get_status
+        - kickside.shopify.connection:test_connection
+        - kickside.shopify.connection:discover_resources
+        - kickside.shopify.connection:delete
+        - kickside.shopify.connection:get_shop
+        - kickside.shopify.connection:list_products
+        - kickside.shopify.connection:get_product
+        - kickside.shopify.connection:list_inventory_levels
+        - kickside.shopify.connection:list_orders
+        - kickside.shopify.connection:get_order
+        - kickside.shopify.connection:list_customers
+        - kickside.shopify.connection:get_customer
+        - kickside.shopify.connection:get_sales_summary
+        - kickside.shopify.connection:update_product
+        - kickside.shopify.connection:adjust_inventory
+        - kickside.shopify.connection:create_fulfillment
+        - kickside.shopify.connection:add_order_note_tags
+        - kickside.shopify.connection:cancel_order
+        - kickside.shopify.connection:create_refund
+        - kickside.shopify.connection:verify_webhook_hmac
+        - kickside.shopify.source:orders_source
+        - kickside.shopify.source:products_source
+        - kickside.shopify.source:inventory_levels_source
+        - kickside.shopify.source:sales_summary_source
+        - kickside.shopify.source:pull_orders
+        - kickside.shopify.source:pull_products
+        - kickside.shopify.source:pull_inventory_levels
+        - kickside.shopify.source:pull_sales_summary
+        - kickside.shopify.source:pull_orders_keys
+        - kickside.shopify.source:pull_products_keys
+        - kickside.shopify.source:pull_inventory_levels_keys
+        - kickside.shopify.source:pull_sales_summary_keys
+        - kickside.shopify.source:orders
+        - kickside.shopify.source:products
+        - kickside.shopify.source:inventory_levels
+        - kickside.shopify.source:sales_summary
+        - kickside.shopify.sink:product_catalog_sink
+        - kickside.shopify.sink:write_product_catalog
+        - kickside.shopify.sink:product_catalog
+        - kickside.shopify.docs:setup_and_scopes
+        - kickside.shopify.docs:refund_safety_guardrails
+        - kickside.shopify.docs:automation_recipes
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.shopify:client
+        - kickside.shopify:endpoints
+        - kickside.shopify.connection:connection
+        - kickside.shopify.connection:get_status
+        - kickside.shopify.connection:test_connection
+        - kickside.shopify.connection:discover_resources
+        - kickside.shopify.connection:delete
+        - kickside.shopify.connection:get_shop
+        - kickside.shopify.connection:list_products
+        - kickside.shopify.connection:get_product
+        - kickside.shopify.connection:list_inventory_levels
+        - kickside.shopify.connection:list_orders
+        - kickside.shopify.connection:get_order
+        - kickside.shopify.connection:list_customers
+        - kickside.shopify.connection:get_customer
+        - kickside.shopify.connection:get_sales_summary
+        - kickside.shopify.connection:update_product
+        - kickside.shopify.connection:adjust_inventory
+        - kickside.shopify.connection:create_fulfillment
+        - kickside.shopify.connection:add_order_note_tags
+        - kickside.shopify.connection:cancel_order
+        - kickside.shopify.connection:create_refund
+        - kickside.shopify.connection:verify_webhook_hmac
+        - kickside.shopify.source:orders_source
+        - kickside.shopify.source:products_source
+        - kickside.shopify.source:inventory_levels_source
+        - kickside.shopify.source:sales_summary_source
+        - kickside.shopify.source:pull_orders
+        - kickside.shopify.source:pull_products
+        - kickside.shopify.source:pull_inventory_levels
+        - kickside.shopify.source:pull_sales_summary
+        - kickside.shopify.source:pull_orders_keys
+        - kickside.shopify.source:pull_products_keys
+        - kickside.shopify.source:pull_inventory_levels_keys
+        - kickside.shopify.source:pull_sales_summary_keys
+        - kickside.shopify.sink:product_catalog_sink
+        - kickside.shopify.sink:write_product_catalog
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Shopify Reader
+      surface: kickside.shopify
+      intent: tool_access
+      comment: Read-only access to Shopify store info, products, inventory levels, orders, customers, and per-currency sales summaries.
+    groups: []
+    policy:
+      actions:
+        - registry.get
+        - registry.find
+        - funcs.call
+        - funcs.security
+      resources:
+        - kickside.shopify.traits:shopify_reader
+        - kickside.shopify.traits:preset.reader
+        - kickside.shopify.traits:get_shop_tool
+        - kickside.shopify.traits:list_products_tool
+        - kickside.shopify.traits:get_product_tool
+        - kickside.shopify.traits:list_inventory_levels_tool
+        - kickside.shopify.traits:list_orders_tool
+        - kickside.shopify.traits:get_order_tool
+        - kickside.shopify.traits:list_customers_tool
+        - kickside.shopify.traits:get_customer_tool
+        - kickside.shopify.traits:get_sales_summary_tool
+      effect: allow
+
+  - name: catalog_tools
+    kind: security.policy
+    meta:
+      title: Shopify Catalog
+      surface: kickside.shopify
+      intent: tool_access
+      comment: Read inspection plus approval-gated catalog updates and inventory adjustments on connected Shopify stores.
+    groups: []
+    policy:
+      actions:
+        - registry.get
+        - registry.find
+        - funcs.call
+        - funcs.security
+      resources:
+        - kickside.shopify.traits:shopify_reader
+        - kickside.shopify.traits:shopify_catalog
+        - kickside.shopify.traits:preset.reader
+        - kickside.shopify.traits:get_shop_tool
+        - kickside.shopify.traits:list_products_tool
+        - kickside.shopify.traits:get_product_tool
+        - kickside.shopify.traits:list_inventory_levels_tool
+        - kickside.shopify.traits:list_orders_tool
+        - kickside.shopify.traits:get_order_tool
+        - kickside.shopify.traits:list_customers_tool
+        - kickside.shopify.traits:get_customer_tool
+        - kickside.shopify.traits:get_sales_summary_tool
+        - kickside.shopify.traits:update_product_tool
+        - kickside.shopify.traits:adjust_inventory_tool
+      effect: allow
+
+  - name: fulfillment_tools
+    kind: security.policy
+    meta:
+      title: Shopify Fulfillment
+      surface: kickside.shopify
+      intent: tool_access
+      comment: Read inspection plus approval-gated order fulfillment and order note/tag updates on connected Shopify stores.
+    groups: []
+    policy:
+      actions:
+        - registry.get
+        - registry.find
+        - funcs.call
+        - funcs.security
+      resources:
+        - kickside.shopify.traits:shopify_reader
+        - kickside.shopify.traits:shopify_fulfillment
+        - kickside.shopify.traits:preset.reader
+        - kickside.shopify.traits:get_shop_tool
+        - kickside.shopify.traits:list_products_tool
+        - kickside.shopify.traits:get_product_tool
+        - kickside.shopify.traits:list_inventory_levels_tool
+        - kickside.shopify.traits:list_orders_tool
+        - kickside.shopify.traits:get_order_tool
+        - kickside.shopify.traits:list_customers_tool
+        - kickside.shopify.traits:get_customer_tool
+        - kickside.shopify.traits:get_sales_summary_tool
+        - kickside.shopify.traits:create_fulfillment_tool
+        - kickside.shopify.traits:add_order_note_tags_tool
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Shopify Operator
+      surface: kickside.shopify
+      intent: tool_access
+      comment: Full Shopify read inspection plus approval-gated catalog updates, inventory adjustments, order fulfillments, order notes/tags, cancellations, and refunds.
+    groups: []
+    policy:
+      actions:
+        - registry.get
+        - registry.find
+        - funcs.call
+        - funcs.security
+      resources:
+        - kickside.shopify.traits:shopify_reader
+        - kickside.shopify.traits:shopify_catalog
+        - kickside.shopify.traits:shopify_fulfillment
+        - kickside.shopify.traits:shopify_operator
+        - kickside.shopify.traits:preset.reader
+        - kickside.shopify.traits:preset.operator
+        - kickside.shopify.traits:get_shop_tool
+        - kickside.shopify.traits:list_products_tool
+        - kickside.shopify.traits:get_product_tool
+        - kickside.shopify.traits:list_inventory_levels_tool
+        - kickside.shopify.traits:list_orders_tool
+        - kickside.shopify.traits:get_order_tool
+        - kickside.shopify.traits:list_customers_tool
+        - kickside.shopify.traits:get_customer_tool
+        - kickside.shopify.traits:get_sales_summary_tool
+        - kickside.shopify.traits:update_product_tool
+        - kickside.shopify.traits:adjust_inventory_tool
+        - kickside.shopify.traits:create_fulfillment_tool
+        - kickside.shopify.traits:add_order_note_tags_tool
+        - kickside.shopify.traits:cancel_order_tool
+        - kickside.shopify.traits:create_refund_tool
+      effect: allow
+
+  - name: user_security_scope
+    kind: ns.requirement
+    default: kickside.security.groups:members
+    meta:
+      value_kind: security.scope
+      description: Application member scope granted access to the Shopify provider module.
+      comment: Attaches application members to kickside.shopify.security:module_access and module_runtime.
+    targets:
+      - { entry: kickside.shopify.security:module_access, path: ".groups +=" }
+      - { entry: kickside.shopify.security:module_runtime, path: ".groups +=" }
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.shopify.connection:connection
+      effect: allow
+
+  - name: provider_http_egress_policy
+    kind: security.policy.expr
+    meta:
+      private: true
+      service_only: true
+      comment: Permits outbound HTTPS requests strictly to Shopify Admin API endpoints on https://<shop>.myshopify.com/admin/api/<YYYY-MM>/.
+    policy:
+      actions:
+        - http_client.request
+      resources:
+        - 'https://*'
+      expression: 'resource matches "^https://[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.myshopify\\.com(:443)?/admin/api/[0-9]{4}-[0-9]{2}/"'
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+    policy:
+      actions:
+        - http_client.private_ip
+        - http_client.insecure_tls
+        - http_client.unix_socket
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: deny_metadata_http
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://100.100.100.200/*'
+        - 'https://[::ffff:100.100.100.200]*'
+        - 'https://169.254.*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://100.100.100.200/*'
+        - 'http://[::ffff:100.100.100.200]*'
+        - 'http://169.254.*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe80:*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
+      effect: deny

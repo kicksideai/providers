@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.shopify.connection
+
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [access_token], type: string }
+        - { path: [webhook_secret], type: string }
+      title: Shopify
+      comment: Connect a Shopify store via Admin REST API (2025-01) for products, inventory, orders, customers, per-currency sales summaries, webhook HMAC verification, PIM catalog sync, and approval-gated commerce operations.
+      icon: tabler:shopping-bag
+      provider: shopify
+      group: Commerce
+      tags: [shopify, commerce, ecommerce, catalog, orders, fulfillment, inventory]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: shop_domain
+            label: Shop domain
+            type: text
+            required: true
+            placeholder: your-store.myshopify.com
+            help: Your canonical Shopify subdomain (must match ^[a-z0-9][a-z0-9-]*\.myshopify\.com$). Custom storefront domains are not accepted for Admin API calls.
+          - key: access_token
+            label: Admin API access token
+            type: password
+            required: true
+            placeholder: shpat_...
+            help: Create a Custom App in Shopify Admin (Settings → Apps and sales channels → Develop apps) with read scopes for products, inventory, orders, customers, and locations. Grant write scopes only when using read_write mode.
+          - key: api_version
+            label: Admin API version
+            type: text
+            required: false
+            advanced: true
+            default: '2025-01'
+            placeholder: '2025-01'
+            help: Shopify Admin REST API version in YYYY-MM format (default 2025-01).
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for reporting & inspection)" }
+              - { value: read_write, label: "Read & write (enables approval-gated catalog, fulfillment, and refund mutations)" }
+            help: Controls whether write operations (catalog updates, inventory adjustments, fulfillments, cancellations, refunds, and PIM sink writes) are permitted on this connection.
+          - key: max_refund_amount
+            label: Max refund amount guardrail
+            type: text
+            required: false
+            default: '500'
+            placeholder: '500'
+            help: Maximum single-refund amount in shop currency units (default 500). Refunds exceeding this ceiling are rejected server-side before calling Shopify.
+          - key: webhook_secret
+            label: Webhook signing secret
+            type: password
+            required: false
+            advanced: true
+            placeholder: shpss_...
+            help: Optional Shopify webhook signing secret used by verify_webhook_hmac to verify X-Shopify-Hmac-Sha256 headers in constant time.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: '20'
+            placeholder: '20'
+            help: HTTP request timeout in seconds (5–120, default 20).
+    contracts:
+      - contract: kickside.contract:component
+        context_required: [component_id]
+        methods:
+          get_status: kickside.shopify.connection:get_status
+      - contract: kickside.connection:connection
+        context_required: [component_id]
+        methods:
+          get_status: kickside.shopify.connection:get_status
+          test_connection: kickside.shopify.connection:test_connection
+          discover_resources: kickside.shopify.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required: [component_id]
+        methods:
+          delete: kickside.shopify.connection:delete
+      - contract: kickside.shopify:client
+        context_required: [component_id]
+        methods:
+          get_shop: kickside.shopify.connection:get_shop
+          list_products: kickside.shopify.connection:list_products
+          get_product: kickside.shopify.connection:get_product
+          list_inventory_levels: kickside.shopify.connection:list_inventory_levels
+          list_orders: kickside.shopify.connection:list_orders
+          get_order: kickside.shopify.connection:get_order
+          list_customers: kickside.shopify.connection:list_customers
+          get_customer: kickside.shopify.connection:get_customer
+          get_sales_summary: kickside.shopify.connection:get_sales_summary
+          update_product: kickside.shopify.connection:update_product
+          adjust_inventory: kickside.shopify.connection:adjust_inventory
+          create_fulfillment: kickside.shopify.connection:create_fulfillment
+          add_order_note_tags: kickside.shopify.connection:add_order_note_tags
+          cancel_order: kickside.shopify.connection:cancel_order
+          create_refund: kickside.shopify.connection:create_refund
+          verify_webhook_hmac: kickside.shopify.connection:verify_webhook_hmac
+
+  - name: get_status
+    kind: function.lua
+    source: file://base_methods.lua
+    method: get_status
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: delete
+    kind: function.lua
+    source: file://base_methods.lua
+    method: delete
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: test_connection
+    kind: function.lua
+    security: &http_security
+      policies:
+        - kickside.shopify.security:secret_context_dispatch
+        - kickside.shopify.security:secret_context_read
+        - kickside.shopify.security:provider_http_egress_policy
+        - kickside.shopify.security:deny_private_http
+        - kickside.shopify.security:deny_plain_http
+        - kickside.shopify.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.shopify.client:service
+
+  - { name: discover_resources, kind: function.lua, security: *http_security, source: file://connection.lua, method: discover_resources, modules: [ctx], imports: *conn_imports }
+  - { name: get_shop, kind: function.lua, security: *http_security, source: file://connection.lua, method: get_shop, modules: [ctx], imports: *conn_imports }
+  - { name: list_products, kind: function.lua, security: *http_security, source: file://connection.lua, method: list_products, modules: [ctx], imports: *conn_imports }
+  - { name: get_product, kind: function.lua, security: *http_security, source: file://connection.lua, method: get_product, modules: [ctx], imports: *conn_imports }
+  - { name: list_inventory_levels, kind: function.lua, security: *http_security, source: file://connection.lua, method: list_inventory_levels, modules: [ctx], imports: *conn_imports }
+  - { name: list_orders, kind: function.lua, security: *http_security, source: file://connection.lua, method: list_orders, modules: [ctx], imports: *conn_imports }
+  - { name: get_order, kind: function.lua, security: *http_security, source: file://connection.lua, method: get_order, modules: [ctx], imports: *conn_imports }
+  - { name: list_customers, kind: function.lua, security: *http_security, source: file://connection.lua, method: list_customers, modules: [ctx], imports: *conn_imports }
+  - { name: get_customer, kind: function.lua, security: *http_security, source: file://connection.lua, method: get_customer, modules: [ctx], imports: *conn_imports }
+  - { name: get_sales_summary, kind: function.lua, security: *http_security, source: file://connection.lua, method: get_sales_summary, modules: [ctx], imports: *conn_imports }
+  - { name: update_product, kind: function.lua, security: *http_security, source: file://connection.lua, method: update_product, modules: [ctx], imports: *conn_imports }
+  - { name: adjust_inventory, kind: function.lua, security: *http_security, source: file://connection.lua, method: adjust_inventory, modules: [ctx], imports: *conn_imports }
+  - { name: create_fulfillment, kind: function.lua, security: *http_security, source: file://connection.lua, method: create_fulfillment, modules: [ctx], imports: *conn_imports }
+  - { name: add_order_note_tags, kind: function.lua, security: *http_security, source: file://connection.lua, method: add_order_note_tags, modules: [ctx], imports: *conn_imports }
+  - { name: cancel_order, kind: function.lua, security: *http_security, source: file://connection.lua, method: cancel_order, modules: [ctx], imports: *conn_imports }
+  - { name: create_refund, kind: function.lua, security: *http_security, source: file://connection.lua, method: create_refund, modules: [ctx], imports: *conn_imports }
+  - name: verify_webhook_hmac
+    kind: function.lua
+    security:
+      policies:
+        - kickside.shopify.security:secret_context_dispatch
+        - kickside.shopify.security:secret_context_read
+        - kickside.shopify.security:deny_private_http
+        - kickside.shopify.security:deny_plain_http
+        - kickside.shopify.security:deny_metadata_http
+    source: file://connection.lua
+    method: verify_webhook_hmac
+    modules: [ctx]
+    imports: *conn_imports
