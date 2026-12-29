@@ -818,6 +818,64 @@ local function define_tests()
                 test.eq(res.items[1].payload.id, "dpl_keep_proj")
                 test.is_nil(res.next_cursor.pending)
             end)
+
+            -- prev_pending with 200 {} or empty-state deployment payload must keep entry intact in pending (never emit empty key or UNKNOWN)
+            with_mocks({ token = stub_token, access_mode = "read_only" }, function(_method, url)
+                if url:find("/v13/deployments/dpl_malformed", 1, true) then
+                    return { status_code = 200, body = "{}" }, nil
+                elseif url:find("/v13/deployments/dpl_no_state", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "dpl_no_state", name = "web-prod", projectId = "prj_web" }) }, nil
+                elseif url:find("/v6/deployments", 1, true) then
+                    return { status_code = 200, body = json.encode({ deployments = {}, pagination = { count = 0, next = nil } }) }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
+            end, function()
+                local res, err = pull_core.pull({
+                    cursor = {
+                        high_water_ms = 1730000100000,
+                        pending = {
+                            { id = "dpl_malformed", state = "BUILDING" },
+                            { id = "dpl_no_state", state = "BUILDING" },
+                        },
+                    },
+                    limit = 10,
+                    config = { connection_id = "conn-1" },
+                })
+                test.is_nil(err)
+                test.is_true(res.success)
+                test.eq(#res.items, 0)
+                test.not_nil(res.next_cursor.pending)
+                test.eq(#res.next_cursor.pending, 2)
+                test.eq(res.next_cursor.pending[1].id, "dpl_malformed")
+                test.eq(res.next_cursor.pending[2].id, "dpl_no_state")
+            end)
+
+            -- backfill_since floor: when cursor == nil and page returns ONLY rows strictly older than backfill_since,
+            -- next_cursor.high_water_ms must stay >= backfill_ms (never pinned backward)
+            with_mocks({ token = stub_token, access_mode = "read_only" }, function()
+                return {
+                    status_code = 200,
+                    body = json.encode({
+                        deployments = {
+                            { uid = "dpl_ancient_1", name = "web-prod", projectId = "prj_web", readyState = "READY", createdAt = 1729900000000 },
+                            { uid = "dpl_ancient_2", name = "web-prod", projectId = "prj_web", readyState = "READY", createdAt = 1729800000000 },
+                        },
+                        pagination = { count = 2, next = nil },
+                    }),
+                }, nil
+            end, function()
+                local backfill_ms = 1729987200000 -- 2024-10-27T00:00:00Z
+                local res, err = pull_core.pull({
+                    cursor = nil,
+                    limit = 10,
+                    config = { connection_id = "conn-1", backfill_since = "2024-10-27T00:00:00Z" },
+                })
+                test.is_nil(err)
+                test.is_true(res.success)
+                test.eq(#res.items, 0)
+                test.is_true(res.next_cursor.high_water_ms >= backfill_ms)
+                test.eq(res.next_cursor.high_water_ms, backfill_ms)
+            end)
         end)
     end)
 end

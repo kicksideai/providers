@@ -211,7 +211,10 @@ local function send_request(
     end
 
     if status >= 200 and status < 300 then
-        if decode_err or (raw == "" and status ~= 204 and allow_empty_2xx ~= true) then
+        if allow_empty_2xx == true and raw == "" then
+            return { success = true, status_code = status, data = nil }, nil
+        end
+        if decode_err or raw == "" or type(parsed) ~= "table" then
             local msg = raw == ""
                 and "Vercel returned empty response body"
                 or "Vercel returned malformed JSON response"

@@ -128,6 +128,20 @@ local function invalid_response(status_code: any, msg: string): { [string]: any 
     }
 end
 
+local function is_json_array(t: any): boolean
+    if type(t) ~= "table" then return false end
+    local count = 0
+    local max_idx = 0
+    for k, _ in pairs(t :: { [any]: any }) do
+        if type(k) ~= "number" or k < 1 or k ~= math.floor(k) then
+            return false
+        end
+        count = count + 1
+        if k > max_idx then max_idx = k end
+    end
+    return max_idx == count
+end
+
 local function assert_project_allowed(conn: any, project_id: any, project_name: any): error?
     if not url_guard.project_allowed(project_id, project_name, conn.allowed_projects) then
         return project_not_allowed_error()
@@ -148,7 +162,7 @@ local function normalize_user(data: any): { [string]: any }
     local root = type(data) == "table" and (data :: { [string]: any }) or {}
     local u = type(root.user) == "table" and (root.user :: { [string]: any }) or root
     return {
-        id = tostring(u.id or u.uid or ""),
+        id = nonempty(u.id, u.uid),
         username = type(u.username) == "string" and u.username or nil,
         email = type(u.email) == "string" and u.email or nil,
         name = type(u.name) == "string" and u.name or nil,
@@ -279,10 +293,13 @@ local function check_project_ref_allowed(conn: any, project_ref: string, deadlin
         return nil, pres, nil
     end
     local proj = normalize_project(pres.data)
+    if proj.id == "" then
+        return nil, invalid_response(pres.status_code, "Vercel get_project returned unexpected response shape"), nil
+    end
     if not url_guard.project_allowed(proj.id, proj.name, allowed) then
         return nil, nil, project_not_allowed_error()
     end
-    return (proj.id ~= "" and proj.id or project_ref), proj, nil
+    return proj.id, proj, nil
 end
 
 -- Authoritatively checks whether a deployment's project_id is permitted by
@@ -321,6 +338,9 @@ local function deployment_project_allowed(
         return false, pres, nil
     end
     local proj = normalize_project(pres.data)
+    if proj.id == "" then
+        return false, invalid_response(pres.status_code, "Vercel get_project returned unexpected response shape"), nil
+    end
     local ok = proj.id == dep_project_id and url_guard.project_allowed(proj.id, proj.name, allowed)
     if cache then cache[key] = ok end
     return ok, nil, nil
@@ -333,6 +353,9 @@ local function verify_deployment_in_allowlist(conn: any, deployment_ref: string,
     if not res then return nil, err end
     if not res.success then return res, nil end
     local dep = normalize_deployment(res.data)
+    if dep.id == "" then
+        return invalid_response(res.status_code, "Vercel get_deployment returned unexpected response shape"), nil
+    end
     if conn.allowed_projects then
         local allowed_ok, upstream_fail, a_err = deployment_project_allowed(conn, dep.project_id, deadline, nil)
         if a_err then return nil, a_err end
@@ -382,12 +405,13 @@ local function verify_deployment_belongs_to_project(
             end
             if pres and pres.success then
                 local proj = normalize_project(pres.data)
+                if proj.id == "" then
+                    return nil, invalid_response(pres.status_code, "Vercel get_project returned unexpected response shape"), nil
+                end
                 if conn.allowed_projects and not url_guard.project_allowed(proj.id, proj.name, conn.allowed_projects) then
                     return nil, nil, project_not_allowed_error()
                 end
-                if proj.id ~= "" then
-                    target_project_id = proj.id
-                end
+                target_project_id = proj.id
             end
         end
     end
@@ -416,6 +440,9 @@ function M.test_connection(connection_id: any, deadline: string?): (any?, error?
     if not res then return nil, u_err end
     if not res.success then return res, nil end
     local user = normalize_user(res.data)
+    if user.id == "" then
+        return invalid_response(res.status_code, "Vercel get_user returned unexpected response shape"), nil
+    end
 
     local team_summary: { [string]: any }? = nil
     if conn.team_id then
@@ -423,8 +450,12 @@ function M.test_connection(connection_id: any, deadline: string?): (any?, error?
         if not tres then return nil, t_err end
         if not tres.success then return tres, nil end
         local td = type(tres.data) == "table" and (tres.data :: { [string]: any }) or {}
+        local resolved_team_id = nonempty(td.id, nil)
+        if resolved_team_id == "" then
+            return invalid_response(tres.status_code, "Vercel get_team returned unexpected response shape"), nil
+        end
         team_summary = {
-            id = tostring(td.id or conn.team_id),
+            id = resolved_team_id,
             slug = type(td.slug) == "string" and td.slug or nil,
             name = type(td.name) == "string" and td.name or nil,
         }
@@ -447,7 +478,11 @@ function M.get_user(connection_id: any, _args: any?, deadline: string?): (any?, 
     local res, u_err = M._api.get_user(conn, deadline)
     if not res then return nil, u_err end
     if not res.success then return res, nil end
-    return { success = true, user = normalize_user(res.data) }, nil
+    local user = normalize_user(res.data)
+    if user.id == "" then
+        return invalid_response(res.status_code, "Vercel get_user returned unexpected response shape"), nil
+    end
+    return { success = true, user = user }, nil
 end
 
 function M.list_projects(connection_id: any, args: any?, deadline: string?): (any?, error?)
@@ -517,6 +552,9 @@ function M.get_project(connection_id: any, args: any, deadline: string?): (any?,
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     local proj = normalize_project(res.data)
+    if proj.id == "" then
+        return invalid_response(res.status_code, "Vercel get_project returned unexpected response shape"), nil
+    end
     local post_err = assert_project_allowed(conn, proj.id, proj.name)
     if post_err then return nil, post_err end
     return { success = true, project = proj }, nil
@@ -643,7 +681,7 @@ function M.get_deployment_events(connection_id: any, args: any, deadline: string
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    if type(res.data) ~= "table" then
+    if not is_json_array(res.data) then
         return invalid_response(res.status_code, "Vercel get_deployment_events returned unexpected response shape"), nil
     end
 
@@ -847,9 +885,13 @@ function M.redeploy(connection_id: any, args: any, deadline: string?): (any?, er
     local res, r_err = M._api.redeploy(conn, payload, a.force_new == true, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
+    local created_dep = normalize_deployment(res.data)
+    if created_dep.id == "" then
+        return invalid_response(res.status_code, "Vercel redeploy returned unexpected response shape"), nil
+    end
     return {
         success = true,
-        deployment = normalize_deployment(res.data),
+        deployment = created_dep,
     }, nil
 end
 
@@ -1025,17 +1067,19 @@ function M.upsert_env_var(connection_id: any, args: any, deadline: string?): (an
     if not res then return nil, r_err end
     if not res.success then return res, nil end
 
-    -- Never echo submitted env var value back; return stripped metadata only.
-    local created = type(res.data) == "table" and ((res.data :: { [string]: any }).created or res.data) or {
-        key = key,
-        type = env_type,
-        target = targets,
-    }
+    -- Never fabricate created metadata from caller input; require a valid object with key.
+    if type(res.data) ~= "table" then
+        return invalid_response(res.status_code, "Vercel upsert_env_var returned unexpected response shape"), nil
+    end
+    local raw_created = (res.data :: { [string]: any }).created or res.data
+    if type(raw_created) ~= "table" or trim((raw_created :: { [string]: any }).key) == "" then
+        return invalid_response(res.status_code, "Vercel upsert_env_var returned unexpected response shape"), nil
+    end
     return {
         success = true,
         upserted = true,
         project_id = project_ref,
-        env_var = normalize_env_var(created),
+        env_var = normalize_env_var(raw_created),
         values_redacted = true,
     }, nil
 end

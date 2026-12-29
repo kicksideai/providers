@@ -347,18 +347,22 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
                 end
             elseif type(dep_res) == "table" and dep_res.success == true and type(dep_res.deployment) == "table" then
                 local dep = dep_res.deployment :: { [string]: any }
-                if matches_project_filter(dep, project_filter) then
-                    local new_state = tostring(dep.state or "UNKNOWN")
-                    if new_state ~= entry.state then
-                        local matches_state = (not state_filter) or (new_state == state_filter)
+                local dep_id = nonempty(dep.id, dep.uid)
+                local dep_state = trim(dep.state)
+                if dep_id == "" or dep_state == "" then
+                    -- Incomplete deployment payload: keep previous pending entry intact.
+                    track_pending(entry.id, entry.state, false)
+                elseif matches_project_filter(dep, project_filter) then
+                    if dep_state ~= entry.state then
+                        local matches_state = (not state_filter) or (dep_state == state_filter)
                         local matches_target = (not target_filter) or (tostring(dep.target or ""):lower() == target_filter)
                         if matches_state and matches_target then
                             items[#items + 1] = M.item_from(dep)
                             emitted_ids[entry.id] = true
                         end
                     end
-                    if not TERMINAL_STATES[new_state] then
-                        track_pending(entry.id, new_state, false)
+                    if not TERMINAL_STATES[dep_state] then
+                        track_pending(entry.id, dep_state, false)
                     end
                 end
             elseif type(dep_res) == "table" then
@@ -380,7 +384,9 @@ function M.pull(req: any, _opts: any?, deps: any?): (any?, error?)
         end
     end
 
-    local max_created = high_water
+    -- Floor high_water_ms at backfill_ms so a page containing only older rows
+    -- never pins next_cursor.high_water_ms backward before backfill_since.
+    local max_created = math.max(high_water, backfill_ms or 0)
     local cur_until = initial_until
     local seen_untils: { [number]: boolean } = {}
     if cur_until then seen_untils[cur_until] = true end

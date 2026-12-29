@@ -276,9 +276,10 @@ local function define_tests()
 
                 -- Fail closed when allowlist is active and resolved deployment has empty id (never fall back to mutable alias)
                 local no_id_evs, no_id_err = service.get_deployment_events("conn-1", { deployment_id = "alias-no-id.vercel.app" })
-                test.is_nil(no_id_evs)
-                test.not_nil(no_id_err)
-                test.eq(no_id_err:kind(), errors.PERMISSION_DENIED)
+                test.is_nil(no_id_err)
+                test.is_false(no_id_evs.success)
+                test.eq(no_id_evs.error_code, "invalid_response")
+                test.is_true(no_id_evs.retryable)
 
                 -- Account-wide list_domains denied when allowlist is active
                 local denied_dom, ddom_err = service.list_domains("conn-1", {})
@@ -589,22 +590,94 @@ local function define_tests()
         end)
 
         test.it("fails closed on malformed 2xx JSON and propagates non-404 get_project failures (429/503) under name allowlists", function()
-            -- Malformed 200 HTML/proxy body, empty 200 body, and wrong-shape {} 200 body must all fail closed with invalid_response
+            -- Malformed 200 HTML/proxy body, empty 200, 204 "", 200 null, and wrong-shape {} 200 must fail closed across all non-list endpoints
             for _, bad_reply in ipairs({
                 { status_code = 200, body = "<html>502 proxy html masquerading as 200</html>" },
                 { status_code = 200, body = "" },
+                { status_code = 204, body = "" },
+                { status_code = 200, body = "null" },
                 { status_code = 200, body = "{}" },
             }) do
-                with_mocks({ token = stub_token, access_mode = "read_only" }, function()
+                with_mocks({ token = stub_token, access_mode = "read_write" }, function()
                     return bad_reply, nil
                 end, function()
-                    local bad, err = service.list_deployments("conn-1", {})
-                    test.is_nil(err)
-                    test.is_false(bad.success)
-                    test.eq(bad.error_code, "invalid_response")
-                    test.is_true(bad.retryable)
+                    local bad_ld, e1 = service.list_deployments("conn-1", {})
+                    test.is_nil(e1)
+                    test.is_false(bad_ld.success)
+                    test.eq(bad_ld.error_code, "invalid_response")
+                    test.is_true(bad_ld.retryable)
+
+                    local bad_tc, e2 = service.test_connection("conn-1")
+                    test.is_nil(e2)
+                    test.is_false(bad_tc.success)
+                    test.eq(bad_tc.error_code, "invalid_response")
+                    test.is_true(bad_tc.retryable)
+
+                    local bad_u, e3 = service.get_user("conn-1")
+                    test.is_nil(e3)
+                    test.is_false(bad_u.success)
+                    test.eq(bad_u.error_code, "invalid_response")
+
+                    local bad_p, e4 = service.get_project("conn-1", { project_id = "prj_web" })
+                    test.is_nil(e4)
+                    test.is_false(bad_p.success)
+                    test.eq(bad_p.error_code, "invalid_response")
+
+                    local bad_d, e5 = service.get_deployment("conn-1", { deployment_id = "dpl_1" })
+                    test.is_nil(e5)
+                    test.is_false(bad_d.success)
+                    test.eq(bad_d.error_code, "invalid_response")
+
+                    local bad_rd, e6 = service.redeploy("conn-1", { deployment_id = "dpl_1", name = "web-prod" })
+                    test.is_nil(e6)
+                    test.is_false(bad_rd.success)
+                    test.eq(bad_rd.error_code, "invalid_response")
+
+                    local bad_up, e7 = service.upsert_env_var("conn-1", {
+                        project_id = "prj_web",
+                        key = "API_KEY",
+                        value = "secret_val",
+                        confirm = true,
+                    })
+                    test.is_nil(e7)
+                    test.is_false(bad_up.success)
+                    test.eq(bad_up.error_code, "invalid_response")
                 end)
             end
+
+            -- check_project_ref_allowed must propagate invalid_response on 200 {} (never misclassify as PERMISSION_DENIED)
+            with_mocks({ token = stub_token, access_mode = "read_only", allowed_project_ids = "web-prod" }, function()
+                return { status_code = 200, body = "{}" }, nil
+            end, function()
+                local gp, gp_err = service.get_project("conn-1", { project_id = "prj_web" })
+                test.is_nil(gp_err)
+                test.is_false(gp.success)
+                test.eq(gp.error_code, "invalid_response")
+            end)
+
+            -- get_deployment_events must reject non-array JSON object {"error":{}} with invalid_response
+            with_mocks({ token = stub_token, access_mode = "read_only" }, function()
+                return { status_code = 200, body = '{"error":{"code":"internal"}}' }, nil
+            end, function()
+                local ev, ev_err = service.get_deployment_events("conn-1", { deployment_id = "dpl_1" })
+                test.is_nil(ev_err)
+                test.is_false(ev.success)
+                test.eq(ev.error_code, "invalid_response")
+                test.is_true(ev.retryable)
+            end)
+
+            -- test_connection with team_id must fail closed when get_team returns 200 {}
+            with_mocks({ token = stub_token, team_id = "team_acme123", access_mode = "read_only" }, function(_method, url)
+                if url:find("/v2/user", 1, true) then
+                    return { status_code = 200, body = json.encode({ user = { id = "usr_1", username = "alice" } }) }, nil
+                end
+                return { status_code = 200, body = "{}" }, nil
+            end, function()
+                local tc, tc_err = service.test_connection("conn-1")
+                test.is_nil(tc_err)
+                test.is_false(tc.success)
+                test.eq(tc.error_code, "invalid_response")
+            end)
 
             -- Non-404 get_project failure (429 and 503) under name-based allowed_project_ids must propagate cleanly
             for _, tc in ipairs({
