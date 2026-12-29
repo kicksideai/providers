@@ -128,7 +128,8 @@ local function define_tests()
             test.not_nil(q)
             test.is_true((q :: string):find("campaign.start_date_time", 1, true) ~= nil)
             test.is_true((q :: string):find("campaign.end_date_time", 1, true) ~= nil)
-            test.is_nil((q :: string):find("campaign.start_date,", 1, true))
+            local legacy_start = (q :: string):find("campaign.start_date,", 1, true)
+            test.is_nil(legacy_start)
             test.is_true((q :: string):find("campaign.name LIKE '%Brand Q1%'", 1, true) ~= nil)
 
             for _, bad in ipairs({ "%%%", "___", "% _ %", "  " }) do

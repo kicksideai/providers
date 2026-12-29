@@ -145,8 +145,8 @@ local function define_tests()
             -- ads_settings_read MUST NOT grant admin list_settings.endpoint
             local settings_read = assert(security.policy("kickside.google.security:ads_settings_read"))
             test.eq(settings_read:evaluate(actor, "funcs.call", "kickside.settings:get_namespace"), "allow")
-            test.eq(settings_read:evaluate(actor, "access", "kickside.settings:list_settings.endpoint"), "undefined")
-            test.eq(settings_read:evaluate(actor, "funcs.call", "kickside.settings:list_settings.endpoint"), "undefined")
+            test.eq(settings_read:evaluate(actor, "access", "kickside.settings.api:list_settings.endpoint"), "undefined")
+            test.eq(settings_read:evaluate(actor, "funcs.call", "kickside.settings.api:list_settings.endpoint"), "undefined")
 
             -- ads_http_egress_policy allows strictly https://googleads.googleapis.com(:443)?/v<N>/
             local egress = assert(security.policy("kickside.google.security:ads_http_egress_policy"))
