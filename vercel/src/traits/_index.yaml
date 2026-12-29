@@ -1,0 +1,554 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.vercel.traits
+entries:
+  - name: vercel_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Vercel Reader
+      icon: tabler:rocket
+      comment: Inspect Vercel user profile, projects, deployments, build events, domains, and secret-free environment variable metadata (read-only).
+      tags: [vercel, deployments, hosting, infrastructure, devops, read-only]
+      provider: vercel
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use VercelGetUser, VercelListProjects, VercelGetProject, VercelListDeployments,
+      VercelGetDeployment, VercelGetDeploymentEvents, VercelListDomains, and
+      VercelListEnvVars to inspect Vercel projects, deployments, build logs, domains,
+      and environment configuration. None of these tools mutate infrastructure.
+      VercelListEnvVars returns metadata only (id, key, type, target, updatedAt) and
+      never reveals secret values. If allowed_project_ids is configured on the
+      connection, stay within the permitted projects. Use Vercel Deployer or Vercel
+      Operator capabilities for approval-gated deployment or environment changes.
+    tools:
+      - kickside.vercel.traits:get_user_tool
+      - kickside.vercel.traits:list_projects_tool
+      - kickside.vercel.traits:get_project_tool
+      - kickside.vercel.traits:list_deployments_tool
+      - kickside.vercel.traits:get_deployment_tool
+      - kickside.vercel.traits:get_deployment_events_tool
+      - kickside.vercel.traits:list_domains_tool
+      - kickside.vercel.traits:list_env_vars_tool
+
+  - name: vercel_deployer
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Vercel Deployer
+      icon: tabler:rocket
+      comment: Inspect Vercel resources and execute approval-gated deployment lifecycle operations (redeploy, promote, rollback, cancel) without environment variable write access.
+      tags: [vercel, deployments, hosting, infrastructure, devops, release]
+      provider: vercel
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect deployment state and build events with the Vercel read tools before
+      proposing any release action. Deployment mutations (VercelRedeploy,
+      VercelPromoteDeployment, VercelRollbackDeployment, VercelCancelDeployment)
+      require human approval and a connection configured with access_mode = read_write.
+      VercelPromoteDeployment and VercelRollbackDeployment change live production
+      traffic and require explicit confirm: true after verifying the target
+      project_id and deployment_id. Note that VercelPromoteDeployment calls
+      Vercel's /v10/projects/{idOrName}/promote/{deploymentId} endpoint, which
+      applies to production-target deployments (such as staged production builds);
+      to promote a preview deployment to production, use VercelRedeploy with
+      target: "production". Never attempt to read or modify secret env values
+      under this capability.
+    tools:
+      - kickside.vercel.traits:get_user_tool
+      - kickside.vercel.traits:list_projects_tool
+      - kickside.vercel.traits:get_project_tool
+      - kickside.vercel.traits:list_deployments_tool
+      - kickside.vercel.traits:get_deployment_tool
+      - kickside.vercel.traits:get_deployment_events_tool
+      - kickside.vercel.traits:list_domains_tool
+      - kickside.vercel.traits:list_env_vars_tool
+      - kickside.vercel.traits:redeploy_tool
+      - kickside.vercel.traits:promote_deployment_tool
+      - kickside.vercel.traits:rollback_deployment_tool
+      - kickside.vercel.traits:cancel_deployment_tool
+
+  - name: vercel_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Vercel Operator
+      icon: tabler:rocket
+      comment: Full Vercel inspection plus approval-gated deployment lifecycle actions and environment variable upserts.
+      tags: [vercel, deployments, hosting, infrastructure, devops, operations]
+      provider: vercel
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use the Vercel read tools to verify current project, deployment, domain, and
+      environment metadata before proposing changes. VercelListEnvVars never exposes
+      secret values. All five mutating tools (VercelRedeploy, VercelPromoteDeployment,
+      VercelRollbackDeployment, VercelCancelDeployment, VercelUpsertEnvVar) require
+      human approval and access_mode = read_write. VercelPromoteDeployment,
+      VercelRollbackDeployment, and VercelUpsertEnvVar additionally require explicit
+      confirm: true. Note that VercelPromoteDeployment applies to production-target
+      deployments (use VercelRedeploy with target: "production" to promote a preview
+      deployment). Confirm project_id, deployment_id, target environment, and key
+      names with the operator before triggering production mutations.
+    tools:
+      - kickside.vercel.traits:get_user_tool
+      - kickside.vercel.traits:list_projects_tool
+      - kickside.vercel.traits:get_project_tool
+      - kickside.vercel.traits:list_deployments_tool
+      - kickside.vercel.traits:get_deployment_tool
+      - kickside.vercel.traits:get_deployment_events_tool
+      - kickside.vercel.traits:list_domains_tool
+      - kickside.vercel.traits:list_env_vars_tool
+      - kickside.vercel.traits:redeploy_tool
+      - kickside.vercel.traits:promote_deployment_tool
+      - kickside.vercel.traits:rollback_deployment_tool
+      - kickside.vercel.traits:cancel_deployment_tool
+      - kickside.vercel.traits:upsert_env_var_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Vercel Reader
+      comment: Read-only access to Vercel user profile, projects, deployments, build events, domains, and secret-free environment variable metadata.
+      tool_ids:
+        - kickside.vercel.traits:get_user_tool
+        - kickside.vercel.traits:list_projects_tool
+        - kickside.vercel.traits:get_project_tool
+        - kickside.vercel.traits:list_deployments_tool
+        - kickside.vercel.traits:get_deployment_tool
+        - kickside.vercel.traits:get_deployment_events_tool
+        - kickside.vercel.traits:list_domains_tool
+        - kickside.vercel.traits:list_env_vars_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Vercel Operator
+      comment: Full read access plus approval-gated Vercel redeploy, promote, rollback, cancel, and environment variable upsert actions.
+      tool_ids:
+        - kickside.vercel.traits:get_user_tool
+        - kickside.vercel.traits:list_projects_tool
+        - kickside.vercel.traits:get_project_tool
+        - kickside.vercel.traits:list_deployments_tool
+        - kickside.vercel.traits:get_deployment_tool
+        - kickside.vercel.traits:get_deployment_events_tool
+        - kickside.vercel.traits:list_domains_tool
+        - kickside.vercel.traits:list_env_vars_tool
+        - kickside.vercel.traits:redeploy_tool
+        - kickside.vercel.traits:promote_deployment_tool
+        - kickside.vercel.traits:rollback_deployment_tool
+        - kickside.vercel.traits:cancel_deployment_tool
+        - kickside.vercel.traits:upsert_env_var_tool
+
+  - name: get_user_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.vercel.security:secret_context_dispatch
+        - kickside.vercel.security:secret_context_read
+        - kickside.vercel.security:deny_private_http
+        - kickside.vercel.security:deny_plain_http
+    meta:
+      type: tool
+      public: true
+      title: Get Vercel User
+      llm_alias: VercelGetUser
+      llm_description: Inspect the authenticated Vercel user profile (id, username, email, name, default_team_id). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_user
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.vercel.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_projects_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Vercel Projects
+      llm_alias: VercelListProjects
+      llm_description: List accessible Vercel projects (filtered by allowed_project_ids when configured). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum projects to return (default 20, max 100)." },
+            "until": { "type": "integer", "description": "Pagination timestamp cursor (next_until from previous response)." },
+            "search": { "type": "string", "description": "Optional project name search query." }
+          }
+        }
+    source: file://tools.lua
+    method: list_projects
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_project_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Vercel Project
+      llm_alias: VercelGetProject
+      llm_description: Inspect a single Vercel project by project ID or name. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project_id": { "type": "string", "description": "Vercel project ID (prj_...) or project name." }
+          }
+        }
+    source: file://tools.lua
+    method: get_project
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_deployments_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Vercel Deployments
+      llm_alias: VercelListDeployments
+      llm_description: List Vercel deployments with optional project_id, state, target, limit, since, and until filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project_id": { "type": "string", "description": "Filter by Vercel project ID or name." },
+            "state": { "type": "string", "enum": ["BUILDING", "BLOCKED", "ERROR", "INITIALIZING", "QUEUED", "READY", "CANCELED"], "description": "Filter by deployment state." },
+            "target": { "type": "string", "enum": ["production", "preview"], "description": "Filter by deployment target." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum deployments to return (default 20, max 100)." },
+            "since": { "type": "integer", "description": "Only return deployments created after this Unix millisecond timestamp." },
+            "until": { "type": "integer", "description": "Pagination timestamp cursor (next_until from previous response)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_deployments
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_deployment_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Vercel Deployment
+      llm_alias: VercelGetDeployment
+      llm_description: Inspect a single Vercel deployment by deployment ID (dpl_...) or deployment hostname. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["deployment_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "deployment_id": { "type": "string", "description": "Vercel deployment ID (dpl_...) or hostname." }
+          }
+        }
+    source: file://tools.lua
+    method: get_deployment
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_deployment_events_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Vercel Deployment Events
+      llm_alias: VercelGetDeploymentEvents
+      llm_description: Fetch bounded build and deployment log events for a Vercel deployment (tokens redacted). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["deployment_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "deployment_id": { "type": "string", "description": "Vercel deployment ID (dpl_...) or hostname." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Maximum events to return (default 100, max 200)." },
+            "direction": { "type": "string", "enum": ["forward", "backward"], "description": "Event ordering direction." },
+            "builds": { "type": "boolean", "description": "Include build step events." }
+          }
+        }
+    source: file://tools.lua
+    method: get_deployment_events
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_domains_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Vercel Domains
+      llm_alias: VercelListDomains
+      llm_description: List Vercel custom domains for a project or account (project_id is required when allowed_project_ids is configured). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project_id": { "type": "string", "description": "Optional Vercel project ID or name to list project-scoped domains." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum domains to return (default 20, max 100)." },
+            "until": { "type": "integer", "description": "Pagination timestamp cursor." }
+          }
+        }
+    source: file://tools.lua
+    method: list_domains
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_env_vars_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Vercel Env Vars (Metadata Only)
+      llm_alias: VercelListEnvVars
+      llm_description: List environment variable metadata (id, key, type, target, updatedAt) for a Vercel project. Values are permanently stripped and never returned. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project_id": { "type": "string", "description": "Vercel project ID (prj_...) or project name." },
+            "target": { "type": "string", "enum": ["production", "preview", "development"], "description": "Optional target environment filter." },
+            "git_branch": { "type": "string", "description": "Optional preview git branch filter." }
+          }
+        }
+    source: file://tools.lua
+    method: list_env_vars
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: redeploy_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Redeploy Vercel Deployment
+      llm_alias: VercelRedeploy
+      llm_description: Trigger a new Vercel deployment from an existing deployment_id. Requires human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["deployment_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "deployment_id": { "type": "string", "description": "Source Vercel deployment ID (dpl_...) to redeploy." },
+            "project_id": { "type": "string", "description": "Optional Vercel project ID or name." },
+            "name": { "type": "string", "description": "Optional deployment project name (resolved automatically from source deployment if omitted)." },
+            "target": { "type": "string", "enum": ["production", "preview"], "description": "Optional target environment." },
+            "force_new": { "type": "boolean", "description": "Force a fresh build without reusing previous build cache." }
+          }
+        }
+    source: file://tools.lua
+    method: redeploy
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: promote_deployment_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Promote Vercel Deployment
+      llm_alias: VercelPromoteDeployment
+      llm_description: Promote a ready production-target Vercel deployment (e.g. a staged production build) to live production domains via /v10/projects/{idOrName}/promote/{deploymentId}. To promote a preview deployment to production, use VercelRedeploy with target="production" instead. Requires human approval, explicit confirm=true, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project_id", "deployment_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project_id": { "type": "string", "description": "Vercel project ID (prj_...) or project name." },
+            "deployment_id": { "type": "string", "description": "Ready Vercel deployment ID (dpl_...) to promote." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm promoting this deployment to production." }
+          }
+        }
+    source: file://tools.lua
+    method: promote_deployment
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: rollback_deployment_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Rollback Vercel Deployment
+      llm_alias: VercelRollbackDeployment
+      llm_description: Instantly roll back a Vercel project's production alias to a prior deployment_id. Requires human approval, explicit confirm=true, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project_id", "deployment_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project_id": { "type": "string", "description": "Vercel project ID (prj_...) or project name." },
+            "deployment_id": { "type": "string", "description": "Previous healthy Vercel deployment ID (dpl_...) to restore." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm rolling back production traffic." }
+          }
+        }
+    source: file://tools.lua
+    method: rollback_deployment
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: cancel_deployment_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Cancel Vercel Deployment
+      llm_alias: VercelCancelDeployment
+      llm_description: Cancel an in-progress Vercel deployment. Requires human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["deployment_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "deployment_id": { "type": "string", "description": "In-progress Vercel deployment ID (dpl_...) to cancel." }
+          }
+        }
+    source: file://tools.lua
+    method: cancel_deployment
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: upsert_env_var_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Upsert Vercel Env Var
+      llm_alias: VercelUpsertEnvVar
+      llm_description: Create or update an environment variable on a Vercel project without echoing its value back. Requires human approval, explicit confirm=true, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project_id", "key", "value", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project_id": { "type": "string", "description": "Vercel project ID (prj_...) or project name." },
+            "key": { "type": "string", "description": "Environment variable key name (^[A-Za-z_][A-Za-z0-9_]*$)." },
+            "value": { "type": "string", "description": "Environment variable value (stored in Vercel, never echoed back)." },
+            "type": { "type": "string", "enum": ["plain", "encrypted", "sensitive", "system"], "description": "Storage type (default encrypted)." },
+            "target": { "type": "array", "items": { "type": "string", "enum": ["production", "preview", "development"] }, "description": "Target environments (default [\"preview\"])." },
+            "git_branch": { "type": "string", "description": "Optional preview git branch (only valid when target is [\"preview\"] only)." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm writing this environment variable." }
+          }
+        }
+    source: file://tools.lua
+    method: upsert_env_var
+    modules: [ctx]
+    imports: *tool_imports

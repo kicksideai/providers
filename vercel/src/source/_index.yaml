@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.vercel.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Vercel deployment records.
+    source: file://pull_core.lua
+    modules:
+      - ctx
+      - time
+    imports:
+      service: kickside.vercel.client:service
+
+  - name: pull_deployments
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.vercel.security:secret_context_dispatch
+        - kickside.vercel.security:secret_context_read
+        - kickside.vercel.security:deny_private_http
+        - kickside.vercel.security:deny_plain_http
+    meta:
+      comment: kickside.data:pullable.pull for the Vercel deployments automation source.
+    source: file://pull.lua
+    method: deployments
+    imports:
+      pull_core: kickside.vercel.source:pull_core
+
+  - name: pull_deployments_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Keys-only Vercel deployment listing used by Data Sync reconcile.
+    source: file://pull.lua
+    method: deployments_keys
+    imports:
+      pull_core: kickside.vercel.source:pull_core
+
+  - name: deployments_source
+    kind: contract.binding
+    meta:
+      title: Vercel Deployments
+      icon: tabler:rocket
+      comment: Pull Vercel deployment records on a schedule for release Dashboards, Slack/Teams alerts, and failure-triage Workflows.
+      provider: vercel
+      group: Infrastructure
+      class: [kickside.deployments, kickside.infrastructure]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.vercel.source:pull_deployments
+
+  - name: deployments
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Vercel Deployments
+      comment: Watch Vercel deployments across projects or for a specific project, target, and state.
+      icon: tabler:rocket
+    binding: kickside.vercel.source:deployments_source
+    reconcile:
+      pull_keys: kickside.vercel.source:pull_deployments_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: vercel
+      project_id:
+        picker: wc-schema-form
+        required: false
+        title: Project ID or name
+        description: Optional Vercel project ID (prj_...) or name. Omit to stream all accessible projects.
+      target:
+        picker: wc-schema-form
+        required: false
+        title: Target environment
+        description: Optional target filter (production or preview).
+        enum: [production, preview]
+      state:
+        picker: wc-schema-form
+        required: false
+        title: Deployment state
+        description: Optional deployment state filter.
+        enum: [BUILDING, BLOCKED, ERROR, INITIALIZING, QUEUED, READY, CANCELED]
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional ISO-8601 timestamp. Only deployments created at or after this time are emitted.
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string", "const": "vercel" },
+          "id": { "type": "string" },
+          "uid": { "type": "string" },
+          "name": { "type": "string" },
+          "project_id": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "state": { "type": ["string", "null"] },
+          "target": { "type": ["string", "null"] },
+          "created_at": { "type": ["integer", "number", "null"] },
+          "ready_at": { "type": ["integer", "number", "null"] },
+          "creator": { "type": ["string", "null"] },
+          "inspector_url": { "type": ["string", "null"] },
+          "git_ref": { "type": ["string", "null"] },
+          "git_sha": { "type": ["string", "null"] },
+          "git_repo": { "type": ["string", "null"] },
+          "error_code": { "type": ["string", "null"] },
+          "error_message": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "id", "name"]
+      }

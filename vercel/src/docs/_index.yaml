@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.vercel.docs
+entries:
+  - name: pages.overview_and_security
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/vercel/overview-and-security.md
+      title: Vercel Connector Overview and Security Model
+      document_kind: guide
+      status: stable
+      content: file://overview-and-security.md
+
+  - name: pages.deployment_operations
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/vercel/deployment-operations.md
+      title: Vercel Deployment Operations and Client Contract
+      document_kind: guide
+      status: stable
+      content: file://deployment-operations.md
+
+  - name: pages.release_automation_recipes
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/vercel/release-automation-recipes.md
+      title: Vercel Release Dashboards and GitHub to Sentry Rollback Recipes
+      document_kind: guide
+      status: stable
+      content: file://release-automation-recipes.md
