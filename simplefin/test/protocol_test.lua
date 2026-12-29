@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local test = require("test")
 local base64 = require("base64")
 local protocol = require("protocol")
@@ -50,9 +51,14 @@ local function define_tests()
             test.eq(parts.authorization, "Basic " .. (base64.encode("0677AA:2CF1BB") :: string))
         end)
 
-        test.it("percent-decodes userinfo before encoding it", function()
+        test.it("percent-decodes userinfo before encoding it and allows colons in RFC 3986 passwords", function()
             local parts = protocol.parse_access_url("https://us%3Aer:p%40ss@host/simplefin")
             test.eq(parts.authorization, "Basic " .. (base64.encode("us:er:p@ss") :: string))
+            local colon_parts, colon_err = protocol.parse_access_url("https://user:pass:with:colons@host/simplefin")
+            test.is_nil(colon_err)
+            test.eq(colon_parts.base_url, "https://host/simplefin")
+            test.eq(colon_parts.authorization, "Basic " .. (base64.encode("user:pass:with:colons") :: string))
+            test.is_true(protocol.is_access_url("https://user:pass:with:colons@host/simplefin"))
         end)
 
         test.it("rejects non-loopback plain HTTP claim and access URLs", function()
@@ -104,8 +110,8 @@ local function define_tests()
             local secret = "https://account:access-url-error-sentinel@bridge.example/simplefin"
             for _, status in ipairs({0, 400, 401, 402, 403, 429, 500, 503}) do
                 local message, code = protocol.http_error(status, secret)
-                test.is_nil(message:find(secret, 1, true))
-                test.is_nil(message:find("access-url-error-sentinel", 1, true))
+                test.is_nil((message:find(secret, 1, true)))
+                test.is_nil((message:find("access-url-error-sentinel", 1, true)))
                 local other, other_code = protocol.http_error(status, string.rep("x", 8192))
                 test.eq(message, other)
                 test.eq(code, other_code)

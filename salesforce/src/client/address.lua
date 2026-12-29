@@ -17,15 +17,19 @@ local function accepted(host: string): boolean
 end
 
 function M.host(value: any): (string?, string?)
-    if type(value) ~= "string" or not accepted(value) then return nil, REFUSED end
-    return value, nil
+    if type(value) ~= "string" then return nil, REFUSED end
+    local normalized = value:lower()
+    if not accepted(normalized) then return nil, REFUSED end
+    return normalized, nil
 end
 
 -- The origin requests go to, from the instance_url of the token answer.
 function M.origin(url: any): (string?, string?)
-    local host = type(url) == "string" and url:match("^https://([^/]+)/?$")
-    if not host or not accepted(host) then return nil, "The connection names an address that is not a Salesforce org." end
-    return "https://" .. host, nil
+    local host = type(url) == "string" and url:match("^[Hh][Tt][Tt][Pp][Ss]://([^/]+)/?$")
+    if not host then return nil, "The connection names an address that is not a Salesforce org." end
+    local normalized = (host :: string):lower()
+    if not accepted(normalized) then return nil, "The connection names an address that is not a Salesforce org." end
+    return "https://" .. normalized, nil
 end
 
 return M

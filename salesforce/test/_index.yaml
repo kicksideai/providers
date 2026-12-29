@@ -246,6 +246,8 @@ entries:
       test: wippy.test:test
       soql: kickside.salesforce.client:soql
       address: kickside.salesforce.client:address
+      failure: kickside.salesforce.client:failure
+      reader: kickside.salesforce.client:reader
 
   - name: tool_auth_test
     kind: function.lua

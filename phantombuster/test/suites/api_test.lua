@@ -1,5 +1,8 @@
 local test = require("test")
 local api = require("api")
+local connection_impl = require("connection_impl")
+local transport = require("transport")
+local base = require("base")
 
 local function define_tests()
     test.describe("PhantomBuster API client", function()
@@ -54,6 +57,92 @@ local function define_tests()
             msg, code = api.extract_error({ status_code = 500, body = '{"message":"boom"}' })
             test.eq(msg, "boom")
             test.eq(code, 500)
+        end)
+
+        test.it("sets timeout and max_response_body, rejects cross-origin redirects, suppresses raw 5xx bodies, and does not mutate caller query tables", function()
+            local conn = { api_key = "pb-secret" }
+            local original = api._http
+            local captured_opts: any = nil
+            api._http = { request = function(_method, _url, opts): (any, any)
+                captured_opts = opts
+                return { status_code = 200, url = "https://api.phantombuster.com/api/v2/agents/fetch-output", body = '{"ok":true}' }, nil
+            end }
+            local caller_query = { fromOutputPos = 10 }
+            local ok_res, ok_err = api.get_agent_output(conn, "agent-1", caller_query)
+            test.is_nil(ok_err)
+            test.is_true(ok_res.success)
+            test.not_nil(captured_opts.timeout)
+            test.not_nil(captured_opts.max_response_body)
+            test.is_nil(caller_query.id, "get_agent_output must not mutate caller query table")
+
+            local container_query = { mode = "json" }
+            local c_res, c_err = api.get_container(conn, "container-1", container_query)
+            test.is_nil(c_err)
+            test.is_true(c_res.success)
+            test.is_nil(container_query.id, "get_container must not mutate caller query table")
+
+            api._http = { request = function(): (any, any)
+                return { status_code = 200, url = "https://evil.example/steal", body = '{}' }, nil
+            end }
+            local _, redir_err = api.get(conn, "/api/v2/orgs/fetch")
+            test.not_nil(redir_err)
+            test.is_true(errors.is(redir_err, errors.PERMISSION_DENIED))
+
+            api._http = { request = function(): (any, any)
+                return { status_code = 200, body = "<html>not json</html>" }, nil
+            end }
+            local bad_json, bad_json_err = api.get(conn, "/api/v2/orgs/fetch")
+            test.is_nil(bad_json_err)
+            test.is_false(bad_json.success)
+            test.eq(bad_json.status_code, 200)
+
+            api._http = { request = function(): (any, any)
+                return { status_code = 200, body = "line 1\nline 2" }, nil
+            end }
+            local raw_out, raw_err = api.get_container_output(conn, "c-1", "raw")
+            test.is_nil(raw_err)
+            test.is_true(raw_out.success)
+            test.eq(raw_out.data, "line 1\nline 2")
+
+            api._http = { request = function(): (any, any)
+                return { status_code = 502, body = "<html>upstream internal stacktrace</html>" }, nil
+            end }
+            local err502, err502_err = api.get(conn, "/api/v2/orgs/fetch")
+            api._http = original
+            test.is_nil(err502_err)
+            test.is_false(err502.success)
+            test.eq(err502.status_code, 502)
+            test.is_nil(err502.data)
+            test.is_nil((err502.error:find("stacktrace", 1, true)))
+        end)
+
+        test.it("discover_resources marks agents selectable and suppresses 5xx details", function()
+            local orig_connect = transport.connect
+            local orig_list = transport.list_agents
+            local orig_cid = base.component_id
+            base.component_id = function(): (string?, error?) return "conn-1", nil end
+            transport.connect = function(): (any, any) return { api_key = "pb-secret" }, nil end
+            transport.list_agents = function(): (any, any)
+                return { success = true, data = { agents = { { id = "ag-1", name = "Scraper", scriptName = "s.js", launchType = "manual" } } } }, nil
+            end
+            local res, err = connection_impl.discover_resources({})
+            test.is_nil(err)
+            test.is_true(res.success)
+            test.eq(#res.resources, 1)
+            test.eq(res.resources[1].id, "ag-1")
+            test.eq(res.resources[1].selectable, true)
+
+            transport.list_agents = function(): (any, any)
+                return { success = false, error = "PhantomBuster service error (HTTP 502)", status_code = 502, data = { raw = "leak" } }, nil
+            end
+            local failed, ferr = connection_impl.discover_resources({})
+            transport.connect = orig_connect
+            transport.list_agents = orig_list
+            base.component_id = orig_cid
+            test.is_nil(ferr)
+            test.is_false(failed.success)
+            test.eq(failed.status_code, 502)
+            test.is_nil(failed.details)
         end)
     end)
 end

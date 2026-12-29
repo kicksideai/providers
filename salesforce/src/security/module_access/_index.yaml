@@ -13,11 +13,14 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.salesforce:*
-    - kickside.salesforce.client:*
-    - kickside.salesforce.oauth:*
-    - kickside.salesforce.security:*
-    - kickside.salesforce.traits:*
+    - kickside.salesforce.oauth:provider
+    - kickside.salesforce.oauth:settings_block
+    - kickside.salesforce.oauth:validate_org_address
+    - kickside.salesforce.traits:reader
+    - kickside.salesforce.traits:describe_tool
+    - kickside.salesforce.traits:search_tool
+    - kickside.salesforce.traits:list_tool
+    - kickside.salesforce.traits:get_tool
     actions:
     - registry.get
     - registry.find
@@ -36,11 +39,14 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.salesforce:*
-    - kickside.salesforce.client:*
-    - kickside.salesforce.oauth:*
-    - kickside.salesforce.security:*
-    - kickside.salesforce.traits:*
+    - kickside.salesforce.oauth:provider
+    - kickside.salesforce.oauth:settings_block
+    - kickside.salesforce.oauth:validate_org_address
+    - kickside.salesforce.traits:reader
+    - kickside.salesforce.traits:describe_tool
+    - kickside.salesforce.traits:search_tool
+    - kickside.salesforce.traits:list_tool
+    - kickside.salesforce.traits:get_tool
     actions:
     - registry.get
     - registry.find

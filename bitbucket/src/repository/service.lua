@@ -77,6 +77,11 @@ local function run(args: Request, write: boolean): any
         for key in spec[4]:gmatch("[^,]+") do allowed[key] = true end
         for key in pairs(body) do if not allowed[key] then return tool_result.domain_error("Unexpected payload field: " .. tostring(key)) end end
         for key in spec[3]:gmatch("[^,]+") do if body[key] == nil or body[key] == "" then return tool_result.domain_error(key .. " is required") end end
+        for _, str_key in ipairs({"branch", "message", "title", "name"}) do
+            if body[str_key] ~= nil and type(body[str_key]) ~= "string" then
+                return tool_result.domain_error(str_key .. " must be a string")
+            end
+        end
         if action:match("^update_") and next(body) == nil then return tool_result.domain_error("At least one update field is required") end
         if action == "create_branch" and (type(body.target) ~= "table" or type(body.target.hash) ~= "string" or body.target.hash == "") then return tool_result.domain_error("target.hash is required") end
         if action == "create_pull_request" then
@@ -86,6 +91,15 @@ local function run(args: Request, write: boolean): any
             end
         end
         if action == "create_commit" then
+            if body.parents ~= nil then
+                if type(body.parents) == "table" then
+                    for _, parent in ipairs(body.parents) do
+                        if type(parent) ~= "string" or parent == "" then return tool_result.domain_error("parents entries must be non-empty strings") end
+                    end
+                elseif type(body.parents) ~= "string" then
+                    return tool_result.domain_error("parents must be a string or list of commit hashes")
+                end
+            end
             if type(body.files) ~= "table" or #body.files == 0 then return tool_result.domain_error("files must contain at least one change") end
             local fields: any = {branch = body.branch, message = body.message, parents = body.parents}
             local deleted = {}
@@ -103,19 +117,39 @@ local function run(args: Request, write: boolean): any
             body, form_body = fields, true
         end
     else
-        local page, limit = tonumber(args.page) or 1, tonumber(args.limit) or 25
-        if page < 1 or page ~= math.floor(page) or limit < 1 or limit > 100 or limit ~= math.floor(limit) then return tool_result.domain_error("page must be positive and limit must be between 1 and 100") end
-        query = {page = page, pagelen = limit, state = args.state, q = args.q}
+        if action:sub(1, 5) == "list_" then
+            local page, limit = tonumber(args.page) or 1, tonumber(args.limit) or 25
+            if not (page >= 1 and page < math.huge and page == math.floor(page))
+                or not (limit >= 1 and limit <= 100 and limit == math.floor(limit)) then
+                return tool_result.domain_error("page must be positive and limit must be between 1 and 100")
+            end
+            query = {page = page, pagelen = limit, state = args.state, q = args.q}
+        end
     end
     if write and next(body) == nil then body = table.create(0, 1) end
     local conn, connect_err = M._transport.connect(ctx.get("connection_id"), write)
     if not conn then return nil, connect_err end
-    if conn.workspace and args.workspace ~= conn.workspace then return nil, errors.new({kind = errors.PERMISSION_DENIED, message = "Connection is limited to its configured workspace"}) end
+    if action == "viewer" then
+        if conn.auth_type == "access_token" then
+            return tool_result.domain_error("viewer is only available for Atlassian API token connections; access tokens are workspace-scoped")
+        end
+        if conn.workspace and args.workspace ~= nil and args.workspace ~= "" and args.workspace ~= conn.workspace then
+            return nil, errors.new({kind = errors.PERMISSION_DENIED, message = "Connection is limited to its configured workspace"})
+        end
+    elseif conn.workspace and args.workspace ~= conn.workspace then
+        return nil, errors.new({kind = errors.PERMISSION_DENIED, message = "Connection is limited to its configured workspace"})
+    end
     local result, request_err = M._transport.request(conn, method, path, body, query, not write and spec[2] == true, form_body)
     if not result then return nil, request_err end
     if not result.success then return tool_result.domain_error(result.error, output.sanitize(result)) end
     -- Preserve the provider's paging URL without following arbitrary URLs from a caller.
-    return tool_result.ok({success = true, data = output.sanitize(result.data), next_page = type(result.data) == "table" and M._transport.next_page(result.data) or nil})
+    local next_page_val: string? = nil
+    if type(result.data) == "table" then
+        local parsed_next, next_err = M._transport.next_page(result.data)
+        if next_err then return tool_result.domain_error(next_err) end
+        next_page_val = parsed_next
+    end
+    return tool_result.ok({success = true, data = output.sanitize(result.data), next_page = next_page_val})
 end
 function M.read(args: Request): any return run(args, false) end
 function M.write(args: Request): any return run(args, true) end

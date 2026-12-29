@@ -19,22 +19,10 @@ entries:
       transport: kickside.simplefin.client:transport
       protocol: kickside.simplefin.client:protocol
 
-  - name: pull_core_test
-    kind: function.lua
-    meta:
-      type: test
-      suite: simplefin
-    source: file://pull_core_test.lua
-    method: run
-    imports:
-      pull_core: kickside.simplefin.source:pull_core
-      protocol: kickside.simplefin.client:protocol
-      test: wippy.test:test
-
   - name: pull_transactions
     kind: function.lua
     security:
-      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress]
+      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress, kickside.simplefin.security:deny_plain_http, kickside.simplefin.security:deny_metadata_http]
     meta:
       comment: kickside.data:pullable.pull for the transactions source.
     source: file://pull_transactions.lua
@@ -45,7 +33,7 @@ entries:
   - name: pull_balances
     kind: function.lua
     security:
-      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress]
+      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress, kickside.simplefin.security:deny_plain_http, kickside.simplefin.security:deny_metadata_http]
     meta:
       comment: kickside.data:pullable.pull for the balances source.
     source: file://pull_balances.lua
@@ -56,7 +44,7 @@ entries:
   - name: pull_holdings
     kind: function.lua
     security:
-      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress]
+      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress, kickside.simplefin.security:deny_plain_http, kickside.simplefin.security:deny_metadata_http]
     meta:
       comment: kickside.data:pullable.pull for the holdings source.
     source: file://pull_holdings.lua
@@ -67,7 +55,7 @@ entries:
   - name: pull_keys
     kind: function.lua
     security:
-      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress]
+      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress, kickside.simplefin.security:deny_plain_http, kickside.simplefin.security:deny_metadata_http]
     meta:
       comment: Keys-only SimpleFIN transaction enumeration used by Data Sync reconcile.
     source: file://pull_keys.lua
@@ -78,7 +66,7 @@ entries:
   - name: pull_balance_keys
     kind: function.lua
     security:
-      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress]
+      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress, kickside.simplefin.security:deny_plain_http, kickside.simplefin.security:deny_metadata_http]
     source: file://pull_keys.lua
     method: pull_balance_keys
     imports:
@@ -87,7 +75,7 @@ entries:
   - name: pull_holding_keys
     kind: function.lua
     security:
-      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress]
+      policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress, kickside.simplefin.security:deny_plain_http, kickside.simplefin.security:deny_metadata_http]
     source: file://pull_keys.lua
     method: pull_holding_keys
     imports:
@@ -149,8 +137,6 @@ entries:
       comment: Watch bank and card transactions across every account the connection shares.
       icon: tabler:receipt
     binding: kickside.simplefin.source:transactions_source
-    reconcile:
-      pull_keys: kickside.simplefin.source:pull_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker

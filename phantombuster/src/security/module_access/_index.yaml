@@ -12,13 +12,29 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.phantombuster:*
-    - kickside.phantombuster.client:*
-    - kickside.phantombuster.connection:*
-    - kickside.phantombuster.research:*
-    - kickside.phantombuster.security:*
-    - kickside.phantombuster.source:*
-    - kickside.phantombuster.traits:*
+    - kickside.phantombuster:endpoints
+    - kickside.phantombuster:phantombuster_picker_view
+    - kickside.phantombuster.connection:phantombuster_connection
+    - kickside.phantombuster.connection:get_status
+    - kickside.phantombuster.connection:test_connection
+    - kickside.phantombuster.connection:discover_resources
+    - kickside.phantombuster.connection:delete
+    - kickside.phantombuster.research:run
+    - kickside.phantombuster.research:block.source
+    - kickside.phantombuster.research:source
+    - kickside.phantombuster.source:candidate_source
+    - kickside.phantombuster.source:activity_source
+    - kickside.phantombuster.source:candidates
+    - kickside.phantombuster.source:activities
+    - kickside.phantombuster.source:pull_candidates
+    - kickside.phantombuster.source:pull_activities
+    - kickside.phantombuster.source:pull_candidate_keys
+    - kickside.phantombuster.source:pull_activity_keys
+    - kickside.phantombuster.traits:reader
+    - kickside.phantombuster.traits:operator
+    - kickside.phantombuster.traits:manager
+    - kickside.phantombuster.traits:get_tool
+    - kickside.phantombuster.traits:write_tool
     actions:
     - registry.get
     - registry.find
@@ -37,13 +53,29 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.phantombuster:*
-    - kickside.phantombuster.client:*
-    - kickside.phantombuster.connection:*
-    - kickside.phantombuster.research:*
-    - kickside.phantombuster.security:*
-    - kickside.phantombuster.source:*
-    - kickside.phantombuster.traits:*
+    - kickside.phantombuster:endpoints
+    - kickside.phantombuster:phantombuster_picker_view
+    - kickside.phantombuster.connection:phantombuster_connection
+    - kickside.phantombuster.connection:get_status
+    - kickside.phantombuster.connection:test_connection
+    - kickside.phantombuster.connection:discover_resources
+    - kickside.phantombuster.connection:delete
+    - kickside.phantombuster.research:run
+    - kickside.phantombuster.research:block.source
+    - kickside.phantombuster.research:source
+    - kickside.phantombuster.source:candidate_source
+    - kickside.phantombuster.source:activity_source
+    - kickside.phantombuster.source:candidates
+    - kickside.phantombuster.source:activities
+    - kickside.phantombuster.source:pull_candidates
+    - kickside.phantombuster.source:pull_activities
+    - kickside.phantombuster.source:pull_candidate_keys
+    - kickside.phantombuster.source:pull_activity_keys
+    - kickside.phantombuster.traits:reader
+    - kickside.phantombuster.traits:operator
+    - kickside.phantombuster.traits:manager
+    - kickside.phantombuster.traits:get_tool
+    - kickside.phantombuster.traits:write_tool
     actions:
     - registry.get
     - registry.find

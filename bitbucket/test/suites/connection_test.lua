@@ -356,6 +356,18 @@ local function define_tests()
             end)
         end)
 
+        test.it("rejects math.huge, NaN, and out-of-range discovery cursors", function()
+            local transport, seen = fake_transport(API_UNSCOPED, { success = true, data = { values = {} } })
+            with_deps(base_ok("bb-cursor"), transport, function()
+                for _, bad_cursor in ipairs({ "1e309", "inf", "-inf", "nan", "0", "-1", "1.5", "1000001" }) do
+                    local result = connection.discover_resources({ cursor = bad_cursor })
+                    test.is_false(result.success, bad_cursor)
+                    test.contains(result.error, "invalid discovery cursor")
+                end
+            end)
+            test.eq(seen.connects, 0)
+        end)
+
         test.it("delegates status and delete to the base connection helper", function()
             with_deps(base_ok("bb17"), {}, function()
                 local status = connection.get_status({ reason = "check" })

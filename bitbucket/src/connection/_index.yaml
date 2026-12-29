@@ -73,6 +73,8 @@ entries:
             help: Workspace slug (bitbucket.org/<slug>). Required for access tokens; optional for API tokens to limit discovery to one workspace.
     contracts:
       - contract: kickside.contract:component
+        context_required:
+          - component_id
         methods:
           get_status: kickside.bitbucket.connection:get_status
       - contract: kickside.connection:connection
@@ -99,7 +101,7 @@ entries:
   - name: test_connection
     kind: function.lua
     security:
-      policies: [kickside.bitbucket.security:secret_context_dispatch, kickside.bitbucket.security:secret_context_read]
+      policies: [kickside.bitbucket.security:secret_context_dispatch, kickside.bitbucket.security:secret_context_read, kickside.bitbucket.security:deny_private_http, kickside.bitbucket.security:deny_plain_http, kickside.bitbucket.security:deny_metadata_http]
     meta: { comment: "bitbucket connection - test_connection" }
     source: file://test_connection.lua
     method: test_connection
@@ -109,7 +111,7 @@ entries:
   - name: discover_resources
     kind: function.lua
     security:
-      policies: [kickside.bitbucket.security:secret_context_dispatch, kickside.bitbucket.security:secret_context_read]
+      policies: [kickside.bitbucket.security:secret_context_dispatch, kickside.bitbucket.security:secret_context_read, kickside.bitbucket.security:deny_private_http, kickside.bitbucket.security:deny_plain_http, kickside.bitbucket.security:deny_metadata_http]
     meta: { comment: "bitbucket connection - discover_resources" }
     source: file://discover_resources.lua
     method: discover_resources

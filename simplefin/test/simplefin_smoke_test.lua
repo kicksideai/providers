@@ -97,7 +97,7 @@ local function define_tests()
                 test.not_nil(value(port, "output_schema"))
             end
             local transactions = get("kickside.simplefin.source:transactions")
-            test.eq(value(transactions, "reconcile").pull_keys, "kickside.simplefin.source:pull_keys")
+            test.is_nil(value(transactions, "reconcile"), "transactions is a bounded history window and must not run full-receipt delete reconcile")
             test.eq(value(get("kickside.simplefin.source:balances"), "reconcile").pull_keys,
                 "kickside.simplefin.source:pull_balance_keys")
             test.eq(value(get("kickside.simplefin.source:holdings"), "reconcile").pull_keys,

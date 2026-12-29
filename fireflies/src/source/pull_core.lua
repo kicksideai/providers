@@ -47,14 +47,36 @@ local TITLE_HASH_LENGTH = 16
 
 -- Item-scoped enrichment failure descriptor. scope:item is retriable next run;
 -- scope:provider (429) carries retry_after_ms so the engine backs off past the wait.
-type ItemError = { code: string, message: string, scope: string, retry_after_ms: number? }
+type ItemError = { code: string, message: string, scope: string, retry_after_ms: number?, retriable: boolean?, skip: boolean? }
 
 -- Verbatim transcript text is capped so one long call can't blow out a KB document
 -- or the item payload; the summary still carries the full AI overview regardless.
 local MAX_TRANSCRIPT_CHARS = 60000
 
-local function err(code: string, message: string, scope: string, retry_after_ms: number?, result: any?): any
-    local out: any = { success = false, error = { code = code, message = message, retriable = true, scope = scope } }
+local NON_RETRIABLE_CODES: { [string]: boolean } = {
+    auth_expired = true,
+    invalid_config = true,
+    invalid_request = true,
+    permission_denied = true,
+    not_found = true,
+}
+
+local function err(code: string, message: string, scope: string, retry_after_ms: number?, result: any?, retriable: boolean?): any
+    local is_retriable = retriable
+    if is_retriable == nil and type(result) == "table" and type((result :: any).retriable) == "boolean" then
+        is_retriable = (result :: any).retriable
+    end
+    if is_retriable == nil then
+        is_retriable = NON_RETRIABLE_CODES[code] ~= true
+    end
+    local error_obj: { [string]: any } = {
+        code = code,
+        message = message,
+        retriable = is_retriable,
+        scope = scope,
+    }
+    if code == "auth_expired" then error_obj.auth_expired = true end
+    local out: any = { success = false, error = error_obj }
     if retry_after_ms ~= nil then out.retry_after_ms = retry_after_ms end
     return capacity_http.carry(out, result)
 end
@@ -141,16 +163,30 @@ end
 
 local function provider_failure(result: any, scope: string): any
     local message = tostring(type(result) == "table" and result.error or "request failed")
+    local status = type(result) == "table" and tonumber(result.status_code) or 0
+    if status == 401 or status == 403 then
+        return capacity_http.carry({ error = {
+            code = "auth_expired",
+            message = message,
+            scope = "connection",
+            retriable = false,
+            auth_expired = true,
+        } }, result).error
+    end
     local retry_ms, retry_at_ms
-    if type(result) == "table" and (result.kind == errors.RATE_LIMITED or result.status_code == 429) then
+    if type(result) == "table" and (result.kind == errors.RATE_LIMITED or status == 429) then
         retry_ms = tonumber(result.retry_after_ms) or RATE_LIMIT_DEFAULT_MS
     else
         retry_ms, retry_at_ms = rate_limit_retry_ms(message)
     end
-    local unavailable = type(result) == "table" and (result.kind == errors.UNAVAILABLE or (tonumber(result.status_code) or 0) >= 500)
+    local unavailable = type(result) == "table" and (result.kind == errors.UNAVAILABLE or status >= 500)
     local code = retry_ms ~= nil and "rate_limited" or (unavailable and "provider_unavailable" or "provider_error")
-    local detail: any = {code = code,
-        message = message, scope = (retry_ms ~= nil or unavailable) and "provider" or scope}
+    local detail: any = {
+        code = code,
+        message = message,
+        scope = (retry_ms ~= nil or unavailable) and "provider" or scope,
+        retriable = true,
+    }
     if retry_ms ~= nil then
         detail.retry_after_ms = retry_ms
         if type(result) ~= "table" or result.kind == nil then
@@ -161,13 +197,21 @@ local function provider_failure(result: any, scope: string): any
     return capacity_http.carry({error = detail}, result).error
 end
 
--- Dates come back as epoch ms (or seconds) or an ISO string.
+-- Dates come back as epoch ms (or seconds) or an ISO string (parsed in UTC).
 local function to_epoch(v: any): number?
     if type(v) == "number" then return v > 1e12 and v / 1000 or v end
     if type(v) ~= "string" or v == "" then return nil end
-    local y, mo, d, h, mi, s = v:match("(%d+)-(%d+)-(%d+)T?(%d*):?(%d*):?(%d*)")
+    local y, mo, d, rest = v:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)(.*)$")
     if not y then return nil end
-    return os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h) or 0, min = tonumber(mi) or 0, sec = tonumber(s) or 0 })
+    local hh, mi, ss = (rest :: string):match("^[T ](%d%d):(%d%d):?(%d*)")
+    local epoch = utc_epoch(tonumber(y) :: number, tonumber(mo) :: number, tonumber(d) :: number,
+        tonumber(hh) or 0, tonumber(mi) or 0, tonumber(ss) or 0)
+    local sign, oh, om = (rest :: string):match("([%+%-])(%d%d):?(%d%d)$")
+    if sign then
+        local offset = (tonumber(oh) :: number) * 3600 + (tonumber(om) :: number) * 60
+        epoch = sign == "+" and epoch - offset or epoch + offset
+    end
+    return epoch
 end
 
 -- Render sentences (newest-first call, but Fireflies returns them in speaker order)
@@ -202,7 +246,9 @@ local function enrich(tp: any, conn: any, payload: any): (ItemError?, error?)
     end
     local tr = (type(res.data) == "table" and res.data.transcript) or nil
     if type(tr) ~= "table" then
-        return { code = "provider_error", message = "get_transcript returned no transcript for " .. tostring(payload.id), scope = "item" }
+        -- GraphQL returned null for a deleted/inaccessible transcript on HTTP 200;
+        -- skip cleanly so a disappeared transcript never stalls the page cursor.
+        return { code = "not_found", message = "get_transcript returned no transcript for " .. tostring(payload.id), scope = "item", retriable = false, skip = true }
     end
     payload.summary = tr.summary
     payload.attendees = tr.meeting_attendees
@@ -309,27 +355,35 @@ function M.pull(req: any, opts: Opts?, deps: Deps?): (any?, error?)
                     -- with the detail-call roster when it runs.
                     attendees = t.meeting_attendees,
                 }
+                local skip_item = false
                 if shape == "transcript" then
-                    -- Enrichment failure fails the page (typed, retriable) rather than
-                    -- ingesting a thin metadata-only doc under the stable transcript key.
-                    -- The poller commits the cursor only after a fully-accepted page, so
-                    -- the page re-pulls next run; the upsert dedup_key keeps it idempotent.
-                    -- A 429 carries retry_after_ms so the engine backs off past the wait.
+                    -- Enrichment failure fails the page (typed) rather than ingesting a
+                    -- thin metadata-only doc under the stable transcript key. A null
+                    -- transcript on HTTP 200 (deleted/inaccessible) is skipped cleanly
+                    -- so it does not stall the page forever.
                     local eerr, enrich_err = enrich(tp, conn, payload)
                     if enrich_err then return nil, enrich_err end
-                    if eerr then return err(eerr.code, eerr.message, eerr.scope, eerr.retry_after_ms, eerr) end
+                    if eerr then
+                        if eerr.skip == true then
+                            skip_item = true
+                        else
+                            return err(eerr.code, eerr.message, eerr.scope, eerr.retry_after_ms, eerr, eerr.retriable)
+                        end
+                    end
                 end
-                items[#items + 1] = {
-                    item_key = "fireflies:transcript:" .. id,
-                    dedup_key = track_titles
-                        and ("fireflies:transcript:" .. id .. ":" .. current_signature)
-                        or ("fireflies:transcript:" .. id),
-                    op = "upsert",
-                    payload = payload,
-                }
-                if track_titles and within_rescan_window(td, now_ms) then
-                    titles[id] = current_signature
-                    title_dates[id] = td
+                if not skip_item then
+                    items[#items + 1] = {
+                        item_key = "fireflies:transcript:" .. id,
+                        dedup_key = track_titles
+                            and ("fireflies:transcript:" .. id .. ":" .. current_signature)
+                            or ("fireflies:transcript:" .. id),
+                        op = "upsert",
+                        payload = payload,
+                    }
+                    if track_titles and within_rescan_window(td, now_ms) then
+                        titles[id] = current_signature
+                        title_dates[id] = td
+                    end
                 end
             end
         end
@@ -343,7 +397,9 @@ function M.pull(req: any, opts: Opts?, deps: Deps?): (any?, error?)
             next_cursor.titles = titles
             next_cursor.title_dates = title_dates
         end
-        return { success = true, items = items, next_cursor = next_cursor, has_more = true }
+        local out: any = { success = true, items = items, next_cursor = next_cursor, has_more = true }
+        if #items == 0 then out.retry_after_ms = 0 end
+        return out
     end
     -- caught up (or window boundary) -> live: next tick emits only items newer than hw
     local next_cursor: any = { phase = "live", skip = 0, hw = page_max }
@@ -362,11 +418,7 @@ function M.pull_keys(req: any, _opts: Opts?, deps: Deps?): (any?, error?)
     if component_id == "" then component_id = trim(req.component_id) end
     if component_id == "" then component_id = trim(ctx.get("component_id")) end
 
-    local cursor: { [string]: any } = type(req.cursor) == "table" and req.cursor or { phase = "backfill", skip = 0 }
-    local config = type(req.config) == "table" and req.config or {}
-    local since = to_epoch(config.backfill_since)
-    local live = cursor.phase == "live"
-    local hw = tonumber((cursor :: any).hw) or 0
+    local cursor: { [string]: any } = type(req.cursor) == "table" and req.cursor or { skip = 0 }
 
     local conn, cerr = tp.connect(component_id)
     if cerr then return nil, cerr end
@@ -377,37 +429,28 @@ function M.pull_keys(req: any, _opts: Opts?, deps: Deps?): (any?, error?)
     if limit > MAX_LIMIT then limit = MAX_LIMIT end
 
     local skip = tonumber(cursor.skip) or 0
+    if skip < 0 then skip = 0 end
     local res, request_err = tp.list_transcripts(conn, { limit = limit, skip = skip })
     if request_err then return nil, request_err end
     if not res or not res.success then
         local failure = provider_failure(res, "provider")
-        return err(failure.code, failure.message, failure.scope, failure.retry_after_ms, failure)
+        return err(failure.code, failure.message, failure.scope, failure.retry_after_ms, failure, failure.retriable)
     end
 
     local list = (type(res.data) == "table" and res.data.transcripts) or {}
     local keys: { any } = {}
-    local crossed = false
-    local page_max = hw
     if type(list) == "table" then
         for _, t in ipairs(list :: { any }) do
-            local td = to_epoch(t.date)
-            if td and td > page_max then page_max = td end
-            if since and td and td < since then
-                crossed = true
-            elseif live and hw > 0 and td and td <= hw then
-                -- already covered by the live high-water mark
-            else
-                local key = "fireflies:transcript:" .. tostring(t.id)
-                keys[#keys + 1] = { item_key = key, dedup_key = key }
-            end
+            local key = "fireflies:transcript:" .. tostring(t.id)
+            keys[#keys + 1] = { item_key = key, dedup_key = key }
         end
     end
 
     local n = #list
-    if not live and not crossed and n >= limit then
-        return { success = true, keys = keys, next_cursor = { phase = "backfill", skip = skip + limit, hw = page_max }, has_more = true }
+    if n >= limit then
+        return { success = true, keys = keys, next_cursor = { skip = skip + limit }, has_more = true }
     end
-    return { success = true, keys = keys, next_cursor = { phase = "live", skip = 0, hw = page_max }, has_more = false }
+    return { success = true, keys = keys, next_cursor = { skip = 0 }, has_more = false }
 end
 
 return M

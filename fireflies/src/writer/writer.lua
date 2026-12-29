@@ -70,8 +70,21 @@ end
 --
 -- The status leads rather than the message shape, so a GraphQL errors array
 -- served under 429 is still read as rate limiting.
-local function transient(status_code: integer): boolean
-    return status_code == 0 or status_code == 429 or (status_code >= 500 and status_code < 600)
+local function is_rate_limited_message(message: string): boolean
+    local low = message:lower()
+    return low:find("rate limit", 1, true) ~= nil
+        or low:find("too many request", 1, true) ~= nil
+        or low:find("retry after", 1, true) ~= nil
+end
+
+local function transient(status_code: integer, message: string?): boolean
+    if status_code == 0 or status_code == 429 or (status_code >= 500 and status_code < 600) then
+        return true
+    end
+    if status_code == 200 and type(message) == "string" and is_rate_limited_message(message) then
+        return true
+    end
+    return false
 end
 
 function M.describe(_args: any, _deps: Deps?): Describe
@@ -157,7 +170,7 @@ function M.update_record(args: any, deps: Deps?): (UpdateResult?, error?)
         return {
             success = false,
             error = message,
-            retriable = transient(status_code),
+            retriable = transient(status_code, message),
             status_code = status_code,
         } :: UpdateResult
     end

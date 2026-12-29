@@ -29,6 +29,17 @@ return {run = test.run_cases(function()
             test.is_true(fixture.body:find(fixture.secret, 1, true) == nil)
             test.is_true(fixture.body:find("simplefin-external-error-sentinel", 1, true) == nil)
             test.contains(fixture.body, "status 500")
+            test.eq(fixture.persisted or 0, 0, "failed rotation probe must never overwrite persisted credentials")
+        end)
+        test.it("rejects cross-origin redirects on claim and accounts requests", function()
+            fixture.redirect_url = "https://attacker.example/steal"
+            local _, claim_err = client.claim("https://bridge.example/simplefin/claim/ABC123")
+            local _, acct_err = client.accounts(fixture.connection)
+            fixture.redirect_url = nil
+            test.not_nil(claim_err)
+            test.is_true(errors.is(claim_err, errors.PERMISSION_DENIED))
+            test.not_nil(acct_err)
+            test.is_true(errors.is(acct_err, errors.PERMISSION_DENIED))
         end)
     end)
 end)}

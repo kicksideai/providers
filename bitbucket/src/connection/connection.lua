@@ -41,9 +41,11 @@ local function open(): (types.Conn?, error?)
     return M._transport.connect(tostring(id))
 end
 
--- A failed Bitbucket answer: its message, HTTP status and error body.
+-- A failed Bitbucket answer: message and HTTP status; suppress raw 5xx/string bodies.
 local function bitbucket_failure(result: any): any
-    return { success = false, error = result.error, status_code = result.status_code, details = result.data }
+    local status = tonumber(result.status_code) or 0
+    local details = (status < 500 and type(result.data) == "table") and result.data or nil
+    return { success = false, error = result.error, status_code = result.status_code, details = details }
 end
 
 function M.test_connection(_args: any): (SimpleResult?, error?)
@@ -116,10 +118,12 @@ local function repository_row(repo: any, parent_id: string?): ResourceRow?
     }
 end
 
+local MAX_CURSOR_PAGE = 1000000
+
 local function page_from_cursor(cursor: any): (integer?, string?)
     if cursor == nil or cursor == "" then return 1, nil end
     local page = tonumber(cursor)
-    if not page or page < 1 or page ~= math.floor(page) then
+    if not page or page ~= page or page < 1 or page >= math.huge or page ~= math.floor(page) or page > MAX_CURSOR_PAGE then
         return nil, "invalid discovery cursor: " .. tostring(cursor)
     end
     return math.floor(page), nil
@@ -127,7 +131,7 @@ end
 
 local function clamp_limit(limit: any): integer
     local value = tonumber(limit)
-    if not value then return DEFAULT_LIMIT end
+    if not value or value ~= value or value >= math.huge or value <= -math.huge then return DEFAULT_LIMIT end
     value = math.floor(value)
     if value < 1 then return 1 end
     if value > MAX_LIMIT then return MAX_LIMIT end

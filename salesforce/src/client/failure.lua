@@ -25,14 +25,48 @@ function M.new(code: string, message: string?): error
     return errors.new({ kind = errors.INVALID, message = message or TEXTS[code] or code, details = { code = code } })
 end
 
--- result is a refused answer of the shared provider client; its text ends with
--- Salesforce's error list.
-function M.refused(result: any): error
+local function extract_vendor_error(result: any): (string?, string?)
+    if type(result) ~= "table" then return nil, nil end
+    local data = result.data
+    if type(data) == "table" then
+        local first = (type(data[1]) == "table" and data[1]) or data
+        if type(first) == "table" then
+            local ec = type(first.errorCode) == "string" and first.errorCode or nil
+            local msg = type(first.message) == "string" and first.message or nil
+            if ec then return ec, msg end
+        end
+    end
     local detail = tostring(result.error or "")
-    local vendor = detail:match('"errorCode"%s*:%s*"([A-Z_]+)"')
+    local vendor = detail:match('"errorCode"%s*:%s*"([A-Z0-9_]+)"')
     local message = detail:match('"message"%s*:%s*"(.-)"%s*[,}]')
-    local code = vendor and CODES[vendor]
-    if result.status_code == 401 then code = "needs_reauth" end
+    return vendor, message
+end
+
+-- result is a refused answer of the shared provider client. It may carry
+-- Salesforce's redacted error JSON inside result.error/result.data, or only the
+-- HTTP status and Retry-After when the transport stripped the raw body.
+function M.refused(result: any): error
+    local status = type(result) == "table" and tonumber(result.status_code) or 0
+    local vendor, message = extract_vendor_error(result)
+    local code = vendor and CODES[vendor] or nil
+    if status == 401 then
+        code = "needs_reauth"
+    elseif code == nil then
+        if status >= 500 and status < 600 then
+            return errors.new({
+                kind = errors.UNAVAILABLE,
+                retryable = true,
+                message = "Salesforce is temporarily unavailable (HTTP " .. tostring(status) .. "). Try again later.",
+                details = { code = "unavailable" },
+            })
+        elseif status == 429 or (type(result) == "table" and (result.error_kind == "rate_limited" or result.retry_after_ms ~= nil)) then
+            code = "rate_limited"
+        elseif status == 404 then
+            code = "not_found"
+        elseif status == 403 then
+            return M.new("forbidden", "Salesforce rejected the request (HTTP 403): API access or permission denied.")
+        end
+    end
     if code == "field_missing" then
         return M.new(code, "A field is hidden from you or was removed: " .. tostring(message or ""))
     end
@@ -40,7 +74,7 @@ function M.refused(result: any): error
         return M.new(code, "Salesforce has no such record or object that you may see.")
     end
     if code then return M.new(code) end
-    return M.new("refused", "Salesforce refused the request: " .. tostring(vendor or ("HTTP " .. tostring(result.status_code)))
+    return M.new("refused", "Salesforce refused the request: " .. tostring(vendor or ("HTTP " .. tostring(status)))
         .. (message and (": " .. message) or ""))
 end
 

@@ -2,9 +2,12 @@ local test = require("test")
 local service = require("service")
 local driver = require("driver")
 local registry = require("registry")
+local security = require("security")
 local json = require("json")
 local types = require("types")
 local upstream = require("upstream")
+local connection_impl = require("connection_impl")
+local base = require("base")
 local function cases()
     test.describe("Box API contracts", function()
         test.it("publishes separate public reader/writer capabilities", function()
@@ -19,8 +22,77 @@ local function cases()
         test.it("publishes OAuth and access-token authentication without binaries", function()
             local oauth = registry.get("kickside.box.oauth:provider")
             test.eq(oauth.data.connector_contract.implementation_id, "kickside.oauth:base_connector")
+            test.eq(oauth.data.connector_contract.context_values.oauth_use_pkce, true)
+            test.eq(oauth.data.connector_contract.context_values.oauth_pkce_method, "S256")
             local binding = registry.get("kickside.box.connection:connection")
             test.eq(binding.meta.credential_schema.fields[1].type, "password")
+        end)
+
+        test.it("scopes module_access and module_runtime to exact IDs without wildcards", function()
+            for _, policy_id in ipairs({ "kickside.box.security:module_access", "kickside.box.security:module_runtime" }) do
+                local decl = assert(registry.get(policy_id))
+                for _, res in ipairs(decl.data.policy.resources) do
+                    test.is_nil((tostring(res):find("*", 1, true)), policy_id .. " must not use wildcard: " .. tostring(res))
+                end
+            end
+            local policy = assert(security.policy("kickside.box.security:module_access"))
+            local actor = security.new_actor("box-member", {})
+            test.eq(policy:evaluate(actor, "registry.get", "kickside.box.connection:connection"), "allow")
+            for _, forbidden in ipairs({
+                "kickside.box.client:service",
+                "kickside.box.security:secret_context_read",
+                "kickside.box.oauth:client_secret",
+                "kickside.box.connection:implementation",
+            }) do
+                test.eq(policy:evaluate(actor, "registry.get", forbidden), "undefined", forbidden)
+                test.eq(policy:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden)
+            end
+        end)
+
+        test.it("discover_resources marks items selectable/drillable and honors parent_id", function()
+            local orig_cid = base.component_id
+            local orig_new = service.new
+            local seen_params: any = nil
+            base.component_id = function(): (string?, error?) return "box-conn-1", nil end
+            service.new = function(): any
+                return {
+                    run = function(_action: string, params: any): (any, any)
+                        seen_params = params
+                        return {
+                            success = true,
+                            data = {
+                                entries = {
+                                    { type = "folder", id = "100", name = "Finance" },
+                                    { type = "file", id = "200", name = "Budget.xlsx" },
+                                },
+                            },
+                            next_cursor = "m2",
+                            has_more = true,
+                        }, nil
+                    end,
+                }
+            end
+            local root_res, root_err = connection_impl.discover_resources({})
+            test.is_nil(root_err)
+            test.is_true(root_res.success)
+            test.eq(seen_params.folder_id, "0")
+            test.eq(root_res.resources[1].selectable, true)
+            test.eq(root_res.resources[1].drillable, true)
+            test.is_nil(root_res.resources[1].parent_id)
+            test.eq(root_res.resources[2].selectable, true)
+            test.eq(root_res.resources[2].drillable, false)
+
+            local child_res, child_err = connection_impl.discover_resources({ parent_id = "100" })
+            test.is_nil(child_err)
+            test.is_true(child_res.success)
+            test.eq(seen_params.folder_id, "100")
+            test.eq(child_res.resources[1].parent_id, "100")
+
+            local bad_res, bad_err = connection_impl.discover_resources({ parent_id = "../escape" })
+            base.component_id = orig_cid
+            service.new = orig_new
+            test.is_nil(bad_res)
+            test.is_true(errors.is(bad_err, errors.INVALID))
         end)
         test.it("rejects a write through a read capability before resolving credentials", function()
             local client = {connect = function() error("must not resolve credentials") end}

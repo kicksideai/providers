@@ -16,6 +16,9 @@ entries:
     imports:
       test: wippy.test:test
       api: kickside.phantombuster.client:api
+      connection_impl: kickside.phantombuster.connection:connection_implementation
+      transport: kickside.phantombuster.client:transport
+      base: kickside.connection:base_connection
 
   - name: output_test
     kind: function.lua

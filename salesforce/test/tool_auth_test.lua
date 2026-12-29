@@ -57,7 +57,28 @@ local function define_tests()
                 test.is_true(has_item(entry.meta.mcp.required_scopes, "state.read"))
                 test.is_false(has_item(entry.meta.mcp.required_scopes, "state.write"))
                 test.is_true(has_item(entry.data.security.policies, NS .. ".security:secret_context_dispatch"))
+                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_private_http"))
+                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_plain_http"))
+                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_metadata_http"))
                 test.is_true(has_item(trait.data.tools, spec.id))
+            end
+
+            for _, policy_id in ipairs({ NS .. ".security:module_access", NS .. ".security:module_runtime" }) do
+                local decl = assert(registry.get(policy_id))
+                for _, res in ipairs(decl.data.policy.resources) do
+                    test.is_nil((tostring(res):find("*", 1, true)), policy_id .. " must not use wildcard: " .. tostring(res))
+                end
+            end
+            local policy = assert(security.policy(NS .. ".security:module_access"))
+            local member = security.new_actor("sf-member", {})
+            for _, forbidden in ipairs({
+                NS .. ".client:session",
+                NS .. ".client:reader",
+                NS .. ".security:secret_context_dispatch",
+                NS .. ".oauth:client_secret",
+            }) do
+                test.eq(policy:evaluate(member, "registry.get", forbidden), "undefined", forbidden)
+                test.eq(policy:evaluate(member, "funcs.call", forbidden), "undefined", forbidden)
             end
         end)
 

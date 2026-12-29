@@ -7,6 +7,44 @@ local types = require("types")
 local M = {}
 M._http = http_client :: any
 
+local TIMEOUT = "30s"
+local MAX_RESPONSE_BODY = 10 * 1024 * 1024
+
+local function origin_of(url: any): string?
+    if type(url) ~= "string" or url == "" then return nil end
+    local scheme, authority = url:match("^([%a][%w%+%-%.]*)://([^/%?#]+)")
+    if not scheme or not authority then return nil end
+    scheme = scheme:lower()
+    local hostport = (authority:match("@(.+)$") or authority):lower()
+    local host, port = hostport:match("^(%[[^%]]+%]):?(%d*)$")
+    if not host then
+        host, port = hostport:match("^([^:]+):?(%d*)$")
+    end
+    if not host or host == "" then return nil end
+    if (scheme == "https" and port == "443") or (scheme == "http" and port == "80") then
+        port = ""
+    end
+    if port ~= nil and port ~= "" then
+        return scheme .. "://" .. host .. ":" .. port
+    end
+    return scheme .. "://" .. host
+end
+
+local function check_redirect_origin(expected_url: string, response: any): error?
+    local status = (response and response.status_code or 0) :: integer
+    if status >= 300 and status < 400 then
+        return errors.new({ kind = errors.PERMISSION_DENIED, message = "Fireflies API redirects are not permitted" })
+    end
+    if type(response) == "table" and type(response.url) == "string" and response.url ~= "" then
+        local expected = origin_of(expected_url)
+        local actual = origin_of(response.url)
+        if not expected or not actual or actual ~= expected then
+            return errors.new({ kind = errors.PERMISSION_DENIED, message = "Fireflies API redirected to an untrusted origin" })
+        end
+    end
+    return nil
+end
+
 local function headers(api_key: string): { [string]: string }
     return {
         ["Authorization"] = "Bearer " .. api_key,
@@ -41,11 +79,13 @@ function M.extract_http_error(response: any): (string, integer)
     if status_code == 429 then
         return "rate limited", status_code
     end
-    local message = "request failed"
-    if response and response.body and response.body ~= "" then
-        message = response.body :: string
+    if status_code >= 500 and status_code < 600 then
+        return "Fireflies service error (HTTP " .. tostring(status_code) .. ")", status_code
     end
-    return message, status_code
+    if status_code > 0 then
+        return "Fireflies request failed (HTTP " .. tostring(status_code) .. ")", status_code
+    end
+    return "request failed", status_code
 end
 
 -- A GraphQL `errors[0].message`, if the response carried one. Fireflies returns
@@ -67,9 +107,12 @@ end
 -- endpoint; on success data is the GraphQL `data` object.
 M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variables: any?): (types.Result?, error?)
     local redact = redaction.new(conn.api_key)
-    local response, err = M._http.request("POST", types.api_url(), {
+    local url = types.api_url()
+    local response, err = M._http.request("POST", url, {
         headers = headers(conn.api_key),
         body = M.build_body(query, variables),
+        timeout = TIMEOUT,
+        max_response_body = MAX_RESPONSE_BODY,
     })
     if err then
         if type(err) ~= "string" then return nil, redact.wrap(err, "Fireflies request failed") end
@@ -77,9 +120,19 @@ M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variabl
             details = { code = "provider_unreachable" } })
     end
 
+    local redirect_err = check_redirect_origin(url, response)
+    if redirect_err then return nil, redirect_err end
+
+    local status_code = (response and response.status_code or 0) :: integer
     local decoded: any = nil
-    if response and response.body and response.body ~= "" then
-        decoded = json.decode(response.body :: string)
+    local decode_err: any = nil
+    if response and type(response.body) == "string" and response.body ~= "" then
+        decoded, decode_err = json.decode(response.body :: string)
+    end
+
+    if status_code >= 500 and status_code < 600 then
+        local message, code = M.extract_http_error(response)
+        return { success = false, error = message, status_code = code } :: types.Result
     end
 
     local gql = M.graphql_error(decoded)
@@ -87,18 +140,26 @@ M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variabl
         return {
             success = false,
             error = redact.text(gql),
-            status_code = (response and response.status_code or 0) :: integer,
+            status_code = status_code,
             data = redact.value(decoded),
         } :: types.Result
     end
 
-    if response and response.status_code >= 200 and response.status_code < 300 then
-        local data: any = type(decoded) == "table" and (decoded :: any).data or nil
-        return { success = true, data = data, status_code = response.status_code :: integer } :: types.Result
+    if status_code >= 200 and status_code < 300 then
+        if decode_err ~= nil or type(decoded) ~= "table" then
+            return {
+                success = false,
+                error = "Fireflies returned malformed JSON (HTTP " .. tostring(status_code) .. ")",
+                status_code = status_code,
+            } :: types.Result
+        end
+        local data: any = (decoded :: any).data
+        return { success = true, data = data, status_code = status_code } :: types.Result
     end
 
     local message, code = M.extract_http_error(response)
-    return { success = false, error = redact.text(message), status_code = code, data = redact.value(decoded or (response and response.body)),
+    local safe_data = type(decoded) == "table" and redact.value(decoded) or nil
+    return { success = false, error = redact.text(message), status_code = code, data = safe_data,
         retry_after_ms = code == 429 and capacity_http.retry_after(response, 60000) or nil } :: types.Result
 end)
 

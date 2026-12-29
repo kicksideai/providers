@@ -42,8 +42,27 @@ M.SHAPE_TRANSACTIONS = "transactions"
 M.SHAPE_BALANCES = "balances"
 M.SHAPE_HOLDINGS = "holdings"
 
-local function err(code: string, message: string, scope: string, retry_after_ms: number?): any
-    local out: any = { success = false, error = { code = code, message = message, retriable = true, scope = scope } }
+local NON_RETRIABLE_CODES: { [string]: boolean } = {
+    auth_expired = true,
+    invalid_config = true,
+    invalid_request = true,
+    permission_denied = true,
+    not_found = true,
+}
+
+local function err(code: string, message: string, scope: string, retry_after_ms: number?, retriable: boolean?): any
+    local is_retriable = retriable
+    if is_retriable == nil then
+        is_retriable = NON_RETRIABLE_CODES[code] ~= true
+    end
+    local error_obj: { [string]: any } = {
+        code = code,
+        message = message,
+        retriable = is_retriable,
+        scope = scope,
+    }
+    if code == "auth_expired" then error_obj.auth_expired = true end
+    local out: any = { success = false, error = error_obj }
     if retry_after_ms ~= nil then out.retry_after_ms = retry_after_ms end
     return out
 end
@@ -228,11 +247,15 @@ local function same_window(window: Window, offset: number): any
     return { phase = "backfill", from = window.from, offset = offset }
 end
 
-local function reconcile_boundary(config: any, cursor: any, now: number): (number?, string?, any?)
+local function reconcile_boundary(config: any, cursor: any, _now: number): (number?, string?, any?)
     local cfg: any = type(config) == "table" and config or {}
     local c: any = type(cursor) == "table" and cursor or {}
     if type(c.scope_key) == "string" and type(c.from) == "number" then
         return c.from, c.scope_key, nil
+    end
+
+    if cfg.last_days ~= nil then
+        return nil, nil, err("invalid_request", "pull_keys refuses rolling last_days boundaries; provide an immutable RFC3339 since timestamp", "flow")
     end
 
     if cfg.since ~= nil then
@@ -244,17 +267,7 @@ local function reconcile_boundary(config: any, cursor: any, now: number): (numbe
         return since, scope_key, nil
     end
 
-    if cfg.last_days ~= nil then
-        local days = tonumber(cfg.last_days)
-        if type(cfg.last_days) ~= "number" or days == nil or days <= 0 or days ~= math.floor(days) then
-            return nil, nil, err("invalid_request", "pull_keys.last_days must be a positive integer", "flow")
-        end
-        local since = now - days * DAY
-        local scope_key = "simplefin:transactions:" .. tostring(since)
-        return since, scope_key, nil
-    end
-
-    return nil, nil, err("invalid_request", "pull_keys requires a reconcile boundary in since or last_days", "flow")
+    return nil, nil, err("invalid_request", "pull_keys requires an explicit immutable RFC3339 since boundary", "flow")
 end
 
 local function reconcile_window(cursor: any, config: any, now: number): (KeyWindow?, any?)

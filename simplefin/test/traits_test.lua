@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local test = require("test")
 local json = require("json")
 local registry = require("registry")
@@ -33,6 +34,7 @@ local function define_tests()
             for _, action in ipairs({ "list_accounts", "list_transactions", "list_holdings" }) do
                 test.is_true(enum_contains(schema.properties.action.enum, action), action)
             end
+            test.eq(entry.meta.public, true)
             test.eq(entry.meta.mcp.required_scopes[1], "state.read")
         end)
 

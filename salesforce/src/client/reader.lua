@@ -88,6 +88,17 @@ local function relations(described: any, visible: any, fields: { string }): { st
     return out
 end
 
+local function valid_next_records_url(url: any): string?
+    if type(url) ~= "string" or url == "" then return nil end
+    if url:find("[%c%s#\\]") or url:find("://", 1, true) or url:sub(1, 2) == "//" or url:find("@", 1, true) or url:find("..", 1, true) then
+        return nil
+    end
+    if not url:match("^/services/data/v%d+%.%d+/query/[%w%-%._~%%]+$") then
+        return nil
+    end
+    return url
+end
+
 -- Runs a query and follows the next-page link until `count` rows are read.
 local function rows(s: any, text: string, count: integer): ({ any }?, error?)
     local page, err = s.data("/query/?q=" .. (text:gsub("[^%w%-%_%.%~]", function(c: string): string
@@ -97,7 +108,11 @@ local function rows(s: any, text: string, count: integer): ({ any }?, error?)
     while page do
         for _, row in ipairs(page.records) do out[#out + 1] = record(row) end
         if page.done or #out >= count then return out, nil end
-        page, err = s.get(page.nextRecordsUrl)
+        local next_url = valid_next_records_url(page.nextRecordsUrl)
+        if not next_url then
+            return nil, failure.new("invalid", "Salesforce returned an invalid nextRecordsUrl")
+        end
+        page, err = s.get(next_url)
     end
     return nil, err
 end
@@ -148,17 +163,25 @@ function M.list(s: any, args: any): (any?, error?)
     if not described then return nil, err end
 
     local fields: { string } = { "Id" }
+    local seen_fields: { [string]: boolean } = { id = true }
+    local function add_field(name: string)
+        local key = name:lower()
+        if not seen_fields[key] then
+            seen_fields[key] = true
+            fields[#fields + 1] = name
+        end
+    end
     local asked = args.fields
     if type(asked) == "table" and #asked > 0 then
         for _, value in ipairs(asked) do
             local field, field_err = known(described, value)
             if not field then return nil, field_err end
-            if field.name ~= "Id" then fields[#fields + 1] = field.name end
+            add_field(field.name)
         end
     else
         for _, value in ipairs(DEFAULT_FIELDS[described.name] or { "Name" }) do
             local field = described.by_name[value:lower()]
-            if field then fields[#fields + 1] = field.name end
+            if field then add_field(field.name) end
         end
     end
 
@@ -188,7 +211,7 @@ function M.list(s: any, args: any): (any?, error?)
 
     local visible, visible_err = visible_objects(s)
     if not visible then return nil, visible_err end
-    for _, relation in ipairs(relations(described, visible, fields)) do fields[#fields + 1] = relation end
+    for _, relation in ipairs(relations(described, visible, fields)) do add_field(relation) end
 
     local text, build_err = soql.build({ object = described.name, fields = fields,
         where = #conditions > 0 and { all = conditions } or nil, order = order, limit = offset + limit + 1 })
@@ -250,7 +273,7 @@ function M.search(s: any, args: any): (any?, error?)
     for _, object in ipairs(objects) do
         if not visible[object] then
             skipped[#skipped + 1] = { object = object, reason = "not visible to you" }
-        elseif not (object == "Account" and args.email) then
+        else
             local described, err = describe(s, object)
             if not described then return nil, err end
             local conditions, missing = matches(described, args)
@@ -259,11 +282,19 @@ function M.search(s: any, args: any): (any?, error?)
                     reason = "no field you may see holds the " .. table.concat(missing, " and ") }
             else
                 local fields: { string } = { "Id" }
+                local seen_fields: { [string]: boolean } = { id = true }
+                local function add_field(name: string)
+                    local key = name:lower()
+                    if not seen_fields[key] then
+                        seen_fields[key] = true
+                        fields[#fields + 1] = name
+                    end
+                end
                 for _, value in ipairs(DEFAULT_FIELDS[object] or { "Name" }) do
                     local field = described.by_name[value:lower()]
-                    if field then fields[#fields + 1] = field.name end
+                    if field then add_field(field.name) end
                 end
-                for _, relation in ipairs(relations(described, visible, fields)) do fields[#fields + 1] = relation end
+                for _, relation in ipairs(relations(described, visible, fields)) do add_field(relation) end
                 local text, build_err = soql.build({ object = described.name, fields = fields, where = { all = conditions },
                     order = { { field = described.by_name.id, descending = false } }, limit = SEARCH_LIMIT + 1 })
                 if not text then return nil, build_err end

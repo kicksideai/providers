@@ -6,7 +6,7 @@ local M = {}
 
 type StatusResult = { success: boolean, status: string?, details: any?, error: string? }
 type SimpleResult = { success: boolean, error: string?, status_code: integer?, details: any? }
-type ResourceRow = { type: string, id: string, name: string, date: any? }
+type ResourceRow = { type: string, id: string, name: string, date: any?, selectable: boolean? }
 type DiscoverResult = { success: boolean, resources: { ResourceRow }?, error: string?, status_code: integer?, details: any? }
 
 local function open(): (types.Conn?, error?)
@@ -15,9 +15,11 @@ local function open(): (types.Conn?, error?)
     return transport.connect(tostring(id))
 end
 
--- A failed Fireflies answer: its message, HTTP status and response body.
+-- A failed Fireflies answer: message and HTTP status; suppress raw 5xx/string bodies.
 local function fireflies_failure(result: types.Result): any
-    return { success = false, error = result.error, status_code = result.status_code, details = result.data }
+    local status = tonumber(result.status_code) or 0
+    local details = (status < 500 and type(result.data) == "table") and result.data or nil
+    return { success = false, error = result.error, status_code = result.status_code, details = details }
 end
 
 function M.test_connection(args: any): (SimpleResult?, error?)
@@ -52,6 +54,7 @@ function M.discover_resources(args: any): (DiscoverResult?, error?)
                     id = id,
                     name = tostring(tr.title or id),
                     date = tr.date,
+                    selectable = true,
                 }
             end
         end

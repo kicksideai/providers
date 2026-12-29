@@ -30,7 +30,8 @@ end
 -- An access URL carries Basic credentials in its userinfo: https://user:pass@host/path.
 function M.is_access_url(value: any): boolean
     local s = trim(value)
-    return s:match("^https?://[^/@]+:[^/@]+@[^/]+") ~= nil
+    if s:find("[%c%s#\\]") then return false end
+    return s:match("^https?://[^/@:?]+:[^/@?]+@[^/?]+") ~= nil
 end
 
 -- A setup token is the base64 of a claim URL. Returns the claim URL or an error.
@@ -73,7 +74,7 @@ type AccessParts = { base_url: string, authorization: string }
 -- Split an access URL into the request base and the Basic authorization header.
 function M.parse_access_url(value: any): (AccessParts?, error?)
     local s = trim(value)
-    local scheme, user, pass, host, path = s:match("^(https?)://([^/@:]+):([^/@]+)@([^/]+)(.*)$")
+    local scheme, user, pass, host, path = s:match("^(https?)://([^/@:?]+):([^/@?]+)@([^/?]+)(.*)$")
     if not scheme then
         return nil, errors.new({ kind = errors.INVALID, message = "access URL must look like https://user:password@host/simplefin" })
     end
