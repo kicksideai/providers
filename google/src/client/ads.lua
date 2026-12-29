@@ -1150,8 +1150,8 @@ function M.update_campaign_budget(connection_id: any, args: any?, deadline: stri
     }, nil
 end
 
-function M.create_campaign_budget(connection_id: string?, args: any?, deadline: string?): (any?, error?)
-    local ads_ctx, err = M.open_context(connection_id, true)
+function M.create_campaign_budget(connection_id: any, args: any?, deadline: string?): (any?, error?)
+    local ads_ctx, err = ensure_context(connection_id, true)
     if not ads_ctx then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     if a.confirm ~= true then
@@ -1214,8 +1214,8 @@ function M.create_campaign_budget(connection_id: string?, args: any?, deadline: 
     }, nil
 end
 
-function M.update_ad_group_status(connection_id: string?, args: any?, deadline: string?): (any?, error?)
-    local ads_ctx, err = M.open_context(connection_id, true)
+function M.update_ad_group_status(connection_id: any, args: any?, deadline: string?): (any?, error?)
+    local ads_ctx, err = ensure_context(connection_id, true)
     if not ads_ctx then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     if a.confirm ~= true then

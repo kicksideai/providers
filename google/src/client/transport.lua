@@ -66,16 +66,8 @@ local function build_url(endpoint: string, query: { [string]: any }?): string
 end
 transport.build_url = build_url
 
-local function scrub_text(s: string, redact: any?, extra_secrets: { string }?): string
+local function scrub_text(s: string, redact: any?): string
     local out = redact and redact.text(s) or s
-    if type(extra_secrets) == "table" then
-        for _, secret in ipairs(extra_secrets) do
-            if type(secret) == "string" and #secret >= 4 then
-                local esc = secret:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1")
-                out = out:gsub(esc, "[redacted]")
-            end
-        end
-    end
     out = out:gsub("([Bb][Ee][Aa][Rr][Ee][Rr]%s+)[%w%-%_%.~%+/=]+", "%1[redacted]")
     out = out:gsub("([Dd][Ee][Vv][Ee][Ll][Oo][Pp][Ee][Rr][%-_][Tt][Oo][Kk][Ee][Nn]%s*[:=]%s*)[^%s\"';,&%)%]}]+", "%1[redacted]")
     out = out:gsub("ya29%.[%w%-%_%.]+", "[redacted]")
@@ -85,13 +77,13 @@ local function scrub_text(s: string, redact: any?, extra_secrets: { string }?): 
     return out
 end
 
-local function scrub_value(v: any, redact: any?, extra_secrets: { string }?): any
+local function scrub_value(v: any, redact: any?): any
     local cleaned = redact and redact.value(v) or v
-    if type(cleaned) == "string" then return scrub_text(cleaned, nil, extra_secrets) end
+    if type(cleaned) == "string" then return scrub_text(cleaned, nil) end
     if type(cleaned) ~= "table" then return cleaned end
     local copy: any = {}
     for k, item in pairs(cleaned) do
-        copy[type(k) == "string" and scrub_text(k, nil, extra_secrets) or k] = scrub_value(item, nil, extra_secrets)
+        copy[type(k) == "string" and scrub_text(k, nil) or k] = scrub_value(item, nil)
     end
     return copy
 end
@@ -104,7 +96,7 @@ end
 -- Pull a clean message (redacted/bounded JSON error.message, else a generic
 -- HTTP status message without echoing raw non-JSON/5xx bodies), the HTTP status,
 -- and the redacted JSON error body on non-5xx responses.
-local function extract_error(response: any, redact: any?, extra_secrets: { string }?): (string, number, any)
+local function extract_error(response: any, redact: any?): (string, number, any)
     local status_code: number = (response and response.status_code or 0) :: number
     local fallback = status_code > 0
         and ("Google API rejected request (HTTP " .. tostring(status_code) .. ")")
@@ -115,7 +107,7 @@ local function extract_error(response: any, redact: any?, extra_secrets: { strin
         local body: string = response.body :: string
         local parsed: any = json.decode(body)
         if type(parsed) == "table" then
-            local cleaned = scrub_value(parsed, redact, extra_secrets)
+            local cleaned = scrub_value(parsed, redact)
             if type(cleaned.error) == "table" and type(cleaned.error.message) == "string" and cleaned.error.message ~= "" then
                 error_text = cap_text(cleaned.error.message, MAX_ERROR_BODY_BYTES)
             end
@@ -134,8 +126,8 @@ local function safe_retry_after(response: any): integer
     return 60000
 end
 
-local function failure_result(response: any, redact: any?, extra_secrets: { string }?): google_types.Result
-    local message, code, body = extract_error(response, redact, extra_secrets)
+local function failure_result(response: any, redact: any?): google_types.Result
+    local message, code, body = extract_error(response, redact)
     local throttled = code == 429
     local remote = code == 403 and type(body) == "table" and body.error or nil
     if type(remote) == "table" and type(remote.errors) == "table" then
@@ -267,46 +259,24 @@ local function send(conn: google_types.Connection, method: string, endpoint: str
             options.timeout = base_timeout
         end
         options.headers.Authorization = auth
-        local redact = redaction.new(access_token)
-        local response, request_err = http_client.request(method, endpoint, options)
-        if request_err then
-            local wrapped = redact.wrap(request_err, "Google " .. method .. " request failed")
-            if type(extra_secrets) == "table" and #extra_secrets > 0 then
-                local raw_msg = tostring(wrapped)
-                local scrubbed_msg = scrub_text(raw_msg, redact, extra_secrets)
-                local orig_details: any = nil
-                if type(request_err) == "userdata" and request_err.details then
-                    local ok_d, d = pcall(function() return request_err:details() end)
-                    if ok_d and type(d) == "table" then orig_details = d end
-                end
-                local scrubbed_details = orig_details and scrub_value(orig_details, redact, extra_secrets) or nil
-                local details_changed = false
-                if orig_details and scrubbed_details then
-                    local enc_orig = json.encode(orig_details)
-                    local enc_clean = json.encode(scrubbed_details)
-                    details_changed = enc_orig ~= enc_clean
-                end
-                if scrubbed_msg ~= raw_msg or details_changed then
-                    local orig_kind: any = errors.UNAVAILABLE
-                    if type(request_err) == "userdata" and request_err.kind then
-                        local ok_k, k = pcall(function() return request_err:kind() end)
-                        if ok_k and k ~= nil then orig_kind = k end
-                    elseif type(wrapped) == "userdata" and wrapped.kind then
-                        local ok_k, k = pcall(function() return wrapped:kind() end)
-                        if ok_k and k ~= nil then orig_kind = k end
+        local secrets: { string } = {}
+        if type(access_token) == "string" and access_token ~= "" then
+            secrets[#secrets + 1] = access_token
+        end
+        if type(extra_secrets) == "table" then
+            for _, secret in ipairs(extra_secrets) do
+                if type(secret) == "string" and secret ~= "" then
+                    secrets[#secrets + 1] = secret
+                    if secret:find("/", 1, true) then
+                        secrets[#secrets + 1] = secret:gsub("/", "\\/")
                     end
-                    local orig_retryable: boolean? = nil
-                    if type(request_err) == "userdata" and request_err.retryable then
-                        local ok_r, r = pcall(function() return request_err:retryable() end)
-                        if ok_r and (r == true or r == false) then orig_retryable = r end
-                    end
-                    local spec: { [string]: any } = { kind = orig_kind, message = scrubbed_msg }
-                    if orig_retryable ~= nil then spec.retryable = orig_retryable end
-                    if scrubbed_details ~= nil then spec.details = scrubbed_details end
-                    return nil, errors.new(spec)
                 end
             end
-            return nil, wrapped
+        end
+        local redact = redaction.new(table.unpack(secrets))
+        local response, request_err = http_client.request(method, endpoint, options)
+        if request_err then
+            return nil, redact.wrap(request_err, "Google " .. method .. " request failed")
         end
         if not response or response.status_code ~= 401 or attempt == 2 then
             return response, nil, redact
@@ -320,7 +290,6 @@ end
 -- error. request_json decodes the body into `data`.
 transport.request_json = capacity_http.wrap(function(conn: google_types.Connection, method: string, endpoint: string, body: any?, query: { [string]: any }?, options: google_types.RequestOptions?): (google_types.Result?, error?)
     local cap = (options and options.max_response_body) or DEFAULT_MAX_RESPONSE_BODY
-    local extra_secrets = options and options.redact_secrets or nil
     local response, err, redact = send(conn, method, build_url(endpoint, query), body, cap, options)
     if err then return nil, err end
 
@@ -343,7 +312,7 @@ transport.request_json = capacity_http.wrap(function(conn: google_types.Connecti
         return { success = true, data = data, status_code = response.status_code }
     end
 
-    return failure_result(response, redact, extra_secrets)
+    return failure_result(response, redact)
 end, connection_id)
 
 -- Raw-text request for endpoints returning non-JSON bodies (Drive export to

@@ -269,32 +269,38 @@ return {request = function(method: string, endpoint: string, options: any): (any
         end
         if endpoint:find("/err-timeout", 1, true) then
             local dev_tok = tostring(headers["developer-token"] or "")
+            local url_enc = dev_tok:gsub("[^%w%-%_%.%~]", function(b) return string.format("%%%02X", string.byte(b)) end)
+            local json_esc = dev_tok:gsub("/", "\\/")
             return nil, errors.new({
                 kind = errors.TIMEOUT,
                 retryable = true,
-                message = "request timed out with developer-token=" .. dev_tok,
-                details = { code = "upstream_timeout", leaked = dev_tok, retry_after_ms = 1500 },
+                message = "request timed out raw=" .. dev_tok .. " enc=" .. url_enc .. " esc=" .. json_esc,
+                details = {
+                    code = "upstream_timeout",
+                    leaked_raw = dev_tok,
+                    leaked_enc = url_enc,
+                    leaked_esc = json_esc,
+                    retry_after_ms = 1500,
+                },
             })
         end
         if endpoint:find("/err-ratelimit", 1, true) then
             local dev_tok = tostring(headers["developer-token"] or "")
+            local lower_enc = dev_tok:gsub("[^%w%-%_%.%~]", function(b) return string.format("%%%02x", string.byte(b)) end)
             return nil, errors.new({
                 kind = errors.RATE_LIMITED,
                 retryable = true,
-                message = "throttled for " .. dev_tok,
-                details = { code = "rate_limited", retry_after_ms = 4200, secret_ref = dev_tok },
+                message = "throttled for " .. dev_tok .. " and " .. lower_enc,
+                details = { code = "rate_limited", retry_after_ms = 4200, secret_ref = lower_enc },
             })
         end
         if endpoint:find("/http-403", 1, true) then
             local dev_tok = tostring(headers["developer-token"] or "")
+            local url_enc = dev_tok:gsub("[^%w%-%_%.%~]", function(b) return string.format("%%%02X", string.byte(b)) end)
+            local json_esc = dev_tok:gsub("/", "\\/")
             return {
                 status_code = 403,
-                body = json.encode({
-                    error = {
-                        code = 403,
-                        message = "Invalid developer-token: " .. dev_tok .. " and raw secret " .. dev_tok,
-                    },
-                }),
+                body = '{"error":{"code":403,"message":"Invalid raw ' .. dev_tok .. ' enc ' .. url_enc .. ' esc ' .. json_esc .. '"}}',
             }, nil
         end
     end

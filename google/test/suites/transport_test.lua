@@ -110,45 +110,56 @@ local function define_tests()
             test.eq(echo_res.data.login_customer_id, "9876543210")
             test.eq(echo_res.data.timeout, "45s")
 
-            -- HTTP 4xx JSON error scrubs developer-token regex AND literal extra_secrets
+            -- HTTP 4xx JSON error scrubs raw, URL-encoded (%2F/%2B/%3D), and JSON-escaped (\/) developer_token
+            local tricky_dev = "dev/aaa+bbb=ccc"
+            local tricky_enc = "dev%2Faaa%2Bbbb%3Dccc"
+            local tricky_lower_enc = "dev%2faaa%2bbbb%3dccc"
+            local tricky_esc = "dev\\/aaa+bbb=ccc"
             local http_res, http_err = transport.request_json(fake_conn, "GET", "https://transport-ads-fixture.example/http-403", nil, nil, {
-                headers = { ["developer-token"] = "dev-literal-secret-abc" },
-                redact_secrets = { "dev-literal-secret-abc" },
+                headers = { ["developer-token"] = tricky_dev },
+                redact_secrets = { tricky_dev },
             })
             test.is_nil(http_err)
             test.eq(http_res.success, false)
             test.eq(http_res.status_code, 403)
-            test.is_nil(http_res.error:find("dev-literal-secret-abc", 1, true))
+            for _, variant in ipairs({ tricky_dev, tricky_enc, tricky_esc }) do
+                test.is_nil(http_res.error:find(variant, 1, true), "HTTP error leaked variant: " .. variant)
+                test.is_nil(http_res.data.error.message:find(variant, 1, true), "HTTP data leaked variant: " .. variant)
+            end
             test.contains(http_res.error, "[redacted]")
-            test.is_nil(http_res.data.error.message:find("dev-literal-secret-abc", 1, true))
 
-            -- Transport request_err preserves errors.TIMEOUT, retryable=true, and retry_after_ms while scrubbing extra_secrets
+            -- Transport request_err preserves errors.TIMEOUT, retryable=true, and retry_after_ms while scrubbing raw, URL-encoded, and JSON-escaped variants
             local to_res, to_err = transport.request_json(fake_conn, "GET", "https://transport-ads-fixture.example/err-timeout", nil, nil, {
-                headers = { ["developer-token"] = "secret-timeout-tok-123" },
-                redact_secrets = { "secret-timeout-tok-123" },
+                headers = { ["developer-token"] = tricky_dev },
+                redact_secrets = { tricky_dev },
             })
             test.is_nil(to_res)
             test.not_nil(to_err)
             test.is_true(errors.is(to_err, errors.TIMEOUT), "must preserve errors.TIMEOUT, got: " .. tostring(to_err:kind()))
             test.eq(to_err:retryable(), true)
-            test.is_nil(tostring(to_err):find("secret-timeout-tok-123", 1, true))
             local to_det = to_err:details()
             test.eq(to_det.retry_after_ms, 1500)
-            test.is_nil(tostring(to_det.leaked):find("secret-timeout-tok-123", 1, true))
+            for _, variant in ipairs({ tricky_dev, tricky_enc, tricky_esc }) do
+                test.is_nil(tostring(to_err):find(variant, 1, true), "TIMEOUT error message leaked variant: " .. variant)
+            end
+            test.eq(to_det.leaked_raw, "[redacted]")
+            test.eq(to_det.leaked_enc, "[redacted]")
+            test.eq(to_det.leaked_esc, "[redacted]")
 
-            -- Transport request_err preserves errors.RATE_LIMITED and details.retry_after_ms while scrubbing extra_secrets
+            -- Transport request_err preserves errors.RATE_LIMITED and details.retry_after_ms while scrubbing raw and lower-hex URL-encoded variants
             local rl_res, rl_err = transport.request_json(fake_conn, "GET", "https://transport-ads-fixture.example/err-ratelimit", nil, nil, {
-                headers = { ["developer-token"] = "secret-rl-tok-456" },
-                redact_secrets = { "secret-rl-tok-456" },
+                headers = { ["developer-token"] = tricky_dev },
+                redact_secrets = { tricky_dev },
             })
             test.is_nil(rl_res)
             test.not_nil(rl_err)
             test.is_true(errors.is(rl_err, errors.RATE_LIMITED), "must preserve errors.RATE_LIMITED, got: " .. tostring(rl_err:kind()))
             test.eq(rl_err:retryable(), true)
-            test.is_nil(tostring(rl_err):find("secret-rl-tok-456", 1, true))
+            test.is_nil(tostring(rl_err):find(tricky_dev, 1, true))
+            test.is_nil(tostring(rl_err):find(tricky_lower_enc, 1, true))
             local rl_det = rl_err:details()
             test.eq(rl_det.retry_after_ms, 4200)
-            test.is_nil(tostring(rl_det.secret_ref):find("secret-rl-tok-456", 1, true))
+            test.eq(rl_det.secret_ref, "[redacted]")
 
             -- Direct extract_error developer-token regex scrubbing without extra_secrets
             local sample_dev = "dev" .. "-aaaa-1111"
