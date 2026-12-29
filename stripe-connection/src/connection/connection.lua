@@ -7,14 +7,14 @@ local output = require("output")
 local M = { _base = base, _transport = transport }
 
 local RESOURCES = {
-    { type = "stripe_resource", id = "customers", name = "Customers" },
-    { type = "stripe_resource", id = "subscriptions", name = "Subscriptions" },
-    { type = "stripe_resource", id = "invoices", name = "Invoices" },
-    { type = "stripe_resource", id = "charges", name = "Charges" },
-    { type = "stripe_resource", id = "balance_transactions", name = "Balance Transactions" },
-    { type = "stripe_resource", id = "products", name = "Products" },
-    { type = "stripe_resource", id = "prices", name = "Prices" },
-    { type = "stripe_resource", id = "revenue_summary", name = "Revenue Summary (Per-Currency)" },
+    { type = "stripe_resource", id = "customers", name = "Customers", selectable = true },
+    { type = "stripe_resource", id = "subscriptions", name = "Subscriptions", selectable = true },
+    { type = "stripe_resource", id = "invoices", name = "Invoices", selectable = true },
+    { type = "stripe_resource", id = "charges", name = "Charges", selectable = true },
+    { type = "stripe_resource", id = "balance_transactions", name = "Balance Transactions", selectable = true },
+    { type = "stripe_resource", id = "products", name = "Products", selectable = true },
+    { type = "stripe_resource", id = "prices", name = "Prices", selectable = true },
+    { type = "stripe_resource", id = "revenue_summary", name = "Revenue Summary (Per-Currency)", selectable = true },
 }
 
 local function open()
@@ -50,7 +50,7 @@ function M.test_connection(_args: unknown)
             success = false,
             error = output.scrub_text(result.error, conn.api_key),
             status_code = result.status_code,
-            details = result.data,
+            error_code = result.error_code,
         }
     end
     local account = account_summary(conn, result.data)
@@ -68,12 +68,17 @@ function M.discover_resources(_args: unknown)
             success = false,
             error = output.scrub_text(result.error, conn.api_key),
             status_code = result.status_code,
-            details = result.data,
+            error_code = result.error_code,
         }
     end
     local resources = {}
     for _, item in ipairs(RESOURCES) do
-        resources[#resources + 1] = { type = item.type, id = item.id, name = item.name }
+        resources[#resources + 1] = {
+            type = item.type,
+            id = item.id,
+            name = item.name,
+            selectable = item.selectable == true,
+        }
     end
     return { success = true, resources = resources }
 end

@@ -27,7 +27,7 @@ entries:
     meta:
       comment: Stripe REST HTTP client with bracket encoding, idempotency, and typed error mapping.
     source: file://api.lua
-    modules: [http_client, json]
+    modules: [http_client, json, time]
     imports:
       config: kickside.stripe_connection.client:config
       output: kickside.stripe_connection.client:output

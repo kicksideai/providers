@@ -153,9 +153,54 @@ local function define_tests()
             end
         end)
 
-        test.it("publishes the HubSpotRead and HubSpotWrite tools", function()
-            test.eq(meta(get("kickside.hubspot.traits:read_tool")).llm_alias, "HubSpotRead")
-            test.eq(meta(get("kickside.hubspot.traits:write_tool")).llm_alias, "HubSpotWrite")
+        test.it("publishes the HubSpotRead and HubSpotWrite tools as public with MCP presets (HS-8)", function()
+            local read_tool = get("kickside.hubspot.traits:read_tool")
+            local write_tool = get("kickside.hubspot.traits:write_tool")
+            test.eq(meta(read_tool).llm_alias, "HubSpotRead")
+            test.eq(meta(write_tool).llm_alias, "HubSpotWrite")
+            test.eq(meta(read_tool).public, true)
+            test.eq(meta(write_tool).public, true)
+            local p_reader = get("kickside.hubspot.traits:preset.reader")
+            local p_writer = get("kickside.hubspot.traits:preset.writer")
+            test.eq(meta(p_reader).type, "mcp.preset")
+            test.eq(meta(p_writer).type, "mcp.preset")
+            test.eq(#meta(p_reader).tool_ids, 1)
+            test.eq(#meta(p_writer).tool_ids, 2)
+        end)
+
+        test.it("declares service-only HTTP egress deny policies on every outbound HubSpot function (HS-2)", function()
+            for _, policy_id in ipairs({
+                "kickside.hubspot.security:deny_private_http",
+                "kickside.hubspot.security:deny_plain_http",
+                "kickside.hubspot.security:deny_metadata_http",
+            }) do
+                local entry = get(policy_id)
+                test.eq(meta(entry).service_only, true, policy_id)
+                test.eq(meta(entry).private, true, policy_id)
+                local pol = value(entry, "policy")
+                test.not_nil(pol, policy_id)
+                test.eq(pol.effect, "deny", policy_id)
+            end
+            local http_fns = {
+                "kickside.hubspot.files:fetch_attachment",
+                "kickside.hubspot.connection:test_connection",
+                "kickside.hubspot.connection:discover_resources",
+                "kickside.hubspot.source:pull_crm",
+                "kickside.hubspot.source:pull_crm_keys",
+                "kickside.hubspot.source:pull_associations",
+                "kickside.hubspot.source:pull_association_keys",
+                "kickside.hubspot.sink:write_crm",
+                "kickside.hubspot.traits:read_tool",
+                "kickside.hubspot.traits:write_tool",
+            }
+            for _, fn_id in ipairs(http_fns) do
+                local fn_entry = get(fn_id)
+                local sec = value(fn_entry, "security")
+                local policies = sec and sec.policies or {}
+                test.is_true(contains(policies, "kickside.hubspot.security:deny_private_http"), fn_id .. " missing deny_private_http")
+                test.is_true(contains(policies, "kickside.hubspot.security:deny_plain_http"), fn_id .. " missing deny_plain_http")
+                test.is_true(contains(policies, "kickside.hubspot.security:deny_metadata_http"), fn_id .. " missing deny_metadata_http")
+            end
         end)
 
         test.it("publishes one CRM source and one canonical CRM sink with object_type as the selector picker", function()
@@ -269,6 +314,7 @@ local function define_tests()
             for _, row in ipairs(rows) do
                 test.eq(row.type, "hubspot_object")
                 test.not_nil(row.name)
+                test.eq(row.selectable, true)
                 ids[#ids + 1] = row.id
             end
             for _, object_type in ipairs({ "contacts", "companies", "deals", "tasks", "meetings", "notes", "emails", "calls" }) do

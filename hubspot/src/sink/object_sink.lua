@@ -206,8 +206,9 @@ function M.write(value: unknown, opts: Opts?, deps: Deps?): (WriteResult?, unkno
         return data_error.invalid_config("config.objects." .. object_type .. ".direction disables HubSpot sink sync")
     end
 
-    local connection_id = trim(config.connection_id)
+    local connection_id = trim(ctx.get("component_id"))
     if connection_id == "" then connection_id = trim(ctx.get("connection_id")) end
+    if connection_id == "" then connection_id = trim(config.connection_id) end
     local conn, cerr = tp.connect(connection_id ~= "" and connection_id or nil, true)
     if cerr then return nil, cerr end
     if not conn then return data_error.connection("no connection") end

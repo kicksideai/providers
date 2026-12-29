@@ -42,6 +42,63 @@ local function fail(code: string, detail: string): Failure
     return { error = code .. ": " .. detail }
 end
 
+local function is_numeric_label(label: string): boolean
+    return label:match("^%d+$") ~= nil or label:match("^0x[%da-f]+$") ~= nil
+end
+
+local function is_blocked_download_host(host: string): boolean
+    local h = host:lower()
+    if h == "" or h:sub(1, 1) == "." or h:sub(-1) == "." or h:find("..", 1, true) then
+        return true
+    end
+    -- Require a DNS name (at least one dot) with valid hostname characters only.
+    if not h:find(".", 1, true) or not h:match("^[a-z0-9%.%-]+$") then
+        return true
+    end
+    -- Reject all IPv4 forms (dotted-quad, short-form 127.1, 169.254.43518, octal 0177.0.0.1,
+    -- hex 0x7f.0.0.1, single integer 2130706433) via numeric/hex TLD check.
+    local last_label = h:match("([^%.]+)$") or ""
+    if is_numeric_label(last_label) then
+        return true
+    end
+    if h == "localhost" or h:sub(-10) == ".localhost"
+        or h:sub(-6) == ".local"
+        or h:sub(-9) == ".internal"
+        or h:sub(-10) == ".home.arpa"
+        or h == "metadata.goog"
+        or h:sub(-14) == ".metadata.goog"
+        or h == "instance-data"
+        or h:sub(-14) == ".instance-data" then
+        return true
+    end
+    return false
+end
+
+-- validate_download_url enforces HTTPS, default port 443, no userinfo/control
+-- characters/fragments, and a public DNS hostname (blocking private IPs,
+-- loopback, link-local/cloud metadata, and plain HTTP).
+function M.validate_download_url(raw: unknown): boolean
+    if type(raw) ~= "string" then return false end
+    local url = trim(raw)
+    if url == "" or #url > 8192 then return false end
+    if url:find("[%c%s#\\]") then return false end
+    local scheme, rest = url:match("^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$")
+    if not scheme or not rest or scheme:lower() ~= "https" then return false end
+    local authority = rest:match("^([^/%?#]+)")
+    if not authority or authority == "" then return false end
+    if authority:find("@", 1, true) then return false end
+    -- Reject bracketed IPv6 literals.
+    if authority:sub(1, 1) == "[" then return false end
+    local host, port = authority:match("^([^:]+):(.*)$")
+    if host then
+        if port ~= "443" then return false end
+    else
+        host = authority
+    end
+    if is_blocked_download_host(host) then return false end
+    return true
+end
+
 -- HubSpot HTTP statuses map onto the shared attachment error codes.
 local function api_failure(what: string, status: integer): Failure
     if status == 401 or status == 403 then return fail("no_access", what .. " HTTP " .. status) end
@@ -106,6 +163,9 @@ function M.fetch_attachment(args: unknown): Fetched | Failure
     local signed = (type(url_res.data) == "table" and url_res.data or {}) :: SignedUrl
     local url = trim(signed.url)
     if url == "" then return fail("download_failed", "HubSpot returned no signed URL") end
+    if not M.validate_download_url(url) then
+        return fail("download_failed", "rejected unsafe download URL")
+    end
 
     local raw_response, http_err = M._http.request("GET", url, {
         timeout = M.DOWNLOAD_TIMEOUT_S,
@@ -116,6 +176,9 @@ function M.fetch_attachment(args: unknown): Fetched | Failure
     end
     local response = types.http_response(raw_response)
     if http_err or not response then return fail("download_failed", "download request failed") end
+    if type(response.url) == "string" and response.url ~= "" and not M.validate_download_url(response.url) then
+        return fail("download_failed", "rejected unsafe redirect URL")
+    end
     if response.status_code ~= 200 then return api_failure("download", response.status_code) end
     local body = response.body
     if type(body) ~= "string" or body == "" then return fail("download_failed", "empty download") end

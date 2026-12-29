@@ -75,11 +75,19 @@ entries:
             description: Stripe connection component ID selected by the connection trait picker.
         additionalProperties: false
     prompt: |
-      You can request high-risk Stripe billing changes through approval-gated tools:
+      You can inspect connected Stripe accounts and request high-risk billing changes through approval-gated tools:
+        - ListStripeCustomers / GetStripeCustomer / ListStripeSubscriptions / ListStripeInvoices / ListStripeCharges / ListStripeBalanceTransactions / GetStripeRevenueSummary (read-only)
         - CreateStripeRefund (requires charge or payment_intent, confirm: true, and a unique idempotency_key)
         - CancelStripeSubscription (requires subscription_id, confirm: true, and a unique idempotency_key)
       Every mutation requires human approval in Inbox before execution. Always confirm amounts and IDs with the user first.
     tools:
+      - kickside.stripe_connection.traits:list_customers
+      - kickside.stripe_connection.traits:get_customer
+      - kickside.stripe_connection.traits:list_subscriptions
+      - kickside.stripe_connection.traits:list_invoices
+      - kickside.stripe_connection.traits:list_charges
+      - kickside.stripe_connection.traits:list_balance_transactions
+      - kickside.stripe_connection.traits:get_revenue_summary
       - kickside.stripe_connection.traits:create_refund
       - kickside.stripe_connection.traits:cancel_subscription
 
@@ -109,6 +117,7 @@ entries:
         - kickside.stripe_connection.security:secret_context_read
         - kickside.stripe_connection.security:deny_private_http
         - kickside.stripe_connection.security:deny_plain_http
+        - kickside.stripe_connection.security:deny_metadata_http
     source: file://read_tool.lua
     method: list_customers
     modules: [ctx]
@@ -265,6 +274,7 @@ entries:
         - kickside.stripe_connection.security:secret_context_read
         - kickside.stripe_connection.security:deny_private_http
         - kickside.stripe_connection.security:deny_plain_http
+        - kickside.stripe_connection.security:deny_metadata_http
     source: file://operator_tool.lua
     method: create_refund
     modules: [ctx]

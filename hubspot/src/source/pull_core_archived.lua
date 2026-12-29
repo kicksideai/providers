@@ -1,6 +1,11 @@
 -- The archived-object half of the HubSpot uniform pull: DELETE-op enumeration
 -- of a portal's archived collection, paged by HubSpot's opaque `after` cursor.
 -- The active-object half (search/incremental scan) stays in pull_core.lua.
+--
+-- HubSpot's archived collection is NOT ordered by hs_lastmodifieddate. To avoid
+-- dropping older-timestamp archived records on later pages, cursor.archived_hw
+-- stays fixed at the pass-start high-water mark until the final page (after == nil),
+-- while cursor.archived_pass_max tracks the running maximum across pages.
 
 local config_helper = require("config")
 local data_error = require("data_error")
@@ -13,6 +18,7 @@ type Properties = { [string]: unknown }
 type Cursor = {
     phase: string?, after: string?, active_hw: string?,
     active_hw_ids: { string }?, archived_hw: string?,
+    archived_pass_max: string?,
     tie_ts: string?, tie_last_id: string?, resume_ts: string?,
     connection_id: string?, object_type: string?,
 }
@@ -84,24 +90,26 @@ function M.pull(
     local items: { PullItem } = {}
     local origin_mode = cursor.phase == "live_archived" and "live" or "backfill"
     local watermark_property = config_helper.watermark_property_for(config, object_type)
+    local pass_hw = cursor.archived_hw
     for i, row in ipairs(type(rows) == "table" and rows or {}) do
         local item, item_err = item_builder.from_row(row, object_type, "delete", origin_mode, watermark_property, config, nil, nil, evidence[i])
         if item_err then return nil, item_err end
-        local archived_hw = cursor.archived_hw
         if
-            type(archived_hw) ~= "string"
-            or archived_hw == ""
-            or (type(item.source_version) == "string" and item.source_version > archived_hw)
+            type(pass_hw) ~= "string"
+            or pass_hw == ""
+            or (type(item.source_version) == "string" and item.source_version > pass_hw)
         then
             items[#items + 1] = item
         end
     end
     local after = rows_helper.next_after(res.data)
     local active_hw = cursor.active_hw
-    local archived_hw = rows_helper.max_version(cursor.archived_hw, items)
+    local base_max = (type(cursor.archived_pass_max) == "string" and cursor.archived_pass_max ~= "")
+        and cursor.archived_pass_max or pass_hw
+    local pass_max = rows_helper.max_version(base_max, items)
     if after then
         local active_ids = cursor.active_hw_ids
-        return {
+        local out: PullResult = {
             success = true,
             items = items,
             next_cursor = {
@@ -109,13 +117,18 @@ function M.pull(
                 after = after,
                 active_hw = active_hw,
                 active_hw_ids = active_ids,
-                archived_hw = archived_hw,
+                archived_hw = pass_hw,
+                archived_pass_max = pass_max,
                 connection_id = cursor.connection_id,
                 object_type = object_type,
             },
             has_more = true,
             coverage = { mode = "delta" },
         }
+        if #items == 0 then
+            out.retry_after_ms = 1
+        end
+        return out
     end
     local active_ids = cursor.active_hw_ids
     return {
@@ -125,7 +138,7 @@ function M.pull(
             phase = "live_active",
             active_hw = active_hw,
             active_hw_ids = active_ids,
-            archived_hw = archived_hw,
+            archived_hw = pass_max,
             connection_id = cursor.connection_id,
             object_type = object_type,
         },

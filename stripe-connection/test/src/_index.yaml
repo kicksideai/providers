@@ -147,7 +147,7 @@ entries:
     meta: { type: test, suite: stripe-connection }
     source: file://stripe_test.lua
     method: run
-    modules: [json, ctx, funcs]
+    modules: [json, ctx, funcs, time, registry]
     imports:
       test: wippy.test:test
       config: kickside.stripe_connection.client:config
@@ -158,6 +158,19 @@ entries:
       conn_lib: kickside.stripe_connection.connection:connection_lib
       pull_core: kickside.stripe_connection.source:pull_core
       component: kickside.component:component
+
+  - name: tool_ctx_probe
+    kind: function.lua
+    source: file://tool_ctx_probe.lua
+    method: run
+    modules: [ctx]
+    imports:
+      read_tool: kickside.stripe_connection.traits:list_customers
+      refund_tool: kickside.stripe_connection.traits:create_refund
+      cancel_tool: kickside.stripe_connection.traits:cancel_subscription
+      pull_core: kickside.stripe_connection.source:pull_core
+      transport: kickside.stripe_connection.client:transport
+      api: kickside.stripe_connection.client:api
 
   - name: wiring_test
     kind: function.lua

@@ -24,6 +24,7 @@ type HttpResponse = {
     status_code: integer,
     body: unknown?,
     headers: unknown?,
+    url: unknown?,
 }
 
 type Conn = {
@@ -95,6 +96,7 @@ function M.http_response(value: unknown): (HttpResponse?, string?)
     if type(raw.status_code) ~= "number" then return nil, "HTTP response is missing status_code" end
     if raw.body ~= nil and type(raw.body) ~= "string" then return nil, "HTTP response body must be a string" end
     if raw.headers ~= nil and type(raw.headers) ~= "table" then return nil, "HTTP response headers must be an object" end
+    if raw.url ~= nil and type(raw.url) ~= "string" then return nil, "HTTP response url must be a string" end
     return value :: HttpResponse, nil
 end
 

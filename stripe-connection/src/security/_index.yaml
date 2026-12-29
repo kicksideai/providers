@@ -9,12 +9,128 @@ entries:
       title: Stripe Connection
       surface: kickside.stripe_connection
       intent: module_access
+      includes:
+        - kickside.stripe_connection.security:module_runtime
     groups: []
     policy:
       resources:
-        - kickside.stripe_connection:*
-        - kickside.stripe_connection.connection:*
-        - kickside.stripe_connection.source:*
+        - kickside.stripe_connection:endpoints
+        - kickside.stripe_connection.connection:stripe_connection
+        - kickside.stripe_connection.connection:get_status
+        - kickside.stripe_connection.connection:test_connection
+        - kickside.stripe_connection.connection:discover_resources
+        - kickside.stripe_connection.connection:delete
+        - kickside.stripe_connection.source:customers_source
+        - kickside.stripe_connection.source:subscriptions_source
+        - kickside.stripe_connection.source:invoices_source
+        - kickside.stripe_connection.source:charges_source
+        - kickside.stripe_connection.source:balance_transactions_source
+        - kickside.stripe_connection.source:products_source
+        - kickside.stripe_connection.source:prices_source
+        - kickside.stripe_connection.source:revenue_summary_source
+        - kickside.stripe_connection.source:customers
+        - kickside.stripe_connection.source:subscriptions
+        - kickside.stripe_connection.source:invoices
+        - kickside.stripe_connection.source:charges
+        - kickside.stripe_connection.source:balance_transactions
+        - kickside.stripe_connection.source:products
+        - kickside.stripe_connection.source:prices
+        - kickside.stripe_connection.source:revenue_summary
+        - kickside.stripe_connection.source:pull_customers
+        - kickside.stripe_connection.source:pull_subscriptions
+        - kickside.stripe_connection.source:pull_invoices
+        - kickside.stripe_connection.source:pull_charges
+        - kickside.stripe_connection.source:pull_balance_transactions
+        - kickside.stripe_connection.source:pull_products
+        - kickside.stripe_connection.source:pull_prices
+        - kickside.stripe_connection.source:pull_revenue_summary
+        - kickside.stripe_connection.source:pull_customers_keys
+        - kickside.stripe_connection.source:pull_subscriptions_keys
+        - kickside.stripe_connection.source:pull_invoices_keys
+        - kickside.stripe_connection.source:pull_charges_keys
+        - kickside.stripe_connection.source:pull_balance_transactions_keys
+        - kickside.stripe_connection.source:pull_products_keys
+        - kickside.stripe_connection.source:pull_prices_keys
+        - kickside.stripe_connection.source:pull_revenue_summary_keys
+        - kickside.stripe_connection.traits:reader
+        - kickside.stripe_connection.traits:operator
+        - kickside.stripe_connection.traits:preset.reader
+        - kickside.stripe_connection.traits:preset.operator
+        - kickside.stripe_connection.traits:list_customers
+        - kickside.stripe_connection.traits:get_customer
+        - kickside.stripe_connection.traits:list_subscriptions
+        - kickside.stripe_connection.traits:list_invoices
+        - kickside.stripe_connection.traits:list_charges
+        - kickside.stripe_connection.traits:list_balance_transactions
+        - kickside.stripe_connection.traits:get_revenue_summary
+        - kickside.stripe_connection.traits:create_refund
+        - kickside.stripe_connection.traits:cancel_subscription
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.stripe_connection:endpoints
+        - kickside.stripe_connection.connection:stripe_connection
+        - kickside.stripe_connection.connection:get_status
+        - kickside.stripe_connection.connection:test_connection
+        - kickside.stripe_connection.connection:discover_resources
+        - kickside.stripe_connection.connection:delete
+        - kickside.stripe_connection.source:customers_source
+        - kickside.stripe_connection.source:subscriptions_source
+        - kickside.stripe_connection.source:invoices_source
+        - kickside.stripe_connection.source:charges_source
+        - kickside.stripe_connection.source:balance_transactions_source
+        - kickside.stripe_connection.source:products_source
+        - kickside.stripe_connection.source:prices_source
+        - kickside.stripe_connection.source:revenue_summary_source
+        - kickside.stripe_connection.source:customers
+        - kickside.stripe_connection.source:subscriptions
+        - kickside.stripe_connection.source:invoices
+        - kickside.stripe_connection.source:charges
+        - kickside.stripe_connection.source:balance_transactions
+        - kickside.stripe_connection.source:products
+        - kickside.stripe_connection.source:prices
+        - kickside.stripe_connection.source:revenue_summary
+        - kickside.stripe_connection.source:pull_customers
+        - kickside.stripe_connection.source:pull_subscriptions
+        - kickside.stripe_connection.source:pull_invoices
+        - kickside.stripe_connection.source:pull_charges
+        - kickside.stripe_connection.source:pull_balance_transactions
+        - kickside.stripe_connection.source:pull_products
+        - kickside.stripe_connection.source:pull_prices
+        - kickside.stripe_connection.source:pull_revenue_summary
+        - kickside.stripe_connection.source:pull_customers_keys
+        - kickside.stripe_connection.source:pull_subscriptions_keys
+        - kickside.stripe_connection.source:pull_invoices_keys
+        - kickside.stripe_connection.source:pull_charges_keys
+        - kickside.stripe_connection.source:pull_balance_transactions_keys
+        - kickside.stripe_connection.source:pull_products_keys
+        - kickside.stripe_connection.source:pull_prices_keys
+        - kickside.stripe_connection.source:pull_revenue_summary_keys
+        - kickside.stripe_connection.traits:list_customers
+        - kickside.stripe_connection.traits:get_customer
+        - kickside.stripe_connection.traits:list_subscriptions
+        - kickside.stripe_connection.traits:list_invoices
+        - kickside.stripe_connection.traits:list_charges
+        - kickside.stripe_connection.traits:list_balance_transactions
+        - kickside.stripe_connection.traits:get_revenue_summary
+        - kickside.stripe_connection.traits:create_refund
+        - kickside.stripe_connection.traits:cancel_subscription
       actions:
         - registry.get
         - registry.find
@@ -61,6 +177,44 @@ entries:
       resources: 'http://*'
       effect: deny
 
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://169.254.*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe80:*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
+      effect: deny
+
   - name: reader_tools
     kind: security.policy
     meta:
@@ -73,6 +227,7 @@ entries:
       actions: [registry.get, registry.find, funcs.call, funcs.security]
       resources:
         - kickside.stripe_connection.traits:reader
+        - kickside.stripe_connection.traits:preset.reader
         - kickside.stripe_connection.traits:list_customers
         - kickside.stripe_connection.traits:get_customer
         - kickside.stripe_connection.traits:list_subscriptions
@@ -88,12 +243,20 @@ entries:
       title: Stripe Operator
       surface: kickside.stripe_connection
       intent: tool_access
-      comment: Approval-gated refund creation and subscription cancellation on connected Stripe accounts.
+      comment: Read access plus approval-gated refund creation and subscription cancellation on connected Stripe accounts.
     groups: []
     policy:
       actions: [registry.get, registry.find, funcs.call, funcs.security]
       resources:
         - kickside.stripe_connection.traits:operator
+        - kickside.stripe_connection.traits:preset.operator
+        - kickside.stripe_connection.traits:list_customers
+        - kickside.stripe_connection.traits:get_customer
+        - kickside.stripe_connection.traits:list_subscriptions
+        - kickside.stripe_connection.traits:list_invoices
+        - kickside.stripe_connection.traits:list_charges
+        - kickside.stripe_connection.traits:list_balance_transactions
+        - kickside.stripe_connection.traits:get_revenue_summary
         - kickside.stripe_connection.traits:create_refund
         - kickside.stripe_connection.traits:cancel_subscription
       effect: allow

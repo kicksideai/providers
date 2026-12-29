@@ -12,6 +12,8 @@ local types = require("types")
 
 local M = {}
 
+M.MAX_SUMMARY_PAGES = 20
+
 local function resolve_context(component_id: string?, write: boolean?): (any?, error?)
     local access_mask = write and component.ACCESS.WRITE or component.ACCESS.READ
     if component_id and component_id ~= "" then
@@ -61,11 +63,15 @@ function M.connect(component_id: string?, write: boolean?): (types.Conn?, error?
 end
 
 local function clamp_limit(limit: unknown, default_value: integer): integer
-    local n = tonumber(limit) or default_value
+    local n = tonumber(limit)
+    if not n or n ~= n or n == math.huge or n == -math.huge then
+        return default_value
+    end
     if n < 1 then n = 1 end
     if n > 100 then n = 100 end
     return math.floor(n)
 end
+M.clamp_limit = clamp_limit
 
 local function list_params(opts: any?): { [string]: any }
     local params: { [string]: any } = {
@@ -93,8 +99,60 @@ local function list_params(opts: any?): { [string]: any }
         if type(opts.created) == "table" then
             params.created = opts.created
         end
+        if type(opts.expand) == "table" and #opts.expand > 0 then
+            local expand_list: { string } = {}
+            for _, field in ipairs(opts.expand) do
+                if type(field) == "string" and field ~= "" then
+                    expand_list[#expand_list + 1] = field
+                end
+            end
+            if #expand_list > 0 then params.expand = expand_list end
+        end
     end
     return params
+end
+
+-- list_all paginates through a Stripe list endpoint up to max_pages (bounded),
+-- returning (rows, truncated, failed_result, transport_err).
+function M.list_all(
+    conn: types.Conn,
+    lister: (types.Conn, any?) -> (types.Result?, error?),
+    opts: any?,
+    max_pages: integer?
+): ({ any }?, boolean, types.Result?, error?)
+    local cap = (type(max_pages) == "number" and max_pages >= 1) and math.floor(max_pages) or M.MAX_SUMMARY_PAGES
+    local rows: { any } = {}
+    local starting_after: string? = nil
+    local truncated = false
+    for page = 1, cap do
+        local page_opts: { [string]: any } = { limit = 100 }
+        if type(opts) == "table" then
+            for k, v in pairs(opts) do page_opts[k] = v end
+            page_opts.limit = 100
+        end
+        if starting_after then page_opts.starting_after = starting_after end
+        local res, req_err = lister(conn, page_opts)
+        if not res then return nil, false, nil, req_err end
+        if not res.success then return nil, false, res, nil end
+        local data = type(res.data) == "table" and res.data :: { [string]: any } or {}
+        local page_rows = type(data.data) == "table" and data.data or {}
+        local last_id: string? = nil
+        for _, row in ipairs(page_rows) do
+            rows[#rows + 1] = row
+            if type(row) == "table" and type(row.id) == "string" and row.id ~= "" then
+                last_id = row.id
+            end
+        end
+        if data.has_more ~= true or not last_id then
+            return rows, false, nil, nil
+        end
+        if page == cap then
+            truncated = true
+            break
+        end
+        starting_after = last_id
+    end
+    return rows, truncated, nil, nil
 end
 
 function M.get_account(conn: types.Conn): (types.Result?, error?)
@@ -143,11 +201,16 @@ function M.create_refund(
     idempotency_key: string
 ): (types.Result?, error?)
     local body: { [string]: any } = {}
-    if params.charge and params.charge ~= "" then
+    local has_charge = type(params.charge) == "string" and params.charge ~= ""
+    local has_pi = type(params.payment_intent) == "string" and params.payment_intent ~= ""
+    if has_charge and has_pi then
+        return nil, errors.new({ kind = errors.INVALID, message = "provide either charge or payment_intent, not both" })
+    end
+    if has_charge then
         local safe = output.bound_id(params.charge, "ch_")
         if not safe then return nil, errors.new({ kind = errors.INVALID, message = "charge must be a valid Stripe charge ID (ch_...)" }) end
         body.charge = safe
-    elseif params.payment_intent and params.payment_intent ~= "" then
+    elseif has_pi then
         local safe = output.bound_id(params.payment_intent, "pi_")
         if not safe then return nil, errors.new({ kind = errors.INVALID, message = "payment_intent must be a valid Stripe PaymentIntent ID (pi_...)" }) end
         body.payment_intent = safe
