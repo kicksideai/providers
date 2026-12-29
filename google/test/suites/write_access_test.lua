@@ -24,7 +24,7 @@ return {run = test.run_cases(function()
             {tool = "sheets", args = {action = "update_values", spreadsheet_id = "1", range = "A1", values = {{"a"}}}},
             {tool = "sheets", args = {action = "create_spreadsheet", title = "Plan"}},
             {tool = "slides", args = {action = "create_presentation", title = "Plan"}},
-            {tool = "draft_sink", sink = true, args = {sink_op = "delete", input = {draft_id = "1"}}},
+            {tool = "draft_sink", sink = true, args = {origin = "write-access-test", sink_op = "delete", input = {draft_id = "1"}}},
         },
     })
 end)}

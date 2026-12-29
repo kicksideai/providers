@@ -30,12 +30,16 @@ function docs.list_documents(conn: google_types.Connection, max_results: number?
 end
 
 function docs.get_document(conn: google_types.Connection, document_id: string): (google_types.Result?, error?)
-    return transport.get(conn, docs_api() .. "/documents/" .. document_id)
+    local id, id_err = transport.path_segment(document_id, "document_id")
+    if not id then return { success = false, error = id_err } end
+    return transport.get(conn, docs_api() .. "/documents/" .. id)
 end
 
 -- Drive export returns the document as raw text/plain, not JSON.
 function docs.get_document_text(conn: google_types.Connection, document_id: string): (google_types.Result?, error?)
-    return transport.get_raw(conn, drive_api() .. "/files/" .. document_id .. "/export", { mimeType = "text/plain" })
+    local id, id_err = transport.path_segment(document_id, "document_id")
+    if not id then return { success = false, error = id_err } end
+    return transport.get_raw(conn, drive_api() .. "/files/" .. id .. "/export", { mimeType = "text/plain" })
 end
 
 function docs.create_document(conn: google_types.Connection, title: string): (google_types.Result?, error?)

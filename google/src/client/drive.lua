@@ -14,9 +14,7 @@ local DEFAULT_PAGE_SIZE = 20
 local MAX_PAGE_SIZE = 100
 
 local function path_segment(value: any, name: string): (string?, string?)
-    if type(value) ~= "string" or value == "" then return nil, name .. " is required" end
-    if value:find("[/%?#]") then return nil, name .. " contains reserved path characters" end
-    return value, nil
+    return transport.path_segment(value, name)
 end
 
 function drive.list_files(conn: google_types.Connection, query_str: string?, max_results: number?, page_token: string?,

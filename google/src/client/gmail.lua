@@ -22,9 +22,7 @@ local function encode_param(v: string): string
 end
 
 local function path_segment(value: any, name: string): (string?, string?)
-    if type(value) ~= "string" or value == "" then return nil, name .. " is required" end
-    if value:find("[/%?#]") then return nil, name .. " contains reserved path characters" end
-    return value, nil
+    return transport.path_segment(value, name)
 end
 
 local function list_query(max_results: number?, query: string?, page_token: string?): ({ string }?, string?)
@@ -165,26 +163,42 @@ end
 
 -- Draft composition. `message` is a caller-built table; the encoders are pure.
 
-local function encode_rfc822(message: any): string
+local function has_header_ctl(value: string): boolean
+    return value:find("\r", 1, true) ~= nil
+        or value:find("\n", 1, true) ~= nil
+        or value:find("\0", 1, true) ~= nil
+end
+
+local function encode_rfc822(message: any): (string?, string?)
     local m: any = message or {}
     local lines: { string } = {}
-    local function add_header(name: string, value: any)
+    local function add_header(name: string, value: any): string?
         if type(value) == "string" and value ~= "" then
+            if has_header_ctl(value :: string) then
+                return "invalid " .. name .. " header: CR, LF, and NUL bytes are not allowed"
+            end
             lines[#lines + 1] = name .. ": " .. (value :: string)
         end
+        return nil
     end
-    add_header("From", m.from)
-    add_header("To", m.to)
-    add_header("Cc", m.cc)
-    add_header("Bcc", m.bcc)
-    add_header("Reply-To", m.reply_to)
-    add_header("Message-ID", m.message_id)
-    -- A reply names the message it answers, so every mail client threads it.
-    add_header("In-Reply-To", m.in_reply_to)
-    add_header("References", m.references)
-    add_header("X-Wippy-Idempotency-Digest", m.idempotency_digest)
-    add_header("Subject", m.subject or "")
-    add_header("MIME-Version", "1.0")
+    local header_fields: { { any } } = {
+        { "From", m.from },
+        { "To", m.to },
+        { "Cc", m.cc },
+        { "Bcc", m.bcc },
+        { "Reply-To", m.reply_to },
+        { "Message-ID", m.message_id },
+        -- A reply names the message it answers, so every mail client threads it.
+        { "In-Reply-To", m.in_reply_to },
+        { "References", m.references },
+        { "X-Wippy-Idempotency-Digest", m.idempotency_digest },
+        { "Subject", m.subject or "" },
+    }
+    for _, pair in ipairs(header_fields) do
+        local header_err = add_header(pair[1] :: string, pair[2])
+        if header_err then return nil, header_err end
+    end
+    lines[#lines + 1] = "MIME-Version: 1.0"
     if type(m.html) == "string" and m.html ~= "" then
         lines[#lines + 1] = "Content-Type: text/html; charset=utf-8"
     else
@@ -194,7 +208,7 @@ local function encode_rfc822(message: any): string
     lines[#lines + 1] = (type(m.html) == "string" and m.html ~= "" and m.html)
         or (type(m.body) == "string" and m.body)
         or ""
-    return table.concat(lines, "\r\n")
+    return table.concat(lines, "\r\n"), nil
 end
 gmail._encode_rfc822 = encode_rfc822
 
@@ -206,43 +220,49 @@ gmail._encode_base64url = encode_base64url
 
 -- Gmail places a draft in a conversation only when the request names its
 -- threadId and the Subject matches; In-Reply-To/References carry it to others.
-local function draft_message(message: any): any
-    local raw = encode_base64url(encode_rfc822(message))
+local function draft_message(message: any): (any?, string?)
+    local encoded, err = encode_rfc822(message)
+    if not encoded then return nil, err end
+    local raw = encode_base64url(encoded)
     local m: any = message or {}
     if type(m.thread_id) == "string" and m.thread_id ~= "" then
-        return { raw = raw, threadId = m.thread_id }
+        return { raw = raw, threadId = m.thread_id }, nil
     end
-    return { raw = raw }
+    return { raw = raw }, nil
 end
 
 function gmail.create_draft(conn: google_types.Connection, message: any): (google_types.Result?, error?)
-    return transport.request_json(conn, "POST", api_base() .. "/drafts", { message = draft_message(message) })
+    local payload, payload_err = draft_message(message)
+    if not payload then return { success = false, status_code = 400, error = payload_err } end
+    return transport.request_json(conn, "POST", api_base() .. "/drafts", { message = payload })
 end
 
 function gmail.update_draft(conn: google_types.Connection, draft_id: string, message: any): (google_types.Result?, error?)
     local id, id_err = path_segment(draft_id, "draft_id")
-    if not id then return { success = false, error = id_err } end
-    return transport.request_json(conn, "PUT", api_base() .. "/drafts/" .. id, { message = draft_message(message) })
+    if not id then return { success = false, status_code = 400, error = id_err } end
+    local payload, payload_err = draft_message(message)
+    if not payload then return { success = false, status_code = 400, error = payload_err } end
+    return transport.request_json(conn, "PUT", api_base() .. "/drafts/" .. id, { message = payload })
 end
 
 function gmail.delete_draft(conn: google_types.Connection, draft_id: string): (google_types.Result?, error?)
     local id, id_err = path_segment(draft_id, "draft_id")
-    if not id then return { success = false, error = id_err } end
+    if not id then return { success = false, status_code = 400, error = id_err } end
     return transport.request_json(conn, "DELETE", api_base() .. "/drafts/" .. id)
 end
 
 function gmail.list_drafts(conn: google_types.Connection, max_results: number?, page_token: string?): (google_types.Result?, error?)
     local size, size_err = pagination.page_size(max_results, 10, 500, "max_results")
-    if size_err then return { success = false, error = size_err } end
+    if size_err then return { success = false, status_code = 400, error = size_err } end
     local parts: { string } = { "maxResults=" .. size }
     if page_token and page_token ~= "" then parts[#parts + 1] = "pageToken=" .. encode_param(page_token) end
     return transport.request_json(conn, "GET", api_base() .. "/drafts?" .. table.concat(parts, "&"))
 end
 
 function gmail.find_draft_by_message_id(conn: google_types.Connection, message_id: string): (google_types.Result?, error?)
-    if not message_id or message_id == "" then return { success = false, error = "message_id is required" } end
+    if not message_id or message_id == "" then return { success = false, status_code = 400, error = "message_id is required" } end
     local parts, parts_err = list_query(1, "rfc822msgid:" .. message_id, nil)
-    if parts_err or not parts then return { success = false, error = parts_err or "invalid draft query" } end
+    if parts_err or not parts then return { success = false, status_code = 400, error = parts_err or "invalid draft query" } end
     local listed, listed_err = transport.request_json(conn, "GET", api_base() .. "/drafts?" .. table.concat(parts, "&"))
     if not listed then return nil, listed_err end
     if listed.success ~= true then return listed end
@@ -251,13 +271,13 @@ function gmail.find_draft_by_message_id(conn: google_types.Connection, message_i
         return { success = true, data = nil }
     end
     local draft_id = tostring(drafts[1].id or "")
-    if draft_id == "" then return { success = false, error = "matching Gmail draft has no id" } end
+    if draft_id == "" then return { success = false, status_code = 400, error = "matching Gmail draft has no id" } end
     return gmail.get_draft(conn, draft_id)
 end
 
 function gmail.get_draft(conn: google_types.Connection, draft_id: string, format: string?, fields: string?): (google_types.Result?, error?)
     local id, id_err = path_segment(draft_id, "draft_id")
-    if not id then return { success = false, error = id_err } end
+    if not id then return { success = false, status_code = 400, error = id_err } end
     local query = "?format=" .. encode_param(format or "full")
     if fields then query = query .. "&fields=" .. encode_param(fields) end
     return transport.request_json(conn, "GET", api_base() .. "/drafts/" .. id .. query)

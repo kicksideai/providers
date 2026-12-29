@@ -24,6 +24,15 @@ function M.handle(): (any?, any?)
         return res:write("incomplete")
     end
     if mode == "raw" then return res:write("exported") end
+    if mode == "bad-retry-after" then
+        res:set_status(429)
+        res:set_header("Retry-After", "not-a-valid-date-or-number")
+        return res:write_json({ error = { message = "Too Many Requests" } })
+    end
+    if mode == "malformed-json" then
+        res:set_status(200)
+        return res:write("<html>not json</html>")
+    end
     return res:write_json({ authenticated = true, method = req:method() })
 end
 return M

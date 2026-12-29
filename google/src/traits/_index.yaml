@@ -4,11 +4,12 @@ namespace: kickside.google.traits
 # Agent traits + tools — the application layer. Each service is split into a
 # read-only Reader trait and a write Writer trait (read-only services expose a
 # Reader only), so a capability is granted by attaching "Google <Service> Reader"
-# and/or "Google <Service> Writer". The read/write boundary is enforced by each
-# tool's action enum; both tools share the service handler. Each tool resolves the
-# actor's Google OAuth connection through the transport. The agent editor mounts
-# the kickside-google-picker web component so a trait can pin connection_id;
-# leaving it blank uses the transport's default auto-discovery.
+# and/or "Google <Service> Writer". The read/write boundary is enforced both by
+# each tool's action enum and at runtime by separate read_handler/write_handler
+# entrypoints. Each tool resolves the actor's Google OAuth connection through
+# the transport. The agent editor mounts the kickside-google-picker web
+# component so a trait can pin connection_id; leaving it blank uses the
+# transport's default auto-discovery.
 
 entries:
   # ─── Gmail ───────────────────────────────────────────────────────────
@@ -791,6 +792,7 @@ entries:
     kind: function.lua
     meta:
       type: tool
+      approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
       title: Google Sheets Import

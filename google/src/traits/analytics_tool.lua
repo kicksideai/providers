@@ -76,12 +76,14 @@ local function handler(args: Args): (any?, error?)
             local r, r_err = analytics.list_properties(conn, args.account_id, args.max_results, args.page_token, args.fields)
             if not r then return nil, r_err end
             if not r.success then return google_error(r) end
-            return { success = true, properties = r.data and r.data.properties or {}, next_page_token = r.data and r.data.nextPageToken }
+            local data: any = type(r.data) == "table" and r.data or {}
+            return { success = true, properties = data.properties or {}, next_page_token = data.nextPageToken }
         end
         local r, r_err = analytics.list_account_summaries(conn, args.max_results, args.page_token)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        return { success = true, accounts = r.data and r.data.accountSummaries or {}, next_page_token = r.data and r.data.nextPageToken }
+        local data: any = type(r.data) == "table" and r.data or {}
+        return { success = true, accounts = data.accountSummaries or {}, next_page_token = data.nextPageToken }
 
     elseif action == "run_report" then
         local property_id = args.property_id
@@ -107,7 +109,7 @@ local function handler(args: Args): (any?, error?)
         local r, r_err = analytics.run_report(conn, property_id, body)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        local data: any = r.data or {}
+        local data: any = type(r.data) == "table" and r.data or {}
         local rows = data.rows or {}
         local next_offset: number? = nil
         if data.rowCount and offset + #rows < data.rowCount then next_offset = offset + #rows end

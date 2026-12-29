@@ -30,23 +30,31 @@ function sheets.list_spreadsheets(conn: google_types.Connection, max_results: nu
 end
 
 function sheets.get_spreadsheet(conn: google_types.Connection, spreadsheet_id: string, options: any?): (google_types.Result?, error?)
-    return transport.get(conn, sheets_api() .. "/" .. spreadsheet_id, options)
+    local id, id_err = transport.path_segment(spreadsheet_id, "spreadsheet_id")
+    if not id then return { success = false, error = id_err } end
+    return transport.get(conn, sheets_api() .. "/" .. id, options)
 end
 
 function sheets.read_range(conn: google_types.Connection, spreadsheet_id: string, range: string, options: any?): (google_types.Result?, error?)
-    return transport.get(conn, sheets_api() .. "/" .. spreadsheet_id .. "/values/" .. transport.encode_segment(range), options)
+    local id, id_err = transport.path_segment(spreadsheet_id, "spreadsheet_id")
+    if not id then return { success = false, error = id_err } end
+    return transport.get(conn, sheets_api() .. "/" .. id .. "/values/" .. transport.encode_segment(range), options)
 end
 
 function sheets.update_values(conn: google_types.Connection, spreadsheet_id: string, range: string, values: any): (google_types.Result?, error?)
+    local id, id_err = transport.path_segment(spreadsheet_id, "spreadsheet_id")
+    if not id then return { success = false, error = id_err } end
     return transport.put(conn,
-        sheets_api() .. "/" .. spreadsheet_id .. "/values/" .. transport.encode_segment(range),
+        sheets_api() .. "/" .. id .. "/values/" .. transport.encode_segment(range),
         { range = range, majorDimension = "ROWS", values = values },
         { valueInputOption = "USER_ENTERED" })
 end
 
 function sheets.append_values(conn: google_types.Connection, spreadsheet_id: string, range: string, values: any): (google_types.Result?, error?)
+    local id, id_err = transport.path_segment(spreadsheet_id, "spreadsheet_id")
+    if not id then return { success = false, error = id_err } end
     return transport.post(conn,
-        sheets_api() .. "/" .. spreadsheet_id .. "/values/" .. transport.encode_segment(range) .. ":append",
+        sheets_api() .. "/" .. id .. "/values/" .. transport.encode_segment(range) .. ":append",
         { range = range, majorDimension = "ROWS", values = values },
         { valueInputOption = "USER_ENTERED", insertDataOption = "INSERT_ROWS" })
 end

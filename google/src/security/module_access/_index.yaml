@@ -62,6 +62,8 @@ entries:
       value:
       - kickside.google.traits:search_console_reader
       - kickside.google.traits:search_console_read_tool
+      - kickside.google.traits:sheets_importer
+      - kickside.google.traits:sheets_import_tool
 - name: module_runtime
   kind: security.policy
   meta:
@@ -93,6 +95,8 @@ entries:
       value:
       - kickside.google.traits:search_console_reader
       - kickside.google.traits:search_console_read_tool
+      - kickside.google.traits:sheets_importer
+      - kickside.google.traits:sheets_import_tool
 - name: search_console_reader_access
   kind: security.policy
   meta:
@@ -103,6 +107,18 @@ entries:
     resources:
     - kickside.google.traits:search_console_reader
     - kickside.google.traits:search_console_read_tool
+    actions: [registry.get, registry.find, funcs.call]
+    effect: allow
+- name: sheets_importer_access
+  kind: security.policy
+  meta:
+    title: Google Sheets Importer
+    surface: kickside.google
+    intent: tool_access
+  policy:
+    resources:
+    - kickside.google.traits:sheets_importer
+    - kickside.google.traits:sheets_import_tool
     actions: [registry.get, registry.find, funcs.call]
     effect: allow
 - name: user_security_scope

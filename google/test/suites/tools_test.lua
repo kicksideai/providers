@@ -1,5 +1,6 @@
 local test = require("test")
 local json = require("json")
+local funcs = require("funcs")
 local transport = require("transport")
 local gmail = require("gmail")
 local calendar = require("calendar")
@@ -550,6 +551,263 @@ local function define_tests()
             test.eq(file.name, "notes.txt")
             test.eq(file.content, LONG)
             test.eq(doc.content, LONG)
+        end)
+
+        test.it("enforces read/write boundaries at runtime across all 6 read/write tool pairs with zero HTTP calls", function()
+            local connect_calls = 0
+            local http_calls = 0
+            transport.connect = function(): (any, any)
+                connect_calls = connect_calls + 1
+                return { access_token = "token" }, nil
+            end
+            local orig_req = stub(transport, "request_json", function(): any
+                http_calls = http_calls + 1
+                return { success = true, data = {} }
+            end)
+            local orig_raw = stub(transport, "request_raw", function(): any
+                http_calls = http_calls + 1
+                return { success = true, data = { text = "" } }
+            end)
+
+            local services = {
+                {
+                    name = "gmail",
+                    impl = gmail_tool,
+                    read_id = "kickside.google.traits:gmail_read_tool",
+                    write_id = "kickside.google.traits:gmail_write_tool",
+                    writes = {
+                        { action = "create_draft", to = "a@example.test", body = "hi" },
+                        { action = "update_draft", draft_id = "d1", body = "hi" },
+                        { action = "delete_draft", draft_id = "d1" },
+                    },
+                    reads = { { action = "list_messages" }, { action = "get_draft", draft_id = "d1" } },
+                },
+                {
+                    name = "drive",
+                    impl = drive_tool,
+                    read_id = "kickside.google.traits:drive_read_tool",
+                    write_id = "kickside.google.traits:drive_write_tool",
+                    writes = { { action = "create_folder", name = "Secrets" } },
+                    reads = { { action = "list_files" }, { action = "read_file", file_id = "f1" } },
+                },
+                {
+                    name = "calendar",
+                    impl = calendar_tool,
+                    read_id = "kickside.google.traits:calendar_read_tool",
+                    write_id = "kickside.google.traits:calendar_write_tool",
+                    writes = {
+                        { action = "create_event", summary = "S", start_date = "2026-10-01", end_date = "2026-10-02" },
+                        { action = "update_event", event_id = "e1", summary = "S" },
+                        { action = "delete_event", event_id = "e1" },
+                    },
+                    reads = { { action = "list_calendars" }, { action = "list_events" }, { action = "get_event", event_id = "e1" } },
+                },
+                {
+                    name = "sheets",
+                    impl = sheets_tool,
+                    read_id = "kickside.google.traits:sheets_read_tool",
+                    write_id = "kickside.google.traits:sheets_write_tool",
+                    writes = {
+                        { action = "append_values", spreadsheet_id = "s1", range = "A1", values = { { "x" } } },
+                        { action = "update_values", spreadsheet_id = "s1", range = "A1", values = { { "x" } } },
+                        { action = "create_spreadsheet", title = "Budget" },
+                    },
+                    reads = { { action = "list_spreadsheets" }, { action = "read_range", spreadsheet_id = "s1", range = "A1" } },
+                },
+                {
+                    name = "docs",
+                    impl = docs_tool,
+                    read_id = "kickside.google.traits:docs_read_tool",
+                    write_id = "kickside.google.traits:docs_write_tool",
+                    writes = { { action = "create_document", title = "Plan" } },
+                    reads = { { action = "list_documents" }, { action = "read_document", document_id = "d1" } },
+                },
+                {
+                    name = "slides",
+                    impl = slides_tool,
+                    read_id = "kickside.google.traits:slides_read_tool",
+                    write_id = "kickside.google.traits:slides_write_tool",
+                    writes = { { action = "create_presentation", title = "Deck" } },
+                    reads = { { action = "list_presentations" }, { action = "read_presentation", presentation_id = "p1" } },
+                },
+            }
+
+            for _, svc in ipairs(services) do
+                for _, w in ipairs(svc.writes) do
+                    local res, err = svc.impl.read_handler(w)
+                    test.is_nil(res, svc.name .. " read_handler must reject " .. w.action)
+                    test.not_nil(err, svc.name .. " read_handler error for " .. w.action)
+                    test.is_true(errors.is(err, errors.PERMISSION_DENIED), svc.name .. " PERMISSION_DENIED for " .. w.action)
+                    test.eq(err:details().code, "invalid_action")
+
+                    local reg_res, reg_err = funcs.call(svc.read_id, w)
+                    test.is_nil(reg_res, svc.read_id .. " must reject " .. w.action)
+                    test.not_nil(reg_err)
+                    test.is_true(errors.is(reg_err, errors.PERMISSION_DENIED), svc.read_id .. " PERMISSION_DENIED")
+                    test.eq(reg_err:details().code, "invalid_action")
+                end
+                for _, r in ipairs(svc.reads) do
+                    local res, err = svc.impl.write_handler(r)
+                    test.is_nil(res, svc.name .. " write_handler must reject " .. r.action)
+                    test.not_nil(err)
+                    test.is_true(errors.is(err, errors.PERMISSION_DENIED), svc.name .. " write_handler PERMISSION_DENIED")
+                    test.eq(err:details().code, "invalid_action")
+
+                    local reg_res, reg_err = funcs.call(svc.write_id, r)
+                    test.is_nil(reg_res, svc.write_id .. " must reject " .. r.action)
+                    test.not_nil(reg_err)
+                    test.is_true(errors.is(reg_err, errors.PERMISSION_DENIED), svc.write_id .. " PERMISSION_DENIED")
+                end
+                local unknown_read: any = svc.impl.read_handler({ action = "nonexistent_action" })
+                test.is_false(unknown_read.success)
+                local unknown_write: any = svc.impl.write_handler({ action = "nonexistent_action" })
+                test.is_false(unknown_write.success)
+            end
+
+            test.eq(connect_calls, 0, "rejected read/write boundary violations must not resolve connections")
+            test.eq(http_calls, 0, "rejected read/write boundary violations must make zero HTTP calls")
+
+            -- Positive write_handler check across all 6 services.
+            for _, svc in ipairs(services) do
+                local w = svc.writes[1]
+                local res, err = svc.impl.write_handler(w)
+                test.is_nil(err, svc.name .. " write_handler should allow " .. w.action)
+                test.not_nil(res)
+            end
+            test.eq(connect_calls, #services)
+
+            transport.request_json, transport.request_raw = orig_req, orig_raw
+        end)
+
+        test.it("validates and percent-encodes path segments in docs, slides, sheets, and calendar clients", function()
+            local seen_urls: { string } = {}
+            local orig_req = stub(transport, "request_json", function(_, _, endpoint: string): any
+                seen_urls[#seen_urls + 1] = endpoint
+                return { success = true, data = { items = {} } }
+            end)
+            local orig_raw = stub(transport, "request_raw", function(_, _, endpoint: string): any
+                seen_urls[#seen_urls + 1] = endpoint
+                return { success = true, data = { text = "" } }
+            end)
+            local conn: any = { access_token = "token" }
+
+            local bad_ids = { "", "a/b", "a?b=1", "a#frag", "../other", "..", ".", "a\\b", "bad\r\nid", "bad\0id" }
+            for _, bad in ipairs(bad_ids) do
+                test.is_false(docs.get_document(conn, bad).success)
+                test.is_false(docs.get_document_text(conn, bad).success)
+                test.is_false(slides.get_presentation(conn, bad).success)
+                test.is_false(slides.read_presentation(conn, bad).success)
+                test.is_false(sheets.get_spreadsheet(conn, bad).success)
+                test.is_false(sheets.read_range(conn, bad, "A1:B2").success)
+                test.is_false(sheets.update_values(conn, bad, "A1:B2", { { "x" } }).success)
+                test.is_false(sheets.append_values(conn, bad, "A1:B2", { { "x" } }).success)
+                test.is_false(calendar.get_event(conn, "primary", bad).success)
+                test.is_false(calendar.update_event(conn, "primary", bad, { summary = "x" }).success)
+                test.is_false(calendar.delete_event(conn, "primary", bad).success)
+            end
+
+            local bad_calendars = { "", "a/b", "a?b=1", "../other", "..", ".", "a\\b", "bad\nid", "bad\0id" }
+            for _, bad in ipairs(bad_calendars) do
+                test.is_false(calendar.get_calendar(conn, bad).success)
+                test.is_false(calendar.list_events(conn, bad, {}).success)
+                test.is_false(calendar.get_event(conn, bad, "e1").success)
+                test.is_false(calendar.create_event(conn, bad, { summary = "x" }).success)
+                test.is_false(calendar.update_event(conn, bad, "e1", { summary = "x" }).success)
+                test.is_false(calendar.delete_event(conn, bad, "e1").success)
+            end
+            test.eq(#seen_urls, 0, "invalid path segments must make zero HTTP calls")
+
+            -- Positive test: holiday/group calendar ID containing '#' and '@' is accepted and percent-encoded.
+            local holiday_id = "en.usa#holiday@group.v.calendar.google.com"
+            local encoded_holiday = "en.usa%23holiday%40group.v.calendar.google.com"
+            test.is_true(calendar.get_calendar(conn, holiday_id).success)
+            test.is_true(calendar.list_events(conn, holiday_id, {}).success)
+            test.is_true(calendar.get_event(conn, holiday_id, "evt 1").success)
+            test.is_true(calendar.create_event(conn, holiday_id, { summary = "Holiday" }).success)
+            test.is_true(calendar.update_event(conn, holiday_id, "evt 1", { summary = "Holiday" }).success)
+            test.is_true(calendar.delete_event(conn, holiday_id, "evt 1").success)
+            test.is_true(docs.get_document(conn, "doc id").success)
+            test.is_true(docs.get_document_text(conn, "doc id").success)
+            test.is_true(slides.get_presentation(conn, "pres id").success)
+            test.is_true(sheets.get_spreadsheet(conn, "sheet id").success)
+
+            test.contains(seen_urls[1], "/calendars/" .. encoded_holiday)
+            test.contains(seen_urls[2], "/calendars/" .. encoded_holiday .. "/events")
+            test.contains(seen_urls[3], "/calendars/" .. encoded_holiday .. "/events/evt%201")
+            test.contains(seen_urls[7], "/documents/doc%20id")
+            test.contains(seen_urls[8], "/files/doc%20id/export")
+            test.contains(seen_urls[9], "/pres%20id")
+            test.contains(seen_urls[10], "/sheet%20id")
+
+            transport.request_json, transport.request_raw = orig_req, orig_raw
+        end)
+
+        test.it("validates analytics property_id and account_id before making HTTP calls", function()
+            local seen: { any } = {}
+            local orig_req = stub(transport, "request_json", function(_, method: string, endpoint: string, _body: any, query: any): any
+                seen[#seen + 1] = { method = method, endpoint = endpoint, query = query }
+                return { success = true, data = {} }
+            end)
+            local conn: any = { access_token = "token" }
+
+            for _, bad in ipairs({ "", "properties/", "../other", "properties/../other", "123/extra", "123?x=1", "123#frag", "123\\x", "123\n4", "123\0" }) do
+                test.is_false(analytics.run_report(conn, bad, {}).success, "bad property_id: " .. bad)
+            end
+            for _, bad in ipairs({ "", "accounts/", "../other", "accounts/../other", "123/extra", "123?x=1", "123#frag", "123 OR parent:accounts/999", "123\n4" }) do
+                test.is_false(analytics.list_properties(conn, bad).success, "bad account_id: " .. bad)
+            end
+            test.eq(#seen, 0, "invalid analytics identifiers must make zero HTTP calls")
+
+            test.is_true(analytics.run_report(conn, "123456", {}).success)
+            test.is_true(analytics.run_report(conn, "properties/123456", {}).success)
+            test.is_true(analytics.list_properties(conn, "accounts/789").success)
+            test.contains(seen[1].endpoint, "/properties/123456:runReport")
+            test.contains(seen[2].endpoint, "/properties/123456:runReport")
+            test.eq(seen[3].query.filter, "parent:accounts/789")
+
+            transport.request_json = orig_req
+        end)
+
+        test.it("rejects non-finite Gmail list_labels page_token offsets", function()
+            local orig_req = stub(transport, "request_json", function(): any
+                error("should not call Gmail API on invalid offset")
+            end)
+            for _, bad in ipairs({ "inf", "-inf", "nan", "-1", "1.5" }) do
+                local res: any = gmail_tool.read_handler({ action = "list_labels", page_token = bad })
+                test.is_false(res.success, "must reject offset: " .. bad)
+            end
+            transport.request_json = orig_req
+        end)
+
+        test.it("guards nil and non-table provider data in calendar and gmail read/write handlers", function()
+            local orig_req = stub(transport, "request_json", function(): any
+                return { success = true, data = nil }
+            end)
+            local conn: any = { access_token = "token" }
+
+            local cal_list = calendar.list_events(conn, "primary", {})
+            test.is_true(cal_list.success)
+            test.eq(#cal_list.data.items, 0)
+            local cal_get = calendar.get_event(conn, "primary", "e1")
+            test.is_true(cal_get.success)
+            local cal_listed: any = calendar_tool.read_handler({ action = "list_events" })
+            test.is_true(cal_listed.success)
+            test.eq(#cal_listed.events, 0)
+            local cal_created: any = calendar_tool.write_handler({
+                action = "create_event", summary = "S", start_date = "2026-10-01", end_date = "2026-10-02",
+            })
+            test.is_true(cal_created.success)
+            local cal_updated: any = calendar_tool.write_handler({
+                action = "update_event", event_id = "e1", summary = "S",
+            })
+            test.is_true(cal_updated.success)
+            local thread: any = gmail_tool.read_handler({ action = "get_thread", thread_id = "t1" })
+            test.eq(type(thread), "table")
+            test.eq(#thread.messages, 0)
+            local draft: any = gmail_tool.read_handler({ action = "get_draft", draft_id = "d1" })
+            test.eq(type(draft), "table")
+
+            transport.request_json = orig_req
         end)
     end)
 end

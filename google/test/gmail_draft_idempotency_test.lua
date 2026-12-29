@@ -27,6 +27,7 @@ end
 
 local function request(body)
     return {
+        origin = "automation-test",
         config = { connection_id = "google-test" },
         sink_op = "create",
         identity_key = "approval",
@@ -65,8 +66,8 @@ local function define()
             }
             local replay = sink.write(request("Approved"), deps)
             test.eq(replay.success, true)
-            test.eq(replay.replayed, true)
-            test.eq(replay.result, "replayed")
+            test.is_nil(replay.replayed)
+            test.eq(replay.result, "created")
             test.eq(replay.dest_ref.draft_id, "draft-recovered")
             test.eq(#state.calls, 5)
         end)

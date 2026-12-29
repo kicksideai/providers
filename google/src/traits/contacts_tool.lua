@@ -45,7 +45,7 @@ local function handler(args: Args): (any?, error?)
         local r, r_err = contacts.list_connections(conn, args.max_results, args.page_token, args.fields)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        local data: any = r.data or {}
+        local data: any = type(r.data) == "table" and r.data or {}
         return { success = true, contacts = data.connections or {}, next_page_token = data.nextPageToken, total_people = data.totalPeople }
 
     elseif action == "search_contacts" then
@@ -54,7 +54,7 @@ local function handler(args: Args): (any?, error?)
         local r, r_err = contacts.search_contacts(conn, query, args.max_results, args.fields)
         if not r then return nil, r_err end
         if not r.success then return google_error(r) end
-        local data: any = r.data or {}
+        local data: any = type(r.data) == "table" and r.data or {}
         return { success = true, contacts = search_people(data.results) }
 
     elseif action == "get_contact" then

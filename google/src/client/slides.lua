@@ -30,11 +30,15 @@ function slides.list_presentations(conn: google_types.Connection, max_results: n
 end
 
 function slides.get_presentation(conn: google_types.Connection, presentation_id: string): (google_types.Result?, error?)
-    return transport.get(conn, slides_api() .. "/" .. presentation_id)
+    local id, id_err = transport.path_segment(presentation_id, "presentation_id")
+    if not id then return { success = false, error = id_err } end
+    return transport.get(conn, slides_api() .. "/" .. id)
 end
 
 function slides.read_presentation(conn: google_types.Connection, presentation_id: string): (google_types.Result?, error?)
-    return transport.get(conn, slides_api() .. "/" .. presentation_id)
+    local id, id_err = transport.path_segment(presentation_id, "presentation_id")
+    if not id then return { success = false, error = id_err } end
+    return transport.get(conn, slides_api() .. "/" .. id)
 end
 
 function slides.create_presentation(conn: google_types.Connection, title: string): (google_types.Result?, error?)
