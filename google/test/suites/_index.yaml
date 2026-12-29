@@ -183,3 +183,32 @@ entries:
     imports:
       test: wippy.test:test
       write_access: app.suites:write_access
+
+  - name: ads_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: google_ads
+      comment: Google Ads v26 GAQL, tighten-only guardrails, private developer-token isolation, fail-closed OAuth checks, and tool boundary tests.
+    source: file://ads_test.lua
+    method: run
+    modules: [registry, json, contract, security, funcs]
+    imports:
+      test: wippy.test:test
+      ads: kickside.google.client:ads
+      ads_gaql: kickside.google.client:ads_gaql
+      ads_tool: kickside.google.traits:ads_tool_implementation
+
+  - name: ads_source_sink_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: google_ads
+      comment: Google Ads pullable sources (<= 256 KiB bounded cursor, reconcile.pull_keys) and at_most_once campaign control sink tests.
+    source: file://ads_source_sink_test.lua
+    method: run
+    modules: [json, registry]
+    imports:
+      test: wippy.test:test
+      ads_pull_core: kickside.google.source:ads_pull_core
+      ads_campaign_control_lib: kickside.google.sink:ads_campaign_control_lib

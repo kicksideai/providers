@@ -1460,3 +1460,220 @@ entries:
       policies: [kickside.google.security:deny_private_search_console_egress]
     imports:
       implementation: kickside.google.traits:search_console_tool_implementation
+
+  # ─── Google Ads ──────────────────────────────────────────────────────
+  - name: ads_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Google Ads Reader
+      public: true
+      icon: tabler:ad-2
+      comment: Reads Google Ads accessible customers, account metadata, campaigns, daily metrics, ad groups, keywords, and validated read-only GAQL queries.
+      tags: [google, google-ads, advertising, marketing, reporting, read-only]
+      web_component: kickside-google-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Google connection component id selected by the trait picker.
+        additionalProperties: false
+    prompt: |
+      Use GoogleAdsRead to inspect Google Ads accounts, campaigns, daily performance
+      metrics, ad groups, search keywords, and strictly read-only SELECT GAQL reports.
+      Select a Google connection with the Manage Google Ads scope
+      (https://www.googleapis.com/auth/adwords). Remember that budgets and costs are
+      denominated in micros (1,000,000 micros equals 1 currency unit) and customer IDs
+      are 10-digit numbers. All actions in this capability are strictly read-only.
+    tools:
+      - kickside.google.traits:ads_read_tool
+
+  - name: ads_writer
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Google Ads Writer
+      public: true
+      icon: tabler:adjustments
+      comment: Approval-gated Google Ads campaign status, daily budget, new campaign budget, and ad group status mutations.
+      tags: [google, google-ads, advertising, marketing, campaigns, budgets, write]
+      web_component: kickside-google-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Google connection component id selected by the trait picker.
+        additionalProperties: false
+    prompt: |
+      Use GoogleAdsWrite to update campaign status, update campaign daily budgets,
+      create new campaign budgets, or update ad group status. Always pair with
+      Google Ads Reader to inspect current campaign status and budgets first. Every
+      write requires explicit human approval, WRITE access on the Google connection,
+      workspace ads_access_mode = read_write, ads_allowed_customer_ids compliance,
+      ads_max_daily_budget_micros cap compliance, and confirm = true. Prefer PAUSED
+      over REMOVED; REMOVED is irreversible and additionally requires allow_remove = true.
+    tools:
+      - kickside.google.traits:ads_write_tool
+
+  - name: preset.ads_reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Google Ads Reader
+      comment: Read-only MCP access to Google Ads reporting, campaigns, ad groups, keywords, and validated SELECT GAQL queries.
+      tool_ids:
+        - kickside.google.traits:ads_read_tool
+
+  - name: preset.ads_operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Google Ads Operator
+      comment: Full Google Ads reporting and GAQL inspection plus approval-gated campaign status, budget, and ad group status mutations.
+      tool_ids:
+        - kickside.google.traits:ads_read_tool
+        - kickside.google.traits:ads_write_tool
+
+  - name: ads_tool_implementation
+    kind: library.lua
+    meta: { comment: Shared implementation behind Google Ads read and write tool entries. }
+    source: file://ads_tool.lua
+    modules: [ctx]
+    imports:
+      tool_result: kickside.contract:tool_result
+      ads: kickside.google.client:ads
+
+  - name: ads_read_tool
+    kind: function.lua
+    security: &ads_tool_security
+      policies:
+        - kickside.google.security:ads_secret_context_dispatch
+        - kickside.google.security:ads_secret_context_read
+        - kickside.google.security:ads_settings_read
+        - kickside.google.security:ads_oauth_and_dev_token
+        - kickside.google.security:ads_http_egress_policy
+        - kickside.google.security:deny_private_http
+        - kickside.google.security:deny_plain_http
+        - kickside.google.security:ads_deny_metadata_http
+    meta:
+      type: tool
+      mcp:
+        required_scopes: [state.read]
+      title: Google Ads Read
+      llm_alias: GoogleAdsRead
+      llm_description: "Read Google Ads API v26 using the selected Google connection (requires Manage Google Ads scope and host GOOGLE_ADS_DEVELOPER_TOKEN). Supports list_accessible_customers, get_customer, list_campaigns, list_ad_groups, list_keywords, get_campaign_metrics (YYYY-MM-DD start_date/end_date), and run_gaql_query (strictly read-only SELECT GAQL with bounded page_size <= 1000). Enforces ads_allowed_customer_ids."
+      input_schema: |
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action"],
+          "properties": {
+            "action": {
+              "type": "string",
+              "description": "The read-only Google Ads action to perform.",
+              "enum": ["list_accessible_customers", "get_customer", "list_campaigns", "list_ad_groups", "list_keywords", "get_campaign_metrics", "run_gaql_query"]
+            },
+            "customer_id": { "type": "string", "description": "10-digit Google Ads customer ID (hyphens optional). Defaults to ads_default_customer_id." },
+            "campaign_id": { "type": "string", "description": "Optional numeric campaign ID filter." },
+            "ad_group_id": { "type": "string", "description": "Optional numeric ad group ID filter." },
+            "status": { "type": "string", "enum": ["ENABLED", "PAUSED", "REMOVED"], "description": "Optional entity status filter." },
+            "include_removed": { "type": "boolean", "description": "Include REMOVED entities when status is omitted (default false)." },
+            "channel_type": { "type": "string", "enum": ["SEARCH", "DISPLAY", "SHOPPING", "HOTEL", "VIDEO", "MULTI_CHANNEL", "LOCAL", "SMART", "PERFORMANCE_MAX", "LOCAL_SERVICES", "TRAVEL", "DEMAND_GEN"], "description": "Optional campaign advertising channel type filter for list_campaigns." },
+            "name_contains": { "type": "string", "maxLength": 128, "description": "Optional substring filter on campaign name for list_campaigns." },
+            "start_date": { "type": "string", "description": "Inclusive YYYY-MM-DD start date for get_campaign_metrics." },
+            "end_date": { "type": "string", "description": "Inclusive YYYY-MM-DD end date for get_campaign_metrics." },
+            "query": { "type": "string", "minLength": 10, "maxLength": 8192, "description": "Strictly read-only SELECT GAQL statement for run_gaql_query." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum rows to return for structured list/metrics actions (max 1000)." },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum rows to return for run_gaql_query (default 100, max 1000)." },
+            "page_token": { "type": "string", "description": "Optional next_page_token from a previous response." }
+          }
+        }
+      output_schema: |
+        {
+          "type": "object",
+          "description": "Google Ads read result. Provider rejections return {success:false,error,status_code}; infrastructure or policy failures return typed errors.",
+          "properties": {
+            "success": { "type": "boolean" },
+            "error": { "type": "string" },
+            "status_code": { "type": "integer" },
+            "customer_id": { "type": "string" },
+            "customer_ids": { "type": "array", "items": { "type": "string" } },
+            "resource_names": { "type": "array", "items": { "type": "string" } },
+            "customer": { "type": "object", "additionalProperties": true },
+            "campaigns": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+            "ad_groups": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+            "keywords": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+            "metrics": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+            "results": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+            "query": { "type": "string" },
+            "count": { "type": "integer" },
+            "truncated": { "type": "boolean" },
+            "next_page_token": { "type": "string" }
+          }
+        }
+    source: file://ads_read_tool.lua
+    method: handler
+    imports:
+      implementation: kickside.google.traits:ads_tool_implementation
+
+  - name: ads_write_tool
+    kind: function.lua
+    security: *ads_tool_security
+    meta:
+      type: tool
+      approval: { required: true, approve_all: true }
+      mcp:
+        required_scopes: [state.read, state.write]
+      title: Google Ads Write
+      llm_alias: GoogleAdsWrite
+      llm_description: "Approval-gated Google Ads API v26 mutations: update_campaign_status, update_campaign_budget, create_campaign_budget, and update_ad_group_status. Requires human approval, WRITE access, workspace ads_access_mode=read_write, ads_allowed_customer_ids compliance, ads_max_daily_budget_micros cap compliance (enforced before HTTP), and confirm=true. REMOVED additionally requires allow_remove=true."
+      input_schema: |
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "confirm"],
+          "properties": {
+            "action": {
+              "type": "string",
+              "description": "The approval-gated Google Ads write action to perform.",
+              "enum": ["update_campaign_status", "update_campaign_budget", "create_campaign_budget", "update_ad_group_status"]
+            },
+            "customer_id": { "type": "string", "description": "10-digit Google Ads customer ID (hyphens optional). Defaults to ads_default_customer_id." },
+            "campaign_id": { "type": "string", "description": "Numeric Google Ads campaign ID (required for update_campaign_status; optional lookup for update_campaign_budget)." },
+            "campaign_budget_id": { "type": "string", "description": "Numeric Google Ads campaignBudget ID for update_campaign_budget." },
+            "ad_group_id": { "type": "string", "description": "Numeric Google Ads ad group ID for update_ad_group_status." },
+            "name": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Budget name for create_campaign_budget." },
+            "amount_micros": { "type": "string", "description": "Daily budget as a positive integer string in micros (1,000,000 micros = 1 currency unit) for update_campaign_budget or create_campaign_budget." },
+            "delivery_method": { "type": "string", "enum": ["STANDARD"], "description": "Delivery method for create_campaign_budget (defaults to STANDARD)." },
+            "explicitly_shared": { "type": "boolean", "description": "Whether the created campaign budget is shared across campaigns (default false)." },
+            "status": { "type": "string", "enum": ["ENABLED", "PAUSED", "REMOVED"], "description": "Target status for update_campaign_status or update_ad_group_status (prefer ENABLED or PAUSED)." },
+            "allow_remove": { "type": "boolean", "description": "Must be true in addition to confirm=true when setting status to REMOVED." },
+            "confirm": { "type": "boolean", "description": "Must be true to execute any Google Ads mutation." }
+          }
+        }
+      output_schema: |
+        {
+          "type": "object",
+          "description": "Google Ads mutation result. Provider rejections return {success:false,error,status_code}; guardrail or authorization failures return typed errors.",
+          "properties": {
+            "success": { "type": "boolean" },
+            "error": { "type": "string" },
+            "status_code": { "type": "integer" },
+            "customer_id": { "type": "string" },
+            "campaign_id": { "type": "string" },
+            "campaign_budget_id": { "type": "string" },
+            "ad_group_id": { "type": "string" },
+            "resource_name": { "type": "string" },
+            "name": { "type": "string" },
+            "status": { "type": "string" },
+            "amount_micros": { "type": "string" },
+            "delivery_method": { "type": "string" },
+            "explicitly_shared": { "type": "boolean" }
+          }
+        }
+    source: file://ads_write_tool.lua
+    method: handler
+    imports:
+      implementation: kickside.google.traits:ads_tool_implementation

@@ -61,6 +61,9 @@ type Connection = {
 type RequestOptions = {
     deadline: string?,
     max_response_body: number?,
+    timeout: string?,
+    headers: { [string]: string }?,
+    redact_secrets: { string }?,
 }
 
 type SearchConsoleArgs = {

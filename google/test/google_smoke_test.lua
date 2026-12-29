@@ -154,6 +154,8 @@ local function define_tests()
                 "kickside.google.traits:contacts_reader",
                 "kickside.google.traits:analytics_reader",
                 "kickside.google.traits:search_console_reader",
+                "kickside.google.traits:ads_reader",
+                "kickside.google.traits:ads_writer",
             }) do
                 local t = get(id)
                 test.eq(meta(t).type, "agent.trait")
@@ -178,6 +180,8 @@ local function define_tests()
                 "kickside.google.traits:contacts_read_tool",
                 "kickside.google.traits:analytics_read_tool",
                 "kickside.google.traits:search_console_read_tool",
+                "kickside.google.traits:ads_read_tool",
+                "kickside.google.traits:ads_write_tool",
             }) do
                 local schema = tostring(value(get(id), "input_schema") or "")
                 test.is_nil(schema:find("component_id", 1, true), id .. " exposes component_id")
@@ -206,6 +210,8 @@ local function define_tests()
                 "kickside.google.traits:contacts_read_tool",
                 "kickside.google.traits:analytics_read_tool",
                 "kickside.google.traits:search_console_read_tool",
+                "kickside.google.traits:ads_read_tool",
+                "kickside.google.traits:ads_write_tool",
             }) do
                 local imports = value(get(id), "imports") or {}
                 test.is_nil(imports.tool_results, id .. " imports result_window")
@@ -239,6 +245,7 @@ local function define_tests()
                 "https://www.googleapis.com/auth/contacts.readonly",
                 "https://www.googleapis.com/auth/analytics.readonly",
                 "https://www.googleapis.com/auth/webmasters.readonly",
+                "https://www.googleapis.com/auth/adwords",
             }) do
                 test.is_true(scopes[scope] == true, "missing Google scope: " .. scope)
             end
@@ -253,6 +260,7 @@ local function define_tests()
             test.is_true(defaults["https://www.googleapis.com/auth/userinfo.email"] == true)
             test.is_false(defaults["https://www.googleapis.com/auth/gmail.readonly"] == true)
             test.is_false(defaults["https://www.googleapis.com/auth/drive"] == true)
+            test.is_false(defaults["https://www.googleapis.com/auth/adwords"] == true)
         end)
 
         test.it("publishes a reusable Calendar upcoming-events source", function()

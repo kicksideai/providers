@@ -247,3 +247,153 @@ entries:
             "required":["file_id","drive_id","version"]}},
           "required":["source","component_id","ref"]}},
         "required":["attachment","source_version"]}
+
+  # ─── Google Ads Pullable Sources ─────────────────────────────────────
+  - name: ads_pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable and reconcile.pull_keys implementation for Google Ads campaigns, campaign daily metrics (3-day trailing attribution lookback, <= 256 KiB bounded cursor), and ad groups.
+    source: file://ads_pull_core.lua
+    modules: [ctx, hash, json, time]
+    imports:
+      ads: kickside.google.client:ads
+      ads_gaql: kickside.google.client:ads_gaql
+
+  - name: pull_ads_campaigns
+    kind: function.lua
+    security: &ads_source_security
+      policies:
+        - kickside.google.security:ads_secret_context_dispatch
+        - kickside.google.security:ads_secret_context_read
+        - kickside.google.security:ads_settings_read
+        - kickside.google.security:ads_oauth_and_dev_token
+        - kickside.google.security:ads_http_egress_policy
+        - kickside.google.security:deny_private_http
+        - kickside.google.security:deny_plain_http
+        - kickside.google.security:ads_deny_metadata_http
+    source: file://pull_ads.lua
+    method: campaigns
+    imports: &ads_pull_imports
+      implementation: kickside.google.source:ads_pull_core
+
+  - { name: pull_ads_campaigns_keys, kind: function.lua, security: *ads_source_security, source: file://pull_ads.lua, method: campaigns_keys, imports: *ads_pull_imports }
+  - { name: pull_ads_campaign_daily_metrics, kind: function.lua, security: *ads_source_security, source: file://pull_ads.lua, method: campaign_daily_metrics, imports: *ads_pull_imports }
+  - { name: pull_ads_ad_groups, kind: function.lua, security: *ads_source_security, source: file://pull_ads.lua, method: ad_groups, imports: *ads_pull_imports }
+  - { name: pull_ads_ad_groups_keys, kind: function.lua, security: *ads_source_security, source: file://pull_ads.lua, method: ad_groups_keys, imports: *ads_pull_imports }
+
+  - name: ads_campaigns_source
+    kind: contract.binding
+    meta:
+      title: Google Ads Campaigns
+      icon: tabler:speakerphone
+      comment: Pull Google Ads campaigns and linked daily budgets via paginated googleAds:search with deterministic version fingerprints and key reconciliation.
+      provider: google
+      group: Marketing
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.google.source:pull_ads_campaigns
+
+  - name: ads_campaign_daily_metrics_source
+    kind: contract.binding
+    meta:
+      title: Google Ads Campaign Daily Metrics
+      icon: tabler:chart-bar
+      comment: Pull daily Google Ads campaign performance metrics incrementally by segments.date with a 3-day trailing attribution lookback window and bounded fingerprint deduplication.
+      provider: google
+      group: Marketing
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.google.source:pull_ads_campaign_daily_metrics
+
+  - name: ads_ad_groups_source
+    kind: contract.binding
+    meta:
+      title: Google Ads Ad Groups
+      icon: tabler:layers-linked
+      comment: Pull Google Ads ad groups via paginated googleAds:search with deterministic version fingerprints and key reconciliation.
+      provider: google
+      group: Marketing
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.google.source:pull_ads_ad_groups
+
+  - name: google_ads_campaigns
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Google Ads Campaigns
+      comment: Stream campaigns and daily budgets from a Google Ads customer account over a Google OAuth connection with complete pagination and key reconciliation.
+      icon: tabler:speakerphone
+    binding: kickside.google.source:ads_campaigns_source
+    reconcile:
+      pull_keys: kickside.google.source:pull_ads_campaigns_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: google
+        title: Google connection
+      customer_id:
+        picker: wc-schema-form
+        required: false
+        title: Customer ID (10 digits)
+        description: Optional 10-digit Google Ads customer ID override (defaults to ads_default_customer_id).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"google"},"resource":{"type":"string","const":"google_ads_campaigns"},"customer_id":{"type":"string"},"campaign_id":{"type":"string"},"resource_name":{"type":["string","null"]},"name":{"type":["string","null"]},"status":{"type":["string","null"]},"advertising_channel_type":{"type":["string","null"]},"bidding_strategy_type":{"type":["string","null"]},"start_date_time":{"type":["string","null"]},"end_date_time":{"type":["string","null"]},"campaign_budget_id":{"type":["string","null"]},"campaign_budget_resource_name":{"type":["string","null"]},"campaign_budget_name":{"type":["string","null"]},"daily_budget_micros":{"type":["string","null"]},"budget_delivery_method":{"type":["string","null"]}},"required":["provider","resource","customer_id","campaign_id"]}'
+
+  - name: google_ads_campaign_daily_metrics
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Google Ads Campaign Daily Metrics
+      comment: Stream daily campaign impressions, clicks, cost_micros, conversions, and CTR with incremental segments.date watermark and 3-day trailing attribution lookback.
+      icon: tabler:chart-bar
+    binding: kickside.google.source:ads_campaign_daily_metrics_source
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: google
+        title: Google connection
+      customer_id:
+        picker: wc-schema-form
+        required: false
+        title: Customer ID (10 digits)
+        description: Optional 10-digit Google Ads customer ID override (defaults to ads_default_customer_id).
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill Since (YYYY-MM-DD)
+        description: Optional initial segments.date lower bound (defaults to 30 days ago UTC).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"google"},"resource":{"type":"string","const":"google_ads_campaign_daily_metrics"},"customer_id":{"type":"string"},"campaign_id":{"type":"string"},"campaign_resource_name":{"type":["string","null"]},"campaign_name":{"type":["string","null"]},"campaign_status":{"type":["string","null"]},"advertising_channel_type":{"type":["string","null"]},"date":{"type":"string"},"impressions":{"type":"string"},"clicks":{"type":"string"},"cost_micros":{"type":"string"},"interactions":{"type":"string"},"conversions":{"type":"number"},"conversions_value":{"type":"number"},"ctr":{"type":"number"},"average_cpc_micros":{"type":"string"}},"required":["provider","resource","customer_id","campaign_id","date","impressions","clicks","cost_micros"]}'
+
+  - name: google_ads_ad_groups
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Google Ads Ad Groups
+      comment: Stream ad groups from a Google Ads customer account over a Google OAuth connection with complete pagination and key reconciliation.
+      icon: tabler:layers-linked
+    binding: kickside.google.source:ads_ad_groups_source
+    reconcile:
+      pull_keys: kickside.google.source:pull_ads_ad_groups_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: google
+        title: Google connection
+      customer_id:
+        picker: wc-schema-form
+        required: false
+        title: Customer ID (10 digits)
+        description: Optional 10-digit Google Ads customer ID override (defaults to ads_default_customer_id).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"google"},"resource":{"type":"string","const":"google_ads_ad_groups"},"customer_id":{"type":"string"},"ad_group_id":{"type":"string"},"resource_name":{"type":["string","null"]},"name":{"type":["string","null"]},"status":{"type":["string","null"]},"type":{"type":["string","null"]},"cpc_bid_micros":{"type":["string","null"]},"cpm_bid_micros":{"type":["string","null"]},"target_cpa_micros":{"type":["string","null"]},"campaign_id":{"type":["string","null"]},"campaign_name":{"type":["string","null"]},"campaign_status":{"type":["string","null"]}},"required":["provider","resource","customer_id","ad_group_id"]}'

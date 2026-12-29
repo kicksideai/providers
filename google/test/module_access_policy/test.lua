@@ -108,6 +108,53 @@ local function define_tests()
                 test.eq(importer_access:evaluate(actor, "funcs.call", resource), "allow", resource)
             end
         end)
+        test.it("excludes Google Ads tools, traits, and private developer token from module_access and grants Ads via tool_access policies", function()
+            local actor = security.new_actor("module-member", {})
+            local module_access = assert(security.policy("kickside.google.security:module_access"))
+            local module_runtime = assert(security.policy("kickside.google.security:module_runtime"))
+            local ads_reader = assert(security.policy("kickside.google.security:ads_reader_access"))
+            local ads_operator = assert(security.policy("kickside.google.security:ads_operator_access"))
+
+            -- Private developer token env var MUST NEVER be in module_access or module_runtime
+            test.eq(module_access:evaluate(actor, "env.get", "kickside.google:ads_developer_token"), "undefined")
+            test.eq(module_access:evaluate(actor, "registry.get", "kickside.google:ads_developer_token"), "undefined")
+            test.eq(module_runtime:evaluate(actor, "env.get", "kickside.google:ads_developer_token"), "undefined")
+
+            for _, resource in ipairs({
+                "kickside.google.traits:ads_reader",
+                "kickside.google.traits:ads_read_tool",
+                "kickside.google.traits:preset.ads_reader",
+            }) do
+                test.eq(module_access:evaluate(actor, "funcs.call", resource), "undefined", resource)
+                test.eq(module_runtime:evaluate(actor, "funcs.call", resource), "undefined", resource)
+                test.eq(ads_reader:evaluate(actor, "funcs.call", resource), "allow", resource)
+                test.eq(ads_operator:evaluate(actor, "funcs.call", resource), "allow", resource)
+            end
+
+            for _, resource in ipairs({
+                "kickside.google.traits:ads_writer",
+                "kickside.google.traits:ads_write_tool",
+                "kickside.google.traits:preset.ads_operator",
+            }) do
+                test.eq(module_access:evaluate(actor, "funcs.call", resource), "undefined", resource)
+                test.eq(module_runtime:evaluate(actor, "funcs.call", resource), "undefined", resource)
+                test.eq(ads_reader:evaluate(actor, "funcs.call", resource), "undefined", resource)
+                test.eq(ads_operator:evaluate(actor, "funcs.call", resource), "allow", resource)
+            end
+
+            -- ads_settings_read MUST NOT grant admin list_settings.endpoint
+            local settings_read = assert(security.policy("kickside.google.security:ads_settings_read"))
+            test.eq(settings_read:evaluate(actor, "funcs.call", "kickside.settings:get_namespace"), "allow")
+            test.eq(settings_read:evaluate(actor, "access", "kickside.settings:list_settings.endpoint"), "undefined")
+            test.eq(settings_read:evaluate(actor, "funcs.call", "kickside.settings:list_settings.endpoint"), "undefined")
+
+            -- ads_http_egress_policy allows strictly https://googleads.googleapis.com(:443)?/v<N>/
+            local egress = assert(security.policy("kickside.google.security:ads_http_egress_policy"))
+            test.eq(egress:evaluate(actor, "http_client.request", "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers"), "allow")
+            test.eq(egress:evaluate(actor, "http_client.request", "https://googleads.googleapis.com:443/v26/customers/1234567890/googleAds:search"), "allow")
+            test.eq(egress:evaluate(actor, "http_client.request", "https://evil.example.com/v26/customers:listAccessibleCustomers"), "undefined")
+            test.eq(egress:evaluate(actor, "http_client.request", "http://googleads.googleapis.com/v26/customers:listAccessibleCustomers"), "undefined")
+        end)
     end)
 end
 local run_cases = test.run_cases(define_tests)

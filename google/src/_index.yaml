@@ -19,7 +19,7 @@ entries:
     readme: file://README.md
     meta:
       title: KickSide Google
-      comment: Google OAuth connection provider for Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics and Search Console.
+      comment: Google OAuth connection provider for Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics, Search Console, and Google Ads.
 
   - name: dep.kickside.contract
     kind: ns.dependency
@@ -143,6 +143,8 @@ entries:
         path: .storage
       - entry: kickside.google:client_secret
         path: .storage
+      - entry: kickside.google:ads_developer_token
+        path: .storage
 
   # ─── Credentials (env-backed) ────────────────────────────────────────
   - name: client_id
@@ -159,6 +161,14 @@ entries:
       comment: Google OAuth client secret.
       icon: tabler:brand-google
     variable: GOOGLE_CLIENT_SECRET
+
+  - name: ads_developer_token
+    kind: env.variable
+    meta:
+      private: true
+      comment: Optional Google Ads API developer token (sent in the developer-token HTTP header on Google Ads API requests).
+      icon: tabler:brand-google
+    variable: GOOGLE_ADS_DEVELOPER_TOKEN
 
   # ─── Credentials (settings-backed, encrypted, admin-editable) ────────
   # Declared as kickside.settings:definition entries of value_type secret, so
@@ -193,15 +203,168 @@ entries:
     scope: global
     editable: true
 
+  # ─── Google Ads workspace guardrails (admin-controlled, non-secret) ──
+  - name: validate_ads_access_mode
+    kind: function.lua
+    meta:
+      comment: Validates Google Ads ads_access_mode workspace setting as read_only or read_write.
+    source: file://ads_settings_validate.lua
+    method: ads_access_mode
+    imports: &ads_validate_imports
+      ads_gaql: kickside.google.client:ads_gaql
+
+  - name: validate_ads_default_customer_id
+    kind: function.lua
+    meta:
+      comment: Validates optional Google Ads 10-digit ads_default_customer_id setting.
+    source: file://ads_settings_validate.lua
+    method: ads_default_customer_id
+    imports: *ads_validate_imports
+
+  - name: validate_ads_login_customer_id
+    kind: function.lua
+    meta:
+      comment: Validates optional Google Ads 10-digit MCC ads_login_customer_id setting.
+    source: file://ads_settings_validate.lua
+    method: ads_login_customer_id
+    imports: *ads_validate_imports
+
+  - name: validate_ads_allowed_customer_ids
+    kind: function.lua
+    meta:
+      comment: Validates optional comma-separated 10-digit ads_allowed_customer_ids allowlist setting.
+    source: file://ads_settings_validate.lua
+    method: ads_allowed_customer_ids
+    imports: *ads_validate_imports
+
+  - name: validate_ads_max_daily_budget_micros
+    kind: function.lua
+    meta:
+      comment: Validates optional positive integer ads_max_daily_budget_micros financial cap setting.
+    source: file://ads_settings_validate.lua
+    method: ads_max_daily_budget_micros
+    imports: *ads_validate_imports
+
+  - name: validate_ads_timeout_seconds
+    kind: function.lua
+    meta:
+      comment: Validates Google Ads ads_timeout_seconds setting strictly between 5 and 120.
+    source: file://ads_settings_validate.lua
+    method: ads_timeout_seconds
+    imports: *ads_validate_imports
+
+  - name: setting_ads_access_mode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Google Ads workspace access mode (read_only or read_write).
+    namespace: kickside.google
+    key: ads_access_mode
+    value_type: string
+    default: read_only
+    title: Google Ads Access Mode
+    order: 30
+    description: Workspace default access mode for Google Ads (read_only or read_write). Defaults to read_only; per-connection settings can only tighten read_write to read_only.
+    scope: global
+    editable: true
+    schema:
+      type: string
+      enum: [read_only, read_write]
+    validate_func: kickside.google:validate_ads_access_mode
+
+  - name: setting_ads_default_customer_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Optional default 10-digit Google Ads customer ID.
+    namespace: kickside.google
+    key: ads_default_customer_id
+    value_type: string
+    default: ""
+    title: Google Ads Default Customer ID
+    order: 40
+    description: Optional default 10-digit Google Ads customer ID (for example 123-456-7890) used when callers omit customer_id.
+    scope: global
+    editable: true
+    validate_func: kickside.google:validate_ads_default_customer_id
+
+  - name: setting_ads_login_customer_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Optional 10-digit Google Ads MCC login-customer-id header.
+    namespace: kickside.google
+    key: ads_login_customer_id
+    value_type: string
+    default: ""
+    title: Google Ads Manager Account ID (login-customer-id)
+    order: 50
+    description: Optional 10-digit Google Ads Manager (MCC) customer ID sent in the login-customer-id header when accessing managed accounts.
+    scope: global
+    editable: true
+    validate_func: kickside.google:validate_ads_login_customer_id
+
+  - name: setting_ads_allowed_customer_ids
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Optional comma-separated allowlist of permitted 10-digit Google Ads customer IDs.
+    namespace: kickside.google
+    key: ads_allowed_customer_ids
+    value_type: string
+    default: ""
+    title: Google Ads Allowed Customer IDs
+    order: 60
+    description: Optional comma-separated allowlist of 10-digit Google Ads customer IDs permitted for read, write, source, and sink operations.
+    scope: global
+    editable: true
+    validate_func: kickside.google:validate_ads_allowed_customer_ids
+
+  - name: setting_ads_max_daily_budget_micros
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Optional positive integer max daily budget cap in micros enforced before Google Ads budget mutations.
+    namespace: kickside.google
+    key: ads_max_daily_budget_micros
+    value_type: string
+    default: ""
+    title: Google Ads Max Daily Budget Cap (micros)
+    order: 70
+    description: Optional positive integer cap in account currency micros enforced before any campaign budget mutation (1,000,000 micros = 1 currency unit).
+    scope: global
+    editable: true
+    validate_func: kickside.google:validate_ads_max_daily_budget_micros
+
+  - name: setting_ads_timeout_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Outbound Google Ads REST API HTTP timeout in seconds (5..120).
+    namespace: kickside.google
+    key: ads_timeout_seconds
+    value_type: int
+    default: 30
+    title: Google Ads Request Timeout (seconds)
+    order: 80
+    description: Outbound Google Ads REST API HTTP timeout in seconds (strictly 5 to 120, default 30).
+    scope: global
+    editable: true
+    schema:
+      type: integer
+      minimum: 5
+      maximum: 120
+    validate_func: kickside.google:validate_ads_timeout_seconds
+
   # ─── The provider (discovered by kickside/oauth) ─────────────────────
   - name: google
     kind: registry.entry
     meta:
       type: component
       title: Google
-      comment: Connect Google to sync Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics and Search Console.
+      comment: Connect Google to sync Gmail, Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics, Search Console, and Google Ads.
       group: Productivity
-      tags: [email, storage, calendar, productivity, documents, presentations, contacts, analytics, search-console]
+      tags: [email, storage, calendar, productivity, documents, presentations, contacts, analytics, search-console, google-ads, advertising]
       class:
         - connection
         - oauth_connection
@@ -210,7 +373,7 @@ entries:
       component:
         icon: tabler:brand-google
       oauth_provider: google
-    description: Connect to Google services to access Gmail, Google Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics and Search Console.
+    description: Connect to Google services to access Gmail, Google Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics, Search Console, and Google Ads.
     depends_on:
       - kickside.google:client_id
       - kickside.google:client_secret
@@ -305,6 +468,9 @@ entries:
       - name: Read Search Console
         description: View Search Console data for your verified sites.
         scope: https://www.googleapis.com/auth/webmasters.readonly
+      - name: Manage Google Ads
+        description: Read and manage Google Ads campaigns, ad groups, and reporting.
+        scope: https://www.googleapis.com/auth/adwords
 
   - name: settings_block
     kind: registry.entry
@@ -334,6 +500,7 @@ entries:
       sheets: https://sheets.googleapis.com/v4/spreadsheets
       analytics_admin: https://analyticsadmin.googleapis.com/v1beta
       analytics_data: https://analyticsdata.googleapis.com/v1beta
+      ads: https://googleads.googleapis.com/v26
       search_console: https://www.googleapis.com/webmasters/v3
       search_console_inspection: https://searchconsole.googleapis.com/v1
       gmail: https://gmail.googleapis.com/gmail/v1/users/me
@@ -380,6 +547,15 @@ entries:
     targets:
     - entry: kickside.google:endpoints
       path: .endpoints.analytics_data
+  - name: endpoint_ads
+    kind: ns.requirement
+    meta:
+      comment: Instance Google Ads REST API v26 endpoint.
+      description: Instance Google Ads REST API v26 endpoint.
+    default: https://googleads.googleapis.com/v26
+    targets:
+    - entry: kickside.google:endpoints
+      path: .endpoints.ads
   - name: endpoint_search_console
     kind: ns.requirement
     meta:

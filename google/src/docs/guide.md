@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 # Google Workspace Connector Guide
 
-Connect Gmail, Google Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics, and Search Console to KickSide agents, shared Mailbox consumers, Workflows, and Data Sync automations over Google OAuth 2.0.
+Connect Gmail, Google Drive, Calendar, Docs, Sheets, Slides, Contacts, Analytics, Search Console, and Google Ads to KickSide agents, shared Mailbox consumers, Workflows, and Data Sync automations over Google OAuth 2.0.
 
 ## Authentication and Scopes
 
@@ -12,6 +12,7 @@ Default sign-in scopes stay minimal (`openid`, `userinfo.profile`, `userinfo.ema
 - **Gmail Read and Shared Mailbox Driver**: `https://www.googleapis.com/auth/gmail.readonly` (read messages, threads, labels, attachments, and incremental `historyId` changes without modifying unread state).
 - **Gmail Drafts and Write**: `https://www.googleapis.com/auth/gmail.compose` or `https://www.googleapis.com/auth/gmail.modify` (create, update, and delete Gmail drafts; draft operations strictly reject CR/LF/NUL header injection and enforce a 500-recipient limit).
 - **Drive, Docs, Sheets, Slides, Calendar, Contacts, Analytics, Search Console**: opt-in read-only or write scopes selected during OAuth authorization.
+- **Google Ads**: opt-in `https://www.googleapis.com/auth/adwords` scope (**Manage Google Ads**), paired with a host-configured private `GOOGLE_ADS_DEVELOPER_TOKEN` environment variable.
 
 ## Shared Mailbox Driver (`kickside.mailbox:driver`)
 
@@ -32,3 +33,29 @@ Implemented driver methods:
 - **Exact-ID access policies**: `kickside.google.security:module_access` and `module_runtime` enumerate exact resource IDs with zero wildcard grants and exclude private secrets and separately gated capabilities (`search_console_reader`, `sheets_importer`).
 - **Connection isolation**: every mailbox driver method validates caller `READ` access via `component.validate_access`, confirms `meta.provider == "google"`, hides unauthorized or foreign-provider connections as `NOT_FOUND`, and fails closed when Gmail scopes are missing.
 - **Egress protection and secret redaction**: every outbound mailbox HTTP function attaches service-only `deny_private_http` and `deny_plain_http` policies; the shared Google transport scrubs OAuth Bearer tokens and suppresses raw 5xx response bodies.
+
+## Google Ads (REST API v26)
+
+Google Ads shares the same `kickside.google:google` OAuth 2.0 connection and `kickside.google.client:transport` stack as Gmail, Drive, Calendar, Analytics, and Search Console.
+
+### Setup and Credentials
+
+- Authorize a Google OAuth connection with the opt-in **Manage Google Ads** scope (`https://www.googleapis.com/auth/adwords`).
+- Provide `GOOGLE_ADS_DEVELOPER_TOKEN` in private host environment storage (`kickside.google:ads_developer_token`, `meta.private: true`). The developer token is never stored in or read from connection `private_context`. Existing Google installations that do not use Google Ads continue working without setting `GOOGLE_ADS_DEVELOPER_TOKEN`.
+- Configure optional workspace guardrails under Settings, Integrations, Google (`kickside.google` namespace): `ads_access_mode` (defaults to `read_only`), `ads_default_customer_id`, `ads_login_customer_id` (MCC header), `ads_allowed_customer_ids` (comma-separated 10-digit customer ID allowlist), `ads_max_daily_budget_micros` (positive integer daily budget cap in micros), and `ads_timeout_seconds` (5 to 120 seconds).
+
+### Tighten-Only Safety Guardrails
+
+Workspace administrator settings act as a hard ceiling over optional per-connection `private_context` overrides:
+
+- **Access mode**: when workspace `ads_access_mode` is `read_only`, writes stay blocked even if a connection sets `read_write`. Per-connection settings can only tighten `read_write` to `read_only`.
+- **Customer allowlist**: when workspace `ads_allowed_customer_ids` is set, per-connection allowlists are intersected with the workspace allowlist and fail closed on an empty intersection.
+- **Daily budget cap**: when both workspace and per-connection `ads_max_daily_budget_micros` are set, the smaller cap applies and is enforced before dispatching any HTTP request.
+- **Fail-closed OAuth state**: Google Ads rejects missing, empty, or non-`connected` OAuth states and fails closed on any `get_runtime_context` error.
+
+### Tools, Pullable Sources, and Campaign Control Sink
+
+- **Google Ads Reader (`GoogleAdsRead`)**: gated by `kickside.google.security:ads_reader_access`, supporting `list_accessible_customers`, `get_customer`, `list_campaigns`, `list_ad_groups`, `list_keywords`, `get_campaign_metrics`, and strictly validated read-only `SELECT` `run_gaql_query`.
+- **Google Ads Writer (`GoogleAdsWrite`)**: gated by `kickside.google.security:ads_operator_access` with `approval: { required: true, approve_all: true }` and mandatory `confirm: true`, supporting `update_campaign_status`, `update_campaign_budget`, `create_campaign_budget`, and `update_ad_group_status` (`REMOVED` additionally requires `allow_remove: true`).
+- **Pullable Data Sync sources**: `google_ads_campaigns` (paginated + `reconcile.pull_keys`), `google_ads_campaign_daily_metrics` (incremental `segments.date` watermark with 3-day trailing attribution lookback and a bounded cursor capped at 256 KiB), and `google_ads_ad_groups` (paginated + `reconcile.pull_keys`).
+- **Writable Campaign Control sink**: `google_ads_campaign_control` (`upsert`, `at_most_once`) applies campaign status (`ENABLED` or `PAUSED`) and daily budget updates idempotently with pause-first and enable-budget-first ordering, `partial_mutation` failure reporting, structured pre-send `permission_denied` errors, and `UNCERTAIN` handling on ambiguous 2xx responses.
