@@ -7,8 +7,10 @@ entries:
     meta:
       type: mcp.preset
       title: Microsoft 365 Reader
-      comment: Read Outlook Mail, Calendar, and OneDrive through Microsoft 365 Reader.
+      comment: Read-only access to Outlook Mail, Calendar, and OneDrive through Microsoft 365 Reader.
       icon: tabler:brand-windows
+      tool_ids:
+        - kickside.microsoft.traits:read_tool
     access_mode: traits
     scopes:
       - state.read
@@ -17,13 +19,17 @@ entries:
         - kickside.microsoft.traits:reader
     default_active:
       - kickside.microsoft.traits:reader
+
   - name: operator
     kind: registry.entry
     meta:
       type: mcp.preset
       title: Microsoft 365 Operator
-      comment: Read and perform approval-gated Outlook Mail and Calendar mutations.
+      comment: Read access plus approval-gated Outlook Mail and Calendar mutations.
       icon: tabler:brand-windows
+      tool_ids:
+        - kickside.microsoft.traits:read_tool
+        - kickside.microsoft.traits:write_tool
     access_mode: traits
     scopes:
       - state.read
@@ -35,3 +41,57 @@ entries:
     default_active:
       - kickside.microsoft.traits:reader
       - kickside.microsoft.traits:operator
+
+  - name: mail_reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Microsoft 365 Mail Reader
+      comment: Domain-scoped read-only access to Outlook Mail folders, messages, search, and attachments.
+      icon: tabler:mail
+      tool_ids:
+        - kickside.microsoft.traits:mail_read_tool
+    access_mode: traits
+    scopes:
+      - state.read
+    trait_filter:
+      include_ids:
+        - kickside.microsoft.traits:mail_reader
+    default_active:
+      - kickside.microsoft.traits:mail_reader
+
+  - name: calendar_reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Microsoft 365 Calendar Reader
+      comment: Domain-scoped read-only access to Outlook calendars and events.
+      icon: tabler:calendar
+      tool_ids:
+        - kickside.microsoft.traits:calendar_read_tool
+    access_mode: traits
+    scopes:
+      - state.read
+    trait_filter:
+      include_ids:
+        - kickside.microsoft.traits:calendar_reader
+    default_active:
+      - kickside.microsoft.traits:calendar_reader
+
+  - name: files_reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Microsoft 365 OneDrive Reader
+      comment: Domain-scoped read-only access to OneDrive folders, files, and search.
+      icon: tabler:folder
+      tool_ids:
+        - kickside.microsoft.traits:files_read_tool
+    access_mode: traits
+    scopes:
+      - state.read
+    trait_filter:
+      include_ids:
+        - kickside.microsoft.traits:files_reader
+    default_active:
+      - kickside.microsoft.traits:files_reader

@@ -6,7 +6,7 @@ entries:
     readme: file://README.md
     meta:
       title: KickSide Notion
-      comment: Notion HTTP connection provider with OAuth and separate reader/writer capabilities.
+      comment: Notion HTTP connection provider (API 2025-09-03) with OAuth, typed kickside.notion:client contract, pullable Automation Sources (pages & data sources), MCP presets, and role-tiered reader/writer/manager capabilities.
   - name: dep.kickside.component
     kind: ns.dependency
     component: kickside/component
@@ -77,3 +77,32 @@ entries:
         path: .storage
       - entry: kickside.notion.oauth:client_secret
         path: .storage
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Notion API client contract bound to a Notion connection component so Workflows, Dashboards, and downstream modules invoke Notion without reading tokens.
+    methods:
+      - name: run_read
+        description: Dispatch a read-only Notion API action (requires READ access on the bound connection).
+      - name: run_write
+        description: Dispatch a mutating Notion API action (requires WRITE access on the bound connection).
+      - name: search
+        description: Search Notion pages and data sources visible to the bound connection.
+      - name: get_page
+        description: Read a Notion page record by page_id.
+      - name: get_page_markdown
+        description: Read a Notion page body as Markdown by page_id.
+      - name: query_data_source
+        description: Query rows from a Notion data source by data_source_id.
+      - name: list_block_children
+        description: List child blocks of a Notion page or block by block_id.
+      - name: create_page
+        description: Create a Notion page (requires WRITE access on the bound connection).
+      - name: update_page
+        description: Update a Notion page's properties or archive state (requires WRITE access on the bound connection).
+      - name: update_page_markdown
+        description: Update a Notion page's Markdown content (requires WRITE access on the bound connection).
+      - name: append_block_children
+        description: Append child blocks to a Notion page or block (requires WRITE access on the bound connection).
+      - name: create_comment
+        description: Create a comment on a Notion page or discussion (requires WRITE access on the bound connection).

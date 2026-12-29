@@ -310,3 +310,13 @@ entries:
     modules: [contract, security, registry, sql, uuid]
     imports:
       test: wippy.test:test
+
+  - name: parity_test
+    kind: function.lua
+    meta: {type: test, suite: slack}
+    source: file://parity_test.lua
+    method: run
+    modules: [registry]
+    imports:
+      test: wippy.test:test
+      pull_core: kickside.slack.source:pull_core

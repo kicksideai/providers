@@ -255,3 +255,22 @@ entries:
     imports:
       test: wippy.test:test
       component: kickside.component:component
+  - name: microsoft_parity_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: microsoft
+    source: file://microsoft_parity_test.lua
+    method: run
+    security:
+      actor: { id: "6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e16" }
+      policies: [app:user]
+    modules:
+      - funcs
+      - json
+      - registry
+      - security
+      - uuid
+    imports:
+      test: wippy.test:test
+      pull_core: kickside.microsoft.source:pull_core

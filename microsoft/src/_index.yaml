@@ -7,7 +7,7 @@ entries:
     readme: file://README.md
     meta:
       title: KickSide Microsoft 365
-      comment: Microsoft Graph v1.0 connection provider for Outlook Mail, Calendar, and OneDrive with mailbox driver methods and separate reader/operator capabilities.
+      comment: Microsoft Graph v1.0 connection provider for Outlook Mail, Calendar, and OneDrive with typed kickside.microsoft:client contract, pullable Automation Sources, mailbox driver methods, MCP presets, and role/domain-tiered capabilities.
   - name: dep.kickside.component
     kind: ns.dependency
     component: kickside/component
@@ -78,3 +78,44 @@ entries:
         path: .storage
       - entry: kickside.microsoft.oauth:client_secret
         path: .storage
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Microsoft 365 Graph client contract bound to a Microsoft connection component so Workflows, Dashboards, and downstream modules call Microsoft Graph without touching OAuth or access tokens.
+    methods:
+      - name: run_read
+        description: Dispatch a read-only Microsoft Graph action (requires READ access on the bound connection).
+      - name: run_write
+        description: Dispatch a mutating Microsoft Graph action (requires WRITE access on the bound connection).
+      - name: get_profile
+        description: Fetch the connected Microsoft 365 user profile.
+      - name: list_mail_folders
+        description: List Outlook mail folders for the bound connection.
+      - name: list_messages
+        description: List or search Outlook mail messages for the bound connection.
+      - name: get_message
+        description: Read a single Outlook mail message by id.
+      - name: list_calendars
+        description: List Outlook calendars for the bound connection.
+      - name: list_events
+        description: List Outlook Calendar events for the bound connection.
+      - name: get_event
+        description: Read a single Outlook Calendar event by id.
+      - name: list_drive_items
+        description: List OneDrive items in root or a specified folder_id.
+      - name: search_drive
+        description: Search OneDrive files and folders by query.
+      - name: get_drive_item
+        description: Read metadata for a single OneDrive item by id.
+      - name: send_mail
+        description: Send an Outlook email (requires WRITE access on the bound connection).
+      - name: create_draft
+        description: Create an Outlook draft email (requires WRITE access on the bound connection).
+      - name: move_message
+        description: Move an Outlook message to another folder (requires WRITE access on the bound connection).
+      - name: create_event
+        description: Create an Outlook Calendar event (requires WRITE access on the bound connection).
+      - name: update_event
+        description: Update an Outlook Calendar event (requires WRITE access on the bound connection).
+      - name: delete_event
+        description: Delete an Outlook Calendar event (requires WRITE access on the bound connection).

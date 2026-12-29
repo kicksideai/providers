@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.microsoft.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared pullable implementation for Microsoft 365 Outlook Mail, Calendar, and OneDrive Automation Sources.
+    source: file://pull_core.lua
+    modules: [ctx]
+    imports:
+      component: kickside.component:component
+      graph: kickside.microsoft.client:graph
+      http: kickside.microsoft.client:http
+      service: kickside.microsoft.client:service
+
+  - name: pull_messages
+    kind: function.lua
+    security: &source_http_security
+      policies:
+        - kickside.microsoft.security:secret_context_dispatch
+        - kickside.microsoft.security:secret_context_read
+        - kickside.microsoft.security:deny_private_http
+        - kickside.microsoft.security:deny_plain_http
+    meta:
+      comment: kickside.data:pullable.pull for Outlook Mail messages (delta-cursored).
+    source: file://pull.lua
+    method: messages
+    imports:
+      pull_core: kickside.microsoft.source:pull_core
+
+  - name: pull_messages_keys
+    kind: function.lua
+    security: *source_http_security
+    meta:
+      comment: Reconcile pull_keys listing for Outlook Mail messages.
+    source: file://pull.lua
+    method: messages_keys
+    imports:
+      pull_core: kickside.microsoft.source:pull_core
+
+  - name: pull_events
+    kind: function.lua
+    security: *source_http_security
+    meta:
+      comment: kickside.data:pullable.pull for Outlook Calendar events.
+    source: file://pull.lua
+    method: events
+    imports:
+      pull_core: kickside.microsoft.source:pull_core
+
+  - name: pull_events_keys
+    kind: function.lua
+    security: *source_http_security
+    meta:
+      comment: Reconcile pull_keys listing for Outlook Calendar events.
+    source: file://pull.lua
+    method: events_keys
+    imports:
+      pull_core: kickside.microsoft.source:pull_core
+
+  - name: pull_drive_items
+    kind: function.lua
+    security: *source_http_security
+    meta:
+      comment: kickside.data:pullable.pull for OneDrive files and folders.
+    source: file://pull.lua
+    method: drive_items
+    imports:
+      pull_core: kickside.microsoft.source:pull_core
+
+  - name: pull_drive_items_keys
+    kind: function.lua
+    security: *source_http_security
+    meta:
+      comment: Reconcile pull_keys listing for OneDrive files and folders.
+    source: file://pull.lua
+    method: drive_items_keys
+    imports:
+      pull_core: kickside.microsoft.source:pull_core
+
+  - name: messages_source
+    kind: contract.binding
+    meta:
+      title: Outlook Mail Messages
+      icon: tabler:mail
+      comment: Pull Outlook Mail messages incrementally using Microsoft Graph delta links.
+      provider: microsoft
+      group: Productivity
+      class: [kickside.mail, kickside.messages]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.microsoft.source:pull_messages
+
+  - name: events_source
+    kind: contract.binding
+    meta:
+      title: Outlook Calendar Events
+      icon: tabler:calendar
+      comment: Pull Outlook Calendar events from a connected Microsoft 365 account.
+      provider: microsoft
+      group: Productivity
+      class: [kickside.calendar]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.microsoft.source:pull_events
+
+  - name: drive_items_source
+    kind: contract.binding
+    meta:
+      title: OneDrive Files
+      icon: tabler:folder
+      comment: Pull OneDrive files and folders from a connected Microsoft 365 account.
+      provider: microsoft
+      group: Productivity
+      class: [kickside.files]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.microsoft.source:pull_drive_items
+
+  - name: messages
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Outlook Mail Messages
+      comment: Watch Outlook Mail messages (and deletions via Graph delta) from a selected folder.
+      icon: tabler:mail
+    binding: kickside.microsoft.source:messages_source
+    reconcile:
+      pull_keys: kickside.microsoft.source:pull_messages_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: microsoft
+      folder_id:
+        picker: wc-schema-form
+        required: false
+        title: Mail folder ID
+        description: Optional Outlook folder ID or well-known name (default inbox).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"microsoft"},"id":{"type":"string"},"conversation_id":{"type":["string","null"]},"folder_id":{"type":"string"},"subject":{"type":"string"},"body_preview":{"type":"string"},"from_address":{"type":"string"},"from_name":{"type":"string"},"received_at":{"type":["string","null"]},"is_read":{"type":"boolean"},"is_draft":{"type":"boolean"},"has_attachments":{"type":"boolean"},"categories":{"type":"array","items":{"type":"string"}}},"required":["provider","id"]}'
+
+  - name: events
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Outlook Calendar Events
+      comment: Pull events from the default or a selected Outlook calendar.
+      icon: tabler:calendar
+    binding: kickside.microsoft.source:events_source
+    reconcile:
+      pull_keys: kickside.microsoft.source:pull_events_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: microsoft
+      calendar_id:
+        picker: wc-schema-form
+        required: false
+        title: Calendar ID
+        description: Optional Outlook calendar ID (defaults to primary calendar).
+      filter:
+        picker: wc-schema-form
+        required: false
+        title: OData filter
+        description: Optional Microsoft Graph $filter expression.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"microsoft"},"id":{"type":"string"},"subject":{"type":"string"},"start_time":{"type":["string","null"]},"end_time":{"type":["string","null"]},"location":{"type":"string"},"is_all_day":{"type":"boolean"},"web_link":{"type":["string","null"]}},"required":["provider","id"]}'
+
+  - name: drive_items
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: OneDrive Files
+      comment: Pull OneDrive files and folders from the root or a selected folder.
+      icon: tabler:folder
+    binding: kickside.microsoft.source:drive_items_source
+    reconcile:
+      pull_keys: kickside.microsoft.source:pull_drive_items_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: microsoft
+      folder_id:
+        picker: wc-schema-form
+        required: false
+        title: Folder ID
+        description: Optional OneDrive item ID to enumerate (defaults to drive root).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"microsoft"},"id":{"type":"string"},"name":{"type":"string"},"size":{"type":"integer"},"is_folder":{"type":"boolean"},"mime_type":{"type":["string","null"]},"web_url":{"type":["string","null"]},"last_modified_at":{"type":["string","null"]}},"required":["provider","id","name"]}'

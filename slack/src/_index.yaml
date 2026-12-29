@@ -12,7 +12,7 @@ entries:
     readme: file://README.md
     meta:
       title: KickSide Slack
-      comment: Slack bot-token + Socket Mode connection, reply provider, resource discovery, and normalized inbound adapter for channel/DM bots.
+      comment: Slack bot-token + Socket Mode connection, reply provider, typed kickside.slack:client contract, pullable channel-messages source, MCP presets, resource discovery, and normalized inbound adapter for channel/DM bots.
 
   - name: dep.wippy.migration
     version: '>=0.3.29'
@@ -85,3 +85,25 @@ entries:
     targets:
     - entry: kickside.slack:endpoints
       path: .endpoints.socket
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Slack Web API client contract bound to a Slack connection component so Workflows, Dashboards, and downstream modules call Slack without ever reading bot_token.
+    methods:
+      - name: list_channels
+        description: List Slack channels visible to the bound bot connection.
+      - name: get_channel
+        description: Read full metadata for a single Slack channel by channel_id.
+      - name: get_messages
+        description: List recent messages from a Slack channel by channel_id.
+      - name: get_message
+        description: Fetch a single Slack message by channel_id and message_ts.
+      - name: list_users
+        description: List Slack workspace users visible to the bound bot connection.
+      - name: get_user
+        description: Read full profile metadata for a single Slack user by user_id.
+      - name: post_message
+        description: Post a message or thread reply to a Slack channel (requires WRITE access on the bound connection).
+      - name: add_reaction
+        description: Add an emoji reaction to a Slack message (requires WRITE access on the bound connection).

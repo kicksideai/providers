@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 version: '1.0'
 namespace: kickside.slack.security
 entries:
@@ -19,6 +20,12 @@ entries:
     - kickside.slack.security:*
     - kickside.slack.socket:*
     - kickside.slack.traits:*
+    - kickside.slack.source:pull_core
+    - kickside.slack.source:pull_messages
+    - kickside.slack.source:pull_keys
+    - kickside.slack.source:messages_source
+    - kickside.slack.source:channel_messages
+    - kickside.slack.docs:guide
     actions:
     - registry.get
     - registry.find
@@ -44,6 +51,12 @@ entries:
     - kickside.slack.security:*
     - kickside.slack.socket:*
     - kickside.slack.traits:*
+    - kickside.slack.source:pull_core
+    - kickside.slack.source:pull_messages
+    - kickside.slack.source:pull_keys
+    - kickside.slack.source:messages_source
+    - kickside.slack.source:channel_messages
+    - kickside.slack.docs:guide
     actions:
     - registry.get
     - registry.find

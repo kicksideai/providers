@@ -30,17 +30,21 @@ entries:
       Actions: get_profile, list_mail_folders, list_messages, search_messages, get_message,
       list_attachments, list_calendars, list_events, get_event, list_drive_items, search_drive,
       get_drive_item. Pass action-specific params. Follow next_cursor when has_more is true.
-      Use the Microsoft 365 Operator capability for sending mail or modifying calendar events.
+      Use the Microsoft 365 Operator or Manager capability for approval-gated mail or calendar writes.
     tools:
       - kickside.microsoft.traits:read_tool
+
   - name: read_tool
     kind: function.lua
-    security:
+    security: &ms_http_security
       policies:
         - kickside.microsoft.security:secret_context_dispatch
         - kickside.microsoft.security:secret_context_read
+        - kickside.microsoft.security:deny_private_http
+        - kickside.microsoft.security:deny_plain_http
     meta:
       type: tool
+      public: true
       title: Microsoft 365 Read
       llm_alias: MicrosoftRead
       llm_description: Read Outlook Mail, Calendar, and OneDrive via Microsoft Graph v1.0 using named read-only actions.
@@ -83,6 +87,7 @@ entries:
     imports:
       service: kickside.microsoft.client:service
       tool_result: kickside.contract:tool_result
+
   - name: operator
     kind: registry.entry
     meta:
@@ -106,19 +111,51 @@ entries:
             type: string
         additionalProperties: false
     prompt: >-
-      Use MicrosoftWrite for mutating Microsoft 365 actions (every call requires approval).
+      Use MicrosoftWrite for mutating Microsoft 365 actions (every call requires explicit human approval).
       Actions: send_mail, create_draft, move_message, create_event, update_event, delete_event.
-      Pass action-specific params. Always verify recipients, subjects, and event times before calling.
+      Pass action-specific params. Always verify recipients, subjects, folder IDs, and event times before calling.
     tools:
       - kickside.microsoft.traits:write_tool
+
+  - name: manager
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Microsoft 365 Manager
+      public: true
+      comment: Full read access across Outlook Mail, Calendar, and OneDrive plus approval-gated Mail and Calendar mutations.
+      icon: tabler:brand-windows
+      tags:
+        - microsoft
+        - outlook
+        - calendar
+        - onedrive
+        - email
+        - read-write
+      provider: microsoft
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: >-
+      You have read access to Outlook Mail, Calendar, and OneDrive via MicrosoftRead, plus
+      approval-gated write access to Outlook Mail and Calendar via MicrosoftWrite.
+      Inspect folders, messages, calendars, or files with MicrosoftRead before proposing any
+      write. Every MicrosoftWrite action (send_mail, create_draft, move_message, create_event,
+      update_event, delete_event) requires human approval before execution.
+    tools:
+      - kickside.microsoft.traits:read_tool
+      - kickside.microsoft.traits:write_tool
+
   - name: write_tool
     kind: function.lua
-    security:
-      policies:
-        - kickside.microsoft.security:secret_context_dispatch
-        - kickside.microsoft.security:secret_context_read
+    security: *ms_http_security
     meta:
       type: tool
+      public: true
       approval:
         required: true
         approve_all: true
@@ -154,6 +191,217 @@ entries:
       output_schema: '{"type": "object", "properties": {"success": {"type": "boolean"}, "data": {}, "error": {"type": "string"}, "status_code": {"type": "integer"}, "next_cursor": {"type": "string"}, "has_more": {"type": "boolean"}, "retry_after_ms": {"type": "integer"}}, "required": ["success"]}'
     source: file://write_tool.lua
     method: handler
+    modules:
+      - ctx
+    imports:
+      service: kickside.microsoft.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: mail_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Microsoft 365 Mail Reader
+      public: true
+      comment: Domain-scoped read-only access to Outlook Mail folders, messages, search, and attachments.
+      icon: tabler:mail
+      tags:
+        - microsoft
+        - outlook
+        - email
+        - mail
+        - read
+      provider: microsoft
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: >-
+      Use MicrosoftMailRead for read-only Outlook Mail inspection.
+      Allowed actions: get_profile, list_mail_folders, list_messages, search_messages,
+      get_message, list_attachments. Follow next_cursor when has_more is true.
+      Calendar and OneDrive access are intentionally excluded from this capability.
+    tools:
+      - kickside.microsoft.traits:mail_read_tool
+
+  - name: mail_read_tool
+    kind: function.lua
+    security: *ms_http_security
+    meta:
+      type: tool
+      public: true
+      title: Microsoft 365 Mail Read
+      llm_alias: MicrosoftMailRead
+      llm_description: Read Outlook Mail folders, messages, search results, and attachment metadata via Microsoft Graph v1.0. Read-only and scoped to Mail.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "get_profile",
+                "list_mail_folders",
+                "list_messages",
+                "search_messages",
+                "get_message",
+                "list_attachments"
+              ]
+            },
+            "params": {
+              "type": "object"
+            }
+          },
+          "required": ["action", "params"],
+          "additionalProperties": false
+        }
+      output_schema: '{"type": "object", "properties": {"success": {"type": "boolean"}, "data": {}, "error": {"type": "string"}, "status_code": {"type": "integer"}, "next_cursor": {"type": "string"}, "has_more": {"type": "boolean"}, "retry_after_ms": {"type": "integer"}}, "required": ["success"]}'
+    source: file://domain_read_tool.lua
+    method: mail_handler
+    modules:
+      - ctx
+    imports:
+      service: kickside.microsoft.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: calendar_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Microsoft 365 Calendar Reader
+      public: true
+      comment: Domain-scoped read-only access to Outlook calendars and events.
+      icon: tabler:calendar
+      tags:
+        - microsoft
+        - outlook
+        - calendar
+        - read
+      provider: microsoft
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: >-
+      Use MicrosoftCalendarRead for read-only Outlook Calendar inspection.
+      Allowed actions: get_profile, list_calendars, list_events, get_event.
+      Mail and OneDrive access are intentionally excluded from this capability.
+    tools:
+      - kickside.microsoft.traits:calendar_read_tool
+
+  - name: calendar_read_tool
+    kind: function.lua
+    security: *ms_http_security
+    meta:
+      type: tool
+      public: true
+      title: Microsoft 365 Calendar Read
+      llm_alias: MicrosoftCalendarRead
+      llm_description: Read Outlook calendars and events via Microsoft Graph v1.0. Read-only and scoped to Calendar.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "get_profile",
+                "list_calendars",
+                "list_events",
+                "get_event"
+              ]
+            },
+            "params": {
+              "type": "object"
+            }
+          },
+          "required": ["action", "params"],
+          "additionalProperties": false
+        }
+      output_schema: '{"type": "object", "properties": {"success": {"type": "boolean"}, "data": {}, "error": {"type": "string"}, "status_code": {"type": "integer"}, "next_cursor": {"type": "string"}, "has_more": {"type": "boolean"}, "retry_after_ms": {"type": "integer"}}, "required": ["success"]}'
+    source: file://domain_read_tool.lua
+    method: calendar_handler
+    modules:
+      - ctx
+    imports:
+      service: kickside.microsoft.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: files_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      title: Microsoft 365 OneDrive Reader
+      public: true
+      comment: Domain-scoped read-only access to OneDrive folders, files, and search.
+      icon: tabler:folder
+      tags:
+        - microsoft
+        - onedrive
+        - files
+        - read
+      provider: microsoft
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: >-
+      Use MicrosoftFilesRead for read-only OneDrive file inspection.
+      Allowed actions: get_profile, list_drive_items, search_drive, get_drive_item.
+      Mail and Calendar access are intentionally excluded from this capability.
+    tools:
+      - kickside.microsoft.traits:files_read_tool
+
+  - name: files_read_tool
+    kind: function.lua
+    security: *ms_http_security
+    meta:
+      type: tool
+      public: true
+      title: Microsoft 365 OneDrive Read
+      llm_alias: MicrosoftFilesRead
+      llm_description: Read and search OneDrive folders and files via Microsoft Graph v1.0. Read-only and scoped to OneDrive.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "get_profile",
+                "list_drive_items",
+                "search_drive",
+                "get_drive_item"
+              ]
+            },
+            "params": {
+              "type": "object"
+            }
+          },
+          "required": ["action", "params"],
+          "additionalProperties": false
+        }
+      output_schema: '{"type": "object", "properties": {"success": {"type": "boolean"}, "data": {}, "error": {"type": "string"}, "status_code": {"type": "integer"}, "next_cursor": {"type": "string"}, "has_more": {"type": "boolean"}, "retry_after_ms": {"type": "integer"}}, "required": ["success"]}'
+    source: file://domain_read_tool.lua
+    method: files_handler
     modules:
       - ctx
     imports:

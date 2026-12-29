@@ -151,6 +151,7 @@ M.test_connection = api.test_connection
 M.list_conversations = api.list_conversations
 M.conversation_info = api.conversation_info
 M.conversation_history = api.conversation_history
+M.conversation_message = api.conversation_message
 M.post_message = api.post_message
 M.update_message = api.update_message
 M.add_reaction = api.add_reaction

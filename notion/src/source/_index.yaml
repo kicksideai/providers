@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.notion.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Notion pages and data-source items.
+    source: file://pull_core.lua
+    modules: [ctx]
+    imports:
+      service: kickside.notion.client:service
+      types: kickside.connection.client:types
+
+  - name: pull_pages
+    kind: function.lua
+    security: &notion_source_security
+      policies:
+        - kickside.notion.security:secret_context_dispatch
+        - kickside.notion.security:secret_context_read
+        - kickside.notion.security:deny_private_http
+        - kickside.notion.security:deny_plain_http
+    meta:
+      comment: kickside.data:pullable.pull for Notion workspace pages.
+    source: file://pull.lua
+    method: pages
+    imports:
+      pull_core: kickside.notion.source:pull_core
+
+  - name: pull_pages_keys
+    kind: function.lua
+    security: *notion_source_security
+    meta:
+      comment: Reconcile pull_keys listing for Notion workspace pages.
+    source: file://pull.lua
+    method: pages_keys
+    imports:
+      pull_core: kickside.notion.source:pull_core
+
+  - name: pull_data_source_items
+    kind: function.lua
+    security: *notion_source_security
+    meta:
+      comment: kickside.data:pullable.pull for Notion data-source rows.
+    source: file://pull.lua
+    method: data_source_items
+    imports:
+      pull_core: kickside.notion.source:pull_core
+
+  - name: pull_data_source_items_keys
+    kind: function.lua
+    security: *notion_source_security
+    meta:
+      comment: Reconcile pull_keys listing for Notion data-source rows.
+    source: file://pull.lua
+    method: data_source_items_keys
+    imports:
+      pull_core: kickside.notion.source:pull_core
+
+  - name: pages_source
+    kind: contract.binding
+    meta:
+      title: Notion Pages
+      icon: tabler:brand-notion
+      comment: Pull Notion workspace pages sorted by last_edited_time.
+      provider: notion
+      group: Productivity
+      class: [kickside.documents, kickside.knowledge]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.notion.source:pull_pages
+
+  - name: data_source_items_source
+    kind: contract.binding
+    meta:
+      title: Notion Data Source Items
+      icon: tabler:table
+      comment: Pull rows from a selected Notion data source on a schedule.
+      provider: notion
+      group: Productivity
+      class: [kickside.documents, kickside.records]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.notion.source:pull_data_source_items
+
+  - name: pages
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Notion Pages
+      comment: Watch Notion pages shared with the connected integration.
+      icon: tabler:brand-notion
+    binding: kickside.notion.source:pages_source
+    reconcile:
+      pull_keys: kickside.notion.source:pull_pages_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: notion
+      query:
+        picker: wc-schema-form
+        required: false
+        title: Search filter
+        description: Optional Notion title query to narrow synced pages.
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"notion"},"id":{"type":"string"},"object":{"type":"string"},"title":{"type":"string"},"url":{"type":["string","null"]},"created_time":{"type":["string","null"]},"last_edited_time":{"type":["string","null"]},"archived":{"type":"boolean"},"properties":{"type":"object"}},"required":["provider","id","title"]}'
+
+  - name: data_source_items
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Notion Data Source Items
+      comment: Watch rows in a selected Notion data source (Notion API 2025-09-03).
+      icon: tabler:table
+    binding: kickside.notion.source:data_source_items_source
+    reconcile:
+      pull_keys: kickside.notion.source:pull_data_source_items_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: notion
+      data_source_id:
+        picker: wc-schema-form
+        required: true
+        title: Data source ID
+        description: Notion data source UUID to query (distinct from parent database container ID under API 2025-09-03).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"notion"},"id":{"type":"string"},"data_source_id":{"type":"string"},"object":{"type":"string"},"title":{"type":"string"},"url":{"type":["string","null"]},"created_time":{"type":["string","null"]},"last_edited_time":{"type":["string","null"]},"archived":{"type":"boolean"},"properties":{"type":"object"}},"required":["provider","id","data_source_id","title"]}'

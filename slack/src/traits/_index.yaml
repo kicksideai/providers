@@ -12,9 +12,14 @@ entries:
   - name: slack_get
     kind: function.lua
     security:
-      policies: [kickside.slack.security:secret_context_dispatch, kickside.slack.security:secret_context_read]
+      policies:
+        - kickside.slack.security:secret_context_dispatch
+        - kickside.slack.security:secret_context_read
+        - kickside.slack.security:deny_private_http
+        - kickside.slack.security:deny_plain_http
     meta:
       type: tool
+      public: true
       mcp:
         required_scopes: [state.read]
       title: Slack Read
@@ -68,9 +73,14 @@ entries:
   - name: slack_write
     kind: function.lua
     security:
-      policies: [kickside.slack.security:secret_context_dispatch, kickside.slack.security:secret_context_read]
+      policies:
+        - kickside.slack.security:secret_context_dispatch
+        - kickside.slack.security:secret_context_read
+        - kickside.slack.security:deny_private_http
+        - kickside.slack.security:deny_plain_http
     meta:
       type: tool
+      public: true
       approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
@@ -166,8 +176,9 @@ entries:
         additionalProperties: false
     prompt: |
       You can query Slack with the SlackRead tool: list_channels, get_channel,
-      get_messages (recent messages in a channel), and list_users. Resolve ids
-      with the list actions before reading a specific channel.
+      get_messages, get_message, list_users, and get_user. Resolve channel_id,
+      message_ts, and user_id with the list actions before fetching full records.
+      Use the Slack Operator or Slack Manager capability for approval-gated writes.
     tools:
       - kickside.slack.traits:slack_get
 
@@ -178,7 +189,7 @@ entries:
       title: Slack Operator
       public: true
       icon: tabler:brand-slack
-      comment: Posts messages and reactions to Slack.
+      comment: Posts messages and reactions to Slack (approval-gated).
       tags: [slack, messaging, write]
       web_component: kickside-connection-trait-picker
       provider: slack
@@ -192,7 +203,8 @@ entries:
     prompt: |
       You can write to Slack with the SlackWrite tool: send_message (post to a
       channel, or reply in a thread with thread_ts) and add_reaction (an emoji on
-      a specific message by its ts). Keep messages under 40000 characters.
+      a specific message by its ts). Every SlackWrite call requires explicit human
+      approval before execution. Keep messages under 40000 characters.
     tools:
       - kickside.slack.traits:slack_write
 
@@ -203,7 +215,7 @@ entries:
       title: Slack Manager
       public: true
       icon: tabler:brand-slack
-      comment: Full read and write access to Slack channels, messages, and users.
+      comment: Full read and approval-gated write access to Slack channels, messages, and users.
       tags: [slack, messaging, read-write]
       web_component: kickside-connection-trait-picker
       provider: slack
@@ -216,9 +228,31 @@ entries:
         additionalProperties: false
     prompt: |
       You have full read and write access to Slack through two tools:
-      SlackRead (list_channels, get_channel, get_messages, list_users) and
-      SlackWrite (send_message, add_reaction). Look ids up with SlackRead before
-      acting, and keep messages under 40000 characters.
+      SlackRead (list_channels, get_channel, get_messages, get_message, list_users, get_user)
+      and SlackWrite (send_message, add_reaction). Look ids up with SlackRead before
+      acting. Every SlackWrite call requires human approval before execution; keep
+      messages under 40000 characters.
     tools:
       - kickside.slack.traits:slack_get
       - kickside.slack.traits:slack_write
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Slack Reader
+      comment: Read-only access to Slack channels, messages, and workspace users.
+      icon: tabler:brand-slack
+      tool_ids:
+        - kickside.slack.traits:slack_get
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Slack Operator
+      comment: Read access plus approval-gated Slack message posting and emoji reactions.
+      icon: tabler:brand-slack
+      tool_ids:
+        - kickside.slack.traits:slack_get
+        - kickside.slack.traits:slack_write

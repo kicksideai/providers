@@ -134,11 +134,18 @@ end
 
 -- Recent messages, newest first. Slack caps conversations.history limit at 999.
 function M.conversation_history(conn: types.Conn, channel: string, opts: any): (types.Result?, error?)
+    opts = type(opts) == "table" and opts or {}
     local n = tonumber((opts :: any).limit) or 20
     if n < 1 then n = 1 elseif n > 999 then n = 999 end
     local params: { [string]: any } = { channel = channel, limit = tostring(math.floor(n)) }
     local cursor = (opts :: any).cursor
     if type(cursor) == "string" and (cursor :: string) ~= "" then params.cursor = cursor end
+    local oldest = (opts :: any).oldest
+    if type(oldest) == "string" and (oldest :: string) ~= "" then params.oldest = oldest end
+    local latest = (opts :: any).latest
+    if type(latest) == "string" and (latest :: string) ~= "" then params.latest = latest end
+    if (opts :: any).inclusive == true then params.inclusive = "true"
+    elseif (opts :: any).inclusive == false then params.inclusive = "false" end
     return M.request(conn, "conversations.history", params)
 end
 

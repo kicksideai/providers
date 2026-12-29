@@ -268,3 +268,15 @@ entries:
     imports:
       test: wippy.test:test
       component: kickside.component:component
+  - name: parity_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: notion
+    source: file://parity_test.lua
+    method: run
+    modules:
+      - registry
+    imports:
+      test: wippy.test:test
+      pull_core: kickside.notion.source:pull_core

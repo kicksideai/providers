@@ -290,6 +290,14 @@ end
 
 function M.list_events(token: string, params: { [string]: unknown }?, opts: { [string]: unknown }?): (unknown, error?)
     local p = params or {}
+    if type(p.cursor_url) == "string" and p.cursor_url ~= "" then
+        local data, _, err = http.request("GET", p.cursor_url, token, {
+            deadline = opts and opts.deadline :: string?,
+            base_url = opts and opts.base_url :: string?,
+            http = opts and opts.http :: any,
+        })
+        return data, err
+    end
     local path = "/me/events"
     if type(p.calendar_id) == "string" and p.calendar_id ~= "" then
         path = "/me/calendars/" .. M.safe_id(p.calendar_id) .. "/events"
@@ -399,6 +407,14 @@ end
 -- OneDrive
 function M.list_drive_items(token: string, params: { [string]: unknown }?, opts: { [string]: unknown }?): (unknown, error?)
     local p = params or {}
+    if type(p.cursor_url) == "string" and p.cursor_url ~= "" then
+        local data, _, err = http.request("GET", p.cursor_url, token, {
+            deadline = opts and opts.deadline :: string?,
+            base_url = opts and opts.base_url :: string?,
+            http = opts and opts.http :: any,
+        })
+        return data, err
+    end
     local path = "/me/drive/root/children"
     if type(p.folder_id) == "string" and p.folder_id ~= "" then
         path = "/me/drive/items/" .. M.safe_id(p.folder_id) .. "/children"

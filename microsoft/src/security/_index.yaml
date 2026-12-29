@@ -16,11 +16,30 @@ entries:
     policy:
       resources:
         - kickside.microsoft:endpoints
+        - kickside.microsoft:client
         - kickside.microsoft.connection:connection
         - kickside.microsoft.connection:get_status
         - kickside.microsoft.connection:test_connection
         - kickside.microsoft.connection:discover_resources
         - kickside.microsoft.connection:delete
+        - kickside.microsoft.connection:client_run_read
+        - kickside.microsoft.connection:client_run_write
+        - kickside.microsoft.connection:client_get_profile
+        - kickside.microsoft.connection:client_list_mail_folders
+        - kickside.microsoft.connection:client_list_messages
+        - kickside.microsoft.connection:client_get_message
+        - kickside.microsoft.connection:client_list_calendars
+        - kickside.microsoft.connection:client_list_events
+        - kickside.microsoft.connection:client_get_event
+        - kickside.microsoft.connection:client_list_drive_items
+        - kickside.microsoft.connection:client_search_drive
+        - kickside.microsoft.connection:client_get_drive_item
+        - kickside.microsoft.connection:client_send_mail
+        - kickside.microsoft.connection:client_create_draft
+        - kickside.microsoft.connection:client_move_message
+        - kickside.microsoft.connection:client_create_event
+        - kickside.microsoft.connection:client_update_event
+        - kickside.microsoft.connection:client_delete_event
         - kickside.microsoft.oauth:provider
         - kickside.microsoft.oauth:settings_block
         - kickside.microsoft.mailbox:describe
@@ -33,9 +52,32 @@ entries:
         - kickside.microsoft.traits:reader
         - kickside.microsoft.traits:read_tool
         - kickside.microsoft.traits:operator
+        - kickside.microsoft.traits:manager
         - kickside.microsoft.traits:write_tool
+        - kickside.microsoft.traits:mail_reader
+        - kickside.microsoft.traits:mail_read_tool
+        - kickside.microsoft.traits:calendar_reader
+        - kickside.microsoft.traits:calendar_read_tool
+        - kickside.microsoft.traits:files_reader
+        - kickside.microsoft.traits:files_read_tool
         - kickside.microsoft.mcp:reader
         - kickside.microsoft.mcp:operator
+        - kickside.microsoft.mcp:mail_reader
+        - kickside.microsoft.mcp:calendar_reader
+        - kickside.microsoft.mcp:files_reader
+        - kickside.microsoft.source:pull_messages
+        - kickside.microsoft.source:pull_messages_keys
+        - kickside.microsoft.source:pull_events
+        - kickside.microsoft.source:pull_events_keys
+        - kickside.microsoft.source:pull_drive_items
+        - kickside.microsoft.source:pull_drive_items_keys
+        - kickside.microsoft.source:messages_source
+        - kickside.microsoft.source:events_source
+        - kickside.microsoft.source:drive_items_source
+        - kickside.microsoft.source:messages
+        - kickside.microsoft.source:events
+        - kickside.microsoft.source:drive_items
+        - kickside.microsoft.docs:guide
       actions:
         - registry.get
         - registry.find
@@ -55,11 +97,20 @@ entries:
     policy:
       resources:
         - kickside.microsoft:endpoints
+        - kickside.microsoft:client
         - kickside.microsoft.client:http
         - kickside.microsoft.client:graph
         - kickside.microsoft.client:service
         - kickside.microsoft.connection:implementation
         - kickside.microsoft.mailbox:driver_lib
+        - kickside.microsoft.source:pull_core
+        - kickside.microsoft.source:pull_messages
+        - kickside.microsoft.source:pull_messages_keys
+        - kickside.microsoft.source:pull_events
+        - kickside.microsoft.source:pull_events_keys
+        - kickside.microsoft.source:pull_drive_items
+        - kickside.microsoft.source:pull_drive_items_keys
+        - kickside.microsoft.docs:guide
       actions:
         - registry.get
         - funcs.call
