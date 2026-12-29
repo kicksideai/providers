@@ -2,6 +2,7 @@ local ctx = require("ctx")
 local confluence = require("confluence")
 local data_error = require("data_error")
 local transport = require("transport")
+local writable = require("writable")
 
 local M = {}
 
@@ -100,13 +101,14 @@ local function find_by_title(api: any, conn: any, config: any, input: any, conte
     return nil, nil, nil
 end
 
-local function current_version(api: any, conn: any, id: string, fallback: any): (integer?, any?, any?, error?)
+local function current_version(api: any, conn: any, id: string, fallback: any, need_page: boolean): (integer?, any?, any?, error?)
     local n = tonumber(fallback)
-    if n and n > 0 then return n :: integer, nil, nil end
+    if n and n > 0 and not need_page then return math.floor(n) :: integer, nil, nil end
     local cur, page_err = api.get_page(conn, id)
     if page_err then return nil, nil, nil, page_err end
     if type(cur) ~= "table" or not cur.success then return nil, nil, data_error.from_result(cur, "get Confluence content") end
-    return version_number(cur.data), cur.data, nil
+    local resolved = (n and n > 0) and (math.floor(n) :: integer) or version_number(cur.data)
+    return resolved, cur.data, nil
 end
 
 local function create_or_update(api: any, conn: any, req: any, input: any, config: any, content_type: string): (any?, error?)
@@ -121,10 +123,11 @@ local function create_or_update(api: any, conn: any, req: any, input: any, confi
     end
     local body = to_storage(input.body or input.content or input.description)
     if id ~= "" then
-        local version, cur, verr, typed_err = current_version(api, conn, id, input.version)
+        local title = trim(input.title)
+        if title == "" and type(found) == "table" then title = trim((found :: any).title) end
+        local version, cur, verr, typed_err = current_version(api, conn, id, input.version, title == "")
         if typed_err then return nil, typed_err end
         if verr then return verr end
-        local title = trim(input.title)
         if title == "" and type(cur) == "table" then title = trim((cur :: any).title) end
         local res, update_err = api.update_content(conn, id, content_type, title, body, version or 0)
         if update_err then return nil, update_err end
@@ -150,6 +153,8 @@ end
 
 function M.write(req: any, deps: Deps?): (any?, error?)
     req = type(req) == "table" and req or {}
+    local _, origin_err = writable.origin(req)
+    if origin_err then return origin_err end
     if trim(req.identity_key) == "" or trim(req.idempotency_key) == "" then
         return data_error.invalid_request("identity_key and idempotency_key are required")
     end

@@ -30,17 +30,24 @@ local function connection_id(): string?
     return nil
 end
 
+local function valid_segment(value: string): boolean
+    return value:match("^[%w_%.%-]+$") ~= nil and value ~= "." and value ~= ".."
+end
+
 local function require_repo(args: Args): (string?, string?, string?)
     local owner = trim(args.owner)
     local repo = trim(args.repo)
     if owner == "" then return nil, nil, "owner is required" end
     if repo == "" then return nil, nil, "repo is required" end
+    if not valid_segment(owner) then return nil, nil, "owner is invalid" end
+    if not valid_segment(repo) then return nil, nil, "repo is invalid" end
     return owner, repo, nil
 end
 
 local function require_number(args: Args): (string?, string?)
     local number = trim(args.number)
     if number == "" then return nil, "number is required" end
+    if not number:match("^[1-9]%d*$") then return nil, "number must be a positive integer" end
     return number, nil
 end
 
@@ -68,7 +75,7 @@ end
 local function update_body(args: Args): (any?, string?)
     local body: { [string]: any } = {}
     if trim(args.title) ~= "" then body.title = trim(args.title) end
-    if trim(args.body) ~= "" then body.body = trim(args.body) end
+    if type(args.body) == "string" then body.body = trim(args.body) end
     if trim(args.state) ~= "" then
         local state = trim(args.state)
         if state ~= "open" and state ~= "closed" then return nil, "state must be open or closed" end
@@ -123,7 +130,7 @@ local function handler(args: Args): any
     end
 
     if not result then return nil, request_err end
-    if not result.success then return tool_result.domain_error(result.error, result) end
+    if not result.success then return tool_result.domain_error(result.error, M._output.sanitize(result)) end
     return tool_result.ok(M._output.sanitize(result.data))
 end
 

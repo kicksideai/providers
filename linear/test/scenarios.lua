@@ -55,6 +55,30 @@ local function cases()
             end
             state.done()
         end)
+        test.it("supports canonical delete_issue_relation and preserves legacy delete_issueRelation alias", function()
+            local deps, state = fixture.new("linear", {
+                {method = "POST", url = "https://api.linear.app/graphql",
+                    check = function(options)
+                        local body = json.decode(options.body)
+                        test.eq(body.variables.id, "rel-1")
+                        test.ok(body.query:find("mutation KicksideDeleteIssueRelation", 1, true) ~= nil)
+                    end,
+                    reply = {data = {issueRelationDelete = {success = true}}}},
+                {method = "POST", url = "https://api.linear.app/graphql",
+                    check = function(options)
+                        local body = json.decode(options.body)
+                        test.eq(body.variables.id, "rel-2")
+                        test.ok(body.query:find("mutation KicksideDeleteIssueRelation", 1, true) ~= nil)
+                    end,
+                    reply = {data = {issueRelationDelete = {success = true}}}},
+            })
+            local run = service.new(deps).run
+            local r1, e1 = run("delete_issue_relation", {id = "rel-1"}, nil, true)
+            test.is_nil(e1); test.is_true(r1.success); test.is_true(r1.data.success)
+            local r2, e2 = run("delete_issueRelation", {id = "rel-2"}, nil, true)
+            test.is_nil(e2); test.is_true(r2.success); test.is_true(r2.data.success)
+            state.done()
+        end)
     end)
 end
 return {run = test.run_cases(cases)}

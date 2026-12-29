@@ -20,17 +20,44 @@ local function escape_jql(value: string): string
     return '"' .. value:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"'
 end
 
+-- Strip a trailing ORDER BY clause outside quoted string literals.
 local function without_order(jql: string): string
+    local quote: string? = nil
+    local escaped = false
+    local len = #jql
     local low = jql:lower()
-    local s, _ = low:find("%sorder%s+by%s")
-    if s then return trim(jql:sub(1, s - 1)) end
+    local order_pos: integer? = nil
+    local i = 1
+    while i <= len do
+        local ch = jql:sub(i, i)
+        if quote ~= nil then
+            if escaped then
+                escaped = false
+            elseif ch == "\\" then
+                escaped = true
+            elseif ch == quote then
+                quote = nil
+            end
+        else
+            if ch == '"' or ch == "'" then
+                quote = ch
+            elseif ch:match("%s") then
+                local rest = low:sub(i)
+                if rest:match("^%s+order%s+by%s") then
+                    order_pos = i
+                end
+            end
+        end
+        i = i + 1
+    end
+    if order_pos then return trim(jql:sub(1, (order_pos :: integer) - 1)) end
     return trim(jql)
 end
 
 local function scoped_jql(config: any): string
     local base = without_order(trim(config.jql))
     local project = trim(config.project_key)
-    if base == "" and project ~= "" then base = "project = " .. project end
+    if base == "" and project ~= "" then base = "project = " .. escape_jql(project) end
     if base == "" then base = "issuekey is not EMPTY" end
     return base
 end
@@ -136,7 +163,7 @@ local function max_version(hw: any, items: { any }): string
     return max
 end
 
-function M.pull(req: any, deps: Deps?): (any?, error?)
+local function pull_page(req: any, deps: Deps?, keys_only: boolean): (any?, error?)
     req = type(req) == "table" and req or {}
     deps = type(deps) == "table" and deps or {}
     local tp = deps.transport or transport
@@ -156,9 +183,14 @@ function M.pull(req: any, deps: Deps?): (any?, error?)
     if cerr or not conn then return data_error.connection(tostring(cerr or "no connection")) end
 
     local start_at: integer = (tonumber(cursor.start_at) or 0) :: integer
-    local since: string? = nil
-    if type(config.backfill_since) == "string" then since = config.backfill_since end
-    local query = type(cursor.query_jql) == "string" and cursor.query_jql or build_jql(config, cursor, since)
+    local query: string
+    if keys_only then
+        query = type(cursor.query_jql) == "string" and cursor.query_jql or ("(" .. scoped_jql(config) .. ") ORDER BY updated ASC")
+    else
+        local since: string? = nil
+        if type(config.backfill_since) == "string" then since = config.backfill_since end
+        query = type(cursor.query_jql) == "string" and cursor.query_jql or build_jql(config, cursor, since)
+    end
     local token = type(cursor.next_page_token) == "string" and cursor.next_page_token or nil
     local res, res_err = api.search_issues(conn, query, start_at, limit, token)
     if res_err then return nil, res_err end
@@ -167,15 +199,38 @@ function M.pull(req: any, deps: Deps?): (any?, error?)
     local data = type(res.data) == "table" and res.data or {}
     local rows = type((data :: any).issues) == "table" and (data :: any).issues or {}
     local items: { any } = {}
-    for _, row in ipairs(rows :: { any }) do items[#items + 1] = item_from(conn, row) end
+    local keys: { any } = {}
+    for _, row in ipairs(rows :: { any }) do
+        if keys_only then
+            local key = tostring(row.key or row.id or "")
+            local version = version_of(row)
+            local item_key = "jira:issue:" .. key
+            keys[#keys + 1] = { item_key = item_key, dedup_key = item_key .. ":upsert:" .. version }
+        else
+            items[#items + 1] = item_from(conn, row)
+        end
+    end
 
-    local hw = max_version(cursor.hw, items)
+    local hw = keys_only and nil or max_version(cursor.hw, items)
+    local has_more = false
+    local next_cursor: any = keys_only and { start_at = 0 } or { phase = "live", start_at = 0, hw = hw }
+
     if conn.deployment == "server" then
-        local total = tonumber((data :: any).total) or (start_at + #rows)
+        local total = tonumber((data :: any).total)
         local next_start = start_at + #rows
-        if #rows > 0 and next_start < total then
-            return { success = true, items = items, next_cursor = { phase = cursor.phase or "backfill",
-                start_at = next_start, hw = hw, query_jql = query }, has_more = true, coverage = { mode = "delta" } }
+        local server_more: boolean
+        if total ~= nil then
+            server_more = #rows > 0 and next_start < total
+        elseif type((data :: any).isLast) == "boolean" then
+            server_more = (data :: any).isLast == false and #rows > 0
+        else
+            server_more = #rows >= limit
+        end
+        if server_more then
+            has_more = true
+            next_cursor = keys_only
+                and { start_at = next_start, query_jql = query }
+                or { phase = cursor.phase or "backfill", start_at = next_start, hw = hw, query_jql = query }
         end
     else
         if type((data :: any).isLast) ~= "boolean" then
@@ -186,24 +241,38 @@ function M.pull(req: any, deps: Deps?): (any?, error?)
             if type(next_token) ~= "string" or next_token == "" or next_token == token then
                 return data_error.failure("provider_error", "Jira Cloud search response needs an advancing nextPageToken", true, "provider")
             end
-            return { success = true, items = items, next_cursor = { phase = cursor.phase or "backfill",
-                next_page_token = next_token, hw = hw, query_jql = query }, has_more = true, coverage = { mode = "delta" } }
+            has_more = true
+            next_cursor = keys_only
+                and { next_page_token = next_token, query_jql = query }
+                or { phase = cursor.phase or "backfill", next_page_token = next_token, hw = hw, query_jql = query }
         end
     end
-    return { success = true, items = items, next_cursor = { phase = "live", start_at = 0, hw = hw }, has_more = false, coverage = { mode = "delta" } }
+
+    if keys_only then
+        return {
+            success = true,
+            keys = keys,
+            next_cursor = next_cursor,
+            has_more = has_more,
+            retry_after_ms = (has_more and #keys == 0) and 0 or nil,
+        }
+    end
+    return {
+        success = true,
+        items = items,
+        next_cursor = next_cursor,
+        has_more = has_more,
+        coverage = { mode = "delta" },
+        retry_after_ms = (has_more and #items == 0) and 0 or nil,
+    }
+end
+
+function M.pull(req: any, deps: Deps?): (any?, error?)
+    return pull_page(req, deps, false)
 end
 
 function M.pull_keys(req: any, deps: Deps?): (any?, error?)
-    local page, pull_err = M.pull(req, deps)
-    if pull_err then return nil, pull_err end
-    if page.success ~= true then return page end
-    local keys: { any } = {}
-    for _, item in ipairs(type(page.items) == "table" and page.items or {}) do
-        keys[#keys + 1] = { item_key = item.item_key, dedup_key = item.dedup_key }
-    end
-    page.items = nil
-    page.keys = keys
-    return page
+    return pull_page(req, deps, true)
 end
 
 return M

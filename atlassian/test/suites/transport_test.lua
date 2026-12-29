@@ -57,10 +57,61 @@ local function define_tests()
             test.eq(code, 403)
         end)
 
-        test.it("falls back to a truncated raw body on non-JSON", function()
-            local msg, code = transport.extract_error({ status_code = 500, body = "boom" })
-            test.eq(msg, "boom")
+        test.it("suppresses raw 5xx and non-JSON upstream bodies", function()
+            local msg, code, data = transport.extract_error({ status_code = 500, body = "<html>boom secret</html>" })
+            test.eq(msg, "Atlassian server error (HTTP 500)")
             test.eq(code, 500)
+            test.is_nil(data)
+
+            local msg4, code4, data4 = transport.extract_error({ status_code = 400, body = "<html>raw html</html>" })
+            test.eq(msg4, "Atlassian request failed (HTTP 400)")
+            test.eq(code4, 400)
+            test.is_nil(data4)
+        end)
+
+        test.it("enforces timeout/max_response_body, omits Content-Type on GET, fails closed on non-JSON 2xx, blocks 3xx, and survives bad Retry-After", function()
+            local conn = { mode = "credential", deployment = "cloud", jira_base = "https://jira.example.test",
+                confluence_base = "https://wiki.example.test", header = "Bearer tok" }
+            local original = transport._http
+            local seen_get: any = nil
+            local seen_post: any = nil
+            transport._http = {
+                request = function(method: string, _url: string, opts: any): (any, any)
+                    if method == "GET" then seen_get = opts else seen_post = opts end
+                    return { status_code = 200, body = '{"ok":true}', headers = {} }, nil
+                end,
+            }
+            local r_get = transport.get(conn, "https://jira.example.test/myself")
+            local r_post = transport.post(conn, "https://jira.example.test/issue", { fields = {} })
+            test.is_true(r_get.success)
+            test.eq(seen_get.timeout, transport.DEFAULT_TIMEOUT)
+            test.eq(seen_get.max_response_body, transport.MAX_RESPONSE_BYTES)
+            test.is_nil(seen_get.headers["Content-Type"])
+            test.is_true(r_post.success)
+            test.eq(seen_post.headers["Content-Type"], "application/json")
+
+            transport._http = {
+                request = function(): (any, any) return { status_code = 200, body = "<html>login</html>", headers = {} }, nil end,
+            }
+            local bad_json = transport.get(conn, "https://jira.example.test/myself")
+            test.is_false(bad_json.success)
+            test.contains(bad_json.error, "invalid JSON")
+
+            transport._http = {
+                request = function(): (any, any) return { status_code = 302, body = "", headers = { Location = "https://evil.example/" } }, nil end,
+            }
+            local redir = transport.get(conn, "https://jira.example.test/myself")
+            test.is_false(redir.success)
+            test.contains(redir.error, "redirects are not permitted")
+
+            transport._http = {
+                request = function(): (any, any) return { status_code = 429, body = "", headers = { ["Retry-After"] = "not-a-date-or-number" } }, nil end,
+            }
+            local rate_limited = transport.get(conn, "https://jira.example.test/myself")
+            transport._http = original
+            test.is_false(rate_limited.success)
+            test.eq(rate_limited.status_code, 429)
+            test.eq(rate_limited.retry_after_ms, 60000)
         end)
 
         test.it("builds a Cloud Basic header (email:api_token)", function()
@@ -88,13 +139,17 @@ local function define_tests()
             test.eq(deployment, "cloud")
         end)
 
-        test.it("errors on missing credentials", function()
+        test.it("errors on missing credentials or unsafe site_url", function()
             local _, _, e1 = transport.credential_header({ site_url = "https://acme.atlassian.net" })
             test.not_nil(e1)
             local _, _, e2 = transport.credential_header({ site_url = "https://jira.acme.com", deployment = "server" })
             test.not_nil(e2)
             local _, _, e3 = transport.credential_header({})
             test.not_nil(e3)
+            local _, _, e4 = transport.credential_header({ site_url = "http://acme.atlassian.net", email = "e@x.com", api_token = "t" })
+            test.not_nil(e4)
+            local _, _, e5 = transport.credential_header({ site_url = "https://169.254.169.254", deployment = "server", personal_access_token = "p" })
+            test.not_nil(e5)
         end)
     end)
 end

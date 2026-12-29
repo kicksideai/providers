@@ -69,7 +69,7 @@ local function define_tests()
         test.it("lowercases scheme and host and strips trailing slashes", function()
             test.eq(normalized("HTTPS://GitLab.Example.COM/"), "https://gitlab.example.com")
             test.eq(normalized("  https://gitlab.example.com///  "), "https://gitlab.example.com")
-            test.eq(normalized("http://10.0.0.5:8080"), "http://10.0.0.5:8080")
+            test.eq(normalized("https://gitlab.example.com:8443"), "https://gitlab.example.com:8443")
         end)
 
         test.it("strips a pasted /api/v4 suffix", function()
@@ -82,11 +82,41 @@ local function define_tests()
             test.eq(normalized("https://Example.com/GitLab/"), "https://example.com/GitLab")
         end)
 
-        test.it("rejects non-http schemes and relative URLs", function()
-            test.contains(rejected("ftp://gitlab.com"), "http or https")
+        test.it("rejects non-https schemes, cleartext http, relative URLs, and SSRF targets", function()
+            test.contains(rejected("ftp://gitlab.com"), "https")
+            test.contains(rejected("http://gitlab.example.com"), "https")
+            test.contains(rejected("http://127.0.0.1:8080"), "https")
+            test.contains(rejected("http://10.0.0.5:8080"), "https")
             test.contains(rejected("gitlab.com"), "absolute")
             test.contains(rejected("/gitlab"), "absolute")
-            test.contains(rejected("javascript://x"), "http or https")
+            test.contains(rejected("javascript://x"), "https")
+            for _, target in ipairs({
+                "https://169.254.169.254",
+                "https://127.0.0.1",
+                "https://10.0.0.5",
+                "https://172.16.0.1",
+                "https://192.168.1.1",
+                "https://localhost",
+                "https://gitlab.internal",
+                "https://metadata.google.internal",
+                "https://[::1]",
+                "https://2130706433",
+                "https://0x7f000001",
+                "https://gitlab.example.com/../secret",
+            }) do
+                rejected(target)
+            end
+
+            -- Explicit loopback test override allows only loopback http, never non-loopback http or private RFC1918.
+            local prev = api._allow_loopback_http
+            api._allow_loopback_http = true
+            local ok_url, ok_err = api.normalize_base_url("http://127.0.0.1:19130")
+            local bad_url, bad_err = api.normalize_base_url("http://10.0.0.5:8080")
+            api._allow_loopback_http = prev
+            test.is_nil(ok_err)
+            test.eq(ok_url, "http://127.0.0.1:19130")
+            test.is_nil(bad_url)
+            test.not_nil(bad_err)
         end)
 
         test.it("rejects credentials, queries, fragments, and whitespace", function()
@@ -201,30 +231,71 @@ local function define_tests()
             end
         end)
 
-        test.it("reports server errors with the GitLab message or body", function()
+        test.it("suppresses raw 5xx upstream bodies, enforces timeout/max_response_body, redacts 2xx sensitive headers, and blocks 3xx", function()
+            local secret = "glpat-secret"
             with_http(function(): (any, any)
                 return { status_code = 500, body = '{"message":"500 Internal Server Error"}' }, nil
             end, function()
                 local result = api.current_user(CONN)
                 test.is_true(result.success == false)
                 test.eq(result.status_code, 500)
-                test.eq(result.error, "500 Internal Server Error")
+                test.eq(result.error_kind, "server_error")
+                test.eq(result.error, "GitLab server error (HTTP 500)")
+                test.is_nil(result.data)
             end)
 
             with_http(function(): (any, any)
-                return { status_code = 502, body = "<html>Bad Gateway</html>" }, nil
+                return { status_code = 502, body = "<html>Bad Gateway secret=" .. secret .. "</html>" }, nil
             end, function()
                 local result = api.current_user(CONN)
                 test.eq(result.status_code, 502)
-                test.eq(result.error, "GitLab request failed (HTTP 502): <html>Bad Gateway</html>")
+                test.eq(result.error, "GitLab server error (HTTP 502)")
+                test.is_nil(result.error:find("Bad Gateway", 1, true))
+                test.is_nil(result.data)
             end)
 
             with_http(function(): (any, any)
                 return { status_code = 503, body = "" }, nil
             end, function()
                 local result = api.current_user(CONN)
-                test.eq(result.error, "GitLab request failed (HTTP 503)")
+                test.eq(result.error, "GitLab server error (HTTP 503)")
             end)
+
+            local seen_opts: any = nil
+            with_http(function(_m: string, _u: string, opts: any): (any, any)
+                seen_opts = opts
+                return {
+                    status_code = 200,
+                    body = '{"id":1}',
+                    headers = {
+                        ["Set-Cookie"] = "session=abc",
+                        ["Private-Token"] = secret,
+                        ["X-Echo"] = secret,
+                        ["X-Next-Page"] = "2",
+                    },
+                }, nil
+            end, function()
+                local result = api.current_user(CONN)
+                test.is_true(result.success)
+                test.eq(seen_opts.timeout, "30s")
+                test.eq(seen_opts.max_response_body, api.MAX_RESPONSE_BYTES)
+                test.eq(result.headers["Set-Cookie"], "[redacted]")
+                test.eq(result.headers["Private-Token"], "[redacted]")
+                test.eq(result.headers["X-Echo"], "[redacted]")
+                test.eq(result.headers["X-Next-Page"], "2")
+            end)
+
+            with_http(function(): (any, any)
+                return { status_code = 302, body = "", headers = { Location = "https://evil.example/" } }, nil
+            end, function()
+                local result = api.current_user(CONN)
+                test.is_false(result.success)
+                test.eq(result.status_code, 302)
+                test.contains(result.error, "redirects are not permitted")
+            end)
+
+            -- Encodes query keys as well as values.
+            test.eq(api.build_url(CONN, "/projects", { ["a&b"] = "c=d" }), "https://gitlab.example.com/api/v4/projects?a%26b=c%3Dd")
         end)
 
         test.it("encodes structured validation messages and OAuth-style errors", function()

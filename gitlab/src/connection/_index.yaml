@@ -35,6 +35,8 @@ entries:
             help: A personal, group, or project access token. Grant read_api for read-only use, or api for repository write actions.
     contracts:
       - contract: kickside.contract:component
+        context_required:
+          - component_id
         methods:
           get_status: kickside.gitlab.connection:get_status
       - contract: kickside.connection:connection

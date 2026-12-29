@@ -6,10 +6,120 @@ local types = require("types")
 
 local M = {}
 M._http = http_client
+M._allow_loopback_http = false
+
+M.DEFAULT_TIMEOUT_SECONDS = 30
+M.MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
 local USER_AGENT = "kickside-gitlab-provider"
+local REDACTED = "[redacted]"
 
 local trim = require("text_trim").trim
+
+local function is_sensitive_header(key: any): boolean
+    local name = tostring(key or ""):lower():gsub("[^a-z0-9]", "")
+    if name == "" then return false end
+    return name:find("token", 1, true) ~= nil
+        or name:find("secret", 1, true) ~= nil
+        or name:find("password", 1, true) ~= nil
+        or name:find("apikey", 1, true) ~= nil
+        or name:find("authorization", 1, true) ~= nil
+        or name:find("credential", 1, true) ~= nil
+        or name:find("cookie", 1, true) ~= nil
+end
+
+local function sanitize_headers(raw_headers: any, redact: any): any
+    if type(raw_headers) ~= "table" then return raw_headers end
+    local out: { [string]: any } = {}
+    for key, value in pairs(raw_headers) do
+        if is_sensitive_header(key) then
+            out[key] = REDACTED
+        else
+            out[key] = redact.value(value)
+        end
+    end
+    return out
+end
+
+local function resolve_timeout(conn: types.Conn): (string?, error?)
+    local seconds = M.DEFAULT_TIMEOUT_SECONDS
+    if type(conn.deadline) == "string" and conn.deadline ~= "" then
+        local parsed, parse_err = time.parse(time.RFC3339, conn.deadline :: string)
+        if parse_err or not parsed then
+            return nil, errors.new({ kind = errors.INVALID, message = "Invalid caller deadline" })
+        end
+        seconds = math.min(seconds, math.floor(parsed:sub(time.now()):seconds()))
+        if seconds < 1 then
+            return nil, errors.new({ kind = errors.TIMEOUT, message = "GitLab request deadline elapsed" })
+        end
+    end
+    return tostring(seconds) .. "s", nil
+end
+
+local function parse_ipv4(host: string): (integer?, integer?, integer?, integer?)
+    local a, b, c, d = host:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+    if not a then return nil, nil, nil, nil end
+    local n1, n2, n3, n4 = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
+    if not n1 or not n2 or not n3 or not n4 then return nil, nil, nil, nil end
+    if n1 > 255 or n2 > 255 or n3 > 255 or n4 > 255 then return nil, nil, nil, nil end
+    return math.floor(n1), math.floor(n2), math.floor(n3), math.floor(n4)
+end
+
+local function is_obfuscated_ip(host: string): boolean
+    if host:match("^%d+$") or host:match("^0x[%da-f]+$") then return true end
+    local all_num = true
+    for part in host:gmatch("[^%.]+") do
+        if not (part:match("^%d+$") or part:match("^0x[%da-f]+$")) then
+            all_num = false
+            break
+        end
+    end
+    return all_num
+end
+
+local function is_blocked_ipv4(a: integer, b: integer): boolean
+    if a == 0 then return true end
+    if a == 10 then return true end
+    if a == 100 and b >= 64 and b <= 127 then return true end
+    if a == 127 then return true end
+    if a == 169 and b == 254 then return true end
+    if a == 172 and b >= 16 and b <= 31 then return true end
+    if a == 192 and b == 168 then return true end
+    if a == 192 and b == 0 then return true end
+    if a == 198 and (b == 18 or b == 19) then return true end
+    if a >= 224 then return true end
+    return false
+end
+
+local function is_private_or_local_host(host: string): boolean
+    if host == "localhost"
+        or host:sub(-10) == ".localhost"
+        or host:sub(-6) == ".local"
+        or host:sub(-9) == ".internal"
+        or host:sub(-5) == ".arpa"
+        or host == "metadata.google.internal" then
+        return true
+    end
+    if not host:find(".", 1, true) then return true end
+    local a, b, c, d = parse_ipv4(host)
+    if a and b and c and d then
+        return is_blocked_ipv4(a, b)
+    end
+    if is_obfuscated_ip(host) then return true end
+    return false
+end
+
+local function has_traversal(path: string): boolean
+    local lowered = path:lower()
+    if lowered:find("%2e", 1, true) or lowered:find("%2f", 1, true) or lowered:find("%5c", 1, true) then
+        return true
+    end
+    if path:find("//", 1, true) or path:find("\\", 1, true) then return true end
+    for seg in path:gmatch("[^/]+") do
+        if seg == "." or seg == ".." then return true end
+    end
+    return false
+end
 
 local function encode_query(s: string): string
     return (s:gsub("[^%w%-%_%.%~]", function(c: string): string
@@ -20,27 +130,35 @@ end
 -- normalize_base_url turns the user-entered instance URL into the canonical
 -- web root: lowercase scheme and host, no trailing slash, no trailing /api/v4.
 -- A sub-path is kept because self-managed instances can live under one.
+-- Requires public HTTPS (rejecting cleartext http://, userinfo, queries,
+-- fragments, private/loopback/metadata SSRF hosts, and path traversal).
 function M.normalize_base_url(raw: any): (string?, error?)
     if raw == nil then return types.DEFAULT_BASE_URL, nil end
     if type(raw) ~= "string" then return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url must be a string" }) end
     local value = trim(raw :: string)
     if value == "" then return types.DEFAULT_BASE_URL, nil end
+    if #value > 2048 then
+        return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url is too long" })
+    end
 
     local scheme, rest = value:match("^(%a[%w+.-]*)://(.*)$")
     if not scheme or not rest then
-        return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url must be an absolute http or https URL, got " .. value })
+        return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url must be an absolute https URL, got " .. value })
     end
     scheme = (scheme :: string):lower()
-    if scheme ~= "http" and scheme ~= "https" then
-        return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url must use http or https, got " .. scheme })
+    if scheme ~= "https" and not (M._allow_loopback_http == true and scheme == "http") then
+        return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url must use https, got " .. scheme })
     end
-    if (rest :: string):find("[%s%?#@\\]") then
+    if (rest :: string):find("[%c%s%?#@\\]") then
         return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url must not contain credentials, a query, a fragment, or whitespace" })
     end
 
     local authority, path = (rest :: string):match("^([^/]*)(.*)$")
+    if (authority or ""):find("[", 1, true) or (authority or ""):find("]", 1, true) then
+        return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url has an invalid host: " .. tostring(authority) })
+    end
     local host, port = (authority or ""):match("^([%w%.%-]+)(:?%d*)$")
-    if not host or host:find("^[%.%-]") or host:find("[%.%-]$") or host:find("%.%.") then
+    if not host or host:find("^[%.%-]") or host:find("[%.%-]$") or host:find("%.%.") or host:find(".-", 1, true) or host:find("-.", 1, true) then
         return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url has an invalid host: " .. tostring(authority) })
     end
     if port ~= "" then
@@ -49,15 +167,26 @@ function M.normalize_base_url(raw: any): (string?, error?)
             return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url has an invalid port: " .. tostring(authority) })
         end
     end
+    local lower_host = (host :: string):lower()
+    local is_loopback = lower_host == "127.0.0.1" or lower_host == "localhost"
+    if scheme == "http" then
+        if not (M._allow_loopback_http == true and is_loopback) then
+            return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url must use https" })
+        end
+    else
+        if is_private_or_local_host(lower_host) and not (M._allow_loopback_http == true and is_loopback) then
+            return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url cannot target private, loopback, or metadata hosts: " .. lower_host })
+        end
+    end
 
     local base_path = ((path or ""):gsub("/+$", ""))
     if base_path:lower():sub(-#types.API_PATH) == types.API_PATH then
         base_path = (base_path:sub(1, #base_path - #types.API_PATH):gsub("/+$", ""))
     end
-    if base_path:find("//", 1, true) then
+    if has_traversal(base_path) then
         return nil, errors.new({ kind = errors.INVALID, message = "GitLab base_url has an invalid path: " .. base_path })
     end
-    return scheme .. "://" .. (host :: string):lower() .. (port :: string) .. base_path, nil
+    return scheme .. "://" .. lower_host .. (port :: string) .. base_path, nil
 end
 
 function M.api_base(conn: types.Conn): string
@@ -90,7 +219,7 @@ function M.build_url(conn: types.Conn, path: string, query: { [string]: any }?):
     table.sort(keys)
     local params: { string } = {}
     for _, key in ipairs(keys) do
-        params[#params + 1] = key .. "=" .. encode_query(tostring((query :: { [string]: any })[key]))
+        params[#params + 1] = encode_query(key) .. "=" .. encode_query(tostring((query :: { [string]: any })[key]))
     end
     return url .. "?" .. table.concat(params, "&")
 end
@@ -162,14 +291,15 @@ function M.extract_error(response: any): (string, integer, string)
     if status_code == 404 then return "not found", status_code, types.ERROR_NOT_FOUND end
     if status_code == 429 then return "rate limited", status_code, types.ERROR_RATE_LIMITED end
 
-    local kind = status_code >= 500 and types.ERROR_SERVER or types.ERROR_REQUEST_FAILED
+    if status_code >= 500 then
+        return "GitLab server error (HTTP " .. tostring(status_code) .. ")", status_code, types.ERROR_SERVER
+    end
     local body = response and response.body
     if type(body) == "string" and body ~= "" then
         local message = error_message(body :: string)
-        if message then return message, status_code, kind end
-        return "GitLab request failed (HTTP " .. tostring(status_code) .. "): " .. (body :: string), status_code, kind
+        if message then return message, status_code, types.ERROR_REQUEST_FAILED end
     end
-    return "GitLab request failed (HTTP " .. tostring(status_code) .. ")", status_code, kind
+    return "GitLab request failed (HTTP " .. tostring(status_code) .. ")", status_code, types.ERROR_REQUEST_FAILED
 end
 
 -- A GitLab answer is a Result (a failed answer carries GitLab's message, HTTP
@@ -178,8 +308,14 @@ end
 function M.request_json(conn: types.Conn, method: string, path: string, query: { [string]: any }?, body: any?): (types.Result?, error?)
     local request_headers, header_err = M.headers(conn)
     if not request_headers then return nil, header_err end
+    local request_timeout, timeout_err = resolve_timeout(conn)
+    if not request_timeout then return nil, timeout_err end
 
-    local options: any = {headers = request_headers}
+    local options: any = {
+        headers = request_headers,
+        timeout = request_timeout,
+        max_response_body = M.MAX_RESPONSE_BYTES,
+    }
     if body ~= nil then
         local encoded, encode_err = json.encode(body)
         if encode_err then return nil, encode_err end
@@ -189,9 +325,10 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
     local redact = redaction.new(conn.token)
     local response, err = M._http.request(method, M.build_url(conn, path, query), options)
     if err then return nil, redact.wrap(err, "GitLab " .. method .. " " .. path .. " request failed") end
-    if not response then
+    if not response or type(response.status_code) ~= "number" then
         return nil, errors.new({ kind = errors.UNAVAILABLE, message = "GitLab request returned no response" })
     end
+    local safe_headers = sanitize_headers(response.headers, redact)
     local status_code = tonumber(response.status_code) or 0
     if status_code >= 200 and status_code < 300 then
         local data: any = nil
@@ -203,18 +340,27 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
                     error = "GitLab returned invalid JSON: " .. redact.text(decode_err),
                     status_code = status_code,
                     error_kind = types.ERROR_INVALID_RESPONSE,
-                    headers = redact.value(response.headers),
+                    headers = safe_headers,
                 } :: types.Result)
             end
             data = parsed
         end
-        return ({ success = true, data = data, status_code = status_code, headers = response.headers } :: types.Result)
+        return ({ success = true, data = data, status_code = status_code, headers = safe_headers } :: types.Result)
+    end
+    if status_code >= 300 and status_code < 400 then
+        return ({
+            success = false,
+            error = "GitLab API redirects are not permitted (HTTP " .. tostring(status_code) .. ")",
+            status_code = status_code,
+            error_kind = types.ERROR_REQUEST_FAILED,
+            headers = safe_headers,
+        } :: types.Result)
     end
     local message, code, kind = M.extract_error(response)
     local error_body: any = nil
-    if type(response.body) == "string" and response.body ~= "" then
+    if code < 500 and type(response.body) == "string" and response.body ~= "" then
         local parsed = json.decode(response.body :: string)
-        error_body = type(parsed) == "table" and parsed or response.body
+        if type(parsed) == "table" then error_body = parsed end
     end
     return ({
         success = false,
@@ -222,7 +368,7 @@ function M.request_json(conn: types.Conn, method: string, path: string, query: {
         status_code = code,
         error_kind = kind,
         data = redact.value(error_body),
-        headers = redact.value(response.headers),
+        headers = safe_headers,
         retry_after_ms = M.retry_after_ms(response.headers) or (kind == types.ERROR_RATE_LIMITED and types.RATE_LIMIT_BACKOFF_MS or nil),
     } :: types.Result)
 end

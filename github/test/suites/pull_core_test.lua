@@ -67,12 +67,57 @@ local function define_tests()
             test.eq(seen.query.state, "all")
         end)
 
-        test.it("emits keys-only pages for reconcile", function()
-            local page = pull_core.pull_keys({ config = { owner = "o", repo = "r" } }, nil, { transport = fake_transport(ROWS), component_id = "conn" })
+        test.it("emits keys-only pages for reconcile without applying backfill_since", function()
+            local seen: any = {}
+            local page = pull_core.pull_keys({
+                config = { owner = "o", repo = "r", backfill_since = "2026-01-01T00:00:00Z" },
+            }, nil, { transport = fake_transport(ROWS, { seen = seen }), component_id = "conn" })
             test.is_true(page.success)
             test.is_nil(page.items)
+            test.is_nil(seen.query.since)
             test.eq(#page.keys, 2)
             test.eq(page.keys[1].item_key, "github:o/r:issue:7")
+        end)
+
+        test.it("advances since watermark on pages of filtered-out items and honors Link pagination", function()
+            local pr_only = {
+                { id = 2, number = 8, title = "PR", body = "Merge it", state = "open", html_url = "https://github.com/o/r/pull/8", updated_at = "2026-01-05T00:00:00Z", pull_request = { url = "x" }, user = { login = "grace" } },
+            }
+            local tp = {
+                connect = function(): (any, any?) return { token = "t" }, nil end,
+                list_issues = function(): any
+                    return {
+                        success = true,
+                        data = pr_only,
+                        headers = { Link = '<https://api.github.com/repos/o/r/issues?page=2>; rel="next"' },
+                    }
+                end,
+                has_next_page = function(headers: any): boolean
+                    return type(headers) == "table" and type(headers.Link) == "string" and headers.Link:find('rel="next"', 1, true) ~= nil
+                end,
+            }
+            local page1 = pull_core.pull({
+                config = { owner = "o", repo = "r", item_type = "issues", backfill_since = "2026-01-01T00:00:00Z" },
+                limit = 1,
+            }, nil, { transport = tp, component_id = "conn" })
+            test.is_true(page1.success)
+            test.eq(#page1.items, 0)
+            test.is_true(page1.has_more)
+            test.eq(page1.retry_after_ms, 0)
+            test.eq(page1.next_cursor.max_seen, "2026-01-05T00:00:00Z")
+
+            -- Last page without Link rel="next" does not emit has_more=true even when #rows == limit.
+            tp.list_issues = function(): any
+                return { success = true, data = pr_only, headers = {} }
+            end
+            local page2 = pull_core.pull({
+                config = { owner = "o", repo = "r", item_type = "issues" },
+                cursor = page1.next_cursor,
+                limit = 1,
+            }, nil, { transport = tp, component_id = "conn" })
+            test.is_true(page2.success)
+            test.is_false(page2.has_more)
+            test.eq(page2.next_cursor.since, "2026-01-05T00:00:00Z")
         end)
 
         test.it("passes typed list failures through pull and reconcile keys", function()

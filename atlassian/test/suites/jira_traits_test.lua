@@ -283,6 +283,14 @@ local function define_tests()
             test.eq(seen.method, "POST")
             test.eq(seen.body.fields.project.key, "ABC")
         end)
+
+        test.it("guards nil data payloads on create_issue and add_comment without crashing", function()
+            with_conn(function(): any return { success = true, data = nil } end)
+            local r1: any = jira_write.handler({ action = "create_issue", project_key = "ABC", summary = "x" })
+            test.is_false(r1.success)
+            local r2: any = jira_write.handler({ action = "add_comment", issue_key = "ABC-1", comment = "hi" })
+            test.is_false(r2.success)
+        end)
     end)
 end
 

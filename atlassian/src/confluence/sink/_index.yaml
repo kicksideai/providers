@@ -13,6 +13,7 @@ entries:
       confluence: kickside.atlassian.confluence:api
       data_error: kickside.atlassian.client:data_error
       transport: kickside.atlassian.client:transport
+      writable: kickside.data:writable_sink
 
   - name: write_content
     kind: function.lua
@@ -27,6 +28,7 @@ entries:
       confluence: kickside.atlassian.confluence:api
       data_error: kickside.atlassian.client:data_error
       transport: kickside.atlassian.client:transport
+      writable: kickside.data:writable_sink
       implementation: kickside.atlassian.confluence.sink:content_sink
 
   - name: content_sink_binding

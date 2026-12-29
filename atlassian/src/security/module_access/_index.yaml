@@ -12,19 +12,43 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.atlassian:*
-    - kickside.atlassian.client:*
-    - kickside.atlassian.confluence:*
-    - kickside.atlassian.confluence.sink:*
-    - kickside.atlassian.confluence.source:*
-    - kickside.atlassian.confluence.traits:*
-    - kickside.atlassian.connection:*
-    - kickside.atlassian.jira:*
-    - kickside.atlassian.jira.sink:*
-    - kickside.atlassian.jira.source:*
-    - kickside.atlassian.jira.traits:*
-    - kickside.atlassian.security:*
-    - kickside.atlassian.ui:*
+    - kickside.atlassian:atlassian
+    - kickside.atlassian:endpoints
+    - kickside.atlassian:setting_client_id
+    - kickside.atlassian:setting_client_secret
+    - kickside.atlassian:settings_block
+    - kickside.atlassian.connection:atlassian_connection
+    - kickside.atlassian.connection:get_status
+    - kickside.atlassian.connection:test_connection
+    - kickside.atlassian.connection:discover_resources
+    - kickside.atlassian.connection:delete
+    - kickside.atlassian.confluence.sink:write_content
+    - kickside.atlassian.confluence.sink:content_sink_binding
+    - kickside.atlassian.confluence.sink:content
+    - kickside.atlassian.confluence.source:pull_content
+    - kickside.atlassian.confluence.source:pull_content_keys
+    - kickside.atlassian.confluence.source:content_source
+    - kickside.atlassian.confluence.source:content
+    - kickside.atlassian.confluence.traits:confluence_reader
+    - kickside.atlassian.confluence.traits:confluence_writer
+    - kickside.atlassian.confluence.traits:confluence_editor
+    - kickside.atlassian.confluence.traits:confluence_get
+    - kickside.atlassian.confluence.traits:confluence_write
+    - kickside.atlassian.jira.sink:write_issues
+    - kickside.atlassian.jira.sink:issues_sink
+    - kickside.atlassian.jira.sink:issues
+    - kickside.atlassian.jira.source:pull_issues
+    - kickside.atlassian.jira.source:pull_issue_keys
+    - kickside.atlassian.jira.source:issues_source
+    - kickside.atlassian.jira.source:issues
+    - kickside.atlassian.jira.traits:jira_reader
+    - kickside.atlassian.jira.traits:jira_writer
+    - kickside.atlassian.jira.traits:jira_developer
+    - kickside.atlassian.jira.traits:jira_get
+    - kickside.atlassian.jira.traits:jira_write
+    - kickside.atlassian.ui:connect_view
+    - kickside.atlassian.ui:jira_picker_view
+    - kickside.atlassian.ui:confluence_picker_view
     actions:
     - registry.get
     - registry.find
@@ -43,19 +67,43 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.atlassian:*
-    - kickside.atlassian.client:*
-    - kickside.atlassian.confluence:*
-    - kickside.atlassian.confluence.sink:*
-    - kickside.atlassian.confluence.source:*
-    - kickside.atlassian.confluence.traits:*
-    - kickside.atlassian.connection:*
-    - kickside.atlassian.jira:*
-    - kickside.atlassian.jira.sink:*
-    - kickside.atlassian.jira.source:*
-    - kickside.atlassian.jira.traits:*
-    - kickside.atlassian.security:*
-    - kickside.atlassian.ui:*
+    - kickside.atlassian:atlassian
+    - kickside.atlassian:endpoints
+    - kickside.atlassian:setting_client_id
+    - kickside.atlassian:setting_client_secret
+    - kickside.atlassian:settings_block
+    - kickside.atlassian.connection:atlassian_connection
+    - kickside.atlassian.connection:get_status
+    - kickside.atlassian.connection:test_connection
+    - kickside.atlassian.connection:discover_resources
+    - kickside.atlassian.connection:delete
+    - kickside.atlassian.confluence.sink:write_content
+    - kickside.atlassian.confluence.sink:content_sink_binding
+    - kickside.atlassian.confluence.sink:content
+    - kickside.atlassian.confluence.source:pull_content
+    - kickside.atlassian.confluence.source:pull_content_keys
+    - kickside.atlassian.confluence.source:content_source
+    - kickside.atlassian.confluence.source:content
+    - kickside.atlassian.confluence.traits:confluence_reader
+    - kickside.atlassian.confluence.traits:confluence_writer
+    - kickside.atlassian.confluence.traits:confluence_editor
+    - kickside.atlassian.confluence.traits:confluence_get
+    - kickside.atlassian.confluence.traits:confluence_write
+    - kickside.atlassian.jira.sink:write_issues
+    - kickside.atlassian.jira.sink:issues_sink
+    - kickside.atlassian.jira.sink:issues
+    - kickside.atlassian.jira.source:pull_issues
+    - kickside.atlassian.jira.source:pull_issue_keys
+    - kickside.atlassian.jira.source:issues_source
+    - kickside.atlassian.jira.source:issues
+    - kickside.atlassian.jira.traits:jira_reader
+    - kickside.atlassian.jira.traits:jira_writer
+    - kickside.atlassian.jira.traits:jira_developer
+    - kickside.atlassian.jira.traits:jira_get
+    - kickside.atlassian.jira.traits:jira_write
+    - kickside.atlassian.ui:connect_view
+    - kickside.atlassian.ui:jira_picker_view
+    - kickside.atlassian.ui:confluence_picker_view
     actions:
     - registry.get
     - registry.find

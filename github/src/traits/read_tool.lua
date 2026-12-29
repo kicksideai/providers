@@ -36,10 +36,31 @@ local function connection_id(): string?
 end
 
 local function clamp_limit(args: Args): number
-    local n = tonumber(args.limit) or DEFAULT_LIMIT
-    if n < 1 then n = 1 end
+    local n = tonumber(args.limit)
+    if n == nil or not (n >= 1 and n < math.huge) then return DEFAULT_LIMIT end
     if n > MAX_LIMIT then n = MAX_LIMIT end
     return math.floor(n)
+end
+
+local function parse_page(raw: any): (integer?, string?)
+    if raw == nil then return 1, nil end
+    local n = tonumber(raw)
+    if n == nil or not (n >= 1 and n < math.huge) or n ~= math.floor(n) then
+        return nil, "page must be a positive integer"
+    end
+    return math.floor(n) :: integer, nil
+end
+
+local function valid_segment(value: string): boolean
+    return value:match("^[%w_%.%-]+$") ~= nil and value ~= "." and value ~= ".."
+end
+
+local function valid_rel_path(path: string): boolean
+    if path == "" or path:sub(1, 1) == "/" or path:find("[%c\\]") then return false end
+    for part in path:gmatch("[^/]+") do
+        if part == "." or part == ".." then return false end
+    end
+    return true
 end
 
 local function require_repo(args: Args): (string?, string?, string?)
@@ -47,12 +68,15 @@ local function require_repo(args: Args): (string?, string?, string?)
     local repo = trim(args.repo)
     if owner == "" then return nil, nil, "owner is required" end
     if repo == "" then return nil, nil, "repo is required" end
+    if not valid_segment(owner) then return nil, nil, "owner is invalid" end
+    if not valid_segment(repo) then return nil, nil, "repo is invalid" end
     return owner, repo, nil
 end
 
 local function require_number(args: Args): (string?, string?)
     local number = trim(args.number)
     if number == "" then return nil, "number is required" end
+    if not number:match("^[1-9]%d*$") then return nil, "number must be a positive integer" end
     return number, nil
 end
 
@@ -94,16 +118,20 @@ local function handler(args: Args): any
         if state ~= "open" and state ~= "closed" and state ~= "all" then
             return tool_result.domain_error("state must be open, closed, or all")
         end
+        local page, perr = parse_page(args.page)
+        if perr or not page then return tool_result.domain_error(perr or "page must be a positive integer") end
         query = {
             state = state,
             per_page = clamp_limit(args),
-            page = tonumber(args.page) or 1,
+            page = page,
             since = trim(args.since) ~= "" and trim(args.since) or nil,
         }
     elseif action == "list_issue_comments" or action == "list_pull_files" then
+        local page, perr = parse_page(args.page)
+        if perr or not page then return tool_result.domain_error(perr or "page must be a positive integer") end
         query = {
             per_page = clamp_limit(args),
-            page = tonumber(args.page) or 1,
+            page = page,
         }
     end
 
@@ -117,9 +145,14 @@ local function handler(args: Args): any
     if action == "get_file" then
         file_path = trim(args.path)
         if file_path == "" then return tool_result.domain_error("path is required") end
+        if not valid_rel_path(file_path) then return tool_result.domain_error("path must be a relative path without directory traversal") end
     end
 
-    if action == "get_issue_comment" and trim(args.comment_id) == "" then return tool_result.domain_error("comment_id is required") end
+    if action == "get_issue_comment" then
+        local cid = trim(args.comment_id)
+        if cid == "" then return tool_result.domain_error("comment_id is required") end
+        if not cid:match("^[1-9]%d*$") then return tool_result.domain_error("comment_id must be a positive integer") end
+    end
 
     local tp = M._transport
     local conn, err = tp.connect(connection_id())
@@ -147,23 +180,33 @@ local function handler(args: Args): any
     end
 
     if not result then return nil, request_err end
-    if not result.success then return tool_result.domain_error(result.error, result) end
+    if not result.success then return tool_result.domain_error(result.error, M._output.sanitize(result)) end
     local list_key = LIST_KEYS[action]
     if list_key then
+        if result.data ~= nil and type(result.data) ~= "table" then
+            return tool_result.domain_error("GitHub returned an unexpected non-list response")
+        end
         local page = (query :: { [string]: any }).page
         local out: any = { success = true, page = page,
             next_page = tp.has_next_page(result.headers) and page + 1 or nil }
         local rows: {any} = {}
         for _, record in ipairs(result.data or {}) do
-            if action == "list_pull_files" then
-                rows[#rows + 1] = {sha = record.sha, filename = record.filename, status = record.status,
-                    additions = record.additions, deletions = record.deletions, changes = record.changes, blob_url = record.blob_url}
-            else
-                local user = type(record.user) == "table" and record.user or {}
-                local assignee = type(record.assignee) == "table" and record.assignee or {}
-                rows[#rows + 1] = {id = record.id, number = record.number, title = record.title, state = record.state,
-                    created_at = record.created_at, updated_at = record.updated_at, html_url = record.html_url,
-                    user = {login = user.login, id = user.id}, assignee = {login = assignee.login, id = assignee.id}}
+            if type(record) == "table" then
+                if action == "list_pull_files" then
+                    rows[#rows + 1] = {sha = record.sha, filename = record.filename, status = record.status,
+                        additions = record.additions, deletions = record.deletions, changes = record.changes, blob_url = record.blob_url}
+                elseif action == "list_issue_comments" then
+                    local user = type(record.user) == "table" and record.user or {}
+                    rows[#rows + 1] = {id = record.id, body = record.body,
+                        created_at = record.created_at, updated_at = record.updated_at, html_url = record.html_url,
+                        user = {login = user.login, id = user.id}}
+                else
+                    local user = type(record.user) == "table" and record.user or {}
+                    local assignee = type(record.assignee) == "table" and record.assignee or {}
+                    rows[#rows + 1] = {id = record.id, number = record.number, title = record.title, state = record.state,
+                        created_at = record.created_at, updated_at = record.updated_at, html_url = record.html_url,
+                        user = {login = user.login, id = user.id}, assignee = {login = assignee.login, id = assignee.id}}
+                end
             end
         end
         out[list_key] = M._output.sanitize(rows)

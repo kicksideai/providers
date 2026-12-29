@@ -321,6 +321,102 @@ local function define_tests()
             }, "list GitHub issues")
             test.eq(failure.error.code, "permission_denied")
         end)
+
+        test.it("enforces timeout, max_response_body, and omits Content-Type on GET", function()
+            local old_http = api._http
+            local seen_get: any = nil
+            local seen_post: any = nil
+            api._http = {
+                request = function(method: string, _url: string, opts: any): (any, any)
+                    if method == "GET" then seen_get = opts else seen_post = opts end
+                    return { status_code = 200, body = '{"ok":true}', headers = {} }, nil
+                end,
+            }
+            local r1, e1 = api.request({ mode = "credential", token = "pat" }, "GET", "/user")
+            local r2, e2 = api.request({ mode = "credential", token = "pat" }, "POST", "/repos/o/r/issues", { title = "hi" })
+            api._http = old_http
+            test.is_nil(e1)
+            test.is_true(r1.success)
+            test.eq(seen_get.timeout, "30s")
+            test.eq(seen_get.max_response_body, api.MAX_RESPONSE_BYTES)
+            test.is_nil(seen_get.headers["Content-Type"])
+            test.is_nil(e2)
+            test.is_true(r2.success)
+            test.eq(seen_post.headers["Content-Type"], "application/json")
+            test.eq(seen_post.timeout, "30s")
+            test.eq(seen_post.max_response_body, api.MAX_RESPONSE_BYTES)
+
+            local r3, e3 = api.request({ mode = "credential", token = "pat", deadline = "2000-01-01T00:00:00Z" }, "GET", "/user")
+            test.is_nil(r3)
+            test.is_true(errors.is(e3, errors.TIMEOUT))
+        end)
+
+        test.it("suppresses raw 5xx/non-JSON bodies, redacts sensitive 2xx headers, fails closed on non-JSON 2xx, and blocks 3xx", function()
+            local secret = "ghp_super_secret_token_999"
+            local old_http = api._http
+            api._http = {
+                request = function(): (any, any)
+                    return {
+                        status_code = 502,
+                        body = "<html><body>Internal Proxy Error secret=" .. secret .. "</body></html>",
+                        headers = { ["Set-Cookie"] = "sid=abc", ["X-Echo"] = secret },
+                    }, nil
+                end,
+            }
+            local r502 = api.viewer({ mode = "credential", token = secret })
+            test.is_false(r502.success)
+            test.eq(r502.status_code, 502)
+            test.eq(r502.error_kind, "server_error")
+            test.is_nil(r502.error:find("Internal Proxy Error", 1, true))
+            test.is_nil(r502.error:find(secret, 1, true))
+            test.is_nil(r502.data)
+            test.eq(r502.headers["Set-Cookie"], "[redacted]")
+            test.eq(r502.headers["X-Echo"], "[redacted]")
+
+            api._http = {
+                request = function(): (any, any)
+                    return {
+                        status_code = 200,
+                        body = '{"login":"octo"}',
+                        headers = {
+                            ["Set-Cookie"] = "session=xyz",
+                            ["Authorization"] = "Bearer " .. secret,
+                            ["X-Custom-Token"] = "tok123",
+                            ["X-Echo"] = secret,
+                            ["X-Request-Id"] = "req-1",
+                        },
+                    }, nil
+                end,
+            }
+            local r200 = api.viewer({ mode = "credential", token = secret })
+            test.is_true(r200.success)
+            test.eq(r200.headers["Set-Cookie"], "[redacted]")
+            test.eq(r200.headers["Authorization"], "[redacted]")
+            test.eq(r200.headers["X-Custom-Token"], "[redacted]")
+            test.eq(r200.headers["X-Echo"], "[redacted]")
+            test.eq(r200.headers["X-Request-Id"], "req-1")
+
+            api._http = {
+                request = function(): (any, any)
+                    return { status_code = 200, body = "<html>not json</html>", headers = {} }, nil
+                end,
+            }
+            local rbad = api.viewer({ mode = "credential", token = secret })
+            test.is_false(rbad.success)
+            test.eq(rbad.error_kind, "invalid_response")
+            test.is_nil(rbad.data)
+
+            api._http = {
+                request = function(): (any, any)
+                    return { status_code = 302, body = "", headers = { Location = "https://evil.example/steal" } }, nil
+                end,
+            }
+            local r302 = api.viewer({ mode = "credential", token = secret })
+            api._http = old_http
+            test.is_false(r302.success)
+            test.eq(r302.status_code, 302)
+            test.contains(r302.error, "redirects are not permitted")
+        end)
     end)
 end
 

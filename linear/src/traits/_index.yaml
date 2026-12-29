@@ -762,7 +762,7 @@ entries:
     prompt: 'Use LinearWrite for Linear. Actions: create_issue, update_issue, create_project, update_project, create_cycle,
       update_cycle, create_comment, update_comment, create_document, update_document, create_label, update_label,
       archive_issue, unarchive_issue, delete_issue, archive_project, unarchive_project, delete_project, delete_comment,
-      delete_document, delete_label, delete_issueRelation, create_issue_relation. Pass action-specific params. Follow
+      delete_document, delete_label, delete_issue_relation, create_issue_relation. Pass action-specific params. Follow
       next_cursor using the provider cursor parameter. Select the account on this capability. Confirm the intended
       target before destructive changes.'
     tools:
@@ -810,7 +810,7 @@ entries:
                 "delete_comment",
                 "delete_document",
                 "delete_label",
-                "delete_issueRelation",
+                "delete_issue_relation",
                 "create_issue_relation"
               ]
             },
@@ -2387,7 +2387,7 @@ entries:
                 "action": {
                   "type": "string",
                   "enum": [
-                    "delete_issueRelation"
+                    "delete_issue_relation"
                   ]
                 },
                 "params": {

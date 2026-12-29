@@ -1,0 +1,71 @@
+version: '1.0'
+namespace: kickside.linear.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Linear
+      surface: kickside.linear
+      intent: module_access
+      includes:
+        - kickside.linear.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.linear:endpoints
+        - kickside.linear.connection:connection
+        - kickside.linear.connection:get_status
+        - kickside.linear.connection:test_connection
+        - kickside.linear.connection:discover_resources
+        - kickside.linear.connection:delete
+        - kickside.linear.oauth:provider
+        - kickside.linear.oauth:setting_client_id
+        - kickside.linear.oauth:setting_client_secret
+        - kickside.linear.oauth:settings_block
+        - kickside.linear.traits:reader
+        - kickside.linear.traits:writer
+        - kickside.linear.traits:read_tool
+        - kickside.linear.traits:write_tool
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.linear:endpoints
+        - kickside.linear.connection:connection
+        - kickside.linear.connection:get_status
+        - kickside.linear.connection:test_connection
+        - kickside.linear.connection:discover_resources
+        - kickside.linear.connection:delete
+        - kickside.linear.oauth:provider
+        - kickside.linear.oauth:setting_client_id
+        - kickside.linear.oauth:setting_client_secret
+        - kickside.linear.oauth:settings_block
+        - kickside.linear.traits:reader
+        - kickside.linear.traits:writer
+        - kickside.linear.traits:read_tool
+        - kickside.linear.traits:write_tool
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow

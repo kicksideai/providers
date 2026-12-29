@@ -27,6 +27,8 @@ entries:
             help: Use a fine-grained or classic GitHub token scoped to the repositories KickSide should access.
     contracts:
       - contract: kickside.contract:component
+        context_required:
+          - component_id
         methods:
           get_status: kickside.github.connection:get_status
       - contract: kickside.connection:connection

@@ -313,11 +313,13 @@ local function define_tests()
             local captured_url: string? = nil
             local captured_headers: any = nil
             local captured_body: any = nil
+            local captured_opts: any = nil
             local fake_http = {
                 request = function(method: string, url: string, req_opts: any): (any?, error?)
                     test.eq(method, "POST")
                     captured_url = url
                     captured_headers = req_opts.headers
+                    captured_opts = req_opts
                     captured_body = json.decode(req_opts.body)
                     return {
                         status_code = 200,
@@ -363,17 +365,20 @@ local function define_tests()
             }
 
             local res = llm_reviewer.review(bundle, { hard_floor = "none", findings = {} }, {
-                llm_endpoint = "http://llm.internal.example:8001/v1",
+                llm_endpoint = "https://llm.example.com/v1",
                 llm_model = "gemma-4-26b",
                 llm_api_key = "local-cluster-secret-key",
+                llm_timeout_seconds = 45,
             }, { http = fake_http, nonce = nonce })
 
             test.eq(res.status, "ok")
             test.eq(res.model, "gemma-4-26b")
             test.eq(res.risk_level, "high")
             test.eq(res.prompt_injection_detected, true)
-            test.eq(captured_url, "http://llm.internal.example:8001/v1/chat/completions")
+            test.eq(captured_url, "https://llm.example.com/v1/chat/completions")
             test.eq(captured_headers["Authorization"], "Bearer local-cluster-secret-key")
+            test.eq(captured_opts.timeout, "45s")
+            test.eq(captured_opts.max_response_body, llm_reviewer.MAX_RESPONSE_BYTES)
             test.eq(captured_body.model, "gemma-4-26b")
             test.eq(captured_body.temperature, 0)
             -- Strictly ZERO tools / functions / tool_choice on outbound request:
@@ -398,7 +403,7 @@ local function define_tests()
             test.eq(bad_schema.error_code, "llm_invalid_schema")
 
             local http_fail = llm_reviewer.review({ pr = {}, included_files = {} }, nil, {
-                llm_endpoint = "http://llm.internal.example:8001/v1",
+                llm_endpoint = "https://llm.example.com/v1",
             }, {
                 http = {
                     request = function(): (any?, error?)
@@ -408,6 +413,78 @@ local function define_tests()
             })
             test.eq(http_fail.status, "error")
             test.eq(http_fail.error_code, "llm_http_error")
+        end)
+
+        test.it("rejects SSRF, cleartext HTTP, metadata, credentials, query/fragment, and redirects on llm_endpoint", function()
+            local calls = 0
+            local spy_http = {
+                request = function(): (any?, error?)
+                    calls = calls + 1
+                    return { status_code = 200, body = "{}" }, nil
+                end,
+            }
+            local blocked = {
+                "http://llm.example.com/v1",
+                "http://llm.internal.example:8001/v1",
+                "https://169.254.169.254/latest/meta-data",
+                "https://127.0.0.1/v1",
+                "https://10.0.0.5/v1",
+                "https://172.16.0.1/v1",
+                "https://192.168.1.1/v1",
+                "https://localhost/v1",
+                "https://llm.internal/v1",
+                "https://metadata.google.internal/computeMetadata/v1",
+                "https://user:pass@llm.example.com/v1",
+                "https://llm.example.com/v1?x=1",
+                "https://llm.example.com/v1#frag",
+                "https://[::1]/v1",
+                "https://2130706433/v1",
+                "https://llm.example.com:8001/v1",
+                "https://llm.example.com/v1/../admin",
+            }
+            for _, ep in ipairs(blocked) do
+                local r = llm_reviewer.review({ pr = {}, included_files = {} }, nil, {
+                    llm_endpoint = ep,
+                    llm_api_key = "secret",
+                }, { http = spy_http })
+                test.eq(r.status, "error", ep)
+                test.eq(r.error_code, "llm_endpoint_invalid", ep)
+            end
+            test.eq(calls, 0)
+
+            local redir = llm_reviewer.review({ pr = {}, included_files = {} }, nil, {
+                llm_endpoint = "https://llm.example.com/v1",
+                llm_api_key = "secret",
+            }, {
+                http = {
+                    request = function(): (any?, error?)
+                        return { status_code = 302, headers = { Location = "https://evil.example/" }, body = "" }, nil
+                    end,
+                },
+            })
+            test.eq(redir.status, "error")
+            test.eq(redir.error_code, "llm_redirect_blocked")
+
+            -- Block envelope keeps untrusted input isolated from config (cannot inject llm_endpoint).
+            local tx = make_transport(make_pr(), {})
+            local res, err = pr_review_service.review_pull_request({
+                input = { owner = "kicksideai", repo = "providers", number = 42, llm_endpoint = "https://llm.example.com/v1" },
+            }, { transport = tx, http = spy_http })
+            test.is_nil(err)
+            test.eq((res :: any).llm_status, "error")
+            test.eq(calls, 0)
+
+            -- review_external_pr attaches deny_private_http and deny_plain_http.
+            local fn_entry = registry.get("kickside.github.pr_review:review_external_pr")
+            test.not_nil(fn_entry)
+            local policies = (fn_entry :: any).data.security.policies
+            local has_priv, has_plain = false, false
+            for _, p in ipairs(policies or {}) do
+                if p == "kickside.github.security:deny_private_http" then has_priv = true end
+                if p == "kickside.github.security:deny_plain_http" then has_plain = true end
+            end
+            test.is_true(has_priv)
+            test.is_true(has_plain)
         end)
     end)
 

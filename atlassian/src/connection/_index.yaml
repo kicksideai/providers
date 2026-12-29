@@ -76,6 +76,8 @@ entries:
               equals: server
     contracts:
       - contract: kickside.contract:component
+        context_required:
+          - component_id
         methods:
           get_status: kickside.atlassian.connection:get_status
       - contract: kickside.connection:connection

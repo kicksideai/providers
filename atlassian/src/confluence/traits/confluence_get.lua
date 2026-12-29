@@ -16,8 +16,10 @@ end
 -- A Confluence content or space record as Confluence returns it, with its web url.
 local function record(conn: any, it: any, base: string?): any
     local out: any = {}
-    for key, value in pairs(it) do out[key] = value end
-    out.url = confluence.web_url(conn, it, base)
+    if type(it) == "table" then
+        for key, value in pairs(it) do out[key] = value end
+        out.url = confluence.web_url(conn, it, base)
+    end
     return out
 end
 
@@ -158,7 +160,9 @@ local function handler(args: any): (any?, error?)
             row.lastModified = result.lastModified
             if type(result.content) == "table" then row.content = summary(conn, result.content, base) end
             row.excerpt_markdown = markdown.from_storage(result.excerpt)
-            if type(result.url) == "string" and base then row.web_url = base .. result.url end
+            if type(result.url) == "string" and base then
+                row.web_url = confluence.safe_join_url(base, result.url)
+            end
             rows[#rows + 1] = row
         end
         local page, page_err = page_info(r.data or {}, #rows, a.start_at, a.max_results)

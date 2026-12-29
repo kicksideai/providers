@@ -13,6 +13,7 @@ entries:
       data_error: kickside.atlassian.client:data_error
       jira: kickside.atlassian.jira:api
       transport: kickside.atlassian.client:transport
+      writable: kickside.data:writable_sink
 
   - name: write_issues
     kind: function.lua
@@ -27,6 +28,7 @@ entries:
       data_error: kickside.atlassian.client:data_error
       jira: kickside.atlassian.jira:api
       transport: kickside.atlassian.client:transport
+      writable: kickside.data:writable_sink
       implementation: kickside.atlassian.jira.sink:issue_sink
 
   - name: issues_sink

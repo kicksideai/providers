@@ -53,6 +53,8 @@ entries:
       policies:
         - kickside.github.security:secret_context_dispatch
         - kickside.github.security:secret_context_read
+        - kickside.github.security:deny_private_http
+        - kickside.github.security:deny_plain_http
     meta:
       comment: Runs read-only deterministic + zero-tool local LLM security review on an external GitHub PR.
     source: file://_fn_review.lua
