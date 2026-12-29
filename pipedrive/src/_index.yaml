@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pipedrive
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Pipedrive
+      comment: Pipedrive SMB Sales CRM connector (REST API v2 & v1) with OAuth 2.0 and API token support, tighten-only pipeline/value guardrails, 15 curated read/write tools, constant-time webhook verification, pullable CRM sources, and a writable deal sink.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: dep.kickside.oauth
+    kind: ns.dependency
+    component: kickside/oauth
+    version: '>=0.1.54'
+
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '>=0.3.30'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.pipedrive.com
+      authorization: https://oauth.pipedrive.com/oauth/authorize
+      token: https://oauth.pipedrive.com/oauth/token
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Host-supplied Pipedrive API origin.
+      description: Host-supplied Pipedrive API origin.
+    default: https://api.pipedrive.com
+    targets:
+      - entry: kickside.pipedrive:endpoints
+        path: .endpoints.api
+
+  - name: endpoint_authorization
+    kind: ns.requirement
+    meta:
+      comment: Host-supplied Pipedrive OAuth 2.0 authorization endpoint.
+      description: Host-supplied Pipedrive OAuth 2.0 authorization endpoint.
+    default: https://oauth.pipedrive.com/oauth/authorize
+    targets:
+      - entry: kickside.pipedrive:endpoints
+        path: .endpoints.authorization
+      - entry: kickside.pipedrive.oauth:provider
+        path: .connector_contract.context_values.oauth_authorization_endpoint
+
+  - name: endpoint_token
+    kind: ns.requirement
+    meta:
+      comment: Host-supplied Pipedrive OAuth 2.0 token endpoint.
+      description: Host-supplied Pipedrive OAuth 2.0 token endpoint.
+    default: https://oauth.pipedrive.com/oauth/token
+    targets:
+      - entry: kickside.pipedrive:endpoints
+        path: .endpoints.token
+      - entry: kickside.pipedrive.oauth:provider
+        path: .connector_contract.context_values.oauth_token_endpoint
+
+  - name: env_storage
+    kind: ns.requirement
+    meta:
+      value_kind: env.storage
+      comment: Host-supplied env storage for Pipedrive OAuth client credentials.
+      description: Host-supplied env storage for Pipedrive OAuth client credentials.
+    targets:
+      - entry: kickside.pipedrive.oauth:client_id
+        path: .storage
+      - entry: kickside.pipedrive.oauth:client_secret
+        path: .storage
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Pipedrive CRM REST API v2/v1 client contract bound to a Pipedrive connection component so downstream modules call Pipedrive without reading raw API tokens, OAuth tokens, or webhook secrets.
+    methods:
+      - name: list_pipelines
+        description: List Pipedrive sales pipelines via GET /api/v2/pipelines with cursor pagination.
+      - name: list_stages
+        description: List Pipedrive pipeline stages via GET /api/v2/stages with optional pipeline_id filter and cursor pagination.
+      - name: list_deals
+        description: List Pipedrive deals via GET /api/v2/deals with cursor pagination and optional pipeline_id, stage_id, owner_id, person_id, org_id, status, updated_since, and sort filters.
+      - name: get_deal
+        description: Read a single Pipedrive deal by positive integer ID via GET /api/v2/deals/{id}.
+      - name: list_persons
+        description: List Pipedrive persons (contacts) via GET /api/v2/persons with cursor pagination and optional org_id, owner_id, updated_since, and sort filters.
+      - name: get_person
+        description: Read a single Pipedrive person by positive integer ID via GET /api/v2/persons/{id}.
+      - name: list_organizations
+        description: List Pipedrive organizations via GET /api/v2/organizations with cursor pagination and optional owner_id, updated_since, and sort filters.
+      - name: list_activities
+        description: List Pipedrive activities via GET /api/v2/activities with cursor pagination and optional deal_id, person_id, org_id, owner_id, done, and updated_since filters.
+      - name: search_items
+        description: Search across Pipedrive CRM entities via GET /api/v2/itemSearch with term, item_types, fields, exact_match, limit, and cursor.
+      - name: list_users
+        description: List Pipedrive account users via GET /api/v1/users.
+      - name: create_deal
+        description: Create a new Pipedrive deal via POST /api/v2/deals enforcing allowed_pipeline_ids, max_deal_value, read_write access_mode, WRITE access, and confirm=true.
+      - name: update_deal
+        description: Update an existing Pipedrive deal via PATCH /api/v2/deals/{id} enforcing allowed_pipeline_ids, max_deal_value, read_write access_mode, WRITE access, and confirm=true.
+      - name: create_person
+        description: Create a new Pipedrive person via POST /api/v2/persons (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: create_activity
+        description: Create a new Pipedrive activity via POST /api/v2/activities (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: add_note
+        description: Attach a note to a Pipedrive deal, person, or organization via POST /api/v1/notes (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: verify_webhook_request
+        description: Zero-egress constant-time verification of Pipedrive webhook HTTP Basic auth or shared webhook secret header against connection or admin workspace webhook_secret.
+      - name: normalize_webhook_payload
+        description: Pure zero-policy normalization of a Pipedrive Webhooks v2 JSON payload ({ meta, data, previous }).

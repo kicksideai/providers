@@ -1,0 +1,441 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pipedrive.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Pipedrive
+      surface: kickside.pipedrive
+      intent: module_access
+      includes:
+        - kickside.pipedrive.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.pipedrive:definition
+        - kickside.pipedrive:client
+        - kickside.pipedrive:endpoints
+        - kickside.pipedrive.oauth:provider
+        - kickside.pipedrive.oauth:settings_block
+        - kickside.pipedrive.oauth:validate_client_id
+        - kickside.pipedrive.oauth:validate_client_secret
+        - kickside.pipedrive.oauth:validate_access_mode
+        - kickside.pipedrive.oauth:validate_allowed_pipeline_ids
+        - kickside.pipedrive.oauth:validate_max_deal_value
+        - kickside.pipedrive.oauth:validate_timeout_seconds
+        - kickside.pipedrive.oauth:validate_webhook_secret
+        - kickside.pipedrive.oauth:setting_access_mode
+        - kickside.pipedrive.oauth:setting_allowed_pipeline_ids
+        - kickside.pipedrive.oauth:setting_max_deal_value
+        - kickside.pipedrive.oauth:setting_timeout_seconds
+        - kickside.pipedrive.connection:connection
+        - kickside.pipedrive.connection:get_status
+        - kickside.pipedrive.connection:test_connection
+        - kickside.pipedrive.connection:discover_resources
+        - kickside.pipedrive.connection:delete
+        - kickside.pipedrive.connection:list_pipelines
+        - kickside.pipedrive.connection:list_stages
+        - kickside.pipedrive.connection:list_deals
+        - kickside.pipedrive.connection:get_deal
+        - kickside.pipedrive.connection:list_persons
+        - kickside.pipedrive.connection:get_person
+        - kickside.pipedrive.connection:list_organizations
+        - kickside.pipedrive.connection:list_activities
+        - kickside.pipedrive.connection:search_items
+        - kickside.pipedrive.connection:list_users
+        - kickside.pipedrive.connection:create_deal
+        - kickside.pipedrive.connection:update_deal
+        - kickside.pipedrive.connection:create_person
+        - kickside.pipedrive.connection:create_activity
+        - kickside.pipedrive.connection:add_note
+        - kickside.pipedrive.connection:verify_webhook_request
+        - kickside.pipedrive.connection:normalize_webhook_payload
+        - kickside.pipedrive.source:deals_source
+        - kickside.pipedrive.source:persons_source
+        - kickside.pipedrive.source:organizations_source
+        - kickside.pipedrive.source:pipedrive_deals
+        - kickside.pipedrive.source:pipedrive_persons
+        - kickside.pipedrive.source:pipedrive_organizations
+        - kickside.pipedrive.source:pull_deals
+        - kickside.pipedrive.source:pull_deals_keys
+        - kickside.pipedrive.source:pull_persons
+        - kickside.pipedrive.source:pull_persons_keys
+        - kickside.pipedrive.source:pull_organizations
+        - kickside.pipedrive.source:pull_organizations_keys
+        - kickside.pipedrive.sink:pipedrive_deal_sink
+        - kickside.pipedrive.sink:pipedrive_deal
+        - kickside.pipedrive.sink:write_deal
+        - kickside.pipedrive.docs:pages.setup
+        - kickside.pipedrive.docs:pages.safety_model
+        - kickside.pipedrive.docs:pages.crm_sync_and_webhooks
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.pipedrive:client
+        - kickside.pipedrive:endpoints
+        - kickside.pipedrive.oauth:provider
+        - kickside.pipedrive.oauth:validate_client_id
+        - kickside.pipedrive.oauth:validate_client_secret
+        - kickside.pipedrive.oauth:validate_access_mode
+        - kickside.pipedrive.oauth:validate_allowed_pipeline_ids
+        - kickside.pipedrive.oauth:validate_max_deal_value
+        - kickside.pipedrive.oauth:validate_timeout_seconds
+        - kickside.pipedrive.oauth:validate_webhook_secret
+        - kickside.pipedrive.connection:connection
+        - kickside.pipedrive.connection:get_status
+        - kickside.pipedrive.connection:test_connection
+        - kickside.pipedrive.connection:discover_resources
+        - kickside.pipedrive.connection:delete
+        - kickside.pipedrive.connection:list_pipelines
+        - kickside.pipedrive.connection:list_stages
+        - kickside.pipedrive.connection:list_deals
+        - kickside.pipedrive.connection:get_deal
+        - kickside.pipedrive.connection:list_persons
+        - kickside.pipedrive.connection:get_person
+        - kickside.pipedrive.connection:list_organizations
+        - kickside.pipedrive.connection:list_activities
+        - kickside.pipedrive.connection:search_items
+        - kickside.pipedrive.connection:list_users
+        - kickside.pipedrive.connection:create_deal
+        - kickside.pipedrive.connection:update_deal
+        - kickside.pipedrive.connection:create_person
+        - kickside.pipedrive.connection:create_activity
+        - kickside.pipedrive.connection:add_note
+        - kickside.pipedrive.connection:verify_webhook_request
+        - kickside.pipedrive.connection:normalize_webhook_payload
+        - kickside.pipedrive.source:deals_source
+        - kickside.pipedrive.source:persons_source
+        - kickside.pipedrive.source:organizations_source
+        - kickside.pipedrive.source:pipedrive_deals
+        - kickside.pipedrive.source:pipedrive_persons
+        - kickside.pipedrive.source:pipedrive_organizations
+        - kickside.pipedrive.source:pull_deals
+        - kickside.pipedrive.source:pull_deals_keys
+        - kickside.pipedrive.source:pull_persons
+        - kickside.pipedrive.source:pull_persons_keys
+        - kickside.pipedrive.source:pull_organizations
+        - kickside.pipedrive.source:pull_organizations_keys
+        - kickside.pipedrive.sink:pipedrive_deal_sink
+        - kickside.pipedrive.sink:pipedrive_deal
+        - kickside.pipedrive.sink:write_deal
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Pipedrive Reader
+      surface: kickside.pipedrive
+      intent: tool_access
+      comment: Read-only access to Pipedrive pipelines, stages, deals, persons, organizations, activities, search, and users.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.pipedrive.traits:pipedrive_reader
+        - kickside.pipedrive.traits:preset.reader
+        - kickside.pipedrive.traits:pipedrive_list_pipelines
+        - kickside.pipedrive.traits:pipedrive_list_stages
+        - kickside.pipedrive.traits:pipedrive_list_deals
+        - kickside.pipedrive.traits:pipedrive_get_deal
+        - kickside.pipedrive.traits:pipedrive_list_persons
+        - kickside.pipedrive.traits:pipedrive_get_person
+        - kickside.pipedrive.traits:pipedrive_list_organizations
+        - kickside.pipedrive.traits:pipedrive_list_activities
+        - kickside.pipedrive.traits:pipedrive_search_items
+        - kickside.pipedrive.traits:pipedrive_list_users
+      effect: allow
+
+  - name: writer_tools
+    kind: security.policy
+    meta:
+      title: Pipedrive Writer
+      surface: kickside.pipedrive
+      intent: tool_access
+      comment: Read access plus approval-gated person creation, activity scheduling, and note attachment without deal creation or deal updates.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.pipedrive.traits:pipedrive_reader
+        - kickside.pipedrive.traits:preset.reader
+        - kickside.pipedrive.traits:pipedrive_writer
+        - kickside.pipedrive.traits:preset.writer
+        - kickside.pipedrive.traits:pipedrive_list_pipelines
+        - kickside.pipedrive.traits:pipedrive_list_stages
+        - kickside.pipedrive.traits:pipedrive_list_deals
+        - kickside.pipedrive.traits:pipedrive_get_deal
+        - kickside.pipedrive.traits:pipedrive_list_persons
+        - kickside.pipedrive.traits:pipedrive_get_person
+        - kickside.pipedrive.traits:pipedrive_list_organizations
+        - kickside.pipedrive.traits:pipedrive_list_activities
+        - kickside.pipedrive.traits:pipedrive_search_items
+        - kickside.pipedrive.traits:pipedrive_list_users
+        - kickside.pipedrive.traits:pipedrive_create_person
+        - kickside.pipedrive.traits:pipedrive_create_activity
+        - kickside.pipedrive.traits:pipedrive_add_note
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Pipedrive Operator
+      surface: kickside.pipedrive
+      intent: tool_access
+      comment: Full Pipedrive CRM read access plus all approval-gated contact, activity, note, and deal creation/update operations.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.pipedrive.traits:pipedrive_reader
+        - kickside.pipedrive.traits:preset.reader
+        - kickside.pipedrive.traits:pipedrive_writer
+        - kickside.pipedrive.traits:preset.writer
+        - kickside.pipedrive.traits:pipedrive_operator
+        - kickside.pipedrive.traits:preset.operator
+        - kickside.pipedrive.traits:pipedrive_list_pipelines
+        - kickside.pipedrive.traits:pipedrive_list_stages
+        - kickside.pipedrive.traits:pipedrive_list_deals
+        - kickside.pipedrive.traits:pipedrive_get_deal
+        - kickside.pipedrive.traits:pipedrive_list_persons
+        - kickside.pipedrive.traits:pipedrive_get_person
+        - kickside.pipedrive.traits:pipedrive_list_organizations
+        - kickside.pipedrive.traits:pipedrive_list_activities
+        - kickside.pipedrive.traits:pipedrive_search_items
+        - kickside.pipedrive.traits:pipedrive_list_users
+        - kickside.pipedrive.traits:pipedrive_create_person
+        - kickside.pipedrive.traits:pipedrive_create_activity
+        - kickside.pipedrive.traits:pipedrive_add_note
+        - kickside.pipedrive.traits:pipedrive_create_deal
+        - kickside.pipedrive.traits:pipedrive_update_deal
+      effect: allow
+
+  - name: user_security_scope
+    kind: ns.requirement
+    default: kickside.security.groups:members
+    meta:
+      value_kind: security.scope
+      description: Application member scope granted access to the Pipedrive provider module.
+      comment: Attaches application members to kickside.pipedrive.security:module_access and module_runtime.
+    targets:
+      - { entry: kickside.pipedrive.security:module_access, path: ".groups +=" }
+      - { entry: kickside.pipedrive.security:module_runtime, path: ".groups +=" }
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.pipedrive.connection:connection
+        - kickside.oauth:oauth_connection
+      effect: allow
+
+  - name: settings_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.settings:settings
+        - kickside.settings:settings_binding
+        - get_namespace
+        - security
+      actions:
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.security
+      effect: allow
+
+  - name: settings_admin_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.settings.api:list_settings.endpoint
+      actions:
+        - access
+      effect: allow
+
+  - name: db_config_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: registry.get
+      resources:
+        - kickside.component:db_config
+        - kickside.oauth:db_config
+      effect: allow
+
+  - name: oauth_provider_verify
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.component:component_service
+        - kickside.component.binding:component_service_impl
+        - kickside.pipedrive.connection:connection
+        - kickside.oauth:oauth_connection
+        - kickside.oauth.runtime:connection
+        - kickside.oauth.runtime:implementation
+        - get_access_context
+        - get_config
+        - security
+      actions:
+        - registry.get
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.security
+      effect: allow
+
+  - name: component_oauth_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.component:component_service
+        - kickside.component.binding:component_service_impl
+        - kickside.component.binding:query_components_func
+        - kickside.pipedrive.connection:connection
+        - get_access_context
+        - query
+        - kickside.oauth:oauth_connection_contract
+        - kickside.oauth:oauth_connection
+        - kickside.oauth.runtime:connection
+        - kickside.oauth.runtime:implementation
+        - get_access_token
+        - get_info
+        - get_config
+        - security
+        - context
+      actions:
+        - registry.get
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.security
+        - contract.context
+        - funcs.call
+      effect: allow
+
+  - name: provider_http_egress_policy
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources: 'https://*'
+      actions:
+        - http_client.request
+      effect: allow
+      conditions:
+        - field: resource
+          operator: matches
+          value: '^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)?pipedrive\.com(:443)?/api/v[12]/'
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - http_client.private_ip
+        - http_client.insecure_tls
+        - http_client.unix_socket
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: deny_oauth_host_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://oauth.pipedrive.com*'
+        - 'http://oauth.pipedrive.com*'
+      effect: deny
+
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'https://100.100.100.200*'
+        - 'https://[::ffff:100.100.100.200]*'
+        - 'https://[::ffff:6464:64c8]*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://169.254.*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe80:*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://100.100.100.200*'
+        - 'http://[::ffff:100.100.100.200]*'
+        - 'http://[::ffff:6464:64c8]*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
+      effect: deny

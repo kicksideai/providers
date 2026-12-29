@@ -1,0 +1,723 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pipedrive.traits
+entries:
+  - name: pipedrive_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Pipedrive Reader
+      icon: tabler:briefcase
+      comment: Inspect Pipedrive pipelines, stages, deals, persons, organizations, activities, global search, and users (read-only).
+      tags: [pipedrive, crm, sales, deals, contacts, pipelines, read-only]
+      provider: pipedrive
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use PipedriveListPipelines, PipedriveListStages, PipedriveListDeals,
+      PipedriveGetDeal, PipedriveListPersons, PipedriveGetPerson,
+      PipedriveListOrganizations, PipedriveListActivities, PipedriveSearchItems,
+      and PipedriveListUsers to inspect Pipedrive CRM records. None of these tools
+      mutate CRM data. Use Pipedrive Writer or Pipedrive Operator capabilities for
+      approval-gated contact, activity, note, or deal writes.
+    tools:
+      - kickside.pipedrive.traits:pipedrive_list_pipelines
+      - kickside.pipedrive.traits:pipedrive_list_stages
+      - kickside.pipedrive.traits:pipedrive_list_deals
+      - kickside.pipedrive.traits:pipedrive_get_deal
+      - kickside.pipedrive.traits:pipedrive_list_persons
+      - kickside.pipedrive.traits:pipedrive_get_person
+      - kickside.pipedrive.traits:pipedrive_list_organizations
+      - kickside.pipedrive.traits:pipedrive_list_activities
+      - kickside.pipedrive.traits:pipedrive_search_items
+      - kickside.pipedrive.traits:pipedrive_list_users
+
+  - name: pipedrive_writer
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Pipedrive Writer
+      icon: tabler:briefcase
+      comment: Inspect Pipedrive CRM records and run approval-gated person creation, activity scheduling, and note attachment without deal creation or deal updates.
+      tags: [pipedrive, crm, sales, contacts, activities, notes]
+      provider: pipedrive
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect existing deals, persons, organizations, and activities with the
+      Pipedrive read tools before proposing any CRM write. PipedriveCreatePerson,
+      PipedriveCreateActivity, and PipedriveAddNote require human approval, WRITE
+      access on the connection, read_write access_mode, and explicit confirm: true.
+    tools:
+      - kickside.pipedrive.traits:pipedrive_list_pipelines
+      - kickside.pipedrive.traits:pipedrive_list_stages
+      - kickside.pipedrive.traits:pipedrive_list_deals
+      - kickside.pipedrive.traits:pipedrive_get_deal
+      - kickside.pipedrive.traits:pipedrive_list_persons
+      - kickside.pipedrive.traits:pipedrive_get_person
+      - kickside.pipedrive.traits:pipedrive_list_organizations
+      - kickside.pipedrive.traits:pipedrive_list_activities
+      - kickside.pipedrive.traits:pipedrive_search_items
+      - kickside.pipedrive.traits:pipedrive_list_users
+      - kickside.pipedrive.traits:pipedrive_create_person
+      - kickside.pipedrive.traits:pipedrive_create_activity
+      - kickside.pipedrive.traits:pipedrive_add_note
+
+  - name: pipedrive_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Pipedrive Operator
+      icon: tabler:briefcase
+      comment: Full Pipedrive CRM inspection plus all approval-gated person, activity, note, and deal creation/update operations.
+      tags: [pipedrive, crm, sales, deals, pipelines, operations]
+      provider: pipedrive
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Verify pipelines, stages, contacts, and existing deals with the Pipedrive
+      read tools before proposing CRM mutations. All 5 write tools
+      (PipedriveCreatePerson, PipedriveCreateActivity, PipedriveAddNote,
+      PipedriveCreateDeal, PipedriveUpdateDeal) require human approval, WRITE
+      access, read_write access_mode, and explicit confirm: true. Deal mutations
+      enforce configured allowed_pipeline_ids and max_deal_value guardrails before
+      contacting Pipedrive.
+    tools:
+      - kickside.pipedrive.traits:pipedrive_list_pipelines
+      - kickside.pipedrive.traits:pipedrive_list_stages
+      - kickside.pipedrive.traits:pipedrive_list_deals
+      - kickside.pipedrive.traits:pipedrive_get_deal
+      - kickside.pipedrive.traits:pipedrive_list_persons
+      - kickside.pipedrive.traits:pipedrive_get_person
+      - kickside.pipedrive.traits:pipedrive_list_organizations
+      - kickside.pipedrive.traits:pipedrive_list_activities
+      - kickside.pipedrive.traits:pipedrive_search_items
+      - kickside.pipedrive.traits:pipedrive_list_users
+      - kickside.pipedrive.traits:pipedrive_create_person
+      - kickside.pipedrive.traits:pipedrive_create_activity
+      - kickside.pipedrive.traits:pipedrive_add_note
+      - kickside.pipedrive.traits:pipedrive_create_deal
+      - kickside.pipedrive.traits:pipedrive_update_deal
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Pipedrive Reader
+      comment: Read-only access to Pipedrive pipelines, stages, deals, persons, organizations, activities, search, and users.
+      tool_ids:
+        - kickside.pipedrive.traits:pipedrive_list_pipelines
+        - kickside.pipedrive.traits:pipedrive_list_stages
+        - kickside.pipedrive.traits:pipedrive_list_deals
+        - kickside.pipedrive.traits:pipedrive_get_deal
+        - kickside.pipedrive.traits:pipedrive_list_persons
+        - kickside.pipedrive.traits:pipedrive_get_person
+        - kickside.pipedrive.traits:pipedrive_list_organizations
+        - kickside.pipedrive.traits:pipedrive_list_activities
+        - kickside.pipedrive.traits:pipedrive_search_items
+        - kickside.pipedrive.traits:pipedrive_list_users
+
+  - name: preset.writer
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Pipedrive Writer
+      comment: Read access plus approval-gated Pipedrive person, activity, and note creation.
+      tool_ids:
+        - kickside.pipedrive.traits:pipedrive_list_pipelines
+        - kickside.pipedrive.traits:pipedrive_list_stages
+        - kickside.pipedrive.traits:pipedrive_list_deals
+        - kickside.pipedrive.traits:pipedrive_get_deal
+        - kickside.pipedrive.traits:pipedrive_list_persons
+        - kickside.pipedrive.traits:pipedrive_get_person
+        - kickside.pipedrive.traits:pipedrive_list_organizations
+        - kickside.pipedrive.traits:pipedrive_list_activities
+        - kickside.pipedrive.traits:pipedrive_search_items
+        - kickside.pipedrive.traits:pipedrive_list_users
+        - kickside.pipedrive.traits:pipedrive_create_person
+        - kickside.pipedrive.traits:pipedrive_create_activity
+        - kickside.pipedrive.traits:pipedrive_add_note
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Pipedrive Operator
+      comment: Full read access plus all approval-gated Pipedrive person, activity, note, and deal creation/update tools.
+      tool_ids:
+        - kickside.pipedrive.traits:pipedrive_list_pipelines
+        - kickside.pipedrive.traits:pipedrive_list_stages
+        - kickside.pipedrive.traits:pipedrive_list_deals
+        - kickside.pipedrive.traits:pipedrive_get_deal
+        - kickside.pipedrive.traits:pipedrive_list_persons
+        - kickside.pipedrive.traits:pipedrive_get_person
+        - kickside.pipedrive.traits:pipedrive_list_organizations
+        - kickside.pipedrive.traits:pipedrive_list_activities
+        - kickside.pipedrive.traits:pipedrive_search_items
+        - kickside.pipedrive.traits:pipedrive_list_users
+        - kickside.pipedrive.traits:pipedrive_create_person
+        - kickside.pipedrive.traits:pipedrive_create_activity
+        - kickside.pipedrive.traits:pipedrive_add_note
+        - kickside.pipedrive.traits:pipedrive_create_deal
+        - kickside.pipedrive.traits:pipedrive_update_deal
+
+  # ─── 10 Read Tools ───────────────────────────────────────────────────
+  - name: pipedrive_list_pipelines
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.pipedrive.security:secret_context_dispatch
+        - kickside.pipedrive.security:secret_context_read
+        - kickside.pipedrive.security:settings_read
+        - kickside.pipedrive.security:db_config_read
+        - kickside.pipedrive.security:component_oauth_read
+        - kickside.pipedrive.security:provider_http_egress_policy
+        - kickside.pipedrive.security:deny_private_http
+        - kickside.pipedrive.security:deny_plain_http
+        - kickside.pipedrive.security:deny_oauth_host_http
+        - kickside.pipedrive.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: List Pipedrive Pipelines
+      llm_alias: PipedriveListPipelines
+      llm_description: List Pipedrive sales pipelines via API v2 with cursor pagination and sorting. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum number of pipelines to return (1-500)." },
+            "cursor": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Opaque cursor returned by the previous page." },
+            "sort_by": { "type": "string", "enum": ["id", "update_time", "add_time"], "description": "Sort field." },
+            "sort_direction": { "type": "string", "enum": ["asc", "desc"], "description": "Sort direction." }
+          }
+        }
+    source: file://tools.lua
+    method: list_pipelines
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.pipedrive.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: pipedrive_list_stages
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Pipedrive Stages
+      llm_alias: PipedriveListStages
+      llm_description: List Pipedrive pipeline stages via API v2 with optional pipeline_id filter and cursor pagination. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "pipeline_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer pipeline ID filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum number of stages to return (1-500)." },
+            "cursor": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Opaque cursor returned by the previous page." },
+            "sort_by": { "type": "string", "enum": ["id", "update_time", "add_time"], "description": "Sort field." },
+            "sort_direction": { "type": "string", "enum": ["asc", "desc"], "description": "Sort direction." }
+          }
+        }
+    source: file://tools.lua
+    method: list_stages
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_list_deals
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Pipedrive Deals
+      llm_alias: PipedriveListDeals
+      llm_description: List Pipedrive deals via API v2 with cursor pagination and optional pipeline_id, stage_id, owner_id, person_id, org_id, status, updated_since, and sort filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "pipeline_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer pipeline ID filter." },
+            "stage_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer stage ID filter." },
+            "owner_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer owner user ID filter." },
+            "person_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer person ID filter." },
+            "org_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer organization ID filter." },
+            "status": { "type": "string", "enum": ["open", "won", "lost", "deleted"], "description": "Optional deal status filter (omit to include all non-deleted deals)." },
+            "updated_since": { "type": "string", "minLength": 10, "maxLength": 64, "description": "Optional RFC3339 timestamp filter (deals updated at or after this time)." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum number of deals to return (1-500)." },
+            "cursor": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Opaque cursor returned by the previous page." },
+            "sort_by": { "type": "string", "enum": ["id", "update_time", "add_time"], "description": "Sort field." },
+            "sort_direction": { "type": "string", "enum": ["asc", "desc"], "description": "Sort direction." }
+          }
+        }
+    source: file://tools.lua
+    method: list_deals
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_get_deal
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Pipedrive Deal
+      llm_alias: PipedriveGetDeal
+      llm_description: Fetch a single Pipedrive deal by positive integer deal_id via API v2. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["deal_id"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "deal_id": { "type": "integer", "minimum": 1, "description": "Positive integer Pipedrive deal ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_deal
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_list_persons
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Pipedrive Persons
+      llm_alias: PipedriveListPersons
+      llm_description: List Pipedrive persons (contacts) via API v2 with cursor pagination and optional org_id, owner_id, updated_since, and sort filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "org_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer organization ID filter." },
+            "owner_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer owner user ID filter." },
+            "updated_since": { "type": "string", "minLength": 10, "maxLength": 64, "description": "Optional RFC3339 timestamp filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum number of persons to return (1-500)." },
+            "cursor": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Opaque cursor returned by the previous page." },
+            "sort_by": { "type": "string", "enum": ["id", "update_time", "add_time"], "description": "Sort field." },
+            "sort_direction": { "type": "string", "enum": ["asc", "desc"], "description": "Sort direction." }
+          }
+        }
+    source: file://tools.lua
+    method: list_persons
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_get_person
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Pipedrive Person
+      llm_alias: PipedriveGetPerson
+      llm_description: Fetch a single Pipedrive person (contact) by positive integer person_id via API v2. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["person_id"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "person_id": { "type": "integer", "minimum": 1, "description": "Positive integer Pipedrive person ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_person
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_list_organizations
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Pipedrive Organizations
+      llm_alias: PipedriveListOrganizations
+      llm_description: List Pipedrive organizations via API v2 with cursor pagination and optional owner_id, updated_since, and sort filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "owner_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer owner user ID filter." },
+            "updated_since": { "type": "string", "minLength": 10, "maxLength": 64, "description": "Optional RFC3339 timestamp filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum number of organizations to return (1-500)." },
+            "cursor": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Opaque cursor returned by the previous page." },
+            "sort_by": { "type": "string", "enum": ["id", "update_time", "add_time"], "description": "Sort field." },
+            "sort_direction": { "type": "string", "enum": ["asc", "desc"], "description": "Sort direction." }
+          }
+        }
+    source: file://tools.lua
+    method: list_organizations
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_list_activities
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Pipedrive Activities
+      llm_alias: PipedriveListActivities
+      llm_description: List Pipedrive activities (calls, meetings, tasks) via API v2 with cursor pagination and optional deal_id, person_id, org_id, owner_id, done, and updated_since filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "deal_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer deal ID filter." },
+            "person_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer person ID filter." },
+            "org_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer organization ID filter." },
+            "owner_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer owner user ID filter." },
+            "done": { "type": "boolean", "description": "Optional completion status filter." },
+            "updated_since": { "type": "string", "minLength": 10, "maxLength": 64, "description": "Optional RFC3339 timestamp filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum number of activities to return (1-500)." },
+            "cursor": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Opaque cursor returned by the previous page." },
+            "sort_by": { "type": "string", "enum": ["id", "update_time", "add_time"], "description": "Sort field." },
+            "sort_direction": { "type": "string", "enum": ["asc", "desc"], "description": "Sort direction." }
+          }
+        }
+    source: file://tools.lua
+    method: list_activities
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_search_items
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Search Pipedrive Items
+      llm_alias: PipedriveSearchItems
+      llm_description: Search across Pipedrive CRM entities (deals, persons, organizations, leads, products, projects) via GET /api/v2/itemSearch. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["term"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "term": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Search query string (minimum 2 characters unless exact_match is true; maximum 100 characters)." },
+            "item_types": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Optional comma-separated entity types (deal, person, organization, product, lead, file, mail_attachment, project)." },
+            "fields": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Optional comma-separated field names to search." },
+            "exact_match": { "type": "boolean", "description": "When true, matches exact term values only." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum number of search results to return (1-100)." },
+            "cursor": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Opaque cursor returned by the previous page." }
+          }
+        }
+    source: file://tools.lua
+    method: search_items
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_list_users
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Pipedrive Users
+      llm_alias: PipedriveListUsers
+      llm_description: List active and inactive Pipedrive account users via GET /api/v1/users. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: list_users
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── 5 Approval-Gated Write Tools ────────────────────────────────────
+  - name: pipedrive_create_deal
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Pipedrive Deal
+      llm_alias: PipedriveCreateDeal
+      llm_description: Create a new deal in Pipedrive via POST /api/v2/deals enforcing allowed_pipeline_ids and max_deal_value before dispatch. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "title": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Deal title." },
+            "value": { "type": "number", "minimum": 0, "maximum": 1000000000, "description": "Optional monetary value of the deal." },
+            "currency": { "type": "string", "minLength": 3, "maxLength": 3, "description": "Optional 3-letter ISO currency code (e.g. USD)." },
+            "pipeline_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer pipeline ID (required when allowed_pipeline_ids is configured)." },
+            "stage_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer stage ID." },
+            "person_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer associated person ID." },
+            "org_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer associated organization ID." },
+            "owner_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer owner user ID." },
+            "status": { "type": "string", "enum": ["open", "won", "lost"], "description": "Optional initial deal status (defaults to open)." },
+            "expected_close_date": { "type": "string", "minLength": 10, "maxLength": 10, "description": "Optional expected close date (YYYY-MM-DD)." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm creating this deal in Pipedrive." }
+          }
+        }
+    source: file://tools.lua
+    method: create_deal
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_update_deal
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update Pipedrive Deal
+      llm_alias: PipedriveUpdateDeal
+      llm_description: Update an existing Pipedrive deal via PATCH /api/v2/deals/{id} enforcing allowed_pipeline_ids (on both current and target pipeline) and max_deal_value before dispatch. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["deal_id", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "deal_id": { "type": "integer", "minimum": 1, "description": "Positive integer Pipedrive deal ID to update." },
+            "title": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Optional updated deal title." },
+            "value": { "type": "number", "minimum": 0, "maximum": 1000000000, "description": "Optional updated monetary value." },
+            "currency": { "type": "string", "minLength": 3, "maxLength": 3, "description": "Optional updated 3-letter ISO currency code." },
+            "pipeline_id": { "type": "integer", "minimum": 1, "description": "Optional target positive integer pipeline ID." },
+            "stage_id": { "type": "integer", "minimum": 1, "description": "Optional target positive integer stage ID." },
+            "person_id": { "type": "integer", "minimum": 1, "description": "Optional updated positive integer person ID." },
+            "org_id": { "type": "integer", "minimum": 1, "description": "Optional updated positive integer organization ID." },
+            "owner_id": { "type": "integer", "minimum": 1, "description": "Optional updated positive integer owner user ID." },
+            "status": { "type": "string", "enum": ["open", "won", "lost"], "description": "Optional updated deal status." },
+            "expected_close_date": { "type": "string", "minLength": 10, "maxLength": 10, "description": "Optional updated expected close date (YYYY-MM-DD)." },
+            "lost_reason": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Optional lost reason when marking a deal lost." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm updating this deal in Pipedrive." }
+          }
+        }
+    source: file://tools.lua
+    method: update_deal
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_create_person
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Pipedrive Person
+      llm_alias: PipedriveCreatePerson
+      llm_description: Create a new person (contact) in Pipedrive via POST /api/v2/persons. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "name": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Full name of the person." },
+            "org_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer organization ID." },
+            "owner_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer owner user ID." },
+            "email": { "type": "string", "minLength": 3, "maxLength": 255, "description": "Optional primary email address (convenience shorthand)." },
+            "emails": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["value"],
+                "properties": {
+                  "value": { "type": "string", "minLength": 3, "maxLength": 255 },
+                  "primary": { "type": "boolean" },
+                  "label": { "type": "string", "minLength": 1, "maxLength": 64 }
+                }
+              },
+              "description": "Optional list of email entries."
+            },
+            "phone": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional primary phone number (convenience shorthand)." },
+            "phones": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["value"],
+                "properties": {
+                  "value": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "primary": { "type": "boolean" },
+                  "label": { "type": "string", "minLength": 1, "maxLength": 64 }
+                }
+              },
+              "description": "Optional list of phone entries."
+            },
+            "visible_to": { "type": "integer", "enum": [1, 3, 5, 7], "description": "Optional Pipedrive visibility level (1, 3, 5, or 7)." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm creating this person in Pipedrive." }
+          }
+        }
+    source: file://tools.lua
+    method: create_person
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_create_activity
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Pipedrive Activity
+      llm_alias: PipedriveCreateActivity
+      llm_description: Schedule or log a Pipedrive activity (call, meeting, task, deadline) via POST /api/v2/activities. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["subject", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "subject": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Activity subject." },
+            "type": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional activity type key (e.g. call, meeting, task, deadline, email, lunch)." },
+            "due_date": { "type": "string", "minLength": 10, "maxLength": 10, "description": "Optional due date (YYYY-MM-DD)." },
+            "due_time": { "type": "string", "minLength": 5, "maxLength": 5, "description": "Optional due time (HH:MM, 24-hour)." },
+            "duration": { "type": "string", "minLength": 5, "maxLength": 5, "description": "Optional duration (HH:MM)." },
+            "deal_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer associated deal ID." },
+            "person_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer associated person ID." },
+            "org_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer associated organization ID." },
+            "owner_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer assigned user ID." },
+            "done": { "type": "boolean", "description": "Whether the activity is already completed." },
+            "note": { "type": "string", "minLength": 1, "maxLength": 65536, "description": "Optional activity note." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm creating this activity in Pipedrive." }
+          }
+        }
+    source: file://tools.lua
+    method: create_activity
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: pipedrive_add_note
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Add Pipedrive Note
+      llm_alias: PipedriveAddNote
+      llm_description: Attach a note to a Pipedrive deal, person, or organization via POST /api/v1/notes. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["content", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "content": { "type": "string", "minLength": 1, "maxLength": 65536, "description": "Note content text." },
+            "deal_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer deal ID to attach the note to." },
+            "person_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer person ID to attach the note to." },
+            "org_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer organization ID to attach the note to." },
+            "user_id": { "type": "integer", "minimum": 1, "description": "Optional positive integer author user ID." },
+            "pinned_to_deal_flag": { "type": "boolean", "description": "Pin the note to the deal when true." },
+            "pinned_to_person_flag": { "type": "boolean", "description": "Pin the note to the person when true." },
+            "pinned_to_organization_flag": { "type": "boolean", "description": "Pin the note to the organization when true." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm adding this note in Pipedrive." }
+          }
+        }
+    source: file://tools.lua
+    method: add_note
+    modules: [ctx]
+    imports: *tool_imports

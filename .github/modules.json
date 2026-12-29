@@ -1276,6 +1276,30 @@
       ],
       "pg_database": "kickside_test_grafana",
       "extra_tests": []
+    },
+    "pipedrive": {
+      "path": "pipedrive",
+      "organization": "kickside",
+      "module": "pipedrive",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_pipedrive",
+      "extra_tests": []
     }
   }
 }

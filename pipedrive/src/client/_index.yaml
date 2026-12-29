@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.pipedrive.client
+entries:
+  - name: url_guard
+    kind: library.lua
+    meta:
+      comment: Strict HTTPS:443 Pipedrive origin/subdomain/path allowlist, RFC 3986 authority parser, IPv4/IPv6/metadata SSRF blocker, and strict CRM input validators.
+    source: file://url_guard.lua
+    imports:
+      endpoints: kickside.connection:endpoints
+
+  - name: timestamp
+    kind: library.lua
+    meta:
+      comment: Pipedrive RFC3339 and legacy SQL UTC timestamp parser emitting fixed-width UTC RFC3339NANO strings and RFC3339 updated_since parameters.
+    source: file://timestamp.lua
+    modules:
+      - time
+
+  - name: config
+    kind: library.lua
+    meta:
+      comment: Connection and workspace settings loader enforcing strict private_context + kickside.settings:settings trust boundaries, tighten-only guardrails, and authoritative OAuth state allowlisting.
+    source: file://config.lua
+    modules:
+      - security
+      - contract
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.pipedrive.client:url_guard
+
+  - name: api
+    kind: library.lua
+    meta:
+      comment: Hardened Pipedrive REST API v2/v1 HTTP transport using canonical credential_redaction, capacity_http rate limiting, x-api-token and OAuth Bearer single 401 refresh retry, redirect/path parity checks, and 5xx body suppression.
+    source: file://api.lua
+    modules:
+      - http_client
+      - json
+      - time
+    imports:
+      capacity_http: kickside.connection:capacity_http
+      credential_redaction: kickside.contract:credential_redaction
+      url_guard: kickside.pipedrive.client:url_guard
+
+  - name: webhook
+    kind: library.lua
+    meta:
+      comment: Zero-egress constant-time Pipedrive Webhooks v2 Basic auth / shared secret verifier.
+    source: file://webhook.lua
+    modules:
+      - base64
+      - crypto
+    imports:
+      config: kickside.pipedrive.client:config
+
+  - name: webhook_normalize
+    kind: library.lua
+    meta:
+      comment: Pure zero-policy Pipedrive Webhooks v2 JSON payload normalizer with recursive secret key and token pattern scrubbing (zero config/secret/HTTP imports).
+    source: file://webhook_normalize.lua
+    modules:
+      - json
+
+  - name: service
+    kind: library.lua
+    meta:
+      comment: Connection-scoped Pipedrive CRM REST API v2/v1 service enforcing tighten-only access_mode, allowed_pipeline_ids, max_deal_value, confirm=true guards, and strict input validation.
+    source: file://service.lua
+    imports:
+      config: kickside.pipedrive.client:config
+      api: kickside.pipedrive.client:api
+      url_guard: kickside.pipedrive.client:url_guard
+      timestamp: kickside.pipedrive.client:timestamp
