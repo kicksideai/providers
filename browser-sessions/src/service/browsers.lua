@@ -55,6 +55,15 @@ local function trim(value: any): string return type(value) == "string" and value
 
 function M.is_id(address: string): boolean return address:match(UUID) ~= nil end
 
+-- access_to returns the access of the caller to a browser that has at least the given one. From its delete on, KickSide cleans a browser up
+-- in a job of its own: until then only another try of the delete finds it.
+local function access_to(id: string, access: integer): (integer?, error?)
+    local found, err = component.get_context_snapshot(id, access, false)
+    if err ~= nil or found == nil then return nil, service_problem(err) end
+    if found.deleting_at ~= nil and access ~= M.ACCESS.DELETE then return nil, denied() end
+    return found.access_level or 0, nil
+end
+
 -- resolve finds the browser that an address means, when the actor has the access. A plain name is always one of the actor. A name without
 -- a browser has no id: its sign-in is there, or can come.
 function M.resolve(actor: string, address: string, access: integer): (Address?, error?)
@@ -65,12 +74,12 @@ function M.resolve(actor: string, address: string, access: integer): (Address?, 
         if err ~= nil then return nil, database_problem() end
         if not row then return { owner = actor, name = address }, nil end
         -- A key of the person can be for some browsers only.
-        local _, own_err = component.validate_access(row.component_id, access)
-        if own_err ~= nil then return nil, service_problem(own_err) end
+        local _, own_err = access_to(row.component_id, access)
+        if own_err ~= nil then return nil, own_err end
         return { id = row.component_id, owner = actor, name = address }, nil
     end
-    local _, access_err = component.validate_access(address, access)
-    if access_err ~= nil then return nil, service_problem(access_err) end
+    local _, access_err = access_to(address, access)
+    if access_err ~= nil then return nil, access_err end
     local row, err = browser_rows.by_id(address)
     if err ~= nil then return nil, database_problem() end
     if not row then return nil, denied() end
@@ -298,8 +307,8 @@ end
 
 function M.get(actor: string, id: string): (any?, error?)
     if type(id) ~= "string" or not M.is_id(id) then return nil, invalid("browser_id", "Give the browser_id, from the list.") end
-    local level, access_err = component.validate_access(id, M.ACCESS.READ)
-    if access_err ~= nil then return nil, service_problem(access_err) end
+    local level, access_err = access_to(id, M.ACCESS.READ)
+    if level == nil then return nil, access_err end
     local meta, meta_err = meta_of(id)
     if meta == nil then return nil, meta_err end
     local states, states_err = browser_rows.states({ id }, time.now():unix())
@@ -321,7 +330,7 @@ function M.get(actor: string, id: string): (any?, error?)
     return out, nil
 end
 
--- pages_of calls the work with each part of the browsers that the caller may see.
+-- pages_of calls the work with each part of the browsers that the caller may see, without those on their way out.
 local function pages_of(work: ({ any }) -> error?): error?
     local service, service_err = component.get_service()
     if service_err ~= nil or service == nil then return service_problem(service_err) end
@@ -329,7 +338,11 @@ local function pages_of(work: ({ any }) -> error?): error?
     while true do
         local page, err = service:list({ filters = { impl_ids = { M.KIND } }, pagination = { limit = PAGE, offset = offset } })
         if err ~= nil or page == nil or page.success ~= true then return service_problem(err or errors.new("the component service refused the list")) end
-        local work_err = work(page.components)
+        local there: { any } = {}
+        for _, item in ipairs(page.components) do
+            if item.deleting_at == nil then there[#there + 1] = item end
+        end
+        local work_err = work(there)
         if work_err ~= nil then return work_err end
         if not page.has_more then return nil end
         offset = offset + PAGE

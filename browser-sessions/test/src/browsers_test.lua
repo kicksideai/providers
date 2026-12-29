@@ -216,6 +216,19 @@ local run = test.run_cases(function()
             test.eq(#helper.query("SELECT 1 FROM kickside_browser_sessions WHERE actor_id = $1", { ann }), 0)
             test.eq(#helper.query("SELECT 1 FROM kickside_browser_runs WHERE actor_id = $1", { ann }), 0)
         end)
+
+        test.it("is gone for everybody from its delete on, also before KickSide has cleaned it up", function()
+            local ann = person()
+            local id = made(ann, { title = "Mail" }).browser_id
+            assert(helper.save(ann, "Mail", STATE))
+            helper.execute("UPDATE kickside_components SET deleting_at = '2026-01-01T00:00:00Z' WHERE component_id = $1", { id })
+            test.eq(#assert(helper.browsers(ann, "list", {})).browsers, 0)
+            for _, name in ipairs({ "Mail", id }) do
+                test.eq(helper.details(select(2, helper.store(ann, "load", { name = name }))).code, "denied")
+            end
+            test.eq(helper.details(select(2, helper.browsers(ann, "get", { browser_id = id }))).code, "denied")
+            test.eq(helper.details(select(2, helper.browsers(ann, "update", { browser_id = id, title = "Post" }))).code, "denied")
+        end)
     end)
 
     test.describe("the history of a browser", function()
