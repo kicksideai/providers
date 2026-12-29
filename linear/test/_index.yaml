@@ -218,9 +218,11 @@ entries:
     modules:
       - json
       - registry
+      - security
     imports:
       test: wippy.test:test
       service: kickside.linear.client:service
+      connection: kickside.linear.connection:implementation
       upstream: app:upstream_inputs
       driver: kickside.connection.client:driver
       types: kickside.connection.client:types

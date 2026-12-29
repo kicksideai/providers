@@ -2,6 +2,7 @@ local ctx = require("ctx")
 local data_error = require("data_error")
 local jira = require("jira")
 local transport = require("transport")
+local writable = require("writable")
 
 local M = {}
 
@@ -74,7 +75,7 @@ local function find_by_external_key(api: any, conn: any, config: any, input: any
     if key_field == "" or key == "" then return nil, nil, nil end
     local jql = quote_jql(key_field) .. " = " .. quote_jql(key)
     local project = trim(config.project_key)
-    if project ~= "" then jql = "project = " .. project .. " AND " .. jql end
+    if project ~= "" then jql = "project = " .. quote_jql(project) .. " AND " .. jql end
     local res, search_err = api.search_issues(conn, jql, 0, 1)
     if search_err then return nil, nil, nil, search_err end
     if type(res) ~= "table" or not res.success then return nil, nil, data_error.from_result(res, "search Jira external key") end
@@ -162,6 +163,8 @@ end
 
 function M.write(req: any, deps: Deps?): (any?, error?)
     req = type(req) == "table" and req or {}
+    local _, origin_err = writable.origin(req)
+    if origin_err then return origin_err end
     if trim(req.identity_key) == "" or trim(req.idempotency_key) == "" then
         return data_error.invalid_request("identity_key and idempotency_key are required")
     end

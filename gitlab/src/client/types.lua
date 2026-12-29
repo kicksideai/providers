@@ -39,6 +39,7 @@ type Conn = {
     mode: string,
     base_url: string,
     token: string?,
+    deadline: string?,
 }
 
 M.Result = Result

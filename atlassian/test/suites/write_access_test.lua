@@ -15,8 +15,8 @@ return {run = test.run_cases(function()
         writes = {
             {tool = "jira_write", args = {action = "add_comment", issue_key = "ABC-1", comment = "Done"}},
             {tool = "confluence_write", args = {action = "create_page", space_key = "DOC", title = "Page", body = "<p>Page</p>"}},
-            {tool = "issue_sink", sink = true, args = {sink_op = "delete", input = {issue_key = "ABC-1"}}},
-            {tool = "content_sink", sink = true, args = {sink_op = "delete", input = {content_id = "1"}}},
+            {tool = "issue_sink", sink = true, args = {origin = "automation-1", sink_op = "delete", input = {issue_key = "ABC-1"}}},
+            {tool = "content_sink", sink = true, args = {origin = "automation-1", sink_op = "delete", input = {content_id = "1"}}},
         },
     })
 end)}

@@ -24,8 +24,11 @@ function M.review_pull_request(args: { [string]: any }, opts: { [string]: any }?
     end
 
     -- Support both flat arguments and KickSide Block envelope { input = ..., config = ... }.
-    local input = type(args.input) == "table" and args.input or args
-    local config = type(args.config) == "table" and args.config or args
+    -- When called with a Block envelope, keep input and config strictly isolated so
+    -- untrusted input fields cannot inject llm_endpoint or other config values.
+    local has_envelope = type(args.input) == "table" or type(args.config) == "table"
+    local input = has_envelope and (type(args.input) == "table" and args.input or {}) or args
+    local config = has_envelope and (type(args.config) == "table" and args.config or {}) or args
 
     local fetch_args: { [string]: any } = {
         owner = input.owner,

@@ -35,7 +35,8 @@ local function handler(args: any): (any?, error?)
         local r, r_err = confluence.create_page(conn, space, a.title, a.body, a.parent_id)
         if not r then return nil, r_err end
         if not r.success then return confluence_error(r) end
-        return { success = true, action = action, result = "created", page_id = r.data.id, title = r.data.title, page = r.data }
+        if type(r.data) ~= "table" then return tool_result.domain_error("Confluence returned an unexpected empty create_page payload") end
+        return { success = true, action = action, result = "created", page_id = (r.data :: any).id, title = (r.data :: any).title, page = r.data }
 
     elseif action == "update_page" then
         if not a.page_id or a.page_id == "" then return tool_result.domain_error("page_id required") end

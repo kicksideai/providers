@@ -57,7 +57,7 @@ Personal API keys use Linear's raw Authorization header; OAuth access tokens use
 | Writer | `delete_comment` | `id` |
 | Writer | `delete_document` | `id` |
 | Writer | `delete_label` | `id` |
-| Writer | `delete_issueRelation` | `id` |
+| Writer | `delete_issue_relation` | `id` |
 | Writer | `create_issue_relation` | `input` |
 
 Tool schemas specify optional fields and provider-native nested structures. Read/get returns full provider records. API availability depends on workspace plan and scopes. Webhook-management actions manage provider subscriptions; inbound event processing is a separate host integration.

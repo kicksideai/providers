@@ -46,6 +46,7 @@ end
 
 local function req(over: any): any
     local r: any = {
+        origin = "automation-1",
         config = { connection_id = "conn1", project_key = "ABC", external_key_field = "Kickside External Key" },
         sink_op = "upsert",
         input = { external_key = "new", summary = "New issue", issue_type = "Task", description = "Body" },
@@ -118,7 +119,18 @@ local function define_tests()
             test.eq(fake.assigns[1].account_id, "acct")
         end)
 
-        test.it("surfaces invalid request and connection errors", function()
+        test.it("surfaces invalid request, origin validation, quoted project JQL, and connection errors", function()
+            local fake = new_fake()
+            local no_origin = write(fake, req({ origin = "" }))
+            test.eq(no_origin.error.code, "invalid_request")
+            local bad_origin = write(fake, req({ origin = "auto-a", automation_ref = { id = "auto-b" } }))
+            test.eq(bad_origin.error.code, "invalid_request")
+            test.eq(#fake.connect_ids, 0)
+
+            local qfake = new_fake()
+            write(qfake, req({ config = { connection_id = "conn1", project_key = 'ABC" OR project = X', external_key_field = "Ext" } }))
+            test.is_true(qfake.searches[1]:find('project = "ABC\\" OR project = X"', 1, true) ~= nil, tostring(qfake.searches[1]))
+
             local bad_op = write(new_fake(), req({ sink_op = "merge" }))
             test.eq(bad_op.error.code, "invalid_request")
             local bad_conn = write(new_fake(), req({ config = { connection_id = "bad" } }))

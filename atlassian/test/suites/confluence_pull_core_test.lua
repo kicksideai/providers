@@ -94,6 +94,59 @@ local function define_tests()
             })
             test.eq(result.success, true, conformance.format_failures(result))
         end)
+
+        test.it("pull_keys lists only current live items without backfill_since and with zero N+1 get_page calls", function()
+            local fake = new_fake()
+            local page = core.pull_keys({
+                config = { connection_id = "conn1", space_key = "DOC", content_type = "page", backfill_since = "2026-06-01T00:00:00.000Z" },
+                limit = 100,
+            }, { transport = fake, confluence = fake })
+            test.is_true(page.success)
+            test.is_nil(page.items)
+            test.eq(#fake.gets, 0, "pull_keys must not execute N+1 get_page calls")
+            test.eq(#fake.searches, 1)
+            test.is_true(fake.searches[1].cql:find("status = current", 1, true) ~= nil)
+            test.is_nil(fake.searches[1].cql:find("status = trashed", 1, true))
+            test.is_nil(fake.searches[1].cql:find("lastmodified >=", 1, true))
+            test.eq(#page.keys, 2)
+            test.eq(page.keys[1].item_key, "confluence:content:1")
+            test.eq(page.keys[2].item_key, "confluence:content:2")
+            test.is_false(page.has_more)
+            test.not_nil(page.next_cursor)
+        end)
+
+        test.it("follows cursor-based _links.next tokens in pull and pull_keys", function()
+            local seen: { any } = {}
+            local fake: any = {
+                connect = function(): (any, any?) return { confluence_base = "https://example.atlassian.net/wiki/rest/api" }, nil end,
+                search = function(_conn: any, _cql: string, _limit: integer?, start_at: integer?, next_token: string?): any
+                    seen[#seen + 1] = { start_at = start_at, next_token = next_token }
+                    if next_token == "next+page/=" then
+                        return { success = true, data = { size = 1, results = {
+                            { id = "2", title = "Second", version = { when = "2026-06-02T10:00:00.000Z" } },
+                        }, _links = {} } }
+                    end
+                    return { success = true, data = { size = 1, results = {
+                        { id = "1", title = "First", version = { when = "2026-06-01T10:00:00.000Z" } },
+                    }, _links = { next = "/wiki/rest/api/content/search?cursor=next%2Bpage%2F%3D&limit=1" } } }
+                end,
+                get_page = function(_conn: any, id: string): any
+                    return { success = true, data = content(id, "Page " .. id, "2026-06-01T10:00:00.000Z", "current") }
+                end,
+                page_body = function(data: any): string
+                    return type(data.body) == "table" and data.body.storage.value or ""
+                end,
+            }
+            local k1 = core.pull_keys({ config = { connection_id = "c", space_key = "DOC" }, limit = 1 }, { transport = fake, confluence = fake })
+            test.is_true(k1.success)
+            test.is_true(k1.has_more)
+            test.eq(k1.next_cursor.next_page_token, "next+page/=")
+            local k2 = core.pull_keys({ cursor = k1.next_cursor, config = { connection_id = "c", space_key = "DOC" }, limit = 1 }, { transport = fake, confluence = fake })
+            test.is_true(k2.success)
+            test.is_false(k2.has_more)
+            test.is_nil(seen[2].start_at)
+            test.eq(seen[2].next_token, "next+page/=")
+        end)
     end)
 end
 

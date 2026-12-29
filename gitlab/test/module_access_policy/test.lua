@@ -90,6 +90,14 @@ local function define_tests()
             test.is_nil(scope_err)
             local actor = security.new_actor("module-member", {})
             test.eq(scope:evaluate(actor, "registry.get", "kickside.gitlab.client:types"), "allow")
+            test.eq(scope:evaluate(actor, "registry.get", "kickside.gitlab.security:secret_context_read"), "undefined")
+            test.eq(scope:evaluate(actor, "registry.get", "kickside.gitlab.security:deny_private_http"), "undefined")
+            test.eq(scope:evaluate(actor, "registry.get", "kickside.gitlab.security:deny_plain_http"), "undefined")
+            test.eq(scope:evaluate(actor, "registry.get", "kickside.gitlab.security:deny_metadata_http"), "undefined")
+            test.eq(scope:evaluate(actor, "registry.get", "kickside.gitlab.repository:service"), "undefined")
+            for _, resource in ipairs(declaration.data.policy.resources) do
+                test.is_nil((tostring(resource):find("*", 1, true)), "wildcard resource forbidden: " .. tostring(resource))
+            end
             for _, action in ipairs({ "access", "registry.get", "funcs.call" }) do
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end

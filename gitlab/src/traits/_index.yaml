@@ -75,7 +75,7 @@ entries:
   - name: read_tool
     kind: function.lua
     security:
-      policies: [kickside.gitlab.security:secret_context_dispatch, kickside.gitlab.security:secret_context_read]
+      policies: [kickside.gitlab.security:secret_context_dispatch, kickside.gitlab.security:secret_context_read, kickside.gitlab.security:deny_private_http, kickside.gitlab.security:deny_plain_http, kickside.gitlab.security:deny_metadata_http]
     source: file://read_tool.lua
     method: handler
     imports:
@@ -154,7 +154,7 @@ entries:
   - name: write_tool
     kind: function.lua
     security:
-      policies: [kickside.gitlab.security:secret_context_dispatch, kickside.gitlab.security:secret_context_read]
+      policies: [kickside.gitlab.security:secret_context_dispatch, kickside.gitlab.security:secret_context_read, kickside.gitlab.security:deny_private_http, kickside.gitlab.security:deny_plain_http, kickside.gitlab.security:deny_metadata_http]
     source: file://write_tool.lua
     method: handler
     imports:
@@ -326,7 +326,11 @@ entries:
                   "type": "string"
                 },
                 "state_event": {
-                  "type": "string"
+                  "type": "string",
+                  "enum": [
+                    "close",
+                    "reopen"
+                  ]
                 },
                 "target_branch": {
                   "type": "string"
@@ -401,7 +405,11 @@ entries:
                       }
                     },
                     "state_event": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "close",
+                        "reopen"
+                      ]
                     }
                   },
                   "additionalProperties": false
@@ -608,7 +616,11 @@ entries:
                       "type": "string"
                     },
                     "state_event": {
-                      "type": "string"
+                      "type": "string",
+                      "enum": [
+                        "close",
+                        "reopen"
+                      ]
                     },
                     "remove_source_branch": {
                       "type": "boolean"

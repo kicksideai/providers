@@ -29,7 +29,7 @@ local function define_tests()
                     create_issue = function(...: any): any return failure end,
                     create_content = function(...: any): any return failure end,
                 }
-                local request = { config = { connection_id = "connection", project_key = "ABC", space_key = "DOC" },
+                local request = { origin = "automation-1", config = { connection_id = "connection", project_key = "ABC", space_key = "DOC" },
                     input = { summary = "Issue", title = "Page", body = "Body" }, sink_op = "create",
                     identity_key = "record", idempotency_key = "receipt" }
                 for _, surface in ipairs({
@@ -57,7 +57,7 @@ local function define_tests()
         test.it("returns the refusal of a connection its caller may not use", function()
             local refusal = errors.new({ kind = errors.PERMISSION_DENIED, message = "ask the owner" })
             local refused = { transport = { connect = function(): (any?, error?) return nil, refusal end }, jira = {}, confluence = {} }
-            local request = { config = { connection_id = "connection", project_key = "ABC", space_key = "DOC" },
+            local request = { origin = "automation-1", config = { connection_id = "connection", project_key = "ABC", space_key = "DOC" },
                 identity_key = "record", idempotency_key = "run", input = {} }
             for _, call in ipairs({ jira_source.pull, confluence_source.pull, jira_sink.write, confluence_sink.write }) do
                 local result, err = call(request, refused)
@@ -119,7 +119,7 @@ local function define_tests()
                     assign_issue = function(): (any?, error?) return result("assign_issue", {}) end,
                 }
             end
-            local jira_request = { config = { connection_id = "connection", project_key = "ABC" }, identity_key = "record", idempotency_key = "receipt" }
+            local jira_request = { origin = "automation-1", config = { connection_id = "connection", project_key = "ABC" }, identity_key = "record", idempotency_key = "receipt" }
             for _, sink_case in ipairs({
                 { name = "search_issues", request = { sink_op = "upsert", input = { summary = "Issue", external_key = "external", external_key_field = "external" } } },
                 { name = "create_issue", request = { sink_op = "create", input = { summary = "Issue" } } },
@@ -134,7 +134,7 @@ local function define_tests()
                 { name = "assign_issue", request = { sink_op = "assign", input = { issue_key = "ABC-1", account_id = "user" } } },
             }) do
                 local failure = unavailable("Jira " .. sink_case.name)
-                local request: any = { config = jira_request.config, identity_key = jira_request.identity_key,
+                local request: any = { origin = jira_request.origin, config = jira_request.config, identity_key = jira_request.identity_key,
                     idempotency_key = jira_request.idempotency_key, sink_op = sink_case.request.sink_op, input = sink_case.request.input }
                 expect(function(): (any?, error?) return jira_sink.write(request, { transport = transport,
                     jira = jira_api(sink_case.name, failure, sink_case.existing) }) end, failure)
@@ -154,7 +154,7 @@ local function define_tests()
                     add_comment = function(): (any?, error?) return result("add_comment", {}) end,
                 }
             end
-            local confluence_request = { config = { connection_id = "connection", space_key = "DOC" }, identity_key = "record", idempotency_key = "receipt" }
+            local confluence_request = { origin = "automation-1", config = { connection_id = "connection", space_key = "DOC" }, identity_key = "record", idempotency_key = "receipt" }
             for _, sink_case in ipairs({
                 { name = "search", request = { sink_op = "upsert", input = { title = "Page" } } },
                 { name = "get_page", request = { sink_op = "update", input = { content_id = "1", title = "Page" } } },
@@ -164,7 +164,7 @@ local function define_tests()
                 { name = "add_comment", request = { sink_op = "add_comment", input = { content_id = "1", comment = "Note" } } },
             }) do
                 local failure = unavailable("Confluence " .. sink_case.name)
-                local request: any = { config = confluence_request.config, identity_key = confluence_request.identity_key,
+                local request: any = { origin = confluence_request.origin, config = confluence_request.config, identity_key = confluence_request.identity_key,
                     idempotency_key = confluence_request.idempotency_key, sink_op = sink_case.request.sink_op, input = sink_case.request.input }
                 expect(function(): (any?, error?) return confluence_sink.write(request, { transport = transport,
                     confluence = confluence_api(sink_case.name, failure) }) end, failure)

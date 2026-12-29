@@ -13,6 +13,7 @@ local tool_result = require("tool_result")
 -- as plain text (description_text).
 local function issue_record(it: any): any
     local out: any = {}
+    if type(it) ~= "table" then return out end
     for key, value in pairs(it) do out[key] = value end
     local f: any = type(it.fields) == "table" and it.fields or {}
     out.description_text = text.render(f.description)
@@ -23,6 +24,7 @@ end
 -- plain text (body_text).
 local function comment_record(cm: any): any
     local out: any = {}
+    if type(cm) ~= "table" then return out end
     for key, value in pairs(cm) do out[key] = value end
     out.body_text = text.render(cm.body)
     return out

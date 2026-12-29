@@ -35,6 +35,8 @@ entries:
             help: A personal, group, or project access token. Grant read_api for read-only use, or api for repository write actions.
     contracts:
       - contract: kickside.contract:component
+        context_required:
+          - component_id
         methods:
           get_status: kickside.gitlab.connection:get_status
       - contract: kickside.connection:connection
@@ -61,7 +63,7 @@ entries:
   - name: test_connection
     kind: function.lua
     security:
-      policies: [kickside.gitlab.security:secret_context_dispatch, kickside.gitlab.security:secret_context_read]
+      policies: [kickside.gitlab.security:secret_context_dispatch, kickside.gitlab.security:secret_context_read, kickside.gitlab.security:deny_private_http, kickside.gitlab.security:deny_plain_http, kickside.gitlab.security:deny_metadata_http]
     meta: { comment: "gitlab connection - test_connection" }
     source: file://test_connection.lua
     method: test_connection
@@ -71,7 +73,7 @@ entries:
   - name: discover_resources
     kind: function.lua
     security:
-      policies: [kickside.gitlab.security:secret_context_dispatch, kickside.gitlab.security:secret_context_read]
+      policies: [kickside.gitlab.security:secret_context_dispatch, kickside.gitlab.security:secret_context_read, kickside.gitlab.security:deny_private_http, kickside.gitlab.security:deny_plain_http, kickside.gitlab.security:deny_metadata_http]
     meta: { comment: "gitlab connection - discover_resources" }
     source: file://discover_resources.lua
     method: discover_resources

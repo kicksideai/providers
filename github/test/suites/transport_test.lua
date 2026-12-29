@@ -79,9 +79,14 @@ local function define_tests()
             end)
         end)
 
-        test.it("auto-selects an OAuth connection by provider metadata", function()
+        test.it("auto-selects an OAuth connection by provider metadata and retains component_id", function()
             local seen_meta: any = nil
-            local oauth_conn = { marker = "default-oauth" }
+            local oauth_conn = {
+                marker = "default-oauth",
+                get_info = function(_self: any): (any, any?)
+                    return { component_id = "oauth-default-42", connection_state = "connected" }, nil
+                end,
+            }
             with_component(base_component({
                 open_by_meta = function(meta: any, access: any, contract: string): any
                     seen_meta = meta
@@ -94,6 +99,7 @@ local function define_tests()
                 test.is_nil(err)
                 test.eq(conn.mode, "oauth")
                 test.eq(conn.oauth_conn, oauth_conn)
+                test.eq(conn.component_id, "oauth-default-42")
                 test.eq(seen_meta.provider, types.PROVIDER)
                 test.eq(seen_meta.class, types.CONNECTION_CLASS)
             end)

@@ -40,7 +40,8 @@ local function handler(args: any): (any?, error?)
         local r, rerr = jira.create_issue(conn, project, a.summary, a.issue_type, a.description, a.extra_fields)
         if not r then return nil, rerr end
         if not r.success then return jira_error(r) end
-        return { success = true, action = action, result = "created", issue_key = r.data.key, id = r.data.id, issue = r.data }
+        if type(r.data) ~= "table" then return tool_result.domain_error("Jira returned an unexpected empty create_issue payload") end
+        return { success = true, action = action, result = "created", issue_key = (r.data :: any).key, id = (r.data :: any).id, issue = r.data }
 
     elseif action == "update_issue" then
         local r, rerr = jira.update_issue(conn, a.issue_key, a.fields or {})
@@ -52,7 +53,8 @@ local function handler(args: any): (any?, error?)
         local r, rerr = jira.add_comment(conn, a.issue_key, a.comment)
         if not r then return nil, rerr end
         if not r.success then return jira_error(r) end
-        return { success = true, action = action, result = "updated", issue_key = tostring(a.issue_key or ""), comment_id = r.data.id, comment = r.data }
+        if type(r.data) ~= "table" then return tool_result.domain_error("Jira returned an unexpected empty add_comment payload") end
+        return { success = true, action = action, result = "updated", issue_key = tostring(a.issue_key or ""), comment_id = (r.data :: any).id, comment = r.data }
 
     elseif action == "transition_issue" then
         local r, rerr = jira.transition_issue(conn, a.issue_key, a.transition_id)

@@ -38,6 +38,7 @@ end
 
 local function req(over: any): any
     local r: any = {
+        origin = "automation-1",
         config = { connection_id = "conn1", space_key = "DOC", content_type = "page" },
         sink_op = "upsert",
         input = { title = "New", body = "Hello\n\nWorld" },
@@ -56,11 +57,24 @@ end
 
 local function define_tests()
     test.describe("Confluence content sink", function()
-        test.it("requires delivery keys before touching the provider", function()
+        test.it("requires origin and delivery keys before touching the provider", function()
             local fake = new_fake()
             local res = write(fake, req({ identity_key = false }))
             test.eq(res.error.code, "invalid_request")
+            local no_origin = write(fake, req({ origin = "" }))
+            test.eq(no_origin.error.code, "invalid_request")
+            local bad_origin = write(fake, req({ origin = "auto-a", automation_ref = { id = "auto-b" } }))
+            test.eq(bad_origin.error.code, "invalid_request")
             test.eq(#fake.connect_ids, 0)
+        end)
+        test.it("fetches current title when updating with explicit version but no title", function()
+            local fake = new_fake()
+            local res = write(fake, req({ dest_ref = { content_id = "42" }, input = { version = 3, body = "Updated body" } }))
+            test.eq(res.success, true)
+            test.eq(res.result, "updated")
+            test.eq(#fake.gets, 1)
+            test.eq(fake.updated[1].title, "Existing")
+            test.eq(fake.updated[1].version, 3)
         end)
         test.it("creates content and returns dest_ref", function()
             local fake = new_fake()

@@ -90,7 +90,7 @@ local function define_tests()
                 local conn, err = transport.connect("c4")
                 test.is_nil(conn)
                 test.is_true(errors.is(err, errors.INVALID))
-                test.contains(err:message(), "http or https")
+                test.contains(err:message(), "https")
             end)
         end)
 

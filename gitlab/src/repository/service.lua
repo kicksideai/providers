@@ -49,6 +49,43 @@ local function valid_file(path: any): boolean
     return true
 end
 
+local COMMIT_ACTION_FIELDS: { [string]: boolean } = {
+    action = true,
+    file_path = true,
+    content = true,
+    previous_path = true,
+    encoding = true,
+    last_commit_id = true,
+    execute_filemode = true,
+}
+
+local PAGED_READ: { [string]: boolean } = {
+    list_projects = true,
+    list_issues = true,
+    list_issue_notes = true,
+    list_merge_requests = true,
+    list_merge_request_diffs = true,
+    list_merge_request_notes = true,
+    list_branches = true,
+    list_commits = true,
+    get_tree = true,
+    list_pipelines = true,
+    list_pipeline_jobs = true,
+}
+
+local STATE_FILTER_READ: { [string]: boolean } = {
+    list_issues = true,
+    list_merge_requests = true,
+    list_pipelines = true,
+}
+
+local SEARCH_FILTER_READ: { [string]: boolean } = {
+    list_projects = true,
+    list_issues = true,
+    list_merge_requests = true,
+    list_branches = true,
+}
+
 local function run(args: Request, write: boolean): any
     args = type(args) == "table" and args or {}
     local action = args.action
@@ -63,6 +100,7 @@ local function run(args: Request, write: boolean): any
         local value = args[key]
         if (type(value) ~= "string" and type(value) ~= "number") or tostring(value) == "" then return tool_result.domain_error(key .. " is required") end
         if key == "number" and not tostring(value):match("^[1-9]%d*$") then return tool_result.domain_error("number must be a positive integer") end
+        if key == "path" and not valid_file(value) then return tool_result.domain_error("path must be a relative file path without directory traversal") end
         path = path:gsub("{" .. key .. "}", function() return encode(value) end)
     end
     local body, query
@@ -74,26 +112,53 @@ local function run(args: Request, write: boolean): any
         for key in pairs(body) do if not allowed[key] then return tool_result.domain_error("Unexpected payload field: " .. tostring(key)) end end
         for key in spec[3]:gmatch("[^,]+") do if body[key] == nil or body[key] == "" then return tool_result.domain_error(key .. " is required") end end
         if action:match("^update_") and next(body) == nil then return tool_result.domain_error("At least one update field is required") end
+        if (action == "update_issue" or action == "update_merge_request") and body.state_event ~= nil then
+            if body.state_event ~= "close" and body.state_event ~= "reopen" then
+                return tool_result.domain_error("state_event must be close or reopen")
+            end
+        end
         if action == "create_commit" then
             if type(body.actions) ~= "table" or #body.actions == 0 then return tool_result.domain_error("Commit actions must not be empty") end
             for _, item in ipairs(body.actions) do
                 if type(item) ~= "table" or not valid_file(item.file_path) then return tool_result.domain_error("Commit actions require a relative file_path") end
+                for field in pairs(item) do
+                    if not COMMIT_ACTION_FIELDS[field] then
+                        return tool_result.domain_error("Unexpected commit action field: " .. tostring(field))
+                    end
+                end
                 local valid = {create = true, update = true, delete = true, move = true, chmod = true}
                 if not valid[item.action] then return tool_result.domain_error("Invalid commit action") end
                 if (item.action == "create" or item.action == "update") and type(item.content) ~= "string" then return tool_result.domain_error("File content is required") end
                 if item.action == "move" and not valid_file(item.previous_path) then return tool_result.domain_error("previous_path is required for a move") end
+                if item.action == "chmod" and type(item.execute_filemode) ~= "boolean" then return tool_result.domain_error("execute_filemode boolean is required for chmod") end
+                if item.execute_filemode ~= nil and type(item.execute_filemode) ~= "boolean" then return tool_result.domain_error("execute_filemode must be a boolean") end
+                if item.encoding ~= nil and item.encoding ~= "text" and item.encoding ~= "base64" then return tool_result.domain_error("encoding must be text or base64") end
             end
         end
+        if next(body) == nil then body = nil end
     else
-        local page, limit = tonumber(args.page) or 1, tonumber(args.limit) or 25
-        if page < 1 or page ~= math.floor(page) or limit < 1 or limit > 100 or limit ~= math.floor(limit) then return tool_result.domain_error("page must be positive and limit must be between 1 and 100") end
-        query = {page = page, per_page = limit, state = args.state, search = args.search}
-        if action == "list_projects" then query.membership = true end
-        if action == "get_file" and (type(args.ref) ~= "string" or args.ref == "") then return tool_result.domain_error("ref is required for get_file") end
-        if action == "get_file" or action == "get_tree" then query.ref, query.path = args.ref, action == "get_tree" and args.path or nil end
-        if action == "list_commits" then query.ref_name = args.ref end
+        if PAGED_READ[action] then
+            local page, limit = tonumber(args.page) or 1, tonumber(args.limit) or 25
+            if not (page >= 1 and page < math.huge) or page ~= math.floor(page) or not (limit >= 1 and limit <= 100) or limit ~= math.floor(limit) then
+                return tool_result.domain_error("page must be positive and limit must be between 1 and 100")
+            end
+            query = { page = page, per_page = limit }
+            if STATE_FILTER_READ[action] then query.state = args.state end
+            if SEARCH_FILTER_READ[action] then query.search = args.search end
+            if action == "list_projects" then query.membership = true end
+            if action == "get_tree" then
+                if args.path ~= nil and args.path ~= "" and not valid_file(args.path) then
+                    return tool_result.domain_error("path must be a relative path without directory traversal")
+                end
+                query.ref = args.ref
+                query.path = args.path
+            end
+            if action == "list_commits" then query.ref_name = args.ref end
+        elseif action == "get_file" then
+            if type(args.ref) ~= "string" or args.ref == "" then return tool_result.domain_error("ref is required for get_file") end
+            query = { ref = args.ref }
+        end
     end
-    if write and next(body) == nil then body = table.create(0, 1) end
     local conn, connect_err = M._transport.connect(ctx.get("connection_id"), write)
     if not conn then return nil, connect_err end
     local result, request_err = M._transport.request(conn, method, path, query, body)

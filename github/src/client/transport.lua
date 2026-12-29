@@ -41,7 +41,17 @@ local function connect_with(cmp: any, component_id: string?, write: boolean?): (
         provider = types.PROVIDER,
     }, access_mask(cmp, write), types.OAUTH_CONTRACT)
     if not oerr and oconn then
-        return ({ mode = "oauth", oauth_conn = oconn } :: types.Conn), nil
+        local cid: string? = nil
+        if type(oconn.get_info) == "function" then
+            local info, info_err = oconn:get_info({})
+            if not info_err and type(info) == "table" and type(info.component_id) == "string" and info.component_id ~= "" then
+                cid = info.component_id :: string
+            end
+        end
+        if cid == nil and type(oconn.component_id) == "string" and oconn.component_id ~= "" then
+            cid = oconn.component_id :: string
+        end
+        return ({ component_id = cid, mode = "oauth", oauth_conn = oconn } :: types.Conn), nil
     end
     local ctx, cerr = cmp.get_runtime_context_by_meta({
         class = types.CONNECTION_CLASS,

@@ -107,19 +107,55 @@ local function max_version(hw: any, items: { any }): string
     return max
 end
 
-local function next_start(data: any): integer?
-    local size = tonumber(type(data) == "table" and data.size) or nil
-    local start = tonumber(type(data) == "table" and data.start) or 0
-    local total = tonumber(type(data) == "table" and data.totalSize) or tonumber(type(data) == "table" and data.total)
-    if total and size and (start + size) < total then return (start + size) :: integer end
-    local links = type(data) == "table" and data._links or nil
-    if type(links) == "table" and type((links :: any).next) == "string" then return (start + (size or 0)) :: integer end
-    return nil
+local function decode_query_value(value: string): string
+    return (value:gsub("+", " "):gsub("%%(%x%x)", function(hex: string): string
+        return string.char(tonumber(hex, 16) :: number)
+    end))
+end
+
+local function next_page_marker(data: any, current_start: integer, current_token: string?): (integer?, string?)
+    if type(data) ~= "table" then return nil, nil end
+    local links = type(data._links) == "table" and data._links or nil
+    local next_link = links and type((links :: any).next) == "string" and ((links :: any).next :: string) or nil
+    if next_link and next_link ~= "" then
+        local cursor_tok = next_link:match("[?&]cursor=([^&]+)")
+        if cursor_tok and cursor_tok ~= "" then
+            local decoded = decode_query_value(cursor_tok)
+            if decoded ~= "" and decoded ~= current_token then
+                return nil, decoded
+            end
+            return nil, nil
+        end
+        local link_start = tonumber(next_link:match("[?&]start=(%d+)"))
+        if link_start and link_start > current_start then
+            return math.floor(link_start) :: integer, nil
+        end
+    end
+    local size = tonumber(data.size)
+    local start = tonumber(data.start) or current_start
+    local total = tonumber(data.totalSize) or tonumber(data.total)
+    if total and size and size > 0 and (start + size) < total then
+        return math.floor(start + size) :: integer, nil
+    end
+    if next_link and next_link ~= "" and size and size > 0 and (start + size) > current_start then
+        return math.floor(start + size) :: integer, nil
+    end
+    return nil, nil
+end
+
+local function search_page(api: any, conn: any, cql: string, limit: number, cursor: any): (any?, error?)
+    local token = type(cursor.next_page_token) == "string" and cursor.next_page_token ~= "" and cursor.next_page_token or nil
+    if token ~= nil then
+        return api.search(conn, cql, limit, nil, token)
+    end
+    local start = tonumber(cursor.start) or 0
+    return api.search(conn, cql, limit, start, nil)
 end
 
 local function pull_status(api: any, conn: any, content_type: string, req: any, config: any, cursor: any, limit: number, status: string, op: string, since: string?): (any?, error?)
-    local start = tonumber(cursor.start) or 0
-    local res, search_err = api.search(conn, build_cql(config, cursor, content_type, status, since), limit, start)
+    local start: integer = math.floor(tonumber(cursor.start) or 0) :: integer
+    local token = type(cursor.next_page_token) == "string" and cursor.next_page_token ~= "" and cursor.next_page_token or nil
+    local res, search_err = search_page(api, conn, build_cql(config, cursor, content_type, status, since), limit, cursor)
     if search_err then return nil, search_err end
     if type(res) ~= "table" or not res.success then return data_error.from_result(res, "search Confluence content") end
     local data = type(res.data) == "table" and res.data or {}
@@ -135,12 +171,29 @@ local function pull_status(api: any, conn: any, content_type: string, req: any, 
         end
         items[#items + 1] = item_from(api, conn, full, content_type, op)
     end
-    local ns = next_start(data)
+    local ns, next_token = next_page_marker(data, start, token)
     local active_hw = cursor.active_hw
     local trashed_hw = cursor.trashed_hw
     if status == "trashed" then trashed_hw = max_version(trashed_hw, items) else active_hw = max_version(active_hw, items) end
+    if next_token ~= nil then
+        return {
+            success = true,
+            items = items,
+            next_cursor = { phase = cursor.phase, next_page_token = next_token, active_hw = active_hw, trashed_hw = trashed_hw },
+            has_more = true,
+            coverage = { mode = "delta" },
+            retry_after_ms = #items == 0 and 0 or nil,
+        }
+    end
     if ns ~= nil and ns > start then
-        return { success = true, items = items, next_cursor = { phase = cursor.phase, start = ns, active_hw = active_hw, trashed_hw = trashed_hw }, has_more = true, coverage = { mode = "delta" } }
+        return {
+            success = true,
+            items = items,
+            next_cursor = { phase = cursor.phase, start = ns, active_hw = active_hw, trashed_hw = trashed_hw },
+            has_more = true,
+            coverage = { mode = "delta" },
+            retry_after_ms = #items == 0 and 0 or nil,
+        }
     end
     if status == "current" then
         local next_phase = cursor.phase == "live_active" and "live_trashed" or "backfill_trashed"
@@ -149,22 +202,30 @@ local function pull_status(api: any, conn: any, content_type: string, req: any, 
     return { success = true, items = items, next_cursor = { phase = "live_active", start = 0, active_hw = active_hw, trashed_hw = trashed_hw }, has_more = false, coverage = { mode = "delta" } }
 end
 
-function M.pull(req: any, deps: Deps?): (any?, error?)
-    req = type(req) == "table" and req or {}
-    deps = type(deps) == "table" and deps or {}
-    local tp = deps.transport or transport
-    local api: any = deps.confluence or confluence
-    local config = type(req.config) == "table" and req.config or {}
+local function connect_and_validate(req: any, deps: Deps?): (any?, any?, any?, string?, any?, error?)
+    local r = type(req) == "table" and req or {}
+    local d = type(deps) == "table" and deps or {}
+    local tp = d.transport or transport
+    local api: any = d.confluence or confluence
+    local config = type(r.config) == "table" and r.config or {}
     local content_type = resolve_type(config)
-    if not content_type then return data_error.invalid_config("config.content_type must be page or blogpost") end
-    if trim(config.space_key) == "" then return data_error.invalid_config("config.space_key is required") end
+    if not content_type then return nil, nil, nil, nil, data_error.invalid_config("config.content_type must be page or blogpost"), nil end
+    if trim(config.space_key) == "" then return nil, nil, nil, nil, data_error.invalid_config("config.space_key is required"), nil end
 
-    local component_id = trim(deps.component_id)
+    local component_id = trim(d.component_id)
     if component_id == "" then component_id = trim(config.connection_id) end
     if component_id == "" then component_id = trim(ctx.get("component_id")) end
     local conn, cerr = tp.connect(component_id)
-    if cerr and errors.is(cerr, errors.PERMISSION_DENIED) then return nil, cerr end
-    if cerr or not conn then return data_error.connection(tostring(cerr or "no connection")) end
+    if cerr and errors.is(cerr, errors.PERMISSION_DENIED) then return nil, nil, nil, nil, nil, cerr end
+    if cerr or not conn then return nil, nil, nil, nil, data_error.connection(tostring(cerr or "no connection")), nil end
+    return api, conn, config, content_type, nil, nil
+end
+
+function M.pull(req: any, deps: Deps?): (any?, error?)
+    req = type(req) == "table" and req or {}
+    local api, conn, config, content_type, fail_env, typed_err = connect_and_validate(req, deps)
+    if typed_err then return nil, typed_err end
+    if fail_env then return fail_env end
 
     local limit = tonumber(req.limit) or DEFAULT_LIMIT
     if limit < 1 then limit = 1 end
@@ -174,22 +235,73 @@ function M.pull(req: any, deps: Deps?): (any?, error?)
     if type(config.backfill_since) == "string" then since = config.backfill_since end
     local phase = cursor.phase or "backfill_active"
     if phase == "backfill_trashed" or phase == "live_trashed" then
-        return pull_status(api, conn, content_type, req, config, cursor, limit, "trashed", "delete", since)
+        return pull_status(api, conn, content_type :: string, req, config, cursor, limit, "trashed", "delete", since)
     end
-    return pull_status(api, conn, content_type, req, config, cursor, limit, "current", "upsert", since)
+    return pull_status(api, conn, content_type :: string, req, config, cursor, limit, "current", "upsert", since)
 end
 
+-- Reconcile key enumerator: lists ONLY live (status = current) content without
+-- applying backfill_since and without N+1 get_page calls.
 function M.pull_keys(req: any, deps: Deps?): (any?, error?)
-    local page, pull_err = M.pull(req, deps)
-    if pull_err then return nil, pull_err end
-    if page.success ~= true then return page end
+    req = type(req) == "table" and req or {}
+    local api, conn, config, content_type, fail_env, typed_err = connect_and_validate(req, deps)
+    if typed_err then return nil, typed_err end
+    if fail_env then return fail_env end
+
+    local limit = tonumber(req.limit) or DEFAULT_LIMIT
+    if limit < 1 then limit = 1 end
+    if limit > MAX_LIMIT then limit = MAX_LIMIT end
+    local cursor: any = type(req.cursor) == "table" and req.cursor or { start = 0 }
+    local start: integer = math.floor(tonumber(cursor.start) or 0) :: integer
+    local token = type(cursor.next_page_token) == "string" and cursor.next_page_token ~= "" and cursor.next_page_token or nil
+
+    local cql = table.concat({
+        "space = " .. cql_quote(trim(config.space_key)),
+        "type = " .. (content_type :: string),
+        "status = current",
+    }, " AND ") .. " ORDER BY lastmodified ASC"
+
+    local res, search_err = search_page(api, conn, cql, limit, cursor)
+    if search_err then return nil, search_err end
+    if type(res) ~= "table" or not res.success then return data_error.from_result(res, "search Confluence content") end
+    local data = type(res.data) == "table" and res.data or {}
+    local rows = type((data :: any).results) == "table" and (data :: any).results or {}
     local keys: { any } = {}
-    for _, item in ipairs(type(page.items) == "table" and page.items or {}) do
-        keys[#keys + 1] = { item_key = item.item_key, dedup_key = item.dedup_key }
+    for _, row in ipairs(rows :: { any }) do
+        if type(row) == "table" then
+            local id = tostring(row.id or "")
+            if id ~= "" then
+                local version = version_of(row)
+                local key = "confluence:content:" .. id
+                keys[#keys + 1] = { item_key = key, dedup_key = key .. ":upsert:" .. version }
+            end
+        end
     end
-    page.items = nil
-    page.keys = keys
-    return page
+    local ns, next_token = next_page_marker(data, start, token)
+    if next_token ~= nil then
+        return {
+            success = true,
+            keys = keys,
+            next_cursor = { next_page_token = next_token },
+            has_more = true,
+            retry_after_ms = #keys == 0 and 0 or nil,
+        }
+    end
+    if ns ~= nil and ns > start then
+        return {
+            success = true,
+            keys = keys,
+            next_cursor = { start = ns },
+            has_more = true,
+            retry_after_ms = #keys == 0 and 0 or nil,
+        }
+    end
+    return {
+        success = true,
+        keys = keys,
+        next_cursor = { start = 0 },
+        has_more = false,
+    }
 end
 
 return M

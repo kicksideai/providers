@@ -51,6 +51,7 @@ type Conn = {
     header: string?,
     oauth_conn: any?,
     cloud_id: string?,
+    deadline: string?,
 }
 
 M.Result = Result

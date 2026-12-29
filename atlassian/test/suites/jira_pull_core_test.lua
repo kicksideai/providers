@@ -126,12 +126,51 @@ local function define_tests()
             test.eq(out.items[1].payload.content, "# Title\n\nNorthwind\nOrder <42> & ready")
         end)
 
-        test.it("adds project/JQL and backfill filters to the JQL", function()
+        test.it("adds quoted project/JQL and backfill filters to the JQL", function()
             local fake = new_fake()
             core.pull({ config = { connection_id = "conn1", project_key = "ABC", backfill_since = "2026-06-02T00:00:00.000+0000" }, limit = 2 }, { transport = fake, jira = fake })
-            test.is_true(fake.searches[1].jql:find("project = ABC", 1, true) ~= nil, tostring(fake.searches[1].jql))
+            test.is_true(fake.searches[1].jql:find('project = "ABC"', 1, true) ~= nil, tostring(fake.searches[1].jql))
             test.is_true(fake.searches[1].jql:find("updated >=", 1, true) ~= nil, tostring(fake.searches[1].jql))
             test.is_true(fake.searches[1].jql:find("ORDER BY updated ASC", 1, true) ~= nil, tostring(fake.searches[1].jql))
+
+            -- Prevents JQL injection through project_key and preserves 'order by' inside quoted JQL literals.
+            core.pull({ config = { connection_id = "conn1", project_key = 'ABC" OR project = SECRET' }, limit = 2 }, { transport = fake, jira = fake })
+            test.is_true(fake.searches[2].jql:find('project = "ABC\\" OR project = SECRET"', 1, true) ~= nil, tostring(fake.searches[2].jql))
+
+            core.pull({ config = { connection_id = "conn1", jql = 'summary ~ "sort order by priority" ORDER BY created DESC' }, limit = 2 }, { transport = fake, jira = fake })
+            test.is_true(fake.searches[3].jql:find('summary ~ "sort order by priority"', 1, true) ~= nil, tostring(fake.searches[3].jql))
+            test.is_nil(fake.searches[3].jql:find("created DESC", 1, true))
+        end)
+
+        test.it("pull_keys ignores backfill_since and Server pagination continues when total is omitted", function()
+            local fake = new_fake()
+            local kpage = core.pull_keys({
+                config = { connection_id = "conn1", project_key = "ABC", backfill_since = "2026-06-02T00:00:00.000+0000" },
+                limit = 2,
+            }, { transport = fake, jira = fake })
+            test.is_true(kpage.success)
+            test.is_nil(fake.searches[1].jql:find("updated >=", 1, true))
+            test.eq(#kpage.keys, 2)
+
+            local no_total_fake: any = {
+                connect = function(): (any, any?) return { deployment = "server", jira_base = "https://jira.example/rest/api/2" }, nil end,
+                search_issues = function(_conn: any, _jql: string, start_at: integer?): any
+                    if start_at == 2 then
+                        return { success = true, data = { issues = { issue("ABC-3", "2026-06-03T10:00:00.000+0000", "Third", "b") } } }
+                    end
+                    return { success = true, data = { issues = {
+                        issue("ABC-1", "2026-06-01T10:00:00.000+0000", "First", "a"),
+                        issue("ABC-2", "2026-06-02T10:00:00.000+0000", "Second", "b"),
+                    } } }
+                end,
+            }
+            local p1 = core.pull({ config = { connection_id = "conn1", project_key = "ABC" }, limit = 2 }, { transport = no_total_fake, jira = no_total_fake })
+            test.is_true(p1.success)
+            test.is_true(p1.has_more)
+            test.eq(p1.next_cursor.start_at, 2)
+            local p2 = core.pull({ cursor = p1.next_cursor, config = { connection_id = "conn1", project_key = "ABC" }, limit = 2 }, { transport = no_total_fake, jira = no_total_fake })
+            test.is_true(p2.success)
+            test.is_false(p2.has_more)
         end)
 
         test.it("classifies connection failure as auth_expired", function()

@@ -2070,7 +2070,7 @@ local config = json.decode([=[{
       "document": "mutation KicksideDeleteLabel($id: String!) { issueLabelDelete(id: $id) { success } }",
       "extract": "issueLabelDelete"
     },
-    "delete_issueRelation": {
+    "delete_issue_relation": {
       "method": "POST",
       "path": "",
       "write": true,
@@ -2091,7 +2091,7 @@ local config = json.decode([=[{
       "body": [
         "id"
       ],
-      "document": "mutation KicksideDeleteIssuerelation($id: String!) { issueRelationDelete(id: $id) { success } }",
+      "document": "mutation KicksideDeleteIssueRelation($id: String!) { issueRelationDelete(id: $id) { success } }",
       "extract": "issueRelationDelete"
     },
     "create_issue_relation": {

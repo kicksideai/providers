@@ -162,9 +162,21 @@ function confluence.add_comment(conn: atlassian_types.Conn, page_id: string?, bo
     })
 end
 
+-- Safely join a validated HTTPS base URL with a relative path starting with a
+-- single "/". Rejects protocol-relative ("//"), javascript:, and control/space chars.
+function confluence.safe_join_url(base: any, rel: any): string?
+    if type(base) ~= "string" or type(rel) ~= "string" then return nil end
+    local b = (base :: string):gsub("/+$", "")
+    local r = rel :: string
+    if b == "" or r == "" then return nil end
+    if not b:match("^https://") or b:find("[%c%s]") then return nil end
+    if r:sub(1, 1) ~= "/" or r:sub(1, 2) == "//" or r:find("[%c%s\\]") then return nil end
+    return b .. r
+end
+
 -- The web url of a content or space row: the site base (the response's
 -- _links.base, the row's own, or the site derived from a non-gateway REST base)
--- joined with the row's webui path; nil when the row has no webui path.
+-- joined with the row's webui path; nil when the row has no safe webui path.
 function confluence.web_url(conn: any, row: any, base: string?): string?
     local links: any = type(row) == "table" and type(row._links) == "table" and row._links or {}
     local webui = type(links.webui) == "string" and links.webui or ""
@@ -176,7 +188,7 @@ function confluence.web_url(conn: any, row: any, base: string?): string?
         if rest == "" or rest:find("api%.atlassian%.com", 1, false) then return nil end
         site = (rest:gsub("/wiki/rest/api$", "/wiki"):gsub("/rest/api$", ""))
     end
-    return site .. webui
+    return confluence.safe_join_url(site, webui)
 end
 
 -- Extract a page's storage-format body (XHTML) from a get_page result payload.
