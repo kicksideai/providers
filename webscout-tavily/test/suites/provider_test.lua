@@ -357,6 +357,9 @@ local function define_tests()
                 { title = "Creds", url = "https://user:pass@example.com/path", content = "bad" },
                 { title = "Meta", url = "http://169.254.169.254/latest", content = "bad" },
                 { title = "Mapped", url = "http://[::ffff:127.0.0.1]/admin", content = "bad" },
+                { title = "NAT64", url = "http://[64:ff9b::169.254.169.254]/latest", content = "bad" },
+                { title = "SixToFour", url = "http://[2002:7f00:0001::1]/admin", content = "bad" },
+                { title = "Backslash", url = "http://127.0.0.1\\foo", content = "bad" },
                 { title = "Octal", url = "http://0177.0.0.1/", content = "bad" },
                 { title = "XSS", url = "javascript:alert(1)", content = "bad" },
             } })

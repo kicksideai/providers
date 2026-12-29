@@ -62,18 +62,27 @@ local function make_client(overrides: any)
     return client, seen
 end
 
+local function with_client(client: any, fn: () -> ())
+    connector._set_http_client_for_test(client)
+    local ok, err = pcall(fn)
+    connector._set_http_client_for_test(nil)
+    if not ok then error(err) end
+end
+
 local function define_tests()
     test.describe("sso-github connector hardening", function()
         test.it("sends timeout and max_response_body on every HTTP call and verifies origin parity", function()
             local client, seen = make_client({})
-            local res = connector.complete(CONNECTOR, PARAMS, client)
-            test.is_nil(res.error)
-            test.not_nil(res.identity)
-            test.eq(res.identity.subject, "12345")
-            test.eq(res.identity.email, "octo@example.test")
-            test.is_true(res.identity.email_verified)
-            test.eq(res.identity.name, "The Octocat")
-            test.eq(res.identity.avatar, "https://avatars.githubusercontent.com/u/12345")
+            with_client(client, function()
+                local res = connector.complete(CONNECTOR, PARAMS)
+                test.is_nil(res.error)
+                test.not_nil(res.identity)
+                test.eq(res.identity.subject, "12345")
+                test.eq(res.identity.email, "octo@example.test")
+                test.is_true(res.identity.email_verified)
+                test.eq(res.identity.name, "The Octocat")
+                test.eq(res.identity.avatar, "https://avatars.githubusercontent.com/u/12345")
+            end)
 
             test.eq(#seen.post, 1)
             test.eq(seen.post[1].opts.timeout, "30s")
@@ -85,15 +94,17 @@ local function define_tests()
             end
         end)
 
-        test.it("rejects cross-origin redirects and plaintext downgrades", function()
+        test.it("rejects cross-origin redirects, plaintext downgrades, and backslash authority URLs", function()
             local client1 = make_client({
                 post = function()
                     return { status_code = 200, url = "http://github.com/login/oauth/access_token", body = '{"access_token":"tok"}' }, nil
                 end,
             })
-            local r1 = connector.complete(CONNECTOR, PARAMS, client1)
-            test.is_nil(r1.identity)
-            test.contains(r1.error, "origin mismatch")
+            with_client(client1, function()
+                local r1 = connector.complete(CONNECTOR, PARAMS)
+                test.is_nil(r1.identity)
+                test.contains(r1.error, "origin mismatch")
+            end)
 
             local client2 = make_client({
                 get = function(url: string)
@@ -103,25 +114,45 @@ local function define_tests()
                     return { status_code = 200, url = url, body = "[]" }, nil
                 end,
             })
-            local r2 = connector.complete(CONNECTOR, PARAMS, client2)
-            test.is_nil(r2.identity)
-            test.contains(r2.error, "origin mismatch")
+            with_client(client2, function()
+                local r2 = connector.complete(CONNECTOR, PARAMS)
+                test.is_nil(r2.identity)
+                test.contains(r2.error, "origin mismatch")
+            end)
+
+            local client3 = make_client({
+                get = function(url: string)
+                    if url == ENDPOINTS.userinfo then
+                        return { status_code = 200, url = "https://api.github.com\\evil.com/user", body = '{"id":1}' }, nil
+                    end
+                    return { status_code = 200, url = url, body = "[]" }, nil
+                end,
+            })
+            with_client(client3, function()
+                local r3 = connector.complete(CONNECTOR, PARAMS)
+                test.is_nil(r3.identity)
+                test.contains(r3.error, "origin mismatch")
+            end)
         end)
 
         test.it("rejects non-200 responses including 3xx and nil responses", function()
             local client_nil = make_client({
                 post = function() return nil, nil end,
             })
-            local r_nil = connector.complete(CONNECTOR, PARAMS, client_nil)
-            test.is_nil(r_nil.identity)
-            test.contains(r_nil.error, "token exchange request failed")
+            with_client(client_nil, function()
+                local r_nil = connector.complete(CONNECTOR, PARAMS)
+                test.is_nil(r_nil.identity)
+                test.contains(r_nil.error, "token exchange request failed")
+            end)
 
             local client_302 = make_client({
                 post = function(url: string) return { status_code = 302, url = url, body = "" }, nil end,
             })
-            local r_302 = connector.complete(CONNECTOR, PARAMS, client_302)
-            test.is_nil(r_302.identity)
-            test.contains(r_302.error, "302")
+            with_client(client_302, function()
+                local r_302 = connector.complete(CONNECTOR, PARAMS)
+                test.is_nil(r_302.identity)
+                test.contains(r_302.error, "302")
+            end)
         end)
 
         test.it("rejects non-string, empty, or whitespace-containing access tokens", function()
@@ -134,13 +165,15 @@ local function define_tests()
                 local client = make_client({
                     post = function(url: string) return { status_code = 200, url = url, body = bad_body }, nil end,
                 })
-                local r = connector.complete(CONNECTOR, PARAMS, client)
-                test.is_nil(r.identity)
-                test.contains(r.error, "no access token")
+                with_client(client, function()
+                    local r = connector.complete(CONNECTOR, PARAMS)
+                    test.is_nil(r.identity)
+                    test.contains(r.error, "no access token")
+                end)
             end
         end)
 
-        test.it("requires strict boolean verified == true and non-empty email, rejects bad subject IDs, falls back empty name to login, and validates avatar scheme", function()
+        test.it("requires strict boolean verified == true and non-empty email, rejects bad subject IDs, falls back empty name to login, and validates avatar scheme/backslash", function()
             local client = make_client({
                 get = function(url: string)
                     if url == ENDPOINTS.userinfo then
@@ -151,7 +184,7 @@ local function define_tests()
                                 id = 42,
                                 login = "fallback_login",
                                 name = "",
-                                avatar_url = "javascript:alert(1)",
+                                avatar_url = "https://avatars.githubusercontent.com\\evil.com/u/42",
                             }),
                         }, nil
                     end
@@ -166,12 +199,14 @@ local function define_tests()
                     }, nil
                 end,
             })
-            local r = connector.complete(CONNECTOR, PARAMS, client)
-            test.is_nil(r.error)
-            test.eq(r.identity.email, "real@example.test")
-            test.is_true(r.identity.email_verified)
-            test.eq(r.identity.name, "fallback_login")
-            test.is_nil(r.identity.avatar)
+            with_client(client, function()
+                local r = connector.complete(CONNECTOR, PARAMS)
+                test.is_nil(r.error)
+                test.eq(r.identity.email, "real@example.test")
+                test.is_true(r.identity.email_verified)
+                test.eq(r.identity.name, "fallback_login")
+                test.is_nil(r.identity.avatar)
+            end)
 
             for _, bad_id in ipairs({ true, {}, "" }) do
                 local bad_client = make_client({
@@ -179,13 +214,15 @@ local function define_tests()
                         return { status_code = 200, url = url, body = json.encode({ id = bad_id }) }, nil
                     end,
                 })
-                local bad_r = connector.complete(CONNECTOR, PARAMS, bad_client)
-                test.is_nil(bad_r.identity)
-                test.contains(bad_r.error, "invalid userinfo")
+                with_client(bad_client, function()
+                    local bad_r = connector.complete(CONNECTOR, PARAMS)
+                    test.is_nil(bad_r.identity)
+                    test.contains(bad_r.error, "invalid userinfo")
+                end)
             end
         end)
 
-        test.it("authorize merges default scopes and rejects non-HTTPS authorize endpoints", function()
+        test.it("authorize merges default scopes and rejects non-HTTPS or backslash authorize endpoints", function()
             local url = authorize.build_authorize_url({
                 client_id = "cid",
                 scopes = { "repo" },
@@ -196,18 +233,23 @@ local function define_tests()
             test.contains(url, "user%3Aemail")
             test.contains(url, "repo")
 
-            local ok = pcall(function()
-                authorize.build_authorize_url({
-                    client_id = "cid",
-                    endpoints = {
-                        authorize = "http://github.com/login/oauth/authorize",
-                        token = ENDPOINTS.token,
-                        userinfo = ENDPOINTS.userinfo,
-                        emails = ENDPOINTS.emails,
-                    },
-                }, { redirect_uri = PARAMS.redirect_uri, state = "st" })
-            end)
-            test.is_false(ok)
+            for _, bad_auth in ipairs({
+                "http://github.com/login/oauth/authorize",
+                "https://github.com\\evil.com/login/oauth/authorize",
+            }) do
+                local ok = pcall(function()
+                    authorize.build_authorize_url({
+                        client_id = "cid",
+                        endpoints = {
+                            authorize = bad_auth,
+                            token = ENDPOINTS.token,
+                            userinfo = ENDPOINTS.userinfo,
+                            emails = ENDPOINTS.emails,
+                        },
+                    }, { redirect_uri = PARAMS.redirect_uri, state = "st" })
+                end)
+                test.is_false(ok, bad_auth)
+            end
         end)
     end)
 end

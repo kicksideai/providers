@@ -129,6 +129,8 @@ local function private_host(host_value: string): boolean
         if first >= 0xfc00 and first <= 0xfdff then return true end
         if first >= 0xfe80 and first <= 0xfebf then return true end
         if first >= 0xff00 then return true end
+        -- NAT64 (64:ff9b::/96, 64:ff9b:1::/48) and 6to4 (2002::/16) can embed private IPv4
+        if (first == 0x0064 and h[2] == 0xff9b) or first == 0x2002 then return true end
         if h[1] == 0 and h[2] == 0 and h[3] == 0 and h[4] == 0 and h[5] == 0 and (h[6] == 0xffff or h[6] == 0) then
             local a = math.floor(h[7] / 256)
             local b = h[7] % 256
@@ -163,7 +165,7 @@ end
 
 local function safe_result_url(value: unknown): string?
     local url = trim_str(value)
-    if url == "" or #url > 8192 or url:find("[%c%s]") then return nil end
+    if url == "" or #url > 8192 or url:find("[%c%s]") or url:find("\\", 1, true) then return nil end
     if not url:match("^https?://") then return nil end
     local authority = url:match("^https?://([^/%?#]+)")
     if not authority or authority == "" or authority:find("@", 1, true) then return nil end

@@ -11,6 +11,8 @@ local util = require("sso_util")
 
 local M = {}
 
+local active_http_client: any = http_client
+
 local HTTP_TIMEOUT = "30s"
 local MAX_RESPONSE_BODY = 2 * 1024 * 1024
 local DEFAULT_SCOPES = { "read:user", "user:email" }
@@ -32,7 +34,7 @@ type Identity = {
 local function extract_origin(url: unknown): string?
     if type(url) ~= "string" or url == "" then return nil end
     local s = url :: string
-    if s:find("[%c%s]") then return nil end
+    if s:find("[%c%s]") or s:find("\\", 1, true) then return nil end
     local scheme, authority = s:match("^([Hh][Tt][Tt][Pp][Ss]?)://([^/%?#]+)")
     if not scheme or not authority or authority == "" then return nil end
     if authority:find("@", 1, true) then return nil end
@@ -55,7 +57,7 @@ local function validate_https_url(url: unknown): (string?, string?)
     if type(url) ~= "string" or url == "" then return nil, "endpoint URL is required" end
     local s = url :: string
     if #s > 2048 then return nil, "endpoint URL is too long" end
-    if s:find("[%c%s]") then return nil, "endpoint URL contains invalid whitespace or control characters" end
+    if s:find("[%c%s]") or s:find("\\", 1, true) then return nil, "endpoint URL contains invalid whitespace, control, or backslash characters" end
     if not s:match("^https://") then return nil, "endpoint URL must use https" end
     local origin = extract_origin(s)
     if not origin then return nil, "endpoint URL has an invalid host" end
@@ -139,8 +141,8 @@ local function primary_verified_email(endpoints: Endpoints, headers: { [string]:
     return nil, false
 end
 
-local function complete(d: Connector, p: CompletionParams, injected_client: any?): (Identity?, string?)
-    local client = injected_client or http_client
+local function complete(d: Connector, p: CompletionParams): (Identity?, string?)
+    local client = active_http_client
     local token_url, token_url_err = validate_https_url(d.endpoints and d.endpoints.token)
     if not token_url then return nil, "invalid token endpoint: " .. tostring(token_url_err) end
     local userinfo_url, userinfo_url_err = validate_https_url(d.endpoints and d.endpoints.userinfo)
@@ -218,9 +220,13 @@ local function complete(d: Connector, p: CompletionParams, injected_client: any?
     }
 end
 
-function M.complete(d: Connector, p: CompletionParams, injected_client: any?): { identity: Identity?, error: string? }
-    local identity, err = complete(d, p, injected_client)
+function M.complete(d: Connector, p: CompletionParams): { identity: Identity?, error: string? }
+    local identity, err = complete(d, p)
     return { identity = identity, error = err }
+end
+
+function M._set_http_client_for_test(mock: any)
+    active_http_client = mock or http_client
 end
 
 M._test = {

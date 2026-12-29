@@ -62,6 +62,20 @@ local function define_tests()
             test.contains(tostring(err), "cancellation denied")
         end)
 
+        test.it("validates tool_ids elements and sample size in generate_code", function()
+            local p1, e1 = gen_flow.generate_code({ intent = "ok", tool_ids = { 123 } })
+            test.is_nil(p1)
+            test.contains(tostring(e1), "tool_ids entries must be non-empty strings")
+
+            local p2, e2 = gen_flow.generate_code({ intent = "ok", tool_ids = { key = "not-array" } })
+            test.is_nil(p2)
+            test.contains(tostring(e2), "tool_ids must be an array")
+
+            local p3, e3 = gen_flow.generate_code({ intent = "ok", sample = { blob = string.rep("a", 33000) } })
+            test.is_nil(p3)
+            test.contains(tostring(e3), "sample exceeds maximum size")
+        end)
+
         test.it("accepts a draft that validates on the first attempt", function()
             local res = generator.generate({
                 draft_fn = function(): any return "return true" end,

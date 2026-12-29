@@ -48,12 +48,32 @@ entries:
         - eval.module
       effect: allow
 
+  - name: run_code_dispatch
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows the approval-gated run_code_tool wrapper to dispatch run_code under the ambient actor without exposing un-gated run_code in module_runtime.
+    policy:
+      resources: kickside.code_execution:run_code
+      actions: funcs.call
+      effect: allow
+
   - name: worker_dispatch
     kind: security.policy
     meta:
       comment: Execution entries dispatch their cancellable evaluation worker.
     policy:
       resources: kickside.code_execution:run_code_worker
+      actions: funcs.call
+      effect: allow
+
+  - name: generate_code_dispatch
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows the assist HTTP handler to dispatch generate_code under the ambient actor.
+    policy:
+      resources: kickside.code_execution:generate_code
       actions: funcs.call
       effect: allow
 
@@ -64,6 +84,36 @@ entries:
       comment: Allows generate_code to dispatch its cancellable generate_code_worker.
     policy:
       resources: kickside.code_execution:generate_code_worker
+      actions: funcs.call
+      effect: allow
+
+  - name: generator_node_dispatch
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows generate_code_worker to invoke the internal node_generate dataflow cycle node.
+    policy:
+      resources: kickside.code_execution:node_generate
+      actions: funcs.call
+      effect: allow
+
+  - name: dry_run_dispatch
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows node_generate to validate drafts via run_code_dry_run.
+    policy:
+      resources: kickside.code_execution:run_code_dry_run
+      actions: funcs.call
+      effect: allow
+
+  - name: recommend_tools_dispatch
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows recommend_tools_tool and recommend_tools_api to dispatch recommend_tools under the ambient actor.
+    policy:
+      resources: kickside.code_execution:recommend_tools
       actions: funcs.call
       effect: allow
 

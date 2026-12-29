@@ -14,6 +14,7 @@
 
 local flow = require("flow")
 local funcs = require("funcs")
+local json = require("json")
 local time = require("time")
 
 local M = {}
@@ -24,10 +25,22 @@ local NODE_ITERATE = "kickside.code_execution:node_generate"
 local DEFAULT_MAX_ATTEMPTS = 3
 local MAX_INTENT_BYTES = 8000
 local MAX_TOOL_IDS = 100
+local MAX_TOOL_ID_BYTES = 256
+local MAX_SAMPLE_BYTES = 32768
 local MAX_MODEL_BYTES = 128
 
 local function is_str(v: any): boolean
     return type(v) == "string" and (v :: string) ~= ""
+end
+
+local function is_array(t: any): boolean
+    if type(t) ~= "table" then return false end
+    local count = 0
+    for k in pairs(t :: Map) do
+        if type(k) ~= "number" or k < 1 or k ~= math.floor(k) then return false end
+        count = count + 1
+    end
+    return count == #(t :: { any })
 end
 
 local function validate_args(args: any): string?
@@ -39,9 +52,21 @@ local function validate_args(args: any): string?
         return "intent exceeds maximum length of " .. tostring(MAX_INTENT_BYTES)
     end
     if a.tool_ids ~= nil then
-        if type(a.tool_ids) ~= "table" then return "tool_ids must be an array" end
-        if #(a.tool_ids :: { any }) > MAX_TOOL_IDS then
+        if not is_array(a.tool_ids) then return "tool_ids must be an array of strings" end
+        local ids = a.tool_ids :: { any }
+        if #ids > MAX_TOOL_IDS then
             return "tool_ids exceeds maximum of " .. tostring(MAX_TOOL_IDS)
+        end
+        for _, v in ipairs(ids) do
+            if type(v) ~= "string" or v == "" or #(v :: string) > MAX_TOOL_ID_BYTES then
+                return "tool_ids entries must be non-empty strings"
+            end
+        end
+    end
+    if a.sample ~= nil then
+        local encoded_sample, serr = json.encode(a.sample)
+        if serr or type(encoded_sample) ~= "string" or #(encoded_sample :: string) > MAX_SAMPLE_BYTES then
+            return "sample exceeds maximum size"
         end
     end
     if a.model ~= nil then

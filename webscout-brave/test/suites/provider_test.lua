@@ -239,8 +239,11 @@ local function define_tests()
               {"title":"File","url":"file:///etc/passwd","description":"bad"},
               {"title":"Creds","url":"https://user:pass@example.com/","description":"bad"},
               {"title":"Loopback","url":"http://127.0.0.1/admin","description":"bad"},
+              {"title":"Backslash","url":"http://127.0.0.1\\foo","description":"bad"},
               {"title":"Meta","url":"http://169.254.169.254/latest","description":"bad"},
-              {"title":"Mapped","url":"http://[::ffff:169.254.169.254]/latest","description":"bad"}
+              {"title":"Mapped","url":"http://[::ffff:169.254.169.254]/latest","description":"bad"},
+              {"title":"NAT64","url":"http://[64:ff9b::127.0.0.1]/admin","description":"bad"},
+              {"title":"SixToFour","url":"http://[2002:7f00:0001::1]/admin","description":"bad"}
             ]}}]]
             local result, err = search.search(ARGS, {
                 config = config_of("token", {}),

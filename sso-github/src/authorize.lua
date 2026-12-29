@@ -16,7 +16,7 @@ local function validate_https_url(url: unknown): (string?, string?)
     if type(url) ~= "string" or url == "" then return nil, "endpoint URL is required" end
     local s = url :: string
     if #s > 2048 then return nil, "endpoint URL is too long" end
-    if s:find("[%c%s]") then return nil, "endpoint URL contains invalid whitespace or control characters" end
+    if s:find("[%c%s]") or s:find("\\", 1, true) then return nil, "endpoint URL contains invalid whitespace, control, or backslash characters" end
     if not s:match("^https://") then return nil, "endpoint URL must use https" end
     local authority = s:match("^https://([^/%?#]+)")
     if not authority or authority == "" or authority:find("@", 1, true) then

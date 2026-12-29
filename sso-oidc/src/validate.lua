@@ -82,6 +82,8 @@ local function is_private_ipv6(host: string): boolean
     if first >= 0xfc00 and first <= 0xfdff then return true end
     if first >= 0xfe80 and first <= 0xfebf then return true end
     if first >= 0xff00 then return true end
+    -- NAT64 (64:ff9b::/96, 64:ff9b:1::/48) and 6to4 (2002::/16) can embed private IPv4
+    if (first == 0x0064 and h[2] == 0xff9b) or first == 0x2002 then return true end
     if h[1] == 0 and h[2] == 0 and h[3] == 0 and h[4] == 0 and h[5] == 0 and (h[6] == 0xffff or h[6] == 0) then
         local a = math.floor(h[7] / 256)
         local b = h[7] % 256
@@ -185,8 +187,13 @@ local function validate_issuer_value(value: unknown): (boolean, string?)
     if not is_valid_public_host(host :: string) then
         return false, "issuer URL host must be a public domain or public IP address"
     end
-    if type(path) == "string" and ((path :: string):find("/../", 1, true) or (path :: string):match("/%.%.$")) then
-        return false, "issuer URL must not contain path traversal segments"
+    if type(path) == "string" then
+        local lp = (path :: string):lower()
+        if lp:find("/../", 1, true) or lp:match("/%.%.$")
+            or lp:find("%2e%2e", 1, true) or lp:find("/.%2e", 1, true) or lp:find("/%2e.", 1, true)
+            or lp:find("%5c", 1, true) then
+            return false, "issuer URL must not contain path traversal segments"
+        end
     end
     return true, nil
 end

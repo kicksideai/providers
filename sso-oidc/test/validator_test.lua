@@ -88,6 +88,10 @@ local function define_tests()
                 "https://issuer.example.test?foo=bar",
                 "https://issuer.example.test#frag",
                 "https://issuer.example.test/a/../b",
+                "https://issuer.example.test/a/%2e%2e/b",
+                "https://issuer.example.test/a/%2E%2E/b",
+                "https://issuer.example.test/a/.%2e/b",
+                "https://issuer.example.test/a/%5c/b",
                 "https://issuer.example.test\r\nX-Inject: 1",
                 "https://issuer.example.test /path",
                 "https://localhost",
@@ -113,6 +117,8 @@ local function define_tests()
                 "https://[fd00:ec2::254]",
                 "https://[::ffff:127.0.0.1]",
                 "https://[::ffff:169.254.169.254]",
+                "https://[64:ff9b::127.0.0.1]",
+                "https://[2002:a9fe:a9fe::1]",
             }) do
                 local result = set("issuer", bad)
                 test.is_false(result.success, "expected rejection for issuer: " .. bad)

@@ -384,6 +384,12 @@ local function define_tests()
             test.is_false(fmt_out.ok, "string.format width bomb must fail")
             test.eq(fmt_out.error.kind, "resource_exhausted")
 
+            -- string.gsub 4096x4096 (~16 MiB) expansion blocked BEFORE native allocation
+            local gsub_out, gsub_err = run_code_as({ code = [[return string.gsub(string.rep("a", 4096), ".", string.rep("b", 4096))]] })
+            test.is_nil(gsub_err, tostring(gsub_err))
+            test.is_false(gsub_out.ok, "string.gsub 4096x4096 expansion must fail")
+            test.eq(gsub_out.error.kind, "resource_exhausted")
+
             -- require("string") returns the guarded table, not an unguarded escape hatch
             local req_out, req_err = run_code_as({ code = [[return require("string").rep("x", 10485760)]] })
             test.is_nil(req_err, tostring(req_err))
