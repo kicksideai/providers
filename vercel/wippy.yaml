@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: vercel
+type: plugin
+description: "Connect Vercel via REST API for project, deployment, build event, domain, and secret-free environment metadata inspection, approval-gated deployment and env-var operations, webhook signature verification, and pullable deployment automation sources."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - vercel
+  - deployments
+  - infrastructure
+  - hosting
+  - devops
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

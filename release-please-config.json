@@ -259,6 +259,16 @@
         "runpod/.wippy",
         "runpod/wippy.lock"
       ]
+    },
+    "vercel": {
+      "component": "vercel",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "vercel/test",
+        "vercel/.wippy",
+        "vercel/wippy.lock"
+      ]
     }
   }
 }

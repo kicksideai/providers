@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.vercel.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [token], type: string }
+        - { path: [webhook_secret], type: string }
+      title: Vercel
+      comment: Connect Vercel via REST API to inspect projects, deployments, build events, domains, and secret-free environment metadata, with optional approval-gated deployment and env-var operations.
+      icon: tabler:rocket
+      provider: vercel
+      group: Infrastructure
+      tags: [vercel, deployments, hosting, cloud, infrastructure, devops, frontend]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: token
+            label: Vercel API token
+            type: password
+            required: true
+            placeholder: vcp_...
+            help: Create a scoped token in Vercel Dashboard → Account Settings → Tokens.
+          - key: team_id
+            label: Team ID
+            type: text
+            required: false
+            placeholder: team_...
+            help: Optional Vercel Team ID (e.g. team_abc123). When set, all API requests target this team and test_connection verifies team access.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for inspection & discovery)" }
+              - { value: read_write, label: "Read & write (allows approval-gated deployments & env vars)" }
+            help: Controls whether deployment mutations (redeploy, promote, rollback, cancel) and env-var upserts are allowed on this connection.
+          - key: allowed_project_ids
+            label: Allowed project IDs or names
+            type: text
+            required: false
+            placeholder: prj_abc123, web-prod
+            help: Optional comma-separated Vercel project IDs or names. When set, reads and writes are restricted strictly to these projects.
+          - key: webhook_secret
+            label: Webhook secret
+            type: password
+            required: false
+            advanced: true
+            placeholder: Optional Vercel webhook signing secret
+            help: Optional Vercel webhook integration secret used for constant-time HMAC-SHA1 x-vercel-signature verification.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: number
+            required: false
+            advanced: true
+            default: 15
+            help: HTTP request timeout in seconds (5–120).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.vercel.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.vercel.connection:get_status
+          test_connection: kickside.vercel.connection:test_connection
+          discover_resources: kickside.vercel.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.vercel.connection:delete
+      - contract: kickside.vercel:client
+        context_required:
+          - component_id
+        methods:
+          get_user: kickside.vercel.connection:get_user
+          list_projects: kickside.vercel.connection:list_projects
+          get_project: kickside.vercel.connection:get_project
+          list_deployments: kickside.vercel.connection:list_deployments
+          get_deployment: kickside.vercel.connection:get_deployment
+          get_deployment_events: kickside.vercel.connection:get_deployment_events
+          list_domains: kickside.vercel.connection:list_domains
+          list_env_vars: kickside.vercel.connection:list_env_vars
+          redeploy: kickside.vercel.connection:redeploy
+          promote_deployment: kickside.vercel.connection:promote_deployment
+          rollback_deployment: kickside.vercel.connection:rollback_deployment
+          cancel_deployment: kickside.vercel.connection:cancel_deployment
+          upsert_env_var: kickside.vercel.connection:upsert_env_var
+          verify_webhook_signature: kickside.vercel.connection:verify_webhook_signature
+
+  - name: get_status
+    kind: function.lua
+    security: &conn_http_security
+      policies:
+        - kickside.vercel.security:secret_context_dispatch
+        - kickside.vercel.security:secret_context_read
+        - kickside.vercel.security:deny_private_http
+        - kickside.vercel.security:deny_plain_http
+    source: file://connection.lua
+    method: get_status
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.vercel.client:service
+
+  - name: test_connection
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: discover_resources
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: discover_resources
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: delete
+    kind: function.lua
+    source: file://connection.lua
+    method: delete
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_user
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: get_user
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_projects
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_projects
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_project
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: get_project
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_deployments
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_deployments
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_deployment
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: get_deployment
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: get_deployment_events
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: get_deployment_events
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_domains
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_domains
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: list_env_vars
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: list_env_vars
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: redeploy
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: redeploy
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: promote_deployment
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: promote_deployment
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: rollback_deployment
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: rollback_deployment
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: cancel_deployment
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: cancel_deployment
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: upsert_env_var
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: upsert_env_var
+    modules: [ctx]
+    imports: *conn_imports
+
+  - name: verify_webhook_signature
+    kind: function.lua
+    security: *conn_http_security
+    source: file://connection.lua
+    method: verify_webhook_signature
+    modules: [ctx]
+    imports: *conn_imports

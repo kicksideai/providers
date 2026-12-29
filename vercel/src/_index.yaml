@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.vercel
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Vercel
+      comment: Vercel connection provider with typed kickside.vercel:client contract, secret-free env-var metadata inspection, approval-gated deployment/env operations, HMAC-SHA1 webhook verification, and pullable deployment automation source.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://api.vercel.com
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance Vercel REST API origin.
+      description: Instance Vercel REST API origin.
+    default: https://api.vercel.com
+    targets:
+      - entry: kickside.vercel:endpoints
+        path: .endpoints.api
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Vercel client contract bound to a Vercel connection component so downstream modules invoke Vercel without ever reading raw API tokens or webhook secrets.
+    methods:
+      - name: get_user
+        description: Read the authenticated Vercel user profile.
+      - name: list_projects
+        description: List accessible Vercel projects (filtered by allowed_project_ids when configured).
+      - name: get_project
+        description: Read details for a single Vercel project by project ID or name.
+      - name: list_deployments
+        description: List Vercel deployments with optional project_id, state, target, limit, since, and until filters.
+      - name: get_deployment
+        description: Read details for a single Vercel deployment by deployment ID or URL.
+      - name: get_deployment_events
+        description: Read bounded build and deployment events for a Vercel deployment.
+      - name: list_domains
+        description: List Vercel domains for a project or account.
+      - name: list_env_vars
+        description: List project environment variable metadata only (id, key, type, target, updatedAt — values are permanently stripped).
+      - name: redeploy
+        description: Trigger a new deployment from an existing deployment ID (requires WRITE access and read_write access_mode).
+      - name: promote_deployment
+        description: Promote a ready deployment to production (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: rollback_deployment
+        description: Roll back a project's production alias to a prior deployment (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: cancel_deployment
+        description: Cancel an in-progress Vercel deployment (requires WRITE access and read_write access_mode).
+      - name: upsert_env_var
+        description: Create or update a project environment variable without echoing its value (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: verify_webhook_signature
+        description: Verify a Vercel webhook x-vercel-signature header using constant-time HMAC-SHA1 against the connection's webhook_secret.

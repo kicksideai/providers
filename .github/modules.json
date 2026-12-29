@@ -936,6 +936,30 @@
       "pg_database": "kickside_test_runpod",
       "extra_tests": []
     },
+    "vercel": {
+      "path": "vercel",
+      "organization": "kickside",
+      "module": "vercel",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_vercel",
+      "extra_tests": []
+    },
     "kubernetes": {
       "path": "kubernetes",
       "organization": "kickside",

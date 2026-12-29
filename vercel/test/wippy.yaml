@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: vercel-test
+type: application
+description: Standalone Vercel REST API contract, SSRF, secret redaction, project allowlist, webhook HMAC-SHA1, pullable source, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

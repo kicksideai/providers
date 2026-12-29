@@ -1,0 +1,459 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+-- Comprehensive offline mocked tests for Vercel REST API service:
+-- test_connection (user + team_id), discover_resources, all 8 reads, hard env-var
+-- value stripping, all 5 approval/confirm-gated writes, read_only enforcement,
+-- allowed_project_ids enforcement, 5xx body redaction, redirect refusal, and
+-- constant-time HMAC-SHA1 webhook signature verification.
+
+local test = require("test")
+local hash = require("hash")
+local json = require("json")
+local api = require("api")
+local service = require("service")
+
+local function with_mocks(cfg: any, http_fn: (string, string, any) -> (any?, error?), fn: ({ number }) -> ())
+    local orig_cmp = service._component
+    local orig_http = api._http
+    local seen_access: { number } = {}
+    service._component = {
+        ACCESS = orig_cmp.ACCESS,
+        get_runtime_context = function(_id: string, access: number)
+            seen_access[#seen_access + 1] = access
+            return cfg, nil
+        end,
+    }
+    api._http = { request = http_fn }
+    local ok, err = pcall(fn, seen_access)
+    service._component = orig_cmp
+    api._http = orig_http
+    if not ok then error(err) end
+end
+
+local function define_tests()
+    local stub_token = "vcp_" .. "stubVercelToken00001111"
+    local stub_webhook_secret = "whsec_test_vercel_secret_987654"
+
+    test.describe("vercel REST service", function()
+        test.it("verifies user and team_id on test_connection and discovers filtered projects", function()
+            local cfg = {
+                token = stub_token,
+                team_id = "team_acme123",
+                access_mode = "read_only",
+                allowed_project_ids = "prj_web, docs-site",
+                webhook_secret = stub_webhook_secret,
+                timeout_seconds = 20,
+            }
+            local calls = {}
+            with_mocks(cfg, function(method, url, opts)
+                calls[#calls + 1] = { method = method, url = url, timeout = opts.timeout }
+                test.eq(opts.headers.Authorization, "Bearer " .. stub_token)
+                test.eq(opts.timeout, "20s")
+                if url == "https://api.vercel.com/v2/user" then
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            user = { id = "usr_1", username = "alice", email = "alice@acme.io", name = "Alice" },
+                        }),
+                    }, nil
+                elseif url == "https://api.vercel.com/v2/teams/team_acme123" then
+                    return {
+                        status_code = 200,
+                        body = json.encode({ id = "team_acme123", slug = "acme", name = "Acme Corp" }),
+                    }, nil
+                elseif url:find("/v9/projects", 1, true) then
+                    test.is_true(url:find("teamId=team_acme123", 1, true) ~= nil)
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            projects = {
+                                { id = "prj_web", name = "web-prod", framework = "nextjs", updatedAt = 1730000000000 },
+                                { id = "prj_docs", name = "docs-site", framework = "astro", updatedAt = 1730000001000 },
+                                { id = "prj_hidden", name = "secret-admin", framework = "nextjs", updatedAt = 1730000002000 },
+                            },
+                            pagination = { count = 3, next = nil },
+                        }),
+                    }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
+            end, function()
+                local tc, tc_err = service.test_connection("conn-1")
+                test.is_nil(tc_err)
+                test.is_true(tc.success)
+                test.eq(tc.user.username, "alice")
+                test.eq(tc.team.slug, "acme")
+                test.eq(tc.access_mode, "read_only")
+                test.is_true(tc.project_scoped)
+                test.is_true(tc.webhook_configured)
+
+                local disc, d_err = service.discover_resources("conn-1")
+                test.is_nil(d_err)
+                test.is_true(disc.success)
+                test.eq(#disc.resources, 2)
+                test.eq(disc.resources[1].id, "prj_web")
+                test.eq(disc.resources[2].name, "docs-site")
+            end)
+        end)
+
+        test.it("strips ALL env var values unconditionally on list_env_vars (hard secret redaction invariant)", function()
+            local cfg = {
+                token = stub_token,
+                team_id = "team_acme123",
+                access_mode = "read_only",
+            }
+            local leaked_secrets = {
+                "PLAIN_VAL_NEVER_SHOW_111",
+                "ENC_DB_PASS_NEVER_SHOW_222",
+                "SENSITIVE_API_KEY_NEVER_SHOW_333",
+                "SECRET_JWT_SIGNING_KEY_444",
+            }
+            with_mocks(cfg, function(method, url)
+                test.eq(method, "GET")
+                test.is_true(url:find("/v9/projects/prj_web/env", 1, true) ~= nil)
+                test.is_true(url:find("decrypt=false", 1, true) ~= nil)
+                return {
+                    status_code = 200,
+                    body = json.encode({
+                        envs = {
+                            { id = "env_1", key = "PUBLIC_HOST", value = leaked_secrets[1], type = "plain", target = { "production" }, updatedAt = 1730000010000, decrypted = true },
+                            { id = "env_2", key = "DATABASE_URL", value = leaked_secrets[2], type = "encrypted", target = { "production", "preview" }, updatedAt = 1730000020000 },
+                            { id = "env_3", key = "STRIPE_KEY", value = leaked_secrets[3], type = "sensitive", target = { "production" }, updatedAt = 1730000030000 },
+                            { id = "env_4", key = "JWT_SECRET", value = leaked_secrets[4], type = "secret", target = { "production" }, updatedAt = 1730000040000 },
+                        },
+                    }),
+                }, nil
+            end, function()
+                local res, err = service.list_env_vars("conn-1", { project_id = "prj_web" })
+                test.is_nil(err)
+                test.is_true(res.success)
+                test.is_true(res.values_redacted)
+                test.eq(#res.env_vars, 4)
+
+                local allowed_keys = { id = true, key = true, type = true, target = true, updatedAt = true }
+                for _, ev in ipairs(res.env_vars) do
+                    test.is_nil(ev.value)
+                    test.is_nil(ev.decrypted)
+                    for k, _ in pairs(ev) do
+                        test.is_true(allowed_keys[k], "unexpected env var metadata key: " .. tostring(k))
+                    end
+                end
+                local encoded = assert(json.encode(res))
+                for _, s in ipairs(leaked_secrets) do
+                    test.is_true(encoded:find(s, 1, true) == nil, "secret leaked in list_env_vars output: " .. s)
+                end
+            end)
+        end)
+
+        test.it("reads project, deployments, deployment details, bounded events, and domains while enforcing allowed_project_ids", function()
+            local cfg = {
+                token = stub_token,
+                team_id = "team_acme123",
+                access_mode = "read_only",
+                allowed_project_ids = "prj_web",
+            }
+            with_mocks(cfg, function(method, url)
+                test.eq(method, "GET")
+                if url:find("/v9/projects/prj_web/domains", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            domains = { { name = "app.acme.io", projectId = "prj_web", verified = true } },
+                        }),
+                    }, nil
+                elseif url:find("/v9/projects/prj_web", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({ id = "prj_web", name = "web-prod", framework = "nextjs" }),
+                    }, nil
+                elseif url:find("/v6/deployments", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            deployments = {
+                                { uid = "dpl_ok1", name = "web-prod", projectId = "prj_web", readyState = "READY", target = "production", createdAt = 1730000100000 },
+                                { uid = "dpl_other", name = "other-app", projectId = "prj_other", readyState = "READY", target = "production", createdAt = 1730000090000 },
+                            },
+                        }),
+                    }, nil
+                elseif url:find("/v13/deployments/dpl_ok1", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({ id = "dpl_ok1", name = "web-prod", projectId = "prj_web", readyState = "READY", target = "production" }),
+                    }, nil
+                elseif url:find("/v13/deployments/dpl_other", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({ id = "dpl_other", name = "other-app", projectId = "prj_other", readyState = "READY", target = "production" }),
+                    }, nil
+                elseif url:find("/v3/deployments/dpl_ok1/events", 1, true) then
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            { id = "ev_1", type = "stdout", text = "Build succeeded with Bearer " .. stub_token, created = 1730000100100 },
+                        }),
+                    }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
+            end, function()
+                local prj, p_err = service.get_project("conn-1", { project_id = "prj_web" })
+                test.is_nil(p_err)
+                test.eq(prj.project.name, "web-prod")
+
+                local denied_prj, dp_err = service.get_project("conn-1", { project_id = "prj_other" })
+                test.is_nil(denied_prj)
+                test.eq(dp_err:kind(), errors.PERMISSION_DENIED)
+
+                local deps, l_err = service.list_deployments("conn-1", {})
+                test.is_nil(l_err)
+                test.eq(#deps.deployments, 1)
+                test.eq(deps.deployments[1].id, "dpl_ok1")
+
+                local denied_dep, dd_err = service.get_deployment("conn-1", { deployment_id = "dpl_other" })
+                test.is_nil(denied_dep)
+                test.eq(dd_err:kind(), errors.PERMISSION_DENIED)
+
+                local evs, e_err = service.get_deployment_events("conn-1", { deployment_id = "dpl_ok1" })
+                test.is_nil(e_err)
+                test.eq(#evs.events, 1)
+                test.is_true(evs.events[1].text:find(stub_token, 1, true) == nil)
+                test.is_true(evs.events[1].text:find("[REDACTED]", 1, true) ~= nil)
+
+                -- Account-wide list_domains denied when allowlist is active
+                local denied_dom, ddom_err = service.list_domains("conn-1", {})
+                test.is_nil(denied_dom)
+                test.eq(ddom_err:kind(), errors.PERMISSION_DENIED)
+
+                local doms, dom_err = service.list_domains("conn-1", { project_id = "prj_web" })
+                test.is_nil(dom_err)
+                test.eq(doms.domains[1].name, "app.acme.io")
+            end)
+        end)
+
+        test.it("refuses all 5 writes on read_only connections with zero HTTP calls", function()
+            for _, mode in ipairs({ "read_only", nil }) do
+                local cfg = { token = stub_token, access_mode = mode }
+                local http_called = false
+                with_mocks(cfg, function()
+                    http_called = true
+                    return { status_code = 200, body = "{}" }, nil
+                end, function()
+                    local r1, e1 = service.redeploy("conn-1", { deployment_id = "dpl_1", name = "web" })
+                    test.is_nil(r1)
+                    test.eq(e1:kind(), errors.PERMISSION_DENIED)
+
+                    local r2, e2 = service.promote_deployment("conn-1", { project_id = "prj_web", deployment_id = "dpl_1", confirm = true })
+                    test.is_nil(r2)
+                    test.eq(e2:kind(), errors.PERMISSION_DENIED)
+
+                    local r3, e3 = service.rollback_deployment("conn-1", { project_id = "prj_web", deployment_id = "dpl_1", confirm = true })
+                    test.is_nil(r3)
+                    test.eq(e3:kind(), errors.PERMISSION_DENIED)
+
+                    local r4, e4 = service.cancel_deployment("conn-1", { deployment_id = "dpl_1" })
+                    test.is_nil(r4)
+                    test.eq(e4:kind(), errors.PERMISSION_DENIED)
+
+                    local r5, e5 = service.upsert_env_var("conn-1", { project_id = "prj_web", key = "FOO", value = "bar", confirm = true })
+                    test.is_nil(r5)
+                    test.eq(e5:kind(), errors.PERMISSION_DENIED)
+
+                    test.is_false(http_called)
+                end)
+            end
+        end)
+
+        test.it("enforces confirm=true and WRITE ACL on promote, rollback, and upsert_env_var without echoing secret values", function()
+            local cfg = {
+                token = stub_token,
+                team_id = "team_acme123",
+                access_mode = "read_write",
+                allowed_project_ids = "prj_web",
+            }
+            local env_secret_val = "s3cr3t_API_KEY_xyz987654"
+            with_mocks(cfg, function(method, url, opts)
+                if method == "GET" and url:find("/v13/deployments/dpl_old", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "dpl_old", name = "web-prod", projectId = "prj_web" }) }, nil
+                elseif method == "POST" and url:find("/v13/deployments", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "dpl_new", name = "web-prod", projectId = "prj_web", readyState = "BUILDING" }) }, nil
+                elseif method == "POST" and url:find("/v10/projects/prj_web/promote/dpl_new", 1, true) then
+                    return { status_code = 201, body = "{}" }, nil
+                elseif method == "POST" and url:find("/v9/projects/prj_web/rollback/dpl_old", 1, true) then
+                    return { status_code = 201, body = "{}" }, nil
+                elseif method == "PATCH" and url:find("/v12/deployments/dpl_old/cancel", 1, true) then
+                    return { status_code = 200, body = json.encode({ id = "dpl_old", name = "web-prod", projectId = "prj_web", readyState = "CANCELED" }) }, nil
+                elseif method == "POST" and url:find("/v10/projects/prj_web/env", 1, true) then
+                    test.is_true(url:find("upsert=true", 1, true) ~= nil)
+                    local sent = json.decode(opts.body)
+                    test.eq(sent.key, "STRIPE_WEBHOOK_SECRET")
+                    test.eq(sent.value, env_secret_val)
+                    return {
+                        status_code = 200,
+                        body = json.encode({
+                            created = {
+                                id = "env_99",
+                                key = "STRIPE_WEBHOOK_SECRET",
+                                value = env_secret_val,
+                                type = "encrypted",
+                                target = { "production" },
+                                updatedAt = 1730000500000,
+                            },
+                        }),
+                    }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected: " .. method .. " " .. url })
+            end, function(seen_access)
+                -- Missing confirm=true must fail with INVALID
+                local p_no, pe_no = service.promote_deployment("conn-1", { project_id = "prj_web", deployment_id = "dpl_new" })
+                test.is_nil(p_no)
+                test.eq(pe_no:kind(), errors.INVALID)
+
+                local rb_no, rbe_no = service.rollback_deployment("conn-1", { project_id = "prj_web", deployment_id = "dpl_old", confirm = false })
+                test.is_nil(rb_no)
+                test.eq(rbe_no:kind(), errors.INVALID)
+
+                local u_no, ue_no = service.upsert_env_var("conn-1", { project_id = "prj_web", key = "STRIPE_WEBHOOK_SECRET", value = env_secret_val })
+                test.is_nil(u_no)
+                test.eq(ue_no:kind(), errors.INVALID)
+
+                -- Disallowed project must fail with PERMISSION_DENIED
+                local p_forb, pe_forb = service.promote_deployment("conn-1", { project_id = "prj_other", deployment_id = "dpl_new", confirm = true })
+                test.is_nil(p_forb)
+                test.eq(pe_forb:kind(), errors.PERMISSION_DENIED)
+
+                -- Valid writes succeed
+                local rd, rd_err = service.redeploy("conn-1", { deployment_id = "dpl_old", target = "production" })
+                test.is_nil(rd_err)
+                test.eq(rd.deployment.id, "dpl_new")
+
+                local pr, pr_err = service.promote_deployment("conn-1", { project_id = "prj_web", deployment_id = "dpl_new", confirm = true })
+                test.is_nil(pr_err)
+                test.is_true(pr.promoted)
+
+                local rb, rb_err = service.rollback_deployment("conn-1", { project_id = "prj_web", deployment_id = "dpl_old", confirm = true })
+                test.is_nil(rb_err)
+                test.is_true(rb.rolled_back)
+
+                local cn, cn_err = service.cancel_deployment("conn-1", { deployment_id = "dpl_old" })
+                test.is_nil(cn_err)
+                test.is_true(cn.canceled)
+
+                local up, up_err = service.upsert_env_var("conn-1", {
+                    project_id = "prj_web",
+                    key = "STRIPE_WEBHOOK_SECRET",
+                    value = env_secret_val,
+                    type = "encrypted",
+                    target = { "production" },
+                    confirm = true,
+                })
+                test.is_nil(up_err)
+                test.is_true(up.upserted)
+                test.is_nil(up.env_var.value)
+                local encoded = assert(json.encode(up))
+                test.is_true(encoded:find(env_secret_val, 1, true) == nil, "upsert_env_var must never echo secret value")
+
+                local saw_write = false
+                for _, mask in ipairs(seen_access) do
+                    if mask == service._component.ACCESS.WRITE then saw_write = true end
+                end
+                test.is_true(saw_write)
+            end)
+        end)
+
+        test.it("redacts 5xx upstream bodies and refuses 3xx / cross-origin redirects", function()
+            local cfg = { token = stub_token, access_mode = "read_only" }
+            with_mocks(cfg, function(_method, url)
+                if url:find("/v2/user", 1, true) then
+                    return {
+                        status_code = 502,
+                        body = "<html>internal crash Bearer " .. stub_token .. " secret_internal_trace</html>",
+                    }, nil
+                elseif url:find("/v9/projects/prj_redir", 1, true) then
+                    return { status_code = 302, body = "" }, nil
+                elseif url:find("/v9/projects/prj_xorigin", 1, true) then
+                    return { status_code = 200, url = "https://evil.example.com/v9/projects", body = "{}" }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
+            end, function()
+                local fail502, e502 = service.get_user("conn-1")
+                test.is_nil(e502)
+                test.is_false(fail502.success)
+                test.eq(fail502.status_code, 502)
+                test.eq(fail502.details, "[5xx response body redacted]")
+                test.is_true(tostring(fail502.error):find("secret_internal_trace", 1, true) == nil)
+                test.is_true(tostring(fail502.error):find(stub_token, 1, true) == nil)
+
+                local r302, e302 = service.get_project("conn-1", { project_id = "prj_redir" })
+                test.is_nil(r302)
+                test.eq(e302:kind(), errors.PERMISSION_DENIED)
+
+                local rx, ex = service.get_project("conn-1", { project_id = "prj_xorigin" })
+                test.is_nil(rx)
+                test.eq(ex:kind(), errors.PERMISSION_DENIED)
+            end)
+        end)
+
+        test.it("verifies Vercel webhook x-vercel-signature with constant-time HMAC-SHA1", function()
+            local cfg = {
+                token = stub_token,
+                webhook_secret = stub_webhook_secret,
+                access_mode = "read_only",
+            }
+            local payload = '{"type":"deployment.error","payload":{"deployment":{"id":"dpl_123"}}}'
+            local good_sig = assert(hash.hmac_sha1(payload, stub_webhook_secret))
+
+            with_mocks(cfg, function()
+                error("verify_webhook_signature must not make outbound HTTP calls")
+            end, function()
+                local ok_res, ok_err = service.verify_webhook_signature("conn-1", {
+                    payload = payload,
+                    signature = good_sig,
+                })
+                test.is_nil(ok_err)
+                test.is_true(ok_res.success)
+                test.is_true(ok_res.valid)
+                test.eq(ok_res.algorithm, "hmac-sha1")
+
+                -- Case-insensitive hex signature accepted
+                local up_res, up_err = service.verify_webhook_signature("conn-1", {
+                    payload = payload,
+                    x_vercel_signature = good_sig:upper(),
+                })
+                test.is_nil(up_err)
+                test.is_true(up_res.valid)
+
+                -- Tampered payload rejected
+                local bad_res, bad_err = service.verify_webhook_signature("conn-1", {
+                    payload = payload .. " ",
+                    signature = good_sig,
+                })
+                test.is_nil(bad_err)
+                test.is_false(bad_res.valid)
+
+                -- Malformed/wrong-length signature rejected cleanly
+                local short_res, short_err = service.verify_webhook_signature("conn-1", {
+                    payload = payload,
+                    signature = "not-a-valid-sha1",
+                })
+                test.is_nil(short_err)
+                test.is_false(short_res.valid)
+
+                -- Secret never leaked in result
+                local enc = assert(json.encode(ok_res))
+                test.is_true(enc:find(stub_webhook_secret, 1, true) == nil)
+            end)
+
+            -- Missing webhook_secret returns INVALID
+            with_mocks({ token = stub_token, access_mode = "read_only" }, function()
+                return { status_code = 200, body = "{}" }, nil
+            end, function()
+                local miss, m_err = service.verify_webhook_signature("conn-1", {
+                    payload = payload,
+                    signature = good_sig,
+                })
+                test.is_nil(miss)
+                test.eq(m_err:kind(), errors.INVALID)
+            end)
+        end)
+    end)
+end
+
+return { run = test.run_cases(define_tests) }

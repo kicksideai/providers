@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.vercel.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Vercel
+      surface: kickside.vercel
+      intent: module_access
+      includes:
+        - kickside.vercel.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.vercel:client
+        - kickside.vercel:endpoints
+        - kickside.vercel.connection:connection
+        - kickside.vercel.connection:get_status
+        - kickside.vercel.connection:test_connection
+        - kickside.vercel.connection:discover_resources
+        - kickside.vercel.connection:delete
+        - kickside.vercel.connection:get_user
+        - kickside.vercel.connection:list_projects
+        - kickside.vercel.connection:get_project
+        - kickside.vercel.connection:list_deployments
+        - kickside.vercel.connection:get_deployment
+        - kickside.vercel.connection:get_deployment_events
+        - kickside.vercel.connection:list_domains
+        - kickside.vercel.connection:list_env_vars
+        - kickside.vercel.connection:redeploy
+        - kickside.vercel.connection:promote_deployment
+        - kickside.vercel.connection:rollback_deployment
+        - kickside.vercel.connection:cancel_deployment
+        - kickside.vercel.connection:upsert_env_var
+        - kickside.vercel.connection:verify_webhook_signature
+        - kickside.vercel.source:deployments_source
+        - kickside.vercel.source:deployments
+        - kickside.vercel.source:pull_deployments
+        - kickside.vercel.source:pull_deployments_keys
+        - kickside.vercel.traits:vercel_reader
+        - kickside.vercel.traits:vercel_deployer
+        - kickside.vercel.traits:vercel_operator
+        - kickside.vercel.traits:preset.reader
+        - kickside.vercel.traits:preset.operator
+        - kickside.vercel.traits:get_user_tool
+        - kickside.vercel.traits:list_projects_tool
+        - kickside.vercel.traits:get_project_tool
+        - kickside.vercel.traits:list_deployments_tool
+        - kickside.vercel.traits:get_deployment_tool
+        - kickside.vercel.traits:get_deployment_events_tool
+        - kickside.vercel.traits:list_domains_tool
+        - kickside.vercel.traits:list_env_vars_tool
+        - kickside.vercel.traits:redeploy_tool
+        - kickside.vercel.traits:promote_deployment_tool
+        - kickside.vercel.traits:rollback_deployment_tool
+        - kickside.vercel.traits:cancel_deployment_tool
+        - kickside.vercel.traits:upsert_env_var_tool
+        - kickside.vercel.docs:pages.overview_and_security
+        - kickside.vercel.docs:pages.deployment_operations
+        - kickside.vercel.docs:pages.release_automation_recipes
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.vercel:client
+        - kickside.vercel:endpoints
+        - kickside.vercel.connection:connection
+        - kickside.vercel.connection:get_status
+        - kickside.vercel.connection:test_connection
+        - kickside.vercel.connection:discover_resources
+        - kickside.vercel.connection:delete
+        - kickside.vercel.connection:get_user
+        - kickside.vercel.connection:list_projects
+        - kickside.vercel.connection:get_project
+        - kickside.vercel.connection:list_deployments
+        - kickside.vercel.connection:get_deployment
+        - kickside.vercel.connection:get_deployment_events
+        - kickside.vercel.connection:list_domains
+        - kickside.vercel.connection:list_env_vars
+        - kickside.vercel.connection:redeploy
+        - kickside.vercel.connection:promote_deployment
+        - kickside.vercel.connection:rollback_deployment
+        - kickside.vercel.connection:cancel_deployment
+        - kickside.vercel.connection:upsert_env_var
+        - kickside.vercel.connection:verify_webhook_signature
+        - kickside.vercel.source:deployments_source
+        - kickside.vercel.source:deployments
+        - kickside.vercel.source:pull_deployments
+        - kickside.vercel.source:pull_deployments_keys
+        - kickside.vercel.traits:get_user_tool
+        - kickside.vercel.traits:list_projects_tool
+        - kickside.vercel.traits:get_project_tool
+        - kickside.vercel.traits:list_deployments_tool
+        - kickside.vercel.traits:get_deployment_tool
+        - kickside.vercel.traits:get_deployment_events_tool
+        - kickside.vercel.traits:list_domains_tool
+        - kickside.vercel.traits:list_env_vars_tool
+        - kickside.vercel.traits:redeploy_tool
+        - kickside.vercel.traits:promote_deployment_tool
+        - kickside.vercel.traits:rollback_deployment_tool
+        - kickside.vercel.traits:cancel_deployment_tool
+        - kickside.vercel.traits:upsert_env_var_tool
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Vercel Reader
+      surface: kickside.vercel
+      intent: tool_access
+      comment: Read-only access to Vercel projects, deployments, build events, domains, and secret-free environment variable metadata.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.vercel.traits:vercel_reader
+        - kickside.vercel.traits:preset.reader
+        - kickside.vercel.traits:get_user_tool
+        - kickside.vercel.traits:list_projects_tool
+        - kickside.vercel.traits:get_project_tool
+        - kickside.vercel.traits:list_deployments_tool
+        - kickside.vercel.traits:get_deployment_tool
+        - kickside.vercel.traits:get_deployment_events_tool
+        - kickside.vercel.traits:list_domains_tool
+        - kickside.vercel.traits:list_env_vars_tool
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Vercel Operator
+      surface: kickside.vercel
+      intent: tool_access
+      comment: Approval-gated Vercel deployment lifecycle operations (redeploy, promote, rollback, cancel) and environment variable upserts.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.vercel.traits:vercel_deployer
+        - kickside.vercel.traits:vercel_operator
+        - kickside.vercel.traits:preset.operator
+        - kickside.vercel.traits:get_user_tool
+        - kickside.vercel.traits:list_projects_tool
+        - kickside.vercel.traits:get_project_tool
+        - kickside.vercel.traits:list_deployments_tool
+        - kickside.vercel.traits:get_deployment_tool
+        - kickside.vercel.traits:get_deployment_events_tool
+        - kickside.vercel.traits:list_domains_tool
+        - kickside.vercel.traits:list_env_vars_tool
+        - kickside.vercel.traits:redeploy_tool
+        - kickside.vercel.traits:promote_deployment_tool
+        - kickside.vercel.traits:rollback_deployment_tool
+        - kickside.vercel.traits:cancel_deployment_tool
+        - kickside.vercel.traits:upsert_env_var_tool
+      effect: allow
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.component.system:read_runtime_context
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.vercel.connection:connection
+      effect: allow
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny

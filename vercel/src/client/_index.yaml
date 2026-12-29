@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.vercel.client
+entries:
+  - name: url_guard
+    kind: library.lua
+    source: file://url_guard.lua
+    imports:
+      endpoints: kickside.connection:endpoints
+
+  - name: api
+    kind: library.lua
+    source: file://api.lua
+    modules:
+      - http_client
+      - json
+      - time
+      - hash
+    imports:
+      url_guard: kickside.vercel.client:url_guard
+
+  - name: service
+    kind: library.lua
+    source: file://service.lua
+    modules:
+      - security
+      - json
+    imports:
+      component: kickside.component:component
+      url_guard: kickside.vercel.client:url_guard
+      api: kickside.vercel.client:api
