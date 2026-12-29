@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.proxmox.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared pull implementation for Proxmox VE kickside.data:pullable sources and reconcile.pull_keys.
+    source: file://pull_core.lua
+    modules: [ctx, time, uuid]
+    imports:
+      service: kickside.proxmox.client:service
+
+  - name: pull_proxmox_guests
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.proxmox.security:secret_context_dispatch
+        - kickside.proxmox.security:secret_context_read
+        - kickside.proxmox.security:allow_cluster_https_egress
+        - kickside.proxmox.security:allow_cluster_private_http
+        - kickside.proxmox.security:allow_cluster_insecure_tls
+        - kickside.proxmox.security:deny_plain_http
+        - kickside.proxmox.security:deny_unix_socket
+        - kickside.proxmox.security:deny_metadata_http
+        - kickside.proxmox.security:deny_metadata_private_ip
+    source: file://pull.lua
+    method: pull_guests
+    imports:
+      pull_core: kickside.proxmox.source:pull_core
+
+  - name: pull_proxmox_guests_keys
+    kind: function.lua
+    security: *source_security
+    source: file://pull.lua
+    method: pull_guests_keys
+    imports:
+      pull_core: kickside.proxmox.source:pull_core
+
+  - name: pull_proxmox_tasks
+    kind: function.lua
+    security: *source_security
+    source: file://pull.lua
+    method: pull_tasks
+    imports:
+      pull_core: kickside.proxmox.source:pull_core
+
+  - name: proxmox_guests_source
+    kind: contract.binding
+    meta:
+      title: Proxmox VE Guests
+      icon: tabler:server
+      comment: Pull complete QEMU VM and LXC container inventory from a connected Proxmox VE cluster (respects allowed_nodes and allowed_vmids).
+      provider: proxmox
+      group: Infrastructure
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.proxmox.source:pull_proxmox_guests
+
+  - name: proxmox_tasks_source
+    kind: contract.binding
+    meta:
+      title: Proxmox VE Tasks
+      icon: tabler:list-check
+      comment: Pull cluster or node task history as a delta stream from a connected Proxmox VE cluster (respects allowed_nodes and allowed_vmids).
+      provider: proxmox
+      group: Infrastructure
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.proxmox.source:pull_proxmox_tasks
+
+  - name: proxmox_guests
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Proxmox VE Guests
+      comment: Pull QEMU VM and LXC container inventory from a connected Proxmox VE cluster for dashboards, CMDB sync, or drift alerts.
+      icon: tabler:server
+    binding: kickside.proxmox.source:proxmox_guests_source
+    reconcile:
+      pull_keys: kickside.proxmox.source:pull_proxmox_guests_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: proxmox
+      node:
+        picker: wc-schema-form
+        required: false
+        title: Node Filter
+        description: Optional Proxmox node name filter (must be permitted by connection allowed_nodes).
+      guest_type:
+        picker: wc-schema-form
+        required: false
+        title: Guest Type
+        description: Optional guest type filter (qemu or lxc).
+        enum: [qemu, lxc]
+      status:
+        picker: wc-schema-form
+        required: false
+        title: Status Filter
+        description: Optional runtime status filter (running, stopped, or paused).
+        enum: [running, stopped, paused]
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"proxmox"},"resource":{"type":"string","const":"proxmox_guests"},"id":{"type":"string"},"vmid":{"type":"integer"},"guest_type":{"type":"string","enum":["qemu","lxc"]},"node":{"type":"string"},"name":{"type":"string"},"status":{"type":"string"},"template":{"type":"boolean"},"cpu":{"type":["number","null"]},"maxcpu":{"type":["number","null"]},"mem":{"type":["number","null"]},"maxmem":{"type":["number","null"]},"disk":{"type":["number","null"]},"maxdisk":{"type":["number","null"]},"uptime":{"type":["number","null"]},"pool":{"type":["string","null"]},"tags":{"type":["string","null"]},"hastate":{"type":["string","null"]}},"required":["provider","resource","id","vmid","guest_type","node","name","status"]}'
+
+  - name: proxmox_tasks
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Proxmox VE Tasks
+      comment: Pull Proxmox VE cluster or node task executions as an incremental delta stream for audit trails, failure alerting, or dashboards.
+      icon: tabler:list-check
+    binding: kickside.proxmox.source:proxmox_tasks_source
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: proxmox
+      node:
+        picker: wc-schema-form
+        required: false
+        title: Node Name
+        description: Optional Proxmox node name (omit for cluster-wide task stream).
+      typefilter:
+        picker: wc-schema-form
+        required: false
+        title: Task Type Filter
+        description: Optional Proxmox task type filter (e.g. vzdump, qmstart, qmclone).
+      errors_only:
+        picker: wc-schema-form
+        type: boolean
+        required: false
+        title: Errors Only
+        description: Only emit tasks that ended with a non-OK error status.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill Since (RFC3339)
+        description: Optional RFC3339 timestamp lower bound for initial task backfill (e.g. 2026-01-01T00:00:00Z).
+    output_schema: '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"provider":{"type":"string","const":"proxmox"},"resource":{"type":"string","const":"proxmox_tasks"},"upid":{"type":"string"},"node":{"type":"string"},"type":{"type":"string"},"id":{"type":["string","null"]},"vmid":{"type":["integer","null"]},"user":{"type":"string"},"status":{"type":["string","null"]},"starttime":{"type":["integer","null"]},"endtime":{"type":["integer","null"]},"started_at":{"type":["string","null"]},"ended_at":{"type":["string","null"]}},"required":["provider","resource","upid","node","type","user"]}'

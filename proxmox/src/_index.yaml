@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.proxmox
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Proxmox VE
+      comment: Self-hosted Proxmox VE API v2 connection provider for cluster, node, QEMU VM, LXC container, snapshot, storage, and task inspection plus approval-gated operations, governed dynamic API access, and pullable automation sources.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Proxmox VE API v2 client contract bound to a Proxmox VE connection component so downstream modules invoke cluster and guest operations without ever reading raw API tokens.
+    methods:
+      - name: get_version
+        description: Read Proxmox VE API version, release, and repository ID.
+      - name: get_cluster_status
+        description: Read Proxmox cluster quorum/node membership status and resource summary (filtered by allowed_nodes and allowed_vmids).
+      - name: list_nodes
+        description: List Proxmox cluster nodes and utilization telemetry (filtered by allowed_nodes).
+      - name: get_node_status
+        description: Read detailed status and storage summary for a single Proxmox node (enforces allowed_nodes).
+      - name: list_guests
+        description: List QEMU VMs and LXC containers across the cluster (filtered by allowed_nodes and allowed_vmids).
+      - name: get_guest
+        description: Read live runtime status and secret-redacted configuration for a single QEMU VM or LXC container.
+      - name: list_snapshots
+        description: List snapshots for a QEMU VM or LXC container.
+      - name: list_storage
+        description: List storage pools on a Proxmox node or browse volumes/backups inside a specific storage pool.
+      - name: list_tasks
+        description: List recent cluster or node tasks (filtered by allowed_nodes and allowed_vmids).
+      - name: get_task
+        description: Read task execution status and bounded log tail for a Proxmox task UPID.
+      - name: guest_power
+        description: Perform a guest power action (start, stop, shutdown, reboot, suspend, resume; requires WRITE access, read_write mode, and confirm=true on stop, reboot, or shutdown with force_stop=true).
+      - name: manage_snapshot
+        description: Create, rollback, or delete a guest snapshot (requires WRITE access, read_write mode, and confirm=true on rollback/delete).
+      - name: clone_guest
+        description: Clone an existing QEMU VM or LXC container into a new VMID (enforces allowed_nodes and allowed_vmids on source and target).
+      - name: trigger_backup
+        description: Trigger a vzdump backup job for an allowed QEMU VM or LXC container to target storage.
+      - name: stop_task
+        description: Stop an active Proxmox node task by UPID (requires WRITE access, read_write mode, and confirm=true).
+      - name: api_read
+        description: Execute a governed read-only GET call against Proxmox VE API v2 with path denylist, allowlist enforcement, and secret redaction.
+      - name: api_mutate
+        description: Execute a governed POST/PUT/DELETE call against Proxmox VE API v2 with strict path denylist, allowlist enforcement, read_write check, and confirm=true.

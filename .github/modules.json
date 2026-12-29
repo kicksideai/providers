@@ -1372,6 +1372,31 @@
       ],
       "pg_database": "kickside_test_supabase",
       "extra_tests": []
+    },
+    "proxmox": {
+      "path": "proxmox",
+      "organization": "kickside",
+      "module": "proxmox",
+      "type": "plugin",
+      "visibility": "public",
+      "embed": [],
+      "targets": [
+        "setup",
+        "verify",
+        "build",
+        "lint",
+        "typecheck",
+        "test",
+        "test-pg",
+        "lockrefresh",
+        "publish"
+      ],
+      "harness": "test",
+      "profiles": [
+        "postgres"
+      ],
+      "pg_database": "kickside_test_proxmox",
+      "extra_tests": []
     }
   }
 }

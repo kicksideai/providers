@@ -419,6 +419,16 @@
         "supabase/.wippy",
         "supabase/wippy.lock"
       ]
+    },
+    "proxmox": {
+      "component": "proxmox",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "proxmox/test",
+        "proxmox/.wippy",
+        "proxmox/wippy.lock"
+      ]
     }
   }
 }
