@@ -392,6 +392,20 @@ return {run = test.run_cases(function()
                     test.eq((stored_run :: any).status, "scheduled")
                     test.is_nil((stored_run :: any).last_error)
                     test.is_nil((stored_run :: any).finished_at)
+
+                    -- 5. Attacker passing their own kb_id + victim's run_id must be rejected
+                    -- WITHOUT leaking victim_kb in the error message or mutating victim_run.
+                    local spoof_res, spoof_err = funcs.new():with_actor(attacker):with_scope(member_scope)
+                        :call("kickside.kb10.engine:maintenance_worker_authorized", {
+                            payload = { kb_id = attacker_kb, run_id = (victim_run :: any).id, run_type = "resummarize" },
+                        })
+                    test.is_nil(spoof_err)
+                    test.eq((spoof_res :: any).ok, false)
+                    test.is_nil(tostring((spoof_res :: any).job_error or ""):find(victim_kb, 1, true),
+                        "maintenance error must not leak victim component_id: " .. tostring((spoof_res :: any).job_error))
+                    local stored_after, stored_after_err = maintenance_runs.get((victim_run :: any).id)
+                    test.is_nil(stored_after_err)
+                    test.eq((stored_after :: any).status, "scheduled")
                 end)
                 local cdb = assert(sql.get("app:db"))
                 cdb:execute("DELETE FROM kb10_maintenance_runs WHERE component_id = $1", { victim_kb })

@@ -250,7 +250,7 @@ local function verify_upload_access(
     if actor_id ~= upload.actor_id then
         return false, "permission denied"
     end
-    if upload.storage_id ~= storage_id or upload.storage_path ~= storage_path then
+    if type(storage_id) ~= "string" or storage_id == "" or upload.storage_id ~= storage_id or upload.storage_path ~= storage_path then
         return false, "storage pointer does not match upload"
     end
     return true, nil

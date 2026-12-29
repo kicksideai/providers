@@ -98,15 +98,14 @@ function M.run_authorized(value: unknown): Outcome
 
     local record, read_err = M._runs.get(run_id)
     if not record then
-        return failed("the maintenance run could not be read: " .. tostring(read_err))
+        return failed(read_err and "the maintenance run could not be read" or "the maintenance run no longer exists")
     end
     -- The payload names the knowledge base this attempt gates access to and
     -- rewrites; the record names the knowledge base the run belongs to. A job
     -- that disagrees with its own record touches neither -- the record belongs to
-    -- whatever job does match it.
+    -- whatever job does match it. Do not leak record.component_id across tenants.
     if tostring((record :: any).component_id) ~= kb_id then
-        return failed("the maintenance run belongs to another knowledge base: " ..
-            tostring((record :: any).component_id))
+        return failed("the maintenance run does not match its knowledge base")
     end
     if tostring((record :: any).run_type) ~= run_type then
         return failed("the maintenance run is a " .. tostring((record :: any).run_type) ..

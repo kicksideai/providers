@@ -523,9 +523,9 @@ function index.fuse(dense: { any }, lexical: { any }, limit: integer, anchored: 
     end
     table.sort(rows, function(a, b)
         if a.hybrid_score ~= b.hybrid_score then return a.hybrid_score > b.hybrid_score end
-        if type(a.id) == type(b.id) and (type(a.id) == "string" or type(a.id) == "number") then
-            return a.id < b.id
-        end
+        local ta, tb = type(a.id), type(b.id)
+        if ta ~= tb then return ta < tb end
+        if ta == "string" or ta == "number" then return a.id < b.id end
         return tostring(a.id) < tostring(b.id)
     end)
     local results = {}

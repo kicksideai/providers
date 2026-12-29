@@ -468,6 +468,25 @@ local function define_tests()
                 false
             )
             test.eq(#fused, 2)
+
+            -- Regression: 3-item mixed number/string tie (10, 2, "15") all with exact
+            -- hybrid_score == 1/11 (1/11 dense, 1/11 lexical, 1/22 + 1/22 = 1/11 both)
+            -- must satisfy strict weak ordering (numbers ordered before strings).
+            local dense_cycle: { any } = { { id = 10, similarity = 0.9 } }
+            local lexical_cycle: { any } = { { id = 2 } }
+            for r = 2, 11 do
+                dense_cycle[r] = { id = "pad-d-" .. tostring(r), similarity = 0.1 }
+                lexical_cycle[r] = { id = "pad-l-" .. tostring(r) }
+            end
+            dense_cycle[12] = { id = "15", similarity = 0.5 }
+            lexical_cycle[12] = { id = "15" }
+            local tied = index.fuse(dense_cycle, lexical_cycle, 3, false)
+            test.eq(#tied, 3)
+            test.eq(tied[1].hybrid_score, tied[2].hybrid_score)
+            test.eq(tied[2].hybrid_score, tied[3].hybrid_score)
+            test.eq(tied[1].id, 2)
+            test.eq(tied[2].id, 10)
+            test.eq(tied[3].id, "15")
         end)
     end)
 end
