@@ -459,6 +459,16 @@
         "pagerduty/.wippy",
         "pagerduty/wippy.lock"
       ]
+    },
+    "zendesk": {
+      "component": "zendesk",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "zendesk/test",
+        "zendesk/.wippy",
+        "zendesk/wippy.lock"
+      ]
     }
   }
 }

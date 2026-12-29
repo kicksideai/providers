@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zendesk
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Zendesk
+      comment: Zendesk Support & Help Center connection provider (REST API v2) with typed kickside.zendesk:client contract, read-only default, internal-note triage, double-gated public replies, KB10 Help Center sync, and automation sources/sink.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://{subdomain}.zendesk.com
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance Zendesk API origin override (defaults to https://{subdomain}.zendesk.com).
+      description: Instance Zendesk API origin override (defaults to https://{subdomain}.zendesk.com).
+    default: https://{subdomain}.zendesk.com
+    targets:
+      - entry: kickside.zendesk:endpoints
+        path: .endpoints.api
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Zendesk Support and Help Center client contract bound to a Zendesk connection component so downstream modules invoke Zendesk without ever reading the raw API token.
+    methods:
+      - name: get_me
+        description: Read the authenticated Zendesk agent profile for the bound connection.
+      - name: list_tickets
+        description: List Zendesk tickets for the bound connection with cursor pagination.
+      - name: get_ticket
+        description: Read a single Zendesk ticket by numeric ticket_id.
+      - name: list_ticket_comments
+        description: List public and internal comments on a Zendesk ticket.
+      - name: search_tickets
+        description: Search Zendesk tickets using Zendesk search query syntax.
+      - name: list_users
+        description: List Zendesk users with optional role filter and cursor pagination.
+      - name: list_organizations
+        description: List Zendesk organizations with cursor pagination.
+      - name: list_groups
+        description: List Zendesk support groups with cursor pagination.
+      - name: list_help_center_articles
+        description: List Zendesk Help Center articles with Markdown conversion and pagination.
+      - name: get_ticket_metrics
+        description: Read SLA and timing metrics for a Zendesk ticket by numeric ticket_id.
+      - name: create_ticket
+        description: Create a Zendesk ticket (requires WRITE access, read_write access_mode, and allowed_group_ids check).
+      - name: add_internal_note
+        description: Append a private internal note (public=false) to a Zendesk ticket (requires WRITE access, read_write access_mode, and allowed_group_ids check).
+      - name: post_public_reply
+        description: Post a customer-visible public reply to a Zendesk ticket (requires WRITE access, read_write access_mode, allow_public_replies=true, confirm=true, and allowed_group_ids check).
+      - name: update_ticket
+        description: Update Zendesk ticket metadata such as status, priority, assignee, group, subject, or tags (requires WRITE access, read_write access_mode, and allowed_group_ids check).

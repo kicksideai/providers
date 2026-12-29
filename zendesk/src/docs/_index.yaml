@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zendesk.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/zendesk/setup.md
+      title: Zendesk Connector Setup and API Token Configuration
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/zendesk/safety-model.md
+      title: Zendesk Internal Notes vs Public Replies Safety Model
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.workflows
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/zendesk/workflows.md
+      title: Zendesk Help Center to KB10 and Inbox Review Workflow Recipes
+      document_kind: guide
+      status: stable
+      content: file://workflows.md

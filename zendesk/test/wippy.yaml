@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: zendesk-test
+type: application
+description: Standalone Zendesk REST API v2 contract, SSRF, Basic Auth & 5xx redaction, group allowlist, public-reply gating, source/sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

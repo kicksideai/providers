@@ -1,0 +1,601 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.zendesk.traits
+entries:
+  - name: zendesk_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Zendesk Reader
+      icon: tabler:headset
+      comment: Inspect Zendesk tickets, comments, SLA metrics, users, organizations, groups, and Help Center articles (read-only, cannot modify tickets or email customers).
+      tags: [zendesk, support, tickets, help-center, read-only]
+      provider: zendesk
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Zendesk connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use ZendeskGetMe, ZendeskListTickets, ZendeskGetTicket, ZendeskListTicketComments,
+      ZendeskSearchTickets, ZendeskListUsers, ZendeskListOrganizations, ZendeskListGroups,
+      ZendeskListHelpCenterArticles, and ZendeskGetTicketMetrics to inspect Zendesk Support
+      queues and Help Center documentation.
+      All tools in this capability are strictly read-only — they never mutate tickets or
+      send emails to customers. Always read the full ticket thread (ZendeskListTicketComments)
+      and SLA metrics (ZendeskGetTicketMetrics) before summarizing status or root cause.
+    tools:
+      - kickside.zendesk.traits:get_me_tool
+      - kickside.zendesk.traits:list_tickets_tool
+      - kickside.zendesk.traits:get_ticket_tool
+      - kickside.zendesk.traits:list_ticket_comments_tool
+      - kickside.zendesk.traits:search_tickets_tool
+      - kickside.zendesk.traits:list_users_tool
+      - kickside.zendesk.traits:list_organizations_tool
+      - kickside.zendesk.traits:list_groups_tool
+      - kickside.zendesk.traits:list_help_center_articles_tool
+      - kickside.zendesk.traits:get_ticket_metrics_tool
+
+  - name: zendesk_triage
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Zendesk Triage
+      icon: tabler:headset
+      comment: Inspect Zendesk queues and perform approval-gated internal triage (private internal notes and ticket field updates only — cannot email customers).
+      tags: [zendesk, support, triage, internal-notes, tickets]
+      provider: zendesk
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Zendesk connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      You are operating in safe Zendesk internal triage mode.
+      1. Inspect the ticket, comment history (ZendeskListTicketComments), requester/organization
+         context, and relevant Help Center articles before proposing changes.
+      2. Use ZendeskAddInternalNote to record private analysis, root-cause summaries, or
+         draft customer responses for human agents (public=false; NEVER visible to customers).
+      3. Use ZendeskUpdateTicket to classify status, priority, type, tags, group_id, or assignee_id.
+      4. Both mutating tools require human approval, WRITE access, read_write access_mode,
+         and (when configured) membership in allowed_group_ids.
+      This capability intentionally excludes public customer replies and ticket creation so
+      it CANNOT email external customers.
+    tools:
+      - kickside.zendesk.traits:get_me_tool
+      - kickside.zendesk.traits:list_tickets_tool
+      - kickside.zendesk.traits:get_ticket_tool
+      - kickside.zendesk.traits:list_ticket_comments_tool
+      - kickside.zendesk.traits:search_tickets_tool
+      - kickside.zendesk.traits:list_users_tool
+      - kickside.zendesk.traits:list_organizations_tool
+      - kickside.zendesk.traits:list_groups_tool
+      - kickside.zendesk.traits:list_help_center_articles_tool
+      - kickside.zendesk.traits:get_ticket_metrics_tool
+      - kickside.zendesk.traits:add_internal_note_tool
+      - kickside.zendesk.traits:update_ticket_tool
+
+  - name: zendesk_agent
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Zendesk Support Agent
+      icon: tabler:headset
+      comment: Full Zendesk Support access with read tools plus approval-gated ticket creation, internal notes, updates, and double-gated customer public replies.
+      tags: [zendesk, support, agent, tickets, write]
+      provider: zendesk
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Zendesk connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use Zendesk read tools first to inspect the full ticket thread, requester context,
+      and Help Center articles before taking action.
+      - Default to ZendeskAddInternalNote for internal diagnostics, escalations, and draft
+        responses so no external email is sent prematurely.
+      - Every write tool (ZendeskCreateTicket, ZendeskAddInternalNote, ZendeskUpdateTicket,
+        ZendeskPostPublicReply) requires human approval in Inbox, WRITE access, read_write
+        access_mode, and allowed_group_ids compliance when configured.
+      - ZendeskPostPublicReply emails the customer directly: it is double-gated by
+        allow_public_replies=true on the connection AND explicit confirm=true on the tool
+        call. Always present the exact reply text to the reviewer for approval first.
+    tools:
+      - kickside.zendesk.traits:get_me_tool
+      - kickside.zendesk.traits:list_tickets_tool
+      - kickside.zendesk.traits:get_ticket_tool
+      - kickside.zendesk.traits:list_ticket_comments_tool
+      - kickside.zendesk.traits:search_tickets_tool
+      - kickside.zendesk.traits:list_users_tool
+      - kickside.zendesk.traits:list_organizations_tool
+      - kickside.zendesk.traits:list_groups_tool
+      - kickside.zendesk.traits:list_help_center_articles_tool
+      - kickside.zendesk.traits:get_ticket_metrics_tool
+      - kickside.zendesk.traits:create_ticket_tool
+      - kickside.zendesk.traits:add_internal_note_tool
+      - kickside.zendesk.traits:update_ticket_tool
+      - kickside.zendesk.traits:post_public_reply_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Zendesk Reader
+      comment: Read-only access to Zendesk tickets, comments, metrics, users, organizations, groups, and Help Center articles.
+      tool_ids:
+        - kickside.zendesk.traits:get_me_tool
+        - kickside.zendesk.traits:list_tickets_tool
+        - kickside.zendesk.traits:get_ticket_tool
+        - kickside.zendesk.traits:list_ticket_comments_tool
+        - kickside.zendesk.traits:search_tickets_tool
+        - kickside.zendesk.traits:list_users_tool
+        - kickside.zendesk.traits:list_organizations_tool
+        - kickside.zendesk.traits:list_groups_tool
+        - kickside.zendesk.traits:list_help_center_articles_tool
+        - kickside.zendesk.traits:get_ticket_metrics_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Zendesk Operator
+      comment: Read access plus approval-gated Zendesk ticket creation, internal notes, ticket updates, and double-gated public replies.
+      tool_ids:
+        - kickside.zendesk.traits:get_me_tool
+        - kickside.zendesk.traits:list_tickets_tool
+        - kickside.zendesk.traits:get_ticket_tool
+        - kickside.zendesk.traits:list_ticket_comments_tool
+        - kickside.zendesk.traits:search_tickets_tool
+        - kickside.zendesk.traits:list_users_tool
+        - kickside.zendesk.traits:list_organizations_tool
+        - kickside.zendesk.traits:list_groups_tool
+        - kickside.zendesk.traits:list_help_center_articles_tool
+        - kickside.zendesk.traits:get_ticket_metrics_tool
+        - kickside.zendesk.traits:create_ticket_tool
+        - kickside.zendesk.traits:add_internal_note_tool
+        - kickside.zendesk.traits:update_ticket_tool
+        - kickside.zendesk.traits:post_public_reply_tool
+
+  # ─── Read Tools (state.read, meta.public: true) ──────────────────────
+  - name: get_me_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.zendesk.security:secret_context_dispatch
+        - kickside.zendesk.security:secret_context_read
+        - kickside.zendesk.security:deny_private_http
+        - kickside.zendesk.security:deny_plain_http
+        - kickside.zendesk.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get Zendesk Authenticated User
+      llm_alias: ZendeskGetMe
+      llm_description: Fetch the authenticated Zendesk agent profile and subdomain for the bound connection. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_me
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.zendesk.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_tickets_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Zendesk Tickets
+      llm_alias: ZendeskListTickets
+      llm_description: List Zendesk tickets with cursor pagination (id, subject, status, priority, group_id, assignee_id, tags, updated_at). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (default 50, max 100)." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." },
+            "sort": { "type": "string", "enum": ["id", "-id", "updated_at", "-updated_at", "status", "-status"], "description": "Optional Zendesk cursor sort field (id, -id, updated_at, -updated_at, status, -status)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_tickets
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_ticket_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Zendesk Ticket
+      llm_alias: ZendeskGetTicket
+      llm_description: Fetch details of a single Zendesk ticket by numeric ticket_id. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ticket_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "ticket_id": { "type": "string", "description": "Numeric Zendesk ticket ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_ticket
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_ticket_comments_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Zendesk Ticket Comments
+      llm_alias: ZendeskListTicketComments
+      llm_description: List public customer replies and private internal notes on a Zendesk ticket. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ticket_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "ticket_id": { "type": "string", "description": "Numeric Zendesk ticket ID." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (default 50, max 100)." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." },
+            "sort_order": { "type": "string", "enum": ["asc", "desc"], "description": "Chronological sort order." }
+          }
+        }
+    source: file://tools.lua
+    method: list_ticket_comments
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: search_tickets_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Search Zendesk Tickets
+      llm_alias: ZendeskSearchTickets
+      llm_description: Search Zendesk tickets using Zendesk search syntax (e.g. status:open priority:urgent tags:billing). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["query"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "query": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Zendesk ticket search query (type:ticket is applied automatically)." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (default 50, max 100)." },
+            "page": { "type": "integer", "minimum": 1, "description": "1-based page number." },
+            "sort_by": { "type": "string", "description": "Sort field (updated_at, created_at, priority, status, ticket_type)." },
+            "sort_order": { "type": "string", "enum": ["asc", "desc"], "description": "Sort direction." }
+          }
+        }
+    source: file://tools.lua
+    method: search_tickets
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_users_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Zendesk Users
+      llm_alias: ZendeskListUsers
+      llm_description: List Zendesk users (end-users, agents, admins) with optional role filter and cursor pagination. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "role": { "type": "string", "enum": ["end-user", "agent", "admin"], "description": "Optional role filter." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (default 50, max 100)." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_users
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_organizations_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Zendesk Organizations
+      llm_alias: ZendeskListOrganizations
+      llm_description: List Zendesk customer organizations (id, name, domain_names, tags). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (default 50, max 100)." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_organizations
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_groups_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Zendesk Groups
+      llm_alias: ZendeskListGroups
+      llm_description: List Zendesk support groups (id, name, description, default) for routing and allowed_group_ids setup. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (default 50, max 100)." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_groups
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_help_center_articles_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Zendesk Help Center Articles
+      llm_alias: ZendeskListHelpCenterArticles
+      llm_description: List Zendesk Help Center articles converted to clean Markdown with locale and pagination support. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "locale": { "type": "string", "description": "Optional Help Center locale (e.g. en-us)." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (default 50, max 100)." },
+            "cursor": { "type": "string", "description": "Optional cursor from previous next_cursor." },
+            "page": { "type": "integer", "minimum": 1, "description": "Optional legacy 1-based page number." },
+            "sort_by": { "type": "string", "description": "Sort field (updated_at, created_at, title, position)." },
+            "sort_order": { "type": "string", "enum": ["asc", "desc"], "description": "Sort direction." }
+          }
+        }
+    source: file://tools.lua
+    method: list_help_center_articles
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_ticket_metrics_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Zendesk Ticket Metrics
+      llm_alias: ZendeskGetTicketMetrics
+      llm_description: Fetch SLA timing metrics (reply time, resolution time, reopens, replies, wait times) for a Zendesk ticket. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ticket_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "ticket_id": { "type": "string", "description": "Numeric Zendesk ticket ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_ticket_metrics
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Write Tools (state.read + state.write, approval-gated) ──────────
+  - name: create_ticket_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Zendesk Ticket
+      llm_alias: ZendeskCreateTicket
+      llm_description: Create a new Zendesk support ticket. Initial comment defaults to private (public=false); public=true requires allow_public_replies=true on the connection. Requires human approval, WRITE access, read_write access_mode, and allowed_group_ids compliance.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["subject", "body"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "subject": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Ticket subject line." },
+            "body": { "type": "string", "minLength": 1, "maxLength": 65536, "description": "Initial ticket description / comment body." },
+            "priority": { "type": "string", "enum": ["low", "normal", "high", "urgent"] },
+            "type": { "type": "string", "enum": ["problem", "incident", "question", "task"] },
+            "status": { "type": "string", "enum": ["new", "open", "pending", "hold", "solved", "closed"] },
+            "group_id": { "type": "string", "description": "Numeric Zendesk support group ID (required when allowed_group_ids is configured)." },
+            "assignee_id": { "type": "string", "description": "Numeric Zendesk agent user ID." },
+            "organization_id": { "type": "string", "description": "Numeric Zendesk organization ID." },
+            "requester_id": { "type": "string", "description": "Numeric Zendesk requester user ID." },
+            "requester_email": { "type": "string", "description": "Requester email when creating without requester_id." },
+            "requester_name": { "type": "string", "description": "Optional requester display name." },
+            "tags": { "type": "array", "items": { "type": "string" }, "description": "Optional Zendesk tags." },
+            "external_id": { "type": "string", "description": "Optional external correlation ID." },
+            "public": { "type": "boolean", "description": "Default false (private). Setting true requires allow_public_replies=true on the connection." }
+          }
+        }
+    source: file://tools.lua
+    method: create_ticket
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: add_internal_note_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Add Zendesk Internal Note
+      llm_alias: ZendeskAddInternalNote
+      llm_description: Append a private internal note (public=false) to a Zendesk ticket. Never emails or notifies the external customer. Requires human approval, WRITE access, read_write access_mode, and allowed_group_ids compliance.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ticket_id", "body"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "ticket_id": { "type": "string", "description": "Numeric Zendesk ticket ID." },
+            "body": { "type": "string", "minLength": 1, "maxLength": 65536, "description": "Private internal note body." }
+          }
+        }
+    source: file://tools.lua
+    method: add_internal_note
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: update_ticket_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update Zendesk Ticket
+      llm_alias: ZendeskUpdateTicket
+      llm_description: Update Zendesk ticket metadata (status, priority, type, subject, assignee_id, group_id, tags). Never posts public comments. Requires human approval, WRITE access, read_write access_mode, and allowed_group_ids compliance.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ticket_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "ticket_id": { "type": "string", "description": "Numeric Zendesk ticket ID." },
+            "status": { "type": "string", "enum": ["new", "open", "pending", "hold", "solved", "closed"] },
+            "priority": { "type": "string", "enum": ["low", "normal", "high", "urgent"] },
+            "type": { "type": "string", "enum": ["problem", "incident", "question", "task"] },
+            "subject": { "type": "string", "minLength": 1, "maxLength": 255 },
+            "assignee_id": { "type": "string", "description": "Numeric Zendesk agent user ID." },
+            "organization_id": { "type": "string", "description": "Numeric Zendesk organization ID." },
+            "group_id": { "type": "string", "description": "Numeric Zendesk support group ID." },
+            "tags": { "type": "array", "items": { "type": "string" }, "description": "Replacement tag list." }
+          }
+        }
+    source: file://tools.lua
+    method: update_ticket
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: post_public_reply_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Post Zendesk Public Reply
+      llm_alias: ZendeskPostPublicReply
+      llm_description: "Post a customer-visible public reply to a Zendesk ticket (emails the requester). Double-gated: requires human approval, explicit confirm=true, connection allow_public_replies=true, WRITE access, read_write access_mode, and allowed_group_ids compliance. Prefer ZendeskAddInternalNote for internal triage or drafts."
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ticket_id", "body", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "ticket_id": { "type": "string", "description": "Numeric Zendesk ticket ID." },
+            "body": { "type": "string", "minLength": 1, "maxLength": 65536, "description": "Public reply text emailed to the customer." },
+            "status": { "type": "string", "enum": ["new", "open", "pending", "hold", "solved", "closed"], "description": "Optional ticket status transition alongside the reply." },
+            "confirm": { "type": "boolean", "description": "Must be explicitly set to true to confirm sending a public email to the customer." }
+          }
+        }
+    source: file://tools.lua
+    method: post_public_reply
+    modules: [ctx]
+    imports: *tool_imports
