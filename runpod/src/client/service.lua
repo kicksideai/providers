@@ -15,13 +15,52 @@ M._api = api
 local DEFAULT_CLOUD_TYPE = "SECURE"
 local DEFAULT_MAX_HOURLY_USD = 0.65
 local DEFAULT_TIMEOUT_SECONDS = 30
+local MAX_DISCOVERY_PAGES = 10
+
+local function trim(v: any): string
+    if type(v) ~= "string" then return "" end
+    return (v:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function is_finite_number(n: any): boolean
+    return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
+end
 
 local function clamp_number(v: any, default_val: number, min_val: number, max_val: number): number
     local n = tonumber(v)
-    if not n or n ~= n then return default_val end
-    if n < min_val then return min_val end
-    if n > max_val then return max_val end
-    return n
+    if not is_finite_number(n) then return default_val end
+    local num = n :: number
+    if num < min_val then return min_val end
+    if num > max_val then return max_val end
+    return num
+end
+
+local function parse_int_in_range(raw: any, default_val: integer, min_val: integer, max_val: integer, label: string): (integer?, error?)
+    if raw == nil then return default_val, nil end
+    local n = tonumber(raw)
+    if not is_finite_number(n) or math.floor(n :: number) ~= (n :: number) then
+        return nil, errors.new({ kind = errors.INVALID, message = label .. " must be an integer between " .. tostring(min_val) .. " and " .. tostring(max_val) })
+    end
+    local v = math.floor(n :: number)
+    if not (v >= min_val and v <= max_val) then
+        return nil, errors.new({ kind = errors.INVALID, message = label .. " must be between " .. tostring(min_val) .. " and " .. tostring(max_val) })
+    end
+    return v, nil
+end
+
+local function parse_max_hourly_usd(raw: any): (number?, error?)
+    if raw == nil then return DEFAULT_MAX_HOURLY_USD, nil end
+    if type(raw) == "string" and trim(raw) == "" then
+        return DEFAULT_MAX_HOURLY_USD, nil
+    end
+    local parsed = tonumber(raw)
+    if not is_finite_number(parsed) or not ((parsed :: number) > 0) then
+        return nil, errors.new({
+            kind = errors.INVALID,
+            message = "RunPod connection has an invalid max_hourly_usd guardrail; must be a positive number",
+        })
+    end
+    return parsed :: number, nil
 end
 
 local function load_connection(connection_id: any, write: boolean): (any?, error?)
@@ -50,15 +89,8 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
     local dc, dc_err = url_guard.validate_datacenter_id(cfg.default_datacenter_id)
     if dc_err then return nil, dc_err end
 
-    local max_hourly: number? = nil
-    if cfg.max_hourly_usd ~= nil and cfg.max_hourly_usd ~= "" then
-        local parsed = tonumber(cfg.max_hourly_usd)
-        if parsed and parsed == parsed and parsed > 0 then
-            max_hourly = parsed
-        end
-    else
-        max_hourly = DEFAULT_MAX_HOURLY_USD
-    end
+    local max_hourly, cap_err = parse_max_hourly_usd(cfg.max_hourly_usd)
+    if cap_err then return nil, cap_err end
 
     return {
         connection_id = connection_id,
@@ -237,7 +269,12 @@ function M.list_gpu_types(connection_id: any, args: any?, deadline: string?): (a
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
-    local count = tonumber(a.count)
+    local count: number? = nil
+    if a.count ~= nil then
+        local parsed_count, c_err = parse_int_in_range(a.count, 1, 1, 16, "count")
+        if c_err then return nil, c_err end
+        count = parsed_count
+    end
     local res, r_err = M._api.list_gpu_types(conn, count, a.include_availability ~= false, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
@@ -290,101 +327,164 @@ function M.list_network_volumes(connection_id: any, args: any?, deadline: string
     return { success = true, network_volumes = out, next_cursor = extract_next_cursor(res.data) }, nil
 end
 
+local function collect_paginated(
+    fetch_fn: (string?) -> (any?, error?),
+    rows_field: string,
+    map_fn: (any) -> { [string]: any },
+    out: { any }
+): (any?, error?)
+    local cursor: string? = nil
+    local seen_cursors: { [string]: boolean } = {}
+    for _ = 1, MAX_DISCOVERY_PAGES do
+        local res, err = fetch_fn(cursor)
+        if not res then return nil, err end
+        if not res.success then return res, nil end
+        for _, item in ipairs(res[rows_field] or {}) do
+            out[#out + 1] = map_fn(item)
+        end
+        local next_c = type(res.next_cursor) == "string" and res.next_cursor ~= "" and res.next_cursor or nil
+        if not next_c or seen_cursors[next_c] then break end
+        seen_cursors[next_c] = true
+        cursor = next_c
+    end
+    return { success = true }, nil
+end
+
 function M.discover_resources(connection_id: any, deadline: string?): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
     local resources: { any } = {}
 
-    local pods_res, p_err = M.list_pods(connection_id, {}, deadline)
-    if not pods_res then return nil, p_err end
-    if not pods_res.success then return pods_res, nil end
-    for _, p in ipairs(pods_res.pods or {}) do
-        resources[#resources + 1] = {
-            type = "runpod_pod",
-            id = p.id,
-            name = p.name,
-            selectable = true,
-            status = p.status,
-            gpu_type = p.gpu_type,
-        }
-    end
+    local ok_pods, p_err = collect_paginated(
+        function(c) return M.list_pods(connection_id, c and { cursor = c } or {}, deadline) end,
+        "pods",
+        function(p)
+            return {
+                type = "runpod_pod",
+                id = p.id,
+                name = p.name,
+                selectable = true,
+                status = p.status,
+                gpu_type = p.gpu_type,
+            }
+        end,
+        resources
+    )
+    if not ok_pods then return nil, p_err end
+    if not ok_pods.success then return ok_pods, nil end
 
-    local ep_res = M.list_endpoints(connection_id, {}, deadline)
-    if ep_res and ep_res.success then
-        for _, ep in ipairs(ep_res.endpoints or {}) do
-            resources[#resources + 1] = {
+    local ok_ep, ep_err = collect_paginated(
+        function(c) return M.list_endpoints(connection_id, c and { cursor = c } or {}, deadline) end,
+        "endpoints",
+        function(ep)
+            return {
                 type = "runpod_endpoint",
                 id = ep.id,
                 name = ep.name,
                 selectable = true,
             }
-        end
-    end
+        end,
+        resources
+    )
+    if not ok_ep then return nil, ep_err end
+    if not ok_ep.success then return ok_ep, nil end
 
-    local tpl_res = M.list_templates(connection_id, {}, deadline)
-    if tpl_res and tpl_res.success then
-        for _, tpl in ipairs(tpl_res.templates or {}) do
-            resources[#resources + 1] = {
+    local ok_tpl, tpl_err = collect_paginated(
+        function(c) return M.list_templates(connection_id, c and { cursor = c } or {}, deadline) end,
+        "templates",
+        function(tpl)
+            return {
                 type = "runpod_template",
                 id = tpl.id,
                 name = tpl.name,
                 selectable = true,
             }
-        end
-    end
+        end,
+        resources
+    )
+    if not ok_tpl then return nil, tpl_err end
+    if not ok_tpl.success then return ok_tpl, nil end
 
-    local vol_res = M.list_network_volumes(connection_id, {}, deadline)
-    if vol_res and vol_res.success then
-        for _, vol in ipairs(vol_res.network_volumes or {}) do
-            resources[#resources + 1] = {
+    local ok_vol, vol_err = collect_paginated(
+        function(c) return M.list_network_volumes(connection_id, c and { cursor = c } or {}, deadline) end,
+        "network_volumes",
+        function(vol)
+            return {
                 type = "runpod_network_volume",
                 id = vol.id,
                 name = vol.name,
                 selectable = true,
                 datacenter_id = vol.datacenter_id,
             }
-        end
-    end
+        end,
+        resources
+    )
+    if not ok_vol then return nil, vol_err end
+    if not ok_vol.success then return ok_vol, nil end
 
     return { success = true, resources = resources }, nil
 end
 
-local function check_hourly_cap(conn: any, gpu_type_id: string, gpu_count: number, cloud_type: string, supplied_rate: any, deadline: string?): error?
+-- Enforces max_hourly_usd strictly against authoritative RunPod GPU catalog
+-- pricing. Never trusts caller-supplied prices and always fails closed when
+-- the catalog cannot be queried or the GPU price cannot be verified.
+local function check_hourly_cap(conn: any, gpu_type_id: string, gpu_count: number, cloud_type: string, deadline: string?): error?
     local cap = conn.max_hourly_usd
-    if type(cap) ~= "number" or cap <= 0 then return nil end
+    if not is_finite_number(cap) or not ((cap :: number) > 0) then
+        return errors.new({
+            kind = errors.INVALID,
+            message = "RunPod connection max_hourly_usd guardrail is invalid; pod creation blocked",
+        })
+    end
 
-    local unit_rate: number? = tonumber(supplied_rate)
-    if not unit_rate or unit_rate ~= unit_rate then
-        -- Best-effort catalog lookup to enforce guardrail against published hourly rate.
-        local cat = M._api.list_gpu_types(conn, gpu_count, false, deadline)
-        if cat and cat.success then
-            for _, row in ipairs(extract_rows(cat.data, "gpuTypes")) do
-                if type(row) == "table" then
-                    local g = normalize_gpu(row)
-                    if g.id == gpu_type_id or g.display_name == gpu_type_id then
-                        if cloud_type == "COMMUNITY" then
-                            unit_rate = g.community_price or g.lowest_uninterruptible_price
-                        else
-                            unit_rate = g.secure_price or g.lowest_uninterruptible_price
-                        end
-                        break
-                    end
+    local cat, cat_err = M._api.list_gpu_types(conn, gpu_count, false, deadline)
+    if not cat then
+        return errors.new({
+            kind = errors.UNAVAILABLE,
+            message = "Cannot verify GPU hourly rate against max_hourly_usd guardrail: " .. tostring(cat_err or "catalog unavailable"),
+        })
+    end
+    if not cat.success then
+        return errors.new({
+            kind = errors.UNAVAILABLE,
+            message = "Cannot verify GPU hourly rate against max_hourly_usd guardrail: " .. tostring(cat.error or "catalog lookup failed"),
+        })
+    end
+
+    local unit_rate: number? = nil
+    for _, row in ipairs(extract_rows(cat.data, "gpuTypes")) do
+        if type(row) == "table" then
+            local g = normalize_gpu(row)
+            if g.id == gpu_type_id or g.display_name == gpu_type_id then
+                if cloud_type == "COMMUNITY" then
+                    unit_rate = g.community_price
+                else
+                    unit_rate = g.secure_price
                 end
+                break
             end
         end
     end
 
-    if type(unit_rate) == "number" and unit_rate > 0 then
-        local estimated = unit_rate * gpu_count
-        if estimated > cap then
-            return errors.new({
-                kind = errors.INVALID,
-                message = string.format(
-                    "Estimated hourly cost ($%.2f/hr for %dx %s on %s) exceeds connection max_hourly_usd guardrail ($%.2f/hr)",
-                    estimated, gpu_count, gpu_type_id, cloud_type, cap
-                ),
-            })
-        end
+    if not is_finite_number(unit_rate) or not ((unit_rate :: number) > 0) then
+        return errors.new({
+            kind = errors.INVALID,
+            message = string.format(
+                "Cannot verify authoritative hourly price for GPU type '%s' on %s against max_hourly_usd guardrail ($%.2f/hr); pod creation blocked",
+                gpu_type_id, cloud_type, cap :: number
+            ),
+        })
+    end
+
+    local estimated = (unit_rate :: number) * gpu_count
+    if not (estimated <= (cap :: number)) then
+        return errors.new({
+            kind = errors.INVALID,
+            message = string.format(
+                "Estimated hourly cost ($%.2f/hr for %dx %s on %s) exceeds connection max_hourly_usd guardrail ($%.2f/hr)",
+                estimated, gpu_count, gpu_type_id, cloud_type, cap :: number
+            ),
+        })
     end
     return nil
 end
@@ -394,38 +494,43 @@ function M.create_pod(connection_id: any, args: any, deadline: string?): (any?, 
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
 
-    local name = type(a.name) == "string" and (a.name:gsub("^%s+", ""):gsub("%s+$", "")) or ""
+    local name = trim(a.name)
     if name == "" or #name > 128 then
         return nil, errors.new({ kind = errors.INVALID, message = "Pod name is required (1-128 characters)" })
     end
-    local image = type(a.image) == "string" and (a.image:gsub("^%s+", ""):gsub("%s+$", "")) or ""
+    local image = trim(a.image)
     if image == "" or #image > 512 or image:find("[%c%s]") then
         return nil, errors.new({ kind = errors.INVALID, message = "Container image is required" })
     end
-    local gpu_type_id = type(a.gpu_type_id) == "string" and (a.gpu_type_id:gsub("^%s+", ""):gsub("%s+$", "")) or ""
+    local gpu_type_id = trim(a.gpu_type_id)
     if gpu_type_id == "" or #gpu_type_id > 128 then
         return nil, errors.new({ kind = errors.INVALID, message = "gpu_type_id is required" })
     end
 
-    local gpu_count = math.floor(tonumber(a.gpu_count) or 1)
-    if gpu_count < 1 or gpu_count > 16 then
-        return nil, errors.new({ kind = errors.INVALID, message = "gpu_count must be between 1 and 16" })
-    end
-    local disk_gb = math.floor(tonumber(a.container_disk_gb) or 20)
-    if disk_gb < 1 or disk_gb > 10000 then
-        return nil, errors.new({ kind = errors.INVALID, message = "container_disk_gb must be between 1 and 10000" })
-    end
+    local gpu_count, gc_err = parse_int_in_range(a.gpu_count, 1, 1, 16, "gpu_count")
+    if gc_err or not gpu_count then return nil, gc_err end
+    local disk_gb, dg_err = parse_int_in_range(a.container_disk_gb, 20, 1, 10000, "container_disk_gb")
+    if dg_err or not disk_gb then return nil, dg_err end
 
     local cloud_type = conn.default_cloud_type
     if a.cloud_type == "SECURE" or a.cloud_type == "COMMUNITY" then
         cloud_type = a.cloud_type
+    elseif a.cloud_type ~= nil then
+        return nil, errors.new({ kind = errors.INVALID, message = "cloud_type must be SECURE or COMMUNITY" })
     end
 
-    local dc, dc_err = url_guard.validate_datacenter_id(a.datacenter_id ~= nil and a.datacenter_id or conn.default_datacenter_id)
+    local raw_dc: any = conn.default_datacenter_id
+    if a.datacenter_id ~= nil then
+        if type(a.datacenter_id) ~= "string" then
+            return nil, errors.new({ kind = errors.INVALID, message = "datacenter_id must be a string" })
+        end
+        local trimmed_dc = trim(a.datacenter_id)
+        if trimmed_dc ~= "" then
+            raw_dc = trimmed_dc
+        end
+    end
+    local dc, dc_err = url_guard.validate_datacenter_id(raw_dc)
     if dc_err then return nil, dc_err end
-
-    local cap_err = check_hourly_cap(conn, gpu_type_id, gpu_count, cloud_type, a.hourly_rate_usd, deadline)
-    if cap_err then return nil, cap_err end
 
     local payload: { [string]: any } = {
         name = name,
@@ -439,30 +544,55 @@ function M.create_pod(connection_id: any, args: any, deadline: string?): (any?, 
     }
     if dc then payload.dataCenterId = dc end
     if a.volume_gb ~= nil then
-        local vol_gb = math.floor(tonumber(a.volume_gb) or 0)
-        if vol_gb < 0 or vol_gb > 50000 then
-            return nil, errors.new({ kind = errors.INVALID, message = "volume_gb must be between 0 and 50000" })
-        end
+        local vol_gb, vg_err = parse_int_in_range(a.volume_gb, 0, 0, 50000, "volume_gb")
+        if vg_err then return nil, vg_err end
         payload.volumeInGb = vol_gb
     end
-    if type(a.network_volume_id) == "string" and a.network_volume_id ~= "" then
-        local nv_id, nv_err = url_guard.validate_id(a.network_volume_id, "network_volume_id")
-        if not nv_id then return nil, nv_err end
-        payload.networkVolumeId = nv_id
-    end
-    if type(a.ports) == "table" and #a.ports > 0 then
-        local ports: { string } = {}
-        for _, p in ipairs(a.ports) do
-            if type(p) ~= "string" or not p:match("^%d+/[a-z]+$") then
-                return nil, errors.new({ kind = errors.INVALID, message = "Each port must match <port>/<proto> (e.g. 8888/http)" })
-            end
-            ports[#ports + 1] = p
+    if a.network_volume_id ~= nil then
+        if type(a.network_volume_id) ~= "string" then
+            return nil, errors.new({ kind = errors.INVALID, message = "network_volume_id must be a string" })
         end
-        payload.ports = ports
+        local trimmed_nv = trim(a.network_volume_id)
+        if trimmed_nv ~= "" then
+            local nv_id, nv_err = url_guard.validate_id(trimmed_nv, "network_volume_id")
+            if not nv_id then return nil, nv_err end
+            payload.networkVolumeId = nv_id
+        end
     end
-    if type(a.env) == "table" then
-        payload.env = a.env
+    if a.ports ~= nil then
+        if type(a.ports) ~= "table" then
+            return nil, errors.new({ kind = errors.INVALID, message = "ports must be an array of <port>/<proto> strings" })
+        end
+        if #(a.ports :: { any }) > 0 then
+            local ports: { string } = {}
+            for _, p in ipairs(a.ports :: { any }) do
+                if type(p) ~= "string" or not p:match("^%d+/[a-z]+$") then
+                    return nil, errors.new({ kind = errors.INVALID, message = "Each port must match <port>/<proto> (e.g. 8888/http)" })
+                end
+                ports[#ports + 1] = p
+            end
+            payload.ports = ports
+        end
     end
+    if a.env ~= nil then
+        if type(a.env) ~= "table" then
+            return nil, errors.new({ kind = errors.INVALID, message = "env must be an object mapping string keys to string values" })
+        end
+        local clean_env: { [string]: string } = {}
+        for k, v in pairs(a.env :: { [any]: any }) do
+            if type(k) ~= "string" or k == "" or #k > 128 or k:find("[%c%s=]") then
+                return nil, errors.new({ kind = errors.INVALID, message = "env keys must be valid environment variable names" })
+            end
+            if type(v) ~= "string" then
+                return nil, errors.new({ kind = errors.INVALID, message = "env values must be strings" })
+            end
+            clean_env[k] = v
+        end
+        payload.env = clean_env
+    end
+
+    local cap_err = check_hourly_cap(conn, gpu_type_id, gpu_count, cloud_type, deadline)
+    if cap_err then return nil, cap_err end
 
     local res, r_err = M._api.create_pod(conn, payload, deadline)
     if not res then return nil, r_err end

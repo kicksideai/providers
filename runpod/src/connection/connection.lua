@@ -8,6 +8,7 @@ local ctx = require("ctx")
 local M = {}
 
 M.delete = base.delete
+M.get_status = base.get_status
 
 local function deadline_str(): string?
     local d = ctx.get("deadline")
@@ -18,14 +19,6 @@ function M.test_connection(_args: unknown): (any?, error?)
     local id, err = base.component_id()
     if not id then return nil, err end
     return service.test_connection(id, deadline_str())
-end
-
-function M.get_status(_args: unknown): (any?, error?)
-    local id, err = base.component_id()
-    if not id then return nil, err end
-    local res, r_err = service.test_connection(id, deadline_str())
-    if not res then return nil, r_err end
-    return { success = true, status = "ok", details = res }
 end
 
 function M.discover_resources(_args: unknown): (any?, error?)

@@ -247,3 +247,4 @@ entries:
     imports:
       test: wippy.test:test
       component: kickside.component:component
+      create_policy: kickside.connection.api:create_policy

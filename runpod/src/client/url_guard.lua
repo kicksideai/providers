@@ -18,6 +18,23 @@ local ALLOWED_HOSTS: { [string]: boolean } = {
     ["api.runpod.io"] = true,
 }
 
+local LOOPBACK_HOSTS: { [string]: boolean } = {
+    ["127.0.0.1"] = true,
+    ["localhost"] = true,
+}
+
+local BLOCKED_METADATA_HOSTS: { [string]: boolean } = {
+    ["169.254.169.254"] = true,
+    ["169.254.170.2"] = true,
+    ["169.254.169.253"] = true,
+    ["100.100.100.200"] = true,
+    ["0.0.0.0"] = true,
+    ["metadata.google.internal"] = true,
+    ["metadata.azure.internal"] = true,
+    ["metadata.goog"] = true,
+    ["instance-data"] = true,
+}
+
 local function trim(v: any): string
     if type(v) ~= "string" then return "" end
     return (v:gsub("^%s+", ""):gsub("%s+$", ""))
@@ -59,11 +76,92 @@ function M.graphql_url(): string
     return M.api_origin() .. "/graphql"
 end
 
+local function is_metadata_or_bad_host(host: string): boolean
+    local h = host:lower()
+    if BLOCKED_METADATA_HOSTS[h] then return true end
+    if h:match("^169%.254%.") or h:match("^0%.") then return true end
+    if h:sub(1, 1) == "[" then
+        local inner = h:match("^%[(.*)%]$") or ""
+        if inner == "" or inner == "::" or inner:match("^fe[89ab]") or inner:match("^fd00:0?ec2:")
+            or inner:find("169.254.", 1, true) or inner:find("a9fe:", 1, true)
+            or inner:find("100.100.100.200", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function split_ipv6_authority(authority: string): (string?, string?)
+    local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:(%d+)$")
+    if v6 then return v6, p end
+    local v6_only = authority:match("^%[([%da-fA-F:%.]+)%]$")
+    if v6_only then return v6_only, nil end
+    return nil, nil
+end
+
+local function parse_authority(authority: string): (string?, integer?, error?)
+    if authority == "" or authority:find("@", 1, true) then
+        return nil, nil, invalid("RunPod URL must not embed credentials")
+    end
+    local host: string
+    local port_str: string? = nil
+    if authority:sub(1, 1) == "[" then
+        local v6, p = split_ipv6_authority(authority)
+        if not v6 then
+            return nil, nil, invalid("RunPod URL has an invalid IPv6 host or port")
+        end
+        host = "[" .. string.lower(v6) .. "]"
+        port_str = p
+    else
+        local raw_host, p = authority:match("^([^:]+):(%d+)$")
+        if authority:find(":", 1, true) and not p then
+            return nil, nil, invalid("RunPod URL has an invalid host or port")
+        end
+        host = string.lower(raw_host or authority)
+        port_str = p
+        if not host:match("^[a-z0-9][a-z0-9%.%-]*$") or host:find("..", 1, true) or host:match("[%.%-]$") then
+            return nil, nil, invalid("RunPod URL has an invalid hostname")
+        end
+    end
+    local port: integer? = nil
+    if port_str then
+        local pnum = tonumber(port_str)
+        if not pnum or pnum ~= math.floor(pnum) or pnum < 1 or pnum > 65535 then
+            return nil, nil, invalid("RunPod URL has an invalid port")
+        end
+        port = math.floor(pnum)
+    end
+    return host, port, nil
+end
+
+-- Returns canonical "scheme://host[:port]" (with default ports omitted) for
+-- strict same-origin validation on HTTP responses.
+function M.origin_of(raw: any): string?
+    if type(raw) ~= "string" then return nil end
+    local value = trim(raw)
+    local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
+    if not scheme or not rest then return nil end
+    local lscheme = scheme:lower()
+    if lscheme ~= "https" and lscheme ~= "http" then return nil end
+    local authority = (rest :: string):match("^([^/%?#]+)")
+    if not authority then return nil end
+    local host, port, err = parse_authority(authority)
+    if err or not host then return nil end
+    if port then
+        if (lscheme == "https" and port == 443) or (lscheme == "http" and port == 80) then
+            return lscheme .. "://" .. host
+        end
+        return lscheme .. "://" .. host .. ":" .. tostring(port)
+    end
+    return lscheme .. "://" .. host
+end
+
 -- Validates an outbound RunPod URL. By default rejects anything other than
 -- HTTPS:443 on api.runpod.io with no userinfo, fragments, control chars, or
 -- traversal. When kickside.runpod:endpoint_api is explicitly overridden by the
--- host (for example in local/CI stub previews), allows URLs strictly under that
--- configured origin prefix while still rejecting userinfo, fragments, and traversal.
+-- host (for example in local/CI stub previews), enforces HTTPS (or loopback
+-- HTTP strictly on 127.0.0.1/localhost), valid port, non-metadata host, no
+-- userinfo/fragments/traversal, and strict configured origin prefix matching.
 function M.validate_url(raw: any): (string?, error?)
     if type(raw) ~= "string" then
         return nil, invalid("RunPod URL must be a string")
@@ -75,42 +173,22 @@ function M.validate_url(raw: any): (string?, error?)
     if value:find("[%c%s#\\]") then
         return nil, invalid("RunPod URL contains disallowed characters")
     end
-    local configured = M.api_origin()
-    if configured ~= M.API_ORIGIN then
-        local prefix = configured .. "/"
-        if value == configured or value:sub(1, #prefix) == prefix then
-            local rest = value:sub(#configured + 1)
-            local path_part = rest:match("^([^%?]*)") or ""
-            if value:find("@", 1, true) then
-                return nil, invalid("RunPod URL must not embed credentials")
-            end
-            if has_traversal(path_part) then
-                return nil, invalid("RunPod URL path traversal is not permitted")
-            end
-            return value, nil
-        end
-    end
+
     local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
-    if not scheme or scheme:lower() ~= "https" or not rest then
+    if not scheme or not rest then
         return nil, invalid("RunPod URL must use https://")
     end
+    local lscheme = scheme:lower()
     local authority, tail = (rest :: string):match("^([^/]+)(.*)$")
     if not authority or not tail then
         return nil, invalid("RunPod URL is missing authority")
     end
-    if authority:find("@", 1, true) then
-        return nil, invalid("RunPod URL must not embed credentials")
+    local host, port, auth_err = parse_authority(authority)
+    if auth_err or not host then
+        return nil, auth_err
     end
-    local raw_host, port = authority:match("^([^:]+):(%d+)$")
-    if authority:find(":", 1, true) and not port then
-        return nil, invalid("RunPod URL has an invalid host or port")
-    end
-    if port and tonumber(port) ~= 443 then
-        return nil, invalid("RunPod URL must use HTTPS port 443")
-    end
-    local host = string.lower(raw_host or authority)
-    if not ALLOWED_HOSTS[host] then
-        return nil, invalid("RunPod URL host is not an allowed RunPod origin: " .. host)
+    if is_metadata_or_bad_host(host) then
+        return nil, invalid("RunPod URL host is blocked")
     end
     local path_part, query_part = (tail :: string):match("^([^%?]*)(.*)$")
     local path: string = path_part or ""
@@ -119,6 +197,35 @@ function M.validate_url(raw: any): (string?, error?)
     end
     if has_traversal(path) then
         return nil, invalid("RunPod URL path traversal is not permitted")
+    end
+
+    local configured = M.api_origin()
+    if configured ~= M.API_ORIGIN then
+        if lscheme == "http" then
+            if not LOOPBACK_HOSTS[host] then
+                return nil, invalid("RunPod URL must use https:// for non-loopback overrides")
+            end
+        elseif lscheme ~= "https" then
+            return nil, invalid("RunPod URL must use https://")
+        end
+        local prefix = configured .. "/"
+        if value ~= configured and value:sub(1, #prefix) ~= prefix then
+            return nil, invalid("RunPod URL must stay under the configured endpoint_api origin")
+        end
+        if value:find("@", 1, true) then
+            return nil, invalid("RunPod URL must not embed credentials")
+        end
+        return value, nil
+    end
+
+    if lscheme ~= "https" then
+        return nil, invalid("RunPod URL must use https://")
+    end
+    if port and port ~= 443 then
+        return nil, invalid("RunPod URL must use HTTPS port 443")
+    end
+    if not ALLOWED_HOSTS[host] then
+        return nil, invalid("RunPod URL host is not an allowed RunPod origin: " .. host)
     end
     return "https://" .. host .. path .. (query_part or ""), nil
 end
@@ -179,8 +286,9 @@ function M.redact(text: any, secrets: { string }?): string
             end
         end
     end
-    out = out:gsub("Bearer%s+[^%s\"';,%)%]}]+", "Bearer [REDACTED]")
-    out = out:gsub("bearer%s+[^%s\"';,%)%]}]+", "bearer [REDACTED]")
+    out = out:gsub("[Bb][Ee][Aa][Rr][Ee][Rr][ \t]+[^%s\"';,%)%]}]+", "Bearer [REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn][ \t]*:[ \t]*)([^%s\"';,%)%]}]+[ \t]+[^%s\"';,%)%]}]+)", "%1[REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn][ \t]*:[ \t]*)([^%s\"';,%)%]}]+)", "%1[REDACTED]")
     out = out:gsub("rpa_[A-Za-z0-9_%-]+", "[REDACTED]")
     return out
 end

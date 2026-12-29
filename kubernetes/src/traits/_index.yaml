@@ -108,6 +108,7 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
+        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       type: tool
@@ -141,6 +142,7 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
+        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       type: tool
@@ -176,6 +178,7 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
+        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       type: tool
@@ -216,6 +219,7 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
+        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       type: tool
@@ -250,6 +254,7 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
+        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       type: tool
@@ -284,6 +289,7 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
+        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       type: tool
@@ -319,6 +325,7 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
+        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       type: tool
@@ -356,6 +363,7 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
+        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       type: tool
@@ -395,6 +403,7 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
+        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       type: tool
@@ -433,6 +442,7 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
+        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       type: tool

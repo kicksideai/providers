@@ -54,17 +54,19 @@ entries:
             help: Optional preferred RunPod datacenter ID.
           - key: max_hourly_usd
             label: Max hourly cost guardrail (USD/hr)
-            type: number
+            type: text
             required: false
             advanced: true
-            default: 0.65
-            help: Optional safety guardrail ceiling (USD/hr) checked before pod creation.
+            default: "0.65"
+            placeholder: "0.65"
+            help: Safety guardrail ceiling (USD/hr) checked against RunPod GPU catalog pricing before pod creation.
           - key: timeout_seconds
             label: Request timeout (seconds)
-            type: number
+            type: text
             required: false
             advanced: true
-            default: 30
+            default: "30"
+            placeholder: "30"
             help: HTTP request timeout in seconds (5–120).
     contracts:
       - contract: kickside.contract:component
@@ -101,18 +103,10 @@ entries:
 
   - name: get_status
     kind: function.lua
-    security:
-      policies:
-        - kickside.runpod.security:secret_context_dispatch
-        - kickside.runpod.security:secret_context_read
-        - kickside.runpod.security:deny_private_http
-        - kickside.runpod.security:deny_plain_http
-    source: file://connection.lua
+    source: file://get_status.lua
     method: get_status
-    modules: [ctx]
     imports:
       base: kickside.connection:base_connection
-      service: kickside.runpod.client:service
 
   - name: test_connection
     kind: function.lua

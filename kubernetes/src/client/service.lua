@@ -11,6 +11,14 @@ local M = {}
 M._component = component
 M._kube = kube
 
+local function parse_finite_int(raw: any, default_val: number): number
+    local n = tonumber(raw)
+    if not n or n ~= n or n == math.huge or n == -math.huge then
+        return default_val
+    end
+    return math.floor(n)
+end
+
 local function load_connection(connection_id: any, write: boolean): (any?, error?)
     if not security.actor() then
         return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes requires an authenticated caller" })
@@ -27,15 +35,20 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
     local cfg = rctx :: { [string]: any }
     local api_url, u_err = validate.api_url(cfg.api_url)
     if not api_url then return nil, u_err end
+    local _, allow_err = validate.parse_allowed_namespaces(cfg.allowed_namespaces)
+    if allow_err then return nil, allow_err end
+    local ns_raw = (type(cfg.namespace) == "string" and cfg.namespace ~= "") and cfg.namespace or "default"
+    local valid_ns, ns_err = validate.dns_label(ns_raw, "namespace")
+    if not valid_ns then return nil, ns_err end
     return {
         connection_id = connection_id,
         api_url = api_url :: string,
         token = type(cfg.token) == "string" and cfg.token or "",
-        namespace = (type(cfg.namespace) == "string" and cfg.namespace ~= "") and cfg.namespace or "default",
+        namespace = valid_ns,
         ca = type(cfg.ca) == "string" and cfg.ca or nil,
         allowed_namespaces = type(cfg.allowed_namespaces) == "string" and cfg.allowed_namespaces or nil,
-        timeout_seconds = tonumber(cfg.timeout_seconds) or 30,
-        default_tail_lines = tonumber(cfg.default_tail_lines) or 200,
+        timeout_seconds = parse_finite_int(cfg.timeout_seconds, 30),
+        default_tail_lines = parse_finite_int(cfg.default_tail_lines, 200),
         insecure_skip_verify = cfg.insecure_skip_verify == true,
     }, nil
 end
@@ -59,13 +72,18 @@ function M.test_raw_config(cfg: any): (any?, error?)
     if type(c.token) ~= "string" or c.token == "" then
         return nil, errors.new({ kind = errors.INVALID, message = "Bearer token is required" })
     end
+    local _, allow_err = validate.parse_allowed_namespaces(c.allowed_namespaces)
+    if allow_err then return nil, allow_err end
+    local ns = (type(c.namespace) == "string" and c.namespace ~= "") and c.namespace or "default"
+    local valid_ns, ns_err = validate.dns_label(ns, "namespace")
+    if not valid_ns then return nil, ns_err end
     return M._kube.test_connection({
         api_url = api_url,
         token = c.token,
-        namespace = (type(c.namespace) == "string" and c.namespace ~= "") and c.namespace or "default",
+        namespace = valid_ns,
         ca = type(c.ca) == "string" and c.ca or nil,
         allowed_namespaces = type(c.allowed_namespaces) == "string" and c.allowed_namespaces or nil,
-        timeout_seconds = tonumber(c.timeout_seconds) or 15,
+        timeout_seconds = parse_finite_int(c.timeout_seconds, 15),
         insecure_skip_verify = c.insecure_skip_verify == true,
     })
 end
