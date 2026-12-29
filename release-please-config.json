@@ -479,6 +479,16 @@
         "shopify/.wippy",
         "shopify/wippy.lock"
       ]
+    },
+    "sentry": {
+      "component": "sentry",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "sentry/test",
+        "sentry/.wippy",
+        "sentry/wippy.lock"
+      ]
     }
   }
 }

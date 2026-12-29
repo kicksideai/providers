@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.sentry.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Sentry issues and releases sources.
+    source: file://pull_core.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.sentry.client:service
+
+  - name: pull_issues
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.sentry.security:secret_context_dispatch
+        - kickside.sentry.security:secret_context_read
+        - kickside.sentry.security:deny_private_http
+        - kickside.sentry.security:deny_plain_http
+        - kickside.sentry.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for Sentry issues.
+    source: file://pull.lua
+    method: pull_issues
+    imports:
+      pull_core: kickside.sentry.source:pull_core
+
+  - name: pull_issues_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Reconcile key listing for Sentry issues.
+    source: file://pull.lua
+    method: pull_issues_keys
+    imports:
+      pull_core: kickside.sentry.source:pull_core
+
+  - name: pull_releases
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for Sentry releases (feeds Dashboards).
+    source: file://pull.lua
+    method: pull_releases
+    imports:
+      pull_core: kickside.sentry.source:pull_core
+
+  - name: pull_releases_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Reconcile key listing for Sentry releases.
+    source: file://pull.lua
+    method: pull_releases_keys
+    imports:
+      pull_core: kickside.sentry.source:pull_core
+
+  - name: sentry_issues_source
+    kind: contract.binding
+    meta:
+      title: Sentry Issues
+      icon: tabler:bug
+      comment: Pull unresolved or filtered Sentry issues for Work, Linear, GitHub sync, or alerting.
+      provider: sentry
+      group: Observability
+      class: [kickside.issues]
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.sentry.source:pull_issues
+
+  - name: sentry_releases_source
+    kind: contract.binding
+    meta:
+      title: Sentry Releases
+      icon: tabler:rocket
+      comment: Pull Sentry releases and deployment counts for observability Dashboards.
+      provider: sentry
+      group: Observability
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.sentry.source:pull_releases
+
+  - name: sentry_issues
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Sentry Issues
+      comment: Watch unresolved or filtered Sentry issues for Work/Linear/GitHub sync and alerting.
+      icon: tabler:bug
+    binding: kickside.sentry.source:sentry_issues_source
+    reconcile:
+      pull_keys: kickside.sentry.source:pull_issues_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: sentry
+        title: Sentry connection
+      project:
+        picker: wc-schema-form
+        required: false
+        title: Project slug
+        description: Optional Sentry project slug to scope issue polling.
+      query:
+        picker: wc-schema-form
+        required: false
+        title: Search query
+        description: Sentry search filter (defaults to is:unresolved).
+      environment:
+        picker: wc-schema-form
+        required: false
+        title: Environment
+        description: Optional environment filter (e.g. production).
+      stats_period:
+        picker: wc-schema-form
+        required: false
+        title: Stats period
+        description: Sentry stats window (e.g. 24h, 14d).
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional ISO-8601 timestamp. Only issues last seen at or after this instant are emitted.
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "const": "sentry" },
+          "id": { "type": "string" },
+          "short_id": { "type": "string" },
+          "title": { "type": "string" },
+          "culprit": { "type": "string" },
+          "level": { "type": "string" },
+          "status": { "type": "string" },
+          "count": { "type": "number" },
+          "user_count": { "type": "number" },
+          "project_slug": { "type": "string" },
+          "project_name": { "type": "string" },
+          "first_seen": { "type": ["string", "null"] },
+          "last_seen": { "type": ["string", "null"] },
+          "permalink": { "type": ["string", "null"] },
+          "is_unhandled": { "type": "boolean" },
+          "content": { "type": "string" },
+          "content_type": { "type": "string" }
+        },
+        "required": ["provider", "id", "short_id", "title", "culprit", "level", "status", "count", "user_count", "project_slug", "project_name", "is_unhandled", "content", "content_type"]
+      }
+
+  - name: sentry_releases
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Sentry Releases
+      comment: Stream Sentry releases, new issue counts, and deploy counts into KickSide Dashboards.
+      icon: tabler:rocket
+    binding: kickside.sentry.source:sentry_releases_source
+    reconcile:
+      pull_keys: kickside.sentry.source:pull_releases_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: sentry
+        title: Sentry connection
+      project:
+        picker: wc-schema-form
+        required: false
+        title: Project slug
+        description: Optional Sentry project slug to scope releases.
+      query:
+        picker: wc-schema-form
+        required: false
+        title: Release query
+        description: Optional substring filter for release versions.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional ISO-8601 timestamp. Only releases created/released at or after this instant are emitted.
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "const": "sentry" },
+          "version": { "type": "string" },
+          "short_version": { "type": "string" },
+          "date_created": { "type": ["string", "null"] },
+          "date_released": { "type": ["string", "null"] },
+          "new_groups": { "type": "number" },
+          "commit_count": { "type": "number" },
+          "deploy_count": { "type": "number" },
+          "projects": { "type": "array", "items": { "type": "string" } },
+          "last_deploy_environment": { "type": ["string", "null"] },
+          "last_deploy_date": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] }
+        },
+        "required": ["provider", "version", "short_version", "new_groups", "commit_count", "deploy_count", "projects"]
+      }

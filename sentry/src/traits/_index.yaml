@@ -1,0 +1,499 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.sentry.traits
+entries:
+  - name: sentry_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Sentry Reader
+      icon: tabler:bug
+      comment: Inspect Sentry organizations, projects, issues, latest event stack traces, releases, release health sessions, and alert rules (strictly read-only).
+      tags: [sentry, observability, errors, monitoring, releases, read-only]
+      provider: sentry
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Sentry connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use SentryGetOrganization, SentryListProjects, SentryListIssues, SentryGetIssue,
+      SentryGetLatestEvent, SentryListReleases, SentryGetReleaseHealth, and
+      SentryListAlertRules to investigate production errors and release regressions.
+      Start with SentryListIssues (e.g. query="is:unresolved", sort="freq" or "user")
+      to identify top-impact issues, then call SentryGetIssue and SentryGetLatestEvent
+      to inspect in-app stack frames, release version, environment, and culprit.
+      Use SentryGetReleaseHealth to correlate crash-free session rates with recent
+      releases. All tools in this capability are strictly read-only.
+    tools:
+      - kickside.sentry.traits:get_organization_tool
+      - kickside.sentry.traits:list_projects_tool
+      - kickside.sentry.traits:list_issues_tool
+      - kickside.sentry.traits:get_issue_tool
+      - kickside.sentry.traits:get_latest_event_tool
+      - kickside.sentry.traits:list_releases_tool
+      - kickside.sentry.traits:get_release_health_tool
+      - kickside.sentry.traits:list_alert_rules_tool
+
+  - name: sentry_triage
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Sentry Triage
+      icon: tabler:bug
+      comment: Inspect Sentry issues/events/releases and perform approval-gated issue triage (assign, comment, update status).
+      tags: [sentry, observability, errors, triage, incident-response]
+      provider: sentry
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Sentry connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Always inspect an issue with SentryGetIssue and SentryGetLatestEvent before
+      proposing triage changes. Summarize the culprit, top in-app stack frame, release,
+      and affected user count in any triage comment posted via SentryAddComment.
+      Every mutating tool (SentryAssignIssue, SentryAddComment, SentryUpdateIssueStatus)
+      requires explicit human approval and a connection configured with
+      access_mode = read_write. Resolving or ignoring an issue with
+      SentryUpdateIssueStatus additionally requires confirm = true.
+    tools:
+      - kickside.sentry.traits:get_organization_tool
+      - kickside.sentry.traits:list_projects_tool
+      - kickside.sentry.traits:list_issues_tool
+      - kickside.sentry.traits:get_issue_tool
+      - kickside.sentry.traits:get_latest_event_tool
+      - kickside.sentry.traits:list_releases_tool
+      - kickside.sentry.traits:get_release_health_tool
+      - kickside.sentry.traits:list_alert_rules_tool
+      - kickside.sentry.traits:assign_issue_tool
+      - kickside.sentry.traits:add_issue_comment_tool
+      - kickside.sentry.traits:update_issue_status_tool
+
+  - name: sentry_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Sentry Operator
+      icon: tabler:bug
+      comment: Full Sentry observability read access plus approval-gated issue triage and release deploy recording.
+      tags: [sentry, observability, errors, triage, releases, deploys, automation]
+      provider: sentry
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Sentry connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use Sentry read tools to inspect issues, stack traces, alert rules, and release
+      health before proposing any write action. All write tools (SentryAssignIssue,
+      SentryAddComment, SentryUpdateIssueStatus, SentryCreateDeploy) require human
+      approval and a connection configured with access_mode = read_write (and must
+      respect allowed_projects if set). Resolving or ignoring production issues via
+      SentryUpdateIssueStatus requires explicit confirm = true.
+    tools:
+      - kickside.sentry.traits:get_organization_tool
+      - kickside.sentry.traits:list_projects_tool
+      - kickside.sentry.traits:list_issues_tool
+      - kickside.sentry.traits:get_issue_tool
+      - kickside.sentry.traits:get_latest_event_tool
+      - kickside.sentry.traits:list_releases_tool
+      - kickside.sentry.traits:get_release_health_tool
+      - kickside.sentry.traits:list_alert_rules_tool
+      - kickside.sentry.traits:assign_issue_tool
+      - kickside.sentry.traits:add_issue_comment_tool
+      - kickside.sentry.traits:update_issue_status_tool
+      - kickside.sentry.traits:create_deploy_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Sentry Reader
+      comment: Read-only MCP access to Sentry organizations, projects, issues, latest event stack traces, releases, release health, and alert rules.
+      tool_ids:
+        - kickside.sentry.traits:get_organization_tool
+        - kickside.sentry.traits:list_projects_tool
+        - kickside.sentry.traits:list_issues_tool
+        - kickside.sentry.traits:get_issue_tool
+        - kickside.sentry.traits:get_latest_event_tool
+        - kickside.sentry.traits:list_releases_tool
+        - kickside.sentry.traits:get_release_health_tool
+        - kickside.sentry.traits:list_alert_rules_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Sentry Operator
+      comment: Read access plus approval-gated Sentry triage (assign, comment, status) and release deploy recording.
+      tool_ids:
+        - kickside.sentry.traits:get_organization_tool
+        - kickside.sentry.traits:list_projects_tool
+        - kickside.sentry.traits:list_issues_tool
+        - kickside.sentry.traits:get_issue_tool
+        - kickside.sentry.traits:get_latest_event_tool
+        - kickside.sentry.traits:list_releases_tool
+        - kickside.sentry.traits:get_release_health_tool
+        - kickside.sentry.traits:list_alert_rules_tool
+        - kickside.sentry.traits:assign_issue_tool
+        - kickside.sentry.traits:add_issue_comment_tool
+        - kickside.sentry.traits:update_issue_status_tool
+        - kickside.sentry.traits:create_deploy_tool
+
+  # ─── Read-only tools (state.read) ───────────────────────────────────
+  - name: get_organization_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.sentry.security:secret_context_dispatch
+        - kickside.sentry.security:secret_context_read
+        - kickside.sentry.security:deny_private_http
+        - kickside.sentry.security:deny_plain_http
+        - kickside.sentry.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get Sentry Organization
+      llm_alias: SentryGetOrganization
+      llm_description: Inspect the connected Sentry organization metadata, region, and access configuration. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_organization
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.sentry.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: list_projects_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Sentry Projects
+      llm_alias: SentryListProjects
+      llm_description: List accessible Sentry projects (slug, name, platform), filtered by allowed_projects if configured. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_projects
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_issues_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Sentry Issues
+      llm_alias: SentryListIssues
+      llm_description: List Sentry issues filtered by project, search query (default is:unresolved), environment, stats_period, and sort order. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project": { "type": "string", "description": "Optional Sentry project slug." },
+            "query": { "type": "string", "description": "Sentry search query (default: is:unresolved)." },
+            "environment": { "type": "string", "description": "Optional environment filter (e.g. production)." },
+            "stats_period": { "type": "string", "description": "Stats window (e.g. 24h, 14d)." },
+            "sort": { "type": "string", "enum": ["date", "new", "priority", "freq", "user"], "description": "Sort order." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum issues to return (default 25)." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_issues
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_issue_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Sentry Issue
+      llm_alias: SentryGetIssue
+      llm_description: Fetch full details for a single Sentry issue (status, level, count, user_count, culprit, assignee, permalink). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["issue_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "issue_id": { "type": "string", "description": "Sentry issue ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_issue
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_latest_event_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Sentry Latest Event
+      llm_alias: SentryGetLatestEvent
+      llm_description: Fetch the latest event for a Sentry issue including exception type, message, in-app stack frames, release, tags, and recent breadcrumbs. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["issue_id"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "issue_id": { "type": "string", "description": "Sentry issue ID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_latest_event
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_releases_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Sentry Releases
+      llm_alias: SentryListReleases
+      llm_description: List Sentry releases with new issue counts, commit/deploy counts, projects, and last deploy metadata. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project": { "type": "string", "description": "Optional Sentry project slug." },
+            "query": { "type": "string", "description": "Optional release version substring filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum releases to return (default 25)." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_releases
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: get_release_health_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Sentry Release Health
+      llm_alias: SentryGetReleaseHealth
+      llm_description: Fetch Sentry Release Health session metrics (total sessions, crash-free session rate, crash-free user rate) for a release or project. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "release": { "type": "string", "description": "Optional release version identifier." },
+            "project": { "type": "string", "description": "Optional Sentry project slug." },
+            "environment": { "type": "string", "description": "Optional environment filter (e.g. production)." },
+            "stats_period": { "type": "string", "description": "Time range (default: 24h)." },
+            "interval": { "type": "string", "description": "Bucket interval (default: 1h)." }
+          }
+        }
+    source: file://tools.lua
+    method: get_release_health
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_alert_rules_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Sentry Alert Rules
+      llm_alias: SentryListAlertRules
+      llm_description: List Sentry issue alert rules for a specific project (or across up to 10 projects when project is omitted, returning projects_truncated and per-project warnings if any project is inaccessible or paginated past 5 pages). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "project": { "type": "string", "description": "Optional Sentry project slug." },
+            "cursor": { "type": "string", "description": "Pagination cursor from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_alert_rules
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Approval-gated write tools (state.read + state.write) ──────────
+  - name: assign_issue_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Assign Sentry Issue
+      llm_alias: SentryAssignIssue
+      llm_description: Assign or unassign a Sentry issue to a user email, user:<id>, team:<id>, or empty string. Requires human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["issue_id", "assigned_to"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "issue_id": { "type": "string", "description": "Sentry issue ID." },
+            "assigned_to": { "type": "string", "description": "Assignee email, user:<id>, team:<id>, or empty string to unassign." }
+          }
+        }
+    source: file://tools.lua
+    method: assign_issue
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: add_issue_comment_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Add Sentry Issue Comment
+      llm_alias: SentryAddComment
+      llm_description: Post a triage comment on a Sentry issue. Requires human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["issue_id", "text"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "issue_id": { "type": "string", "description": "Sentry issue ID." },
+            "text": { "type": "string", "minLength": 1, "maxLength": 8192, "description": "Comment body text (Markdown supported)." }
+          }
+        }
+    source: file://tools.lua
+    method: add_issue_comment
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: update_issue_status_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update Sentry Issue Status
+      llm_alias: SentryUpdateIssueStatus
+      llm_description: Change a Sentry issue status to resolved, ignored, or unresolved. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true when resolving or ignoring an issue.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["issue_id", "status"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "issue_id": { "type": "string", "description": "Sentry issue ID." },
+            "status": { "type": "string", "enum": ["resolved", "ignored", "unresolved"], "description": "Target issue status." },
+            "confirm": { "type": "boolean", "description": "Must be true when resolving or ignoring a Sentry issue." },
+            "substatus": { "type": "string", "description": "Optional Sentry substatus (e.g. archived_until_escalating)." },
+            "status_details": { "type": "object", "additionalProperties": true, "description": "Optional Sentry statusDetails object (e.g. inNextRelease)." }
+          }
+        }
+    source: file://tools.lua
+    method: update_issue_status
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: create_deploy_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Sentry Release Deploy
+      llm_alias: SentryCreateDeploy
+      llm_description: Record a deployment marker for a Sentry release in a target environment. Requires human approval, WRITE access, and read_write access_mode.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "environment"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "version": { "type": "string", "description": "Sentry release version identifier." },
+            "environment": { "type": "string", "description": "Target environment (e.g. production, staging)." },
+            "name": { "type": "string", "description": "Optional deploy name." },
+            "url": { "type": "string", "description": "Optional https:// URL for the deploy pipeline or commit." },
+            "date_started": { "type": "string", "description": "Optional ISO-8601 start timestamp." },
+            "date_finished": { "type": "string", "description": "Optional ISO-8601 finish timestamp." },
+            "projects": { "type": "array", "items": { "type": "string" }, "description": "Optional project slugs (required when connection allowed_projects is configured)." }
+          }
+        }
+    source: file://tools.lua
+    method: create_deploy
+    modules: [ctx]
+    imports: *tool_imports

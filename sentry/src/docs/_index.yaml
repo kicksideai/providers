@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.sentry.docs
+entries:
+  - name: pages.setup_and_scopes
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/sentry/setup-and-scopes.md
+      title: Sentry Setup and Internal Integration Token Scopes
+      document_kind: guide
+      status: stable
+      content: file://setup-and-scopes.md
+
+  - name: pages.webhook_hmac
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/sentry/webhook-hmac.md
+      title: Sentry Webhook HMAC-SHA256 Verification
+      document_kind: guide
+      status: stable
+      content: file://webhook-hmac.md
+
+  - name: pages.auto_triage_recipes
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/sentry/auto-triage-recipes.md
+      title: Sentry Auto-Triage Recipes (Linear, Work, KB10 & Inbox)
+      document_kind: guide
+      status: stable
+      content: file://auto-triage-recipes.md
