@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.asana.docs
+entries:
+  - name: pages.setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/asana/setup.md
+      title: Asana Connector Setup and Workspace Configuration
+      document_kind: guide
+      status: stable
+      content: file://setup.md
+
+  - name: pages.safety_model
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/asana/safety-model.md
+      title: Asana Safety Model, Allowlists, and Transport Guardrails
+      document_kind: guide
+      status: stable
+      content: file://safety-model.md
+
+  - name: pages.sync_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/asana/sync-and-webhooks.md
+      title: Asana Data Sync Sources, Task Sink, and Webhook Verification
+      document_kind: guide
+      status: stable
+      content: file://sync-and-webhooks.md

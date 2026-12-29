@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.asana
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Asana
+      comment: Asana REST API v1.0 connection provider with OAuth 2.0 (PKCE) and Personal Access Token support, workspace/project allowlist guardrails, 15 curated read/write tools, HMAC-SHA256 webhook verification, 3 pullable sync sources, and an at-most-once writable task sink.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.9'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: dep.kickside.oauth
+    kind: ns.dependency
+    component: kickside/oauth
+    version: '*'
+
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '*'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://app.asana.com
+      authorization: https://app.asana.com/-/oauth_authorize
+      token: https://app.asana.com/-/oauth_token
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Host-supplied Asana API origin.
+      description: Host-supplied Asana API origin.
+    default: https://app.asana.com
+    targets:
+      - entry: kickside.asana:endpoints
+        path: .endpoints.api
+
+  - name: endpoint_authorization
+    kind: ns.requirement
+    meta:
+      comment: Host-supplied Asana OAuth 2.0 authorization endpoint.
+      description: Host-supplied Asana OAuth 2.0 authorization endpoint.
+    default: https://app.asana.com/-/oauth_authorize
+    targets:
+      - entry: kickside.asana:endpoints
+        path: .endpoints.authorization
+      - entry: kickside.asana.oauth:provider
+        path: .connector_contract.context_values.oauth_authorization_endpoint
+
+  - name: endpoint_token
+    kind: ns.requirement
+    meta:
+      comment: Host-supplied Asana OAuth 2.0 token endpoint.
+      description: Host-supplied Asana OAuth 2.0 token endpoint.
+    default: https://app.asana.com/-/oauth_token
+    targets:
+      - entry: kickside.asana:endpoints
+        path: .endpoints.token
+      - entry: kickside.asana.oauth:provider
+        path: .connector_contract.context_values.oauth_token_endpoint
+
+  - name: env_storage
+    kind: ns.requirement
+    meta:
+      value_kind: env.storage
+      comment: Host-supplied env storage for Asana OAuth client credentials.
+      description: Host-supplied env storage for Asana OAuth client credentials.
+    targets:
+      - entry: kickside.asana.oauth:client_id
+        path: .storage
+      - entry: kickside.asana.oauth:client_secret
+        path: .storage
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Asana REST API v1.0 client contract bound to an Asana connection component so downstream modules call Asana without ever reading raw OAuth tokens, PATs, or webhook secrets.
+    methods:
+      - name: get_me
+        description: Read the authenticated Asana user profile and workspace list via GET /users/me.
+      - name: list_workspaces
+        description: List Asana workspaces accessible to the connection (filtered by allowed_workspace_gids when configured).
+      - name: list_projects
+        description: List Asana projects in a workspace with pagination and optional archived filter.
+      - name: get_project
+        description: Read a single Asana project by numeric GID.
+      - name: list_sections
+        description: List sections in an Asana project by numeric project GID.
+      - name: list_tasks
+        description: List Asana tasks in a project, section, or workspace+assignee scope with pagination and optional modified_since/completed_since filters.
+      - name: search_tasks
+        description: Search Asana tasks in a workspace with text, completion, assignee, project, section, tag, and date filters.
+      - name: get_task
+        description: Read a single Asana task by numeric GID.
+      - name: list_task_stories
+        description: List stories and comments on an Asana task by numeric task GID.
+      - name: list_users
+        description: List users in an Asana workspace with pagination.
+      - name: list_tags
+        description: List tags in an Asana workspace with pagination.
+      - name: create_task
+        description: Create a new Asana task (requires WRITE access, read_write access_mode, allowlist compliance, and confirm=true).
+      - name: update_task
+        description: Update an existing Asana task by numeric GID (requires WRITE access, read_write access_mode, allowlist compliance, and confirm=true).
+      - name: add_comment
+        description: Post a comment story on an Asana task by numeric task GID (requires WRITE access, read_write access_mode, allowlist compliance, and confirm=true).
+      - name: add_task_to_project_section
+        description: Add an existing Asana task to a project and/or move it into a project section (requires WRITE access, read_write access_mode, allowlist compliance, and confirm=true).
+      - name: verify_webhook_signature
+        description: Verify an Asana X-Hook-Signature header using constant-time HMAC-SHA256 hex comparison or validate an X-Hook-Secret handshake token (zero HTTP egress).
+      - name: normalize_webhook_payload
+        description: Parse and normalize an Asana webhook events payload without touching secrets or network egress.

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: asana
+type: plugin
+description: "Connect Asana REST API v1.0 via OAuth 2.0 (PKCE) or Personal Access Token with workspace/project allowlist guardrails, 15 curated read/write tools, constant-time HMAC-SHA256 webhook verification & handshake validation, 3 pullable sources, and an at-most-once writable task sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - asana
+  - projects
+  - tasks
+  - project-management
+  - productivity
+  - webhooks
+  - oauth
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

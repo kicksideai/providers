@@ -349,6 +349,16 @@
         "calendly/.wippy",
         "calendly/wippy.lock"
       ]
+    },
+    "asana": {
+      "component": "asana",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "asana/test",
+        "asana/.wippy",
+        "asana/wippy.lock"
+      ]
     }
   }
 }

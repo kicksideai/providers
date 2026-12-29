@@ -1,0 +1,666 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.asana.traits
+entries:
+  - name: asana_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Asana Reader
+      icon: tabler:checklist
+      comment: Inspect Asana workspaces, projects, sections, tasks, search results, stories/comments, users, and tags (read-only).
+      tags: [asana, projects, tasks, project-management, read-only]
+      provider: asana
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Use AsanaGetMe, AsanaListWorkspaces, AsanaListProjects, AsanaGetProject,
+      AsanaListSections, AsanaListTasks, AsanaSearchTasks, AsanaGetTask,
+      AsanaListTaskStories, AsanaListUsers, and AsanaListTags to inspect Asana
+      project management state. None of these tools modify Asana data. Use Asana
+      Writer or Asana Operator capabilities for approval-gated task creation,
+      updates, comments, or project/section moves.
+    tools:
+      - kickside.asana.traits:asana_get_me
+      - kickside.asana.traits:asana_list_workspaces
+      - kickside.asana.traits:asana_list_projects
+      - kickside.asana.traits:asana_get_project
+      - kickside.asana.traits:asana_list_sections
+      - kickside.asana.traits:asana_list_tasks
+      - kickside.asana.traits:asana_search_tasks
+      - kickside.asana.traits:asana_get_task
+      - kickside.asana.traits:asana_list_task_stories
+      - kickside.asana.traits:asana_list_users
+      - kickside.asana.traits:asana_list_tags
+
+  - name: asana_writer
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Asana Writer
+      icon: tabler:checklist
+      comment: Inspect Asana projects and tasks plus approval-gated task creation, task updates, and comment posting without cross-project/section task moves.
+      tags: [asana, projects, tasks, project-management, write]
+      provider: asana
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Inspect workspaces, projects, sections, and existing tasks with the Asana
+      read tools before proposing any write. AsanaCreateTask, AsanaUpdateTask,
+      and AsanaAddComment require human approval, WRITE access on the connection,
+      read_write access_mode, workspace/project allowlist compliance, and
+      explicit confirm: true.
+    tools:
+      - kickside.asana.traits:asana_get_me
+      - kickside.asana.traits:asana_list_workspaces
+      - kickside.asana.traits:asana_list_projects
+      - kickside.asana.traits:asana_get_project
+      - kickside.asana.traits:asana_list_sections
+      - kickside.asana.traits:asana_list_tasks
+      - kickside.asana.traits:asana_search_tasks
+      - kickside.asana.traits:asana_get_task
+      - kickside.asana.traits:asana_list_task_stories
+      - kickside.asana.traits:asana_list_users
+      - kickside.asana.traits:asana_list_tags
+      - kickside.asana.traits:asana_create_task
+      - kickside.asana.traits:asana_update_task
+      - kickside.asana.traits:asana_add_comment
+
+  - name: asana_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Asana Operator
+      icon: tabler:checklist
+      comment: Full Asana inspection plus all approval-gated task creation, update, comment, and project/section organization tools.
+      tags: [asana, projects, tasks, project-management, operations]
+      provider: asana
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+        additionalProperties: false
+    prompt: |
+      Verify workspace, project, section, and task GIDs with the Asana read tools
+      before proposing any mutation. All 4 write tools (AsanaCreateTask,
+      AsanaUpdateTask, AsanaAddComment, AsanaAddTaskToProjectSection) require
+      human approval, WRITE access, read_write access_mode, workspace/project
+      allowlist compliance, and explicit confirm: true.
+    tools:
+      - kickside.asana.traits:asana_get_me
+      - kickside.asana.traits:asana_list_workspaces
+      - kickside.asana.traits:asana_list_projects
+      - kickside.asana.traits:asana_get_project
+      - kickside.asana.traits:asana_list_sections
+      - kickside.asana.traits:asana_list_tasks
+      - kickside.asana.traits:asana_search_tasks
+      - kickside.asana.traits:asana_get_task
+      - kickside.asana.traits:asana_list_task_stories
+      - kickside.asana.traits:asana_list_users
+      - kickside.asana.traits:asana_list_tags
+      - kickside.asana.traits:asana_create_task
+      - kickside.asana.traits:asana_update_task
+      - kickside.asana.traits:asana_add_comment
+      - kickside.asana.traits:asana_add_task_to_project_section
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Asana Reader
+      comment: Read-only access to Asana workspaces, projects, sections, tasks, search, stories, users, and tags.
+      tool_ids:
+        - kickside.asana.traits:asana_get_me
+        - kickside.asana.traits:asana_list_workspaces
+        - kickside.asana.traits:asana_list_projects
+        - kickside.asana.traits:asana_get_project
+        - kickside.asana.traits:asana_list_sections
+        - kickside.asana.traits:asana_list_tasks
+        - kickside.asana.traits:asana_search_tasks
+        - kickside.asana.traits:asana_get_task
+        - kickside.asana.traits:asana_list_task_stories
+        - kickside.asana.traits:asana_list_users
+        - kickside.asana.traits:asana_list_tags
+
+  - name: preset.writer
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Asana Writer
+      comment: Read access plus approval-gated Asana task creation, task updates, and comment posting.
+      tool_ids:
+        - kickside.asana.traits:asana_get_me
+        - kickside.asana.traits:asana_list_workspaces
+        - kickside.asana.traits:asana_list_projects
+        - kickside.asana.traits:asana_get_project
+        - kickside.asana.traits:asana_list_sections
+        - kickside.asana.traits:asana_list_tasks
+        - kickside.asana.traits:asana_search_tasks
+        - kickside.asana.traits:asana_get_task
+        - kickside.asana.traits:asana_list_task_stories
+        - kickside.asana.traits:asana_list_users
+        - kickside.asana.traits:asana_list_tags
+        - kickside.asana.traits:asana_create_task
+        - kickside.asana.traits:asana_update_task
+        - kickside.asana.traits:asana_add_comment
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Asana Operator
+      comment: Full read access plus all approval-gated Asana task, comment, and project/section organization tools.
+      tool_ids:
+        - kickside.asana.traits:asana_get_me
+        - kickside.asana.traits:asana_list_workspaces
+        - kickside.asana.traits:asana_list_projects
+        - kickside.asana.traits:asana_get_project
+        - kickside.asana.traits:asana_list_sections
+        - kickside.asana.traits:asana_list_tasks
+        - kickside.asana.traits:asana_search_tasks
+        - kickside.asana.traits:asana_get_task
+        - kickside.asana.traits:asana_list_task_stories
+        - kickside.asana.traits:asana_list_users
+        - kickside.asana.traits:asana_list_tags
+        - kickside.asana.traits:asana_create_task
+        - kickside.asana.traits:asana_update_task
+        - kickside.asana.traits:asana_add_comment
+        - kickside.asana.traits:asana_add_task_to_project_section
+
+  # ─── 11 Read Tools ───────────────────────────────────────────────────
+  - name: asana_get_me
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.asana.security:secret_context_dispatch
+        - kickside.asana.security:secret_context_read
+        - kickside.asana.security:settings_read
+        - kickside.asana.security:component_oauth_read
+        - kickside.asana.security:provider_http_egress_policy
+        - kickside.asana.security:deny_private_http
+        - kickside.asana.security:deny_plain_http
+        - kickside.asana.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: Get Asana Authenticated User
+      llm_alias: AsanaGetMe
+      llm_description: Inspect the authenticated Asana user profile and accessible workspaces via GET /users/me. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." }
+          }
+        }
+    source: file://tools.lua
+    method: get_me
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.asana.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: asana_list_workspaces
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Asana Workspaces
+      llm_alias: AsanaListWorkspaces
+      llm_description: List Asana workspaces accessible to the connection (filtered by allowed_workspace_gids when configured). Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (1-100, default 100)." },
+            "offset": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Opaque pagination token from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_workspaces
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_list_projects
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Asana Projects
+      llm_alias: AsanaListProjects
+      llm_description: List Asana projects in a workspace with pagination and optional archived filter. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "workspace_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional Asana Workspace numeric GID (falls back to default_workspace_gid or single workspace)." },
+            "archived": { "type": "boolean", "description": "Optional filter: true for archived projects, false for active projects." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (1-100, default 100)." },
+            "offset": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Opaque pagination token from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_projects
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_get_project
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Asana Project
+      llm_alias: AsanaGetProject
+      llm_description: Fetch a single Asana project by numeric GID. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project_gid"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "project_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Asana Project numeric GID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_project
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_list_sections
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Asana Project Sections
+      llm_alias: AsanaListSections
+      llm_description: List sections (board columns or list headings) in an Asana project by numeric project_gid. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project_gid"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "project_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Asana Project numeric GID." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (1-100, default 100)." },
+            "offset": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Opaque pagination token from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_sections
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_list_tasks
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Asana Tasks
+      llm_alias: AsanaListTasks
+      llm_description: List Asana tasks using exactly one mutually exclusive scope (project_gid, section_gid, or assignee with optional workspace_gid), with pagination and optional modified_since/completed_since filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "project_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Asana Project numeric GID (mutually exclusive with section_gid, assignee, and workspace_gid)." },
+            "section_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Asana Section numeric GID (mutually exclusive with project_gid, assignee, and workspace_gid)." },
+            "workspace_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Workspace numeric GID (only valid when paired with assignee)." },
+            "assignee": { "type": "string", "minLength": 1, "maxLength": 64, "description": "User numeric GID or 'me' (mutually exclusive with project_gid and section_gid)." },
+            "modified_since": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional RFC3339/ISO-8601 timestamp returning tasks modified since this time." },
+            "completed_since": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional RFC3339/ISO-8601 timestamp or 'now' for incomplete tasks only." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (1-100, default 100)." },
+            "offset": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Opaque pagination token from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_tasks
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_search_tasks
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Search Asana Tasks
+      llm_alias: AsanaSearchTasks
+      llm_description: Search Asana tasks in a workspace by keyword text, completion, assignee, project, section, tag, and date filters. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "workspace_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional Asana Workspace numeric GID." },
+            "text": { "type": "string", "minLength": 1, "maxLength": 500, "description": "Optional keyword search text." },
+            "completed": { "type": "boolean", "description": "Optional completion status filter." },
+            "assignee_gid": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional assignee user numeric GID or 'me'." },
+            "project_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional project numeric GID filter." },
+            "section_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional section numeric GID filter." },
+            "tag_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional tag numeric GID filter." },
+            "modified_after": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional RFC3339/ISO-8601 timestamp for modified_at.after." },
+            "due_on_before": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Optional upper due_on date (YYYY-MM-DD)." },
+            "due_on_after": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Optional lower due_on date (YYYY-MM-DD)." },
+            "sort_by": { "type": "string", "enum": ["due_date", "created_at", "completed_at", "likes", "modified_at"], "description": "Optional sort field." },
+            "sort_ascending": { "type": "boolean", "description": "Sort ascending when true." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum results to return (1-100, default 50)." }
+          }
+        }
+    source: file://tools.lua
+    method: search_tasks
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_get_task
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Get Asana Task
+      llm_alias: AsanaGetTask
+      llm_description: Fetch a single Asana task (notes, assignee, due dates, memberships, tags) by numeric task_gid. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["task_gid"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "task_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Asana Task numeric GID." }
+          }
+        }
+    source: file://tools.lua
+    method: get_task
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_list_task_stories
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Asana Task Stories
+      llm_alias: AsanaListTaskStories
+      llm_description: List comments and activity stories on an Asana task by numeric task_gid. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["task_gid"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "task_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Asana Task numeric GID." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (1-100, default 100)." },
+            "offset": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Opaque pagination token from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_task_stories
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_list_users
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Asana Workspace Users
+      llm_alias: AsanaListUsers
+      llm_description: List users in an Asana workspace with pagination. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "workspace_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional Asana Workspace numeric GID." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (1-100, default 100)." },
+            "offset": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Opaque pagination token from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_users
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_list_tags
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Asana Workspace Tags
+      llm_alias: AsanaListTags
+      llm_description: List tags in an Asana workspace with pagination. Read-only.
+      mcp:
+        required_scopes:
+          - state.read
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "workspace_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional Asana Workspace numeric GID." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Page size (1-100, default 100)." },
+            "offset": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Opaque pagination token from a previous response." }
+          }
+        }
+    source: file://tools.lua
+    method: list_tags
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── 4 Approval-Gated Write Tools ────────────────────────────────────
+  - name: asana_create_task
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Create Asana Task
+      llm_alias: AsanaCreateTask
+      llm_description: Create a new task in Asana enforcing workspace/project allowlists. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "workspace_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional Asana Workspace numeric GID." },
+            "project_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional primary Asana Project numeric GID." },
+            "section_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional section numeric GID within project_gid." },
+            "project_gids": {
+              "type": "array",
+              "maxItems": 20,
+              "items": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64 },
+              "description": "Optional additional Asana Project numeric GIDs."
+            },
+            "tag_gids": {
+              "type": "array",
+              "maxItems": 20,
+              "items": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64 },
+              "description": "Optional Asana Tag numeric GIDs."
+            },
+            "name": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Task title." },
+            "notes": { "type": "string", "maxLength": 65536, "description": "Optional task description." },
+            "assignee": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional assignee user numeric GID or 'me'." },
+            "due_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Optional due date (YYYY-MM-DD)." },
+            "start_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Optional start date (YYYY-MM-DD)." },
+            "completed": { "type": "boolean", "description": "Optional completion status." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm creating this task in Asana." }
+          }
+        }
+    source: file://tools.lua
+    method: create_task
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_update_task
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update Asana Task
+      llm_alias: AsanaUpdateTask
+      llm_description: Update an existing Asana task by numeric task_gid enforcing workspace/project allowlists. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["task_gid", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "task_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Asana Task numeric GID to update." },
+            "name": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Optional updated task title." },
+            "notes": { "type": "string", "maxLength": 65536, "description": "Optional updated task description." },
+            "assignee": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional updated assignee numeric GID or 'me'." },
+            "due_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Optional updated due date (YYYY-MM-DD)." },
+            "start_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Optional updated start date (YYYY-MM-DD)." },
+            "completed": { "type": "boolean", "description": "Optional updated completion status." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm updating this task in Asana." }
+          }
+        }
+    source: file://tools.lua
+    method: update_task
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_add_comment
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Add Asana Task Comment
+      llm_alias: AsanaAddComment
+      llm_description: Post a comment story on an Asana task by numeric task_gid enforcing workspace/project allowlists. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["task_gid", "text", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "task_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Asana Task numeric GID." },
+            "text": { "type": "string", "minLength": 1, "maxLength": 65536, "description": "Plain-text comment body." },
+            "is_pinned": { "type": "boolean", "description": "Pin this comment story to the top of the task when true." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm posting this comment in Asana." }
+          }
+        }
+    source: file://tools.lua
+    method: add_comment
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: asana_add_task_to_project_section
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Add Asana Task to Project or Section
+      llm_alias: AsanaAddTaskToProjectSection
+      llm_description: Add an existing Asana task to a project and/or move it into a section enforcing workspace/project allowlists. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      mcp:
+        required_scopes:
+          - state.read
+          - state.write
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["task_gid", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Optional when bound on the trait." },
+            "task_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Asana Task numeric GID." },
+            "project_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Target Asana Project numeric GID." },
+            "section_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Target Asana Section numeric GID." },
+            "confirm": { "type": "boolean", "description": "Must be true to confirm moving or adding this task in Asana." }
+          }
+        }
+    source: file://tools.lua
+    method: add_task_to_project_section
+    modules: [ctx]
+    imports: *tool_imports

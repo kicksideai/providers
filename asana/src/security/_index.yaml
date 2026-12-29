@@ -1,0 +1,402 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.asana.security
+entries:
+  - name: module_access
+    kind: security.policy
+    meta:
+      title: Asana
+      surface: kickside.asana
+      intent: module_access
+      includes:
+        - kickside.asana.security:module_runtime
+    groups: []
+    policy:
+      resources:
+        - kickside.asana:definition
+        - kickside.asana:client
+        - kickside.asana:endpoints
+        - kickside.asana.oauth:provider
+        - kickside.asana.oauth:settings_block
+        - kickside.asana.oauth:validate_client_id
+        - kickside.asana.oauth:validate_client_secret
+        - kickside.asana.oauth:validate_access_mode
+        - kickside.asana.oauth:validate_default_workspace_gid
+        - kickside.asana.oauth:validate_allowed_workspace_gids
+        - kickside.asana.oauth:validate_allowed_project_gids
+        - kickside.asana.oauth:validate_timeout_seconds
+        - kickside.asana.oauth:validate_webhook_secret
+        - kickside.asana.oauth:setting_access_mode
+        - kickside.asana.oauth:setting_default_workspace_gid
+        - kickside.asana.oauth:setting_allowed_workspace_gids
+        - kickside.asana.oauth:setting_allowed_project_gids
+        - kickside.asana.oauth:setting_timeout_seconds
+        - kickside.asana.connection:connection
+        - kickside.asana.connection:get_status
+        - kickside.asana.connection:test_connection
+        - kickside.asana.connection:discover_resources
+        - kickside.asana.connection:delete
+        - kickside.asana.connection:get_me
+        - kickside.asana.connection:list_workspaces
+        - kickside.asana.connection:list_projects
+        - kickside.asana.connection:get_project
+        - kickside.asana.connection:list_sections
+        - kickside.asana.connection:list_tasks
+        - kickside.asana.connection:search_tasks
+        - kickside.asana.connection:get_task
+        - kickside.asana.connection:list_task_stories
+        - kickside.asana.connection:list_users
+        - kickside.asana.connection:list_tags
+        - kickside.asana.connection:create_task
+        - kickside.asana.connection:update_task
+        - kickside.asana.connection:add_comment
+        - kickside.asana.connection:add_task_to_project_section
+        - kickside.asana.connection:verify_webhook_signature
+        - kickside.asana.connection:normalize_webhook_payload
+        - kickside.asana.source:projects_source
+        - kickside.asana.source:tasks_source
+        - kickside.asana.source:users_source
+        - kickside.asana.source:asana_projects
+        - kickside.asana.source:asana_tasks
+        - kickside.asana.source:asana_users
+        - kickside.asana.source:pull_projects
+        - kickside.asana.source:pull_projects_keys
+        - kickside.asana.source:pull_tasks
+        - kickside.asana.source:pull_tasks_keys
+        - kickside.asana.source:pull_users
+        - kickside.asana.source:pull_users_keys
+        - kickside.asana.sink:asana_task_sink
+        - kickside.asana.sink:asana_task
+        - kickside.asana.sink:write_task
+        - kickside.asana.docs:pages.setup
+        - kickside.asana.docs:pages.safety_model
+        - kickside.asana.docs:pages.sync_and_webhooks
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: module_runtime
+    kind: security.policy
+    meta:
+      private: true
+    groups: []
+    policy:
+      resources:
+        - kickside.asana:client
+        - kickside.asana:endpoints
+        - kickside.asana.oauth:provider
+        - kickside.asana.oauth:validate_client_id
+        - kickside.asana.oauth:validate_client_secret
+        - kickside.asana.oauth:validate_access_mode
+        - kickside.asana.oauth:validate_default_workspace_gid
+        - kickside.asana.oauth:validate_allowed_workspace_gids
+        - kickside.asana.oauth:validate_allowed_project_gids
+        - kickside.asana.oauth:validate_timeout_seconds
+        - kickside.asana.oauth:validate_webhook_secret
+        - kickside.asana.connection:connection
+        - kickside.asana.connection:get_status
+        - kickside.asana.connection:test_connection
+        - kickside.asana.connection:discover_resources
+        - kickside.asana.connection:delete
+        - kickside.asana.connection:get_me
+        - kickside.asana.connection:list_workspaces
+        - kickside.asana.connection:list_projects
+        - kickside.asana.connection:get_project
+        - kickside.asana.connection:list_sections
+        - kickside.asana.connection:list_tasks
+        - kickside.asana.connection:search_tasks
+        - kickside.asana.connection:get_task
+        - kickside.asana.connection:list_task_stories
+        - kickside.asana.connection:list_users
+        - kickside.asana.connection:list_tags
+        - kickside.asana.connection:create_task
+        - kickside.asana.connection:update_task
+        - kickside.asana.connection:add_comment
+        - kickside.asana.connection:add_task_to_project_section
+        - kickside.asana.connection:verify_webhook_signature
+        - kickside.asana.connection:normalize_webhook_payload
+        - kickside.asana.source:projects_source
+        - kickside.asana.source:tasks_source
+        - kickside.asana.source:users_source
+        - kickside.asana.source:asana_projects
+        - kickside.asana.source:asana_tasks
+        - kickside.asana.source:asana_users
+        - kickside.asana.source:pull_projects
+        - kickside.asana.source:pull_projects_keys
+        - kickside.asana.source:pull_tasks
+        - kickside.asana.source:pull_tasks_keys
+        - kickside.asana.source:pull_users
+        - kickside.asana.source:pull_users_keys
+        - kickside.asana.sink:asana_task_sink
+        - kickside.asana.sink:asana_task
+        - kickside.asana.sink:write_task
+      actions:
+        - registry.get
+        - registry.find
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.implementations
+        - contract.security
+        - funcs.call
+        - funcs.security
+      effect: allow
+
+  - name: reader_tools
+    kind: security.policy
+    meta:
+      title: Asana Reader
+      surface: kickside.asana
+      intent: tool_access
+      comment: Read-only access to Asana workspaces, projects, sections, tasks, stories, users, and tags.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.asana.traits:asana_reader
+        - kickside.asana.traits:preset.reader
+        - kickside.asana.traits:asana_get_me
+        - kickside.asana.traits:asana_list_workspaces
+        - kickside.asana.traits:asana_list_projects
+        - kickside.asana.traits:asana_get_project
+        - kickside.asana.traits:asana_list_sections
+        - kickside.asana.traits:asana_list_tasks
+        - kickside.asana.traits:asana_search_tasks
+        - kickside.asana.traits:asana_get_task
+        - kickside.asana.traits:asana_list_task_stories
+        - kickside.asana.traits:asana_list_users
+        - kickside.asana.traits:asana_list_tags
+      effect: allow
+
+  - name: writer_tools
+    kind: security.policy
+    meta:
+      title: Asana Writer
+      surface: kickside.asana
+      intent: tool_access
+      comment: Read access plus approval-gated task creation, task updates, and comment posting without cross-project/section task moves.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.asana.traits:asana_reader
+        - kickside.asana.traits:preset.reader
+        - kickside.asana.traits:asana_writer
+        - kickside.asana.traits:preset.writer
+        - kickside.asana.traits:asana_get_me
+        - kickside.asana.traits:asana_list_workspaces
+        - kickside.asana.traits:asana_list_projects
+        - kickside.asana.traits:asana_get_project
+        - kickside.asana.traits:asana_list_sections
+        - kickside.asana.traits:asana_list_tasks
+        - kickside.asana.traits:asana_search_tasks
+        - kickside.asana.traits:asana_get_task
+        - kickside.asana.traits:asana_list_task_stories
+        - kickside.asana.traits:asana_list_users
+        - kickside.asana.traits:asana_list_tags
+        - kickside.asana.traits:asana_create_task
+        - kickside.asana.traits:asana_update_task
+        - kickside.asana.traits:asana_add_comment
+      effect: allow
+
+  - name: operator_tools
+    kind: security.policy
+    meta:
+      title: Asana Operator
+      surface: kickside.asana
+      intent: tool_access
+      comment: Full read access plus all approval-gated Asana task mutations including adding tasks to projects and moving tasks between sections.
+    groups: []
+    policy:
+      actions: [registry.get, registry.find, funcs.call, funcs.security]
+      resources:
+        - kickside.asana.traits:asana_reader
+        - kickside.asana.traits:preset.reader
+        - kickside.asana.traits:asana_writer
+        - kickside.asana.traits:preset.writer
+        - kickside.asana.traits:asana_operator
+        - kickside.asana.traits:preset.operator
+        - kickside.asana.traits:asana_get_me
+        - kickside.asana.traits:asana_list_workspaces
+        - kickside.asana.traits:asana_list_projects
+        - kickside.asana.traits:asana_get_project
+        - kickside.asana.traits:asana_list_sections
+        - kickside.asana.traits:asana_list_tasks
+        - kickside.asana.traits:asana_search_tasks
+        - kickside.asana.traits:asana_get_task
+        - kickside.asana.traits:asana_list_task_stories
+        - kickside.asana.traits:asana_list_users
+        - kickside.asana.traits:asana_list_tags
+        - kickside.asana.traits:asana_create_task
+        - kickside.asana.traits:asana_update_task
+        - kickside.asana.traits:asana_add_comment
+        - kickside.asana.traits:asana_add_task_to_project_section
+      effect: allow
+
+  - name: user_security_scope
+    kind: ns.requirement
+    default: kickside.security.groups:members
+    meta:
+      value_kind: security.scope
+      description: Application member scope granted access to the Asana provider module.
+      comment: Attaches application members to kickside.asana.security:module_access and module_runtime.
+    targets:
+      - { entry: kickside.asana.security:module_access, path: ".groups +=" }
+      - { entry: kickside.asana.security:module_runtime, path: ".groups +=" }
+
+  - name: secret_context_dispatch
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - funcs.call
+        - registry.get
+      resources:
+        - kickside.component.system:read_runtime_context
+        - kickside.component:db_config
+        - kickside.asana.connection:connection
+        - kickside.oauth:oauth_connection
+      effect: allow
+
+  - name: secret_context_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: component.secrets.read
+      resources:
+        - kickside.asana.connection:connection
+        - kickside.oauth:oauth_connection
+      effect: allow
+
+  - name: settings_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.settings:settings
+        - kickside.settings:settings_binding
+        - get_namespace
+        - security
+      actions:
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.security
+      effect: allow
+
+  - name: settings_admin_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.settings.api:list_settings.endpoint
+      actions:
+        - access
+      effect: allow
+
+  - name: component_oauth_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - kickside.component:component_service
+        - kickside.component.binding:component_service_impl
+        - kickside.component:db_config
+        - kickside.oauth:db_config
+        - kickside.oauth:oauth_connection_contract
+        - kickside.oauth:oauth_connection
+        - get_access_context
+        - get_access_token
+        - get_info
+        - security
+        - context
+      actions:
+        - registry.get
+        - contract.get
+        - contract.open
+        - contract.call
+        - contract.security
+        - contract.context
+      effect: allow
+
+  - name: provider_http_egress_policy
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      resources:
+        - 'https://app.asana.com/*'
+        - 'https://app.asana.com:443/*'
+      actions:
+        - http_client.request
+      effect: allow
+      conditions:
+        - field: resource
+          operator: matches
+          value: '^https://app\.asana\.com(:443)?/api/1\.0/'
+
+  - name: deny_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - http_client.private_ip
+        - http_client.insecure_tls
+        - http_client.unix_socket
+      resources: '*'
+      effect: deny
+
+  - name: deny_plain_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources: 'http://*'
+      effect: deny
+
+  - name: deny_metadata_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.request
+      resources:
+        - 'https://169.254.*'
+        - 'https://[fd00:ec2::254]*'
+        - 'https://[fe80:*'
+        - 'https://[::ffff:169.254.*'
+        - 'https://[::ffff:a9fe:*'
+        - 'https://[::169.254.*'
+        - 'https://[::a9fe:*'
+        - 'https://[64:ff9b::169.254.*'
+        - 'https://[64:ff9b::a9fe:*'
+        - 'https://[64:ff9b:1::*'
+        - 'https://[0:0:0:0:0:ffff:*'
+        - 'https://100.100.100.200*'
+        - 'https://metadata.google.internal*'
+        - 'https://metadata.azure.internal*'
+        - 'https://metadata.goog*'
+        - 'https://instance-data*'
+        - 'http://169.254.*'
+        - 'http://[fd00:ec2::254]*'
+        - 'http://[fe80:*'
+        - 'http://[::ffff:169.254.*'
+        - 'http://[::ffff:a9fe:*'
+        - 'http://[::169.254.*'
+        - 'http://[::a9fe:*'
+        - 'http://[64:ff9b::169.254.*'
+        - 'http://[64:ff9b::a9fe:*'
+        - 'http://[64:ff9b:1::*'
+        - 'http://[0:0:0:0:0:ffff:*'
+        - 'http://100.100.100.200*'
+        - 'http://metadata.google.internal*'
+        - 'http://metadata.azure.internal*'
+        - 'http://metadata.goog*'
+        - 'http://instance-data*'
+      effect: deny

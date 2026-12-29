@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.asana.sink
+entries:
+  - name: task_sink
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:writable at_most_once implementation for Asana Tasks.
+    source: file://task_sink.lua
+    modules:
+      - ctx
+    imports:
+      writable: kickside.data:writable_sink
+      service: kickside.asana.client:service
+      url_guard: kickside.asana.client:url_guard
+      timestamp: kickside.asana.client:timestamp
+
+  - name: write_task
+    kind: function.lua
+    security:
+      policies:
+        - kickside.asana.security:secret_context_dispatch
+        - kickside.asana.security:secret_context_read
+        - kickside.asana.security:settings_read
+        - kickside.asana.security:component_oauth_read
+        - kickside.asana.security:provider_http_egress_policy
+        - kickside.asana.security:deny_private_http
+        - kickside.asana.security:deny_plain_http
+        - kickside.asana.security:deny_metadata_http
+    meta:
+      comment: kickside.data:writable.write for Asana Tasks (at_most_once).
+    source: file://task_sink.lua
+    method: write
+    modules:
+      - ctx
+    imports:
+      writable: kickside.data:writable_sink
+      service: kickside.asana.client:service
+      url_guard: kickside.asana.client:url_guard
+      timestamp: kickside.asana.client:timestamp
+
+  - name: asana_task_sink
+    kind: contract.binding
+    meta:
+      title: Asana Task
+      icon: tabler:checklist
+      comment: Create or update Asana tasks with strict workspace-scoped dest_ref parity and at_most_once UNCERTAIN semantics on post-2xx response ambiguity.
+      provider: asana
+      group: Productivity
+      delivery: at_most_once
+      input_shape: record
+    contracts:
+      - contract: kickside.data:writable
+        context_required: [component_id]
+        methods:
+          write: kickside.asana.sink:write_task
+
+  - name: asana_task
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Asana Task
+      comment: Create or update tasks in a connected Asana workspace/project with at_most_once delivery semantics.
+      icon: tabler:checklist
+    binding: kickside.asana.sink:asana_task_sink
+    operations:
+      upsert: {}
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: asana
+      workspace_gid:
+        picker: wc-schema-form
+        required: false
+        title: Workspace GID
+        description: Optional pinned Asana Workspace numeric GID (falls back to connection default_workspace_gid).
+      project_gid:
+        picker: wc-schema-form
+        required: false
+        title: Project GID
+        description: Optional pinned Asana Project numeric GID for newly created tasks.
+      section_gid:
+        picker: wc-schema-form
+        required: false
+        title: Section GID
+        description: Optional Asana Section numeric GID within project_gid for newly created tasks.
+    input_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Task title (required when creating a new task)." },
+          "notes": { "type": "string", "maxLength": 65536, "description": "Optional task description." },
+          "assignee": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Optional assignee user numeric GID or 'me'." },
+          "due_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Optional due date (YYYY-MM-DD)." },
+          "start_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Optional start date (YYYY-MM-DD)." },
+          "completed": { "type": "boolean", "description": "Optional completion status." },
+          "workspace_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional Asana Workspace numeric GID (cannot override pinned config.workspace_gid)." },
+          "project_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional Asana Project numeric GID (cannot override pinned config.project_gid)." },
+          "section_gid": { "type": "string", "pattern": "^[0-9]+$", "maxLength": 64, "description": "Optional Asana Section numeric GID (cannot override pinned config.section_gid)." }
+        }
+      }
+    output_schema: |-
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": { "type": "boolean" },
+          "result": { "type": "string", "enum": ["created", "updated", "noop"] },
+          "dest_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entity": { "type": "string", "const": "task" },
+              "workspace_gid": { "type": "string" },
+              "gid": { "type": "string" }
+            },
+            "required": ["entity", "workspace_gid", "gid"]
+          },
+          "dest_version": { "type": "string", "description": "Fixed-width UTC RFC3339NANO modified_at version." },
+          "retry_after_ms": { "type": "integer", "minimum": 0 },
+          "error": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" },
+              "retriable": { "type": "boolean" },
+              "scope": { "type": "string" }
+            },
+            "required": ["code", "message", "retriable", "scope"]
+          }
+        },
+        "required": ["success"]
+      }

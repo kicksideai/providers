@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.asana.oauth
+entries:
+  - name: client_id
+    kind: env.variable
+    variable: ASANA_CLIENT_ID
+    meta:
+      private: true
+      comment: Asana OAuth 2.0 application client ID.
+
+  - name: client_secret
+    kind: env.variable
+    variable: ASANA_CLIENT_SECRET
+    meta:
+      private: true
+      comment: Asana OAuth 2.0 application client secret.
+
+  - name: validate_client_id
+    kind: function.lua
+    meta:
+      comment: Validates Asana OAuth client_id setting.
+    source: file://validate_settings.lua
+    method: validate_client_id
+
+  - name: validate_client_secret
+    kind: function.lua
+    meta:
+      comment: Validates Asana OAuth client_secret setting.
+    source: file://validate_settings.lua
+    method: validate_client_secret
+
+  - name: validate_access_mode
+    kind: function.lua
+    meta:
+      comment: Validates Asana workspace access_mode setting (read_only or read_write).
+    source: file://validate_settings.lua
+    method: validate_access_mode
+
+  - name: validate_default_workspace_gid
+    kind: function.lua
+    meta:
+      comment: Validates Asana default_workspace_gid numeric GID setting.
+    source: file://validate_settings.lua
+    method: validate_default_workspace_gid
+
+  - name: validate_allowed_workspace_gids
+    kind: function.lua
+    meta:
+      comment: Validates comma-separated Asana allowed_workspace_gids numeric GID list.
+    source: file://validate_settings.lua
+    method: validate_allowed_workspace_gids
+
+  - name: validate_allowed_project_gids
+    kind: function.lua
+    meta:
+      comment: Validates comma-separated Asana allowed_project_gids numeric GID list.
+    source: file://validate_settings.lua
+    method: validate_allowed_project_gids
+
+  - name: validate_timeout_seconds
+    kind: function.lua
+    meta:
+      comment: Validates Asana workspace timeout_seconds setting (5-120).
+    source: file://validate_settings.lua
+    method: validate_timeout_seconds
+
+  - name: validate_webhook_secret
+    kind: function.lua
+    meta:
+      comment: Validates Asana workspace webhook_secret secret setting.
+    source: file://validate_settings.lua
+    method: validate_webhook_secret
+
+  - name: setting_client_id
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.asana.oauth
+    key: client_id
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: OAuth client ID
+    order: 10
+    description: Asana OAuth 2.0 application client ID.
+    scope: global
+    editable: true
+    validate_func: kickside.asana.oauth:validate_client_id
+
+  - name: setting_client_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.asana.oauth
+    key: client_secret
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: OAuth client secret
+    order: 20
+    description: Asana OAuth 2.0 application client secret.
+    scope: global
+    editable: true
+    validate_func: kickside.asana.oauth:validate_client_secret
+
+  - name: setting_access_mode
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.asana.oauth
+    key: access_mode
+    value_type: string
+    default: read_only
+    title: Default access mode
+    order: 30
+    description: Workspace-level access mode ceiling for Asana connections (read_only or read_write). Setting read_only acts as a global kill-switch across all Asana connections.
+    scope: global
+    editable: true
+    validate_func: kickside.asana.oauth:validate_access_mode
+    schema:
+      type: string
+      enum:
+        - read_only
+        - read_write
+
+  - name: setting_default_workspace_gid
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.asana.oauth
+    key: default_workspace_gid
+    value_type: string
+    default: ''
+    title: Default Asana workspace GID
+    order: 40
+    description: Optional default Asana Workspace numeric GID used when a connection accesses multiple workspaces.
+    scope: global
+    editable: true
+    validate_func: kickside.asana.oauth:validate_default_workspace_gid
+
+  - name: setting_allowed_workspace_gids
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.asana.oauth
+    key: allowed_workspace_gids
+    value_type: string
+    default: ''
+    title: Allowed workspace GIDs
+    order: 50
+    description: Optional comma-separated allowlist of Asana Workspace numeric GIDs. Leave empty to permit all authorized workspaces.
+    scope: global
+    editable: true
+    validate_func: kickside.asana.oauth:validate_allowed_workspace_gids
+
+  - name: setting_allowed_project_gids
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.asana.oauth
+    key: allowed_project_gids
+    value_type: string
+    default: ''
+    title: Allowed project GIDs
+    order: 60
+    description: Optional comma-separated allowlist of Asana Project numeric GIDs. Leave empty to permit all projects in allowed workspaces.
+    scope: global
+    editable: true
+    validate_func: kickside.asana.oauth:validate_allowed_project_gids
+
+  - name: setting_timeout_seconds
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.asana.oauth
+    key: timeout_seconds
+    value_type: string
+    default: '30'
+    title: Request timeout (seconds)
+    order: 70
+    description: Outbound HTTP request timeout in seconds for Asana API calls (5 to 120).
+    scope: global
+    editable: true
+    validate_func: kickside.asana.oauth:validate_timeout_seconds
+
+  - name: setting_webhook_secret
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+    namespace: kickside.asana.oauth
+    key: webhook_secret
+    value_type: secret
+    read_access: admin
+    default: ''
+    title: Webhook secret (X-Hook-Secret)
+    order: 80
+    description: Optional Asana webhook signing secret obtained during the X-Hook-Secret handshake for constant-time HMAC-SHA256 X-Hook-Signature verification.
+    scope: global
+    editable: true
+    validate_func: kickside.asana.oauth:validate_webhook_secret
+
+  - name: provider
+    kind: registry.entry
+    meta:
+      type: component
+      title: Asana
+      comment: Authorize Asana REST API v1.0 with OAuth 2.0 (PKCE).
+      group: Productivity
+      tags:
+        - asana
+        - projects
+        - tasks
+        - productivity
+        - oauth
+      class:
+        - connection
+        - oauth_connection
+      component:
+        icon: tabler:checklist
+      oauth_provider: asana
+    description: Connect Asana with OAuth 2.0.
+    component_contract_id: kickside.oauth:oauth_connection
+    connector_contract:
+      implementation_id: kickside.oauth:base_connector
+      context_values:
+        oauth_authorization_endpoint: https://app.asana.com/-/oauth_authorize
+        oauth_token_endpoint: https://app.asana.com/-/oauth_token
+        oauth_client_id_env: kickside.asana.oauth:client_id
+        oauth_client_secret_env: kickside.asana.oauth:client_secret
+        oauth_client_id_setting: kickside.asana.oauth:client_id
+        oauth_client_secret_setting: kickside.asana.oauth:client_secret
+        oauth_use_pkce: true
+        oauth_pkce_method: S256
+        oauth_token_auth_method: client_secret_post
+        oauth_token_body_encoding: form
+        oauth_scope_separator: ' '
+        oauth_extra_auth_params: {}
+    default_scopes:
+      - workspaces:read
+      - projects:read
+      - tasks:read
+      - tasks:write
+      - stories:read
+      - stories:write
+      - users:read
+      - tags:read
+    available_scopes:
+      - name: Workspaces (read)
+        description: List and inspect Asana workspaces accessible to the authorized user.
+        scope: workspaces:read
+      - name: Projects (read)
+        description: Read Asana projects, sections, and project metadata.
+        scope: projects:read
+      - name: Projects (write)
+        description: Create or update Asana projects (optional).
+        scope: projects:write
+      - name: Tasks (read)
+        description: Read, list, and search Asana tasks and subtasks.
+        scope: tasks:read
+      - name: Tasks (write)
+        description: Create, update, and move Asana tasks across projects and sections.
+        scope: tasks:write
+      - name: Stories (read)
+        description: Read comments and activity stories on Asana tasks.
+        scope: stories:read
+      - name: Stories (write)
+        description: Post comment stories on Asana tasks.
+        scope: stories:write
+      - name: Users (read)
+        description: Read Asana user profiles and workspace member directories.
+        scope: users:read
+      - name: Tags (read)
+        description: Read Asana tags within workspaces.
+        scope: tags:read
+
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: asana
+    title: Asana
+    icon: tabler:checklist
+    group: Integrations
+    order: 55
+    namespace: kickside.asana.oauth
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.asana.oauth
+      title: Asana
+      icon: tabler:checklist
+      help: Asana OAuth 2.0 application credentials and workspace guardrails (access mode, default workspace GID, workspace/project GID allowlists, request timeout, and webhook secret).
