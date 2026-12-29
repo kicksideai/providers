@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: datadog-test
+type: application
+description: Standalone Datadog REST API v1/v2 contract, SSRF, tag-allowlist, read-only enforcement, 64-bit ID preservation, pullable source, composite monitor triage block, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy

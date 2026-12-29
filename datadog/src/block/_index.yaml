@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.datadog.block
+entries:
+  - name: triage_monitor
+    kind: library.lua
+    meta:
+      comment: Composite Datadog monitor triage pipeline fetching monitor state and recent related events, routing to alert, warn, no_data, ok, or failed ports.
+    source: file://triage_monitor.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.datadog.client:service
+
+  - name: triage_monitor_fn
+    kind: function.lua
+    security:
+      policies:
+        - kickside.datadog.security:secret_context_dispatch
+        - kickside.datadog.security:secret_context_read
+        - kickside.datadog.security:provider_http_egress_policy
+        - kickside.datadog.security:deny_private_http
+        - kickside.datadog.security:deny_plain_http
+        - kickside.datadog.security:deny_metadata_http
+    meta:
+      comment: Execution function for kickside.datadog.block:block.triage_monitor.
+    source: file://triage_monitor.lua
+    method: run
+    modules: [ctx, time]
+    imports:
+      service: kickside.datadog.client:service
+
+  - name: block.triage_monitor
+    kind: registry.entry
+    meta:
+      type: kickside.block
+      public: true
+      title: Datadog Monitor Triage
+      description: Fetches a Datadog monitor and recent related events, routing cleanly to alert, warn, no_data, ok, or failed ports with a ready-to-route Markdown triage brief.
+    data:
+      block:
+        api_version: kickside.block/v1
+        input:
+          type: object
+          additionalProperties: false
+          required: [monitor_id]
+          properties:
+            monitor_id: { type: [string, integer] }
+            connection_id: { type: string }
+            lookback_minutes: { type: integer, minimum: 5, maximum: 1440 }
+        config:
+          type: object
+          additionalProperties: false
+          properties:
+            connection_id: { type: string, title: Datadog connection }
+            lookback_minutes: { type: integer, title: Recent events lookback window (minutes), default: 60, minimum: 5, maximum: 1440 }
+            include_recent_events: { type: boolean, title: Fetch recent related Datadog events, default: true }
+        output:
+          type: object
+          additionalProperties: false
+          required: [state, recommended_action, monitor, recent_events, enrichment_warnings, triage_markdown]
+          properties:
+            state: { type: string, enum: [alert, warn, no_data, ok] }
+            recommended_action: { type: string, enum: [page_and_investigate, investigate, check_telemetry, inspect_monitor, no_action] }
+            monitor: { type: object, additionalProperties: true }
+            recent_events: { type: array, items: { type: object, additionalProperties: true } }
+            enrichment_warnings: { type: array, items: { type: string } }
+            triage_markdown: { type: string }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+        ports:
+          - { id: alert, label: Alert, direction: out, condition: "output.state == 'alert'" }
+          - { id: warn, label: Warning, direction: out, condition: "output.state == 'warn'" }
+          - { id: no_data, label: No Data, direction: out, condition: "output.state == 'no_data'" }
+          - { id: ok, label: OK, direction: out, condition: "output.state == 'ok'" }
+          - { id: failed, label: Failed, direction: out }
+        presentation:
+          category: Observability
+          icon: tabler:activity-heartbeat
+          hue: purple
+          blurb: Enriches a Datadog monitor with recent related events and routes alert, warn, no_data, or ok outcomes to PagerDuty, Slack, Work, or Inbox Reviews.
+        execution:
+          kind: function
+          function_id: kickside.datadog.block:triage_monitor_fn

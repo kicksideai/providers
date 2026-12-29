@@ -429,6 +429,16 @@
         "proxmox/.wippy",
         "proxmox/wippy.lock"
       ]
+    },
+    "datadog": {
+      "component": "datadog",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "datadog/test",
+        "datadog/.wippy",
+        "datadog/wippy.lock"
+      ]
     }
   }
 }

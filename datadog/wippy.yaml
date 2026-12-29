@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: datadog
+type: plugin
+description: "Connect Datadog observability via REST API v1 and v2 with typed client contract, tag allowlist guardrails, approval-gated monitor/downtime/event actions, pullable automation sources, and composite monitor triage workflow block."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - datadog
+  - observability
+  - monitoring
+  - metrics
+  - logs
+  - slo
+  - incidents
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

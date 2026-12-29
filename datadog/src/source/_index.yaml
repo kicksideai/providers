@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.datadog.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Datadog monitors (complete inventory) and events (delta stream with overlap lookback).
+    source: file://pull_core.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.datadog.client:service
+
+  - name: pull_monitors
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.datadog.security:secret_context_dispatch
+        - kickside.datadog.security:secret_context_read
+        - kickside.datadog.security:provider_http_egress_policy
+        - kickside.datadog.security:deny_private_http
+        - kickside.datadog.security:deny_plain_http
+        - kickside.datadog.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for Datadog monitors complete inventory.
+    source: file://pull.lua
+    method: pull_monitors
+    imports:
+      pull_core: kickside.datadog.source:pull_core
+
+  - name: pull_monitors_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Reconcile key listing for Datadog monitors.
+    source: file://pull.lua
+    method: pull_monitors_keys
+    imports:
+      pull_core: kickside.datadog.source:pull_core
+
+  - name: pull_events
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: kickside.data:pullable.pull for Datadog events rolling delta stream.
+    source: file://pull.lua
+    method: pull_events
+    imports:
+      pull_core: kickside.datadog.source:pull_core
+
+  - name: datadog_monitors_source
+    kind: contract.binding
+    meta:
+      title: Datadog Monitors
+      icon: tabler:activity-heartbeat
+      comment: Pull complete Datadog monitor inventory with reconciliation keys and exact 64-bit monitor IDs.
+      provider: datadog
+      group: Observability
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.datadog.source:pull_monitors
+
+  - name: datadog_events_source
+    kind: contract.binding
+    meta:
+      title: Datadog Events
+      icon: tabler:bell-ringing
+      comment: Stream Datadog events incrementally with RFC3339 backfill_since and overlap lookback for late-ingested events.
+      provider: datadog
+      group: Observability
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.datadog.source:pull_events
+
+  - name: datadog_monitors
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Datadog Monitors
+      comment: Sync Datadog monitor inventory and alert state changes into Dashboards, Work, or alerting flows.
+      icon: tabler:activity-heartbeat
+    binding: kickside.datadog.source:datadog_monitors_source
+    reconcile:
+      pull_keys: kickside.datadog.source:pull_monitors_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: datadog
+        title: Datadog connection
+      group_states:
+        picker: wc-schema-form
+        required: false
+        title: Group states
+        description: Optional comma-separated monitor states (alert, warn, no data, ok).
+      name:
+        picker: wc-schema-form
+        required: false
+        title: Name filter
+        description: Optional substring filter on monitor name.
+      tags:
+        picker: wc-schema-form
+        required: false
+        title: Scope tags
+        description: Optional comma-separated scope tags filter.
+      monitor_tags:
+        picker: wc-schema-form
+        required: false
+        title: Monitor tags
+        description: Optional comma-separated monitor tags filter.
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "const": "datadog" },
+          "site": { "type": "string" },
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "type": { "type": "string" },
+          "query": { "type": "string" },
+          "overall_state": { "type": "string" },
+          "overall_state_modified": { "type": ["string", "null"] },
+          "priority": { "type": ["number", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "multi": { "type": "boolean" },
+          "created": { "type": ["string", "null"] },
+          "modified": { "type": ["string", "null"] },
+          "content": { "type": "string" },
+          "content_type": { "type": "string" }
+        },
+        "required": ["provider", "site", "id", "name", "type", "query", "overall_state", "tags", "multi", "content", "content_type"]
+      }
+
+  - name: datadog_events
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Datadog Events
+      comment: Watch Datadog alert, deploy, and incident events as a rolling delta stream.
+      icon: tabler:bell-ringing
+    binding: kickside.datadog.source:datadog_events_source
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: datadog
+        title: Datadog connection
+      tags:
+        picker: wc-schema-form
+        required: false
+        title: Tags filter
+        description: Optional comma-separated Datadog tags filter.
+      priority:
+        picker: wc-schema-form
+        required: false
+        title: Priority
+        description: Optional event priority filter (normal or low).
+      sources:
+        picker: wc-schema-form
+        required: false
+        title: Sources
+        description: Optional comma-separated Datadog event sources filter.
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional RFC3339 timestamp (e.g. 2026-01-01T00:00:00Z) bounding initial event backfill.
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "const": "datadog" },
+          "site": { "type": "string" },
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "text": { "type": "string" },
+          "date_happened": { "type": ["number", "null"] },
+          "alert_type": { "type": ["string", "null"] },
+          "priority": { "type": ["string", "null"] },
+          "source": { "type": ["string", "null"] },
+          "host": { "type": ["string", "null"] },
+          "monitor_id": { "type": ["string", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "url": { "type": ["string", "null"] },
+          "content": { "type": "string" },
+          "content_type": { "type": "string" }
+        },
+        "required": ["provider", "site", "id", "title", "text", "tags", "content", "content_type"]
+      }
