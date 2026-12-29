@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.supabase.connection
+entries:
+  - name: connection
+    kind: contract.binding
+    meta:
+      read_access: admin
+      secret_fields:
+        - { path: [api_key], type: string }
+      title: Supabase
+      comment: Connect a Supabase project (PostgREST, Storage, Auth Admin, and Edge Functions) with table and bucket allowlists, read-only default mode, pullable table sync, and idempotent writable table sink.
+      icon: tabler:database
+      provider: supabase
+      group: Data
+      tags: [supabase, postgres, postgrest, storage, auth, edge-functions, database]
+      class:
+        - connection
+      credential_schema:
+        version: '1.0'
+        submit_label: Connect
+        fields:
+          - key: project_ref
+            label: Project reference
+            type: text
+            required: true
+            placeholder: abcdefghijklmnopqrst
+            help: Supabase project reference (the subdomain in https://<project_ref>.supabase.co; lowercase letters, digits, and hyphens).
+          - key: api_key
+            label: Supabase API key
+            type: password
+            required: true
+            placeholder: sb_publishable_... or sb_secret_...
+            help: Supabase API key (publishable/anon key for RLS-scoped reads, or secret/service_role key for full server-side administration and sync). Sent strictly in apikey and Authorization Bearer headers.
+          - key: default_schema
+            label: Default PostgreSQL schema
+            type: text
+            required: false
+            default: public
+            placeholder: public
+            help: Default exposed PostgreSQL schema sent via Accept-Profile and Content-Profile headers when non-default.
+          - key: access_mode
+            label: Access mode
+            type: select
+            required: false
+            default: read_only
+            options:
+              - { value: read_only, label: "Read-only (recommended for querying, storage reads, and table sync sources)" }
+              - { value: read_write, label: "Read & write (allows approval-gated row mutations, RPCs, Edge Functions, storage deletes, and table sink writes)" }
+            help: Controls whether mutating operations are permitted on this connection.
+          - key: allowed_tables
+            label: Allowed tables / views / RPCs
+            type: text
+            required: false
+            placeholder: orders, customers, analytics.events, get_order_summary
+            help: Optional comma-separated allowlist of PostgREST table, view, and RPC names (unqualified names bind strictly to default_schema; use schema.table for other schemas). Enforced across all reads, embedded joins, writes, RPCs, pullable sources, and writable sinks. Leave empty to allow all exposed tables/RPCs.
+          - key: allowed_buckets
+            label: Allowed Storage buckets
+            type: text
+            required: false
+            placeholder: public-assets, invoices
+            help: Optional comma-separated allowlist of Supabase Storage bucket names enforced across all bucket and object reads and deletes. Leave empty to allow all accessible buckets.
+          - key: timeout_seconds
+            label: Request timeout (seconds)
+            type: text
+            required: false
+            advanced: true
+            default: "15"
+            placeholder: "15"
+            help: HTTP request timeout in seconds (5–120, parsed as integer).
+    contracts:
+      - contract: kickside.contract:component
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.supabase.connection:get_status
+      - contract: kickside.connection:connection
+        context_required:
+          - component_id
+        methods:
+          get_status: kickside.supabase.connection:get_status
+          test_connection: kickside.supabase.connection:test_connection
+          discover_resources: kickside.supabase.connection:discover_resources
+      - contract: kickside.contract:deletable
+        context_required:
+          - component_id
+        methods:
+          delete: kickside.supabase.connection:delete
+      - contract: kickside.supabase:client
+        context_required:
+          - component_id
+        methods:
+          list_tables: kickside.supabase.connection:list_tables
+          select_rows: kickside.supabase.connection:select_rows
+          call_rpc_readonly: kickside.supabase.connection:call_rpc_readonly
+          list_buckets: kickside.supabase.connection:list_buckets
+          list_objects: kickside.supabase.connection:list_objects
+          create_signed_url: kickside.supabase.connection:create_signed_url
+          list_auth_users: kickside.supabase.connection:list_auth_users
+          insert_rows: kickside.supabase.connection:insert_rows
+          update_rows: kickside.supabase.connection:update_rows
+          delete_rows: kickside.supabase.connection:delete_rows
+          call_rpc: kickside.supabase.connection:call_rpc
+          invoke_edge_function: kickside.supabase.connection:invoke_edge_function
+          delete_objects: kickside.supabase.connection:delete_objects
+
+  - name: get_status
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: get_status
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: delete
+    kind: function.lua
+    source: file://lifecycle.lua
+    method: delete
+    imports:
+      base: kickside.connection:base_connection
+
+  - name: test_connection
+    kind: function.lua
+    security: &conn_http_security
+      policies:
+        - kickside.supabase.security:secret_context_dispatch
+        - kickside.supabase.security:secret_context_read
+        - kickside.supabase.security:provider_http_egress_policy
+        - kickside.supabase.security:deny_private_http
+        - kickside.supabase.security:deny_plain_http
+        - kickside.supabase.security:deny_metadata_http
+    source: file://connection.lua
+    method: test_connection
+    modules: [ctx]
+    imports: &conn_imports
+      base: kickside.connection:base_connection
+      service: kickside.supabase.client:service
+
+  - { name: discover_resources, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: discover_resources, modules: [ctx], imports: *conn_imports }
+  - { name: list_tables, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_tables, modules: [ctx], imports: *conn_imports }
+  - { name: select_rows, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: select_rows, modules: [ctx], imports: *conn_imports }
+  - { name: call_rpc_readonly, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: call_rpc_readonly, modules: [ctx], imports: *conn_imports }
+  - { name: list_buckets, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_buckets, modules: [ctx], imports: *conn_imports }
+  - { name: list_objects, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_objects, modules: [ctx], imports: *conn_imports }
+  - { name: create_signed_url, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: create_signed_url, modules: [ctx], imports: *conn_imports }
+  - { name: list_auth_users, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: list_auth_users, modules: [ctx], imports: *conn_imports }
+  - { name: insert_rows, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: insert_rows, modules: [ctx], imports: *conn_imports }
+  - { name: update_rows, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: update_rows, modules: [ctx], imports: *conn_imports }
+  - { name: delete_rows, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: delete_rows, modules: [ctx], imports: *conn_imports }
+  - { name: call_rpc, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: call_rpc, modules: [ctx], imports: *conn_imports }
+  - { name: invoke_edge_function, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: invoke_edge_function, modules: [ctx], imports: *conn_imports }
+  - { name: delete_objects, kind: function.lua, security: *conn_http_security, source: file://connection.lua, method: delete_objects, modules: [ctx], imports: *conn_imports }

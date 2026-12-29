@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.supabase
+entries:
+  - name: definition
+    kind: ns.definition
+    readme: file://README.md
+    meta:
+      title: KickSide Supabase
+      comment: Supabase project connector (PostgREST, Storage, Auth Admin, Edge Functions) with typed kickside.supabase:client contract, read-only default, table/bucket allowlists, approval-gated data & operator tools, keyset-paginated pullable table source, and idempotent writable table sink.
+
+  - name: dep.kickside.component
+    kind: ns.dependency
+    component: kickside/component
+    version: '>=0.3.23'
+
+  - name: dep.kickside.connection
+    kind: ns.dependency
+    component: kickside/connection
+    version: '>=0.5.15'
+
+  - name: dep.kickside.contract
+    kind: ns.dependency
+    component: kickside/contract
+    version: '>=0.3.16'
+
+  - name: endpoints
+    kind: registry.entry
+    meta:
+      type: kickside.connection:endpoints
+      comment: Instance endpoints resolved from namespace requirements.
+    endpoints:
+      api: https://{project_ref}.supabase.co
+
+  - name: endpoint_api
+    kind: ns.requirement
+    meta:
+      comment: Instance Supabase API origin override for local/test environments. Production egress remains strictly pinned to *.supabase.co via provider_http_egress_policy, and unit tests mock api._http.
+      description: Instance Supabase API origin override for local/test environments (production egress stays pinned to *.supabase.co via provider_http_egress_policy).
+    default: https://{project_ref}.supabase.co
+    targets:
+      - entry: kickside.supabase:endpoints
+        path: .endpoints.api
+
+  - name: client
+    kind: contract.definition
+    meta:
+      comment: Typed Supabase client contract bound to a Supabase connection component so downstream modules invoke PostgREST, Storage, Auth Admin, and Edge Functions without ever reading the raw API key.
+    methods:
+      - name: list_tables
+        description: List PostgREST tables, views, columns, and exposed RPCs from the OpenAPI spec (enforcing allowed_tables).
+      - name: select_rows
+        description: Query rows from an allowed PostgREST table or view with select projection, validated filters, ordering, limit, offset, and exact total_count.
+      - name: call_rpc_readonly
+        description: Invoke an exposed read-only PostgreSQL RPC via GET /rest/v1/rpc/<fn> (enforcing allowed_tables).
+      - name: list_buckets
+        description: List Supabase Storage buckets (enforcing allowed_buckets).
+      - name: list_objects
+        description: List objects inside an allowed Supabase Storage bucket with optional prefix, search, limit, and offset.
+      - name: create_signed_url
+        description: Create a bounded time-limited signed URL for an object in an allowed Supabase Storage bucket.
+      - name: list_auth_users
+        description: List Supabase Auth users via /auth/v1/admin/users with sensitive password/token fields stripped.
+      - name: insert_rows
+        description: Insert or upsert rows into an allowed PostgREST table (requires WRITE access and read_write access_mode).
+      - name: update_rows
+        description: Update rows in an allowed PostgREST table matching mandatory non-empty filters (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: delete_rows
+        description: Delete rows in an allowed PostgREST table matching mandatory non-empty filters (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: call_rpc
+        description: Invoke a mutating PostgreSQL RPC via POST /rest/v1/rpc/<fn> (requires WRITE access, read_write access_mode, allowed_tables compliance, and confirm=true).
+      - name: invoke_edge_function
+        description: Invoke a Supabase Edge Function via POST /functions/v1/<function_name> (requires WRITE access, read_write access_mode, and confirm=true).
+      - name: delete_objects
+        description: Delete objects inside an allowed Supabase Storage bucket (requires WRITE access, read_write access_mode, traversal-free paths, and confirm=true).

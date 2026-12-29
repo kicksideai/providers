@@ -1,0 +1,564 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.supabase.traits
+entries:
+  - name: supabase_reader
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Supabase Reader
+      icon: tabler:database
+      comment: Inspect Supabase PostgREST tables/views, query rows, invoke read-only GET RPCs, browse Storage buckets/objects, generate signed URLs, and inspect sanitized Auth users (strictly read-only).
+      tags: [supabase, postgres, postgrest, storage, auth, read-only]
+      provider: supabase
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Supabase connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Use supabase_list_tables, supabase_select_rows, supabase_call_rpc_readonly,
+      supabase_list_buckets, supabase_list_objects, supabase_create_signed_url, and
+      supabase_list_auth_users to inspect Supabase database tables, Storage assets,
+      and Auth users. Start with supabase_list_tables to discover exposed table schemas,
+      columns, and RPCs before calling supabase_select_rows with explicit select columns,
+      PostgREST filters (e.g. {"status": "eq.open"}), order, and bounded limits.
+      All tools in this capability are strictly read-only.
+    tools:
+      - kickside.supabase.traits:list_tables_tool
+      - kickside.supabase.traits:select_rows_tool
+      - kickside.supabase.traits:call_rpc_readonly_tool
+      - kickside.supabase.traits:list_buckets_tool
+      - kickside.supabase.traits:list_objects_tool
+      - kickside.supabase.traits:create_signed_url_tool
+      - kickside.supabase.traits:list_auth_users_tool
+
+  - name: supabase_data_writer
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Supabase Data Writer
+      icon: tabler:database-edit
+      comment: Inspect Supabase projects plus perform approval-gated PostgREST row inserts/upserts, filtered updates, filtered deletes, and mutating RPC invocations.
+      tags: [supabase, postgres, postgrest, data-writer, rpc]
+      provider: supabase
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Supabase connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Always inspect target tables with supabase_list_tables and preview affected rows
+      with supabase_select_rows before proposing any data mutation. Every write tool
+      (supabase_insert_rows, supabase_update_rows, supabase_delete_rows, supabase_call_rpc)
+      requires explicit human approval, WRITE access, a connection configured with
+      access_mode = read_write, and compliance with allowed_tables. Row updates and
+      deletes strictly require non-empty PostgREST filters AND confirm = true; mutating
+      RPC calls also require confirm = true.
+    tools:
+      - kickside.supabase.traits:list_tables_tool
+      - kickside.supabase.traits:select_rows_tool
+      - kickside.supabase.traits:call_rpc_readonly_tool
+      - kickside.supabase.traits:list_buckets_tool
+      - kickside.supabase.traits:list_objects_tool
+      - kickside.supabase.traits:create_signed_url_tool
+      - kickside.supabase.traits:list_auth_users_tool
+      - kickside.supabase.traits:insert_rows_tool
+      - kickside.supabase.traits:update_rows_tool
+      - kickside.supabase.traits:delete_rows_tool
+      - kickside.supabase.traits:call_rpc_tool
+
+  - name: supabase_operator
+    kind: registry.entry
+    meta:
+      type: agent.trait
+      public: true
+      title: Supabase Operator
+      icon: tabler:database-cog
+      comment: Full Supabase read inspection plus approval-gated PostgREST row writes, mutating RPCs, Edge Function invocations, and Storage object deletions.
+      tags: [supabase, postgres, postgrest, storage, edge-functions, operations]
+      provider: supabase
+      web_component: kickside-connection-trait-picker
+      context_schema:
+        type: object
+        properties:
+          connection_id:
+            type: string
+            description: Supabase connection component ID selected by the connection trait picker.
+        additionalProperties: false
+    prompt: |
+      Inspect exposed tables, rows, and Storage objects before proposing any Supabase
+      write or operational action. All write tools (supabase_insert_rows,
+      supabase_update_rows, supabase_delete_rows, supabase_call_rpc,
+      supabase_invoke_edge_function, supabase_delete_objects) require human approval,
+      WRITE access, access_mode = read_write, and compliance with allowed_tables and
+      allowed_buckets. Row updates/deletes require non-empty filters plus confirm = true;
+      mutating RPCs, Edge Function invocations, and Storage object deletions also require
+      confirm = true.
+    tools:
+      - kickside.supabase.traits:list_tables_tool
+      - kickside.supabase.traits:select_rows_tool
+      - kickside.supabase.traits:call_rpc_readonly_tool
+      - kickside.supabase.traits:list_buckets_tool
+      - kickside.supabase.traits:list_objects_tool
+      - kickside.supabase.traits:create_signed_url_tool
+      - kickside.supabase.traits:list_auth_users_tool
+      - kickside.supabase.traits:insert_rows_tool
+      - kickside.supabase.traits:update_rows_tool
+      - kickside.supabase.traits:delete_rows_tool
+      - kickside.supabase.traits:call_rpc_tool
+      - kickside.supabase.traits:invoke_edge_function_tool
+      - kickside.supabase.traits:delete_objects_tool
+
+  - name: preset.reader
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Supabase Reader
+      comment: Read-only MCP access to Supabase PostgREST tables, read-only RPCs, Storage buckets/objects/signed URLs, and sanitized Auth users.
+      tool_ids:
+        - kickside.supabase.traits:list_tables_tool
+        - kickside.supabase.traits:select_rows_tool
+        - kickside.supabase.traits:call_rpc_readonly_tool
+        - kickside.supabase.traits:list_buckets_tool
+        - kickside.supabase.traits:list_objects_tool
+        - kickside.supabase.traits:create_signed_url_tool
+        - kickside.supabase.traits:list_auth_users_tool
+
+  - name: preset.data_writer
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Supabase Data Writer
+      comment: Supabase read inspection plus approval-gated PostgREST row insert/upsert, filtered update, filtered delete, and mutating RPC tools.
+      tool_ids:
+        - kickside.supabase.traits:list_tables_tool
+        - kickside.supabase.traits:select_rows_tool
+        - kickside.supabase.traits:call_rpc_readonly_tool
+        - kickside.supabase.traits:list_buckets_tool
+        - kickside.supabase.traits:list_objects_tool
+        - kickside.supabase.traits:create_signed_url_tool
+        - kickside.supabase.traits:list_auth_users_tool
+        - kickside.supabase.traits:insert_rows_tool
+        - kickside.supabase.traits:update_rows_tool
+        - kickside.supabase.traits:delete_rows_tool
+        - kickside.supabase.traits:call_rpc_tool
+
+  - name: preset.operator
+    kind: registry.entry
+    meta:
+      type: mcp.preset
+      title: Supabase Operator
+      comment: Full Supabase read inspection plus all approval-gated PostgREST writes, mutating RPCs, Edge Function invocations, and Storage object deletions.
+      tool_ids:
+        - kickside.supabase.traits:list_tables_tool
+        - kickside.supabase.traits:select_rows_tool
+        - kickside.supabase.traits:call_rpc_readonly_tool
+        - kickside.supabase.traits:list_buckets_tool
+        - kickside.supabase.traits:list_objects_tool
+        - kickside.supabase.traits:create_signed_url_tool
+        - kickside.supabase.traits:list_auth_users_tool
+        - kickside.supabase.traits:insert_rows_tool
+        - kickside.supabase.traits:update_rows_tool
+        - kickside.supabase.traits:delete_rows_tool
+        - kickside.supabase.traits:call_rpc_tool
+        - kickside.supabase.traits:invoke_edge_function_tool
+        - kickside.supabase.traits:delete_objects_tool
+
+  # ─── Read-only tools (state.read) ───────────────────────────────────
+  - name: list_tables_tool
+    kind: function.lua
+    security: &tool_security
+      policies:
+        - kickside.supabase.security:secret_context_dispatch
+        - kickside.supabase.security:secret_context_read
+        - kickside.supabase.security:provider_http_egress_policy
+        - kickside.supabase.security:deny_private_http
+        - kickside.supabase.security:deny_plain_http
+        - kickside.supabase.security:deny_metadata_http
+    meta:
+      type: tool
+      public: true
+      title: List Supabase Tables
+      llm_alias: supabase_list_tables
+      llm_description: List exposed Supabase PostgREST tables, views, columns, and RPCs from the OpenAPI spec (filtered by allowed_tables). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "schema": { "type": "string", "description": "Optional PostgreSQL schema override (defaults to connection default_schema)." },
+            "include_rpcs": { "type": "boolean", "description": "Whether to include exposed RPC functions (default true)." },
+            "query": { "type": "string", "description": "Optional substring filter on table or RPC names." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum tables/RPCs to return (default 100)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_tables
+    modules: [ctx]
+    imports: &tool_imports
+      service: kickside.supabase.client:service
+      tool_result: kickside.contract:tool_result
+
+  - name: select_rows_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Select Supabase Rows
+      llm_alias: supabase_select_rows
+      llm_description: Query rows from an allowed Supabase PostgREST table or view with select projection, validated PostgREST filters (e.g. {"status":"eq.active"}), order, limit (<= 200), offset, and exact total_count. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["table"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "table": { "type": "string", "description": "Target table or view name (must satisfy allowed_tables)." },
+            "schema": { "type": "string", "description": "Optional PostgreSQL schema override." },
+            "select": { "type": "string", "description": "Optional PostgREST select projection (default '*')." },
+            "filters": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional PostgREST filters map, e.g. {\"status\": \"eq.open\", \"amount\": \"gte.100\"}." },
+            "order": { "type": "string", "description": "Optional PostgREST order clause, e.g. 'updated_at.desc,id.asc'." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Maximum rows to return (default 50, max 200)." },
+            "offset": { "type": "integer", "minimum": 0, "description": "Pagination offset (default 0)." }
+          }
+        }
+    source: file://tools.lua
+    method: select_rows
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: call_rpc_readonly_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Call Read-Only Supabase RPC
+      llm_alias: supabase_call_rpc_readonly
+      llm_description: Invoke an exposed read-only PostgreSQL RPC via GET /rest/v1/rpc/<function_name>. Enforces allowed_tables when configured. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["function_name"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "function_name": { "type": "string", "description": "Exposed PostgreSQL RPC function name (must satisfy allowed_tables)." },
+            "schema": { "type": "string", "description": "Optional PostgreSQL schema override." },
+            "params": { "type": "object", "description": "Optional flat scalar parameters passed as GET query parameters." }
+          }
+        }
+    source: file://tools.lua
+    method: call_rpc_readonly
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_buckets_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Supabase Storage Buckets
+      llm_alias: supabase_list_buckets
+      llm_description: List Supabase Storage buckets (filtered by allowed_buckets if configured). Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "query": { "type": "string", "description": "Optional bucket name substring filter." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Maximum buckets to return (default 100)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_buckets
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_objects_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Supabase Storage Objects
+      llm_alias: supabase_list_objects
+      llm_description: List objects inside an allowed Supabase Storage bucket with optional prefix, search, limit, and offset. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Storage bucket ID (must satisfy allowed_buckets)." },
+            "prefix": { "type": "string", "description": "Optional traversal-free folder prefix (default '')." },
+            "search": { "type": "string", "description": "Optional filename search substring." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Maximum objects to return (default 50)." },
+            "offset": { "type": "integer", "minimum": 0, "description": "Pagination offset (default 0)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_objects
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: create_signed_url_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: Create Supabase Signed URL
+      llm_alias: supabase_create_signed_url
+      llm_description: Generate a bounded time-limited signed URL (1–86400s) for a traversal-free object path in an allowed Supabase Storage bucket. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket", "path"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Storage bucket ID (must satisfy allowed_buckets)." },
+            "path": { "type": "string", "description": "Traversal-free object path inside the bucket." },
+            "expires_in": { "type": "integer", "minimum": 1, "maximum": 86400, "description": "Signed URL validity in seconds (default 3600, max 86400)." }
+          }
+        }
+    source: file://tools.lua
+    method: create_signed_url
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: list_auth_users_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      title: List Supabase Auth Users
+      llm_alias: supabase_list_auth_users
+      llm_description: List Supabase Auth users via /auth/v1/admin/users with sensitive password hashes and verification tokens stripped. Read-only.
+      mcp:
+        required_scopes: [state.read]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "page": { "type": "integer", "minimum": 1, "description": "1-based page number (default 1)." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Users per page (default 50, max 100)." }
+          }
+        }
+    source: file://tools.lua
+    method: list_auth_users
+    modules: [ctx]
+    imports: *tool_imports
+
+  # ─── Approval-gated write tools (state.read + state.write) ──────────
+  - name: insert_rows_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Insert Supabase Rows
+      llm_alias: supabase_insert_rows
+      llm_description: Insert or upsert rows into an allowed Supabase PostgREST table (supports upsert=true and on_conflict). Requires human approval, WRITE access, read_write access_mode, and allowed_tables compliance.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["table", "rows"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "table": { "type": "string", "description": "Target table name (must satisfy allowed_tables)." },
+            "schema": { "type": "string", "description": "Optional PostgreSQL schema override." },
+            "rows": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "object" }, "description": "Array of row objects to insert or upsert." },
+            "upsert": { "type": "boolean", "description": "Set true to merge duplicates on conflict." },
+            "on_conflict": { "type": "string", "description": "Optional comma-separated conflict column names for upsert." }
+          }
+        }
+    source: file://tools.lua
+    method: insert_rows
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: update_rows_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Update Supabase Rows
+      llm_alias: supabase_update_rows
+      llm_description: Update rows in an allowed Supabase PostgREST table matching mandatory non-empty filters. Requires human approval, WRITE access, read_write access_mode, non-empty filters, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["table", "filters", "values", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "table": { "type": "string", "description": "Target table name (must satisfy allowed_tables)." },
+            "schema": { "type": "string", "description": "Optional PostgreSQL schema override." },
+            "filters": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" }, "description": "Mandatory non-empty PostgREST filters map preventing full-table updates." },
+            "values": { "type": "object", "minProperties": 1, "description": "Column-value patch object to apply to matching rows." },
+            "confirm": { "type": "boolean", "description": "Must be true to execute the row update." }
+          }
+        }
+    source: file://tools.lua
+    method: update_rows
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: delete_rows_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Delete Supabase Rows
+      llm_alias: supabase_delete_rows
+      llm_description: Delete rows in an allowed Supabase PostgREST table matching mandatory non-empty filters. Requires human approval, WRITE access, read_write access_mode, non-empty filters, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["table", "filters", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "table": { "type": "string", "description": "Target table name (must satisfy allowed_tables)." },
+            "schema": { "type": "string", "description": "Optional PostgreSQL schema override." },
+            "filters": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" }, "description": "Mandatory non-empty PostgREST filters map preventing full-table deletes." },
+            "confirm": { "type": "boolean", "description": "Must be true to execute the row delete." }
+          }
+        }
+    source: file://tools.lua
+    method: delete_rows
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: call_rpc_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Call Supabase RPC
+      llm_alias: supabase_call_rpc
+      llm_description: Invoke a mutating PostgreSQL RPC via POST /rest/v1/rpc/<function_name>. Requires human approval, WRITE access, read_write access_mode, allowed_tables compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["function_name", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "function_name": { "type": "string", "description": "Exposed PostgreSQL RPC function name (must satisfy allowed_tables)." },
+            "schema": { "type": "string", "description": "Optional PostgreSQL schema override." },
+            "params": { "type": "object", "description": "Optional JSON object of RPC parameters." },
+            "confirm": { "type": "boolean", "description": "Must be true to execute the mutating RPC." }
+          }
+        }
+    source: file://tools.lua
+    method: call_rpc
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: invoke_edge_function_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Invoke Supabase Edge Function
+      llm_alias: supabase_invoke_edge_function
+      llm_description: Invoke a Supabase Edge Function via POST /functions/v1/<function_name> with strict slug validation and bounded response. Requires human approval, WRITE access, read_write access_mode, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["function_name", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "function_name": { "type": "string", "description": "Edge Function slug (alphanumeric, underscore, hyphen)." },
+            "body": { "description": "Optional JSON or string request payload." },
+            "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional safe custom request headers (auth/host headers cannot be overridden)." },
+            "confirm": { "type": "boolean", "description": "Must be true to invoke the Edge Function." }
+          }
+        }
+    source: file://tools.lua
+    method: invoke_edge_function
+    modules: [ctx]
+    imports: *tool_imports
+
+  - name: delete_objects_tool
+    kind: function.lua
+    security: *tool_security
+    meta:
+      type: tool
+      public: true
+      approval: { required: true, approve_all: true }
+      title: Delete Supabase Storage Objects
+      llm_alias: supabase_delete_objects
+      llm_description: Delete one or more traversal-free object paths in an allowed Supabase Storage bucket. Requires human approval, WRITE access, read_write access_mode, allowed_buckets compliance, and confirm=true.
+      mcp:
+        required_scopes: [state.read, state.write]
+      input_schema: |-
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket", "paths", "confirm"],
+          "properties": {
+            "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
+            "bucket": { "type": "string", "description": "Storage bucket ID (must satisfy allowed_buckets)." },
+            "paths": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "string" }, "description": "Non-empty list of traversal-free object paths to delete." },
+            "confirm": { "type": "boolean", "description": "Must be true to delete the Storage objects." }
+          }
+        }
+    source: file://tools.lua
+    method: delete_objects
+    modules: [ctx]
+    imports: *tool_imports

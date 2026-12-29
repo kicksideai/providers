@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: kickside.supabase.source
+entries:
+  - name: pull_core
+    kind: library.lua
+    meta:
+      comment: Shared kickside.data:pullable implementation for Supabase table rows with composite keyset pagination and immutable id-ordered reconcile key listing.
+    source: file://pull_core.lua
+    modules: [ctx, time]
+    imports:
+      service: kickside.supabase.client:service
+      url_guard: kickside.supabase.client:url_guard
+      api: kickside.supabase.client:api
+
+  - name: pull_table_rows
+    kind: function.lua
+    security: &source_security
+      policies:
+        - kickside.supabase.security:secret_context_dispatch
+        - kickside.supabase.security:secret_context_read
+        - kickside.supabase.security:provider_http_egress_policy
+        - kickside.supabase.security:deny_private_http
+        - kickside.supabase.security:deny_plain_http
+        - kickside.supabase.security:deny_metadata_http
+    meta:
+      comment: kickside.data:pullable.pull for Supabase table rows using composite (updated_at, id) keyset pagination.
+    source: file://pull.lua
+    method: pull_table_rows
+    imports:
+      pull_core: kickside.supabase.source:pull_core
+
+  - name: pull_table_rows_keys
+    kind: function.lua
+    security: *source_security
+    meta:
+      comment: Reconcile key listing for Supabase table rows ordered by immutable id_column ascending.
+    source: file://pull.lua
+    method: pull_table_rows_keys
+    imports:
+      pull_core: kickside.supabase.source:pull_core
+
+  - name: supabase_table_rows_source
+    kind: contract.binding
+    meta:
+      title: Supabase Table Rows
+      icon: tabler:table
+      comment: Pull rows incrementally from any allowed Supabase PostgREST table using composite (updated_at, id) keyset pagination and exact 64-bit integer ID preservation.
+      provider: supabase
+      group: Data
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods:
+          pull: kickside.supabase.source:pull_table_rows
+
+  - name: supabase_table_rows
+    kind: registry.entry
+    meta:
+      type: kickside.automation.port
+      title: Supabase Table Rows
+      comment: Stream rows from an allowed Supabase table into KickSide syncs, Dashboards, or downstream sinks with stable keyset pagination and reconciliation.
+      icon: tabler:table
+    binding: kickside.supabase.source:supabase_table_rows_source
+    reconcile:
+      pull_keys: kickside.supabase.source:pull_table_rows_keys
+    config_schema:
+      connection_id:
+        picker: kickside-connection-trait-picker
+        role: primary
+        required: true
+        provider: supabase
+        title: Supabase connection
+      table:
+        picker: wc-schema-form
+        required: true
+        title: Table name
+        description: Exposed Supabase PostgREST table or view name (must satisfy connection allowed_tables).
+      schema:
+        picker: wc-schema-form
+        required: false
+        title: Schema
+        description: Optional PostgreSQL schema override (defaults to connection default_schema).
+      id_column:
+        picker: wc-schema-form
+        required: false
+        title: ID column
+        description: Primary key / stable unique ID column name (default 'id').
+      updated_at_column:
+        picker: wc-schema-form
+        required: false
+        title: Updated-at column
+        description: Monotonic timestamp column used for incremental keyset pagination (default 'updated_at').
+      select:
+        picker: wc-schema-form
+        required: false
+        title: Select projection
+        description: Optional PostgREST select projection (default '*').
+      backfill_since:
+        picker: wc-schema-form
+        required: false
+        title: Backfill since
+        description: Optional strict RFC3339 timestamp. Only rows with updated_at >= backfill_since are emitted.
+    output_schema: |
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "const": "supabase" },
+          "schema": { "type": "string" },
+          "table": { "type": "string" },
+          "id_column": { "type": "string" },
+          "updated_at_column": { "type": "string" },
+          "id": { "type": "string" },
+          "updated_at": { "type": ["string", "null"] },
+          "record": { "type": "object", "description": "Full PostgREST row object." }
+        },
+        "required": ["provider", "schema", "table", "id_column", "updated_at_column", "id", "record"]
+      }

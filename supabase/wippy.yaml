@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: supabase
+type: plugin
+description: "Connect Supabase projects via PostgREST, Storage, Auth Admin, and Edge Functions with typed client contract, table/bucket allowlists, approval-gated data & operator tools, keyset-paginated pullable table source, and idempotent writable table sink."
+license: LicenseRef-KickSide-Community-1.0
+repository: https://github.com/kicksideai/providers
+homepage: https://wippy.ai
+keywords:
+  - kickside
+  - kickside-plugin
+  - connection
+  - supabase
+  - postgres
+  - postgrest
+  - storage
+  - database
+  - edge-functions
+exclude_meta:
+  type:
+    - test
+    - test_helper
+    - test_support
+exclude:
+  - "app:**"
+  - "app.env:**"
+  - "test/**"
+  - "test:**"
+  - ".wippy/**"
+  - ".wippy:**"
+  - "wippy.lock"
+  - "tests/**"
+  - "test-support/**"
+  - "app.**:**"

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+organization: kickside
+module: supabase-test
+type: application
+description: Standalone Supabase PostgREST, Storage, Auth Admin, Edge Functions, SSRF/URL guard, allowlist, read-only enforcement, pullable table source, writable table sink, and auth isolation harness.
+directories:
+  src: .
+  modules: .wippy
