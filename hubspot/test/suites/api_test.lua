@@ -373,8 +373,8 @@ local function define_tests()
             test.is_false(err502.success)
             test.eq(err502.status_code, 502)
             test.is_nil(err502.data)
-            test.is_nil(tostring(err502.error):find("internal-proxy", 1, true))
-            test.is_nil(tostring(err502.error):find("<html>", 1, true))
+            test.is_nil((tostring(err502.error):find("internal-proxy", 1, true)))
+            test.is_nil((tostring(err502.error):find("<html>", 1, true)))
 
             api._set_http_client_for_test({
                 request = function(): (any, string?)
@@ -384,7 +384,7 @@ local function define_tests()
             local err400 = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
             test.is_false(err400.success)
             test.is_nil(err400.data)
-            test.is_nil(tostring(err400.error):find("<html>", 1, true))
+            test.is_nil((tostring(err400.error):find("<html>", 1, true)))
 
             api._set_http_client_for_test({
                 request = function(): (any, string?)
