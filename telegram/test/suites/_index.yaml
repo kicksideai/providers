@@ -42,7 +42,7 @@ entries:
       type: test
       suite: telegram
       comment: Exercises Telegram request encoding, retry, status, and error behavior with a fake transport.
-    modules: [json]
+    modules: [json, time]
     source: file://api_test.lua
     method: run
     imports:
@@ -252,7 +252,9 @@ entries:
   - name: polling_probe_call_only
     kind: security.policy
     policy:
-      resources: [app.suites:polling_worker_real_probe]
+      resources:
+        - app.suites:polling_worker_real_probe
+        - kickside.telegram.connection:delete
       actions: [funcs.call]
       effect: allow
 

@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Durable per-connection Telegram polling offset store backed by the host
--- target_db linked to kickside.telegram.polling:polling.service.
+-- target_db configured on kickside.telegram.polling:db_config (schema owned by
+-- kickside.telegram.migrations:01_polling_offsets).
 --
 -- Keeps polling cursor state completely separate from component public metadata
 -- so background workers require no user actor and offset advances never emit
@@ -12,34 +13,26 @@ local time = require("time")
 
 local M = {}
 
-local SERVICE_ID = "kickside.telegram.polling:polling.service"
-local BOOTLOADER_ID = "wippy.bootloader:bootloader.service"
-
-local ensured_dbs: { [string]: boolean } = {}
+local DB_CONFIG_ID = "kickside.telegram.polling:db_config"
 
 local function polling_db_id(): (string?, error?)
-    local entry, err = registry.get(SERVICE_ID)
+    local entry, err = registry.get(DB_CONFIG_ID)
     if err or type(entry) ~= "table" then
         return nil, errors.new({
             kind = errors.UNAVAILABLE,
             retryable = true,
-            message = "telegram polling service metadata unavailable: " .. tostring(err),
+            message = "telegram polling db_config unavailable: " .. tostring(err),
         })
     end
-    local data = (entry :: any).data
-    local lifecycle = type(data) == "table" and (data :: any).lifecycle or nil
-    local deps = type(lifecycle) == "table" and (lifecycle :: any).depends_on or nil
-    if type(deps) == "table" then
-        for _, dep in ipairs(deps :: { any }) do
-            if type(dep) == "string" and dep ~= "" and dep ~= BOOTLOADER_ID then
-                return dep, nil
-            end
-        end
+    local meta = (entry :: any).meta
+    local db_id = type(meta) == "table" and (meta :: any).db_id or nil
+    if type(db_id) == "string" and db_id ~= "" then
+        return db_id, nil
     end
     return nil, errors.new({
         kind = errors.UNAVAILABLE,
         retryable = true,
-        message = "kickside.telegram.polling:target_db is not linked to polling.service",
+        message = "kickside.telegram.polling:target_db is not configured on db_config",
     })
 end
 
@@ -54,26 +47,15 @@ local function with_db(fn: (any) -> (any?, error?)): (any?, error?)
             message = "telegram polling database unavailable: " .. tostring(open_err),
         })
     end
-    if not ensured_dbs[db_id :: string] then
-        local _, ddl_err = db:execute([[
-            CREATE TABLE IF NOT EXISTS kickside_telegram_polling_offsets (
-                component_id TEXT PRIMARY KEY,
-                polling_offset BIGINT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-        ]])
-        if ddl_err then
-            db:release()
-            return nil, errors.new({
-                kind = errors.UNAVAILABLE,
-                retryable = true,
-                message = "telegram polling offset schema init failed: " .. tostring(ddl_err),
-            })
-        end
-        ensured_dbs[db_id :: string] = true
-    end
-    local res, fn_err = fn(db)
+    local ok, res, fn_err = pcall(fn, db)
     db:release()
+    if not ok then
+        return nil, errors.new({
+            kind = errors.INTERNAL,
+            retryable = false,
+            message = "telegram polling offset store failed: " .. tostring(res),
+        })
+    end
     return res, fn_err
 end
 
@@ -109,12 +91,9 @@ function M.save(component_id: string, offset: number): (boolean, error?)
             INSERT INTO kickside_telegram_polling_offsets (component_id, polling_offset, updated_at)
             VALUES ($1, $2, $3)
             ON CONFLICT (component_id) DO UPDATE
-                SET polling_offset = CASE
-                    WHEN EXCLUDED.polling_offset > kickside_telegram_polling_offsets.polling_offset
-                    THEN EXCLUDED.polling_offset
-                    ELSE kickside_telegram_polling_offsets.polling_offset
-                END,
-                updated_at = EXCLUDED.updated_at
+                SET polling_offset = EXCLUDED.polling_offset,
+                    updated_at = EXCLUDED.updated_at
+                WHERE EXCLUDED.polling_offset > kickside_telegram_polling_offsets.polling_offset
         ]], { component_id, offset, now })
         if exec_err then return nil, exec_err end
         return true, nil
@@ -135,10 +114,6 @@ function M.delete(component_id: string): (boolean, error?)
     end)
     if err then return false, err end
     return true, nil
-end
-
-function M._reset_cache()
-    ensured_dbs = {}
 end
 
 return M

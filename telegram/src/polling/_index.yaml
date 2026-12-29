@@ -24,6 +24,12 @@ entries:
       comment: Process registry name of the Telegram polling hub.
     source: file://consts.lua
 
+  - name: db_config
+    kind: registry.entry
+    meta:
+      comment: Holds the configured Telegram polling database id (rewritten by target_db).
+      db_id: ""
+
   - name: offset_store
     kind: library.lua
     meta:
@@ -37,9 +43,8 @@ entries:
     meta:
       private: true
       service_only: true
-      comment: Allows the Telegram polling worker to open the linked host DB to load and persist per-connection polling offsets.
+      comment: Allows Telegram polling worker and connection delete to open only the requirement-bound target_db.
     policy:
-      resources: '*'
       actions: [db.get]
       effect: allow
 
@@ -48,10 +53,10 @@ entries:
     meta:
       private: true
       service_only: true
-      comment: Allows the Telegram polling worker to read polling.service metadata to resolve the linked target_db resource.
+      comment: Allows Telegram polling worker and connection delete to read only the requirement-injected db_config entry.
     policy:
       resources:
-        - kickside.telegram.polling:polling.service
+        - kickside.telegram.polling:db_config
       actions: [registry.get]
       effect: allow
 
@@ -103,11 +108,17 @@ entries:
     kind: ns.requirement
     meta:
       value_kind: db.sql
-      comment: Component database resource the Telegram polling supervisor waits for.
-      description: Component database resource the Telegram polling supervisor waits for.
+      comment: SQL database resource backing Telegram polling offsets and startup ordering.
+      description: SQL database resource backing Telegram polling offsets and startup ordering.
     targets:
       - entry: kickside.telegram.polling:polling.service
         path: ".lifecycle.depends_on +="
+      - entry: kickside.telegram.polling:db_config
+        path: .meta.db_id
+      - entry: kickside.telegram.polling:polling_offset_storage
+        path: .policy.resources
+      - entry: kickside.telegram.migrations:01_polling_offsets
+        path: .meta.target_db
 
   - name: polling.service
     kind: process.service

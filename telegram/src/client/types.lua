@@ -28,6 +28,7 @@ type Conn = {
     bot_token: string,
     default_chat_id: string?,
     allow_bot_messages: boolean?,
+    deadline: string?,
 }
 
 M.Result = Result

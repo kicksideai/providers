@@ -1,14 +1,19 @@
+-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local channel = require("channel")
 local worker = require("worker")
 local offset_store = require("offset_store")
 
 -- Runs inside polling_worker_real_probe with ZERO authenticated actor and ONLY
 -- the worker's own polling_offset_storage + polling_offset_registry policies.
--- Exercises the REAL offset_store against app:db (SQLite & Postgres) with NO
+-- Exercises the REAL offset_store against the migration-created
+-- kickside_telegram_polling_offsets table on app:db (SQLite & Postgres) with NO
 -- mocked load_offset/save_offset callbacks.
 local function probe_real_persistence(args: any): any
     local comp_id = tostring((args :: any).component_id)
-    offset_store._reset_cache()
+    if (args :: any).save_only ~= nil then
+        local ok, err = offset_store.save(comp_id, tonumber((args :: any).save_only) :: number)
+        return { ok = ok, err = err and tostring(err) or nil }
+    end
 
     -- Run 1: no initial_offset -> loads nil from real DB, dispatches updates 100 & 101,
     -- persists offset 102 via real offset_store.save without any user actor.
@@ -42,8 +47,7 @@ local function probe_real_persistence(args: any): any
     local mono_ok, mono_err = offset_store.save(comp_id, 50)
     local after_mono, load_err = offset_store.load(comp_id)
 
-    -- Run 2 (simulated restart, fresh cache, NO initial_offset): must resume from 102!
-    offset_store._reset_cache()
+    -- Run 2 (simulated restart, NO initial_offset): must resume from 102!
     local ev2 = channel.new(4)
     local run2_first_offset: number? = nil
     worker._run_loop({ component_id = comp_id, bot_token = "tok" }, { component_id = comp_id, host = "h" }, ev2, {
@@ -59,7 +63,6 @@ local function probe_real_persistence(args: any): any
         wait_or_stop = function() return false end,
     })
 
-    local del_ok, del_err = offset_store.delete(comp_id)
     return {
         run1_first_offset = run1_first_offset,
         run1_final = out1,
@@ -68,8 +71,6 @@ local function probe_real_persistence(args: any): any
         after_mono = after_mono,
         load_err = load_err and tostring(load_err) or nil,
         run2_first_offset = run2_first_offset,
-        del_ok = del_ok,
-        del_err = del_err and tostring(del_err) or nil,
     }
 end
 

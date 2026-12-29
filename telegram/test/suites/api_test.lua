@@ -346,6 +346,41 @@ local function define_tests()
                 test.is_nil(result.data)
             end)
         end)
+
+        test.it("honors conn.deadline and rejects invalid or elapsed deadlines", function()
+            local time = require("time")
+            local soon = time.unix(time.now():unix() + 12, 0):utc():format(time.RFC3339)
+            with_transport({
+                { response = response(200, '{"ok":true,"result":{"id":1}}') },
+                { response = response(200, "bytes") },
+            }, function(calls)
+                local res, err = api.request({ bot_token = "token", deadline = soon }, "getMe", nil, "GET")
+                test.is_nil(err)
+                test.is_true(res.success)
+                local secs = tonumber((calls[1].opts.timeout or ""):match("^(%d+)s$"))
+                test.is_true(secs ~= nil and secs >= 1 and secs <= 12, "expected deadline-narrowed timeout, got " .. tostring(calls[1].opts.timeout))
+
+                local dl, dl_err = api.download_file_call({ bot_token = "token", deadline = soon }, "voice/a.oga")
+                test.is_nil(dl_err)
+                test.is_true(dl.success)
+                local dl_secs = tonumber((calls[2].opts.timeout or ""):match("^(%d+)s$"))
+                test.is_true(dl_secs ~= nil and dl_secs >= 1 and dl_secs <= 12)
+            end)
+
+            with_transport({}, function(calls)
+                local r1, e1 = api.request({ bot_token = "token", deadline = "not-a-timestamp" }, "getMe", nil, "GET")
+                test.is_nil(r1)
+                test.is_true(errors.is(e1, errors.INVALID))
+                local past = "2000-01-01T00:00:00Z"
+                local r2, e2 = api.request({ bot_token = "token", deadline = past }, "getMe", nil, "GET")
+                test.is_nil(r2)
+                test.is_true(errors.is(e2, errors.TIMEOUT))
+                local r3, e3 = api.download_file_call({ bot_token = "token", deadline = past }, "voice/a.oga")
+                test.is_nil(r3)
+                test.is_true(errors.is(e3, errors.TIMEOUT))
+                test.eq(#calls, 0)
+            end)
+        end)
     end)
 end
 

@@ -56,7 +56,7 @@ function M.discover_resources(args: types.Object?): (types.Object?, error?)
 
     local params: types.Object = {}
     for key, value in pairs(M._service.config.discovery_params or {}) do params[key] = value end
-    if a.cursor ~= nil then
+    if type(a.cursor) == "string" and a.cursor ~= "" then
         params["offset"] = a.cursor
     end
     local action = M._service.config.discovery_action

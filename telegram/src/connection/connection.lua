@@ -1,6 +1,7 @@
 local base = require("base")
 local transport = require("transport")
 local types = require("types")
+local offset_store = require("offset_store")
 
 local M = {}
 
@@ -173,7 +174,13 @@ function M.send_status(args: any): StatusRenderResult
 end
 
 function M.delete(args: any): (SimpleResult?, error?)
-    return base.delete()
+    local id, id_err = component_id()
+    if id_err or not id then return nil, id_err end
+    local res, base_err = base.delete()
+    if base_err then return nil, base_err end
+    local _, del_err = offset_store.delete(id :: string)
+    if del_err then return nil, del_err end
+    return res
 end
 
 -- Test seams: pure request/response shaping that can be unit-tested without a

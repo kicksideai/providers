@@ -34,12 +34,14 @@ local function cases()
             local orig_base = connection._base
             local orig_service = connection._service
             connection._base = { component_id = function() return "conn-1", nil end }
+            local last_list_bases_params: any = nil
             connection._service = {
                 config = service.config,
                 new = function()
                     return {
                         run = function(action: string, params: any)
                             if action == "list_bases" then
+                                last_list_bases_params = params
                                 if params.offset == "next-page" then
                                     return { success = true, data = { bases = { { id = "app2", name = "CRM" } } } }, nil
                                 end
@@ -76,6 +78,13 @@ local function cases()
                 test.is_nil(err2)
                 test.eq(page2.has_more, false)
                 test.is_nil(page2.next_cursor)
+
+                for _, bad_cursor in ipairs({ "", 123, { "x" } }) do
+                    local ignored, ierr = connection.discover_resources({ cursor = bad_cursor })
+                    test.is_nil(ierr)
+                    test.is_nil(last_list_bases_params.offset, "non-string or empty cursor must not set offset param")
+                    test.eq(ignored.resources[1].id, "app1")
+                end
 
                 local tables, err3 = connection.discover_resources({ parent_id = "app1" })
                 test.is_nil(err3)

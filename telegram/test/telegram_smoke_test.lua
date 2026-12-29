@@ -59,6 +59,16 @@ local function define_tests()
             local get_status_entry = get("kickside.telegram.connection:get_status")
             local sec = value(get_status_entry, "security")
             test.is_nil(sec and sec.policies, "get_status must be config-only with no secret_context policies")
+
+            local delete_entry = get("kickside.telegram.connection:delete")
+            local del_sec = value(delete_entry, "security") or {}
+            local del_has_storage, del_has_registry = false, false
+            for _, p in ipairs(del_sec.policies or {}) do
+                if p == "kickside.telegram.polling:polling_offset_storage" then del_has_storage = true end
+                if p == "kickside.telegram.polling:polling_offset_registry" then del_has_registry = true end
+            end
+            test.is_true(del_has_storage, "connection delete must attach polling_offset_storage")
+            test.is_true(del_has_registry, "connection delete must attach polling_offset_registry")
         end)
 
         test.it("declares a content writable port and requires references for delete", function()
@@ -121,13 +131,34 @@ local function define_tests()
             test.eq(value(migration, "version"), ">=0.3.29", "wippy/migration must bring the wait the listener uses")
         end)
 
-        test.it("binds polling startup to the host database without a provider default", function()
+        test.it("binds polling startup, offset store, scoped policy, and migration to the host database without a provider default", function()
             local requirement = get("kickside.telegram.polling:target_db")
             test.is_nil(value(requirement, "default"))
             local targets = value(requirement, "targets")
-            test.eq(#targets, 1)
+            test.eq(#targets, 4)
             test.eq(targets[1].entry, "kickside.telegram.polling:polling.service")
             test.eq(targets[1].path, ".lifecycle.depends_on +=")
+            test.eq(targets[2].entry, "kickside.telegram.polling:db_config")
+            test.eq(targets[2].path, ".meta.db_id")
+            test.eq(targets[3].entry, "kickside.telegram.polling:polling_offset_storage")
+            test.eq(targets[3].path, ".policy.resources")
+            test.eq(targets[4].entry, "kickside.telegram.migrations:01_polling_offsets")
+            test.eq(targets[4].path, ".meta.target_db")
+
+            local db_cfg = get("kickside.telegram.polling:db_config")
+            test.eq(meta(db_cfg).db_id, "app:db")
+
+            local storage_pol = get("kickside.telegram.polling:polling_offset_storage")
+            local pol_body = value(storage_pol, "policy") or {}
+            test.eq(pol_body.resources, "app:db", "polling_offset_storage must be scoped to target_db, never wildcard")
+
+            local reg_pol = get("kickside.telegram.polling:polling_offset_registry")
+            local reg_body = value(reg_pol, "policy") or {}
+            test.eq(reg_body.resources[1], "kickside.telegram.polling:db_config")
+
+            local mig = get("kickside.telegram.migrations:01_polling_offsets")
+            test.eq(meta(mig).type, "migration")
+            test.eq(meta(mig).target_db, "app:db")
         end)
 
         test.it("waits for the configured application database", function()
