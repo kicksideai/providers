@@ -1020,6 +1020,47 @@ local function define_tests()
             test.is_nil(wrong_f)
             test.eq(wrong_ferr:details().code, "unsupported_query")
 
+            -- Anchor historyId across multi-page iteration: mutating an already-returned message
+            -- between Page 1 and Page 2 must NOT drop the concurrent mutation!
+            local b_anc = make_gmail_backend()
+            local anc_base = assert(b_anc.driver:changes({ folder_id = "INBOX", limit = 10 }))
+            b_anc.deliver(make_gmail_msg(30, {})) -- historyId 101
+            b_anc.deliver(make_gmail_msg(31, {})) -- historyId 102
+            local anc_p1 = assert(b_anc.driver:changes({ folder_id = "INBOX", cursor = anc_base.next_cursor, limit = 1 }))
+            test.is_nil(reply_problem("changes", anc_p1))
+            test.eq(#anc_p1.changes, 1)
+            test.eq(anc_p1.changes[1].id, "gm-30")
+            test.eq(anc_p1.changes[1].kind, "added")
+            test.is_true(anc_p1.has_more)
+
+            -- Concurrent mutation of M1 (gm-30) at historyId 103 between Page 1 and Page 2.
+            b_anc.remove_msg("gm-30") -- historyId 103
+
+            local anc_p2 = assert(b_anc.driver:changes({ folder_id = "INBOX", cursor = anc_p1.next_cursor, limit = 1 }))
+            test.is_nil(reply_problem("changes", anc_p2))
+            test.eq(#anc_p2.changes, 1)
+            test.eq(anc_p2.changes[1].id, "gm-31")
+            test.eq(anc_p2.changes[1].kind, "added")
+            test.is_false(anc_p2.has_more)
+            local decoded_p2_cur = assert(json.decode(assert(base64.decode(anc_p2.next_cursor))))
+            test.eq(decoded_p2_cur.history_id, "102", "final page must anchor next_cursor to page-1 historyId 102")
+
+            -- Follow-up poll from Page 2's next_cursor MUST deliver gm-30's 103 removal event!
+            local anc_p3 = assert(b_anc.driver:changes({ folder_id = "INBOX", cursor = anc_p2.next_cursor, limit = 10 }))
+            test.is_nil(reply_problem("changes", anc_p3))
+            test.eq(#anc_p3.changes, 1)
+            test.eq(anc_p3.changes[1].id, "gm-30")
+            test.eq(anc_p3.changes[1].kind, "removed")
+            test.is_false(anc_p3.has_more)
+
+            -- Malformed anchor_hid in cursor fails closed.
+            local bad_anchor_cursor = base64.encode(json.encode({ history_id = "100", folder_id = "INBOX", anchor_hid = "not-a-number" }))
+            local bad_anc_res, bad_anc_err = b_anc.driver:changes({ folder_id = "INBOX", cursor = bad_anchor_cursor, limit = 10 })
+            test.is_nil(bad_anc_res)
+            test.not_nil(bad_anc_err)
+            test.is_true(errors.is(bad_anc_err, errors.INVALID))
+            test.eq(bad_anc_err:details().code, "unsupported_query")
+
             -- Simulate Gmail HTTP 404 expired historyId and verify gap recovery from since.
             b.expire_history()
             b.deliver(make_gmail_msg(25, {}))

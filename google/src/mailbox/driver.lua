@@ -70,6 +70,13 @@ local function trim(v: unknown): string
     return (v:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local function hid_gt(a: string, b: string): boolean
+    local na = a:gsub("^0+", "")
+    local nb = b:gsub("^0+", "")
+    if #na ~= #nb then return #na > #nb end
+    return na > nb
+end
+
 local function mailbox_err(kind: any, code: string, message: string, extra: { [string]: unknown }?, retryable: boolean?): error
     local details: { [string]: unknown } = { code = code }
     if type(extra) == "table" then
@@ -1272,6 +1279,13 @@ function M.new(deps: Deps?)
         if not start_hid:match("^%d+$") then
             return nil, mailbox_err(errors.INVALID, "unsupported_query", "invalid Gmail historyId cursor")
         end
+        local raw_anchor: string? = nil
+        if cursor_state.anchor_hid ~= nil then
+            if type(cursor_state.anchor_hid) ~= "string" or not (cursor_state.anchor_hid :: string):match("^%d+$") then
+                return nil, mailbox_err(errors.INVALID, "unsupported_query", "invalid Gmail anchor historyId cursor")
+            end
+            raw_anchor = cursor_state.anchor_hid :: string
+        end
         local page_token = type(cursor_state.page_token) == "string" and (cursor_state.page_token :: string) ~= ""
             and (cursor_state.page_token :: string) or nil
         local offset = clamp_int(cursor_state.offset, 0, 0, 100000)
@@ -1293,6 +1307,8 @@ function M.new(deps: Deps?)
         end
 
         local hdata = type(hist_res.data) == "table" and (hist_res.data :: { [string]: unknown }) or {}
+        local resp_hid = tostring(hdata.historyId or "")
+        local anchor_hid = raw_anchor or (resp_hid:match("^%d+$") and resp_hid or start_hid)
         local ordered_ids: { string } = {}
         local kind_by_id: { [string]: string } = {}
 
@@ -1321,32 +1337,36 @@ function M.new(deps: Deps?)
 
         for _, entry in ipairs((hdata.history or {}) :: { { [string]: unknown } }) do
             if type(entry) == "table" then
-                for _, item in ipairs((entry.messagesAdded or {}) :: { { message: { id: unknown? }? } }) do
-                    if type(item) == "table" and type(item.message) == "table" then
-                        record(item.message.id, "added")
-                    end
-                end
-                for _, item in ipairs((entry.labelsAdded or {}) :: { { message: { id: unknown? }?, labelIds: unknown? } }) do
-                    if type(item) == "table" and type(item.message) == "table" then
-                        if has_label(item.labelIds, folder_id) then
+                local entry_hid = type(entry.id) == "string" and (entry.id :: string) or tostring(entry.id or "")
+                local after_anchor = raw_anchor ~= nil and entry_hid:match("^%d+$") ~= nil and hid_gt(entry_hid, raw_anchor)
+                if not after_anchor then
+                    for _, item in ipairs((entry.messagesAdded or {}) :: { { message: { id: unknown? }? } }) do
+                        if type(item) == "table" and type(item.message) == "table" then
                             record(item.message.id, "added")
-                        else
-                            record(item.message.id, "updated")
                         end
                     end
-                end
-                for _, item in ipairs((entry.labelsRemoved or {}) :: { { message: { id: unknown? }?, labelIds: unknown? } }) do
-                    if type(item) == "table" and type(item.message) == "table" then
-                        if has_label(item.labelIds, folder_id) then
+                    for _, item in ipairs((entry.labelsAdded or {}) :: { { message: { id: unknown? }?, labelIds: unknown? } }) do
+                        if type(item) == "table" and type(item.message) == "table" then
+                            if has_label(item.labelIds, folder_id) then
+                                record(item.message.id, "added")
+                            else
+                                record(item.message.id, "updated")
+                            end
+                        end
+                    end
+                    for _, item in ipairs((entry.labelsRemoved or {}) :: { { message: { id: unknown? }?, labelIds: unknown? } }) do
+                        if type(item) == "table" and type(item.message) == "table" then
+                            if has_label(item.labelIds, folder_id) then
+                                record(item.message.id, "removed")
+                            else
+                                record(item.message.id, "updated")
+                            end
+                        end
+                    end
+                    for _, item in ipairs((entry.messagesDeleted or {}) :: { { message: { id: unknown? }? } }) do
+                        if type(item) == "table" and type(item.message) == "table" then
                             record(item.message.id, "removed")
-                        else
-                            record(item.message.id, "updated")
                         end
-                    end
-                end
-                for _, item in ipairs((entry.messagesDeleted or {}) :: { { message: { id: unknown? }? } }) do
-                    if type(item) == "table" and type(item.message) == "table" then
-                        record(item.message.id, "removed")
                     end
                 end
             end
@@ -1385,7 +1405,6 @@ function M.new(deps: Deps?)
         local next_offset = offset + #slice_ids
         local next_page_token = type(hdata.nextPageToken) == "string" and (hdata.nextPageToken :: string) ~= ""
             and (hdata.nextPageToken :: string) or nil
-        local latest_hid = tostring(hdata.historyId or start_hid)
 
         local has_more = false
         local next_cursor: string
@@ -1396,6 +1415,7 @@ function M.new(deps: Deps?)
                 folder_id = folder_id,
                 page_token = page_token,
                 offset = next_offset,
+                anchor_hid = anchor_hid,
             })
         elseif next_page_token then
             has_more = true
@@ -1404,11 +1424,12 @@ function M.new(deps: Deps?)
                 folder_id = folder_id,
                 page_token = next_page_token,
                 offset = 0,
+                anchor_hid = anchor_hid,
             })
         else
             has_more = false
             next_cursor = encode_cursor({
-                history_id = latest_hid,
+                history_id = anchor_hid,
                 folder_id = folder_id,
             })
         end
