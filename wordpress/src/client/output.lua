@@ -16,11 +16,33 @@ function M.bound(value: unknown, limit: number): string
 end
 
 function M.redactor(conn: types.Conn): any
+    local secrets: {string} = {}
+    local function add(v: unknown)
+        if type(v) == "string" and v ~= "" then
+            secrets[#secrets + 1] = v
+        end
+    end
     local secret = conn.application_password
-    if type(secret) ~= "string" or secret == "" then return redaction.new() end
-    local compact = secret:gsub("%s+", "")
-    local user = conn.username .. ":"
-    return redaction.new(secret, compact, base64.encode(user .. secret), base64.encode(user .. compact))
+    if type(secret) == "string" and secret ~= "" then
+        local compact = secret:gsub("%s+", "")
+        local user = (type(conn.username) == "string" and conn.username or "") .. ":"
+        add(secret)
+        add(compact)
+        add(base64.encode(user .. secret))
+        add(base64.encode(user .. compact))
+    end
+    local ck, cs = conn.wc_consumer_key, conn.wc_consumer_secret
+    if type(ck) == "string" and ck ~= "" then
+        add(ck)
+        if type(cs) == "string" and cs ~= "" then
+            add(cs)
+            add(base64.encode(ck .. ":" .. cs))
+        end
+    elseif type(cs) == "string" and cs ~= "" then
+        add(cs)
+    end
+    if #secrets == 0 then return redaction.new() end
+    return redaction.new(table.unpack(secrets))
 end
 
 function M.contains_secret(conn: types.Conn, value: string): boolean

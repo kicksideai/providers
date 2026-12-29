@@ -54,6 +54,8 @@ function M.normalize_site_url(raw: unknown): (string?, error?)
     local lowered = path:lower()
     if lowered:sub(-#types.API_PATH) == types.API_PATH then
         path = path:sub(1, #path - #types.API_PATH)
+    elseif lowered:sub(-#types.WC_API_PATH) == types.WC_API_PATH then
+        path = path:sub(1, #path - #types.WC_API_PATH)
     elseif lowered:sub(-8) == "/wp-json" then
         path = path:sub(1, #path - 8)
     end
@@ -78,16 +80,28 @@ function M.api_base(conn: types.Conn): string
     return conn.site_url .. types.API_PATH
 end
 
--- headers builds HTTP Basic authentication from the WordPress username and an
--- application password (Users -> Profile -> Application Passwords). WordPress
--- accepts the password with or without the spaces it displays.
-function M.headers(conn: types.Conn): ({ [string]: string }?, error?)
+function M.wc_api_base(conn: types.Conn): string
+    return conn.site_url .. types.WC_API_PATH
+end
+
+-- headers builds HTTP Basic authentication. WordPress wp/v2 calls always use
+-- the WordPress username and application password. WooCommerce wc/v3 calls
+-- (use_wc_auth = true) prefer optional scoped consumer key/secret when both are
+-- configured, falling back to the shared WordPress application password.
+function M.headers(conn: types.Conn, use_wc_auth: boolean?): ({ [string]: string }?, error?)
     if conn.mode ~= types.MODE_CREDENTIAL then
         return nil, errors.new({ kind = errors.INVALID, message = "unsupported WordPress connection mode: " .. tostring(conn.mode) })
     end
-    local username, password = conn.username, conn.application_password
-    if type(username) ~= "string" or username == "" or username:find("[:%c]")
-        or type(password) ~= "string" or password == "" or password:find("%c") then
+    local username: unknown = conn.username
+    local password: unknown = conn.application_password
+    if use_wc_auth == true
+        and type(conn.wc_consumer_key) == "string" and conn.wc_consumer_key ~= ""
+        and type(conn.wc_consumer_secret) == "string" and conn.wc_consumer_secret ~= "" then
+        username = conn.wc_consumer_key
+        password = conn.wc_consumer_secret
+    end
+    if type(username) ~= "string" or username == "" or (username :: string):find("[:%c]")
+        or type(password) ~= "string" or password == "" or (password :: string):find("%c") then
         return nil, errors.new({ kind = errors.INVALID, message = "WordPress connection has an invalid username or application password" })
     end
     return {
@@ -97,8 +111,8 @@ function M.headers(conn: types.Conn): ({ [string]: string }?, error?)
     }, nil
 end
 
-function M.build_url(conn: types.Conn, path: string, query: types.Query?): string
-    local url = M.api_base(conn) .. path
+local function append_query(base_url: string, path: string, query: types.Query?): string
+    local url = base_url .. path
     if not query then return url end
     local keys: { string } = {}
     for key, value in pairs(query :: types.Query) do
@@ -111,6 +125,14 @@ function M.build_url(conn: types.Conn, path: string, query: types.Query?): strin
         params[#params + 1] = key .. "=" .. encode_query(tostring((query :: types.Query)[key]))
     end
     return url .. "?" .. table.concat(params, "&")
+end
+
+function M.build_url(conn: types.Conn, path: string, query: types.Query?): string
+    return append_query(M.api_base(conn), path, query)
+end
+
+function M.build_wc_url(conn: types.Conn, path: string, query: types.Query?): string
+    return append_query(M.wc_api_base(conn), path, query)
 end
 
 -- header_value reads one response header case-insensitively; a repeated
@@ -185,7 +207,7 @@ local function retry_after(response: types.HttpResponse): integer
     }, types.RATE_LIMIT_BACKOFF_MS)
 end
 
-local function send(conn: types.Conn, method: string, url: string, body: unknown?, deadline: string?, upload: types.Upload?): (types.Result?, error?)
+local function send(conn: types.Conn, method: string, url: string, body: unknown?, deadline: string?, upload: types.Upload?, use_wc_auth: boolean?): (types.Result?, error?)
     local request_timeout = timeout(deadline)
     if not request_timeout then
         return nil, errors.new({kind = errors.UNAVAILABLE, message = "WordPress request deadline elapsed", retryable = true,
@@ -194,7 +216,7 @@ local function send(conn: types.Conn, method: string, url: string, body: unknown
     if output.url_contains_secret(conn, url) then
         return nil, errors.new({kind = errors.INVALID, message = "WordPress request URL contains credential material"})
     end
-    local request_headers, header_err = M.headers(conn)
+    local request_headers, header_err = M.headers(conn, use_wc_auth)
     if not request_headers then return nil, header_err end
 
     local options: types.RequestOptions = { headers = request_headers, timeout = request_timeout, max_response_body = 4 * 1024 * 1024 }
@@ -241,6 +263,11 @@ local function send(conn: types.Conn, method: string, url: string, body: unknown
     local upstream_code = type(parsed) == "table" and type(parsed.code) == "string" and parsed.code or nil
     local known_code = upstream_code == "rest_post_invalid_page_number" or upstream_code == "rest_invalid_param"
         or upstream_code == "rest_trash_not_supported" or upstream_code == "rest_already_trashed"
+        or upstream_code == "rest_no_route"
+        or upstream_code == "woocommerce_rest_cannot_view" or upstream_code == "woocommerce_rest_cannot_create"
+        or upstream_code == "woocommerce_rest_cannot_edit" or upstream_code == "woocommerce_rest_invalid_id"
+        or upstream_code == "woocommerce_rest_product_invalid_id" or upstream_code == "woocommerce_rest_shop_order_invalid_id"
+        or upstream_code == "woocommerce_rest_coupon_code_already_exists"
         or (status == 401 and upstream_code ~= nil and AUTH_ERROR_CODES[upstream_code])
     return ({
         success = false,
@@ -260,7 +287,9 @@ function M.response_error(response: types.Result): error
     if kind == errors.RATE_LIMITED then
         return capacity_http.rate_limit(message, response.retry_after_ms or types.RATE_LIMIT_BACKOFF_MS)
     end
-    if response.upstream_code == "rest_already_trashed" then kind = errors.CONFLICT end
+    if response.upstream_code == "rest_already_trashed" or response.upstream_code == "woocommerce_rest_coupon_code_already_exists" then
+        kind = errors.CONFLICT
+    end
     if response.upstream_code == "rest_trash_not_supported" then
         kind, message = errors.INVALID, "Trash is disabled for this WordPress resource"
     end
@@ -290,14 +319,43 @@ function M.failure(response: types.Result?, err: error?): types.WriteResult
     return failure
 end
 
-local function authorized_send(conn: types.Conn, method: string, url: string, body: unknown?, deadline: string?, upload: types.Upload?): (types.Result?, error?)
+local function authorized_send(conn: types.Conn, method: string, url: string, body: unknown?, deadline: string?, upload: types.Upload?, use_wc_auth: boolean?): (types.Result?, error?)
     return M._capacity.invoke(conn.component_id, function()
-        return send(conn, method, url, body, deadline, upload)
+        return send(conn, method, url, body, deadline, upload, use_wc_auth)
     end)
 end
 
 function M.request_json(conn: types.Conn, method: string, path: string, query: types.Query?, body: unknown?, deadline: string?): (types.Result?, error?)
     return authorized_send(conn, method, M.build_url(conn, path, query), body, deadline)
+end
+
+function M.request_wc_json(conn: types.Conn, method: string, path: string, query: types.Query?, body: unknown?, deadline: string?): (types.Result?, error?)
+    return authorized_send(conn, method, M.build_wc_url(conn, path, query), body, deadline, nil, true)
+end
+
+function M.discover_namespaces(conn: types.Conn, deadline: string?): ({string}?, error?)
+    local url = append_query(conn.site_url, "/wp-json/", { _fields = "namespaces" })
+    local response, err = authorized_send(conn, "GET", url, nil, deadline)
+    if not response or err then return nil, err end
+    if not response.success then
+        if response.status_code == 404 then return {}, nil end
+        return nil, M.response_error(response)
+    end
+    if type(response.data) ~= "table" then
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress returned an invalid REST index response" })
+    end
+    local raw = (response.data :: { [string]: unknown }).namespaces
+    if raw == nil then return {}, nil end
+    if type(raw) ~= "table" then
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WordPress returned an invalid namespaces list" })
+    end
+    local namespaces: {string} = {}
+    for _, ns in ipairs(raw :: { unknown }) do
+        if type(ns) == "string" and #ns <= 100 then
+            namespaces[#namespaces + 1] = ns :: string
+        end
+    end
+    return namespaces, nil
 end
 
 function M.site_health(conn: types.Conn, deadline: string?): (types.Result?, error?)

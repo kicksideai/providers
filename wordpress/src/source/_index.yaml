@@ -268,3 +268,120 @@ entries:
       connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
       post_type: {picker: wc-schema-form, required: true, type: string, title: WordPress post type slug}
     output_schema: *output_schema
+
+  - name: woocommerce_lib
+    kind: library.lua
+    source: file://woocommerce.lua
+    modules: [ctx, hash, time]
+    imports:
+      api: kickside.wordpress.client:api
+      output: kickside.wordpress.client:output
+      transport: kickside.wordpress.client:transport
+      types: kickside.wordpress.client:types
+      wc: kickside.wordpress.woocommerce:service
+      writable: kickside.data:writable_sink
+
+  - name: pull_wc_products
+    kind: function.lua
+    security: *outbound
+    source: file://entry.lua
+    method: pull_wc_products
+    imports: &wc_pull_imports {implementation: "kickside.wordpress.source:woocommerce_lib"}
+
+  - name: wc_products_keys
+    kind: function.lua
+    security: *outbound
+    source: file://entry.lua
+    method: wc_products_keys
+    imports: *wc_pull_imports
+
+  - name: wc_products_source
+    kind: contract.binding
+    meta: {title: WooCommerce Products, provider: wordpress, icon: "tabler:shopping-cart", group: Commerce}
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods: {pull: "kickside.wordpress.source:pull_wc_products"}
+
+  - name: wc_products
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: WooCommerce Products, comment: "Sync WooCommerce products via REST API v3 with modified_after incremental cursors and reconcile keys.", icon: "tabler:shopping-cart"}
+    binding: kickside.wordpress.source:wc_products_source
+    reconcile:
+      pull_keys: kickside.wordpress.source:wc_products_keys
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+      status: {picker: wc-schema-form, required: false, type: string, title: Product status filter}
+      backfill_since: {picker: wc-schema-form, required: false, type: string, title: Initial backfill UTC timestamp}
+    output_schema: &wc_output_schema |
+      {"type":"object","additionalProperties":false,"required":["external_source","external_id","external_version","source_version","site_url","record"],
+        "properties":{"external_source":{"const":"woocommerce"},"external_id":{"type":"string"},"external_version":{"type":"string"},
+        "source_version":{"type":"string"},"site_url":{"type":"string"},"record":{"type":"object"}}}
+
+  - name: pull_wc_orders
+    kind: function.lua
+    security: *outbound
+    source: file://entry.lua
+    method: pull_wc_orders
+    imports: *wc_pull_imports
+
+  - name: wc_orders_keys
+    kind: function.lua
+    security: *outbound
+    source: file://entry.lua
+    method: wc_orders_keys
+    imports: *wc_pull_imports
+
+  - name: wc_orders_source
+    kind: contract.binding
+    meta: {title: WooCommerce Orders, provider: wordpress, icon: "tabler:shopping-cart", group: Commerce}
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods: {pull: "kickside.wordpress.source:pull_wc_orders"}
+
+  - name: wc_orders
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: WooCommerce Orders, comment: "Sync WooCommerce orders via REST API v3 with modified_after incremental cursors and reconcile keys.", icon: "tabler:shopping-cart"}
+    binding: kickside.wordpress.source:wc_orders_source
+    reconcile:
+      pull_keys: kickside.wordpress.source:wc_orders_keys
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+      status: {picker: wc-schema-form, required: false, type: string, title: Order status filter}
+      backfill_since: {picker: wc-schema-form, required: false, type: string, title: Initial backfill UTC timestamp}
+    output_schema: *wc_output_schema
+
+  - name: pull_wc_customers
+    kind: function.lua
+    security: *outbound
+    source: file://entry.lua
+    method: pull_wc_customers
+    imports: *wc_pull_imports
+
+  - name: wc_customers_keys
+    kind: function.lua
+    security: *outbound
+    source: file://entry.lua
+    method: wc_customers_keys
+    imports: *wc_pull_imports
+
+  - name: wc_customers_source
+    kind: contract.binding
+    meta: {title: WooCommerce Customers, provider: wordpress, icon: "tabler:shopping-cart", group: Commerce}
+    contracts:
+      - contract: kickside.data:pullable
+        context_required: [component_id]
+        methods: {pull: "kickside.wordpress.source:pull_wc_customers"}
+
+  - name: wc_customers
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: WooCommerce Customers, comment: "Sync WooCommerce customers via REST API v3 with deterministic ID pagination and reconcile keys.", icon: "tabler:shopping-cart"}
+    binding: kickside.wordpress.source:wc_customers_source
+    reconcile:
+      pull_keys: kickside.wordpress.source:wc_customers_keys
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+      role: {picker: wc-schema-form, required: false, type: string, title: Customer role filter}
+      backfill_since: {picker: wc-schema-form, required: false, type: string, title: Initial backfill UTC timestamp}
+    output_schema: *wc_output_schema

@@ -53,11 +53,12 @@ local function define_tests()
             test.eq(m.class[1], "connection")
         end)
 
-        test.it("declares site_url, username and a secret application password", function()
+        test.it("declares site_url, username, application_password, and optional WooCommerce fields", function()
             local m = get(BINDING).meta
+            test.eq(m.read_access, "admin")
             local schema = m.credential_schema
             assert(type(schema) == "table", "Expected a credential schema")
-            test.eq(#schema.fields, 3)
+            test.eq(#schema.fields, 7)
             test.is_nil(field(schema, "review_required"))
             local site_url = assert(field(schema, "site_url"), "Expected a site URL field")
             test.eq(site_url.type, "url")
@@ -71,8 +72,28 @@ local function define_tests()
                 .. "The account login password does not work.")
             test.eq(password.type, "password")
             test.is_true(password.required)
-            test.eq(#m.secret_fields, 1)
-            test.eq(m.secret_fields[1].path[1], "application_password")
+
+            local wc_key = assert(field(schema, "wc_consumer_key"), "Expected optional wc_consumer_key field")
+            test.eq(wc_key.type, "password")
+            test.is_false(wc_key.required)
+            local wc_secret = assert(field(schema, "wc_consumer_secret"), "Expected optional wc_consumer_secret field")
+            test.eq(wc_secret.type, "password")
+            test.is_false(wc_secret.required)
+            local wc_mode = assert(field(schema, "wc_access_mode"), "Expected optional wc_access_mode field")
+            test.eq(wc_mode.type, "select")
+            test.is_false(wc_mode.required)
+            test.eq(wc_mode.default, "read_only")
+            local wc_wh = assert(field(schema, "wc_webhook_secret"), "Expected optional wc_webhook_secret field")
+            test.eq(wc_wh.type, "password")
+            test.is_false(wc_wh.required)
+
+            local secrets = {}
+            for _, sf in ipairs(m.secret_fields) do secrets[sf.path[1]] = true end
+            test.eq(#m.secret_fields, 4)
+            test.is_true(secrets.application_password)
+            test.is_true(secrets.wc_consumer_key)
+            test.is_true(secrets.wc_consumer_secret)
+            test.is_true(secrets.wc_webhook_secret)
         end)
 
         test.it("implements the connection contracts with component_id context", function()
@@ -87,13 +108,18 @@ local function define_tests()
             test.eq(component.context_required[1], "component_id")
         end)
 
-        test.it("keeps the five capability grants separate", function()
+        test.it("keeps the five WordPress and two WooCommerce capability grants separate with zero wildcards in commerce grants", function()
             local owners = {}
-            for _, trait in ipairs({"reader", "editor", "publisher", "moderator", "administrator"}) do
+            for _, trait in ipairs({"reader", "editor", "publisher", "moderator", "administrator", "commerce_reader", "commerce_manager"}) do
                 local entry = get("kickside.wordpress.traits:" .. trait)
                 local grant = get("kickside.wordpress.security:" .. trait .. "_tools")
                 local declared = {}
-                for _, resource in ipairs(data(grant).policy.resources) do declared[resource] = true end
+                for _, resource in ipairs(data(grant).policy.resources) do
+                    declared[resource] = true
+                    if trait == "commerce_reader" or trait == "commerce_manager" then
+                        test.is_nil(tostring(resource):find("*", 1, true), "commerce grant must not contain wildcard: " .. tostring(resource))
+                    end
+                end
                 for _, tool in ipairs(data(entry).tools) do
                     test.is_nil(owners[tool])
                     test.is_true(declared[tool])
@@ -101,6 +127,8 @@ local function define_tests()
                 end
             end
             test.eq(owners["kickside.wordpress.traits:publish_tool"], "publisher")
+            test.eq(owners["kickside.wordpress.traits:wc_list_products"], "commerce_reader")
+            test.eq(owners["kickside.wordpress.traits:wc_create_product"], "commerce_manager")
         end)
 
         test.it("closes the editor schema and reserves publication for the Publisher", function()
@@ -126,11 +154,23 @@ local function define_tests()
             end
         end)
 
-        test.it("registers source and sink ports for generic automation", function()
+        test.it("registers source, sink, webhook, and doc ports for WordPress and WooCommerce", function()
             test.not_nil(get("kickside.wordpress.source:posts"))
             test.not_nil(get("kickside.wordpress.source:pages"))
             test.not_nil(get("kickside.wordpress.source:content_attachment"))
             test.not_nil(get("kickside.wordpress.sink:draft"))
+            test.not_nil(get("kickside.wordpress.source:wc_products"))
+            test.not_nil(get("kickside.wordpress.source:wc_orders"))
+            test.not_nil(get("kickside.wordpress.source:wc_customers"))
+            local wc_sink = get("kickside.wordpress.sink:wc_product_sink")
+            test.eq(wc_sink.meta.delivery, "at_most_once")
+            test.eq(wc_sink.meta.input_shape, "record")
+            local wc_port = get("kickside.wordpress.sink:wc_product")
+            test.not_nil(data(wc_port).operations.upsert)
+            test.not_nil(get("kickside.wordpress.woocommerce:verify_wc_webhook_signature"))
+            test.not_nil(get("kickside.wordpress.woocommerce:normalize_wc_webhook_payload"))
+            test.not_nil(get("kickside.wordpress.docs:pages.woocommerce_setup"))
+            test.not_nil(get("kickside.wordpress.docs:pages.woocommerce_sync_and_webhooks"))
         end)
 
         test.it("closes the reader schema", function()

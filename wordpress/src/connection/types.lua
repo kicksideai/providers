@@ -8,7 +8,7 @@ type Resource = {
     selectable: boolean, drillable: boolean, metadata: ResourceMetadata?,
 }
 type DiscoveryResult = {success: boolean, resources: {Resource}?, next_cursor: string?, error: string?}
-type TestResult = {success: boolean, account: client.Account, details: {account: client.Account}}
+type TestResult = {success: boolean, account: client.Account, details: {account: client.Account, woocommerce_verified: boolean?}}
 type ReadRequest = {connection_id: string?, deadline: string?, action: string?, id: integer?, page: integer?,
     limit: integer?, search: string?, edit_context: boolean?, post_type: string?, taxonomy: string?,
     post_id: integer?, status: string?, slug: string?}

@@ -165,3 +165,28 @@ entries:
       shapes: kickside.wordpress.connection:types
       version: kickside.wordpress.client:version
       test: wippy.test:test
+
+  - name: woocommerce_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: wordpress_woocommerce
+      comment: Consolidated WooCommerce REST API v3 tools, auth, discovery, webhooks, sources, sink, and narrow-scope policy tests.
+    source: file://woocommerce_test.lua
+    method: run
+    modules: [base64, contract, funcs, hash, json, registry, security, sql, uuid]
+    security:
+      actor: {id: 6d0f9b52-4f0e-4c41-9a43-3f1b8a2c7e15}
+      policies: [app:content_live_policy, kickside.wordpress.security:secret_context_dispatch, kickside.wordpress.security:secret_context_read]
+    imports:
+      account: kickside.wordpress.client:account
+      api: kickside.wordpress.client:api
+      component: kickside.component:component
+      connection: kickside.wordpress.connection:connection_lib
+      output: kickside.wordpress.client:output
+      test: wippy.test:test
+      transport: kickside.wordpress.client:transport
+      wc_service: kickside.wordpress.woocommerce:service
+      wc_sink: kickside.wordpress.sink:wc_product_lib
+      wc_source: kickside.wordpress.source:woocommerce_lib
+      wc_webhook: kickside.wordpress.woocommerce:webhook

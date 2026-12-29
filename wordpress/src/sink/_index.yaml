@@ -151,3 +151,48 @@ entries:
         "id":{"type":"integer","minimum":1},"taxonomy":{"type":"string","maxLength":100},
         "post_type":{"type":"string","maxLength":100},"terms":{"type":"array","maxItems":100,"items":{"type":"integer","minimum":1}},
         "version":{"type":"string","maxLength":256}}}
+
+  - name: wc_product_lib
+    kind: library.lua
+    source: file://wc_product.lua
+    imports:
+      api: kickside.wordpress.client:api
+      output: kickside.wordpress.client:output
+      transport: kickside.wordpress.client:transport
+      types: kickside.wordpress.client:types
+      wc: kickside.wordpress.woocommerce:service
+      writable: kickside.data:writable_sink
+
+  - name: wc_product_write
+    kind: function.lua
+    source: file://run.lua
+    method: write
+    security: *write_security
+    imports:
+      implementation: kickside.wordpress.sink:wc_product_lib
+
+  - name: wc_product_sink
+    kind: contract.binding
+    meta: {title: Upsert WooCommerce Product, provider: wordpress, icon: "tabler:shopping-cart", group: Commerce, delivery: at_most_once, input_shape: record, destination_slots: 1}
+    contracts:
+      - contract: kickside.data:writable
+        context_required: [component_id]
+        methods: {write: "kickside.wordpress.sink:wc_product_write"}
+
+  - name: wc_product
+    kind: registry.entry
+    meta: {type: kickside.automation.port, title: Upsert WooCommerce Product, icon: "tabler:shopping-cart", comment: Create or update a WooCommerce product via REST API v3.}
+    binding: kickside.wordpress.sink:wc_product_sink
+    operations: {upsert: {}}
+    config_schema:
+      connection_id: {picker: kickside-connection-trait-picker, required: true, provider: wordpress, title: WordPress connection}
+    input_schema: |
+      {"type":"object","additionalProperties":false,"properties":{
+        "name":{"type":"string","minLength":1,"maxLength":512},"type":{"type":"string","enum":["simple","grouped","external","variable"]},
+        "status":{"type":"string","enum":["draft","pending","private","publish"]},"sku":{"type":"string","maxLength":100},
+        "regular_price":{"type":"string","maxLength":32},"sale_price":{"type":"string","maxLength":32},
+        "description":{"type":"string","maxLength":65536},"short_description":{"type":"string","maxLength":4096},
+        "manage_stock":{"type":"boolean"},"stock_quantity":{"type":"integer","minimum":0},
+        "stock_status":{"type":"string","enum":["instock","outofstock","onbackorder"]},
+        "catalog_visibility":{"type":"string","enum":["visible","catalog","search","hidden"]},
+        "categories":{"type":"array","maxItems":50,"items":{"type":"integer","minimum":1}}}}

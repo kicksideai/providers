@@ -7,13 +7,13 @@ modules:
     - name: kickside/connection
       version: 0.5.15
     - name: kickside/contract
-      version: 0.3.16
+      version: 0.3.21
     - name: kickside/core
       version: 0.3.68
     - name: kickside/doc2md
       version: 0.8.28
     - name: kickside/execution
-      version: 0.2.14
+      version: 0.2.15
     - name: kickside/jobs
       version: 0.1.108
     - name: kickside/provider-text
@@ -40,8 +40,8 @@ modules:
       version: 0.5.32
       hash: 8ec18342e1958f8f02f6e51269edb5d79f328210910a6e98511509b2fed50bb4
     - name: wippy/migration
-      version: 0.3.26
-      hash: cf4848ad3f8ba8d31d944b2f3a7274bc2b7cf2888dd80f0db63b2c71a85f89c1
+      version: 0.3.29
+      hash: ac116df297b54599a3169a836fcf7035f357974bdea1b0ac69e01b51107ce306
     - name: wippy/security
       version: 0.4.3
       hash: f636859979e88b23647a78fb9aa8a553799de18750b0fb5fb085cbe21542c86c

@@ -2,15 +2,17 @@
 organization: kickside
 module: wordpress
 type: plugin
-description: "Connect a WordPress site and let agents write and manage its content."
+description: "Connect a WordPress site and let agents write and manage its content and WooCommerce store."
 license: LicenseRef-KickSide-Community-1.0
 repository: https://github.com/kicksideai/providers
 homepage: https://wippy.ai
 keywords:
   - kickside
   - wordpress
+  - woocommerce
   - connection
   - cms
+  - ecommerce
 exclude_meta:
   type:
     - test

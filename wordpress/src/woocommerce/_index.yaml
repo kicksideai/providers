@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.woocommerce
+
+entries:
+  - name: service
+    kind: library.lua
+    meta:
+      name: service
+      comment: Consolidated WooCommerce REST API v3 read and approval-gated write service built on kickside.wordpress.client.
+    source: file://service.lua
+    imports:
+      api: kickside.wordpress.client:api
+      canonical: kickside.contract:canonical_json
+      output: kickside.wordpress.client:output
+      result: kickside.contract:tool_result
+      text_trim: kickside.provider_text:trim
+      transport: kickside.wordpress.client:transport
+      types: kickside.wordpress.client:types
+
+  - name: webhook
+    kind: library.lua
+    meta:
+      name: webhook
+      comment: Secret-isolated constant-time HMAC-SHA256 X-WC-Webhook-Signature verifier and pure payload normalizer (zero HTTP egress).
+    source: file://webhook.lua
+    modules: [base64, crypto, ctx, hash, json]
+    imports:
+      component: kickside.component:component
+      text_trim: kickside.provider_text:trim
+
+  - name: verify_wc_webhook_signature
+    kind: function.lua
+    security:
+      policies:
+        - kickside.wordpress.security:secret_context_dispatch
+        - kickside.wordpress.security:secret_context_read
+    meta:
+      comment: Verify WooCommerce X-WC-Webhook-Signature (base64 HMAC-SHA256 over raw body) with zero HTTP egress.
+    source: file://webhook_entry.lua
+    method: verify_wc_webhook_signature
+    imports:
+      implementation: kickside.wordpress.woocommerce:webhook
+
+  - name: normalize_wc_webhook_payload
+    kind: function.lua
+    meta:
+      comment: Pure WooCommerce webhook header and JSON payload normalizer with zero network or secret access.
+    source: file://webhook_entry.lua
+    method: normalize_wc_webhook_payload
+    imports:
+      implementation: kickside.wordpress.woocommerce:webhook

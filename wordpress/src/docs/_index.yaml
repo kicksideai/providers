@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: kickside.wordpress.docs
+
+entries:
+  - name: pages.woocommerce_setup
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/wordpress/woocommerce-setup.md
+      title: WordPress and WooCommerce Setup and Authentication
+      document_kind: guide
+      status: stable
+      content: file://woocommerce-setup.md
+
+  - name: pages.woocommerce_sync_and_webhooks
+    kind: registry.entry
+    meta:
+      type: wippy.documentation.page
+    data:
+      path: connectors/wordpress/woocommerce-sync-and-webhooks.md
+      title: WooCommerce Sync Sources, Product Sink, and Webhook Verification
+      document_kind: guide
+      status: stable
+      content: file://woocommerce-sync-and-webhooks.md
