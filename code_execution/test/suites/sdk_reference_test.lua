@@ -77,6 +77,20 @@ local function define_tests()
             test.eq(row.output_schema.properties.results.type, "array")
             test.eq(row.call, [[sdk.tools["example.search:web"](args)]])
         end)
+
+        test.it("escapes quotes and backslashes in generated sdk.tools call expressions", function()
+            local special_id = [[evil:tool"name\escape]]
+            local reference = surface.build_reference({
+                [special_id] = {
+                    id = special_id,
+                    namespace = "evil",
+                    label = "Special",
+                    description = "Special chars",
+                },
+            }, {})
+            test.eq(#reference.tools, 1)
+            test.eq(reference.tools[1].call, [[sdk.tools["evil:tool\"name\\escape"](args)]])
+        end)
     end)
 end
 

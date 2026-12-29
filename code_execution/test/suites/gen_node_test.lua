@@ -106,6 +106,40 @@ local function define_tests()
             test.eq(gen_node._normalize_trigger({}).schedule.expression, "1h")
             test.eq(gen_node._normalize_trigger({ mode = "unknown" }).schedule.expression, "1h")
         end)
+
+        test.it("rejects malformed trigger source IDs, intervals, and cron expressions", function()
+            local bad_event = gen_node._normalize_trigger({ mode = "event", source = "not valid source; drop" })
+            test.is_nil(bad_event.source)
+            test.eq(bad_event.schedule.type, "interval")
+            test.eq(bad_event.schedule.expression, "1h")
+
+            local bad_interval = gen_node._normalize_trigger({ mode = "schedule", schedule_type = "interval", schedule_expression = "every day" })
+            test.eq(bad_interval.schedule.expression, "1h")
+
+            local bad_cron = gen_node._normalize_trigger({ mode = "schedule", schedule_type = "cron", schedule_expression = "not a cron" })
+            test.eq(bad_cron.schedule.expression, "0 9 * * 1")
+        end)
+
+        test.it("rejects unconfigured models, oversized intents, and oversized samples in llm_draft", function()
+            local deps: any = {
+                prompt = { new = function(): any return { add_system = function() end, add_user = function() end } end },
+                llm = {
+                    resolve_model = function() return nil, "not found" end,
+                    structured_output = function() error("must not invoke unconfigured model") end,
+                },
+            }
+            local c1, _t1, e1 = gen_node._llm_draft({}, "unconfigured-model", "", "Sum orders", {}, deps)
+            test.is_nil(c1)
+            test.contains(tostring(e1), "unsupported or unconfigured model")
+
+            local c2, _t2, e2 = gen_node._llm_draft({}, "class:fast", "", string.rep("x", 8001), {}, deps)
+            test.is_nil(c2)
+            test.contains(tostring(e2), "intent exceeds maximum length")
+
+            local c3, _t3, e3 = gen_node._llm_draft({}, "class:fast", "", "ok", { data = string.rep("a", 33000) }, deps)
+            test.is_nil(c3)
+            test.contains(tostring(e3), "sample exceeds maximum size")
+        end)
     end)
 end
 

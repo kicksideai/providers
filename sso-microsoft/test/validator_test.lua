@@ -35,6 +35,43 @@ local function define_tests()
             set("client_secret", "secret-xyz")
             test.is_true(set("enabled", true).success)
         end)
+
+        test.it("accepts reserved multi-tenant tokens, tenant GUIDs, and verified DNS domains", function()
+            for _, good in ipairs({
+                "common",
+                "organizations",
+                "consumers",
+                "12345678-1234-1234-1234-123456789abc",
+                "contoso.onmicrosoft.com",
+                "example.com",
+            }) do
+                local result = set("tenant", good)
+                test.is_true(result.success, good .. ": " .. tostring(result.error))
+            end
+        end)
+
+        test.it("rejects traversal, URL injection, control chars, and invalid tenant values", function()
+            for _, bad in ipairs({
+                "",
+                "../common",
+                "common/../../evil",
+                "tenant/extra",
+                "tenant?foo=bar",
+                "tenant#frag",
+                "user@contoso.com",
+                "tenant\\path",
+                "tenant with spaces",
+                "tenant\r\ninjected",
+                "localhost",
+                "127.0.0.1",
+                "169.254.169.254",
+                "singlelabel",
+            }) do
+                local result = set("tenant", bad)
+                test.is_false(result.success, "expected rejection for tenant: " .. bad)
+                test.not_nil(result.error)
+            end
+        end)
     end)
 end
 

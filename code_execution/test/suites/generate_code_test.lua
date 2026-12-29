@@ -185,6 +185,26 @@ local function define_tests()
             test.is_false(out.ok)
             test.not_nil(out.error)
         end)
+
+        test.it("validates dry_run inputs strictly and rejects unknown fields or non-table args", function()
+            local unknown, uerr = dry_run_as({
+                source = [[ return true ]],
+                extra = "nope",
+            })
+            test.is_nil(uerr, tostring(uerr))
+            test.is_false(unknown.ok)
+            test.eq(unknown.error.kind, "invalid")
+            test.contains(unknown.error.message, "unsupported dry_run field")
+
+            local bad_args, aerr = dry_run_as({
+                source = [[ return true ]],
+                args = "not-a-table",
+            })
+            test.is_nil(aerr, tostring(aerr))
+            test.is_false(bad_args.ok)
+            test.eq(bad_args.error.kind, "invalid")
+            test.contains(bad_args.error.message, "args must be an object")
+        end)
     end)
 end
 

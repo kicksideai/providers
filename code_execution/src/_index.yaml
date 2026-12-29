@@ -228,6 +228,8 @@ entries:
     security:
       policies:
         - kickside.code_execution.security:eval_grant
+        - kickside.code_execution.security:eval_import_grant
+        - kickside.code_execution.security:eval_module_grant
         - kickside.code_execution.security:worker_dispatch
 
   - name: run_code_dry_run
@@ -242,6 +244,8 @@ entries:
     security:
       policies:
         - kickside.code_execution.security:eval_grant
+        - kickside.code_execution.security:eval_import_grant
+        - kickside.code_execution.security:eval_module_grant
         - kickside.code_execution.security:worker_dispatch
 
   - name: run_code_worker
@@ -257,7 +261,10 @@ entries:
     security:
       policies:
         - kickside.code_execution.security:eval_grant
+        - kickside.code_execution.security:eval_import_grant
+        - kickside.code_execution.security:eval_module_grant
         - kickside.code_execution.security:tool_resolver_dispatch
+        - kickside.code_execution.security:tool_registry_read
 
   # ─── HTTP endpoints (router app:api) ─────────────────────────────────
   # The callable SDK surface for a whitelist (empty = all): the exact sdk.tools calls with
@@ -378,6 +385,9 @@ entries:
     modules: [funcs, time]
     imports:
       flow: userspace.dataflow.flow:flow
+    security:
+      policies:
+        - kickside.code_execution.security:generator_worker_dispatch
 
   - name: generate_code_worker
     kind: function.lua

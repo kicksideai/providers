@@ -127,6 +127,17 @@ entries:
       actions: [contract.get, contract.open, contract.call]
       effect: allow
 
+  - name: deny_plaintext_provider
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Blocks Tavily Search outbound calls over unencrypted HTTP so API keys never travel in plaintext.
+    policy:
+      resources: 'http://*'
+      actions: http_client.request
+      effect: deny
+
   - name: search
     kind: function.lua
     security:
@@ -134,6 +145,7 @@ entries:
         - kickside.webscout.providers.tavily:settings_admin_read
         - kickside.webscout.providers.tavily:settings_read_contract
         - kickside.webscout.security:deny_metadata_egress
+        - kickside.webscout.providers.tavily:deny_plaintext_provider
     meta:
       comment: Run one Tavily web search query and normalize the results.
     source: file://search.lua

@@ -64,9 +64,12 @@ local function specs(ids: any): any
     end
     if #requested == 0 then return resolved end
     local result, err = (funcs :: any).call("kickside.code_execution:resolve_sdk_tools", requested)
+    local tools_map = (not err and type(result) == "table" and type(result.tools) == "table") and result.tools or nil
+    local errors_map = (not err and type(result) == "table" and type(result.errors) == "table") and result.errors or nil
+    local invalid_msg = (not err and not tools_map) and "invalid tool resolver response" or nil
     for _, id in ipairs(requested) do
-        resolved[id] = not err and result.tools[id] or false
-        resolution_errors[id] = err and tostring(err) or result.errors[id]
+        resolved[id] = tools_map and tools_map[id] or false
+        resolution_errors[id] = (err and tostring(err)) or invalid_msg or (errors_map and errors_map[id])
     end
     return resolved
 end
@@ -120,6 +123,8 @@ function M.list(): (any, string?)
             local result, err = (funcs :: any).call("kickside.code_execution:resolve_sdk_tools")
             if err then
                 catalog_error = tostring(err)
+            elseif type(result) ~= "table" or type(result.ids) ~= "table" then
+                catalog_error = "invalid tool catalog response"
             else
                 catalog_ids = result.ids
             end

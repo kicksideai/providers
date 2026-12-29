@@ -51,17 +51,46 @@ local function define_tests()
         end)
     end)
     test.describe("execution dispatch authority", function()
-        test.it("adds dispatch authority only for the cancellable worker", function()
+        test.it("scopes eval grants to exact actions/imports/modules and isolates worker dispatch", function()
             local actor = assert(security.new_actor("author", {}))
             local eval_scope = assert(security.new_scope({
                 assert(security.policy("kickside.code_execution.security:eval_grant")),
             }))
+            test.eq(eval_scope:evaluate(actor, "eval.compile", ""), "allow")
+            test.eq(eval_scope:evaluate(actor, "eval.run", ""), "allow")
+            test.eq(eval_scope:evaluate(actor, "eval.import", "kickside.code_execution:sdk"), "undefined")
+            test.eq(eval_scope:evaluate(actor, "eval.module", "process"), "undefined")
+            test.eq(eval_scope:evaluate(actor, "registry.get", "app:unrelated"), "undefined")
             test.eq(eval_scope:evaluate(actor, "funcs.call", "app:unrelated"), "undefined")
+
+            local import_scope = assert(security.new_scope({
+                assert(security.policy("kickside.code_execution.security:eval_import_grant")),
+            }))
+            test.eq(import_scope:evaluate(actor, "eval.import", "kickside.code_execution:sdk"), "allow")
+            test.eq(import_scope:evaluate(actor, "eval.import", "kickside.code_execution:sdk_sim"), "allow")
+            test.eq(import_scope:evaluate(actor, "eval.import", "app:arbitrary"), "undefined")
+
+            local module_scope = assert(security.new_scope({
+                assert(security.policy("kickside.code_execution.security:eval_module_grant")),
+            }))
+            for _, allowed_mod in ipairs({ "json", "ctx", "funcs", "time" }) do
+                test.eq(module_scope:evaluate(actor, "eval.module", allowed_mod), "allow", allowed_mod)
+            end
+            for _, denied_mod in ipairs({ "process", "http_client", "sql", "fs" }) do
+                test.eq(module_scope:evaluate(actor, "eval.module", denied_mod), "undefined", denied_mod)
+            end
+
             local dispatch = assert(security.new_scope({
                 assert(security.policy("kickside.code_execution.security:worker_dispatch")),
             }))
             test.eq(dispatch:evaluate(actor, "funcs.call", "kickside.code_execution:run_code_worker"), "allow")
             test.eq(dispatch:evaluate(actor, "funcs.call", "app:unrelated"), "undefined")
+
+            local gen_dispatch = assert(security.new_scope({
+                assert(security.policy("kickside.code_execution.security:generator_worker_dispatch")),
+            }))
+            test.eq(gen_dispatch:evaluate(actor, "funcs.call", "kickside.code_execution:generate_code_worker"), "allow")
+            test.eq(gen_dispatch:evaluate(actor, "funcs.call", "app:unrelated"), "undefined")
         end)
     end)
     test.describe("kickside.code_execution packaging", function()

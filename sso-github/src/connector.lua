@@ -11,6 +11,10 @@ local util = require("sso_util")
 
 local M = {}
 
+local HTTP_TIMEOUT = "30s"
+local MAX_RESPONSE_BODY = 2 * 1024 * 1024
+local DEFAULT_SCOPES = { "read:user", "user:email" }
+
 type Endpoints = { authorize: string, token: string, userinfo: string, emails: string }
 type Authorization = { client_id: string, scopes: { string }?, endpoints: Endpoints }
 type Connector = { name: string, client_id: string, client_secret: string, endpoints: Endpoints }
@@ -25,38 +29,126 @@ type Identity = {
     avatar: string?,
 }
 
+local function extract_origin(url: unknown): string?
+    if type(url) ~= "string" or url == "" then return nil end
+    local s = url :: string
+    if s:find("[%c%s]") then return nil end
+    local scheme, authority = s:match("^([Hh][Tt][Tt][Pp][Ss]?)://([^/%?#]+)")
+    if not scheme or not authority or authority == "" then return nil end
+    if authority:find("@", 1, true) then return nil end
+    local lower_scheme = scheme:lower()
+    local host: string?, port: string?
+    if authority:sub(1, 1) == "[" then
+        host, port = authority:match("^(%[[^%]]+%]):?(%d*)$")
+    else
+        host, port = authority:match("^([^:]+):?(%d*)$")
+    end
+    if not host or host == "" then return nil end
+    local lower_host = host:lower()
+    if port == "" or (lower_scheme == "https" and port == "443") or (lower_scheme == "http" and port == "80") then
+        return lower_scheme .. "://" .. lower_host
+    end
+    return lower_scheme .. "://" .. lower_host .. ":" .. (port :: string)
+end
+
+local function validate_https_url(url: unknown): (string?, string?)
+    if type(url) ~= "string" or url == "" then return nil, "endpoint URL is required" end
+    local s = url :: string
+    if #s > 2048 then return nil, "endpoint URL is too long" end
+    if s:find("[%c%s]") then return nil, "endpoint URL contains invalid whitespace or control characters" end
+    if not s:match("^https://") then return nil, "endpoint URL must use https" end
+    local origin = extract_origin(s)
+    if not origin then return nil, "endpoint URL has an invalid host" end
+    return s, nil
+end
+
+local function same_origin(expected_url: string, final_url: unknown): boolean
+    local expected_origin = extract_origin(expected_url)
+    local actual_origin = extract_origin(final_url)
+    return expected_origin ~= nil and actual_origin ~= nil and expected_origin == actual_origin
+end
+
+local function safe_avatar_url(value: unknown): string?
+    local valid = validate_https_url(value)
+    return valid
+end
+
+local function is_valid_subject_id(id: unknown): boolean
+    if type(id) == "number" then
+        local n = id :: number
+        return n == n and n ~= math.huge and n ~= -math.huge
+    end
+    return type(id) == "string" and (id :: string) ~= ""
+end
+
 local function scopes(d: Authorization): { string }
-    if d.scopes and #d.scopes > 0 then return d.scopes end
-    return { "read:user", "user:email" }
+    local out: { string } = {}
+    local seen: { [string]: boolean } = {}
+    for _, s in ipairs(DEFAULT_SCOPES) do
+        seen[s] = true
+        out[#out + 1] = s
+    end
+    if type(d.scopes) == "table" then
+        for _, s in ipairs(d.scopes :: { string }) do
+            if type(s) == "string" and s ~= "" and not seen[s] then
+                seen[s] = true
+                out[#out + 1] = s
+            end
+        end
+    end
+    return out
 end
 
 function M.build_authorize_url(d: Authorization, p: AuthorizationParams): string
+    local authorize_url, url_err = validate_https_url(d.endpoints and d.endpoints.authorize)
+    if not authorize_url then
+        error("invalid github authorize endpoint: " .. tostring(url_err))
+    end
     local q = {
         { "client_id", d.client_id },
         { "redirect_uri", p.redirect_uri },
         { "scope", table.concat(scopes(d), " ") },
         { "state", p.state },
     }
-    return d.endpoints.authorize .. "?" .. util.query_string(q)
+    return authorize_url .. "?" .. util.query_string(q)
 end
 
-local function primary_verified_email(endpoints: Endpoints, headers: { [string]: string }): (string?, boolean)
-    local resp, err = http_client.get(endpoints.emails, { headers = headers })
-    if err or resp.status_code >= 400 then return nil, false end
-    local emails = json.decode(resp.body or "")
-    if type(emails) ~= "table" then return nil, false end
+local function primary_verified_email(endpoints: Endpoints, headers: { [string]: string }, client: any): (string?, boolean)
+    local emails_url = validate_https_url(endpoints.emails)
+    if not emails_url then return nil, false end
+    local resp, err = client.get(emails_url, {
+        headers = headers,
+        timeout = HTTP_TIMEOUT,
+        max_response_body = MAX_RESPONSE_BODY,
+    })
+    if err or type(resp) ~= "table" or resp.status_code ~= 200 then return nil, false end
+    if not same_origin(emails_url, resp.url) then return nil, false end
+    local emails, derr = json.decode(type(resp.body) == "string" and resp.body or "")
+    if derr or type(emails) ~= "table" then return nil, false end
 
-    for _, e in ipairs(emails) do
-        if e.primary and e.verified and type(e.email) == "string" then return e.email, true end
+    for _, e in ipairs(emails :: { any }) do
+        if type(e) == "table" and e.primary == true and e.verified == true and type(e.email) == "string" and e.email ~= "" then
+            return e.email :: string, true
+        end
     end
-    for _, e in ipairs(emails) do
-        if e.verified and type(e.email) == "string" then return e.email, true end
+    for _, e in ipairs(emails :: { any }) do
+        if type(e) == "table" and e.verified == true and type(e.email) == "string" and e.email ~= "" then
+            return e.email :: string, true
+        end
     end
     return nil, false
 end
 
-local function complete(d: Connector, p: CompletionParams): (Identity?, string?)
-    local resp, err = http_client.post(d.endpoints.token, {
+local function complete(d: Connector, p: CompletionParams, injected_client: any?): (Identity?, string?)
+    local client = injected_client or http_client
+    local token_url, token_url_err = validate_https_url(d.endpoints and d.endpoints.token)
+    if not token_url then return nil, "invalid token endpoint: " .. tostring(token_url_err) end
+    local userinfo_url, userinfo_url_err = validate_https_url(d.endpoints and d.endpoints.userinfo)
+    if not userinfo_url then return nil, "invalid userinfo endpoint: " .. tostring(userinfo_url_err) end
+
+    local resp, err = client.post(token_url, {
+        timeout = HTTP_TIMEOUT,
+        max_response_body = MAX_RESPONSE_BODY,
         headers = {
             ["Content-Type"] = "application/x-www-form-urlencoded",
             ["Accept"] = "application/json",
@@ -68,35 +160,52 @@ local function complete(d: Connector, p: CompletionParams): (Identity?, string?)
             redirect_uri = p.redirect_uri,
         }),
     })
-    if err then return nil, "token exchange request failed" end
-    if resp.status_code >= 400 then
+    if err or type(resp) ~= "table" then return nil, "token exchange request failed" end
+    if resp.status_code ~= 200 then
         return nil, "token exchange http " .. tostring(resp.status_code)
     end
+    if not same_origin(token_url, resp.url) then
+        return nil, "token exchange redirect origin mismatch"
+    end
 
-    local tok, terr = json.decode(resp.body or "")
+    local tok, terr = json.decode(type(resp.body) == "string" and resp.body or "")
     if terr then return nil, "token response is not valid JSON" end
-    if type(tok) ~= "table" or not tok.access_token then
+    if type(tok) ~= "table" or type(tok.access_token) ~= "string" or tok.access_token == "" or (tok.access_token :: string):find("[%c%s]") then
         return nil, "no access token in response"
     end
 
     local headers = {
         ["Accept"] = "application/vnd.github+json",
-        ["Authorization"] = "Bearer " .. tok.access_token,
+        ["Authorization"] = "Bearer " .. (tok.access_token :: string),
         ["User-Agent"] = "kickside-sso",
     }
 
-    local ures, uerr = http_client.get(d.endpoints.userinfo, { headers = headers })
-    if uerr or ures.status_code >= 400 then
+    local ures, uerr = client.get(userinfo_url, {
+        headers = headers,
+        timeout = HTTP_TIMEOUT,
+        max_response_body = MAX_RESPONSE_BODY,
+    })
+    if uerr or type(ures) ~= "table" or ures.status_code ~= 200 then
         return nil, "userinfo request failed"
     end
-    local u = json.decode(ures.body or "")
-    if type(u) ~= "table" or not u.id then
+    if not same_origin(userinfo_url, ures.url) then
+        return nil, "userinfo redirect origin mismatch"
+    end
+    local u, uderr = json.decode(type(ures.body) == "string" and ures.body or "")
+    if uderr or type(u) ~= "table" or not is_valid_subject_id(u.id) then
         return nil, "invalid userinfo response"
     end
 
-    local email, verified = primary_verified_email(d.endpoints, headers)
-    if not email and type(u.email) == "string" then
-        email = u.email
+    local email, verified = primary_verified_email(d.endpoints, headers, client)
+    if not email and type(u.email) == "string" and u.email ~= "" then
+        email = u.email :: string
+    end
+
+    local display_name: string? = nil
+    if type(u.name) == "string" and u.name ~= "" then
+        display_name = u.name :: string
+    elseif type(u.login) == "string" and u.login ~= "" then
+        display_name = u.login :: string
     end
 
     return {
@@ -104,14 +213,21 @@ local function complete(d: Connector, p: CompletionParams): (Identity?, string?)
         subject = tostring(u.id),
         email = email,
         email_verified = verified,
-        name = (type(u.name) == "string" and u.name) or (type(u.login) == "string" and u.login) or nil,
-        avatar = type(u.avatar_url) == "string" and u.avatar_url or nil,
+        name = display_name,
+        avatar = safe_avatar_url(u.avatar_url),
     }
 end
 
-function M.complete(d: Connector, p: CompletionParams): { identity: Identity?, error: string? }
-    local identity, err = complete(d, p)
+function M.complete(d: Connector, p: CompletionParams, injected_client: any?): { identity: Identity?, error: string? }
+    local identity, err = complete(d, p, injected_client)
     return { identity = identity, error = err }
 end
+
+M._test = {
+    extract_origin = extract_origin,
+    validate_https_url = validate_https_url,
+    same_origin = same_origin,
+    scopes = scopes,
+}
 
 return M

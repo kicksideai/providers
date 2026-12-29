@@ -22,9 +22,36 @@ type Map = { [string]: any }
 
 local NODE_ITERATE = "kickside.code_execution:node_generate"
 local DEFAULT_MAX_ATTEMPTS = 3
+local MAX_INTENT_BYTES = 8000
+local MAX_TOOL_IDS = 100
+local MAX_MODEL_BYTES = 128
 
 local function is_str(v: any): boolean
     return type(v) == "string" and (v :: string) ~= ""
+end
+
+local function validate_args(args: any): string?
+    if type(args) ~= "table" or not is_str((args :: Map).intent) then
+        return "intent is required"
+    end
+    local a = args :: Map
+    if #(a.intent :: string) > MAX_INTENT_BYTES then
+        return "intent exceeds maximum length of " .. tostring(MAX_INTENT_BYTES)
+    end
+    if a.tool_ids ~= nil then
+        if type(a.tool_ids) ~= "table" then return "tool_ids must be an array" end
+        if #(a.tool_ids :: { any }) > MAX_TOOL_IDS then
+            return "tool_ids exceeds maximum of " .. tostring(MAX_TOOL_IDS)
+        end
+    end
+    if a.model ~= nil then
+        if type(a.model) ~= "string" then return "model must be a string" end
+        local m = a.model :: string
+        if m ~= "" and (#m > MAX_MODEL_BYTES or not m:match("^[A-Za-z0-9][A-Za-z0-9_.:/%-]*$")) then
+            return "invalid model identifier"
+        end
+    end
+    return nil
 end
 
 -- shape_proposal: the gate is the sole authority. A draft is accepted (validated = true)
@@ -50,8 +77,9 @@ end
 --   max_attempts?   : redraft cap (default 3).
 -- proposal: { validated = true, code, suggested_trigger } or { validated = false, errors }.
 function M.execute(args: any): (Map?, string?)
-    local a = (type(args) == "table" and args or {}) :: Map
-    if not is_str(a.intent) then return nil, "intent is required" end
+    local verr = validate_args(args)
+    if verr then return nil, verr end
+    local a = args :: Map
 
     local max_attempts = math.max(1, math.min(DEFAULT_MAX_ATTEMPTS, math.floor(tonumber(a.max_attempts) or DEFAULT_MAX_ATTEMPTS)))
 
@@ -95,7 +123,8 @@ end
 M._await_generation = await_generation
 
 function M.generate_code(args: any): (Map?, string?)
-    if type(args) ~= "table" or not is_str(args.intent) then return nil, "intent is required" end
+    local verr = validate_args(args)
+    if verr then return nil, verr end
     local future, start_err = funcs.async("kickside.code_execution:generate_code_worker", args)
     if start_err or not future then return nil, "Code generation start failed: " .. tostring(start_err) end
     return await_generation(future, time.after("60s"), channel.select)

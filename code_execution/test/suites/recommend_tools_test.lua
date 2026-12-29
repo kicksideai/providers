@@ -108,6 +108,32 @@ local function define_tests()
             test.not_nil(err)
             test.contains(tostring(err), "need is required")
         end)
+
+        test.it("enforces timeout/max_tokens, caps need length, validates fields array, and validates model", function()
+            model_fixture.set({ response = { result = { tool_ids = { ECHO } } } })
+            local out, err = recommender.recommend({ need = "echo", tool_ids = { ECHO } })
+            test.is_nil(err)
+            test.eq(#out.tools, 1)
+            local opts = model_fixture.last_options()
+            test.eq(opts.timeout, 15)
+            test.eq(opts.max_tokens, 512)
+
+            local long_out, long_err = recommender.recommend({ need = string.rep("x", 4001), tool_ids = { ECHO } })
+            test.is_nil(long_out)
+            test.contains(tostring(long_err), "exceeds maximum length")
+
+            local bad_fields_out, bad_fields_err = recommender.recommend({ need = "echo", tool_ids = { ECHO }, fields = "description" })
+            test.is_nil(bad_fields_out)
+            test.contains(tostring(bad_fields_err), "fields must be an array")
+
+            model_fixture.set({
+                resolve_model = function() return nil, "unknown model" end,
+                response = { result = { tool_ids = { ECHO } } },
+            })
+            local bad_model_out, bad_model_err = recommender.recommend({ need = "echo", tool_ids = { ECHO }, model = "unconfigured-model" })
+            test.is_nil(bad_model_out)
+            test.contains(tostring(bad_model_err), "unsupported or unconfigured model")
+        end)
     end)
 
     test.describe("code_execution.RecommendTools trait tool", function()

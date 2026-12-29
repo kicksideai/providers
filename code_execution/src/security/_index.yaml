@@ -1,28 +1,51 @@
 version: "1.0"
 namespace: kickside.code_execution.security
 
-# The eval grant attaches to run_code, run_code_dry_run, and their internal worker.
-# Their security blocks omit `actor`,
-# these policies are ADDED to the caller's scope while the caller's actor is preserved --
-# so the sandbox and the tools it invokes run as the ambient caller, gaining no new
-# authority beyond the ability to compile+run isolated Lua, load the sandbox's declared
-# safe modules and imports (the SDK), and enumerate the tool catalog for the
-# whitelist (registry read only -- dispatch still runs under the ambient actor's gates).
+# The eval grants attach to run_code, run_code_dry_run, and their internal worker.
+# Their security blocks omit `actor`, so these policies are ADDED to the caller's
+# scope while the caller's actor is preserved -- the sandbox and the tools it invokes
+# run as the ambient caller, gaining no authority beyond compiling/running isolated
+# Lua and loading only the exact SDK imports and permitted modules.
 
 entries:
   - name: eval_grant
     kind: security.policy
     meta:
-      comment: Permits run_code / run_code_dry_run to compile+run isolated Lua, load the sandbox's modules/imports, and read the registry to resolve the whitelist (empty = all). Attached to execution entries.
+      comment: Permits run_code / run_code_dry_run and their worker to compile and run isolated Lua.
     policy:
-      resources: '*'
+      resources: [""]
       actions:
         - eval.compile
         - eval.run
-        - eval.module
+      effect: allow
+
+  - name: eval_import_grant
+    kind: security.policy
+    meta:
+      private: true
+      comment: Restricts eval.import and SDK registry reads strictly to the real and simulation SDK libraries.
+    policy:
+      resources:
+        - kickside.code_execution:sdk
+        - kickside.code_execution:sdk_sim
+      actions:
         - eval.import
         - registry.get
-        - registry.find
+      effect: allow
+
+  - name: eval_module_grant
+    kind: security.policy
+    meta:
+      private: true
+      comment: Restricts eval.module strictly to the declared sandbox and SDK import modules.
+    policy:
+      resources:
+        - json
+        - ctx
+        - funcs
+        - time
+      actions:
+        - eval.module
       effect: allow
 
   - name: worker_dispatch
@@ -31,6 +54,16 @@ entries:
       comment: Execution entries dispatch their cancellable evaluation worker.
     policy:
       resources: kickside.code_execution:run_code_worker
+      actions: funcs.call
+      effect: allow
+
+  - name: generator_worker_dispatch
+    kind: security.policy
+    meta:
+      private: true
+      comment: Allows generate_code to dispatch its cancellable generate_code_worker.
+    policy:
+      resources: kickside.code_execution:generate_code_worker
       actions: funcs.call
       effect: allow
 
@@ -44,7 +77,7 @@ entries:
 
   - name: tool_registry_read
     kind: security.policy
-    meta: { comment: "Allows the SDK resolver to read tool entries and enumerate tool ids." }
+    meta: { comment: "Allows the private SDK resolver to read tool entries across namespaces; resolve_sdk_tools strictly filters to kind=function.lua, meta.type=tool and excludes recursive execution wrappers." }
     policy:
       resources: '*'
       actions: [registry.get, registry.find]

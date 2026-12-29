@@ -51,8 +51,16 @@ local function handler(args: any): (any?, error?)
     -- The runner answers { ok, result } or { ok = false, error = { kind, message } }
     -- for its other callers (transform strategy, Run Code block, dry-run validation).
     local run: any = result
+    if type(run) ~= "table" then
+        return { success = false, error = "invalid code execution response", error_kind = "internal" }
+    end
     if run.ok == true then return { success = true, result = run.result } end
-    return { success = false, error = tostring(run.error.message), error_kind = run.error.kind }
+    local err_obj = type(run.error) == "table" and run.error or {}
+    return {
+        success = false,
+        error = tostring(err_obj.message or "code execution failed"),
+        error_kind = type(err_obj.kind) == "string" and err_obj.kind or "internal",
+    }
 end
 
 return { handler = handler }

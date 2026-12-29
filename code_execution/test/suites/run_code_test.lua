@@ -107,10 +107,16 @@ local function define_tests()
         end)
 
         test.it("allow-all dispatches real ids as the ambient actor and keeps the catalog identical", function()
+            local excluded = {
+                ["kickside.code_execution.traits:run_code_tool"] = true,
+                ["kickside.code_execution.traits:recommend_tools_tool"] = true,
+            }
             local entries = assert(registry.find({ [".kind"] = "function.lua" }))
             local expected = {}
             for _, entry in ipairs(entries) do
-                if entry.meta and entry.meta.type == "tool" then expected[#expected + 1] = entry.id end
+                if entry.meta and entry.meta.type == "tool" and not excluded[entry.id] then
+                    expected[#expected + 1] = entry.id
+                end
             end
             table.sort(expected)
             local out, err = run_code_as({ code = [[
@@ -128,6 +134,8 @@ local function define_tests()
                     has_secret = batch["app:stub_secret_tool"] ~= nil,
                     has_unknown = sdk.tools["app:unknown_tool"] ~= nil or sdk.schema("app:unknown_tool") ~= nil or batch["app:unknown_tool"] ~= nil,
                     has_non_tool = sdk.tools["kickside.code_execution:run_code"] ~= nil or sdk.schema("kickside.code_execution:run_code") ~= nil,
+                    has_run_code_tool = sdk.tools["kickside.code_execution.traits:run_code_tool"] ~= nil or sdk.schema("kickside.code_execution.traits:run_code_tool") ~= nil,
+                    has_recommend_tool = sdk.tools["kickside.code_execution.traits:recommend_tools_tool"] ~= nil or sdk.schema("kickside.code_execution.traits:recommend_tools_tool") ~= nil,
                     names = names,
                 }
             ]] })
@@ -143,6 +151,8 @@ local function define_tests()
             test.is_true(out.result.has_secret)
             test.is_false(out.result.has_unknown)
             test.is_false(out.result.has_non_tool)
+            test.is_false(out.result.has_run_code_tool)
+            test.is_false(out.result.has_recommend_tool)
             test.eq(json.encode(out.result.names), (json.encode(expected)))
             with_malformed_tool(function()
                 local listed, list_err = run_code_as({ code = [[
@@ -242,7 +252,13 @@ local function define_tests()
             local worker_id = "kickside.code_execution:run_code_worker"
             local original = assert(registry.get(worker_id))
             local worker = assert(registry.get(worker_id))
-            worker.data.security.policies = { "kickside.code_execution.security:eval_grant" }
+            local stripped = {}
+            for _, p in ipairs(worker.data.security.policies or {}) do
+                if p ~= "kickside.code_execution.security:tool_resolver_dispatch" then
+                    stripped[#stripped + 1] = p
+                end
+            end
+            worker.data.security.policies = stripped
             local changes = assert(registry.snapshot()):changes()
             changes:update(worker)
             assert(changes:apply())
@@ -359,6 +375,49 @@ local function define_tests()
             test.is_nil(ferr, tostring(ferr))
             test.is_true(followup.ok, json.encode(followup.error or {}))
             test.eq(followup.result, 42)
+        end)
+
+        test.it("blocks string.format width bombs, require('string'/'table') bypasses, os.date expansion, sentinel spoofing, and recursive wrapper whitelists", function()
+            -- string.format width bomb blocked BEFORE native allocation
+            local fmt_out, fmt_err = run_code_as({ code = [[return string.format("%999999999s", "a")]] })
+            test.is_nil(fmt_err, tostring(fmt_err))
+            test.is_false(fmt_out.ok, "string.format width bomb must fail")
+            test.eq(fmt_out.error.kind, "resource_exhausted")
+
+            -- require("string") returns the guarded table, not an unguarded escape hatch
+            local req_out, req_err = run_code_as({ code = [[return require("string").rep("x", 10485760)]] })
+            test.is_nil(req_err, tostring(req_err))
+            test.is_false(req_out.ok, "require('string').rep must fail")
+            test.eq(req_out.error.kind, "resource_exhausted")
+
+            -- require("table") returns the guarded table, not an unguarded escape hatch
+            local req_tbl_out, req_tbl_err = run_code_as({ code = [[local s = string.rep("a", 65536); local t = {}; for i = 1, 100 do t[i] = s end; return require("table").concat(t)]] })
+            test.is_nil(req_tbl_err, tostring(req_tbl_err))
+            test.is_false(req_tbl_out.ok, "require('table').concat must fail")
+            test.eq(req_tbl_out.error.kind, "resource_exhausted")
+
+            -- os.date rejects oversized format strings
+            local date_out, date_err = run_code_as({ code = [[return require("os").date(string.rep("%Y", 600))]] })
+            test.is_nil(date_err, tostring(date_err))
+            test.is_false(date_out.ok, "os.date oversized format must fail")
+            test.eq(date_out.error.kind, "resource_exhausted")
+
+            -- User code cannot spoof resource_exhausted using the old static sentinel prefix
+            local spoof_out, spoof_err = run_code_as({ code = [[error("__CX_MEMORY_LIMIT__:fake")]] })
+            test.is_nil(spoof_err, tostring(spoof_err))
+            test.is_false(spoof_out.ok)
+            test.neq(spoof_out.error.kind, "resource_exhausted")
+
+            -- Recursive wrapper tools are rejected even when explicitly listed in tool_ids
+            for _, forbidden in ipairs({
+                "kickside.code_execution.traits:run_code_tool",
+                "kickside.code_execution.traits:recommend_tools_tool",
+            }) do
+                local rec_out, rec_err = run_code_as({ tool_ids = { forbidden }, code = [[return true]] })
+                test.is_nil(rec_err, tostring(rec_err))
+                test.is_false(rec_out.ok)
+                test.eq(rec_out.error.kind, "invalid_tool")
+            end
         end)
 
         test.it("runs a whitelisted tool and returns its result under the ambient actor", function()

@@ -40,14 +40,16 @@ local function describe(meta: Map): string
 end
 
 -- decode_schema normalizes an inline JSON string or a table into a schema table, or nil.
-local function decode_schema(schema: any): any
+-- Returns (schema, err?) so malformed tool schema JSON is surfaced instead of silently dropped.
+local function decode_schema(schema: any): (any, string?)
+    if schema == nil then return nil, nil end
     if type(schema) == "string" then
         local decoded, err = json.decode(schema :: string)
-        if err then return nil end
+        if err then return nil, tostring(err) end
         schema = decoded
     end
-    if type(schema) ~= "table" then return nil end
-    return schema
+    if type(schema) ~= "table" then return nil, "schema must be an object" end
+    return schema, nil
 end
 
 local function tools_section(ids: { string }): string?
@@ -60,15 +62,19 @@ local function tools_section(ids: { string }): string?
                 and id ~= "kickside.code_execution.traits:run_code_tool"
                 and id ~= "kickside.code_execution.traits:recommend_tools_tool" then
                 local label = tool_label(id, meta)
-                lines[#lines + 1] = "- `sdk.tools[\"" .. id .. "\"](args)` (" .. label .. ") — " .. describe(meta)
-                local ischema = decode_schema(meta.input_schema)
-                if type(ischema) == "table" and next(ischema :: Map) ~= nil then
+                lines[#lines + 1] = "- `sdk.tools[" .. string.format("%q", id) .. "](args)` (" .. label .. ") — " .. describe(meta)
+                local ischema, ierr = decode_schema(meta.input_schema)
+                if ierr then
+                    lines[#lines + 1] = "  input schema unavailable (malformed schema declaration)."
+                elseif type(ischema) == "table" and next(ischema :: Map) ~= nil then
                     lines[#lines + 1] = "  input schema: `" .. json.encode(ischema) .. "`"
                 else
                     lines[#lines + 1] = "  takes no arguments."
                 end
-                local oschema = decode_schema(meta.output_schema)
-                if type(oschema) == "table" and next(oschema :: Map) ~= nil then
+                local oschema, oerr = decode_schema(meta.output_schema)
+                if oerr then
+                    lines[#lines + 1] = "  output schema unavailable (malformed schema declaration)."
+                elseif type(oschema) == "table" and next(oschema :: Map) ~= nil then
                     lines[#lines + 1] = "  output schema: `" .. json.encode(oschema) .. "`"
                 end
             end

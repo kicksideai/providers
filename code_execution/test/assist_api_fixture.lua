@@ -14,10 +14,10 @@ local M = {
     },
 }
 
-local state = {}
+local state: any = {}
 
-function M.reset(body: string, call_err: any?)
-    state = { body = body, calls = {}, call_err = call_err }
+function M.reset(body: string, call_err: any?, query: any?)
+    state = { body = body, calls = {}, call_err = call_err, query = query or {} }
 end
 
 function M.captured(): any
@@ -25,7 +25,10 @@ function M.captured(): any
 end
 
 function M.request(): any
-    return { body = function() return state.body end }
+    return {
+        body = function() return state.body end,
+        query = function(_self: any, name: string) return state.query[name] end,
+    }
 end
 
 function M.response(): any

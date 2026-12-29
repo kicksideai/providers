@@ -112,6 +112,17 @@ local function define_tests()
             for _, action in ipairs({ "access", "registry.get", "funcs.call" }) do
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end
+            -- Exact-ID module_runtime excludes private workers and approval-gated run_code_tool
+            test.eq(scope:evaluate(actor, "funcs.call", "kickside.code_execution:run_code"), "allow")
+            test.eq(scope:evaluate(actor, "funcs.call", "kickside.code_execution:generate_code"), "allow")
+            for _, excluded in ipairs({
+                "kickside.code_execution:run_code_worker",
+                "kickside.code_execution:generate_code_worker",
+                "kickside.code_execution:resolve_sdk_tools",
+                "kickside.code_execution.traits:run_code_tool",
+            }) do
+                test.eq(scope:evaluate(actor, "funcs.call", excluded), "undefined", excluded)
+            end
         end)
     end)
 end

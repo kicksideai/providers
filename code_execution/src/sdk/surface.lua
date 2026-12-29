@@ -119,14 +119,27 @@ local function normalize_ids(value: any): { string }
     return out
 end
 
+local EXCLUDED_TOOLS: { [string]: boolean } = {
+    ["kickside.code_execution.traits:run_code_tool"] = true,
+    ["kickside.code_execution.traits:recommend_tools_tool"] = true,
+}
+
 local function catalog(): (any, string?)
     local entries, err = registry.find({ [".kind"] = "function.lua", ["meta.type"] = "tool" })
     if err then return nil, "tool catalog: " .. tostring(err) end
-    return entries or {}, nil
+    local out: { any } = {}
+    for _, entry in ipairs(entries or {}) do
+        local id = type(entry) == "table" and (entry :: any).id or nil
+        if not (type(id) == "string" and EXCLUDED_TOOLS[id :: string]) then
+            out[#out + 1] = entry
+        end
+    end
+    return out, nil
 end
 
 -- Both resolution contracts use this one descriptor path.
 local function resolve_id(id: string): (any, string?, boolean)
+    if EXCLUDED_TOOLS[id] then return nil, "tool not allowed in sandbox: " .. id, false end
     local entry, err = registry.get(id)
     if err or not entry then return nil, "unknown tool: " .. id, false end
     if not is_tool(entry) then return nil, "not a tool: " .. id, false end
@@ -185,6 +198,7 @@ function M.build_reference(tools: any, options: any): any
     local q = is_str(opts.q) and string.lower(opts.q :: string) or ""
     local limit = tonumber(opts.limit) or 25
     local offset = tonumber(opts.cursor) or 0
+    local fields_list = type(opts.fields) == "table" and (opts.fields :: { any }) or {}
     local tool_rows: { any } = {}
     for id, spec in pairs((tools or {}) :: Map) do
         local sp = spec :: Map
@@ -192,10 +206,10 @@ function M.build_reference(tools: any, options: any): any
             id = id,
             label = sp.label,
             namespace = sp.namespace,
-            call = "sdk.tools[\"" .. tostring(id) .. "\"](args)",
+            call = "sdk.tools[" .. string.format("%q", tostring(id)) .. "](args)",
         }
         for _, field in ipairs({"description", "input_schema", "output_schema"}) do
-            for _, requested in ipairs(opts.fields or {}) do
+            for _, requested in ipairs(fields_list) do
                 if requested == field or requested == "*" then row[field] = sp[field] end
             end
         end

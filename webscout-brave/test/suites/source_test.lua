@@ -245,6 +245,83 @@ local function define_tests()
             end
             test.eq(scope:evaluate(actor, "http_client.private_ip", "127.0.0.1"), "allow")
         end)
+
+        test.it("attaches deny_plaintext_provider and imports webscout.client on Brave search and run", function()
+            local registry = require("registry")
+            local security = require("security")
+            for _, id in ipairs({
+                "kickside.webscout.providers.brave:run",
+                "kickside.webscout.providers.brave:search",
+            }) do
+                local entry = registry.get(id)
+                test.not_nil(entry, id)
+                local policies = entry.data and entry.data.security and entry.data.security.policies or {}
+                local has_plain = false
+                for _, p in ipairs(policies) do
+                    if p == "kickside.webscout.providers.brave:deny_plaintext_provider" then has_plain = true end
+                end
+                test.is_true(has_plain, id .. " missing deny_plaintext_provider")
+            end
+            local run_entry = registry.get("kickside.webscout.providers.brave:run")
+            test.eq(run_entry.data.imports.client, "kickside.webscout.client:client")
+
+            local actor = security.new_actor("webscout-brave-admin", {})
+            local plain_policy = assert(security.policy("kickside.webscout.providers.brave:deny_plaintext_provider"))
+            test.eq(plain_policy:evaluate(actor, "http_client.request", "http://api.search.brave.com/res/v1/web/search"), "deny")
+        end)
+
+        test.it("preserves fc*/fd* public domains while blocking IPv6 private/mapped, CGNAT, trailing-dot localhost, and non-standard IPv4", function()
+            for _, public_url in ipairs({
+                "https://fda.gov/drugs",
+                "https://fcc.gov/wireless",
+                "https://fdic.gov/resources",
+                "https://fc.com/news",
+            }) do
+                test.eq(source._test.safe_result_url(public_url), public_url, public_url)
+            end
+            for _, blocked_url in ipairs({
+                "http://localhost./admin",
+                "http://[::]/",
+                "http://[::1]/",
+                "http://[fe80::1]/",
+                "http://[fc00::1]/",
+                "http://[fd00:ec2::254]/",
+                "http://[::ffff:127.0.0.1]/",
+                "http://[::ffff:169.254.169.254]/",
+                "http://100.64.0.1/",
+                "http://100.100.100.200/",
+                "http://168.63.129.16/",
+                "http://0177.0.0.1/",
+                "http://2130706433/",
+                "http://0x7f000001/",
+                "http://127.1/",
+                "https://user:pass@fda.gov/",
+                "javascript:alert(1)",
+            }) do
+                test.is_nil(source._test.safe_result_url(blocked_url), blocked_url)
+            end
+        end)
+
+        test.it("suppresses raw 5xx upstream bodies and rejects control-char user_agent", function()
+            local r500, e500 = source.run(request("company_news", "Fixture Systems", {}), {
+                get = function(_url: string, _options: unknown): (HttpResponse?, error?)
+                    return { status_code = 503, body = '{"internal":"secret traceback"}' }, nil
+                end,
+            }, "fixture-key")
+            test.is_nil(r500)
+            test.eq(e500:message(), "Brave Search returned status 503")
+            test.is_nil((e500:message():find("traceback", 1, true)))
+
+            local bad_req = request("company_news", "Fixture Systems", {})
+            local bad_input: any = bad_req.input
+            bad_input.input.user_agent = "Agent\r\nX-Bad: 1"
+            local bad_res, bad_err = source.run(bad_req, {
+                get = function() error("must not call transport") end,
+            }, "fixture-key")
+            test.is_nil(bad_res)
+            test.eq(error_code(bad_err), "invalid_input")
+            test.contains(bad_err:message(), "control")
+        end)
     end)
 end
 

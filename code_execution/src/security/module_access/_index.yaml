@@ -38,10 +38,20 @@ entries:
     private: true
   groups: []
   policy:
+    # Exact public callable entries only. Excludes private workers
+    # (run_code_worker, generate_code_worker, resolve_sdk_tools) and the
+    # approval-gated run_code_tool.
     resources:
-    - kickside.code_execution:*
-    - kickside.code_execution.security:*
-    - kickside.code_execution.traits:*
+    - kickside.code_execution:run_code
+    - kickside.code_execution:run_code_dry_run
+    - kickside.code_execution:generate_code
+    - kickside.code_execution:node_generate
+    - kickside.code_execution:recommend_tools
+    - kickside.code_execution:sdk_reference
+    - kickside.code_execution:assist
+    - kickside.code_execution:recommend_tools_api
+    - kickside.code_execution.traits:init_code_execution
+    - kickside.code_execution.traits:recommend_tools_tool
     actions:
     - contract.get
     - contract.open
