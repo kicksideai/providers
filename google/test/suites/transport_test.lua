@@ -85,6 +85,80 @@ local function define_tests()
                 test.not_nil(err)
             end
         end)
+
+        test.it("merges custom headers without allowing Authorization override, propagates timeout, and scrubs developer-token & extra_secrets preserving error kinds and details", function()
+            local fake_conn = {
+                get_access_token = function()
+                    return { success = true, access_token = "ya29.real-oauth-token" }, nil
+                end,
+            }
+
+            -- Custom headers merged, Authorization override ignored, timeout propagated
+            local echo_res, echo_err = transport.request_json(fake_conn, "GET", "https://transport-ads-fixture.example/echo", nil, nil, {
+                timeout = "45s",
+                headers = {
+                    ["Authorization"] = "Bearer spoofed-auth-should-be-ignored",
+                    ["developer-token"] = "my-secret-dev-token-999",
+                    ["login-customer-id"] = "9876543210",
+                },
+                redact_secrets = { "my-secret-dev-token-999" },
+            })
+            test.is_nil(echo_err)
+            test.is_true(echo_res.success)
+            test.eq(echo_res.data.authorization, "Bearer ya29.real-oauth-token")
+            test.eq(echo_res.data.developer_token, "my-secret-dev-token-999")
+            test.eq(echo_res.data.login_customer_id, "9876543210")
+            test.eq(echo_res.data.timeout, "45s")
+
+            -- HTTP 4xx JSON error scrubs developer-token regex AND literal extra_secrets
+            local http_res, http_err = transport.request_json(fake_conn, "GET", "https://transport-ads-fixture.example/http-403", nil, nil, {
+                headers = { ["developer-token"] = "dev-literal-secret-abc" },
+                redact_secrets = { "dev-literal-secret-abc" },
+            })
+            test.is_nil(http_err)
+            test.eq(http_res.success, false)
+            test.eq(http_res.status_code, 403)
+            test.is_nil(http_res.error:find("dev-literal-secret-abc", 1, true))
+            test.contains(http_res.error, "[redacted]")
+            test.is_nil(http_res.data.error.message:find("dev-literal-secret-abc", 1, true))
+
+            -- Transport request_err preserves errors.TIMEOUT, retryable=true, and retry_after_ms while scrubbing extra_secrets
+            local to_res, to_err = transport.request_json(fake_conn, "GET", "https://transport-ads-fixture.example/err-timeout", nil, nil, {
+                headers = { ["developer-token"] = "secret-timeout-tok-123" },
+                redact_secrets = { "secret-timeout-tok-123" },
+            })
+            test.is_nil(to_res)
+            test.not_nil(to_err)
+            test.is_true(errors.is(to_err, errors.TIMEOUT), "must preserve errors.TIMEOUT, got: " .. tostring(to_err:kind()))
+            test.eq(to_err:retryable(), true)
+            test.is_nil(tostring(to_err):find("secret-timeout-tok-123", 1, true))
+            local to_det = to_err:details()
+            test.eq(to_det.retry_after_ms, 1500)
+            test.is_nil(tostring(to_det.leaked):find("secret-timeout-tok-123", 1, true))
+
+            -- Transport request_err preserves errors.RATE_LIMITED and details.retry_after_ms while scrubbing extra_secrets
+            local rl_res, rl_err = transport.request_json(fake_conn, "GET", "https://transport-ads-fixture.example/err-ratelimit", nil, nil, {
+                headers = { ["developer-token"] = "secret-rl-tok-456" },
+                redact_secrets = { "secret-rl-tok-456" },
+            })
+            test.is_nil(rl_res)
+            test.not_nil(rl_err)
+            test.is_true(errors.is(rl_err, errors.RATE_LIMITED), "must preserve errors.RATE_LIMITED, got: " .. tostring(rl_err:kind()))
+            test.eq(rl_err:retryable(), true)
+            test.is_nil(tostring(rl_err):find("secret-rl-tok-456", 1, true))
+            local rl_det = rl_err:details()
+            test.eq(rl_det.retry_after_ms, 4200)
+            test.is_nil(tostring(rl_det.secret_ref):find("secret-rl-tok-456", 1, true))
+
+            -- Direct extract_error developer-token regex scrubbing without extra_secrets
+            local sample_dev = "dev" .. "-aaaa-1111"
+            local dev_msg = transport.extract_error({
+                status_code = 400,
+                body = '{"error":{"message":"Header developer-token: ' .. sample_dev .. ' rejected"}}',
+            })
+            test.is_nil(dev_msg:find(sample_dev, 1, true))
+            test.contains(dev_msg, "[redacted]")
+        end)
     end)
 end
 

@@ -588,6 +588,41 @@ local function strip_quoted_literals(q: string): (string?, error?)
     return table.concat(out), nil
 end
 
+local function find_unquoted_keyword_offset(q: string, keyword_upper: string): number?
+    local i = 1
+    local n = #q
+    local klen = #keyword_upper
+    local upper_q = string.upper(q)
+    while i <= n do
+        local ch = q:sub(i, i)
+        if ch == "'" or ch == '"' then
+            local quote = ch
+            i = i + 1
+            while i <= n do
+                local c = q:sub(i, i)
+                if c == "\\" then
+                    i = i + 2
+                elseif c == quote then
+                    i = i + 1
+                    break
+                else
+                    i = i + 1
+                end
+            end
+        else
+            if upper_q:sub(i, i + klen - 1) == keyword_upper then
+                local prev_ch = i > 1 and upper_q:sub(i - 1, i - 1) or " "
+                local next_ch = (i + klen) <= n and upper_q:sub(i + klen, i + klen) or " "
+                if not prev_ch:match("[%w_]") and not next_ch:match("[%w_]") then
+                    return i
+                end
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+
 function M.validate_readonly_gaql(raw_query: any, page_size: any?): (string?, number?, error?)
     if type(raw_query) ~= "string" then
         return nil, nil, invalid("query must be a GAQL SELECT string")
@@ -628,8 +663,31 @@ function M.validate_readonly_gaql(raw_query: any, page_size: any?): (string?, nu
     local limit_cap, l_err = clamp_limit(page_size, 100, 1000)
     if not limit_cap then return nil, nil, l_err end
 
-    local existing_limit = padded:match("[^%w_]LIMIT%s+(%d+)[^%w_]")
-    if existing_limit then
+    -- Reject duplicate LIMIT clauses outside quoted literals.
+    local limit_count = 0
+    local first_limit_pos: number? = nil
+    local search_idx = 1
+    while true do
+        local s_pos, e_pos = padded:find("[^%w_]LIMIT[^%w_]", search_idx)
+        if not s_pos then break end
+        limit_count = limit_count + 1
+        if first_limit_pos == nil then first_limit_pos = s_pos end
+        if limit_count > 1 then
+            return nil, nil, invalid("GAQL query must not contain multiple LIMIT clauses")
+        end
+        search_idx = e_pos :: number
+    end
+
+    local params_pos = padded:find("[^%w_]PARAMETERS[^%w_]")
+
+    if limit_count == 1 then
+        if params_pos ~= nil and (params_pos :: number) < (first_limit_pos :: number) then
+            return nil, nil, invalid("GAQL LIMIT clause must appear before PARAMETERS")
+        end
+        local existing_limit = padded:match("[^%w_]LIMIT%s+(%d+)[^%w_]")
+        if not existing_limit then
+            return nil, nil, invalid("GAQL LIMIT must specify an integer between 1 and 1000")
+        end
         local n = tonumber(existing_limit)
         if not n or n < 1 or n > 1000 then
             return nil, nil, invalid("GAQL LIMIT must be between 1 and 1000")
@@ -639,7 +697,14 @@ function M.validate_readonly_gaql(raw_query: any, page_size: any?): (string?, nu
         end
         limit_cap = n
     else
-        q = q .. " LIMIT " .. tostring(limit_cap)
+        local params_offset = find_unquoted_keyword_offset(q, "PARAMETERS")
+        if params_offset then
+            local before = trim(q:sub(1, params_offset - 1))
+            local after = q:sub(params_offset)
+            q = before .. " LIMIT " .. tostring(limit_cap) .. " " .. after
+        else
+            q = q .. " LIMIT " .. tostring(limit_cap)
+        end
     end
 
     return q, limit_cap, nil

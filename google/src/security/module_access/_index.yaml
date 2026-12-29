@@ -296,6 +296,7 @@ entries:
     - get_info
     - get_access_token
     - ENCRYPTION_KEY
+    - kickside.google:endpoints
     - kickside.google:ads_developer_token
     - GOOGLE_ADS_DEVELOPER_TOKEN
     - security

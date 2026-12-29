@@ -13,6 +13,8 @@ local json = require("json")
 local contract = require("contract")
 local security = require("security")
 local funcs = require("funcs")
+local env = require("env")
+local uuid = require("uuid")
 local ads = require("ads")
 local ads_gaql = require("ads_gaql")
 local ads_tool = require("ads_tool")
@@ -147,6 +149,32 @@ local function define_tests()
             test.is_nil(mismatch_q)
             test.not_nil(mismatch_err)
 
+            -- Trailing PARAMETERS: LIMIT must be inserted BEFORE PARAMETERS
+            local param_q, param_cap, param_err = ads_gaql.validate_readonly_gaql(
+                "SELECT campaign.id FROM campaign PARAMETERS include_drafts=true",
+                25
+            )
+            test.is_nil(param_err, tostring(param_err))
+            test.eq(param_cap, 25)
+            test.eq(param_q, "SELECT campaign.id FROM campaign LIMIT 25 PARAMETERS include_drafts=true")
+
+            -- Quoted 'PARAMETERS' inside string literal must NOT confuse LIMIT placement
+            local quoted_q, _, quoted_err = ads_gaql.validate_readonly_gaql(
+                "SELECT campaign.id FROM campaign WHERE campaign.name = 'PARAMETERS promo'",
+                15
+            )
+            test.is_nil(quoted_err)
+            test.eq(quoted_q, "SELECT campaign.id FROM campaign WHERE campaign.name = 'PARAMETERS promo' LIMIT 15")
+
+            -- Duplicate LIMIT clauses and PARAMETERS-before-LIMIT must be rejected
+            local dup_q, _, dup_err = ads_gaql.validate_readonly_gaql("SELECT campaign.id FROM campaign LIMIT 10 LIMIT 500", 50)
+            test.is_nil(dup_q)
+            test.not_nil(dup_err)
+
+            local ord_q, _, ord_err = ads_gaql.validate_readonly_gaql("SELECT campaign.id FROM campaign PARAMETERS include_drafts=true LIMIT 10", 50)
+            test.is_nil(ord_q)
+            test.not_nil(ord_err)
+
             -- Mutations, semicolons, and comments must be rejected
             for _, bad in ipairs({
                 "UPDATE campaign SET status = 'PAUSED'",
@@ -193,6 +221,50 @@ local function define_tests()
                 test.is_nil(ctx_res)
                 test.not_nil(err)
                 test.is_true(tostring(err):find("GOOGLE_ADS_DEVELOPER_TOKEN", 1, true) ~= nil)
+            end)
+
+            -- env.get PERMISSION_DENIED and UNAVAILABLE must NOT be swallowed into misleading INVALID
+            with_ads_mocks({
+                transport = { connect = function() return conn, nil end },
+                env = {
+                    get = function()
+                        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "env denied" })
+                    end,
+                },
+            }, function()
+                local ctx_res, err = ads.open_context("google-conn-1", false)
+                test.is_nil(ctx_res)
+                test.not_nil(err)
+                test.is_true(errors.is(err, errors.PERMISSION_DENIED), "must preserve PERMISSION_DENIED from env.get")
+            end)
+
+            with_ads_mocks({
+                transport = { connect = function() return conn, nil end },
+                env = {
+                    get = function()
+                        return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "env backend down" })
+                    end,
+                },
+            }, function()
+                local ctx_res, err = ads.open_context("google-conn-1", false)
+                test.is_nil(ctx_res)
+                test.not_nil(err)
+                test.is_true(errors.is(err, errors.UNAVAILABLE), "must preserve UNAVAILABLE from env.get")
+                test.eq(err:retryable(), true)
+            end)
+
+            with_ads_mocks({
+                transport = { connect = function() return conn, nil end },
+                env = {
+                    get = function()
+                        return nil, errors.new({ kind = errors.NOT_FOUND, message = "not set" })
+                    end,
+                },
+            }, function()
+                local ctx_res, err = ads.open_context("google-conn-1", false)
+                test.is_nil(ctx_res)
+                test.not_nil(err)
+                test.is_true(errors.is(err, errors.INVALID), "NOT_FOUND env var maps cleanly to INVALID")
             end)
         end)
 
@@ -446,6 +518,313 @@ local function define_tests()
             test.eq(c_ok.valid, true)
             local c_bad = assert(funcs.call("kickside.google:validate_ads_allowed_customer_ids", { value = "invalid" }))
             test.eq(c_bad.valid, false)
+        end)
+
+        test.it("covers list_accessible_customers, get_customer, list_ad_groups, list_keywords, get_campaign_metrics, run_gaql_query truncation, update_campaign_status REMOVED guard, update_ad_group_status, and ambiguous 2xx mutations", function()
+            local conn = make_oauth_conn()
+            local mode = "normal"
+            local mock_transport = {
+                connect = function() return conn, nil end,
+                request_json = function(_c: any, _method: string, url: string, body: any)
+                    if mode == "empty_2xx" then
+                        return { success = true, status_code = 200, data = nil }, nil
+                    end
+                    if mode == "malformed_2xx" then
+                        return { success = false, status_code = 200, error_kind = "invalid_response", error = "malformed JSON" }, nil
+                    end
+                    if url:find("listAccessibleCustomers", 1, true) then
+                        return {
+                            success = true,
+                            status_code = 200,
+                            data = { resourceNames = { "customers/1234567890", "customers/9999999999" } },
+                        }, nil
+                    end
+                    if url:find("campaigns:mutate", 1, true) then
+                        return { success = true, status_code = 200, data = { results = { { resourceName = "customers/1234567890/campaigns/555" } } } }, nil
+                    end
+                    if url:find("adGroups:mutate", 1, true) then
+                        return { success = true, status_code = 200, data = { results = { { resourceName = "customers/1234567890/adGroups/901" } } } }, nil
+                    end
+                    local q = type(body) == "table" and tostring(body.query or "") or ""
+                    if q:find("FROM customer", 1, true) then
+                        if mode == "customer_404" then
+                            return { success = true, status_code = 200, data = { results = {} } }, nil
+                        end
+                        return {
+                            success = true,
+                            status_code = 200,
+                            data = {
+                                results = {
+                                    { customer = { id = "1234567890", descriptiveName = "Acme Ads", currencyCode = "USD", timeZone = "America/New_York", manager = false, testAccount = true, status = "ENABLED" } },
+                                },
+                            },
+                        }, nil
+                    end
+                    if q:find("FROM ad_group_criterion", 1, true) then
+                        return {
+                            success = true,
+                            status_code = 200,
+                            data = {
+                                results = {
+                                    {
+                                        adGroupCriterion = {
+                                            criterionId = "301",
+                                            resourceName = "customers/1234567890/adGroupCriteria/901~301",
+                                            status = "ENABLED",
+                                            keyword = { text = "cloud crm", matchType = "EXACT" },
+                                            cpcBidMicros = "1500000",
+                                            qualityInfo = { qualityScore = 8 },
+                                        },
+                                        adGroup = { id = "901", name = "Core AG" },
+                                        campaign = { id = "555", name = "Brand" },
+                                    },
+                                },
+                            },
+                        }, nil
+                    end
+                    if q:find("FROM ad_group", 1, true) then
+                        return {
+                            success = true,
+                            status_code = 200,
+                            data = {
+                                results = {
+                                    {
+                                        adGroup = { id = "901", resourceName = "customers/1234567890/adGroups/901", name = "Core AG", status = "ENABLED", type = "SEARCH_STANDARD", cpcBidMicros = "1200000" },
+                                        campaign = { id = "555", name = "Brand", status = "ENABLED" },
+                                    },
+                                },
+                            },
+                        }, nil
+                    end
+                    if q:find("metrics.impressions", 1, true) then
+                        return {
+                            success = true,
+                            status_code = 200,
+                            data = {
+                                results = {
+                                    {
+                                        campaign = { id = "555", name = "Brand", status = "ENABLED" },
+                                        segments = { date = "2026-06-15" },
+                                        metrics = { impressions = "1000", clicks = "50", costMicros = "2500000", conversions = 3, conversionsValue = 150, ctr = 0.05, averageCpc = "50000", interactions = "50" },
+                                    },
+                                },
+                            },
+                        }, nil
+                    end
+                    -- run_gaql_query returning 3 rows when page_size=2 to exercise truncation
+                    return {
+                        success = true,
+                        status_code = 200,
+                        data = { results = { { row = 1 }, { row = 2 }, { row = 3 } }, nextPageToken = "next-2" },
+                    }, nil
+                end,
+            }
+
+            with_ads_mocks({
+                transport = mock_transport,
+                workspace = {
+                    ads_access_mode = "read_write",
+                    ads_default_customer_id = "1234567890",
+                    ads_allowed_customer_ids = "1234567890",
+                },
+            }, function()
+                -- list_accessible_customers respects allowlist
+                local acc_res = assert(ads.list_accessible_customers("google-conn-1"))
+                test.eq(acc_res.count, 1)
+                test.eq(acc_res.customer_ids[1], "1234567890")
+
+                -- get_customer success & 404
+                local cust_res = assert(ads.get_customer("google-conn-1", {}))
+                test.eq(cust_res.customer.descriptive_name, "Acme Ads")
+                test.eq(cust_res.customer.test_account, true)
+                mode = "customer_404"
+                local cust_404 = assert(ads.get_customer("google-conn-1", {}))
+                test.eq(cust_404.success, false)
+                test.eq(cust_404.status_code, 404)
+                mode = "normal"
+
+                -- list_ad_groups
+                local ag_res = assert(ads.list_ad_groups("google-conn-1", { campaign_id = "555" }))
+                test.eq(ag_res.count, 1)
+                test.eq(ag_res.ad_groups[1].ad_group_id, "901")
+
+                -- list_keywords
+                local kw_res = assert(ads.list_keywords("google-conn-1", { ad_group_id = "901" }))
+                test.eq(kw_res.count, 1)
+                test.eq(kw_res.keywords[1].text, "cloud crm")
+                test.eq(kw_res.keywords[1].quality_score, 8)
+
+                -- get_campaign_metrics
+                local m_res = assert(ads.get_campaign_metrics("google-conn-1", { start_date = "2026-06-15", end_date = "2026-06-15" }))
+                test.eq(m_res.count, 1)
+                test.eq(m_res.metrics[1].cost_micros, "2500000")
+
+                -- run_gaql_query truncation
+                local g_res = assert(ads.run_gaql_query("google-conn-1", { query = "SELECT campaign.id FROM campaign", page_size = 2 }))
+                test.eq(g_res.count, 2)
+                test.eq(g_res.truncated, true)
+                test.eq(g_res.next_page_token, "next-2")
+
+                -- update_campaign_status REMOVED requires allow_remove=true
+                local rem_res, rem_err = ads.update_campaign_status("google-conn-1", { campaign_id = "555", status = "REMOVED", confirm = true })
+                test.is_nil(rem_res)
+                test.not_nil(rem_err)
+                test.is_true(errors.is(rem_err, errors.INVALID))
+                local rem_ok = assert(ads.update_campaign_status("google-conn-1", { campaign_id = "555", status = "REMOVED", allow_remove = true, confirm = true }))
+                test.eq(rem_ok.status, "REMOVED")
+
+                -- update_ad_group_status
+                local ag_upd = assert(ads.update_ad_group_status("google-conn-1", { ad_group_id = "901", status = "PAUSED", confirm = true }))
+                test.eq(ag_upd.ad_group_id, "901")
+                test.eq(ag_upd.status, "PAUSED")
+
+                -- ambiguous_mutation on empty 2xx and malformed 2xx JSON
+                mode = "empty_2xx"
+                local amb1 = assert(ads.update_campaign_status("google-conn-1", { campaign_id = "555", status = "PAUSED", confirm = true }))
+                test.eq(amb1.success, false)
+                test.eq(amb1.error_kind, "ambiguous_mutation")
+                test.eq(amb1.retryable, false)
+
+                mode = "malformed_2xx"
+                local amb2 = assert(ads.update_campaign_status("google-conn-1", { campaign_id = "555", status = "PAUSED", confirm = true }))
+                test.eq(amb2.success, false)
+                test.eq(amb2.error_kind, "ambiguous_mutation")
+                test.eq(amb2.retryable, false)
+            end)
+        end)
+
+        test.it("live narrow-scope funcs.call wiring: exercises ads_read_tool, ads_write_tool, pull_ads_campaigns, and ads_campaign_control_write under real attached security policies", function()
+            local owner = security.new_actor("ads-live-owner-" .. uuid.v7(), {})
+            local admin_scope = security.named_scope("wippy.security:process")
+            local admin_caller = funcs.new():with_actor(owner):with_scope(admin_scope)
+
+            -- Seed real Google OAuth connection with adwords scope
+            local conn_id, seed_err = admin_caller:call("app.mailbox:seed_connection", {
+                access_token = "ads-live-tok",
+                scopes_granted = "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/adwords",
+            })
+            test.is_nil(seed_err, tostring(seed_err))
+            test.not_nil(conn_id)
+
+            local settings_def = assert(contract.get("kickside.settings:settings"))
+            local admin_settings = assert(settings_def:with_actor(owner):with_scope(admin_scope):open())
+
+            local prev_dev_tok = env.get("kickside.google:ads_developer_token")
+            local _, env_set_err = env.set("kickside.google:ads_developer_token", "ads-live-dev-tok-999")
+            test.is_nil(env_set_err, tostring(env_set_err))
+
+            local ok, run_err = pcall(function()
+                -- Set default customer ID for live calls; keep access_mode = read_only initially
+                test.is_true(admin_settings:set({ namespace = "kickside.google", key = "ads_default_customer_id", value = "1234567890" }).success)
+                test.is_true(admin_settings:set({ namespace = "kickside.google", key = "ads_access_mode", value = "read_only" }).success)
+
+                -- Minimal harness DB/frame helpers ONLY (ZERO kickside.google* wildcards, ZERO module_access!)
+                local harness_db = assert(security.policy("app.mailbox:least_priv_db"))
+                local harness_frame = assert(security.policy("app.mailbox:least_priv_security_frame"))
+                local harness_rt = assert(security.policy("app.mailbox:least_priv_runtime"))
+
+                -- 1. Narrow scope with ONLY ads_reader_access (NO module_access!):
+                --    proves ads_oauth_and_dev_token reads kickside.google:endpoints + GOOGLE_ADS_DEVELOPER_TOKEN
+                --    and ads_settings_read reads kickside.settings:get_namespace cleanly.
+                local reader_scope = assert(security.new_scope({
+                    assert(security.policy("kickside.google.security:ads_reader_access")),
+                    harness_db,
+                    harness_frame,
+                    harness_rt,
+                }))
+                local reader_caller = funcs.new():with_actor(owner):with_scope(reader_scope):with_context({ connection_id = conn_id })
+                local r_res, r_err = reader_caller:call("kickside.google.traits:ads_read_tool", { action = "list_accessible_customers" })
+                test.is_nil(r_err, tostring(r_err))
+                test.is_true(r_res.success)
+                test.eq(r_res.customer_ids[1], "1234567890")
+
+                -- Reader scope MUST NOT be allowed to call ads_write_tool
+                local rw_res, rw_err = reader_caller:call("kickside.google.traits:ads_write_tool", {
+                    action = "update_campaign_status",
+                    campaign_id = "555",
+                    status = "PAUSED",
+                    confirm = true,
+                })
+                test.is_nil(rw_res)
+                test.not_nil(rw_err)
+                test.is_true(errors.is(rw_err, errors.PERMISSION_DENIED))
+
+                -- 2. Narrow scope with ONLY ads_operator_access (NO module_access!):
+                local op_scope = assert(security.new_scope({
+                    assert(security.policy("kickside.google.security:ads_operator_access")),
+                    harness_db,
+                    harness_frame,
+                    harness_rt,
+                }))
+                local op_caller = funcs.new():with_actor(owner):with_scope(op_scope):with_context({ connection_id = conn_id })
+                -- Blocked while workspace ads_access_mode = read_only
+                local ro_res, ro_err = op_caller:call("kickside.google.traits:ads_write_tool", {
+                    action = "update_campaign_status",
+                    campaign_id = "555",
+                    status = "PAUSED",
+                    confirm = true,
+                })
+                test.is_nil(ro_res)
+                test.not_nil(ro_err)
+                test.is_true(errors.is(ro_err, errors.PERMISSION_DENIED))
+
+                -- Enable read_write in workspace settings -> write succeeds end-to-end!
+                test.is_true(admin_settings:set({ namespace = "kickside.google", key = "ads_access_mode", value = "read_write" }).success)
+                local w_res, w_err = op_caller:call("kickside.google.traits:ads_write_tool", {
+                    action = "update_campaign_status",
+                    campaign_id = "555",
+                    status = "PAUSED",
+                    confirm = true,
+                })
+                test.is_nil(w_err, tostring(w_err))
+                test.is_true(w_res.success)
+                test.eq(w_res.resource_name, "customers/1234567890/campaigns/555")
+
+                -- 3. Narrow scope with module_access (NO wildcard!):
+                --    source pull_ads_campaigns and sink ads_campaign_control_write succeed;
+                --    ads_read_tool is DENIED (zero shadowing) and ads_developer_token is DENIED.
+                local mod_scope = assert(security.new_scope({
+                    assert(security.policy("kickside.google.security:module_access")),
+                    harness_db,
+                    harness_frame,
+                    harness_rt,
+                }))
+                local mod_caller = funcs.new():with_actor(owner):with_scope(mod_scope)
+
+                local p_res, p_err = mod_caller:call("kickside.google.source:pull_ads_campaigns", {
+                    config = { connection_id = conn_id, customer_id = "1234567890" },
+                    cursor = {},
+                })
+                test.is_nil(p_err, tostring(p_err))
+                test.is_true(p_res.success)
+                test.eq(#p_res.items, 1)
+                test.eq(p_res.items[1].payload.name, "Live Narrow Campaign")
+
+                local s_res, s_err = mod_caller:call("kickside.google.sink:ads_campaign_control_write", {
+                    origin = "sync-live-1",
+                    identity_key = "camp-555",
+                    idempotency_key = "idem-live-1",
+                    sink_op = "upsert",
+                    config = { connection_id = conn_id, customer_id = "1234567890" },
+                    input = { campaign_id = "555", status = "PAUSED" },
+                })
+                test.is_nil(s_err, tostring(s_err))
+                test.is_true(s_res.success)
+                test.eq(s_res.result, "updated")
+
+                -- Shadowing check: module_access MUST NOT be able to call ads_read_tool
+                local sh_res, sh_err = mod_caller:call("kickside.google.traits:ads_read_tool", { action = "list_accessible_customers" })
+                test.is_nil(sh_res)
+                test.not_nil(sh_err)
+                test.is_true(errors.is(sh_err, errors.PERMISSION_DENIED))
+            end)
+
+            -- Restore workspace settings and env cleanly even on failure
+            admin_settings:set({ namespace = "kickside.google", key = "ads_access_mode", value = "read_only" })
+            admin_settings:set({ namespace = "kickside.google", key = "ads_default_customer_id", value = "" })
+            env.set("kickside.google:ads_developer_token", prev_dev_tok or "")
+
+            if not ok then error(run_err) end
         end)
     end)
 end

@@ -274,11 +274,36 @@ local function send(conn: google_types.Connection, method: string, endpoint: str
             if type(extra_secrets) == "table" and #extra_secrets > 0 then
                 local raw_msg = tostring(wrapped)
                 local scrubbed_msg = scrub_text(raw_msg, redact, extra_secrets)
-                if scrubbed_msg ~= raw_msg then
-                    local kind = (type(request_err) == "userdata" and errors.is(request_err, errors.PERMISSION_DENIED))
-                        and errors.PERMISSION_DENIED
-                        or errors.UNAVAILABLE
-                    return nil, errors.new({ kind = kind, message = scrubbed_msg })
+                local orig_details: any = nil
+                if type(request_err) == "userdata" and request_err.details then
+                    local ok_d, d = pcall(function() return request_err:details() end)
+                    if ok_d and type(d) == "table" then orig_details = d end
+                end
+                local scrubbed_details = orig_details and scrub_value(orig_details, redact, extra_secrets) or nil
+                local details_changed = false
+                if orig_details and scrubbed_details then
+                    local enc_orig = json.encode(orig_details)
+                    local enc_clean = json.encode(scrubbed_details)
+                    details_changed = enc_orig ~= enc_clean
+                end
+                if scrubbed_msg ~= raw_msg or details_changed then
+                    local orig_kind: any = errors.UNAVAILABLE
+                    if type(request_err) == "userdata" and request_err.kind then
+                        local ok_k, k = pcall(function() return request_err:kind() end)
+                        if ok_k and k ~= nil then orig_kind = k end
+                    elseif type(wrapped) == "userdata" and wrapped.kind then
+                        local ok_k, k = pcall(function() return wrapped:kind() end)
+                        if ok_k and k ~= nil then orig_kind = k end
+                    end
+                    local orig_retryable: boolean? = nil
+                    if type(request_err) == "userdata" and request_err.retryable then
+                        local ok_r, r = pcall(function() return request_err:retryable() end)
+                        if ok_r and (r == true or r == false) then orig_retryable = r end
+                    end
+                    local spec: { [string]: any } = { kind = orig_kind, message = scrubbed_msg }
+                    if orig_retryable ~= nil then spec.retryable = orig_retryable end
+                    if scrubbed_details ~= nil then spec.details = scrubbed_details end
+                    return nil, errors.new(spec)
                 end
             end
             return nil, wrapped

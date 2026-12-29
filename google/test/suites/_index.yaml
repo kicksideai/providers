@@ -189,10 +189,10 @@ entries:
     meta:
       type: test
       suite: google_ads
-      comment: Google Ads v26 GAQL, tighten-only guardrails, private developer-token isolation, fail-closed OAuth checks, and tool boundary tests.
+      comment: Google Ads v26 GAQL, tighten-only guardrails, private developer-token isolation, fail-closed OAuth checks, live narrow-scope wiring, and tool boundary tests.
     source: file://ads_test.lua
     method: run
-    modules: [registry, json, contract, security, funcs]
+    modules: [registry, json, contract, security, funcs, env, uuid]
     imports:
       test: wippy.test:test
       ads: kickside.google.client:ads

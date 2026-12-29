@@ -114,7 +114,7 @@ local function define_tests()
             test.eq(res2.next_cursor.watermark_date, "2026-06-15")
         end)
 
-        test.it("reconciles google_ads_campaigns keys and emits late conversion updates on 3-day lookback", function()
+        test.it("reconciles google_ads_campaigns keys in deterministic sorted order", function()
             local mock_ads = {
                 search_raw = function()
                     return {
@@ -143,6 +143,162 @@ local function define_tests()
             test.eq(#k_res.keys, 2)
             test.eq(k_res.keys[1].item_key, "google_ads:1234567890:campaigns:100")
             test.eq(k_res.keys[2].item_key, "google_ads:1234567890:campaigns:200")
+        end)
+
+        test.it("pulls google_ads_campaigns, google_ads_ad_groups, and reconciles ad group keys with pagination", function()
+            local camp_res, camp_err = pull_core.pull_campaigns({
+                config = { connection_id = "google-conn-1", customer_id = "1234567890" },
+                cursor = {},
+            }, {
+                ads = {
+                    search_raw = function()
+                        return {
+                            success = true,
+                            customer_id = "1234567890",
+                            results = {
+                                {
+                                    campaign = { id = "100", name = "Search Core", status = "ENABLED", startDateTime = "2026-01-01 00:00:00" },
+                                    campaignBudget = { id = "10", amountMicros = "5000000" },
+                                },
+                            },
+                            next_page_token = "camp-next-2",
+                        }, nil
+                    end,
+                },
+            })
+            test.is_nil(camp_err)
+            test.is_true(camp_res.success)
+            test.is_true(camp_res.has_more)
+            test.eq(camp_res.next_cursor.page_token, "camp-next-2")
+            test.eq(camp_res.coverage.mode, "full")
+            test.eq(#camp_res.items, 1)
+            test.eq(camp_res.items[1].item_key, "google_ads:1234567890:campaigns:100")
+            test.eq(camp_res.items[1].payload.provider, "google")
+            test.eq(camp_res.items[1].payload.resource, "google_ads_campaigns")
+
+            local ag_mock = {
+                search_raw = function()
+                    return {
+                        success = true,
+                        customer_id = "1234567890",
+                        results = {
+                            { adGroup = { id = "902", name = "AG B", status = "ENABLED" }, campaign = { id = "100", name = "Search Core", status = "ENABLED" } },
+                            { adGroup = { id = "901", name = "AG A", status = "PAUSED" }, campaign = { id = "100", name = "Search Core", status = "ENABLED" } },
+                        },
+                        next_page_token = nil,
+                    }, nil
+                end,
+            }
+            local ag_res, ag_err = pull_core.pull_ad_groups({
+                config = { connection_id = "google-conn-1", customer_id = "1234567890" },
+                cursor = {},
+            }, { ads = ag_mock })
+            test.is_nil(ag_err)
+            test.is_true(ag_res.success)
+            test.is_false(ag_res.has_more)
+            test.eq(#ag_res.items, 2)
+            test.eq(ag_res.items[1].item_key, "google_ads:1234567890:ad_groups:902")
+
+            local agk_res, agk_err = pull_core.pull_ad_groups_keys({
+                config = { connection_id = "google-conn-1", customer_id = "1234567890" },
+                cursor = {},
+            }, { ads = ag_mock })
+            test.is_nil(agk_err)
+            test.is_true(agk_res.success)
+            test.eq(#agk_res.keys, 2)
+            test.eq(agk_res.keys[1].item_key, "google_ads:1234567890:ad_groups:901")
+            test.eq(agk_res.keys[2].item_key, "google_ads:1234567890:ad_groups:902")
+        end)
+
+        test.it("emits late conversion updates inside 3-day trailing attribution lookback, suppresses unchanged rows, and prunes older fingerprints", function()
+            local queries: { string } = {}
+            local pass = 0
+            local mock_ads = {
+                search_raw = function(_cid: string, _cust: any, q: string)
+                    queries[#queries + 1] = q
+                    pass = pass + 1
+                    if pass == 1 then
+                        return {
+                            success = true,
+                            customer_id = "1234567890",
+                            results = {
+                                {
+                                    campaign = { id = "101", name = "Brand", status = "ENABLED" },
+                                    segments = { date = "2026-06-10" },
+                                    metrics = { impressions = "500", clicks = "20", costMicros = "1000000", conversions = 1.0, conversionsValue = 50.0, ctr = 0.04, averageCpc = "50000", interactions = "20" },
+                                },
+                                {
+                                    campaign = { id = "101", name = "Brand", status = "ENABLED" },
+                                    segments = { date = "2026-06-14" },
+                                    metrics = { impressions = "800", clicks = "40", costMicros = "2000000", conversions = 2.0, conversionsValue = 100.0, ctr = 0.05, averageCpc = "50000", interactions = "40" },
+                                },
+                                {
+                                    campaign = { id = "101", name = "Brand", status = "ENABLED" },
+                                    segments = { date = "2026-06-15" },
+                                    metrics = { impressions = "900", clicks = "45", costMicros = "2250000", conversions = 3.0, conversionsValue = 150.0, ctr = 0.05, averageCpc = "50000", interactions = "45" },
+                                },
+                            },
+                            next_page_token = nil,
+                        }, nil
+                    end
+                    -- Pass 2 inside 3-day lookback window (2026-06-12..2026-06-15):
+                    -- 2026-06-14 unchanged -> MUST be suppressed;
+                    -- 2026-06-15 late conversion attributed (3.0 -> 5.0) -> MUST re-emit with new dedup_key/source_version!
+                    return {
+                        success = true,
+                        customer_id = "1234567890",
+                        results = {
+                            {
+                                campaign = { id = "101", name = "Brand", status = "ENABLED" },
+                                segments = { date = "2026-06-14" },
+                                metrics = { impressions = "800", clicks = "40", costMicros = "2000000", conversions = 2.0, conversionsValue = 100.0, ctr = 0.05, averageCpc = "50000", interactions = "40" },
+                            },
+                            {
+                                campaign = { id = "101", name = "Brand", status = "ENABLED" },
+                                segments = { date = "2026-06-15" },
+                                metrics = { impressions = "900", clicks = "45", costMicros = "2250000", conversions = 5.0, conversionsValue = 250.0, ctr = 0.05, averageCpc = "50000", interactions = "45" },
+                            },
+                        },
+                        next_page_token = nil,
+                    }, nil
+                end,
+            }
+
+            local res1, err1 = pull_core.pull_campaign_daily_metrics({
+                config = { connection_id = "google-conn-1", customer_id = "1234567890", backfill_since = "2026-06-10" },
+                cursor = {},
+            }, {
+                ads = mock_ads,
+                today_utc = function() return "2026-06-15" end,
+            })
+            test.is_nil(err1)
+            test.is_true(res1.success)
+            test.eq(#res1.items, 3)
+            test.eq(res1.next_cursor.watermark_date, "2026-06-15")
+            -- 2026-06-10 is strictly older than 2026-06-15 - 3 days (2026-06-12), so it MUST be pruned from window_fingerprints
+            test.is_nil(res1.next_cursor.window_fingerprints["2026-06-10:101"])
+            test.not_nil(res1.next_cursor.window_fingerprints["2026-06-14:101"])
+            test.not_nil(res1.next_cursor.window_fingerprints["2026-06-15:101"])
+            local old_v = res1.items[3].source_version
+            local old_dedup = res1.items[3].dedup_key
+
+            local res2, err2 = pull_core.pull_campaign_daily_metrics({
+                config = { connection_id = "google-conn-1", customer_id = "1234567890", backfill_since = "2026-06-10" },
+                cursor = res1.next_cursor,
+            }, {
+                ads = mock_ads,
+                today_utc = function() return "2026-06-15" end,
+            })
+            test.is_nil(err2)
+            test.is_true(res2.success)
+            test.is_true(queries[2]:find("segments.date >= '2026-06-12'", 1, true) ~= nil, "pass 2 must query 3-day lookback starting 2026-06-12")
+            test.is_true(queries[2]:find("segments.date <= '2026-06-15'", 1, true) ~= nil)
+            -- Unchanged 2026-06-14 suppressed; changed 2026-06-15 re-emitted!
+            test.eq(#res2.items, 1)
+            test.eq(res2.items[1].item_key, "google_ads:1234567890:campaign_daily_metrics:2026-06-15:101")
+            test.eq(res2.items[1].payload.conversions, 5.0)
+            test.is_true(res2.items[1].source_version ~= old_v)
+            test.is_true(res2.items[1].dedup_key ~= old_dedup)
         end)
     end)
 
@@ -323,6 +479,23 @@ local function define_tests()
             test.eq(res.success, true)
             test.eq(res.result, "noop")
             test.eq(res.dest_ref.resource_name, "customers/1234567890/campaigns/555")
+        end)
+
+        test.it("rejects connection_id mismatch against bound ambient component_id", function()
+            local res, err = sink.write(base_req({ campaign_id = "555", status = "PAUSED" }), {
+                component_id = "bound-google-conn-999",
+                ads = {
+                    open_context = function()
+                        error("must not call open_context on connection_id mismatch")
+                    end,
+                },
+            })
+            test.is_nil(err)
+            assert_writable_schema(res)
+            test.eq(res.success, false)
+            test.eq(res.error.code, "permission_denied")
+            test.eq(res.error.retriable, false)
+            test.eq(res.error.scope, "flow")
         end)
     end)
 end

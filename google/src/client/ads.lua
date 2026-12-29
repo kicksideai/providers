@@ -172,16 +172,43 @@ end
 
 -- Resolves developer-token strictly from private host env storage
 -- (GOOGLE_ADS_DEVELOPER_TOKEN, meta.private: true). NEVER reads private_context.
+-- Preserves non-NOT_FOUND env.get errors (PERMISSION_DENIED / UNAVAILABLE) fail-closed.
+local function is_env_missing_error(err: any): boolean
+    if err == nil then return true end
+    if type(err) == "userdata" and errors.is(err, errors.NOT_FOUND) then return true end
+    return false
+end
+
+local function map_env_error(err: any): error
+    if type(err) == "userdata" and errors.is(err, errors.PERMISSION_DENIED) then
+        return errors.new({
+            kind = errors.PERMISSION_DENIED,
+            message = "Google Ads developer token access denied by security policy",
+        })
+    end
+    return errors.new({
+        kind = errors.UNAVAILABLE,
+        retryable = true,
+        message = "Google Ads developer token env storage unavailable",
+    })
+end
+
 local function resolve_developer_token(): (string?, error?)
     local env_mod = M._env
     if env_mod and type(env_mod.get) == "function" then
-        local v1 = env_mod.get(DEVELOPER_TOKEN_ENV_ENTRY)
+        local v1, err1 = env_mod.get(DEVELOPER_TOKEN_ENV_ENTRY)
         if type(v1) == "string" and v1 ~= "" then
             return ads_gaql.validate_secret_token(v1, "developer_token")
         end
-        local v2 = env_mod.get(DEVELOPER_TOKEN_ENV_VAR)
+        if err1 ~= nil and not is_env_missing_error(err1) then
+            return nil, map_env_error(err1)
+        end
+        local v2, err2 = env_mod.get(DEVELOPER_TOKEN_ENV_VAR)
         if type(v2) == "string" and v2 ~= "" then
             return ads_gaql.validate_secret_token(v2, "developer_token")
+        end
+        if err2 ~= nil and not is_env_missing_error(err2) then
+            return nil, map_env_error(err2)
         end
     end
     return nil, invalid("Google Ads requires GOOGLE_ADS_DEVELOPER_TOKEN in host env storage")
@@ -417,6 +444,8 @@ function M.open_context(connection_id: string?, write: boolean): (any?, error?)
     if not policy then return nil, p_err end
 
     return {
+        _validated = true,
+        _write = write == true,
         conn = conn,
         component_id = resolved_cid,
         developer_token = developer_token,
@@ -428,6 +457,17 @@ function M.open_context(connection_id: string?, write: boolean): (any?, error?)
         max_daily_budget_micros = policy.max_daily_budget_micros,
         timeout_seconds = policy.timeout_seconds,
     }, nil
+end
+
+local function ensure_context(connection_or_ctx: any, write: boolean): (any?, error?)
+    if type(connection_or_ctx) == "table" and (connection_or_ctx :: { [string]: any })._validated == true then
+        local existing = connection_or_ctx :: { [string]: any }
+        if write and existing._write ~= true then
+            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Google Ads write operation requires a write-validated connection context" })
+        end
+        return existing, nil
+    end
+    return M.open_context(connection_or_ctx, write)
 end
 
 local function ads_endpoint_base(): (string?, error?)
@@ -806,8 +846,8 @@ function M.get_customer(connection_id: string?, args: any?, deadline: string?): 
     return { success = true, customer_id = cid, customer = cust }, nil
 end
 
-function M.list_campaigns(connection_id: string?, args: any?, deadline: string?): (any?, error?)
-    local ads_ctx, err = M.open_context(connection_id, false)
+function M.list_campaigns(connection_id: any, args: any?, deadline: string?): (any?, error?)
+    local ads_ctx, err = ensure_context(connection_id, false)
     if not ads_ctx then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     local cid, cid_err = resolve_customer_id(ads_ctx, a.customer_id)
@@ -988,8 +1028,8 @@ local function enforce_budget_cap(ads_ctx: any, amount_micros: string): error?
     return nil
 end
 
-function M.update_campaign_status(connection_id: string?, args: any?, deadline: string?): (any?, error?)
-    local ads_ctx, err = M.open_context(connection_id, true)
+function M.update_campaign_status(connection_id: any, args: any?, deadline: string?): (any?, error?)
+    local ads_ctx, err = ensure_context(connection_id, true)
     if not ads_ctx then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     if a.confirm ~= true then
@@ -1028,8 +1068,8 @@ function M.update_campaign_status(connection_id: string?, args: any?, deadline: 
     }, nil
 end
 
-function M.update_campaign_budget(connection_id: string?, args: any?, deadline: string?): (any?, error?)
-    local ads_ctx, err = M.open_context(connection_id, true)
+function M.update_campaign_budget(connection_id: any, args: any?, deadline: string?): (any?, error?)
+    local ads_ctx, err = ensure_context(connection_id, true)
     if not ads_ctx then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     if a.confirm ~= true then

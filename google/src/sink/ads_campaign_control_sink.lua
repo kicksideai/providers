@@ -281,8 +281,11 @@ function M.write(value: unknown, deps: any?): (any?, error?)
     end
 
     local dl = resolve_deadline(req)
+    -- Reuse the pre-validated write context across lookup & mutations when real ads.lua
+    -- returned a validated handle (avoiding redundant open_context/settings/OAuth calls).
+    local call_target: any = (type(ads_ctx) == "table" and (ads_ctx :: { [string]: any })._validated == true) and ads_ctx or connection_id
 
-    local l_res, l_err = svc.list_campaigns(connection_id, {
+    local l_res, l_err = svc.list_campaigns(call_target, {
         customer_id = customer_id,
         campaign_id = campaign_id,
         include_removed = true,
@@ -355,7 +358,7 @@ function M.write(value: unknown, deps: any?): (any?, error?)
     end
 
     local function apply_budget(): (any?, error?)
-        local b_res, b_err = svc.update_campaign_budget(connection_id, {
+        local b_res, b_err = svc.update_campaign_budget(call_target, {
             customer_id = customer_id,
             campaign_budget_id = budget_id,
             amount_micros = target_budget_micros,
@@ -380,7 +383,7 @@ function M.write(value: unknown, deps: any?): (any?, error?)
     end
 
     local function apply_status(): (any?, error?)
-        local s_res, s_err = svc.update_campaign_status(connection_id, {
+        local s_res, s_err = svc.update_campaign_status(call_target, {
             customer_id = customer_id,
             campaign_id = campaign_id,
             status = target_status,
