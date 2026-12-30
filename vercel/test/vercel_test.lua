@@ -60,7 +60,7 @@ local function define_tests()
                         status_code = 200,
                         body = json.encode({ id = "team_acme123", slug = "acme", name = "Acme Corp" }),
                     }, nil
-                elseif url:find("/v9/projects", 1, true) then
+                elseif url:find("/v10/projects", 1, true) then
                     test.is_true(url:find("teamId=team_acme123", 1, true) ~= nil)
                     return {
                         status_code = 200,
@@ -797,6 +797,89 @@ local function define_tests()
                 })
                 test.is_nil(miss)
                 test.eq(m_err:kind(), errors.INVALID)
+            end)
+        end)
+
+        test.it("redeploys a deployment to the source deployment's target", function()
+            local cfg = { token = stub_token, access_mode = "read_write" }
+            local targets = { dpl_prod = "production", dpl_stage = "staging" }
+            local posted = {}
+            with_mocks(cfg, function(method, url, opts)
+                if method == "GET" then
+                    local id = url:match("/v13/deployments/([%w_]+)")
+                    return { status_code = 200, body = json.encode({ id = id, name = "web", projectId = "prj_web", target = targets[id] }) }, nil
+                end
+                posted[#posted + 1] = json.decode(opts.body)
+                return { status_code = 200, body = json.encode({ id = "dpl_new", name = "web", projectId = "prj_web" }) }, nil
+            end, function()
+                assert(service.redeploy("conn-1", { deployment_id = "dpl_prod" }))
+                assert(service.redeploy("conn-1", { deployment_id = "dpl_stage", name = "web" }))
+                assert(service.redeploy("conn-1", { deployment_id = "dpl_preview" }))
+                assert(service.redeploy("conn-1", { deployment_id = "dpl_prod", target = "preview" }))
+                test.eq(posted[1].target, "production")
+                test.eq(posted[2].target, "staging")
+                test.is_nil(posted[3].target)
+                test.eq(posted[4].target, "preview")
+            end)
+        end)
+
+        test.it("flags deployment events cut at the limit", function()
+            local available = 3
+            with_mocks({ token = stub_token, access_mode = "read_only" }, function(_method, url)
+                local events = {}
+                for i = 1, math.min(available, tonumber(url:match("limit=(%d+)"))) do
+                    events[i] = { type = "stdout", created = 1730000000000 + i, text = "line " .. i }
+                end
+                return { status_code = 200, body = json.encode(events) }, nil
+            end, function()
+                local cut = assert(service.get_deployment_events("conn-1", { deployment_id = "dpl_1", limit = 2 }))
+                test.eq(#cut.events, 2)
+                test.is_true(cut.truncated)
+                local whole = assert(service.get_deployment_events("conn-1", { deployment_id = "dpl_1", limit = 3 }))
+                test.eq(#whole.events, 3)
+                test.is_nil(whole.truncated)
+            end)
+        end)
+
+        test.it("discovers projects from every page of the continuation token", function()
+            with_mocks({ token = stub_token, access_mode = "read_only" }, function(_method, url)
+                test.not_nil(url:find("/v10/projects", 1, true))
+                local second = url:find("from=JBSWY3DPEHPK3PXP", 1, true) ~= nil
+                return {
+                    status_code = 200,
+                    body = json.encode({
+                        projects = { { id = second and "prj_two" or "prj_one", name = second and "two" or "one" } },
+                        pagination = { count = 1, next = (not second) and "JBSWY3DPEHPK3PXP" or nil },
+                    }),
+                }, nil
+            end, function()
+                local disc, err = service.discover_resources("conn-1")
+                test.is_nil(err)
+                test.eq(#disc.resources, 2)
+                test.eq(disc.resources[2].id, "prj_two")
+                local page = assert(service.list_projects("conn-1", {}))
+                test.eq(page.next_from, "JBSWY3DPEHPK3PXP")
+            end)
+        end)
+
+        test.it("reports an environment variable rejected in the failed list", function()
+            local secret = "rejected-secret-value"
+            with_mocks({ token = stub_token, access_mode = "read_write" }, function()
+                return {
+                    status_code = 201,
+                    body = json.encode({
+                        created = json.decode("[]"),
+                        failed = { { error = { code = "ENV_CONFLICT", message = "Variable rejected: " .. secret, key = "API_URL" } } },
+                    }),
+                }, nil
+            end, function()
+                local res, err = service.upsert_env_var("conn-1", { project_id = "prj_web", key = "API_URL", value = secret, confirm = true })
+                test.is_nil(err)
+                test.is_false(res.success)
+                test.eq(res.error_code, "ENV_CONFLICT")
+                test.is_false(res.retryable)
+                test.not_nil(res.error:find("Variable rejected", 1, true))
+                test.is_nil(res.error:find(secret, 1, true))
             end)
         end)
     end)
