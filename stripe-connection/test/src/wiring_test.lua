@@ -34,6 +34,9 @@ local function define_tests()
             local mod_access = registry.get("kickside.stripe_connection.security:module_access")
             test.not_nil(mod_access)
             test.eq(mod_access.meta.intent, "module_access")
+            local granted = {}
+            for _, resource in ipairs(mod_access.data.policy.resources) do granted[resource] = true end
+            test.is_true(granted["kickside.stripe_connection.traits:*"])
         end)
 
         test.it("registers both traits, both MCP presets, and marks every tool meta.public=true", function()
