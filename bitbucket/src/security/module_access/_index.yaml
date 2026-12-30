@@ -36,18 +36,12 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.bitbucket:endpoints
-    - kickside.bitbucket.client:types
-    - kickside.bitbucket.connection:bitbucket_connection
-    - kickside.bitbucket.connection:get_status
-    - kickside.bitbucket.connection:test_connection
-    - kickside.bitbucket.connection:discover_resources
-    - kickside.bitbucket.connection:delete
-    - kickside.bitbucket.traits:reader
-    - kickside.bitbucket.traits:writer
-    - kickside.bitbucket.traits:manager
-    - kickside.bitbucket.traits:read_tool
-    - kickside.bitbucket.traits:write_tool
+    - kickside.bitbucket:*
+    - kickside.bitbucket.repository:*
+    - kickside.bitbucket.client:*
+    - kickside.bitbucket.connection:*
+    - kickside.bitbucket.traits:*
+    - kickside.bitbucket.security:*
     actions:
     - registry.get
     - registry.find
