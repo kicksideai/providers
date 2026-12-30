@@ -252,6 +252,7 @@
     },
     "runpod": {
       "component": "runpod",
+      "separate-pull-requests": true,
       "changelog-path": "CHANGELOG.md",
       "initial-version": "0.1.0",
       "exclude-paths": [
