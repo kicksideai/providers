@@ -44,7 +44,7 @@ External MCP credentials can be minted directly against these registry presets (
 ## Approval Boundaries & Security
 
 - **Approval gating:** `kickside.microsoft.traits:write_tool` (`MicrosoftWrite`) declares `meta.approval: { required: true, approve_all: true }`. Every `send_mail`, `create_draft`, `move_message`, `create_event`, `update_event`, and `delete_event` call pauses for explicit human approval in KickSide Inbox before execution and requires `WRITE` access on the connection component.
-- **Egress & SSRF protection:** Outbound HTTP functions enforce `deny_private_http` and `deny_plain_http`, pin HTTPS origins to `https://graph.microsoft.com/v1.0` (or the host-configured `kickside.microsoft:endpoint_api`), reject userinfo/control chars/path traversal, and scrub bearer tokens from all error payloads.
+- **Request pinning:** Requests are pinned to `https://graph.microsoft.com/v1.0` (or the host-configured `kickside.microsoft:endpoint_api`), userinfo, control characters and path traversal are rejected, and bearer tokens are scrubbed from error payloads.
 - **Exact-ID policies:** `module_access` and `module_runtime` enumerate exact entry IDs with zero wildcard grants.
 
 ## Larger-System Composability
