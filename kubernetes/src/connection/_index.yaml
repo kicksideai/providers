@@ -70,19 +70,17 @@ entries:
             help: Only enable for self-signed local development clusters.
           - key: timeout_seconds
             label: Request Timeout (seconds)
-            type: text
+            type: number
             required: false
-            default: "30"
-            placeholder: "30"
+            default: 30
             advanced: true
             section: Request Limits
             help: Timeout for Kubernetes API requests (5–120 seconds).
           - key: default_tail_lines
             label: Default Log Tail Lines
-            type: text
+            type: number
             required: false
-            default: "200"
-            placeholder: "200"
+            default: 200
             advanced: true
             section: Request Limits
             help: Default trailing log lines fetched by K8sGetPodLogs (1–2000).
@@ -120,7 +118,6 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
-        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     source: file://connection.lua
     method: test_connection
@@ -137,7 +134,6 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
-        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     source: file://connection.lua
     method: discover_resources

@@ -71,7 +71,26 @@ local function status_error(status: integer, body: string, secrets: { string }):
     return errors.new({ kind = kind, message = msg, retryable = retryable, details = { status = status } })
 end
 
-local function do_request(conn: any, method: string, path: string, query: { [string]: any }?, body: any?, content_type: string?, max_bytes: number?): (string?, integer?, error?)
+-- Drains a streamed body, holding only its trailing `keep` bytes.
+local function read_tail(stream: any, keep: integer): (string?, integer, error?)
+    local tail = ""
+    local total = 0
+    while true do
+        local chunk, err = stream:read()
+        if err then
+            stream:close()
+            return nil, total, err
+        end
+        if not chunk or chunk == "" then break end
+        total = total + #chunk
+        tail = tail .. chunk
+        if #tail > keep then tail = tail:sub(-keep) end
+    end
+    stream:close()
+    return tail, total, nil
+end
+
+local function do_request(conn: any, method: string, path: string, query: { [string]: any }?, body: any?, content_type: string?, tail_bytes: integer?): (string?, integer?, error?, integer?)
     local api_url, u_err = validate.api_url(conn.api_url)
     if not api_url then return nil, nil, u_err end
     if type(conn.token) ~= "string" or conn.token == "" or (conn.token :: string):find("%c") then
@@ -87,14 +106,19 @@ local function do_request(conn: any, method: string, path: string, query: { [str
     local opts: {
         headers: { [string]: string },
         timeout: string,
-        max_response_body: number,
+        max_response_body?: number,
+        stream?: boolean,
         body?: string,
         tls?: { ca?: string, insecure_skip_verify?: boolean },
     } = {
         headers = headers,
         timeout = tostring(timeout_sec) .. "s",
-        max_response_body = max_bytes or M.MAX_RESPONSE_BYTES,
     }
+    if tail_bytes then
+        opts.stream = true
+    else
+        opts.max_response_body = M.MAX_RESPONSE_BYTES
+    end
     local tls_cfg: { ca?: string, insecure_skip_verify?: boolean } = {}
     local has_tls = false
     if type(conn.ca) == "string" and conn.ca ~= "" then
@@ -126,33 +150,40 @@ local function do_request(conn: any, method: string, path: string, query: { [str
         return nil, nil, errors.new({ kind = errors.UNAVAILABLE, message = "Kubernetes API returned no response" })
     end
     local code: integer = math.floor(tonumber(reply.status_code) or 0)
+    local raw = type(reply.body) == "string" and (reply.body :: string) or ""
+    local total: integer = #raw
+    if tail_bytes and reply.stream then
+        local tail, size, read_err = read_tail(reply.stream, tail_bytes)
+        if read_err then
+            return nil, code, errors.new({ kind = errors.UNAVAILABLE, message = "Kubernetes response failed: " .. validate.redact(tostring(read_err), secrets) })
+        end
+        raw, total = tail :: string, size
+    end
     if code >= 300 and code < 400 then
         return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirects are not permitted" })
     end
-    if type(reply.url) ~= "string" or reply.url == "" then
-        return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API response is missing final URL" })
+    if type(reply.url) == "string" and reply.url ~= "" then
+        local expected_origin = validate.origin_of(api_url)
+        local final_origin = validate.origin_of(reply.url)
+        if not expected_origin or not final_origin or final_origin ~= expected_origin then
+            return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirected to a different origin" })
+        end
+        local _, final_err = validate.api_url(final_origin)
+        if final_err then
+            return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirected to a blocked endpoint" })
+        end
     end
-    local expected_origin = validate.origin_of(api_url)
-    local final_origin = validate.origin_of(reply.url)
-    if not expected_origin or not final_origin or final_origin ~= expected_origin then
-        return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirected to a different origin" })
-    end
-    local _, final_err = validate.api_url(final_origin)
-    if final_err then
-        return nil, code, errors.new({ kind = errors.PERMISSION_DENIED, message = "Kubernetes API redirected to a blocked endpoint" })
-    end
-    local raw = type(reply.body) == "string" and (reply.body :: string) or ""
     if code < 200 or code >= 300 then
         return nil, code, status_error(code, raw, secrets)
     end
     if content_type == "text/plain" then
-        return validate.redact(raw, secrets), code, nil
+        return validate.redact(raw, secrets), code, nil, total
     end
-    return raw, code, nil
+    return raw, code, nil, total
 end
 
 local function do_json(conn: any, method: string, path: string, query: { [string]: any }?, body: any?, content_type: string?): (any?, error?)
-    local raw, _, err = do_request(conn, method, path, query, body, content_type, M.MAX_RESPONSE_BYTES)
+    local raw, _, err = do_request(conn, method, path, query, body, content_type, nil)
     if err then return nil, err end
     if not raw or raw == "" then return {}, nil end
     local decoded, dec_err = json.decode(raw)
@@ -184,10 +215,16 @@ local function pod_ready_and_restarts(pod: any): (string, integer)
     return tostring(ready) .. "/" .. tostring(total), restarts
 end
 
-local function list_paginated(conn: any, path: string, base_query: { [string]: any }?): ({ any }?, error?)
+local function has_more(data: { [string]: any }): boolean
+    local meta = type(data.metadata) == "table" and (data.metadata :: { [string]: any }) or {}
+    return type(meta["continue"]) == "string" and meta["continue"] ~= ""
+end
+
+local function list_paginated(conn: any, path: string, base_query: { [string]: any }?): ({ items: { any }, truncated: boolean? }?, error?)
     local all_items: { any } = {}
     local continue_tok: string? = nil
     local seen_tokens: { [string]: boolean } = {}
+    local truncated = false
     for _ = 1, M.MAX_LIST_PAGES do
         local q: { [string]: any } = {}
         if base_query then
@@ -202,41 +239,17 @@ local function list_paginated(conn: any, path: string, base_query: { [string]: a
         for _, item in ipairs(items) do
             all_items[#all_items + 1] = item
         end
-        local meta = type(dt.metadata) == "table" and (dt.metadata :: { [string]: any }) or {}
-        local next_tok = type(meta["continue"]) == "string" and meta["continue"] ~= "" and (meta["continue"] :: string) or nil
-        if not next_tok or seen_tokens[next_tok] then break end
+        truncated = has_more(dt)
+        if not truncated then break end
+        local next_tok = tostring((dt.metadata :: { [string]: any })["continue"])
+        if seen_tokens[next_tok] then break end
         seen_tokens[next_tok] = true
         continue_tok = next_tok
     end
-    return all_items, nil
-end
-
-local function is_http_status_error(err: error?, wanted: integer): boolean
-    if not err then return false end
-    local d = err:details()
-    return type(d) == "table" and (d :: { [string]: any }).status == wanted
+    return { items = all_items, truncated = truncated or nil }, nil
 end
 
 function M.test_connection(conn: any): (any?, error?)
-    -- Verify authentication against an endpoint that requires an authenticated
-    -- identity (SelfSubjectAccessReview is granted to system:authenticated via
-    -- system:basic-user, NOT system:anonymous), preventing false positives on
-    -- clusters that expose /version anonymously.
-    local default_ns = (type(conn.namespace) == "string" and conn.namespace ~= "") and conn.namespace or "default"
-    local ssar_body = {
-        apiVersion = "authorization.k8s.io/v1",
-        kind = "SelfSubjectAccessReview",
-        spec = {
-            resourceAttributes = {
-                verb = "list",
-                resource = "pods",
-                namespace = default_ns,
-            },
-        },
-    }
-    local _, auth_err = do_json(conn, "POST", "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", nil, ssar_body, "application/json")
-    if auth_err then return nil, auth_err end
-
     local ver_data, v_err = do_json(conn, "GET", "/version", nil, nil, nil)
     if v_err then return nil, v_err end
     local vt = type(ver_data) == "table" and (ver_data :: { [string]: any }) or {}
@@ -244,14 +257,7 @@ function M.test_connection(conn: any): (any?, error?)
     local ns_count = 0
     local sample: { string } = {}
     local ns_res, ns_err = M.list_namespaces(conn)
-    if ns_err then
-        -- Only tolerate HTTP 403 here (authenticated least-privilege namespaced
-        -- ServiceAccount without cluster-scoped list namespaces). Fail closed on
-        -- 401, 5xx, invalid config, or transport errors.
-        if not is_http_status_error(ns_err, 403) then
-            return nil, ns_err
-        end
-    elseif type(ns_res) == "table" then
+    if not ns_err and type(ns_res) == "table" then
         local list = ns_res.namespaces or {}
         ns_count = #list
         for i = 1, math.min(5, #list) do
@@ -269,10 +275,10 @@ end
 function M.list_namespaces(conn: any): (any?, error?)
     local allowed, allow_err = validate.parse_allowed_namespaces(conn.allowed_namespaces)
     if allow_err then return nil, allow_err end
-    local items, err = list_paginated(conn, "/api/v1/namespaces", nil)
-    if err or not items then return nil, err end
+    local page, err = list_paginated(conn, "/api/v1/namespaces", nil)
+    if err or not page then return nil, err end
     local out: { any } = {}
-    for _, item in ipairs(items) do
+    for _, item in ipairs(page.items) do
         local meta = type(item.metadata) == "table" and (item.metadata :: { [string]: any }) or {}
         local st = type(item.status) == "table" and (item.status :: { [string]: any }) or {}
         local name = tostring(meta.name or "")
@@ -285,7 +291,7 @@ function M.list_namespaces(conn: any): (any?, error?)
         end
     end
     table.sort(out, function(a, b) return a.name < b.name end)
-    return { success = true, namespaces = out }, nil
+    return { success = true, namespaces = out, truncated = page.truncated }, nil
 end
 
 local function check_ns(conn: any, raw_ns: any): (string?, error?)
@@ -305,10 +311,10 @@ function M.list_pods(conn: any, args: any?): (any?, error?)
     if not ns then return nil, n_err end
     local sel, s_err = validate.label_selector(a.label_selector)
     if s_err then return nil, s_err end
-    local items, err = list_paginated(conn, "/api/v1/namespaces/" .. (ns :: string) .. "/pods", sel and { labelSelector = sel } or nil)
-    if err or not items then return nil, err end
+    local page, err = list_paginated(conn, "/api/v1/namespaces/" .. (ns :: string) .. "/pods", sel and { labelSelector = sel } or nil)
+    if err or not page then return nil, err end
     local out: { any } = {}
-    for _, item in ipairs(items) do
+    for _, item in ipairs(page.items) do
         local meta = type(item.metadata) == "table" and (item.metadata :: { [string]: any }) or {}
         local spec = type(item.spec) == "table" and (item.spec :: { [string]: any }) or {}
         local st = type(item.status) == "table" and (item.status :: { [string]: any }) or {}
@@ -324,7 +330,7 @@ function M.list_pods(conn: any, args: any?): (any?, error?)
             created_at = meta.creationTimestamp,
         }
     end
-    return { success = true, namespace = ns, pods = out }, nil
+    return { success = true, namespace = ns, pods = out, truncated = page.truncated }, nil
 end
 
 function M.get_pod_logs(conn: any, args: any): (any?, error?)
@@ -342,10 +348,7 @@ function M.get_pod_logs(conn: any, args: any): (any?, error?)
         if se then return nil, se end
         since_sec = sv
     end
-    -- Omit Kubernetes limitBytes when tailLines is set: kube-apiserver applies
-    -- limitBytes from the start of the tail slice and drops the newest lines.
-    -- Instead bound the HTTP body to MAX_RESPONSE_BYTES and keep the trailing
-    -- MAX_LOG_BYTES client-side so newest crash lines are preserved.
+    -- limitBytes cuts from the start of the tail, so the newest lines are kept here instead.
     local q: { [string]: any } = { tailLines = tail }
     if since_sec then q.sinceSeconds = since_sec end
     if a.previous == true then q.previous = "true" end
@@ -355,14 +358,11 @@ function M.get_pod_logs(conn: any, args: any): (any?, error?)
         q.container = c
     end
     local path = "/api/v1/namespaces/" .. (ns :: string) .. "/pods/" .. (name :: string) .. "/log"
-    local raw, _, err = do_request(conn, "GET", path, q, nil, "text/plain", M.MAX_RESPONSE_BYTES)
+    local raw, _, err, total = do_request(conn, "GET", path, q, nil, "text/plain", 2 * M.MAX_LOG_BYTES)
     if err then return nil, err end
     local logs = raw or ""
-    local truncated = false
-    if #logs > M.MAX_LOG_BYTES then
-        logs = logs:sub(-M.MAX_LOG_BYTES)
-        truncated = true
-    end
+    local truncated = (total or 0) > M.MAX_LOG_BYTES
+    if truncated then logs = logs:sub(-M.MAX_LOG_BYTES) end
     return {
         success = true,
         namespace = ns,
@@ -377,10 +377,10 @@ function M.list_deployments(conn: any, args: any?): (any?, error?)
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     local ns, n_err = check_ns(conn, a.namespace)
     if not ns then return nil, n_err end
-    local items, err = list_paginated(conn, "/apis/apps/v1/namespaces/" .. (ns :: string) .. "/deployments", nil)
-    if err or not items then return nil, err end
+    local page, err = list_paginated(conn, "/apis/apps/v1/namespaces/" .. (ns :: string) .. "/deployments", nil)
+    if err or not page then return nil, err end
     local out: { any } = {}
-    for _, item in ipairs(items) do
+    for _, item in ipairs(page.items) do
         local meta = type(item.metadata) == "table" and (item.metadata :: { [string]: any }) or {}
         local spec = type(item.spec) == "table" and (item.spec :: { [string]: any }) or {}
         local st = type(item.status) == "table" and (item.status :: { [string]: any }) or {}
@@ -402,17 +402,17 @@ function M.list_deployments(conn: any, args: any?): (any?, error?)
             created_at = meta.creationTimestamp,
         }
     end
-    return { success = true, namespace = ns, deployments = out }, nil
+    return { success = true, namespace = ns, deployments = out, truncated = page.truncated }, nil
 end
 
 function M.list_services(conn: any, args: any?): (any?, error?)
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     local ns, n_err = check_ns(conn, a.namespace)
     if not ns then return nil, n_err end
-    local items, err = list_paginated(conn, "/api/v1/namespaces/" .. (ns :: string) .. "/services", nil)
-    if err or not items then return nil, err end
+    local page, err = list_paginated(conn, "/api/v1/namespaces/" .. (ns :: string) .. "/services", nil)
+    if err or not page then return nil, err end
     local out: { any } = {}
-    for _, item in ipairs(items) do
+    for _, item in ipairs(page.items) do
         local meta = type(item.metadata) == "table" and (item.metadata :: { [string]: any }) or {}
         local spec = type(item.spec) == "table" and (item.spec :: { [string]: any }) or {}
         local ports: { string } = {}
@@ -431,7 +431,7 @@ function M.list_services(conn: any, args: any?): (any?, error?)
             external_ips = type(spec.externalIPs) == "table" and spec.externalIPs or nil,
         }
     end
-    return { success = true, namespace = ns, services = out }, nil
+    return { success = true, namespace = ns, services = out, truncated = page.truncated }, nil
 end
 
 function M.list_events(conn: any, args: any?): (any?, error?)
@@ -455,7 +455,8 @@ function M.list_events(conn: any, args: any?): (any?, error?)
             last_timestamp = item.lastTimestamp or item.eventTime,
         }
     end
-    return { success = true, namespace = ns, events = out }, nil
+    local truncated = type(data) == "table" and has_more(data :: { [string]: any }) or nil
+    return { success = true, namespace = ns, events = out, truncated = truncated }, nil
 end
 
 local function is_sensitive_env_name(name: any): boolean

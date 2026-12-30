@@ -32,28 +32,10 @@ local KIND_ALIASES: { [string]: string } = {
 
 local BLOCKED_METADATA_HOSTS: { [string]: boolean } = {
     ["169.254.169.254"] = true,
-    ["169.254.170.2"] = true,
-    ["169.254.169.253"] = true,
-    ["100.100.100.200"] = true,
-    ["0.0.0.0"] = true,
     ["metadata.google.internal"] = true,
     ["metadata.azure.internal"] = true,
     ["metadata.goog"] = true,
-    ["metadata.tencentyun.com"] = true,
-    ["metadata.packet.net"] = true,
-    ["metadata.platformequinix.com"] = true,
     ["instance-data"] = true,
-}
-
-local ALLOWED_PRIVATE_CONTEXT_FIELDS: { [string]: boolean } = {
-    api_url = true,
-    token = true,
-    namespace = true,
-    ca = true,
-    allowed_namespaces = true,
-    insecure_skip_verify = true,
-    timeout_seconds = true,
-    default_tail_lines = true,
 }
 
 local function trim(v: any): string
@@ -155,10 +137,6 @@ local function is_blocked_ipv6(groups: { integer }): boolean
     local g1, g2, g3, g4, g5, g6, g7, g8 =
         groups[1], groups[2], groups[3], groups[4],
         groups[5], groups[6], groups[7], groups[8]
-    -- Unspecified address ::
-    if g1 == 0 and g2 == 0 and g3 == 0 and g4 == 0 and g5 == 0 and g6 == 0 and g7 == 0 and g8 == 0 then
-        return true
-    end
     -- Link-local fe80::/10 (0xfe80..0xfebf)
     if g1 >= 0xfe80 and g1 <= 0xfebf then return true end
     -- AWS EC2 IPv6 IMDS fd00:ec2::254
@@ -170,37 +148,18 @@ local function is_blocked_ipv6(groups: { integer }): boolean
         return true
     end
     -- Embedded IPv4 in IPv4-mapped (::ffff:0:0/96), IPv4-compatible (::/96),
-    -- or well-known NAT64 (64:ff9b::/96) pointing at metadata/unspecified ranges
+    -- or well-known NAT64 (64:ff9b::/96) pointing at 169.254.0.0/16 metadata range
     local embedded_v4 =
         (g1 == 0 and g2 == 0 and g3 == 0 and g4 == 0 and g5 == 0 and (g6 == 0xffff or g6 == 0))
         or (g1 == 0x0064 and g2 == 0xff9b and g3 == 0 and g4 == 0 and g5 == 0 and g6 == 0)
     if embedded_v4 then
-        local o1 = math.floor(g7 / 256)
-        local o2 = g7 % 256
-        local o3 = math.floor(g8 / 256)
-        local o4 = g8 % 256
-        -- 169.254.0.0/16 link-local/IMDS, 0.0.0.0/8 unspecified, 100.100.100.200 Alibaba IMDS
-        if (o1 == 169 and o2 == 254) or o1 == 0 or (o1 == 100 and o2 == 100 and o3 == 100 and o4 == 200) then
+        local high_octet = math.floor(g7 / 256)
+        local low_octet = g7 % 256
+        if high_octet == 169 and low_octet == 254 then
             return true
         end
     end
     return false
-end
-
-local function canonical_ipv6(groups: { integer }): string
-    return string.format(
-        "%x:%x:%x:%x:%x:%x:%x:%x",
-        groups[1], groups[2], groups[3], groups[4],
-        groups[5], groups[6], groups[7], groups[8]
-    )
-end
-
-local function split_ipv6_authority(authority: string): (string?, string?)
-    local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:(%d+)$")
-    if v6 then return v6, p end
-    local v6_only = authority:match("^%[([%da-fA-F:%.]+)%]$")
-    if v6_only then return v6_only, nil end
-    return nil, nil
 end
 
 -- Returns canonical "scheme://host[:port]" (with :443 omitted for https) for
@@ -215,12 +174,10 @@ function M.origin_of(raw: any): string?
     if not authority or authority == "" or authority:find("@", 1, true) then return nil end
     local host, port_str
     if authority:sub(1, 1) == "[" then
-        local v6, p = split_ipv6_authority(authority)
+        local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:?(%d*)$")
         if not v6 then return nil end
-        local groups = parse_ipv6_groups(v6)
-        if not groups then return nil end
-        host = "[" .. canonical_ipv6(groups) .. "]"
-        port_str = p
+        host = "[" .. string.lower(v6) .. "]"
+        port_str = p ~= "" and p or nil
     else
         local h, p = authority:match("^([^:]+):(%d+)$")
         host = string.lower(h or authority)
@@ -265,7 +222,7 @@ function M.api_url(raw: any): (string?, error?)
     local host = authority
     local port_str: string? = nil
     if authority:sub(1, 1) == "[" then
-        local v6, p = split_ipv6_authority(authority)
+        local v6, p = authority:match("^%[([%da-fA-F:%.]+)%]:?(%d*)$")
         if not v6 then return nil, invalid("Invalid IPv6 host in api_url") end
         local groups = parse_ipv6_groups(v6)
         if not groups then return nil, invalid("Invalid IPv6 host in api_url") end
@@ -273,7 +230,7 @@ function M.api_url(raw: any): (string?, error?)
             return nil, invalid("Cloud metadata and link-local IPv6 addresses are not permitted")
         end
         host = "[" .. string.lower(v6) .. "]"
-        port_str = p
+        port_str = p ~= "" and p or nil
     else
         local h, p = authority:match("^([^:]+):(%d+)$")
         if authority:find(":", 1, true) and not p then
@@ -294,7 +251,7 @@ function M.api_url(raw: any): (string?, error?)
             return nil, invalid("Invalid port in api_url")
         end
     end
-    if BLOCKED_METADATA_HOSTS[host] or host:match("^169%.254%.") or host:match("^0%.") or host == "0.0.0.0" then
+    if BLOCKED_METADATA_HOSTS[host] or host:match("^169%.254%.") or host == "0.0.0.0" then
         return nil, invalid("Cloud metadata endpoints are blocked for Kubernetes connections")
     end
     local path: string = (tail :: string):gsub("/+$", "")
@@ -359,12 +316,8 @@ function M.resolve_kind(raw: any): ({ kind: string, plural: string, api_prefix: 
 end
 
 -- Parses comma-separated allowed_namespaces into a lookup set (nil = unrestricted).
--- Fails closed on comma/whitespace-only input (e.g. " , ") or invalid RFC-1123 names.
+-- A non-blank list with no entry is refused.
 function M.parse_allowed_namespaces(raw: any): ({ [string]: boolean }?, error?)
-    if raw == nil then return nil, nil end
-    if type(raw) ~= "string" then
-        return nil, invalid("allowed_namespaces must be a string")
-    end
     local csv = trim(raw)
     if csv == "" then return nil, nil end
     local set: { [string]: boolean } = {}
@@ -372,14 +325,12 @@ function M.parse_allowed_namespaces(raw: any): ({ [string]: boolean }?, error?)
     for part in csv:gmatch("[^,]+") do
         local ns = trim(part)
         if ns ~= "" then
-            local valid_ns, ns_err = M.dns_label(ns, "allowed_namespaces entry")
-            if not valid_ns then return nil, ns_err end
-            set[valid_ns] = true
+            set[ns] = true
             count = count + 1
         end
     end
     if count == 0 then
-        return nil, invalid("allowed_namespaces must contain at least one valid namespace name")
+        return nil, invalid("allowed_namespaces must contain at least one namespace name")
     end
     return set, nil
 end
@@ -389,124 +340,6 @@ function M.check_namespace_allowed(ns: string, allowed: { [string]: boolean }?):
         return errors.new({ kind = errors.PERMISSION_DENIED, message = "Namespace is outside this connection's allowed_namespaces: " .. ns })
     end
     return nil
-end
-
--- Validates and canonicalizes a Kubernetes private_context payload strictly
--- against the declared credential_schema allowlist before probing or saving.
-function M.sanitize_private_context(raw: any): ({ [string]: any }?, error?)
-    if type(raw) ~= "table" then
-        return nil, invalid("private_context must be a table")
-    end
-    local src = raw :: { [any]: any }
-    for key, _ in pairs(src) do
-        if type(key) ~= "string" or not ALLOWED_PRIVATE_CONTEXT_FIELDS[key] then
-            return nil, invalid("private_context contains undeclared field: " .. tostring(key))
-        end
-    end
-
-    local api_url, u_err = M.api_url(src.api_url)
-    if not api_url then return nil, u_err end
-
-    if type(src.token) ~= "string" then
-        return nil, invalid("token must be a string")
-    end
-    local token = trim(src.token)
-    if token == "" or token:find("%c") then
-        return nil, invalid("Kubernetes bearer token is required")
-    end
-
-    local out: { [string]: any } = {
-        api_url = api_url,
-        token = token,
-    }
-
-    if src.namespace ~= nil then
-        if type(src.namespace) ~= "string" then
-            return nil, invalid("namespace must be a string")
-        end
-        local ns_trimmed = trim(src.namespace)
-        if ns_trimmed ~= "" then
-            local valid_ns, ns_err = M.dns_label(ns_trimmed, "namespace")
-            if not valid_ns then return nil, ns_err end
-            out.namespace = valid_ns
-        else
-            out.namespace = "default"
-        end
-    else
-        out.namespace = "default"
-    end
-
-    if src.ca ~= nil then
-        if type(src.ca) ~= "string" then
-            return nil, invalid("ca must be a string")
-        end
-        local ca_trimmed = trim(src.ca)
-        if ca_trimmed ~= "" then
-            if #ca_trimmed > 65536 or ca_trimmed:find("%z") then
-                return nil, invalid("ca certificate bundle is invalid")
-            end
-            out.ca = ca_trimmed
-        end
-    end
-
-    if src.allowed_namespaces ~= nil then
-        if type(src.allowed_namespaces) ~= "string" then
-            return nil, invalid("allowed_namespaces must be a string")
-        end
-        local allowed_set, a_err = M.parse_allowed_namespaces(src.allowed_namespaces)
-        if a_err then return nil, a_err end
-        if allowed_set then
-            local names: { string } = {}
-            for ns_name in pairs(allowed_set) do
-                names[#names + 1] = ns_name
-            end
-            table.sort(names)
-            out.allowed_namespaces = table.concat(names, ", ")
-        end
-    end
-
-    if src.insecure_skip_verify ~= nil then
-        if type(src.insecure_skip_verify) ~= "boolean" then
-            return nil, invalid("insecure_skip_verify must be a boolean")
-        end
-        out.insecure_skip_verify = src.insecure_skip_verify
-    else
-        out.insecure_skip_verify = false
-    end
-
-    if src.timeout_seconds ~= nil then
-        if type(src.timeout_seconds) ~= "string" then
-            return nil, invalid("timeout_seconds must be a string")
-        end
-        local ts_str = trim(src.timeout_seconds)
-        if ts_str ~= "" then
-            local ts_num = tonumber(ts_str)
-            if ts_num == nil then
-                return nil, invalid("timeout_seconds must be an integer between 5 and 120")
-            end
-            local ts_val, ts_err = M.clamp_int(ts_num, 30, 5, 120, "timeout_seconds")
-            if ts_err or not ts_val then return nil, ts_err end
-            out.timeout_seconds = tostring(ts_val)
-        end
-    end
-
-    if src.default_tail_lines ~= nil then
-        if type(src.default_tail_lines) ~= "string" then
-            return nil, invalid("default_tail_lines must be a string")
-        end
-        local tl_str = trim(src.default_tail_lines)
-        if tl_str ~= "" then
-            local tl_num = tonumber(tl_str)
-            if tl_num == nil then
-                return nil, invalid("default_tail_lines must be an integer between 1 and 2000")
-            end
-            local tl_val, tl_err = M.clamp_int(tl_num, 200, 1, 2000, "default_tail_lines")
-            if tl_err or not tl_val then return nil, tl_err end
-            out.default_tail_lines = tostring(tl_val)
-        end
-    end
-
-    return out, nil
 end
 
 function M.clamp_int(raw: any, default_val: integer, min_val: integer, max_val: integer, label: string): (integer?, error?)

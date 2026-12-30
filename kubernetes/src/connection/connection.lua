@@ -30,7 +30,7 @@ function M.discover_resources(_args: unknown): (any?, error?)
             selectable = true,
         }
     end
-    return { success = true, resources = resources }
+    return { success = true, resources = resources, truncated = res.truncated }
 end
 
 return M
