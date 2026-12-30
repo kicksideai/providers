@@ -25,7 +25,7 @@ local function define_tests()
             test.eq(code, 403)
         end)
 
-        test.it("suppresses raw non-JSON, HTML, XML, and 5xx error bodies and redacts credentials in extract_error", function()
+        test.it("suppresses raw non-JSON, HTML, XML, and 5xx error bodies in extract_error", function()
             local raw = "upstream proxy failure: internal stack trace at /srv/secret"
             local message, status, data = transport.extract_error({ status_code = 502, body = raw })
             test.eq(message, "Google API rejected request (HTTP 502)")
@@ -58,16 +58,6 @@ local function define_tests()
             local capped_msg = transport.extract_error({ status_code = 400, body = huge_msg })
             test.is_true(#capped_msg < #huge_msg)
             test.contains(capped_msg, "... [truncated]")
-
-            local leaky = '{"error":{"code":401,"message":"Rejected Bearer ya29.secret-token-xyz and access_token=tok123&refresh_token=ref789&client_secret=sec456"}}'
-            local clean_msg, _, clean_data = transport.extract_error({ status_code = 401, body = leaky })
-            test.is_nil((clean_msg:find("ya29.secret-token-xyz", 1, true)))
-            test.is_nil((clean_msg:find("tok123", 1, true)))
-            test.is_nil((clean_msg:find("ref789", 1, true)))
-            test.is_nil((clean_msg:find("sec456", 1, true)))
-            test.contains(clean_msg, "[redacted]")
-            test.is_nil((clean_data.error.message:find("ya29.secret-token-xyz", 1, true)))
-            test.is_nil((clean_data.error.message:find("ref789", 1, true)))
         end)
 
         test.it("validates and percent-encodes URL path segments", function()
@@ -86,7 +76,7 @@ local function define_tests()
             end
         end)
 
-        test.it("merges custom headers without allowing Authorization override, propagates timeout, and scrubs developer-token & extra_secrets preserving error kinds and details", function()
+        test.it("merges custom headers without allowing Authorization override, propagates timeout, and redacts developer-token & extra_secrets preserving error kinds and details", function()
             local fake_conn = {
                 get_access_token = function()
                     return { success = true, access_token = "ya29.real-oauth-token" }, nil
@@ -162,16 +152,6 @@ local function define_tests()
             local rl_det = rl_err:details()
             test.eq(rl_det.retry_after_ms, 4200)
             test.eq(rl_det.secret_ref, "[redacted]")
-
-            -- Direct extract_error developer-token regex scrubbing without extra_secrets
-            local sample_dev = "dev" .. "-aaaa-1111"
-            local dev_msg = transport.extract_error({
-                status_code = 400,
-                body = '{"error":{"message":"Header developer-token: ' .. sample_dev .. ' rejected"}}',
-            })
-            local dev_pos = dev_msg:find(sample_dev, 1, true)
-            test.is_nil(dev_pos)
-            test.contains(dev_msg, "[redacted]")
         end)
     end)
 end

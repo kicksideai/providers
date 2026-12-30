@@ -18,8 +18,6 @@ entries:
       policies:
         - kickside.notion.security:secret_context_dispatch
         - kickside.notion.security:secret_context_read
-        - kickside.notion.security:deny_private_http
-        - kickside.notion.security:deny_plain_http
     meta:
       comment: kickside.data:pullable.pull for Notion workspace pages.
     source: file://pull.lua

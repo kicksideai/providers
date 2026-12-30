@@ -19,8 +19,6 @@ entries:
         - kickside.slack.security:secret_private_dispatch
         - kickside.slack.security:secret_list_dispatch
         - kickside.slack.security:secret_context_read
-        - kickside.slack.security:deny_private_http
-        - kickside.slack.security:deny_plain_http
     meta:
       comment: Normalize a Slack message event into kickside.dm:receive payload shape.
     source: file://normalize_message.lua

@@ -16,7 +16,7 @@ Notion integrations must be connected to the target pages. API version is pinned
 - **Typed Client Contract (`kickside.notion:client`):** Bound on `kickside.notion.connection:connection` so Workflows and downstream modules call Notion safely without reading tokens.
 - **Automation Sources (`kickside.data:pullable`):** `kickside.notion.source:pages` and `kickside.notion.source:data_source_items` for KB10, Workflows, and Dashboards.
 - **In-App Guide:** Published as `kickside.notion.docs:guide` (`connectors/notion/guide.md`).
-- **Security:** Outbound HTTP functions enforce `deny_private_http` and `deny_plain_http`; OAuth secrets require `read_access: admin`; security policies use exact entry IDs with zero wildcards.
+- **Security:** OAuth secrets require `read_access: admin`; security policies use exact entry IDs with zero wildcards.
 
 ## Operations
 

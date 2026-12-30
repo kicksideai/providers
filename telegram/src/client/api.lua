@@ -10,9 +10,6 @@ local M = {
 }
 
 local MAX_RETRIES = 3
-local DEFAULT_TIMEOUT_SECS = 30
-local MAX_RESPONSE_BODY = 10 * 1024 * 1024
-local MAX_FILE_RESPONSE_BODY = 20 * 1024 * 1024
 
 function M.retry_after_ms(response: any): number
     local secs: number? = nil
@@ -155,7 +152,7 @@ local function status_of(response: any): integer
     return (response and (response :: any).status_code or 0) :: integer
 end
 
-local function send(method: string, url: string, opts: { headers: { [string]: string }, body: string, timeout: string, max_response_body: number }, retries: integer): (any?, any?)
+local function send(method: string, url: string, opts: { headers: { [string]: string }, body: string }, retries: integer): (any?, any?)
     for attempt = 0, retries do
         local response, err = M._http_client.request(method, url, opts)
         if err then return nil, err end
@@ -163,31 +160,6 @@ local function send(method: string, url: string, opts: { headers: { [string]: st
         M._sleep(tostring(M.retry_after_ms(response)) .. "ms")
     end
     return nil, errors.new({ kind = errors.RATE_LIMITED, retryable = true, message = "rate limited" })
-end
-
-local function base_timeout_secs(method_name: string, params: { [string]: any }?): number
-    if method_name == "getUpdates" and type(params) == "table" then
-        local poll_secs = tonumber((params :: any).timeout)
-        if poll_secs and poll_secs > 0 and poll_secs < math.huge then
-            return math.min(65, math.max(DEFAULT_TIMEOUT_SECS, math.floor(poll_secs) + 10))
-        end
-    end
-    return DEFAULT_TIMEOUT_SECS
-end
-
-local function resolve_timeout(base_secs: number, deadline: any): (string?, error?)
-    if type(deadline) ~= "string" or deadline == "" then
-        return tostring(base_secs) .. "s", nil
-    end
-    local parsed, parse_err = time.parse(time.RFC3339, deadline)
-    if parse_err or not parsed then
-        return nil, errors.new({ kind = errors.INVALID, message = "Invalid caller deadline" })
-    end
-    local remaining = math.min(base_secs, math.floor(parsed:sub(time.now()):seconds()))
-    if remaining < 1 then
-        return nil, errors.new({ kind = errors.TIMEOUT, message = "Telegram request deadline elapsed" })
-    end
-    return tostring(remaining) .. "s", nil
 end
 
 -- A request failure as a typed error whose message never carries the bot token
@@ -201,17 +173,13 @@ end
 -- is a typed error. request runs it under the connection's provider capacity.
 function M.call(conn: types.Conn, method_name: string, params: { [string]: any }?, method: string?, retries: integer): (types.Result?, error?)
     if conn.component_id then retries = 0 end
-    local timeout_str, timeout_err = resolve_timeout(base_timeout_secs(method_name, params), (conn :: any).deadline)
-    if timeout_err or not timeout_str then return nil, timeout_err end
     method = method or "POST"
     local url = method_url(conn, method_name)
     local body_json, encode_err = json.encode(params or {})
     if encode_err then return nil, redacted(conn, errors.INVALID, encode_err) end
-    local opts: { headers: { [string]: string }, body: string, timeout: string, max_response_body: number } = {
+    local opts: { headers: { [string]: string }, body: string } = {
         headers = M.headers(),
         body = body_json,
-        timeout = timeout_str,
-        max_response_body = MAX_RESPONSE_BODY,
     }
     if method == "GET" then
         local query = encode_query(params)
@@ -263,22 +231,14 @@ function M.get_file(conn: types.Conn, file_id: string): (types.Result?, error?)
 end
 
 -- The credential-bearing URL stays private to this module; callers receive
--- only the response bytes or a sanitized error from the shared capacity/bounded
--- transport path.
+-- only the response bytes or a sanitized error from the shared capacity path.
 function M.download_file_call(conn: types.Conn, file_path: string): (types.Result?, error?)
     local path, path_err = encode_path(file_path)
     if not path then return { success = false, error = path_err or "invalid file_path" }, nil end
-    local timeout_str, timeout_err = resolve_timeout(DEFAULT_TIMEOUT_SECS, (conn :: any).deadline)
-    if timeout_err or not timeout_str then return nil, timeout_err end
 
     local retries = conn.component_id and 0 or MAX_RETRIES
     local url = types.file_base() .. "/file/bot" .. encode_component(conn.bot_token) .. "/" .. path
-    local response, err = send("GET", url, {
-        headers = { ["Accept"] = "*/*" },
-        body = "",
-        timeout = timeout_str,
-        max_response_body = MAX_FILE_RESPONSE_BODY,
-    }, retries)
+    local response, err = send("GET", url, { headers = { ["Accept"] = "*/*" }, body = "" }, retries)
     if err ~= nil then return { success = false, error = without_token(conn, err) }, nil end
 
     local status = status_of(response)

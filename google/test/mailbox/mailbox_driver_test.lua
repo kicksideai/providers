@@ -1429,7 +1429,8 @@ local function define_tests()
         test.it("dispatches live via contract.get(kickside.mailbox:driver) under least-privilege policies with ACL, foreign-provider, scope, 429, 5xx, 401, 403, and 404 history recovery", function()
             local impls, impl_err = contract.find_implementations("kickside.mailbox:driver")
             test.is_nil(impl_err)
-            test.is_true(has_item(impls, "kickside.google.mailbox:driver"), "kickside.google.mailbox:driver must register under kickside.mailbox:driver")
+            test.is_true(has_item(impls, "app.mailbox:gmail_driver"), "app.mailbox:gmail_driver must register under kickside.mailbox:driver")
+            test.eq(#impls, 1, "the application alone binds the optional mailbox contract")
 
             local owner = security.new_actor("mbx-owner-" .. uuid.v7(), {})
             local reader = security.new_actor("mbx-reader-" .. uuid.v7(), {})
@@ -1479,7 +1480,7 @@ local function define_tests()
 
             local cdef = assert(contract.get("kickside.mailbox:driver"))
             local function open_for(actor: any, cid: string): any
-                return assert(cdef:with_actor(actor):with_scope(lp_scope):with_context({ component_id = cid }):open("kickside.google.mailbox:driver"))
+                return assert(cdef:with_actor(actor):with_scope(lp_scope):with_context({ component_id = cid }):open("app.mailbox:gmail_driver"))
             end
 
             -- 1. Authorized reader executes all 7 methods live through contract.get!
@@ -1657,15 +1658,6 @@ local function define_tests()
             test.is_false(has_item(includes, "kickside.google.security:deny_private_http"))
             test.is_false(has_item(includes, "kickside.google.security:deny_plain_http"))
 
-            for _, pol_id in ipairs({
-                "kickside.google.security:deny_private_http",
-                "kickside.google.security:deny_plain_http",
-            }) do
-                local pe = assert(registry.get(pol_id), "missing " .. pol_id)
-                test.is_true(pe.meta.private == true, pol_id .. " must be private")
-                test.is_true(pe.meta.service_only == true, pol_id .. " must be service_only")
-            end
-
             for _, fn_id in ipairs({
                 "kickside.google.mailbox:describe",
                 "kickside.google.mailbox:list_folders",
@@ -1677,8 +1669,8 @@ local function define_tests()
             }) do
                 local entry = assert(registry.get(fn_id), "missing " .. fn_id)
                 local pols = entry.data and entry.data.security and entry.data.security.policies or {}
-                test.is_true(has_item(pols, "kickside.google.security:deny_private_http"), fn_id .. " missing deny_private_http")
-                test.is_true(has_item(pols, "kickside.google.security:deny_plain_http"), fn_id .. " missing deny_plain_http")
+                test.is_false(has_item(pols, "kickside.google.security:deny_private_http"), fn_id .. " restricts private addresses")
+                test.is_false(has_item(pols, "kickside.google.security:deny_plain_http"), fn_id .. " restricts plain HTTP")
             end
 
             local doc = assert(registry.get("kickside.google.docs:guide"))

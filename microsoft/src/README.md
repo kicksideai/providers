@@ -25,7 +25,7 @@ Connect Outlook Mail, Outlook Calendar, and OneDrive to KickSide agents, MCP cli
 
 ## Privacy & Security
 
-- Outbound HTTP functions enforce `deny_private_http` and `deny_plain_http` and pin requests to HTTPS Microsoft Graph origins (`graph.microsoft.com` unless overridden by host requirements).
+- Outbound requests are pinned to HTTPS Microsoft Graph origins (`graph.microsoft.com` unless overridden by host requirements).
 - OAuth secrets (`client_secret`, `client_id`) require `read_access: admin`; connection tokens remain inside encrypted `secret_fields` and are redacted from all errors.
 - Every mutating tool action (`send_mail`, `create_draft`, `move_message`, `create_event`, `update_event`, `delete_event`) requires explicit human approval (`meta.approval: { required: true, approve_all: true }`) and component `WRITE` access.
 - Security policies (`module_access`, `module_runtime`) use exact entry IDs with zero wildcard grants.

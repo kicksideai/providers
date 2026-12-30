@@ -332,9 +332,9 @@ M.load_connections_by_app_id = load_connections_by_app_id
 local function dispatch_inbound(envelope: any, is_dm: boolean): (boolean, string?)
     local target = is_dm and "kickside.dm:receive" or "kickside.channel:receive"
     local def, get_err = M._contract.get(target)
-    if get_err or not def then return false, tostring(get_err or ("inbound contract unavailable: " .. target)) end
+    if get_err or not def then return false, nil end
     local inst, open_err = def:open()
-    if open_err or not inst then return false, tostring(open_err or ("inbound contract open failed: " .. target)) end
+    if open_err or not inst then return false, nil end
     local _, call_err = inst:receive(envelope)
     if call_err then return false, tostring(call_err) end
     return true, nil
@@ -428,8 +428,8 @@ function M.handle_http_request(req: any, res: any)
     end
 
     local dispatched, d_err = dispatch_inbound(envelope, is_dm)
-    if not dispatched or d_err then
-        log:error("failed to route Teams activity", { error = tostring(d_err or "dispatch failed") })
+    if d_err then
+        log:error("failed to route Teams activity", { error = tostring(d_err) })
         res:set_status(http.STATUS.BAD_GATEWAY)
         res:write_json({ success = false, error = "Failed to route Teams activity" })
         return

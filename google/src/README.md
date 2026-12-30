@@ -59,11 +59,11 @@ Existing Google connections that were created with only the default sign-in
 scopes remain authenticated, but they cannot use service APIs until the user
 reauthorizes the connection and grants the required service scopes.
 
-## Shared Mailbox Driver (`kickside.google.mailbox`)
+## Mailbox operations (`kickside.google.mailbox`)
 
-`kickside.google.mailbox:driver` binds the shared `kickside.mailbox:driver`
-contract with `meta.provider: google` and `context_required: [component_id]`.
-It implements all 7 canonical mailbox operations:
+These functions follow the method shapes of the `kickside.mailbox:driver`
+contract. An application that uses the contract binds them with
+`meta.provider: google` and `context_required: [component_id]`.
 
 - `describe` — account address, Gmail capabilities (`labels`, native threads,
   `server_search: limited` with `unsupported_query: ["body"]`, `changes`), missing write/compose scopes, and size/page limits.
@@ -84,8 +84,7 @@ It implements all 7 canonical mailbox operations:
 Every mailbox driver entrypoint validates caller `READ` access through
 `component.validate_access`, confirms `meta.provider == "google"` (hiding
 unauthorized or foreign connections as `NOT_FOUND`), fails closed when Gmail
-scopes are missing, and attaches service-only `deny_private_http` and
-`deny_plain_http` egress policies.
+scopes are missing.
 
 ## Agent Traits
 

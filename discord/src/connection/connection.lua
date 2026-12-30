@@ -207,7 +207,7 @@ function M.send_reply(args: any): SimpleResult
 
     local payload, perr = reply_payload(args.content, trim(args.content_type))
     if perr or not payload then return { success = false, error = perr } end
-    if type(payload.content) ~= "string" or #(payload.content :: string) > types.MESSAGE_MAX_LENGTH then
+    if #trim(payload.content) > types.MESSAGE_MAX_LENGTH then
         return { success = false, error = "Discord message exceeds " .. tostring(types.MESSAGE_MAX_LENGTH) .. " characters" }
     end
     payload.files = nil
@@ -249,7 +249,7 @@ function M.update_reply(args: any): SimpleResult
 
     local payload, perr = reply_payload(args.content, trim(args.content_type))
     if perr or not payload then return { success = false, error = perr } end
-    if type(payload.content) ~= "string" or #(payload.content :: string) > types.MESSAGE_MAX_LENGTH then
+    if #trim(payload.content) > types.MESSAGE_MAX_LENGTH then
         return { success = false, error = "Discord message exceeds " .. tostring(types.MESSAGE_MAX_LENGTH) .. " characters" }
     end
 

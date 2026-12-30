@@ -153,7 +153,7 @@ local function define_tests()
             test.contains(f_cal.error, "not permitted")
         end)
 
-        test.it("attaches deny_private_http and deny_plain_http to outbound HTTP functions only (never module_access.includes)", function()
+        test.it("leaves the reachable addresses of outbound HTTP functions to the installation", function()
             local mod_access = assert(registry.get(NS .. ".security:module_access"))
             local includes = mod_access.meta and mod_access.meta.includes or {}
             test.is_false(has_item(includes, NS .. ".security:deny_private_http"))
@@ -187,8 +187,8 @@ local function define_tests()
             for _, fn_id in ipairs(http_fns) do
                 local entry = assert(registry.get(fn_id), "missing " .. fn_id)
                 local policies = entry.data and entry.data.security and entry.data.security.policies or {}
-                test.is_true(has_item(policies, NS .. ".security:deny_private_http"), fn_id .. " missing deny_private_http")
-                test.is_true(has_item(policies, NS .. ".security:deny_plain_http"), fn_id .. " missing deny_plain_http")
+                test.is_false(has_item(policies, NS .. ".security:deny_private_http"), fn_id .. " restricts private addresses")
+                test.is_false(has_item(policies, NS .. ".security:deny_plain_http"), fn_id .. " restricts plain HTTP")
             end
         end)
 

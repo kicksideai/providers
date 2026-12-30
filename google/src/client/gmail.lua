@@ -224,50 +224,14 @@ end
 
 -- Draft composition. `message` is a caller-built table; the encoders are pure.
 
-local MAX_RECIPIENTS = 500
-
 local function has_header_ctl(value: string): boolean
     return value:find("\r", 1, true) ~= nil
         or value:find("\n", 1, true) ~= nil
         or value:find("\0", 1, true) ~= nil
 end
 
-local function count_header_recipients(value: any): integer
-    if type(value) ~= "string" or value == "" then return 0 end
-    local s = value :: string
-    local count = 0
-    local in_quote = false
-    local escaped = false
-    local has_token = false
-    for i = 1, #s do
-        local ch = s:sub(i, i)
-        if escaped then
-            escaped = false
-            has_token = true
-        elseif ch == "\\" and in_quote then
-            escaped = true
-        elseif ch == '"' then
-            in_quote = not in_quote
-            has_token = true
-        elseif ch == "," and not in_quote then
-            if has_token then count = count + 1 end
-            has_token = false
-        elseif not ch:match("%s") then
-            has_token = true
-        end
-    end
-    if has_token then count = count + 1 end
-    return count
-end
-
 local function encode_rfc822(message: any): (string?, string?)
     local m: any = message or {}
-    local total_recipients = count_header_recipients(m.to)
-        + count_header_recipients(m.cc)
-        + count_header_recipients(m.bcc)
-    if total_recipients > MAX_RECIPIENTS then
-        return nil, "too many recipients: maximum is " .. tostring(MAX_RECIPIENTS)
-    end
     local lines: { string } = {}
     local function add_header(name: string, value: any): string?
         if type(value) == "string" and value ~= "" then

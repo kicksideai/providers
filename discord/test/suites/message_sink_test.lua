@@ -94,16 +94,15 @@ local function define_tests()
             test.eq(#fake.connect_ids, 0)
         end)
 
-        test.it("rejects cross-channel dest_ref on edit without calling Discord", function()
+        test.it("edits in the channel a message was sent to after the flow changes channels", function()
             local fake = new_fake()
             local res = write(fake, base_req({
                 input = { content = "edited" },
-                dest_ref = { channel_id = "other-channel", message_id = "900" },
+                dest_ref = { channel_id = "earlier-channel", message_id = "900" },
             }))
-            test.eq(res.success, false)
-            test.eq(res.error.code, "invalid_request")
-            test.eq(#fake.edited, 0)
-            test.eq(#fake.sent, 0)
+            test.eq(res.success, true)
+            test.eq(res.dest_ref.channel_id, "earlier-channel")
+            test.eq(fake.edited[1].channel_id, "earlier-channel")
         end)
         test.it("posts a new message when no dest_ref exists and returns it as the dest_ref", function()
             local fake = new_fake()
@@ -182,16 +181,15 @@ local function define_tests()
             test.eq(fake.deleted[1].message_id, "900")
         end)
 
-        test.it("rejects cross-channel dest_ref on delete without calling Discord", function()
+        test.it("deletes in the channel a message was sent to after the flow changes channels", function()
             local fake = new_fake()
             local res = write(fake, base_req({
                 sink_op = "delete",
                 input = { item_key = "discord:message:src:1", dedup_key = "discord:message:src:1" },
-                dest_ref = { channel_id = "other-channel", message_id = "900" },
+                dest_ref = { channel_id = "earlier-channel", message_id = "900" },
             }))
-            test.eq(res.success, false)
-            test.eq(res.error.code, "invalid_request")
-            test.eq(#fake.deleted, 0)
+            test.eq(res.success, true)
+            test.eq(fake.deleted[1].channel_id, "earlier-channel")
         end)
 
         test.it("treats an already-removed message as deleted (idempotent)", function()

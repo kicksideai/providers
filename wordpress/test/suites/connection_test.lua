@@ -19,7 +19,7 @@ local function fixture(responses: {[string]: Reply}, fn: () -> ())
     connection._transport = {connect = function() return CONN end, request = api.request_json, next_page = api.next_page}
     api._http = {request = function(_method: string, url: string, options: {headers: {[string]: string}})
         test.eq(options.headers.Authorization, "Basic ZWRpdG9yOmZpeHR1cmUgc2VjcmV0")
-        local path = url:match("/wp%-json/wp/v2([^?]+)")
+        local path = url:match("/wp%-json/wp/v2([^?]+)") or url:match("/wp%-json/")
         if (path == "/types" or path == "/taxonomies") and url:find("_fields=", 1, true) then
             return {status_code = 200, body = "{}"}
         end
@@ -116,6 +116,21 @@ local function define_tests()
                 local encoded = json.encode(result)
                 test.is_false(encoded:find("fixturesecret", 1, true) ~= nil)
             end)
+        end)
+
+        test.it("lists the site resources when the site restricts its REST index", function()
+            for _, status in ipairs({401, 403}) do
+                fixture({
+                    ["/wp-json/"] = {status = status, body = {code = "rest_forbidden"}},
+                    ["/users/me"] = VIEWER,
+                    ["/types"] = {body = {}},
+                    ["/taxonomies"] = {body = {}},
+                }, function()
+                    local site, err = connection.discover_resources({parent_id = CONN.site_url .. "#site"})
+                    test.is_nil(err)
+                    test.eq(assert(site, "Expected site discovery results").resources[1].id, CONN.site_url .. "#authors")
+                end)
+            end
         end)
 
         test.it("discovers site-qualified resources and keeps author responses private", function()

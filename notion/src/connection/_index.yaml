@@ -79,8 +79,6 @@ entries:
       policies:
         - kickside.notion.security:secret_context_dispatch
         - kickside.notion.security:secret_context_read
-        - kickside.notion.security:deny_private_http
-        - kickside.notion.security:deny_plain_http
     source: file://test_connection.lua
     method: test_connection
     imports:

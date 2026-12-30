@@ -54,14 +54,15 @@ local function define_tests()
                 test.is_true(tostring(res):find("*", 1, true) == nil, "wildcard not allowed: " .. tostring(res))
             end
 
-            -- get_status must be config-only with no secret/HTTP policies; test_connection must not carry secret_list_dispatch.
             local gs = assert(registry.get("kickside.teams.connection:get_status"))
-            test.is_nil(gs.data.security and gs.data.security.policies, "get_status must not attach secret or HTTP policies")
-            local tc = assert(registry.get("kickside.teams.connection:test_connection"))
-            for _, p in ipairs((tc.data.security and tc.data.security.policies) or {}) do
-                test.is_true(tostring(p) ~= "kickside.teams.security:secret_list_dispatch",
-                    "test_connection must not scan all Teams connections via secret_list_dispatch")
+            local attached: { [string]: boolean } = {}
+            for _, p in ipairs((gs.data.security and gs.data.security.policies) or {}) do
+                attached[tostring(p)] = true
             end
+            test.is_true(attached["kickside.teams.security:secret_context_read"] == true,
+                "get_status reads the bot credentials to check them")
+            test.is_true(attached["kickside.teams.security:secret_list_dispatch"] == true,
+                "get_status reports another connection with the same app_id")
         end)
 
         test.it("denies unauthenticated calls and hides unknown or foreign connections as NOT_FOUND", function()

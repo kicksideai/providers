@@ -29,7 +29,7 @@ External MCP credentials can mint directly against:
 ## Approval Boundaries & Security
 
 - **Approval gating:** `kickside.notion.traits:write_tool` (`NotionWrite`) declares `meta.approval: { required: true, approve_all: true }`. Every mutation (creating/updating/moving pages, updating Markdown, appending/updating/deleting blocks or comments, creating/updating databases or data sources, file uploads) pauses for explicit human approval in KickSide Inbox and requires `WRITE` access on the Notion connection component.
-- **Egress & schema hardening:** Every outbound HTTP function attaches `deny_private_http` and `deny_plain_http`. Tool schemas strictly validate each action's parameters (`additionalProperties: false`) before credentials are resolved.
+- **Schema hardening:** Tool schemas strictly validate each action's parameters (`additionalProperties: false`) before credentials are resolved.
 - **Exact-ID policies:** `module_access` and `module_runtime` enumerate exact entry IDs with zero wildcard grants.
 
 ## Larger-System Composability

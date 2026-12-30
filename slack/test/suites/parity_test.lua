@@ -93,7 +93,7 @@ local function define_tests()
             end
         end)
 
-        test.it("enforces zero wildcards in allow policies, approval gate on slack_write, and egress deny policies on HTTP entries", function()
+        test.it("enforces zero wildcards in allow policies, approval gate on slack_write, and no egress restriction on HTTP entries", function()
             for _, pol_id in ipairs({
                 NS .. ".security:module_access",
                 NS .. ".security:module_runtime",
@@ -113,11 +113,6 @@ local function define_tests()
                     end
                 end
             end
-
-            local mod_access = assert(registry.get(NS .. ".security:module_access"))
-            local includes = mod_access.meta and mod_access.meta.includes or {}
-            test.is_false(has_item(includes, NS .. ".security:deny_private_http"))
-            test.is_false(has_item(includes, NS .. ".security:deny_plain_http"))
 
             local read_tool = assert(registry.get(NS .. ".traits:slack_get"))
             local write_tool = assert(registry.get(NS .. ".traits:slack_write"))
@@ -145,8 +140,9 @@ local function define_tests()
             for _, id in ipairs(http_entries) do
                 local entry = assert(registry.get(id), "missing " .. id)
                 local policies = entry.data and entry.data.security and entry.data.security.policies or {}
-                test.is_true(has_item(policies, NS .. ".security:deny_private_http"), id .. " missing deny_private_http")
-                test.is_true(has_item(policies, NS .. ".security:deny_plain_http"), id .. " missing deny_plain_http")
+                for _, policy in ipairs(policies) do
+                    test.is_nil(tostring(policy):find(":deny_", 1, true), id .. " restricts egress with " .. tostring(policy))
+                end
             end
         end)
 

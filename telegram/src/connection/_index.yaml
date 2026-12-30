@@ -77,6 +77,8 @@ entries:
 
   - name: get_status
     kind: function.lua
+    security:
+      policies: [kickside.telegram.security:secret_context_dispatch, kickside.telegram.security:secret_context_read]
     meta: { comment: "telegram connection - get_status" }
     source: file://get_status.lua
     method: get_status
@@ -153,10 +155,6 @@ entries:
 
   - name: delete
     kind: function.lua
-    security:
-      policies:
-        - kickside.telegram.polling:polling_offset_storage
-        - kickside.telegram.polling:polling_offset_registry
     meta: { comment: "telegram connection - delete" }
     source: file://delete.lua
     method: delete
@@ -176,4 +174,3 @@ entries:
       transport: kickside.telegram.client:transport
       types: kickside.telegram.client:types
       base: kickside.connection:base_connection
-      offset_store: kickside.telegram.polling:offset_store

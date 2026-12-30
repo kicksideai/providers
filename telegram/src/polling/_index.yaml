@@ -24,50 +24,10 @@ entries:
       comment: Process registry name of the Telegram polling hub.
     source: file://consts.lua
 
-  - name: db_config
-    kind: registry.entry
-    meta:
-      comment: Holds the configured Telegram polling database id (rewritten by target_db).
-      db_id: ""
-
-  - name: offset_store
-    kind: library.lua
-    meta:
-      private: true
-      comment: Durable per-connection Telegram polling offset store backed by target_db.
-    source: file://offset_store.lua
-    modules: [sql, registry, time]
-
-  - name: polling_offset_storage
-    kind: security.policy
-    meta:
-      private: true
-      service_only: true
-      comment: Allows Telegram polling worker and connection delete to open only the requirement-bound target_db.
-    policy:
-      actions: [db.get]
-      effect: allow
-
-  - name: polling_offset_registry
-    kind: security.policy
-    meta:
-      private: true
-      service_only: true
-      comment: Allows Telegram polling worker and connection delete to read only the requirement-injected db_config entry.
-    policy:
-      resources:
-        - kickside.telegram.polling:db_config
-      actions: [registry.get]
-      effect: allow
-
   - name: worker
     kind: process.lua
     security:
-      policies:
-        - kickside.telegram.security:secret_private_dispatch
-        - kickside.telegram.security:secret_context_read
-        - kickside.telegram.polling:polling_offset_storage
-        - kickside.telegram.polling:polling_offset_registry
+      policies: [kickside.telegram.security:secret_private_dispatch, kickside.telegram.security:secret_context_read]
     meta:
       comment: One per-connection Telegram long-poll worker; forwards updates to DM/channel receivers.
     source: file://worker.lua
@@ -77,7 +37,6 @@ entries:
       text_trim: kickside.provider_text:trim
       component: kickside.component:component
       api: kickside.telegram.client:api
-      offset_store: kickside.telegram.polling:offset_store
 
   - name: hub
     kind: process.lua
@@ -108,17 +67,11 @@ entries:
     kind: ns.requirement
     meta:
       value_kind: db.sql
-      comment: SQL database resource backing Telegram polling offsets and startup ordering.
-      description: SQL database resource backing Telegram polling offsets and startup ordering.
+      comment: Component database resource the Telegram polling supervisor waits for.
+      description: Component database resource the Telegram polling supervisor waits for.
     targets:
       - entry: kickside.telegram.polling:polling.service
         path: ".lifecycle.depends_on +="
-      - entry: kickside.telegram.polling:db_config
-        path: .meta.db_id
-      - entry: kickside.telegram.polling:polling_offset_storage
-        path: .policy.resources
-      - entry: kickside.telegram.migrations:01_polling_offsets
-        path: .meta.target_db
 
   - name: polling.service
     kind: process.service
