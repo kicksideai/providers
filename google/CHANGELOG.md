@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.53](https://github.com/kicksideai/providers/compare/google-v0.1.51...google-v0.1.53) (2026-12-30)
+
+
+### Bug Fixes
+
+* **google:** module access covers every Google tool, Search Console included ([b171675](https://github.com/kicksideai/providers/commit/b1716758f1be309cb32ff31777ac3752e68c8fce))
+
 ## [0.1.51](https://github.com/kicksideai/providers/compare/google-v0.1.50...google-v0.1.51) (2026-12-26)
 
 
