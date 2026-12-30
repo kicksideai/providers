@@ -246,6 +246,7 @@ entries:
     imports:
       test: wippy.test:test
       api: kickside.shopify.client:api
+      capacity_http: kickside.connection:capacity_http
       service: kickside.shopify.client:service
       sales: kickside.shopify.client:sales
 
@@ -287,6 +288,7 @@ entries:
     imports:
       test: wippy.test:test
       api: kickside.shopify.client:api
+      capacity_http: kickside.connection:capacity_http
       service: kickside.shopify.client:service
       url_guard: kickside.shopify.client:url_guard
       pull_core: kickside.shopify.source:pull_core

@@ -157,6 +157,11 @@ function M.write(value: unknown, deps: any?): (any?, error?)
             end
             return failure("invalid_request", tostring(err), false, "item"), nil
         end
+        -- An unanswered write: provider_unavailable keeps an at-most-once delivery
+        -- as possibly sent, so the engine never sends it again.
+        if errors.is(err, errors.UNAVAILABLE) then
+            return failure("provider_unavailable", tostring(err), true, "provider"), nil
+        end
         return nil, err
     end
 

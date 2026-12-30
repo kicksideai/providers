@@ -48,10 +48,10 @@ local function define_tests()
             end
         end)
 
-        test.it("validates api_version strictly as YYYY-MM and defaults to 2025-01", function()
+        test.it("validates api_version strictly as YYYY-MM and defaults to 2026-10", function()
             local def_v, def_err = url_guard.validate_api_version(nil)
             test.is_nil(def_err)
-            test.eq(def_v, "2025-01")
+            test.eq(def_v, "2026-10")
 
             local ok_v, ok_err = url_guard.validate_api_version("2025-04")
             test.is_nil(ok_err)

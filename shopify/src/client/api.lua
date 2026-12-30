@@ -1,14 +1,15 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
--- Shopify Admin REST API (2025-01) HTTP client.
+-- Shopify Admin REST API HTTP client.
 -- Enforces strict HTTPS:443 *.myshopify.com/admin/api/* URL guard, redirect
 -- denial, exact 64-bit integer literal JSON serialization (zero float64 ID
 -- corruption), fail-closed 2xx JSON validation, Link-header cursor pagination,
--- bounded responses, and strict X-Shopify-Access-Token + 5xx body redaction.
+-- bounded responses, shared connection capacity for 429 windows, and strict X-Shopify-Access-Token + 5xx body redaction.
 
 local http_client = require("http_client")
 local json = require("json")
 local time = require("time")
 local url_guard = require("url_guard")
+local capacity_http = require("capacity_http")
 
 local M = {}
 M._http = http_client
@@ -17,6 +18,10 @@ M.MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 M.DEFAULT_TIMEOUT_SECONDS = 20
 M.MIN_TIMEOUT_SECONDS = 5
 M.MAX_TIMEOUT_SECONDS = 120
+
+type RequestOpts = { deadline: string?, allow_empty_2xx: boolean?, unrepeatable: boolean? }
+
+M._capacity = capacity_http.new()
 
 local INT64_SENTINEL = {}
 local EMPTY_ARRAY_SENTINEL = {}
@@ -186,7 +191,7 @@ local function percent_decode(raw: string): string?
 end
 
 -- Parses Shopify RFC 5988 Link header:
---   <https://shop.myshopify.com/admin/api/2025-01/orders.json?limit=50&page_info=abc>; rel="next"
+--   <https://shop.myshopify.com/admin/api/2026-10/orders.json?limit=50&page_info=abc>; rel="next"
 function M.parse_next_page_info(link_header: any): string?
     if type(link_header) ~= "string" or link_header == "" then return nil end
     for segment in link_header:gmatch("[^,]+") do
@@ -239,14 +244,16 @@ local function format_error_detail(parsed: any, secrets: { string }): string?
     return nil
 end
 
-function M.request(
+local function raw_request(
     conn: any,
     method: string,
     path: string,
     params: { [string]: string? }?,
     body: any?,
-    opts: { deadline: string?, allow_empty_2xx: boolean? }?
+    opts: RequestOpts?
 ): (any?, error?)
+    -- An unrepeatable write is not retryable once the request is sent: it may have been applied.
+    local retry_safe = not (opts and opts.unrepeatable)
     if type(conn) ~= "table" then
         return nil, errors.new({ kind = errors.INVALID, message = "Shopify connection configuration is invalid" })
     end
@@ -301,12 +308,12 @@ function M.request(
         end
         return nil, errors.new({
             kind = errors.UNAVAILABLE,
-            retryable = true,
+            retryable = retry_safe,
             message = "Shopify transport failed: " .. url_guard.redact(tostring(req_err), secrets),
         })
     end
     if type(reply) ~= "table" then
-        return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "Shopify returned no response" })
+        return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = retry_safe, message = "Shopify returned no response" })
     end
 
     local status = math.floor(tonumber(reply.status_code) or 0)
@@ -342,7 +349,7 @@ function M.request(
             success = false,
             status_code = status,
             error_code = "provider_unavailable",
-            retryable = true,
+            retryable = retry_safe,
             request_id = request_id,
             retry_after_ms = retry_after_ms,
             error = "Shopify API error (HTTP " .. tostring(status) .. "): upstream server error [5xx body redacted]",
@@ -379,7 +386,7 @@ function M.request(
                 success = false,
                 status_code = status,
                 error_code = "invalid_response",
-                retryable = true,
+                retryable = retry_safe,
                 request_id = request_id,
                 error = "Shopify returned an empty response body (HTTP " .. tostring(status) .. ")",
             }, nil
@@ -389,7 +396,7 @@ function M.request(
                 success = false,
                 status_code = status,
                 error_code = "invalid_response",
-                retryable = true,
+                retryable = retry_safe,
                 request_id = request_id,
                 error = "Shopify returned malformed JSON response (HTTP " .. tostring(status) .. ")",
                 details = safe_raw:sub(1, 400),
@@ -400,7 +407,7 @@ function M.request(
                 success = false,
                 status_code = status,
                 error_code = "invalid_response",
-                retryable = true,
+                retryable = retry_safe,
                 request_id = request_id,
                 error = "Shopify returned a non-object JSON response (HTTP " .. tostring(status) .. ")",
                 details = safe_raw:sub(1, 400),
@@ -435,15 +442,31 @@ function M.request(
     }, nil
 end
 
+-- A 429 opens a window in the connection's shared capacity; calls inside it fail
+-- with a capacity-scoped RATE_LIMITED error.
+function M.request(
+    conn: any,
+    method: string,
+    path: string,
+    params: { [string]: string? }?,
+    body: any?,
+    opts: RequestOpts?
+): (any?, error?)
+    local connection_id: string? = type(conn) == "table" and conn.connection_id or nil
+    return M._capacity.invoke(connection_id, function(): (any?, error?)
+        return raw_request(conn, method, path, params, body, opts)
+    end)
+end
+
 function M.get(conn: any, path: string, params: { [string]: string? }?, deadline: string?): (any?, error?)
     return M.request(conn, "GET", path, params, nil, { deadline = deadline })
 end
 
-function M.post(conn: any, path: string, body: any?, opts: { deadline: string?, allow_empty_2xx: boolean? }?): (any?, error?)
+function M.post(conn: any, path: string, body: any?, opts: RequestOpts?): (any?, error?)
     return M.request(conn, "POST", path, nil, body, opts)
 end
 
-function M.put(conn: any, path: string, body: any?, opts: { deadline: string?, allow_empty_2xx: boolean? }?): (any?, error?)
+function M.put(conn: any, path: string, body: any?, opts: RequestOpts?): (any?, error?)
     return M.request(conn, "PUT", path, nil, body, opts)
 end
 

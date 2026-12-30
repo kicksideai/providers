@@ -8,7 +8,7 @@ entries:
     readme: file://README.md
     meta:
       title: KickSide Shopify
-      comment: Shopify Admin REST API (2025-01) commerce connector with typed kickside.shopify:client contract, read-only default, refund ceiling guardrail, webhook HMAC verification, pullable sources, PIM catalog sink, and approval-gated operator tools.
+      comment: Shopify Admin REST API (2026-10) commerce connector with typed kickside.shopify:client contract, read-only default, refund ceiling guardrail, webhook HMAC verification, pullable sources, PIM catalog sink, and approval-gated operator tools.
 
   - name: dep.kickside.component
     kind: ns.dependency
