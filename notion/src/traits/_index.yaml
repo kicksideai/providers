@@ -33,8 +33,6 @@ entries:
       policies:
         - kickside.notion.security:secret_context_dispatch
         - kickside.notion.security:secret_context_read
-        - kickside.notion.security:deny_private_http
-        - kickside.notion.security:deny_plain_http
     meta:
       type: tool
       public: true
@@ -749,8 +747,6 @@ entries:
       policies:
         - kickside.notion.security:secret_context_dispatch
         - kickside.notion.security:secret_context_read
-        - kickside.notion.security:deny_private_http
-        - kickside.notion.security:deny_plain_http
     meta:
       type: tool
       public: true

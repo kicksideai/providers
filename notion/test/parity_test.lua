@@ -107,12 +107,7 @@ local function define_tests()
             end
         end)
 
-        test.it("enforces zero wildcards in allow policies and attaches egress deny policies to HTTP functions only (never module_access.includes)", function()
-            local mod_access = assert(registry.get(NS .. ".security:module_access"))
-            local includes = mod_access.meta and mod_access.meta.includes or {}
-            test.is_false(has_item(includes, NS .. ".security:deny_private_http"))
-            test.is_false(has_item(includes, NS .. ".security:deny_plain_http"))
-
+        test.it("enforces zero wildcards in allow policies and leaves the reachable addresses of HTTP functions to the installation", function()
             for _, pol_id in ipairs({
                 NS .. ".security:module_access",
                 NS .. ".security:module_runtime",
@@ -148,8 +143,8 @@ local function define_tests()
             for _, fn_id in ipairs(http_fns) do
                 local entry = assert(registry.get(fn_id), "missing " .. fn_id)
                 local policies = entry.data and entry.data.security and entry.data.security.policies or {}
-                test.is_true(has_item(policies, NS .. ".security:deny_private_http"), fn_id .. " missing deny_private_http")
-                test.is_true(has_item(policies, NS .. ".security:deny_plain_http"), fn_id .. " missing deny_plain_http")
+                test.is_false(has_item(policies, NS .. ".security:deny_private_http"), fn_id .. " restricts private addresses")
+                test.is_false(has_item(policies, NS .. ".security:deny_plain_http"), fn_id .. " restricts plain HTTP")
             end
         end)
 
