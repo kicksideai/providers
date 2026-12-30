@@ -173,6 +173,30 @@ local function define_tests()
             test.is_false(p2.has_more)
         end)
 
+        test.it("lists keys by creation and restarts a listing saved under another order", function()
+            for _, saved in ipairs({ { start_at = 2, query_jql = '(project = "ABC") ORDER BY updated ASC' },
+                { next_page_token = "old", query_jql = '(project = "ABC") ORDER BY updated ASC' } }) do
+                local seen: any = {}
+                local fake: any = {
+                    connect = function(): (any, any?) return { deployment = "server" }, nil end,
+                    search_issues = function(_conn: any, jql: string, start_at: integer, _limit: integer?, token: string?): any
+                        seen[#seen + 1] = { jql = jql, start_at = start_at, token = token }
+                        return { success = true, data = { startAt = start_at, total = 3, issues = {
+                            issue("ABC-" .. tostring(start_at + 1), "2026-06-01T10:00:00.000+0000", "Issue", "b") } } }
+                    end,
+                }
+                local request: any = { config = { connection_id = "conn1", project_key = "ABC" }, cursor = saved, limit = 1 }
+                local first = core.pull_keys(request, { transport = fake, jira = fake })
+                test.eq(seen[1].start_at, 0)
+                test.is_nil(seen[1].token)
+                test.eq(seen[1].jql, '(project = "ABC") ORDER BY created ASC')
+                request.cursor = first.next_cursor
+                core.pull_keys(request, { transport = fake, jira = fake })
+                test.eq(seen[2].start_at, 1)
+                test.eq(seen[2].jql, seen[1].jql)
+            end
+        end)
+
         test.it("classifies connection failure as auth_expired", function()
             local res = core.pull({ config = { connection_id = "bad" } }, { transport = new_fake(), jira = new_fake() })
             test.eq(res.success, false)

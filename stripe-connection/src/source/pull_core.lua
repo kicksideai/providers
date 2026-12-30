@@ -142,7 +142,8 @@ local function build_item(kind: string, row: { [string]: any }): { [string]: any
 end
 
 local function parse_starting_after(cursor: unknown): (string?, string?)
-    if cursor == nil then return nil, nil end
+    -- A string cursor marks no position in these lists, so the sync starts over.
+    if cursor == nil or type(cursor) == "string" then return nil, nil end
     if type(cursor) ~= "table" then
         return nil, "cursor must be an object or null"
     end
@@ -182,6 +183,12 @@ local function pull_page(kind: string, args: any, keys_only: boolean)
         if ch_err then return nil, ch_err end
         if ch_failed then return from_result(ch_failed, "pull Stripe charges for revenue_summary"), nil end
 
+        if keys_only and (subs_trunc or ch_trunc) then
+            return data_error("history_unavailable",
+                "the Stripe account exceeds the revenue summary read limit, so its currencies cannot be listed in full",
+                false, "flow"), nil
+        end
+
         local summary = revenue.summarize(subs, charges)
         local items: { any } = {}
         for _, bucket in ipairs(summary.currencies) do
@@ -208,6 +215,11 @@ local function pull_page(kind: string, args: any, keys_only: boolean)
     local opts: { [string]: any } = { limit = 100 }
     if req.limit ~= nil then opts.limit = req.limit end
     if starting_after then opts.starting_after = starting_after end
+    -- Stripe leaves canceled subscriptions out unless asked for every status,
+    -- and lists active and inactive prices separately.
+    if kind == "subscriptions" then opts.status = "all" end
+    local inactive_prices = type(req.cursor) == "table" and req.cursor.active == false
+    if kind == "prices" then opts.active = not inactive_prices end
 
     local res, req_err = lister(conn, opts)
     if not res then return nil, req_err end
@@ -230,6 +242,14 @@ local function pull_page(kind: string, args: any, keys_only: boolean)
     local api_has_more = type(res.data) == "table" and res.data.has_more == true
     local has_more = api_has_more and last_id ~= nil
     local next_cursor: { [string]: any } = has_more and { starting_after = last_id } or { complete = true }
+    if kind == "prices" then
+        if inactive_prices then
+            if has_more then next_cursor.active = false end
+        elseif not has_more then
+            has_more = true
+            next_cursor = { active = false }
+        end
+    end
 
     local out: { [string]: any } = {
         success = true,

@@ -29,7 +29,7 @@ entries:
   - name: pull_calendar_meeting_keys
     kind: function.lua
     meta:
-      comment: Keys-only Calendar meeting listing used by Data Sync reconcile.
+      comment: Refuses Data Sync reconcile, because a rolling window cannot list what it delivered.
     source: file://pull_calendar_meeting_keys.lua
     method: pull_keys
     modules: [ctx, time]
@@ -61,8 +61,6 @@ entries:
       comment: Emit raw upcoming meeting attendees for reusable workflow and automation compositions. Private events are left out.
       icon: tabler:calendar-event
     binding: kickside.google.source:calendar_meeting_source
-    reconcile:
-      pull_keys: kickside.google.source:pull_calendar_meeting_keys
     config_schema:
       connection:
         picker: kickside-connection-trait-picker

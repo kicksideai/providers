@@ -13,12 +13,9 @@ end
 local DEFAULT_EVENTS_PAGE_SIZE = 10
 local MAX_EVENTS_PAGE_SIZE = 250
 local EVENT_FIELDS = "id,summary,status,start,end,organizer,updated,htmlLink"
-local KEY_FIELDS = "id,status,start,attendees(email)"
 
--- Options accepted by list_events; all optional. keys_only lists what tells the
--- attendees of events apart, private events included, without any text.
+-- Options accepted by list_events; all optional.
 type EventQuery = {
-    keys_only: boolean?,
     fields: string?,
     time_min: string?,
     time_max: string?,
@@ -83,7 +80,7 @@ function calendar.list_events(conn: google_types.Connection, calendar_id: string
     local query: { [string]: any } = {}
     if o.time_min then query.timeMin = o.time_min end
     if o.time_max then query.timeMax = o.time_max end
-    query.fields = "nextPageToken,items(" .. (o.keys_only and KEY_FIELDS or with_visibility(o.fields or EVENT_FIELDS)) .. ")"
+    query.fields = "nextPageToken,items(" .. with_visibility(o.fields or EVENT_FIELDS) .. ")"
     query.maxResults = size
     if o.page_token then query.pageToken = o.page_token end
     if o.q then query.q = o.q end
@@ -91,7 +88,7 @@ function calendar.list_events(conn: google_types.Connection, calendar_id: string
     if o.single_events ~= nil then query.singleEvents = tostring(o.single_events) end
     if o.show_deleted then query.showDeleted = "true" end
     local result, err = transport.get(conn, api() .. "/calendars/" .. id .. "/events", query)
-    if not result or not result.success or o.keys_only then return result, err end
+    if not result or not result.success then return result, err end
     if type(result.data) ~= "table" then
         result.data = { items = {} }
         return result, nil

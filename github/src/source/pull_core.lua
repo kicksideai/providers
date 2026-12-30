@@ -126,7 +126,9 @@ local function pull_page(req: any, deps: any?, keys_only: boolean): (any?, error
     if limit > MAX_LIMIT then limit = MAX_LIMIT end
     limit = math.floor(limit)
     local cursor = type(req.cursor) == "table" and req.cursor or {}
+    -- A key listing pages in creation order, which edits leave unchanged.
     local page = tonumber(cursor.page) or 1
+    if keys_only and cursor.order ~= "created" then page = 1 end
     if not (page >= 1) then page = 1 end
     page = math.floor(page)
 
@@ -136,7 +138,7 @@ local function pull_page(req: any, deps: any?, keys_only: boolean): (any?, error
     end
     local query: { [string]: any } = {
         state = "all",
-        sort = "updated",
+        sort = keys_only and "created" or "updated",
         direction = "asc",
         per_page = limit,
         page = page,
@@ -162,7 +164,7 @@ local function pull_page(req: any, deps: any?, keys_only: boolean): (any?, error
         return {
             success = true,
             keys = keys,
-            next_cursor = has_more and { page = page + 1 } or { page = 1 },
+            next_cursor = { page = has_more and page + 1 or 1, order = "created" },
             has_more = has_more,
             retry_after_ms = (has_more and #keys == 0) and 0 or nil,
         }
@@ -183,10 +185,14 @@ local function pull_page(req: any, deps: any?, keys_only: boolean): (any?, error
             end
         end
     end
+    -- The sweep continues from the newest update time it has seen, because page
+    -- offsets shift when issues change. Pages advance inside one shared time.
+    local next_page = 1
+    if has_more and max_seen == since then next_page = page + 1 end
     return {
         success = true,
         items = items,
-        next_cursor = has_more and { page = page + 1, since = since, max_seen = max_seen } or { page = 1, since = max_seen },
+        next_cursor = { page = next_page, since = max_seen },
         has_more = has_more,
         coverage = { mode = "delta" },
         retry_after_ms = (has_more and #items == 0) and 0 or nil,

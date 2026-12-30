@@ -1,5 +1,6 @@
 local test = require("test")
 local core = require("pull_core")
+local funcs = require("funcs")
 local calendar = require("calendar")
 local google_transport = require("transport")
 
@@ -40,26 +41,31 @@ local function google_with(events)
         return answer
     end
     function deps.items() return read(core.pull).items end
-    function deps.keys() return read(core.pull_keys).keys end
     return deps
 end
 
 local function define_tests()
     test.describe("Google Calendar pull capability", function()
-        test.it("passes a typed Calendar failure through pull and pull_keys", function()
+        test.it("refuses the key listing of its published id, so cleanup never removes a meeting", function()
+            local answer, err = funcs.call("kickside.google.source:pull_calendar_meeting_keys", {
+                config = { connection = "google-1" }, component_id = "google-1", limit = 100,
+            })
+            test.is_nil(err)
+            test.is_false(answer.success)
+            test.eq(answer.error.code, "invalid_request")
+            test.is_false(answer.error.retriable)
+            test.is_nil(answer.keys)
+        end)
+
+        test.it("passes a typed Calendar failure through pull", function()
             local fake = fake_transport({})
             local failure = errors.new({ kind = errors.UNAVAILABLE, message = "calendar transport unavailable" })
             fake.list_events = function(): (any?, error?) return nil, failure end
 
             local pulled, pull_err = core.pull({ config = { connection = "google-1" } }, nil,
                 { transport = fake, now = NOW })
-            local keys, keys_err = core.pull_keys({ config = { connection = "google-1" } }, nil,
-                { transport = fake, now = NOW })
-
             test.is_nil(pulled)
             test.eq(pull_err, failure)
-            test.is_nil(keys)
-            test.eq(keys_err, failure)
         end)
 
         test.it("retains the shared capacity floor while preserving published provider errors", function()
@@ -122,22 +128,12 @@ local function define_tests()
             local first = google.items()[1]
             plan.visibility = "private"
             test.eq(#google.items(), 0)
-            local listed = google.keys()
-            test.eq(#listed, 1)
-            test.eq(listed[1].item_key, first.item_key)
-            test.eq(listed[1].dedup_key, first.dedup_key)
             plan.visibility = "default"
             local again = google.items()
             test.eq(#again, 1)
             test.eq(again[1].item_key, first.item_key)
             test.eq(again[1].dedup_key, first.dedup_key)
             test.eq(again[1].payload.title, "Planning")
-        end)
-
-        test.it("lists keys without asking for the text of an event", function()
-            local google = google_with({ event("plan", "2026-07-10T10:30:00Z", { { email = "client@customer.test" } }) })
-            test.eq(#google.keys(), 1)
-            test.eq(google.queries[1].fields, "nextPageToken,items(id,status,start,attendees(email))")
         end)
     end)
 end
