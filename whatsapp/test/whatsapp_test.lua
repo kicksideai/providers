@@ -405,6 +405,64 @@ local function define_tests()
             url_guard._endpoints = saved_ep
         end)
 
+        test.it("sends coupon_code parameters and reports a write that may have happened as non-retryable", function()
+            local saved_http, saved_cap, saved_cmp, saved_ep = api._http, api._capacity, service._component, url_guard._endpoints
+            url_guard._endpoints = nil
+            api._capacity = stub_capacity()
+            local cfg = {
+                phone_number_id = PHONE_ID,
+                waba_id = WABA_ID,
+                access_token = TEST_TOKEN,
+                access_mode = "read_write",
+            }
+            service._component = mock_component_with(cfg)
+            local sent: any = nil
+            api._http = {
+                request = function(_m: string, url: string, opts: any)
+                    sent = json.decode(opts.body)
+                    return { status_code = 200, url = url, body = '{"messaging_product":"whatsapp","messages":[{"id":"wamid.c1"}]}' }, nil
+                end,
+            }
+            local coupon, coupon_err = service.send_template("c1", {
+                to = "447700900123",
+                template_name = "coupon_offer",
+                language_code = "en_US",
+                components = {
+                    { type = "button", sub_type = "copy_code", index = 0, parameters = { { type = "coupon_code", coupon_code = "25OFF" } } },
+                },
+                confirm = true,
+            })
+
+            api._http = {
+                request = function()
+                    return nil, errors.new({ kind = errors.TIMEOUT, message = "request timed out" })
+                end,
+            }
+            local _, post_err = api.send_message(cfg, { type = "text" })
+            local _, get_err = api.get_phone_number(cfg)
+
+            local replies = { { status_code = 502, body = "" }, { status_code = 200, body = "" }, { status_code = 200, body = "{}" } }
+            local results: { any } = {}
+            for _, reply in ipairs(replies) do
+                api._http = {
+                    request = function(_m: string, url: string)
+                        return { status_code = reply.status_code, url = url, body = reply.body }, nil
+                    end,
+                }
+                results[#results + 1] = service.send_text("c1", { to = "447700900123", body = "hi", confirm = true })
+            end
+            api._http, api._capacity, service._component, url_guard._endpoints = saved_http, saved_cap, saved_cmp, saved_ep
+
+            test.is_nil(coupon_err)
+            test.is_true(coupon.success)
+            test.eq(sent.template.components[1].parameters[1].coupon_code, "25OFF")
+            test.eq(post_err:retryable(), false)
+            test.eq(get_err:retryable(), true)
+            for _, res in ipairs(results) do
+                test.eq(res.retryable, false)
+            end
+        end)
+
         test.it("fails closed on redirects, cross-origin response.url, malformed 2xx JSON, 5xx bodies, Meta rate limits, and elapsed deadlines", function()
             local saved_http = api._http
             local saved_cap = api._capacity

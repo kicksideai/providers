@@ -102,14 +102,17 @@ local function normalize_message(
     waba_id: string?,
     phone_number_id: string?,
     display_phone_number: string?,
-    contacts_by_wa_id: { [string]: string }
+    contact_names: { [string]: string }
 ): { [string]: any }?
     local msg = safe_table(raw_msg)
     if not msg then return nil end
 
     local wamid = safe_string(msg.id)
     local from = safe_string(msg.from)
-    if not wamid or not from then return nil end
+    -- Users with a WhatsApp username may be identified only by from_user_id.
+    local from_user_id = safe_string(msg.from_user_id)
+    local sender = from or from_user_id
+    if not wamid or not sender then return nil end
 
     local msg_type = safe_string(msg.type) or "unknown"
     local text_body: string? = nil
@@ -157,7 +160,8 @@ local function normalize_message(
         event_type = "message",
         wamid = wamid,
         from = from,
-        contact_name = contacts_by_wa_id[from],
+        from_user_id = from_user_id,
+        contact_name = contact_names[sender],
         waba_id = waba_id,
         phone_number_id = phone_number_id,
         display_phone_number = display_phone_number,
@@ -249,17 +253,21 @@ function M.normalize_webhook_payload(payload: any): { [string]: any }
                         local phone_number_id = meta and safe_string(meta.phone_number_id) or nil
                         local display_phone = meta and safe_string(meta.display_phone_number) or nil
 
-                        local contacts_by_wa_id: { [string]: string } = {}
+                        local contact_names: { [string]: string } = {}
                         if type(val.contacts) == "table" then
                             local contacts = val.contacts :: { any }
                             for ki = 1, math.min(#contacts, MAX_EVENTS_PER_CHANGE) do
                                 local c = safe_table(contacts[ki])
                                 if c then
                                     local wa_id = safe_string(c.wa_id)
+                                    local user_id = safe_string(c.user_id)
                                     local prof = safe_table(c.profile)
                                     local cname = prof and safe_string(prof.name) or nil
                                     if wa_id and cname then
-                                        contacts_by_wa_id[wa_id] = cname
+                                        contact_names[wa_id] = cname
+                                    end
+                                    if user_id and cname then
+                                        contact_names[user_id] = cname
                                     end
                                 end
                             end
@@ -268,7 +276,7 @@ function M.normalize_webhook_payload(payload: any): { [string]: any }
                         if type(val.messages) == "table" then
                             local raw_msgs = val.messages :: { any }
                             for mi = 1, math.min(#raw_msgs, MAX_EVENTS_PER_CHANGE) do
-                                local norm = normalize_message(raw_msgs[mi], waba_id, phone_number_id, display_phone, contacts_by_wa_id)
+                                local norm = normalize_message(raw_msgs[mi], waba_id, phone_number_id, display_phone, contact_names)
                                 if norm then
                                     messages[#messages + 1] = norm
                                 end

@@ -172,6 +172,8 @@ local function raw_send_request(
     end
 
     local secrets = collect_secrets(conn)
+    -- A failed write may have reached Meta, so only reads are retryable.
+    local read = method == "GET"
     local headers: { [string]: string } = {
         ["Authorization"] = "Bearer " .. token,
         ["Accept"] = "application/json",
@@ -200,11 +202,11 @@ local function raw_send_request(
         return nil, errors.new({
             kind = errors.UNAVAILABLE,
             message = "WhatsApp transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-            retryable = true,
+            retryable = read,
         })
     end
     if not reply then
-        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WhatsApp Cloud API returned no response", retryable = true })
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "WhatsApp Cloud API returned no response", retryable = read })
     end
 
     local final_url = type(reply.url) == "string" and (reply.url:gsub("^%s+", ""):gsub("%s+$", "")) or ""
@@ -247,7 +249,7 @@ local function raw_send_request(
             status_code = status,
             error = err_msg,
             details = safe_details,
-            retryable = true,
+            retryable = read,
         }, nil
     end
 
@@ -259,7 +261,7 @@ local function raw_send_request(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "WhatsApp Cloud API returned non-object or empty JSON response (HTTP " .. tostring(status) .. ")",
-                retryable = true,
+                retryable = read,
             }, nil
         end
         local decoded, d_err = json.decode(trimmed_raw)
@@ -269,7 +271,7 @@ local function raw_send_request(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "WhatsApp Cloud API returned malformed JSON response (HTTP " .. tostring(status) .. ")",
-                retryable = true,
+                retryable = read,
             }, nil
         end
         return {
