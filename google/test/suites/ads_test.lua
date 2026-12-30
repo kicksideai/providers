@@ -782,8 +782,7 @@ local function define_tests()
                 test.eq(w_res.resource_name, "customers/1234567890/campaigns/555")
 
                 -- 3. Narrow scope with module_access (NO wildcard!):
-                --    source pull_ads_campaigns and sink ads_campaign_control_write succeed;
-                --    ads_read_tool is DENIED (zero shadowing) and ads_developer_token is DENIED.
+                --    source, sink and Ads tools succeed.
                 local mod_scope = assert(security.new_scope({
                     assert(security.policy("kickside.google.security:module_access")),
                     harness_db,
@@ -813,11 +812,18 @@ local function define_tests()
                 test.is_true(s_res.success)
                 test.eq(s_res.result, "updated")
 
-                -- Shadowing check: module_access MUST NOT be able to call ads_read_tool
-                local sh_res, sh_err = mod_caller:call("kickside.google.traits:ads_read_tool", { action = "list_accessible_customers" })
-                test.is_nil(sh_res)
-                test.not_nil(sh_err)
-                test.is_true(errors.is(sh_err, errors.PERMISSION_DENIED))
+                local tool_caller = mod_caller:with_context({ connection_id = conn_id })
+                local mr_res, mr_err = tool_caller:call("kickside.google.traits:ads_read_tool", { action = "list_accessible_customers" })
+                test.is_nil(mr_err, tostring(mr_err))
+                test.is_true(mr_res.success)
+                local mw_res, mw_err = tool_caller:call("kickside.google.traits:ads_write_tool", {
+                    action = "update_campaign_status",
+                    campaign_id = "555",
+                    status = "PAUSED",
+                    confirm = true,
+                })
+                test.is_nil(mw_err, tostring(mw_err))
+                test.is_true(mw_res.success)
             end)
 
             -- Restore workspace settings and env cleanly even on failure

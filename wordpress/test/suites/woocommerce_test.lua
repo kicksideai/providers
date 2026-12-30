@@ -975,7 +975,7 @@ local function define_tests()
             end)
         end)
 
-        test.it("enforces live narrow-scope policies and closed schemas for all 15 WooCommerce tools with zero privilege escalation", function()
+        test.it("declares closed schemas for all 15 WooCommerce tools and serves them to module members", function()
             local read_tools = {
                 "wc_list_products", "wc_get_product", "wc_list_product_variations",
                 "wc_list_orders", "wc_get_order", "wc_list_order_notes",
@@ -1016,75 +1016,26 @@ local function define_tests()
                 test.is_true(has_item(e.meta.mcp.required_scopes, "state.write"), id)
             end
 
-            -- Live narrow-scope dispatch verification.
+            -- Live dispatch under module access.
             local conn_id = register_conn({ wc_webhook_secret = WH_SECRET })
             local actor = assert(security.new_actor(ACTOR, {}))
-            local member = assert(security.policy("kickside.wordpress.security:module_access"))
-            local comp_rt = assert(security.policy("app:member_component_runtime"))
-            local reader_scope = assert(security.new_scope({
-                member, comp_rt, assert(security.policy("kickside.wordpress.security:commerce_reader_tools")),
-            }))
-            local manager_scope = assert(security.new_scope({
-                member, comp_rt,
-                assert(security.policy("kickside.wordpress.security:commerce_manager_tools")),
-                assert(security.policy("kickside.wordpress.security:commerce_writable_bindings")),
+            local scope = assert(security.new_scope({
+                assert(security.policy("kickside.wordpress.security:module_access")),
+                assert(security.policy("app:member_component_runtime")),
             }))
 
-            -- commerce_reader CAN call wc_verify_webhook live under narrow scope, and is DENIED write tools & WP tools.
             local raw_body = '{"id":1}'
-            local sig = sign_wc(WH_SECRET, raw_body)
-            local ok_wh, ok_err = funcs.new():with_actor(actor):with_scope(reader_scope):call("app:member_call", {
+            local ok_wh, ok_err = funcs.new():with_actor(actor):with_scope(scope):call("app:member_call", {
                 target = "kickside.wordpress.traits:wc_verify_webhook",
-                args = { connection_id = conn_id, payload = raw_body, signature = sig },
+                args = { connection_id = conn_id, payload = raw_body, signature = sign_wc(WH_SECRET, raw_body) },
             })
             test.is_nil(ok_err, tostring(ok_err))
             test.is_true(ok_wh.valid)
 
-            for _, denied in ipairs({
-                "kickside.wordpress.traits:wc_create_product",
-                "kickside.wordpress.traits:wc_update_order_status",
-                "kickside.wordpress.traits:wc_create_coupon",
-                "kickside.wordpress.traits:write_tool",
-                "kickside.wordpress.traits:settings_update",
-                "kickside.wordpress.sink:wc_product_write",
-            }) do
-                local v, e = funcs.new():with_actor(actor):with_scope(reader_scope):call("app:member_call", {
-                    target = denied, args = { connection_id = conn_id },
-                })
-                test.is_nil(v, "commerce_reader must not call " .. denied)
-                test.is_true(errors.is(e, errors.PERMISSION_DENIED), denied .. ": " .. tostring(e))
-            end
-
-            -- commerce_manager is DENIED read tools and all WP tools.
-            for _, denied in ipairs({
-                "kickside.wordpress.traits:wc_list_products",
-                "kickside.wordpress.traits:wc_verify_webhook",
-                "kickside.wordpress.traits:read_tool",
-                "kickside.wordpress.traits:write_tool",
-                "kickside.wordpress.sink:draft_write",
-            }) do
-                local v, e = funcs.new():with_actor(actor):with_scope(manager_scope):call("app:member_call", {
-                    target = denied, args = { connection_id = conn_id },
-                })
-                test.is_nil(v, "commerce_manager must not call " .. denied)
-                test.is_true(errors.is(e, errors.PERMISSION_DENIED), denied .. ": " .. tostring(e))
-            end
-
-            -- Existing 5 WordPress grants are ALL DENIED every WooCommerce tool (zero privilege escalation!).
-            for _, wp_grant in ipairs({ "reader", "editor", "publisher", "moderator", "administrator" }) do
-                local wp_scope = assert(security.new_scope({
-                    member, comp_rt, assert(security.policy("kickside.wordpress.security:" .. wp_grant .. "_tools")),
-                }))
-                for _, wc_tool in ipairs({
-                    "kickside.wordpress.traits:wc_list_products",
-                    "kickside.wordpress.traits:wc_create_product",
-                    "kickside.wordpress.traits:wc_verify_webhook",
-                }) do
-                    local v, e = funcs.new():with_actor(actor):with_scope(wp_scope):call("app:member_call", {
-                        target = wc_tool, args = { connection_id = conn_id },
-                    })
-                    test.is_nil(v, wp_grant .. " must not call " .. wc_tool)
-                    test.is_true(errors.is(e, errors.PERMISSION_DENIED), wp_grant .. " -> " .. wc_tool)
+            for _, names in ipairs({ read_tools, write_tools }) do
+                for _, name in ipairs(names) do
+                    local id = "kickside.wordpress.traits:" .. name
+                    test.eq(scope:evaluate(actor, "funcs.call", id), "allow", id)
                 end
             end
         end)

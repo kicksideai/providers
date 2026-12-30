@@ -91,56 +91,37 @@ local function define_tests()
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end
         end)
-        test.it("excludes sheets_importer and sheets_import_tool from default module access and grants them via sheets_importer_access", function()
+        test.it("includes every Sheets import, Search Console and Ads capability of the connection", function()
             local actor = security.new_actor("module-member", {})
             local module_access = assert(security.policy("kickside.google.security:module_access"))
             local module_runtime = assert(security.policy("kickside.google.security:module_runtime"))
-            local importer_access = assert(security.policy("kickside.google.security:sheets_importer_access"))
             for _, resource in ipairs({
                 "kickside.google.traits:sheets_importer",
                 "kickside.google.traits:sheets_import_tool",
+                "kickside.google.traits:search_console_reader",
+                "kickside.google.traits:search_console_read_tool",
+                "kickside.google.traits:ads_reader",
+                "kickside.google.traits:ads_writer",
+                "kickside.google.traits:ads_read_tool",
+                "kickside.google.traits:ads_write_tool",
+                "kickside.google.traits:preset.ads_reader",
+                "kickside.google.traits:preset.ads_operator",
             }) do
-                test.eq(module_access:evaluate(actor, "registry.get", resource), "undefined", resource)
-                test.eq(module_access:evaluate(actor, "funcs.call", resource), "undefined", resource)
-                test.eq(module_runtime:evaluate(actor, "funcs.call", resource), "undefined", resource)
-                test.eq(importer_access:evaluate(actor, "registry.get", resource), "allow", resource)
-                test.eq(importer_access:evaluate(actor, "registry.find", resource), "allow", resource)
-                test.eq(importer_access:evaluate(actor, "funcs.call", resource), "allow", resource)
+                for _, action in ipairs({"registry.get", "registry.find", "funcs.call"}) do
+                    test.eq(module_access:evaluate(actor, action, resource), "allow", resource)
+                    test.eq(module_runtime:evaluate(actor, action, resource), "allow", resource)
+                end
             end
         end)
-        test.it("excludes Google Ads tools, traits, and private developer token from module_access and grants Ads via tool_access policies", function()
+        test.it("keeps the developer token private and bounds Ads settings reads and egress", function()
             local actor = security.new_actor("module-member", {})
             local module_access = assert(security.policy("kickside.google.security:module_access"))
             local module_runtime = assert(security.policy("kickside.google.security:module_runtime"))
-            local ads_reader = assert(security.policy("kickside.google.security:ads_reader_access"))
-            local ads_operator = assert(security.policy("kickside.google.security:ads_operator_access"))
 
             -- Private developer token env var MUST NEVER be in module_access or module_runtime
             test.eq(module_access:evaluate(actor, "env.get", "kickside.google:ads_developer_token"), "undefined")
             test.eq(module_access:evaluate(actor, "registry.get", "kickside.google:ads_developer_token"), "undefined")
             test.eq(module_runtime:evaluate(actor, "env.get", "kickside.google:ads_developer_token"), "undefined")
-
-            for _, resource in ipairs({
-                "kickside.google.traits:ads_reader",
-                "kickside.google.traits:ads_read_tool",
-                "kickside.google.traits:preset.ads_reader",
-            }) do
-                test.eq(module_access:evaluate(actor, "funcs.call", resource), "undefined", resource)
-                test.eq(module_runtime:evaluate(actor, "funcs.call", resource), "undefined", resource)
-                test.eq(ads_reader:evaluate(actor, "funcs.call", resource), "allow", resource)
-                test.eq(ads_operator:evaluate(actor, "funcs.call", resource), "allow", resource)
-            end
-
-            for _, resource in ipairs({
-                "kickside.google.traits:ads_writer",
-                "kickside.google.traits:ads_write_tool",
-                "kickside.google.traits:preset.ads_operator",
-            }) do
-                test.eq(module_access:evaluate(actor, "funcs.call", resource), "undefined", resource)
-                test.eq(module_runtime:evaluate(actor, "funcs.call", resource), "undefined", resource)
-                test.eq(ads_reader:evaluate(actor, "funcs.call", resource), "undefined", resource)
-                test.eq(ads_operator:evaluate(actor, "funcs.call", resource), "allow", resource)
-            end
 
             -- ads_settings_read MUST NOT grant admin list_settings.endpoint
             local settings_read = assert(security.policy("kickside.google.security:ads_settings_read"))

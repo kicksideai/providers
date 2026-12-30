@@ -243,7 +243,7 @@ local function define_tests()
             local mod_pol = assert(security.policy("kickside.kubernetes.security:module_access"))
             local member_actor = security.new_actor(uuid.v7(), {})
             test.eq(mod_pol:evaluate(member_actor, "access", "kickside.kubernetes.api:test_connection.endpoint"), "undefined")
-            test.eq(mod_pol:evaluate(member_actor, "funcs.call", "kickside.kubernetes.api:test_connection"), "undefined")
+            test.eq(mod_pol:evaluate(member_actor, "funcs.call", "kickside.kubernetes.api:test_connection"), "allow")
             test.eq(mod_pol:evaluate(member_actor, "funcs.call", "kickside.kubernetes.api:update_connection"), "allow")
 
             local probe_pol = assert(security.policy("app:allow_probe_call"))
