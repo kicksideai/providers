@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.10](https://github.com/kicksideai/providers/compare/box-v0.1.9...box-v0.1.10) (2026-12-30)
+
+
+### Bug Fixes
+
+* **providers:** keep module access as released, so an update leaves member credentials valid ([#570](https://github.com/kicksideai/providers/issues/570)) ([d86d22e](https://github.com/kicksideai/providers/commit/d86d22e531b30909cd92ce566055b45abe574aad))
+
 ## [0.1.9](https://github.com/kicksideai/providers/compare/box-v0.1.8...box-v0.1.9) (2026-12-30)
 
 
