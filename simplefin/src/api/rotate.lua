@@ -1,7 +1,6 @@
 -- PUT /simplefin/connections/{id}: replace a connection's credential with a new
 -- setup token (or access URL). The new credential is claimed and probed before
--- the old one is discarded; a failed probe restores the previous context so the
--- caller never ends up with a half-rotated connection.
+-- it replaces the old one, so a failed rotation leaves the connection unchanged.
 
 local http = require("http")
 local json = require("json")
@@ -16,51 +15,29 @@ local function write(res: any, status: any, payload: any)
     res:write_json(payload)
 end
 
-local function probe_candidate(component_id: string, access_url: string): (number?, string?)
-    local candidate, build_err = transport.build(component_id, access_url)
-    if build_err or not candidate then
-        logger:warn("simplefin rotate candidate build failed", { component_id = component_id, error = tostring(build_err) })
-        return nil, "The new credential is not a valid SimpleFIN access URL; the previous connection was kept."
-    end
-    local result, request_err = transport.accounts(candidate, { balances_only = true })
-    if not result then
-        logger:warn("simplefin rotate candidate probe transport failed", { component_id = component_id, error = tostring(request_err) })
-        if request_err and errors.is(request_err, errors.TIMEOUT) then
-            return nil, "The new credential failed; the previous connection was kept (request timeout)."
-        end
-        return nil, "The new credential could not be verified; the previous connection was kept."
-    end
-    if not result.success then
-        logger:warn("simplefin rotate candidate probe rejected", {
-            component_id = component_id,
-            status_code = result.status_code,
-            code = result.code,
-        })
-        local status_code = tonumber(result.status_code)
-        if status_code and status_code > 0 then
-            return nil, "The new credential failed; the previous connection was kept (SimpleFIN status " .. tostring(status_code) .. ")."
-        end
-        return nil, "The new credential failed; the previous connection was kept."
-    end
+local function probe(component_id: string, access_url: string): (number?, error?)
+    local conn, build_err = transport.build(component_id, access_url)
+    if build_err or not conn then return nil, build_err end
+    local result, request_err = transport.accounts(conn, { balances_only = true })
+    if not result then return nil, request_err end
+    if not result.success then return nil, errors.new({ kind = errors.UNAVAILABLE, message = tostring(result.error) }) end
     local set: any = result.data
     return #(set.accounts :: { any }), nil
 end
 
--- Exchange, probe the candidate credential BEFORE touching persisted state,
--- then persist. Returns the account count on success, else a safe error message
--- and HTTP status.
+-- Exchange, probe the new credential, then persist it, so the stored credential
+-- changes only to a verified one. Returns the account count on success, else an
+-- error message and the HTTP status that describes it.
 local function rotate(component_id: string, credential: any, name: any): (number?, string?, any?)
-    local access_url, exchange_err = transport.exchange(credential, component_id)
+    local access_url, exchange_err = transport.exchange(credential)
     if exchange_err or not access_url then
-        logger:warn("simplefin rotate credential exchange failed", { component_id = component_id, error = tostring(exchange_err) })
-        if exchange_err and errors.is(exchange_err, errors.INVALID) then
-            return nil, tostring(exchange_err), http.STATUS.BAD_REQUEST
-        end
-        return nil, "The new SimpleFIN setup token could not be claimed; the previous connection was kept.", http.STATUS.BAD_REQUEST
+        return nil, tostring(exchange_err), http.STATUS.BAD_REQUEST
     end
-    local count, probe_err_msg = probe_candidate(component_id, access_url :: string)
-    if probe_err_msg then
-        return nil, probe_err_msg, http.STATUS.BAD_REQUEST
+    local count, probe_err = probe(component_id, access_url :: string)
+    if probe_err then
+        return nil,
+            "The new credential failed; the previous connection was kept. " .. tostring(probe_err),
+            http.STATUS.BAD_REQUEST
     end
     local stored, store_err = transport.persist_context(component_id, transport.claimed_context(access_url :: string))
     if not stored then
@@ -96,8 +73,7 @@ local function handler()
     end
     local instance, open_err = component.open(component_id, component.ACCESS.WRITE, CONNECTION_CONTRACT)
     if open_err or not instance then
-        logger:warn("simplefin rotate connection open denied", { component_id = component_id, error = tostring(open_err) })
-        write(res, http.STATUS.FORBIDDEN, { success = false, error = "connection unavailable" })
+        write(res, http.STATUS.FORBIDDEN, { success = false, error = "connection unavailable: " .. tostring(open_err) })
         return
     end
     local count, rotate_err, status = rotate(component_id, body.setup_token, body.name)

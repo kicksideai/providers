@@ -77,11 +77,6 @@ local function run(args: Request, write: boolean): any
         for key in spec[4]:gmatch("[^,]+") do allowed[key] = true end
         for key in pairs(body) do if not allowed[key] then return tool_result.domain_error("Unexpected payload field: " .. tostring(key)) end end
         for key in spec[3]:gmatch("[^,]+") do if body[key] == nil or body[key] == "" then return tool_result.domain_error(key .. " is required") end end
-        for _, str_key in ipairs({"branch", "message", "title", "name"}) do
-            if body[str_key] ~= nil and type(body[str_key]) ~= "string" then
-                return tool_result.domain_error(str_key .. " must be a string")
-            end
-        end
         if action:match("^update_") and next(body) == nil then return tool_result.domain_error("At least one update field is required") end
         if action == "create_branch" and (type(body.target) ~= "table" or type(body.target.hash) ~= "string" or body.target.hash == "") then return tool_result.domain_error("target.hash is required") end
         if action == "create_pull_request" then
@@ -91,15 +86,6 @@ local function run(args: Request, write: boolean): any
             end
         end
         if action == "create_commit" then
-            if body.parents ~= nil then
-                if type(body.parents) == "table" then
-                    for _, parent in ipairs(body.parents) do
-                        if type(parent) ~= "string" or parent == "" then return tool_result.domain_error("parents entries must be non-empty strings") end
-                    end
-                elseif type(body.parents) ~= "string" then
-                    return tool_result.domain_error("parents must be a string or list of commit hashes")
-                end
-            end
             if type(body.files) ~= "table" or #body.files == 0 then return tool_result.domain_error("files must contain at least one change") end
             local fields: any = {branch = body.branch, message = body.message, parents = body.parents}
             local deleted = {}
