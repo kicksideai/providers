@@ -420,6 +420,11 @@ function M.copy_object(conn: any, src_bucket: string, src_key: string, dst_bucke
     if not res then return nil, err end
     if not res.success then return res, nil end
 
+    -- CopyObject answers 200 with an <Error> document when the copy fails midway.
+    if xml.parse_error(res.body) then
+        return format_error(res.status_code, res.body, collect_secrets(conn)), nil
+    end
+
     local parsed = xml.parse_copy_result(res.body)
     return {
         success = true,
