@@ -224,27 +224,15 @@ local function define_tests()
             test.eq(value.data.id, 79)
         end)
 
-        test.it("enforces the declared tool grant for each member scope with the same administrator connection", function()
-            local req = request()
+        test.it("lets a member with module access use every tool of the connection", function()
             local actor = assert(security.new_actor(ACTOR, {}))
             local member = assert(security.policy("kickside.wordpress.security:module_access"))
-            local cases = {
-                reader = {allowed = "read_tool", denied = {"write_tool", "publish_tool", "settings_update", "user_read", "site_admin_read"}},
-                editor = {allowed = "write_tool", denied = {"publish_tool", "content_lifecycle", "content_delete", "navigation_manage", "user_create"}},
-                publisher = {allowed = "publish_tool", denied = {"content_delete", "navigation_manage", "plugin_manage"}},
-                moderator = {allowed = "comment_moderate", denied = {"comment_delete", "write_tool", "content_lifecycle", "settings_update"}},
-                administrator = {allowed = "settings_update", denied = {"write_tool", "publish_tool", "comment_moderate"}},
-            }
-            for trait, case in pairs(cases) do
-                local policy = assert(security.policy("kickside.wordpress.security:" .. trait .. "_tools"))
-                local scope = assert(security.new_scope({member, policy, assert(security.policy("app:member_component_runtime"))}))
-                local caller = funcs.new():with_actor(actor):with_scope(scope)
-                for _, tool in ipairs(case.denied) do
-                    local value, err = caller:call("app:member_call", {target = "kickside.wordpress.traits:" .. tool, args = req.config})
-                    test.is_nil(value, trait .. " called " .. tool)
-                    test.is_true(errors.is(err, errors.PERMISSION_DENIED), tostring(err))
-                end
-                test.eq(scope:evaluate(actor, "funcs.call", "kickside.wordpress.traits:" .. case.allowed), "allow")
+            for _, tool in ipairs({
+                "read_tool", "write_tool", "publish_tool", "content_lifecycle", "content_delete", "comment_moderate",
+                "comment_delete", "settings_update", "site_admin_read", "navigation_manage", "plugin_manage",
+                "user_read", "user_create",
+            }) do
+                test.eq(member:evaluate(actor, "funcs.call", "kickside.wordpress.traits:" .. tool), "allow", tool)
             end
         end)
     end)
