@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.38](https://github.com/kicksideai/providers/compare/discord-v0.1.37...discord-v0.1.38) (2026-12-30)
+
+
+### Bug Fixes
+
+* **discord,telegram,teams,airtable,webscout,wordpress:** remediate Wave 3 security and contract audit findings ([#530](https://github.com/kicksideai/providers/issues/530)) ([3f98ab3](https://github.com/kicksideai/providers/commit/3f98ab31e890a5a206ae435bbcbe758b398682a7))
+* **discord:** deliver fresh edits on the next sync and keep Discord's error details ([#566](https://github.com/kicksideai/providers/issues/566)) ([1e37ac9](https://github.com/kicksideai/providers/commit/1e37ac92936eab0d2cecfb827189e873675b2c82))
+* **google,slack,notion,stripe,github,atlassian,simplefin,discord:** list every synced item before cleanup ([#557](https://github.com/kicksideai/providers/issues/557)) ([3c5a216](https://github.com/kicksideai/providers/commit/3c5a216c2391e8dbee7e30ef3b5ea9983d5f9df0))
+* **providers:** redact 5xx HTTP errors, declare resource value_kind/private metadata, and enforce repo contract guards ([#488](https://github.com/kicksideai/providers/issues/488)) ([415736c](https://github.com/kicksideai/providers/commit/415736cd256c24129ea0f0d0093bbe2b7e233fc0))
+* **telegram,discord,slack,microsoft,notion,teams,google,wordpress,mail-ses:** keep released behaviour for existing installations ([#562](https://github.com/kicksideai/providers/issues/562)) ([24ff3cd](https://github.com/kicksideai/providers/commit/24ff3cd16416f9187db52d8ef33b6060170fbcc6))
+
 ## [0.1.37](https://github.com/kicksideai/providers/compare/discord-v0.1.36...discord-v0.1.37) (2026-12-25)
 
 
