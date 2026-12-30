@@ -10,7 +10,7 @@ local url_guard = require("url_guard")
 
 local function define_tests()
     test.describe("datadog url_guard", function()
-        test.it("accepts all 6 official Datadog sites and rejects arbitrary or malformed sites", function()
+        test.it("accepts all 9 official Datadog sites and rejects arbitrary or malformed sites", function()
             local expected = {
                 ["datadoghq.com"] = "https://api.datadoghq.com",
                 ["us3.datadoghq.com"] = "https://api.us3.datadoghq.com",
@@ -18,6 +18,9 @@ local function define_tests()
                 ["datadoghq.eu"] = "https://api.datadoghq.eu",
                 ["ap1.datadoghq.com"] = "https://api.ap1.datadoghq.com",
                 ["ddog-gov.com"] = "https://api.ddog-gov.com",
+                ["ap2.datadoghq.com"] = "https://api.ap2.datadoghq.com",
+                ["uk1.datadoghq.com"] = "https://api.uk1.datadoghq.com",
+                ["us2.ddog-gov.com"] = "https://api.us2.ddog-gov.com",
             }
             for site, origin in pairs(expected) do
                 local s, o, err = url_guard.validate_site(site)

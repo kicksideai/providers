@@ -231,7 +231,7 @@ entries:
         - http_client.request
       resources:
         - 'https://*'
-      expression: 'resource matches "^https://api\\.(datadoghq\\.(com|eu)|(us3|us5|ap1)\\.datadoghq\\.com|ddog-gov\\.com)(:443)?/api/v[12]/"'
+      expression: 'resource matches "^https://api\\.(datadoghq\\.(com|eu)|(us3|us5|ap1|ap2|uk1)\\.datadoghq\\.com|(us2\\.)?ddog-gov\\.com)(:443)?/api/v[12]/"'
       effect: allow
 
   - name: deny_private_http

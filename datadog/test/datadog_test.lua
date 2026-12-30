@@ -180,6 +180,35 @@ local function define_tests()
             end)
         end)
 
+        test.it("never retries a write the server may have applied", function()
+            local args = { title = "Deploy", text = "done", confirm = true }
+            local writer = make_rctx({ access_mode = "read_write" })
+            local function answer(status: integer, body: string)
+                return function(_m: string, url: string)
+                    return { status_code = status, url = url, body = body }, nil
+                end
+            end
+            with_mocks(answer(502, ""), writer, function()
+                test.is_false(assert(service.create_event("conn-1", args)).retryable)
+                test.is_true(assert(service.list_monitors("conn-1", {})).retryable)
+            end)
+            for _, body in ipairs({ "", "<html></html>", "[]", "{}" }) do
+                with_mocks(answer(202, body), writer, function()
+                    local res = assert(service.create_event("conn-1", args))
+                    test.is_false(res.success, body)
+                    test.is_false(res.retryable, body)
+                end)
+            end
+            with_mocks(function()
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "connection reset" })
+            end, writer, function()
+                local _, w_err = service.create_event("conn-1", args)
+                test.is_false(w_err:retryable())
+                local _, r_err = service.list_monitors("conn-1", {})
+                test.is_true(r_err:retryable())
+            end)
+        end)
+
         test.it("runs two-step test_connection (validate + monitor), failing closed on 401/generic-403 and warning only on missing scope", function()
             -- Happy path
             with_mocks(function(_m: string, url: string, opts: any)

@@ -296,8 +296,20 @@ function M.pull_monitors(req: any, deps: any?): (any?, error?)
     return out, nil
 end
 
+-- Items missing from this listing are deleted at the destination, so it drops the
+-- filters a monitor can stop matching after it is delivered.
 function M.pull_monitors_keys(req: any, deps: any?): (any?, error?)
-    local page, err = M.pull_monitors(req, deps)
+    local all: { [string]: any } = {}
+    for k, v in pairs(type(req) == "table" and (req :: { [string]: any }) or {}) do
+        all[k] = v
+    end
+    local config: { [string]: any } = {}
+    for k, v in pairs(type(all.config) == "table" and (all.config :: { [string]: any }) or {}) do
+        config[k] = v
+    end
+    config.group_states, config.name, config.tags, config.monitor_tags = nil, nil, nil, nil
+    all.config = config
+    local page, err = M.pull_monitors(all, deps)
     if err or type(page) ~= "table" then return page, err end
     local pt = page :: { [string]: any }
     if pt.success ~= true then return pt, nil end

@@ -14,6 +14,9 @@ Select the exact Datadog SaaS site hosting your organization. The connector deri
 - **EU1 (`datadoghq.eu`):** `https://api.datadoghq.eu`
 - **AP1 (`ap1.datadoghq.com`):** `https://api.ap1.datadoghq.com`
 - **US1-FED (`ddog-gov.com`):** `https://api.ddog-gov.com`
+- **AP2 (`ap2.datadoghq.com`):** `https://api.ap2.datadoghq.com`
+- **UK1 (`uk1.datadoghq.com`):** `https://api.uk1.datadoghq.com`
+- **US2-FED (`us2.ddog-gov.com`):** `https://api.us2.ddog-gov.com`
 
 ## Recommended Least-Privilege Application Key Scopes
 

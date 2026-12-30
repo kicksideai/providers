@@ -29,6 +29,7 @@ type RequestOpts = {
     expect_array?: boolean,
     expect_object?: boolean,
     allow_empty_204?: boolean,
+    read_only?: boolean,
 }
 
 -- Wraps a validated positive 64-bit decimal ID string so encode_json_body emits
@@ -360,6 +361,9 @@ local function send_request(
         end
     end
 
+    -- A write whose outcome is unknown may have happened, so only a read is retryable.
+    local idempotent = method == "GET" or ro.read_only == true
+
     local function execute_http(): (any?, error?)
         local reply, req_err = M._http.request(method, safe_url :: string, opts)
         if req_err then
@@ -369,11 +373,11 @@ local function send_request(
             return nil, errors.new({
                 kind = errors.UNAVAILABLE,
                 message = "Datadog transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-                retryable = true,
+                retryable = idempotent,
             })
         end
         if not reply then
-            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Datadog returned no response", retryable = true })
+            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Datadog returned no response", retryable = idempotent })
         end
 
         -- Fail closed if response URL is missing/empty or redirected across origin/subdomain/port.
@@ -410,7 +414,7 @@ local function send_request(
                 status_code = status,
                 error = err_msg,
                 details = safe_details,
-                retryable = true,
+                retryable = idempotent,
             }, nil
         end
 
@@ -430,7 +434,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "Datadog API returned an empty response body (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             local first_char = trimmed_raw:sub(1, 1)
@@ -440,7 +444,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "Datadog API returned non-array JSON response (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             if ro.expect_object and first_char ~= "{" then
@@ -449,7 +453,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "Datadog API returned non-object JSON response (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             local decoded, d_err = json.decode(trimmed_raw)
@@ -459,7 +463,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "Datadog API returned malformed or non-JSON response (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             if ro.expect_array and not is_json_array(decoded) then
@@ -468,7 +472,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "Datadog API returned unexpected non-array payload (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             if ro.expect_object and not is_json_object(decoded) then
@@ -477,7 +481,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "Datadog API returned unexpected non-object payload (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             return {
@@ -555,7 +559,7 @@ function M.query_metrics(conn: any, from_ts: number, to_ts: number, query: strin
 end
 
 function M.search_logs(conn: any, payload: { [string]: any }, deadline: string?): (any?, error?)
-    return send_request(conn, "POST", "/api/v2/logs/events/search", nil, payload, deadline, { expect_object = true })
+    return send_request(conn, "POST", "/api/v2/logs/events/search", nil, payload, deadline, { expect_object = true, read_only = true })
 end
 
 function M.list_events(conn: any, opts: { [string]: any }, deadline: string?): (any?, error?)

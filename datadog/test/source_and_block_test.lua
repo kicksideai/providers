@@ -51,6 +51,25 @@ local function define_tests()
             test.is_true(port_ids.failed)
         end)
 
+        test.it("lists monitor reconcile keys without the filters a monitor can stop matching", function()
+            local seen: any = nil
+            local res = assert(pull_core.pull_monitors_keys({
+                config = { connection_id = "c", group_states = "alert", name = "cpu", tags = "env:prod", monitor_tags = "team:a" },
+            }, {
+                service = {
+                    list_monitors = function(_cid: string, args: any)
+                        seen = args
+                        return { success = true, site = "datadoghq.com", monitors = {} }, nil
+                    end,
+                },
+            }))
+            test.is_true(res.success)
+            test.is_nil(seen.group_states)
+            test.is_nil(seen.name)
+            test.is_nil(seen.tags)
+            test.is_nil(seen.monitor_tags)
+        end)
+
         test.it("pulls datadog_monitors with complete coverage, stable pass_key, 64-bit IDs, empty-id skipping, and reconcile pull_keys", function()
             local calls = 0
             local mock_svc = {
