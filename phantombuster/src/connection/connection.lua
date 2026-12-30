@@ -15,11 +15,9 @@ local function open(): (phantombuster_types.Conn?, error?)
     return transport.connect(tostring(id))
 end
 
--- A failed PhantomBuster answer: message and HTTP status; suppress raw 5xx/string bodies.
+-- A failed PhantomBuster answer: its message, HTTP status and error body.
 local function phantombuster_failure(result: any): any
-    local status = tonumber(result.status_code) or 0
-    local details = (status < 500 and type(result.data) == "table") and result.data or nil
-    return { success = false, error = result.error, status_code = result.status_code, details = details }
+    return { success = false, error = result.error, status_code = result.status_code, details = result.data }
 end
 
 function M.test_connection(args: any): (SimpleResult?, error?)
