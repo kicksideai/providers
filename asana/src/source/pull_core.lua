@@ -507,7 +507,7 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
         return data_failure("invalid_config", "Asana connection_id is required", false, "flow"), nil
     end
 
-    local backfill_sec, cfg_fail = validate_source_config(kind, config)
+    local _, cfg_fail = validate_source_config(kind, config)
     if cfg_fail then return cfg_fail, nil end
 
     local deadline_raw = ctx.get("deadline")
@@ -518,7 +518,15 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
 
     local cursor = type(r.cursor) == "table" and (r.cursor :: { [string]: any }) or {}
     local current_offset: string? = (type(cursor.offset) == "string" and trim(cursor.offset) ~= "") and trim(cursor.offset) or nil
-    local pages_in_sweep: integer = math.max(0, math.floor(tonumber(cursor.pages_in_sweep) or 0))
+
+    -- Reconcile listings cover the whole workspace or project/section: state and
+    -- time filters are left out because the destination deletes any delivered
+    -- record the listing omits.
+    local scope = {
+        workspace_gid = config.workspace_gid,
+        project_gid = config.project_gid,
+        section_gid = config.section_gid,
+    }
 
     local keys: { any } = {}
     local emitted: { [string]: boolean } = {}
@@ -531,7 +539,7 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
         end
 
         -- Full-key reconcile sweep: pass modified_since = nil (never leak delta watermark).
-        local res, s_err = fetch_page(svc, kind, component_id, config, current_offset, nil, deadline)
+        local res, s_err = fetch_page(svc, kind, component_id, scope, current_offset, nil, deadline)
         if s_err then
             return map_service_error(s_err)
         end
@@ -539,7 +547,6 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
             return failure_from_result(res, "list Asana " .. kind .. " keys"), nil
         end
 
-        pages_in_sweep = pages_in_sweep + 1
         local rt = res :: { [string]: any }
         local workspace_gid = trim(rt.workspace_gid)
         if workspace_gid == "" then workspace_gid = trim(config.workspace_gid) end
@@ -551,10 +558,8 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
                 local row = raw :: { [string]: any }
                 local rec_gid = trim(row.gid)
                 if rec_gid ~= "" then
-                    local parsed_ts = (kind ~= "users") and timestamp.parse(row.modified_at or row.created_at) or nil
-                    local rec_sec: integer? = parsed_ts and parsed_ts.sec or nil
-                    local before_backfill = (kind ~= "users" and backfill_sec ~= nil and rec_sec ~= nil and rec_sec < backfill_sec)
-                    if not before_backfill and not emitted[rec_gid] then
+                    if not emitted[rec_gid] then
+                        local parsed_ts = (kind ~= "users") and timestamp.parse(row.modified_at or row.created_at) or nil
                         local item = build_item(kind, workspace_gid, row, parsed_ts)
                         keys[#keys + 1] = {
                             item_key = item.item_key,
@@ -567,7 +572,10 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
         end
 
         local candidate_offset = (type(rt.next_offset) == "string" and trim(rt.next_offset) ~= "") and trim(rt.next_offset) or nil
-        if candidate_offset ~= nil and candidate_offset ~= current_offset and pages_in_sweep < MAX_SWEEP_PAGES then
+        if candidate_offset ~= nil and candidate_offset == current_offset then
+            return data_failure("provider_error", "Asana " .. kind .. " offset did not advance", true, "provider"), nil
+        end
+        if candidate_offset ~= nil then
             next_offset = candidate_offset
             current_offset = candidate_offset
             has_more = true
@@ -584,7 +592,7 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
     local out: { [string]: any } = {
         success = true,
         keys = keys,
-        next_cursor = (has_more and next_offset ~= nil) and { offset = next_offset, pages_in_sweep = pages_in_sweep } or {},
+        next_cursor = (has_more and next_offset ~= nil) and { offset = next_offset } or {},
         has_more = has_more,
     }
     if has_more and #keys == 0 then

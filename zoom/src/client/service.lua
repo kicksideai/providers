@@ -99,6 +99,13 @@ local function invalid_shape(status: any, expected: string): { [string]: any }
     }
 end
 
+-- An unreadable success answer to a write leaves the write possibly applied.
+local function unconfirmed_write(status: any, expected: string): { [string]: any }
+    local res = invalid_shape(status, expected)
+    res.retryable = false
+    return res
+end
+
 local function opt_string(raw: any, label: string, max_len: number): (string?, error?)
     if raw == nil then return nil, nil end
     if type(raw) ~= "string" then
@@ -421,6 +428,11 @@ local function meeting_id_str(v: any): string
     return ""
 end
 
+local function opt_bool(v: any): boolean?
+    if type(v) == "boolean" then return v end
+    return nil
+end
+
 local function normalize_meeting(raw: any): { [string]: any }?
     if type(raw) ~= "table" then return nil end
     local r = raw :: { [string]: any }
@@ -430,9 +442,9 @@ local function normalize_meeting(raw: any): { [string]: any }?
     local safe_settings: { [string]: any }? = nil
     if settings then
         safe_settings = {
-            waiting_room = type(settings.waiting_room) == "boolean" and settings.waiting_room or nil,
-            join_before_host = type(settings.join_before_host) == "boolean" and settings.join_before_host or nil,
-            mute_upon_entry = type(settings.mute_upon_entry) == "boolean" and settings.mute_upon_entry or nil,
+            waiting_room = opt_bool(settings.waiting_room),
+            join_before_host = opt_bool(settings.join_before_host),
+            mute_upon_entry = opt_bool(settings.mute_upon_entry),
             auto_recording = type(settings.auto_recording) == "string" and settings.auto_recording or nil,
             approval_type = tonumber(settings.approval_type),
             alternative_hosts = type(settings.alternative_hosts) == "string" and settings.alternative_hosts or nil,
@@ -1337,7 +1349,7 @@ function M.create_meeting(connection_id: any, args: any, deadline: string?): (an
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     local meeting = normalize_meeting(res.data)
-    if not meeting then return invalid_shape(res.status_code, "created Zoom meeting object"), nil end
+    if not meeting then return unconfirmed_write(res.status_code, "created Zoom meeting object"), nil end
     return { success = true, user_id = uid, meeting = meeting }, nil
 end
 
@@ -1518,7 +1530,7 @@ function M.add_meeting_registrant(connection_id: any, args: any, deadline: strin
     local data = type(res.data) == "table" and (res.data :: { [string]: any }) or {}
     local reg_id = type(data.registrant_id) == "string" and trim(data.registrant_id) or ""
     if reg_id == "" then
-        return invalid_shape(res.status_code, "Zoom registrant response with registrant_id"), nil
+        return unconfirmed_write(res.status_code, "Zoom registrant response with registrant_id"), nil
     end
     return {
         success = true,

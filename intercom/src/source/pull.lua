@@ -17,10 +17,6 @@ function M.contacts(args: any): (any?, error?)
     return pull_core.pull_contacts(args)
 end
 
-function M.contacts_keys(args: any): (any?, error?)
-    return pull_core.pull_contacts_keys(args)
-end
-
 function M.articles(args: any): (any?, error?)
     return pull_core.pull_articles(args)
 end

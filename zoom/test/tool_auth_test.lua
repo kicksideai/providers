@@ -62,7 +62,7 @@ local function define_tests()
                 ["meeting:read:meeting"] = true,
                 ["meeting:read:list_past_participants"] = true,
                 ["cloud_recording:read:list_user_recordings"] = true,
-                ["cloud_recording:read:recording"] = true,
+                ["cloud_recording:read:list_recording_files"] = true,
                 ["webinar:read:list_webinars"] = true,
             }
             test.eq(#oauth_prov.data.default_scopes, 7)
@@ -549,8 +549,6 @@ local function define_tests()
                 "kickside.zoom.source:pull_meetings",
                 "kickside.zoom.source:pull_recordings",
                 "kickside.zoom.source:pull_users",
-                "kickside.zoom.source:pull_meetings_keys",
-                "kickside.zoom.source:pull_recordings_keys",
                 "kickside.zoom.source:pull_users_keys",
                 "kickside.zoom.sink:write_meeting",
             }

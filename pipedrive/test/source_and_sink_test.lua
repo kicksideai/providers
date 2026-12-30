@@ -70,6 +70,16 @@ local function define_tests()
                 end,
             }
 
+            mock_svc.list_archived_deals = function(_cid: string, args: any, _dl: string?)
+                seen_calls[#seen_calls + 1] = args
+                return {
+                    success = true,
+                    domain = "acme.pipedrive.com",
+                    deals = { { id = 14, title = "Archived", status = "won", update_time = "2020-01-01T00:00:00Z", is_archived = true, is_deleted = false } },
+                    has_more = false,
+                }, nil
+            end
+
             -- Page 1
             local r1, e1 = pull_core.pull("deals", { config = { connection_id = cid }, cursor = nil }, { service = mock_svc })
             test.is_nil(e1)
@@ -106,9 +116,46 @@ local function define_tests()
             local k2, ke2 = pull_core.pull_keys("deals", { config = { connection_id = cid }, cursor = k1.next_cursor }, { service = mock_svc })
             test.is_nil(ke2)
             test.is_true(k2.success)
-            test.is_false(k2.has_more)
+            test.is_true(k2.has_more)
             test.eq(#k2.keys, 1)
             test.eq(k2.keys[1].item_key, "pipedrive:acme.pipedrive.com:deal:12")
+
+            -- Archived deals have their own endpoint and belong to the listing.
+            local k3, ke3 = pull_core.pull_keys("deals", { config = { connection_id = cid }, cursor = k2.next_cursor }, { service = mock_svc })
+            test.is_nil(ke3)
+            test.is_false(k3.has_more)
+            test.eq(#k3.keys, 1)
+            test.eq(k3.keys[1].item_key, "pipedrive:acme.pipedrive.com:deal:14")
+        end)
+
+        test.it("lists records for reconcile regardless of source filters and fails on a repeated cursor", function()
+            local seen: any = nil
+            local mock_svc = {
+                list_deals = function(_cid: string, args: any)
+                    seen = args
+                    return {
+                        success = true,
+                        domain = "acme.pipedrive.com",
+                        deals = { { id = 1, update_time = "2020-01-01T00:00:00Z" } },
+                        next_cursor = "same",
+                    }, nil
+                end,
+            }
+            local config = {
+                connection_id = "c1",
+                pipeline_id = 1,
+                stage_id = 2,
+                status = "open",
+                backfill_since = "2026-01-01T00:00:00Z",
+            }
+            local first = pull_core.pull_keys("deals", { config = config }, { service = mock_svc })
+            test.eq(#first.keys, 1)
+            test.is_nil(seen.pipeline_id)
+            test.is_nil(seen.stage_id)
+            test.is_nil(seen.status)
+            local stuck = pull_core.pull_keys("deals", { config = config, cursor = first.next_cursor }, { service = mock_svc })
+            test.is_false(stuck.success)
+            test.eq(stuck.error.code, "provider_error")
         end)
 
         test.it("pulls persons and organizations and passes capacity RATE_LIMITED through", function()

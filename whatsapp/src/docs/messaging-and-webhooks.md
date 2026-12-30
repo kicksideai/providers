@@ -43,6 +43,6 @@ Callers can verify Meta webhooks through the connection contract (`kickside.what
 
 - `verify_webhook_signature({ raw_body, signature })`: Reads `app_secret` internally under `ACCESS.READ` and verifies Meta's `X-Hub-Signature-256: sha256=<hex>` header in constant time using `crypto.hmac.sha256`.
 - `verify_webhook_challenge({ mode, token, challenge })`: Reads `webhook_verify_token` internally under `ACCESS.READ` and validates Meta's `GET` webhook subscription handshake (`hub.mode == "subscribe"`) in constant time with no length-return leakage.
-- `normalize_webhook_payload({ payload })`: Verifies `ACCESS.READ` via component metadata only (zero secret decryption, zero secret/HTTP policies) and defensively extracts normalized inbound `messages` (`wamid`, `from`, `phone_number_id`, `timestamp`, `type`, `text`, `caption`, `media_id`, `reply_to_wamid`) and delivery `statuses` (`sent`, `delivered`, `read`, `failed`).
+- `normalize_webhook_payload({ payload })`: Verifies `ACCESS.READ` via component metadata only (zero secret decryption, zero secret/HTTP policies) and defensively extracts normalized inbound `messages` (`wamid`, `from`, `from_user_id`, `phone_number_id`, `timestamp`, `type`, `text`, `caption`, `media_id`, `reply_to_wamid`) and delivery `statuses` (`sent`, `delivered`, `read`, `failed`).
 
 The underlying pure library `kickside.whatsapp.client:webhook` also exports `verify_signature`, `verify_challenge`, and `normalize_webhook_payload` for direct use.

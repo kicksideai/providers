@@ -240,6 +240,9 @@ local function execute_raw_request(conn: any, spec: SendSpec): (any?, error?)
         headers["Content-Type"] = "application/x-www-form-urlencoded"
     end
 
+    -- A failed write may have reached Twilio, so only reads are retryable.
+    local read = spec.method == "GET"
+
     local reply, req_err = M._http.request(spec.method, safe_url :: string, opts)
     if req_err then
         if errors.is(req_err, errors.PERMISSION_DENIED) then
@@ -248,11 +251,11 @@ local function execute_raw_request(conn: any, spec: SendSpec): (any?, error?)
         return nil, errors.new({
             kind = errors.UNAVAILABLE,
             message = "Twilio transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-            retryable = true,
+            retryable = read,
         })
     end
     if not reply then
-        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Twilio returned no response", retryable = true })
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Twilio returned no response", retryable = read })
     end
 
     local final_url = type(reply.url) == "string" and trim(reply.url) or ""
@@ -288,7 +291,7 @@ local function execute_raw_request(conn: any, spec: SendSpec): (any?, error?)
             status_code = status,
             error = err_msg,
             details = safe_details,
-            retryable = true,
+            retryable = read,
         }, nil
     end
 
@@ -300,7 +303,7 @@ local function execute_raw_request(conn: any, spec: SendSpec): (any?, error?)
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Twilio API returned empty or non-object JSON response (HTTP " .. tostring(status) .. ")",
-                retryable = true,
+                retryable = read,
             }, nil
         end
         local decoded, d_err = json.decode(trimmed_raw)
@@ -310,7 +313,7 @@ local function execute_raw_request(conn: any, spec: SendSpec): (any?, error?)
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Twilio API returned malformed JSON response (HTTP " .. tostring(status) .. ")",
-                retryable = true,
+                retryable = read,
             }, nil
         end
         return {
