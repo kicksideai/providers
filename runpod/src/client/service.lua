@@ -5,7 +5,6 @@
 
 local security = require("security")
 local component = require("component")
-local url_guard = require("url_guard")
 local api = require("api")
 
 local M = {}
@@ -49,19 +48,16 @@ local function parse_int_in_range(raw: any, default_val: integer, min_val: integ
     return v, nil
 end
 
-local function parse_max_hourly_usd(raw: any): (number?, error?)
-    if raw == nil then return DEFAULT_MAX_HOURLY_USD, nil end
+-- Answers nil when the stored ceiling is not a positive number; pod creation
+-- requires one, every other operation works without it.
+local function parse_max_hourly_usd(raw: any): number?
+    if raw == nil then return DEFAULT_MAX_HOURLY_USD end
     if type(raw) == "string" and trim(raw) == "" then
-        return DEFAULT_MAX_HOURLY_USD, nil
+        return DEFAULT_MAX_HOURLY_USD
     end
     local parsed = tonumber(raw)
-    if not is_finite_number(parsed) or not ((parsed :: number) > 0) then
-        return nil, errors.new({
-            kind = errors.INVALID,
-            message = "RunPod connection has an invalid max_hourly_usd guardrail; must be a positive number",
-        })
-    end
-    return parsed :: number, nil
+    if not is_finite_number(parsed) or not ((parsed :: number) > 0) then return nil end
+    return parsed :: number
 end
 
 local function load_connection(connection_id: any, write: boolean): (any?, error?)
@@ -87,11 +83,8 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
         return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "Connection is configured in read-only mode" })
     end
     local cloud_type = cfg.default_cloud_type == "COMMUNITY" and "COMMUNITY" or DEFAULT_CLOUD_TYPE
-    local dc, dc_err = url_guard.validate_datacenter_id(cfg.default_datacenter_id)
+    local dc, dc_err = M._api.validate_datacenter_id(cfg.default_datacenter_id)
     if dc_err then return nil, dc_err end
-
-    local max_hourly, cap_err = parse_max_hourly_usd(cfg.max_hourly_usd)
-    if cap_err then return nil, cap_err end
 
     return {
         connection_id = connection_id,
@@ -99,7 +92,7 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
         access_mode = access_mode,
         default_cloud_type = cloud_type,
         default_datacenter_id = dc,
-        max_hourly_usd = max_hourly,
+        max_hourly_usd = parse_max_hourly_usd(cfg.max_hourly_usd),
         timeout_seconds = clamp_number(cfg.timeout_seconds, DEFAULT_TIMEOUT_SECONDS, 5, 120),
     }, nil
 end
@@ -264,7 +257,7 @@ function M.get_pod(connection_id: any, args: any, deadline: string?): (any?, err
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
-    local pod_id, id_err = url_guard.validate_id(a.pod_id, "pod_id")
+    local pod_id, id_err = M._api.validate_id(a.pod_id, "pod_id")
     if not pod_id then return nil, id_err end
     local res, r_err = M._api.get_pod(conn, pod_id :: string, deadline)
     if not res then return nil, r_err end
@@ -358,79 +351,71 @@ local function collect_paginated(
     return { success = true }, nil
 end
 
+local DISCOVERY = {
+    {
+        type = "runpod_pod",
+        list = M.list_pods,
+        rows = "pods",
+        map = function(p)
+            return { type = "runpod_pod", id = p.id, name = p.name, selectable = true, status = p.status, gpu_type = p.gpu_type }
+        end,
+    },
+    {
+        type = "runpod_endpoint",
+        list = M.list_endpoints,
+        rows = "endpoints",
+        map = function(ep)
+            return { type = "runpod_endpoint", id = ep.id, name = ep.name, selectable = true }
+        end,
+    },
+    {
+        type = "runpod_template",
+        list = M.list_templates,
+        rows = "templates",
+        map = function(tpl)
+            return { type = "runpod_template", id = tpl.id, name = tpl.name, selectable = true }
+        end,
+    },
+    {
+        type = "runpod_network_volume",
+        list = M.list_network_volumes,
+        rows = "network_volumes",
+        map = function(vol)
+            return { type = "runpod_network_volume", id = vol.id, name = vol.name, selectable = true, datacenter_id = vol.datacenter_id }
+        end,
+    },
+}
+
+-- Each list is read on its own, so a key restricted from one still discovers the
+-- others. Lists that could not be read are named in `unavailable`; the answer is
+-- a failure only when none could be read.
 function M.discover_resources(connection_id: any, deadline: string?): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
     local resources: { any } = {}
+    local unavailable: { any } = {}
+    local first_res: any = nil
+    local first_err: error? = nil
 
-    local ok_pods, p_err = collect_paginated(
-        function(c) return M.list_pods(connection_id, c and { cursor = c } or {}, deadline) end,
-        "pods",
-        function(p)
-            return {
-                type = "runpod_pod",
-                id = p.id,
-                name = p.name,
-                selectable = true,
-                status = p.status,
-                gpu_type = p.gpu_type,
+    for _, source in ipairs(DISCOVERY) do
+        local res, r_err = collect_paginated(
+            function(c) return source.list(connection_id, c and { cursor = c } or {}, deadline) end,
+            source.rows,
+            source.map,
+            resources
+        )
+        if not res or not res.success then
+            if #unavailable == 0 then first_res, first_err = res, r_err end
+            unavailable[#unavailable + 1] = {
+                type = source.type,
+                status_code = res and res.status_code or nil,
+                error = res and res.error or tostring(r_err),
             }
-        end,
-        resources
-    )
-    if not ok_pods then return nil, p_err end
-    if not ok_pods.success then return ok_pods, nil end
+        end
+    end
 
-    local ok_ep, ep_err = collect_paginated(
-        function(c) return M.list_endpoints(connection_id, c and { cursor = c } or {}, deadline) end,
-        "endpoints",
-        function(ep)
-            return {
-                type = "runpod_endpoint",
-                id = ep.id,
-                name = ep.name,
-                selectable = true,
-            }
-        end,
-        resources
-    )
-    if not ok_ep then return nil, ep_err end
-    if not ok_ep.success then return ok_ep, nil end
-
-    local ok_tpl, tpl_err = collect_paginated(
-        function(c) return M.list_templates(connection_id, c and { cursor = c } or {}, deadline) end,
-        "templates",
-        function(tpl)
-            return {
-                type = "runpod_template",
-                id = tpl.id,
-                name = tpl.name,
-                selectable = true,
-            }
-        end,
-        resources
-    )
-    if not ok_tpl then return nil, tpl_err end
-    if not ok_tpl.success then return ok_tpl, nil end
-
-    local ok_vol, vol_err = collect_paginated(
-        function(c) return M.list_network_volumes(connection_id, c and { cursor = c } or {}, deadline) end,
-        "network_volumes",
-        function(vol)
-            return {
-                type = "runpod_network_volume",
-                id = vol.id,
-                name = vol.name,
-                selectable = true,
-                datacenter_id = vol.datacenter_id,
-            }
-        end,
-        resources
-    )
-    if not ok_vol then return nil, vol_err end
-    if not ok_vol.success then return ok_vol, nil end
-
-    return { success = true, resources = resources }, nil
+    if #unavailable == #DISCOVERY then return first_res, first_err end
+    return { success = true, resources = resources, unavailable = #unavailable > 0 and unavailable or nil }, nil
 end
 
 -- Enforces max_hourly_usd strictly against authoritative RunPod GPU catalog
@@ -441,7 +426,7 @@ local function check_hourly_cap(conn: any, gpu_type_id: string, gpu_count: numbe
     if not is_finite_number(cap) or not ((cap :: number) > 0) then
         return errors.new({
             kind = errors.INVALID,
-            message = "RunPod connection max_hourly_usd guardrail is invalid; pod creation blocked",
+            message = "RunPod connection max_hourly_usd is not a positive number; correct it to create pods",
         })
     end
 
@@ -537,7 +522,7 @@ function M.create_pod(connection_id: any, args: any, deadline: string?): (any?, 
             raw_dc = trimmed_dc
         end
     end
-    local dc, dc_err = url_guard.validate_datacenter_id(raw_dc)
+    local dc, dc_err = M._api.validate_datacenter_id(raw_dc)
     if dc_err then return nil, dc_err end
 
     local payload: { [string]: any } = {
@@ -565,7 +550,7 @@ function M.create_pod(connection_id: any, args: any, deadline: string?): (any?, 
         end
         local trimmed_nv = trim(a.network_volume_id)
         if trimmed_nv ~= "" then
-            local nv_id, nv_err = url_guard.validate_id(trimmed_nv, "network_volume_id")
+            local nv_id, nv_err = M._api.validate_id(trimmed_nv, "network_volume_id")
             if not nv_id then return nil, nv_err end
             mounts.network = { { volumeId = nv_id, path = VOLUME_MOUNT_PATH } }
         end
@@ -617,7 +602,7 @@ function M.start_pod(connection_id: any, args: any, deadline: string?): (any?, e
     local conn, err = load_connection(connection_id, true)
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
-    local pod_id, id_err = url_guard.validate_id(a.pod_id, "pod_id")
+    local pod_id, id_err = M._api.validate_id(a.pod_id, "pod_id")
     if not pod_id then return nil, id_err end
     local res, r_err = M._api.start_pod(conn, pod_id :: string, deadline)
     if not res then return nil, r_err end
@@ -630,7 +615,7 @@ function M.stop_pod(connection_id: any, args: any, deadline: string?): (any?, er
     local conn, err = load_connection(connection_id, true)
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
-    local pod_id, id_err = url_guard.validate_id(a.pod_id, "pod_id")
+    local pod_id, id_err = M._api.validate_id(a.pod_id, "pod_id")
     if not pod_id then return nil, id_err end
     local res, r_err = M._api.stop_pod(conn, pod_id :: string, deadline)
     if not res then return nil, r_err end
@@ -648,7 +633,7 @@ function M.terminate_pod(connection_id: any, args: any, deadline: string?): (any
     local conn, err = load_connection(connection_id, true)
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
-    local pod_id, id_err = url_guard.validate_id(a.pod_id, "pod_id")
+    local pod_id, id_err = M._api.validate_id(a.pod_id, "pod_id")
     if not pod_id then return nil, id_err end
     local res, r_err = M._api.terminate_pod(conn, pod_id :: string, deadline)
     if not res then return nil, r_err end
