@@ -132,6 +132,7 @@ local function define_tests()
             test.is_nil(r_err)
             test.eq(legacy_txt, "")
 
+            local opened = 0
             for i = 1, 20 do
                 local body = "# Crucial Contract " .. tostring(i) .. "\n\nMust survive abrupt tab close intact."
                 local doc, derr = documents.create(sid, {
@@ -168,10 +169,10 @@ local function define_tests()
                 })
                 test.is_nil(uerr)
                 test.is_true(up.ok)
+                -- The room is alive with 1 subscriber when its tab crashes; its presence TTL runs from here.
+                opened = opened + count_active_rooms(sid, { doc.node_id })
             end
-
-            -- All 20 actors are alive right now with 1 subscriber each (tab closed abruptly!).
-            test.eq(count_active_rooms(sid, nids), 20)
+            test.eq(opened, 20)
 
             -- Wait for stale presence TTL sweep (140ms) + idle_exit (60ms) -> ALL 20 MUST auto-exit to 0!
             local remaining = wait_zero_rooms(sid, nids, 8000)
