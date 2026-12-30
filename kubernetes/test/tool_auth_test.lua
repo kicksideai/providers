@@ -190,11 +190,11 @@ local function define_tests()
                 test.eq(deny_meta:evaluate(actor, "http_client.request", target), "deny", "expected deny for " .. target)
             end
 
-            -- module_access must NOT grant access or funcs.call to test_connection endpoint
+            -- module_access dispatches the connection check; the HTTP endpoint needs its own access grant
             local mod_pol = assert(security.policy("kickside.kubernetes.security:module_access"))
             local member_actor = security.new_actor(uuid.v7(), {})
             test.eq(mod_pol:evaluate(member_actor, "access", "kickside.kubernetes.api:test_connection.endpoint"), "undefined")
-            test.eq(mod_pol:evaluate(member_actor, "funcs.call", "kickside.kubernetes.api:test_connection"), "undefined")
+            test.eq(mod_pol:evaluate(member_actor, "funcs.call", "kickside.kubernetes.api:test_connection"), "allow")
 
             local probe_pol = assert(security.policy("app:allow_probe_call"))
 

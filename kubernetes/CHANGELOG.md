@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/kicksideai/providers/compare/kubernetes-v0.1.4...kubernetes-v0.1.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* **kubernetes:** module access covers the connection test ([8b7a253](https://github.com/kicksideai/providers/commit/8b7a253c65e8181959b589fdafcafc951e0fab1b))
+
 ## [0.1.4](https://github.com/kicksideai/providers/compare/kubernetes-v0.1.3...kubernetes-v0.1.4) (2026-12-26)
 
 
