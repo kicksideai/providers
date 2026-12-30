@@ -59,11 +59,18 @@ local function define_tests()
                 test.ok(r.error:find("content is required"))
             end)
 
-            test.it("rejects a message longer than the Discord limit", function()
+            test.it("rejects a message longer than the Discord limit without its surrounding whitespace", function()
                 local long = string.rep("x", types.MESSAGE_MAX_LENGTH + 1)
                 local r = connection.send_reply({ resource_id = "chan-1", content = long })
                 test.eq(r.success, false)
                 test.ok(r.error:find("exceeds"))
+
+                local padded = "   " .. string.rep("x", types.MESSAGE_MAX_LENGTH - 1) .. "   "
+                local rp = connection.send_reply({ resource_id = "chan-1", content = padded })
+                test.is_nil((tostring(rp.error):find("exceeds", 1, true)))
+
+                local ru = connection.update_reply({ resource_id = "chan-1", message_ref = "m1", content = padded })
+                test.is_nil((tostring(ru.error):find("exceeds", 1, true)))
             end)
         end)
 
