@@ -57,13 +57,13 @@ local function is_json_array(v: any): boolean
     return count == #t
 end
 
-local function invalid_shape(status: any, expected: string): { [string]: any }
+local function invalid_shape(status: any, expected: string, unrepeatable: boolean?): { [string]: any }
     return {
         success = false,
         status_code = tonumber(status) or 200,
         error_kind = "invalid_response",
         error = "QuickBooks API returned unexpected response shape (expected " .. expected .. ")",
-        retryable = true,
+        retryable = unrepeatable ~= true,
     }
 end
 
@@ -1479,7 +1479,7 @@ function M.create_invoice(connection_id: any, args: any, deadline: string?): (an
     if not res.success then return res, nil end
     local raw = type(res.data) == "table" and (res.data :: { [string]: any }).Invoice or nil
     local inv = normalize_invoice(raw)
-    if not inv then return invalid_shape(res.status_code, "Invoice object"), nil end
+    if not inv then return invalid_shape(res.status_code, "Invoice object", true), nil end
     return {
         success = true,
         realm_id = conn.realm_id,
@@ -1607,7 +1607,7 @@ function M.record_payment(connection_id: any, args: any, deadline: string?): (an
     if not res.success then return res, nil end
     local raw = type(res.data) == "table" and (res.data :: { [string]: any }).Payment or nil
     local pay = normalize_payment(raw)
-    if not pay then return invalid_shape(res.status_code, "Payment object"), nil end
+    if not pay then return invalid_shape(res.status_code, "Payment object", true), nil end
     return {
         success = true,
         realm_id = conn.realm_id,
