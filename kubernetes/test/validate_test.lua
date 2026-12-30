@@ -143,7 +143,7 @@ local function define_tests()
             test.not_nil(denied)
             test.is_true(errors.is(denied, errors.PERMISSION_DENIED))
 
-            test.is_nil(validate.parse_allowed_namespaces("  "))
+            test.is_nil((validate.parse_allowed_namespaces("  ")))
             local empty, empty_err = validate.parse_allowed_namespaces(" , ")
             test.is_nil(empty)
             test.eq(empty_err:kind(), errors.INVALID)
