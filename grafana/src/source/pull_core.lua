@@ -7,7 +7,7 @@
 --   deterministic RFC3339NANO+state source_version and non-bricking cursor.
 -- - grafana_annotations: incremental millisecond-watermark pull via
 --   GET /api/annotations with deterministic bounded seen_at_wm tie tracking.
--- - All three provide reconcile.pull_keys and pass capacity-scoped
+-- - Dashboards and annotations provide reconcile.pull_keys; all three pass capacity-scoped
 --   errors.RATE_LIMITED straight through as typed RPC errors.
 
 local ctx = require("ctx")
@@ -25,7 +25,6 @@ local MAX_LIMIT = 500
 local MAX_SOURCE_ALERTS = 5000
 local MAX_SEEN_AT_WM = 200
 local MAX_INTERNAL_PAGES = 5
-local MAX_PASS_PAGES = 200
 local EMPTY_PAGE_RETRY_AFTER_MS = 100
 local FIXED_RFC3339NANO = "2006-01-02T15:04:05.000000000Z"
 
@@ -379,7 +378,7 @@ function M.pull_dashboards(req: any, _opts: any?, deps: any?): (any?, error?)
             end
         end
 
-        if res.has_more == true and page < 1000 then
+        if res.has_more == true then
             next_page = page + 1
         else
             next_page = nil
@@ -484,30 +483,30 @@ function M.pull_alerts(req: any, _opts: any?, deps: any?): (any?, error?)
     end)
 
     local cursor = type(r.cursor) == "table" and (r.cursor :: { [string]: any }) or {}
-    local offset = math.floor(tonumber(cursor.offset) or 0)
-    if offset < 0 then offset = 0 end
+    -- Alerts resolve between pages, so the cursor names the last fingerprint sent.
+    local after = trim(cursor.after)
     local pass_key = type(cursor.pass_key) == "string" and cursor.pass_key ~= "" and cursor.pass_key
         or ("alerts:" .. tostring(time.now():unix_nano()))
     local scope_key = "active:" .. tostring(config.active) .. "|silenced:" .. tostring(config.silenced) .. "|filter:" .. (filter_str or "*")
 
     local items: { any } = {}
-    local start_idx = offset + 1
-    local end_idx = math.min(#rows, offset + limit)
-    for i = start_idx, end_idx do
-        items[#items + 1] = M.alert_item(rows[i])
+    local has_more = false
+    local last = after
+    for _, row in ipairs(rows) do
+        local fingerprint = tostring(row.fingerprint)
+        if fingerprint > after then
+            if #items == limit then
+                has_more = true
+                break
+            end
+            items[#items + 1] = M.alert_item(row)
+            last = fingerprint
+        end
     end
 
-    local has_more = end_idx < #rows
-    local next_cursor: { [string]: any }
+    local next_cursor: { [string]: any } = {}
     if has_more then
-        next_cursor = {
-            offset = end_idx,
-            pass_key = pass_key,
-        }
-    else
-        next_cursor = {
-            offset = 0,
-        }
+        next_cursor = { after = last, pass_key = pass_key }
     end
 
     return {
@@ -571,7 +570,6 @@ function M.pull_annotations(req: any, _opts: any?, deps: any?): (any?, error?)
     local seen_at_walk_to: { [string]: boolean } = {}
     local pass_max_ms: number
     local seen_at_pass_max: { [string]: boolean } = {}
-    local pass_pages = 1
 
     if in_pass then
         pass_floor_ms = math.floor(tonumber(cursor.pass_floor_ms) or math.max(prev_wm, backfill_ms or 0))
@@ -579,15 +577,6 @@ function M.pull_annotations(req: any, _opts: any?, deps: any?): (any?, error?)
         seen_at_walk_to = load_seen_at_wm(cursor.seen_at_walk_to)
         pass_max_ms = math.floor(tonumber(cursor.pass_max_ms) or pass_floor_ms)
         seen_at_pass_max = load_seen_at_wm(cursor.seen_at_pass_max)
-        pass_pages = math.floor(tonumber(cursor.pass_pages) or 1) + 1
-        if pass_pages > MAX_PASS_PAGES then
-            return data_error.failure(
-                "stalled",
-                "list Grafana annotations: backward pass exceeded maximum of " .. tostring(MAX_PASS_PAGES) .. " pages",
-                false,
-                "flow"
-            ), nil
-        end
     else
         pass_floor_ms = math.max(prev_wm, backfill_ms or 0)
         pass_max_ms = pass_floor_ms
@@ -714,7 +703,6 @@ function M.pull_annotations(req: any, _opts: any?, deps: any?): (any?, error?)
             seen_at_pass_max = encode_seen_at_wm(seen_at_pass_max),
             walk_to_ms = next_walk_to,
             seen_at_walk_to = encode_seen_at_wm(next_seen_walk_to),
-            pass_pages = pass_pages,
         }
     else
         local committed_wm = math.max(prev_wm, pass_max_ms)
@@ -756,18 +744,31 @@ local function to_keys_page(page: any?, pull_err: error?): (any?, error?)
     return page, nil
 end
 
-function M.pull_dashboards_keys(req: any, opts: any?, deps: any?): (any?, error?)
-    local page, err = M.pull_dashboards(req, opts, deps)
-    return to_keys_page(page, err)
+-- Items missing from a key listing are deleted at the destination, so the listings
+-- drop every filter an item can stop matching after it is delivered.
+local function without(req: any, names: { string }): { [string]: any }
+    local r: { [string]: any } = {}
+    for k, v in pairs(type(req) == "table" and (req :: { [string]: any }) or {}) do
+        r[k] = v
+    end
+    local config: { [string]: any } = {}
+    for k, v in pairs(type(r.config) == "table" and (r.config :: { [string]: any }) or {}) do
+        config[k] = v
+    end
+    for _, name in ipairs(names) do
+        config[name] = nil
+    end
+    r.config = config
+    return r
 end
 
-function M.pull_alerts_keys(req: any, opts: any?, deps: any?): (any?, error?)
-    local page, err = M.pull_alerts(req, opts, deps)
+function M.pull_dashboards_keys(req: any, opts: any?, deps: any?): (any?, error?)
+    local page, err = M.pull_dashboards(without(req, { "folder_uid", "tag", "query" }), opts, deps)
     return to_keys_page(page, err)
 end
 
 function M.pull_annotations_keys(req: any, opts: any?, deps: any?): (any?, error?)
-    local page, err = M.pull_annotations(req, opts, deps)
+    local page, err = M.pull_annotations(without(req, { "tag", "backfill_since" }), opts, deps)
     return to_keys_page(page, err)
 end
 

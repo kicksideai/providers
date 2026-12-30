@@ -6,7 +6,7 @@
 
 ## Pullable Data Sync Sources
 
-All three sources implement `kickside.data:pullable`, publish `reconcile.pull_keys`, use non-bricking cursors, and emit deterministic `source_version` values.
+All three sources implement `kickside.data:pullable`, use non-bricking cursors, and emit deterministic `source_version` values. Dashboards and annotations publish `reconcile.pull_keys`; alerts do not, because Grafana cannot list resolved alerts.
 
 - **Grafana Dashboards (`kickside.grafana.source:grafana_dashboards`):**
   - Pulls dashboards via `GET /api/search?type=dash-db` with complete-pass pagination (`coverage.mode = "complete"`).

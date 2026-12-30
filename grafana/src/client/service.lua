@@ -66,6 +66,8 @@ local function forbidden(msg: string): error
     return errors.new({ kind = errors.PERMISSION_DENIED, message = msg })
 end
 
+local MAX_EPOCH_MS = 9999999999999
+
 local function invalid_response(status_code: any, msg: string, post_2xx_ambiguous: boolean?): { [string]: any }
     local ambiguous = post_2xx_ambiguous == true
     return {
@@ -391,6 +393,30 @@ function M.test_connection(connection_id: any, deadline: string?): (any?, error?
     }, nil
 end
 
+local DISCOVERY_PAGE_SIZE = 500
+
+-- Reads every page of a search. Answers the rows, or the failed response.
+local function search_all(conn: any, params: { [string]: any }, label: string, deadline: string?): ({ any }?, any?, error?)
+    local rows: { any } = {}
+    local page = 1
+    params.limit = DISCOVERY_PAGE_SIZE
+    while true do
+        params.page = page
+        local res, err = M._api.search(conn, params, deadline)
+        if not res then return nil, nil, err end
+        if not res.success then return nil, res, nil end
+        if not is_json_array(res.data) then
+            return nil, invalid_response(res.status_code, "Grafana search " .. label .. " returned unexpected response shape"), nil
+        end
+        local batch = res.data :: { any }
+        for _, row in ipairs(batch) do
+            rows[#rows + 1] = row
+        end
+        if #batch < DISCOVERY_PAGE_SIZE then return rows, nil, nil end
+        page = page + 1
+    end
+end
+
 function M.discover_resources(connection_id: any, _args: any?, deadline: string?): (any?, error?)
     local conn, err = M.load_connection(connection_id, false)
     if not conn then return nil, err end
@@ -424,13 +450,9 @@ function M.discover_resources(connection_id: any, _args: any?, deadline: string?
 
     -- 2 & 3. Folders and Dashboards (subject to allowed_folder_uids; short-circuit empty intersection)
     if conn.allowed_folder_uids == nil or #conn.allowed_folder_uids > 0 then
-        local fl_res, fl_err = M._api.search(conn, { type = "dash-folder", limit = 100 }, deadline)
-        if not fl_res then return nil, fl_err end
-        if not fl_res.success then return fl_res, nil end
-        if not is_json_array(fl_res.data) then
-            return invalid_response(fl_res.status_code, "Grafana search folders returned unexpected response shape"), nil
-        end
-        for _, row in ipairs(fl_res.data :: { any }) do
+        local folders, fl_fail, fl_err = search_all(conn, { type = "dash-folder" }, "folders", deadline)
+        if not folders then return fl_fail, fl_err end
+        for _, row in ipairs(folders) do
             if type(row) == "table" then
                 local hit = normalize_search_hit(row)
                 if hit.uid ~= "" and is_folder_allowed(conn, hit.uid) then
@@ -445,17 +467,13 @@ function M.discover_resources(connection_id: any, _args: any?, deadline: string?
             end
         end
 
-        local db_params: { [string]: any } = { type = "dash-db", limit = 100 }
+        local db_params: { [string]: any } = { type = "dash-db" }
         if conn.allowed_folder_uids ~= nil and #conn.allowed_folder_uids > 0 then
             db_params.folderUIDs = conn.allowed_folder_uids
         end
-        local db_res, db_err = M._api.search(conn, db_params, deadline)
-        if not db_res then return nil, db_err end
-        if not db_res.success then return db_res, nil end
-        if not is_json_array(db_res.data) then
-            return invalid_response(db_res.status_code, "Grafana search dashboards returned unexpected response shape"), nil
-        end
-        for _, row in ipairs(db_res.data :: { any }) do
+        local dashboards, db_fail, db_err = search_all(conn, db_params, "dashboards", deadline)
+        if not dashboards then return db_fail, db_err end
+        for _, row in ipairs(dashboards) do
             if type(row) == "table" then
                 local hit = normalize_search_hit(row)
                 if hit.uid ~= "" and is_folder_allowed(conn, hit.folder_uid) then
@@ -510,7 +528,7 @@ function M.list_dashboards(connection_id: any, args: any?, deadline: string?): (
     local starred, star_err = opt_bool(a.starred, "starred")
     if star_err then return nil, star_err end
 
-    local page, p_err = opt_int(a.page, "page", 1, 1000)
+    local page, p_err = opt_int(a.page, "page", 1, 2147483647)
     if p_err then return nil, p_err end
     local limit, l_err = opt_int(a.limit, "limit", 1, MAX_SEARCH_LIMIT)
     if l_err then return nil, l_err end
@@ -1132,8 +1150,11 @@ function M.list_annotations(connection_id: any, args: any?, deadline: string?): 
     local params: { [string]: any } = {
         limit = limit or 100,
     }
-    if from_ms then params.from = tostring(from_ms) end
-    if to_ms then params.to = tostring(to_ms) end
+    -- Grafana applies the time range only when both bounds are positive.
+    if from_ms or to_ms then
+        params.from = tostring(math.max(1, math.floor(from_ms or 1)))
+        params.to = tostring(math.floor(to_ms or MAX_EPOCH_MS))
+    end
     if dashboard_uid then params.dashboardUID = dashboard_uid end
     if panel_id then params.panelId = tostring(panel_id) end
     if tags then params.tags = tags end
