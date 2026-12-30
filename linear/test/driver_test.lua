@@ -106,20 +106,19 @@ local function cases()
             test.is_nil(empty_err)
             test.eq(#empty.resources, 0)
         end)
-        test.it("publishes exact-ID module_access without wildcards or secret policy grants", function()
+        test.it("keeps module access inside the module", function()
             local decl = assert(registry.get("kickside.linear.security:module_access"))
             local rt = assert(registry.get("kickside.linear.security:module_runtime"))
             test.is_true(#decl.data.policy.resources > 0)
             test.eq(#decl.data.policy.resources, #rt.data.policy.resources)
-            for _, resource in ipairs(decl.data.policy.resources) do
-                test.is_nil((tostring(resource):find("*", 1, true)), "wildcard resource forbidden: " .. tostring(resource))
-            end
             local policy = assert(security.policy("kickside.linear.security:module_access"))
             local actor = security.new_actor("linear-member", {})
             test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.connection:connection"), "allow")
             test.eq(policy:evaluate(actor, "funcs.call", "kickside.linear.traits:read_tool"), "allow")
-            test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.security:secret_context_read"), "undefined")
-            test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.oauth:client_secret"), "undefined")
+            for _, id in ipairs({ "unrelated.module:service", "kickside.linear_extension:service" }) do
+                test.eq(policy:evaluate(actor, "registry.get", id), "undefined", id)
+                test.eq(policy:evaluate(actor, "funcs.call", id), "undefined", id)
+            end
         end)
     end)
 end

@@ -14,20 +14,12 @@ entries:
     groups: []
     policy:
       resources:
-        - kickside.linear:endpoints
-        - kickside.linear.connection:connection
-        - kickside.linear.connection:get_status
-        - kickside.linear.connection:test_connection
-        - kickside.linear.connection:discover_resources
-        - kickside.linear.connection:delete
-        - kickside.linear.oauth:provider
-        - kickside.linear.oauth:setting_client_id
-        - kickside.linear.oauth:setting_client_secret
-        - kickside.linear.oauth:settings_block
-        - kickside.linear.traits:reader
-        - kickside.linear.traits:writer
-        - kickside.linear.traits:read_tool
-        - kickside.linear.traits:write_tool
+        - kickside.linear:*
+        - kickside.linear.client:*
+        - kickside.linear.connection:*
+        - kickside.linear.oauth:*
+        - kickside.linear.traits:*
+        - kickside.linear.security:*
       actions:
         - registry.get
         - registry.find
@@ -46,20 +38,12 @@ entries:
     groups: []
     policy:
       resources:
-        - kickside.linear:endpoints
-        - kickside.linear.connection:connection
-        - kickside.linear.connection:get_status
-        - kickside.linear.connection:test_connection
-        - kickside.linear.connection:discover_resources
-        - kickside.linear.connection:delete
-        - kickside.linear.oauth:provider
-        - kickside.linear.oauth:setting_client_id
-        - kickside.linear.oauth:setting_client_secret
-        - kickside.linear.oauth:settings_block
-        - kickside.linear.traits:reader
-        - kickside.linear.traits:writer
-        - kickside.linear.traits:read_tool
-        - kickside.linear.traits:write_tool
+        - kickside.linear:*
+        - kickside.linear.client:*
+        - kickside.linear.connection:*
+        - kickside.linear.oauth:*
+        - kickside.linear.traits:*
+        - kickside.linear.security:*
       actions:
         - registry.get
         - registry.find

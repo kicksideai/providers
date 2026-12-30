@@ -12,25 +12,13 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.fireflies:endpoints
-    - kickside.fireflies.connection:fireflies_connection
-    - kickside.fireflies.connection:get_status
-    - kickside.fireflies.connection:test_connection
-    - kickside.fireflies.connection:discover_resources
-    - kickside.fireflies.connection:delete
-    - kickside.fireflies.source:transcripts_source
-    - kickside.fireflies.source:meetings_source
-    - kickside.fireflies.source:transcripts
-    - kickside.fireflies.source:meetings
-    - kickside.fireflies.source:pull_transcripts
-    - kickside.fireflies.source:pull_meetings
-    - kickside.fireflies.source:pull_keys
-    - kickside.fireflies.traits:reader
-    - kickside.fireflies.traits:get_tool
-    - kickside.fireflies.writer:record_writer
-    - kickside.fireflies.writer:writer.fireflies
-    - kickside.fireflies.writer:describe
-    - kickside.fireflies.writer:update_record
+    - kickside.fireflies:*
+    - kickside.fireflies.client:*
+    - kickside.fireflies.connection:*
+    - kickside.fireflies.security:*
+    - kickside.fireflies.source:*
+    - kickside.fireflies.traits:*
+    - kickside.fireflies.writer:*
     actions:
     - registry.get
     - registry.find
@@ -49,25 +37,13 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.fireflies:endpoints
-    - kickside.fireflies.connection:fireflies_connection
-    - kickside.fireflies.connection:get_status
-    - kickside.fireflies.connection:test_connection
-    - kickside.fireflies.connection:discover_resources
-    - kickside.fireflies.connection:delete
-    - kickside.fireflies.source:transcripts_source
-    - kickside.fireflies.source:meetings_source
-    - kickside.fireflies.source:transcripts
-    - kickside.fireflies.source:meetings
-    - kickside.fireflies.source:pull_transcripts
-    - kickside.fireflies.source:pull_meetings
-    - kickside.fireflies.source:pull_keys
-    - kickside.fireflies.traits:reader
-    - kickside.fireflies.traits:get_tool
-    - kickside.fireflies.writer:record_writer
-    - kickside.fireflies.writer:writer.fireflies
-    - kickside.fireflies.writer:describe
-    - kickside.fireflies.writer:update_record
+    - kickside.fireflies:*
+    - kickside.fireflies.client:*
+    - kickside.fireflies.connection:*
+    - kickside.fireflies.security:*
+    - kickside.fireflies.source:*
+    - kickside.fireflies.traits:*
+    - kickside.fireflies.writer:*
     actions:
     - registry.get
     - registry.find

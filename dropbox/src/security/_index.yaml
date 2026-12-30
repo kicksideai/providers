@@ -12,20 +12,12 @@ entries:
     groups: []
     policy:
       resources:
-        - kickside.dropbox:endpoints
-        - kickside.dropbox.oauth:provider
-        - kickside.dropbox.oauth:setting_client_id
-        - kickside.dropbox.oauth:setting_client_secret
-        - kickside.dropbox.oauth:settings_block
-        - kickside.dropbox.connection:connection
-        - kickside.dropbox.connection:get_status
-        - kickside.dropbox.connection:test_connection
-        - kickside.dropbox.connection:discover_resources
-        - kickside.dropbox.connection:delete
-        - kickside.dropbox.traits:reader
-        - kickside.dropbox.traits:writer
-        - kickside.dropbox.traits:read_tool
-        - kickside.dropbox.traits:write_tool
+        - kickside.dropbox:*
+        - kickside.dropbox.client:*
+        - kickside.dropbox.connection:*
+        - kickside.dropbox.oauth:*
+        - kickside.dropbox.traits:*
+        - kickside.dropbox.security:*
       actions:
         - registry.get
         - registry.find
@@ -44,20 +36,12 @@ entries:
     groups: []
     policy:
       resources:
-        - kickside.dropbox:endpoints
-        - kickside.dropbox.oauth:provider
-        - kickside.dropbox.oauth:setting_client_id
-        - kickside.dropbox.oauth:setting_client_secret
-        - kickside.dropbox.oauth:settings_block
-        - kickside.dropbox.connection:connection
-        - kickside.dropbox.connection:get_status
-        - kickside.dropbox.connection:test_connection
-        - kickside.dropbox.connection:discover_resources
-        - kickside.dropbox.connection:delete
-        - kickside.dropbox.traits:reader
-        - kickside.dropbox.traits:writer
-        - kickside.dropbox.traits:read_tool
-        - kickside.dropbox.traits:write_tool
+        - kickside.dropbox:*
+        - kickside.dropbox.client:*
+        - kickside.dropbox.connection:*
+        - kickside.dropbox.oauth:*
+        - kickside.dropbox.traits:*
+        - kickside.dropbox.security:*
       actions:
         - registry.get
         - registry.find

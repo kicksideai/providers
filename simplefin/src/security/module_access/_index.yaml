@@ -13,26 +13,13 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.simplefin:connect_view
-    - kickside.simplefin.connection:simplefin_connection
-    - kickside.simplefin.connection:get_status
-    - kickside.simplefin.connection:test_connection
-    - kickside.simplefin.connection:discover_resources
-    - kickside.simplefin.connection:delete
-    - kickside.simplefin.source:transactions_source
-    - kickside.simplefin.source:balances_source
-    - kickside.simplefin.source:holdings_source
-    - kickside.simplefin.source:transactions
-    - kickside.simplefin.source:balances
-    - kickside.simplefin.source:holdings
-    - kickside.simplefin.source:pull_transactions
-    - kickside.simplefin.source:pull_balances
-    - kickside.simplefin.source:pull_holdings
-    - kickside.simplefin.source:pull_keys
-    - kickside.simplefin.source:pull_balance_keys
-    - kickside.simplefin.source:pull_holding_keys
-    - kickside.simplefin.traits:reader
-    - kickside.simplefin.traits:read_tool
+    - kickside.simplefin:*
+    - kickside.simplefin.api:*
+    - kickside.simplefin.client:*
+    - kickside.simplefin.connection:*
+    - kickside.simplefin.security:*
+    - kickside.simplefin.source:*
+    - kickside.simplefin.traits:*
     actions:
     - registry.get
     - registry.find
@@ -54,21 +41,13 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.simplefin.connection:simplefin_connection
-    - kickside.simplefin.connection:get_status
-    - kickside.simplefin.connection:test_connection
-    - kickside.simplefin.connection:discover_resources
-    - kickside.simplefin.connection:delete
-    - kickside.simplefin.source:transactions_source
-    - kickside.simplefin.source:balances_source
-    - kickside.simplefin.source:holdings_source
-    - kickside.simplefin.source:pull_transactions
-    - kickside.simplefin.source:pull_balances
-    - kickside.simplefin.source:pull_holdings
-    - kickside.simplefin.source:pull_keys
-    - kickside.simplefin.source:pull_balance_keys
-    - kickside.simplefin.source:pull_holding_keys
-    - kickside.simplefin.traits:read_tool
+    - kickside.simplefin:*
+    - kickside.simplefin.api:*
+    - kickside.simplefin.client:*
+    - kickside.simplefin.connection:*
+    - kickside.simplefin.security:*
+    - kickside.simplefin.source:*
+    - kickside.simplefin.traits:*
     actions:
     - contract.get
     - contract.open

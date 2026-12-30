@@ -17,6 +17,13 @@ entries:
     actions:
     - registry.get
     - registry.find
+    - contract.get
+    - contract.open
+    - contract.call
+    - contract.implementations
+    - contract.security
+    - funcs.call
+    - funcs.security
     effect: allow
 - name: module_runtime
   kind: security.policy
@@ -25,9 +32,11 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.sso.providers.github:validate
-    - kickside.sso.providers.github:sso_connector_authorize
+    - kickside.sso.providers.github:*
+    - kickside.sso.providers.github.security:*
     actions:
+    - registry.get
+    - registry.find
     - contract.get
     - contract.open
     - contract.call

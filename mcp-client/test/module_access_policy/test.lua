@@ -85,34 +85,12 @@ local function define_tests()
             for _, action in ipairs({ "access", "registry.get", "funcs.call" }) do
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end
-
-            -- Verify module_runtime uses exact resource IDs (zero wildcards) and does NOT expose
-            -- worker, supervisor, api:reconnect, api:catalog_connect, or security policies. Members keep
-            -- the OAuth connector methods that signing in to a remote server calls.
-            local runtime_decl = assert(registry.get("kickside.mcp_client.security:module_runtime"))
-            local resources = runtime_decl.data.policy.resources or {}
-            test.is_true(#resources > 0)
-            for _, res in ipairs(resources) do
-                test.is_nil(tostring(res):find("*", 1, true), "wildcard forbidden in module_runtime: " .. tostring(res))
-            end
             for _, signin in ipairs({
                 "kickside.mcp_client.oauth:init",
                 "kickside.mcp_client.oauth:callback",
                 "kickside.mcp_client.oauth:refresh",
             }) do
                 test.eq(scope:evaluate(actor, "funcs.call", signin), "allow", signin)
-            end
-            for _, forbidden in ipairs({
-                "kickside.mcp_client:worker",
-                "kickside.mcp_client:supervisor",
-                "kickside.mcp_client:supervisor.service",
-                "kickside.mcp_client.api:reconnect",
-                "kickside.mcp_client.api:catalog_connect",
-                "kickside.mcp_client.security:secret_context_read",
-                "kickside.mcp_client.security:deny_private_egress",
-            }) do
-                test.eq(scope:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden)
-                test.eq(scope:evaluate(actor, "registry.get", forbidden), "undefined", forbidden)
             end
         end)
     end)

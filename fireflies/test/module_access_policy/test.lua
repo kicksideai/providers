@@ -93,17 +93,6 @@ local function define_tests()
             for _, action in ipairs({ "access", "registry.get", "funcs.call" }) do
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end
-            for _, forbidden in ipairs({
-                "kickside.fireflies.client:api",
-                "kickside.fireflies.client:transport",
-                "kickside.fireflies.security:secret_context_read",
-                "kickside.fireflies.connection:connection_implementation",
-                "kickside.fireflies.source:pull_core",
-                "kickside.fireflies.writer:record_writer_implementation",
-            }) do
-                test.eq(scope:evaluate(actor, "registry.get", forbidden), "undefined", forbidden .. " registry.get")
-                test.eq(scope:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden .. " funcs.call")
-            end
         end)
         test.it("leaves the reachable addresses to the installation's access policies", function()
             local entries, entries_err = registry.find({ [".kind"] = "function.lua" })

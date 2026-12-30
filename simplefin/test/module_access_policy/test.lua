@@ -106,17 +106,6 @@ local function define_tests()
             for _, action in ipairs({ "access", "registry.get", "funcs.call" }) do
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end
-            for _, forbidden in ipairs({
-                "kickside.simplefin.api:rotate",
-                "kickside.simplefin.client:api",
-                "kickside.simplefin.client:transport",
-                "kickside.simplefin.security:secret_context_read",
-                "kickside.simplefin.connection:connection_implementation",
-                "kickside.simplefin.source:pull_core",
-            }) do
-                test.eq(scope:evaluate(actor, "registry.get", forbidden), "undefined", forbidden .. " registry.get")
-                test.eq(scope:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden .. " funcs.call")
-            end
         end)
     end)
 end

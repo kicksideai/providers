@@ -12,33 +12,15 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.hubspot:endpoints
-    - kickside.hubspot.client:config_defaults
-    - kickside.hubspot.client:default_field_mapping.standard
-    - kickside.hubspot.connection:hubspot_connection
-    - kickside.hubspot.connection:get_status
-    - kickside.hubspot.connection:test_connection
-    - kickside.hubspot.connection:discover_resources
-    - kickside.hubspot.connection:delete
-    - kickside.hubspot.files:fetch_attachment
-    - kickside.hubspot.files:parse_refs
-    - kickside.hubspot.files:attachment_fetcher
-    - kickside.hubspot.sink:crm_sink
-    - kickside.hubspot.sink:crm
-    - kickside.hubspot.sink:write_crm
-    - kickside.hubspot.source:crm_source
-    - kickside.hubspot.source:crm
-    - kickside.hubspot.source:pull_crm
-    - kickside.hubspot.source:pull_crm_keys
-    - kickside.hubspot.source:association_source
-    - kickside.hubspot.source:crm_associations
-    - kickside.hubspot.source:pull_associations
-    - kickside.hubspot.source:pull_association_keys
-    - kickside.hubspot.traits:reader
-    - kickside.hubspot.traits:writer
-    - kickside.hubspot.traits:read_tool
-    - kickside.hubspot.traits:write_tool
-    - kickside.hubspot.ui:picker_view
+    - kickside.hubspot:*
+    - kickside.hubspot.client:*
+    - kickside.hubspot.connection:*
+    - kickside.hubspot.files:*
+    - kickside.hubspot.security:*
+    - kickside.hubspot.sink:*
+    - kickside.hubspot.source:*
+    - kickside.hubspot.traits:*
+    - kickside.hubspot.ui:*
     actions:
     - registry.get
     - registry.find
@@ -57,33 +39,15 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.hubspot:endpoints
-    - kickside.hubspot.client:config_defaults
-    - kickside.hubspot.client:default_field_mapping.standard
-    - kickside.hubspot.connection:hubspot_connection
-    - kickside.hubspot.connection:get_status
-    - kickside.hubspot.connection:test_connection
-    - kickside.hubspot.connection:discover_resources
-    - kickside.hubspot.connection:delete
-    - kickside.hubspot.files:fetch_attachment
-    - kickside.hubspot.files:parse_refs
-    - kickside.hubspot.files:attachment_fetcher
-    - kickside.hubspot.sink:crm_sink
-    - kickside.hubspot.sink:crm
-    - kickside.hubspot.sink:write_crm
-    - kickside.hubspot.source:crm_source
-    - kickside.hubspot.source:crm
-    - kickside.hubspot.source:pull_crm
-    - kickside.hubspot.source:pull_crm_keys
-    - kickside.hubspot.source:association_source
-    - kickside.hubspot.source:crm_associations
-    - kickside.hubspot.source:pull_associations
-    - kickside.hubspot.source:pull_association_keys
-    - kickside.hubspot.traits:reader
-    - kickside.hubspot.traits:writer
-    - kickside.hubspot.traits:read_tool
-    - kickside.hubspot.traits:write_tool
-    - kickside.hubspot.ui:picker_view
+    - kickside.hubspot:*
+    - kickside.hubspot.client:*
+    - kickside.hubspot.connection:*
+    - kickside.hubspot.files:*
+    - kickside.hubspot.security:*
+    - kickside.hubspot.sink:*
+    - kickside.hubspot.source:*
+    - kickside.hubspot.traits:*
+    - kickside.hubspot.ui:*
     actions:
     - registry.get
     - registry.find
