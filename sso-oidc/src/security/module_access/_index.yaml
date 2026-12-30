@@ -26,7 +26,6 @@ entries:
   policy:
     resources:
     - kickside.sso.providers.oidc:validate
-    - kickside.sso.providers.oidc:validate_issuer
     actions:
     - contract.get
     - contract.open
