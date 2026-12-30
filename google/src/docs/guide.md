@@ -28,7 +28,7 @@ These functions follow the method shapes of the `kickside.mailbox:driver` contra
 
 ## Security Boundaries
 
-- **Exact-ID access policies**: `kickside.google.security:module_access` and `module_runtime` enumerate exact resource IDs with zero wildcard grants and exclude private secrets and separately gated capabilities (`search_console_reader`, `sheets_importer`).
+- **Exact-ID access policies**: `kickside.google.security:module_access` and `module_runtime` enumerate exact resource IDs with zero wildcard grants and exclude private secrets. Module access covers every tool; a connection must be shared with the person.
 - **Connection isolation**: every mailbox driver method validates caller `READ` access via `component.validate_access`, confirms `meta.provider == "google"`, hides unauthorized or foreign-provider connections as `NOT_FOUND`, and fails closed when Gmail scopes are missing.
 - **Secret redaction**: the shared Google transport scrubs OAuth Bearer tokens and suppresses raw 5xx response bodies.
 
@@ -53,7 +53,7 @@ Workspace administrator settings act as a hard ceiling over optional per-connect
 
 ### Tools, Pullable Sources, and Campaign Control Sink
 
-- **Google Ads Reader (`GoogleAdsRead`)**: gated by `kickside.google.security:ads_reader_access`, supporting `list_accessible_customers`, `get_customer`, `list_campaigns`, `list_ad_groups`, `list_keywords`, `get_campaign_metrics`, and strictly validated read-only `SELECT` `run_gaql_query`.
-- **Google Ads Writer (`GoogleAdsWrite`)**: gated by `kickside.google.security:ads_operator_access` with `approval: { required: true, approve_all: true }` and mandatory `confirm: true`, supporting `update_campaign_status`, `update_campaign_budget`, `create_campaign_budget`, and `update_ad_group_status` (`REMOVED` additionally requires `allow_remove: true`).
+- **Google Ads Reader (`GoogleAdsRead`)**: supports `list_accessible_customers`, `get_customer`, `list_campaigns`, `list_ad_groups`, `list_keywords`, `get_campaign_metrics`, and strictly validated read-only `SELECT` `run_gaql_query`.
+- **Google Ads Writer (`GoogleAdsWrite`)**: requires `approval: { required: true, approve_all: true }` and mandatory `confirm: true`, supporting `update_campaign_status`, `update_campaign_budget`, `create_campaign_budget`, and `update_ad_group_status` (`REMOVED` additionally requires `allow_remove: true`).
 - **Pullable Data Sync sources**: `google_ads_campaigns` (paginated + `reconcile.pull_keys`), `google_ads_campaign_daily_metrics` (incremental `segments.date` watermark with 3-day trailing attribution lookback and a bounded cursor capped at 256 KiB), and `google_ads_ad_groups` (paginated + `reconcile.pull_keys`).
 - **Writable Campaign Control sink**: `google_ads_campaign_control` (`upsert`, `at_most_once`) applies campaign status (`ENABLED` or `PAUSED`) and daily budget updates idempotently with pause-first and enable-budget-first ordering, `partial_mutation` failure reporting, structured pre-send `permission_denied` errors, and `UNCERTAIN` handling on ambiguous 2xx responses.

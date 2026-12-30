@@ -16,7 +16,9 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
 Function-scoped policies deny private and loopback destinations and plain HTTP, and the HTTP client strips Basic Authorization on redirects to unrelated HTTPS hosts. The client follows same-site HTTPS redirects and can retain Authorization across ports and subdomains.
 
-| KickSide grant | Operations |
+Module access covers every tool; a connection must be shared with the person.
+
+| Tool group | Operations |
 | --- | --- |
 | Reader | Read content, terms, media, comments and the site catalog. |
 | Editor | Create and edit draft, pending or private content and assign terms to that content. Create and edit terms and media. Uploaded media is publicly reachable at its URL as soon as it is uploaded. Editing an in-use term changes public archives. |

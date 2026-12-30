@@ -130,8 +130,9 @@ to get the exact property ID for `query`, `compare_periods`, `list_sitemaps`,
 `get_sitemap`, or `inspect_url`. Inspection reports the indexed URL.
 
 The `kickside.google.security:user_security_scope` requirement defaults to
-the standard Member scope and composes Google module access. The Search
-Console Reader policy is a separate grant for the selected group or role.
+the standard Member scope and composes Google module access, which covers
+every Google tool, Search Console, Sheets import and Google Ads included.
+A connection must be shared with the person.
 
 Search Analytics pagination returns rows within Google's limits. Period totals
 come from dimensionless aggregate queries. The grouped comparison samples up

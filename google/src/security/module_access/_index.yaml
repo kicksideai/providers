@@ -142,6 +142,8 @@ entries:
     - kickside.google.traits:import_receiver
     - kickside.google.traits:sheets_import_store
     - kickside.google.traits:sheets_import_implementation
+    - kickside.google.traits:sheets_importer
+    - kickside.google.traits:sheets_import_tool
     - kickside.google.traits:slides_reader
     - kickside.google.traits:slides_tool_implementation
     - kickside.google.traits:slides_read_tool
@@ -158,6 +160,14 @@ entries:
     - kickside.google.traits:analytics_read_tool
     - kickside.google.traits:search_console_tool_implementation
     - kickside.google.traits:ads_tool_implementation
+    - kickside.google.traits:search_console_reader
+    - kickside.google.traits:search_console_read_tool
+    - kickside.google.traits:ads_reader
+    - kickside.google.traits:ads_writer
+    - kickside.google.traits:ads_read_tool
+    - kickside.google.traits:ads_write_tool
+    - kickside.google.traits:preset.ads_reader
+    - kickside.google.traits:preset.ads_operator
     - kickside.google.ui:ui_fs
     - kickside.google.ui:ui_static
     - kickside.google.ui:google_picker_view
