@@ -256,6 +256,41 @@ local function define_tests()
             test.eq(#kr.keys, 1)
             test.eq(kr.keys[1].item_key, "asana:" .. WS_A .. ":task:" .. TASK_1)
 
+            -- Reconcile lists archived, completed and old records, past any page count,
+            -- and fails on an offset that does not advance.
+            local key_args: any = nil
+            local endless = {
+                list_tasks = function(_cid: string, args: any)
+                    key_args = args
+                    local page = tonumber(args.offset) or 1
+                    return {
+                        success = true,
+                        workspace_gid = WS_A,
+                        tasks = { { gid = TASK_1, modified_at = "2020-01-01T00:00:00Z" } },
+                        next_offset = tostring(page + 1),
+                    }, nil
+                end,
+                list_projects = function(_cid: string, args: any)
+                    key_args = args
+                    return { success = true, workspace_gid = WS_A, projects = {}, next_offset = "same" }, nil
+                end,
+            }
+            local deep = assert(pull_core.pull_keys("tasks", {
+                cursor = { offset = "1500", pages_in_sweep = 1500 },
+                config = { project_gid = PROJ_1, completed_since = "2026-01-01T00:00:00Z", backfill_since = "2026-01-01T00:00:00Z" },
+            }, { service = endless, component_id = cid }))
+            test.eq(#deep.keys, 1)
+            test.is_true(deep.has_more)
+            test.is_nil(key_args.completed_since)
+
+            local stuck = assert(pull_core.pull_keys("projects", {
+                cursor = { offset = "same" },
+                config = { archived = false },
+            }, { service = endless, component_id = cid }))
+            test.is_nil(key_args.archived)
+            test.is_false(stuck.success)
+            test.eq(stuck.error.code, "provider_error")
+
             -- Capacity RATE_LIMITED passthrough
             local rl_err = errors.new({
                 kind = errors.RATE_LIMITED,

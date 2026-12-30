@@ -166,7 +166,7 @@ local function define_tests()
                 end,
             }
             service._api = {
-                get = function(_conn: any, path: string, _params: any)
+                get = function(_conn: any, path: string, params: any)
                     api_calls = api_calls + 1
                     last_method = "GET"
                     last_path = path
@@ -274,7 +274,7 @@ local function define_tests()
                             status_code = 200,
                             data = { data = { { gid = STORY_1, text = "Ready for review", type = "comment" } } },
                         }, nil
-                    elseif path == "/api/1.0/workspaces/" .. WS_1 .. "/users" then
+                    elseif path == "/api/1.0/users" and params.workspace == WS_1 then
                         return {
                             success = true,
                             status_code = 200,
