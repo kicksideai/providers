@@ -172,7 +172,7 @@ local function define_tests()
             test.is_true(p5.items[1].source_version > p4.items[1].source_version)
         end)
 
-        test.it("intercom_contacts handles same-second ties, role filter, pull_keys, and capacity RATE_LIMITED passthrough", function()
+        test.it("intercom_contacts handles same-second ties, role filter, no reconcile listing, and capacity RATE_LIMITED passthrough", function()
             local mock_svc = {
                 search_contacts = function(_cid: string, args: any): (any?, error?)
                     if args.starting_after == nil then
@@ -206,11 +206,9 @@ local function define_tests()
             test.eq(p2.items[1].item_key, "intercom:contact:u2")
             test.is_false(p2.has_more)
 
-            local keys_res, keys_err = pull_core.pull_contacts_keys({ cursor = nil, config = { role = "user" }, limit = 1 }, nil, { service = mock_svc, component_id = "ic-2" })
-            test.is_nil(keys_err)
-            test.is_true(keys_res.success)
-            test.eq(#keys_res.keys, 1)
-            test.eq(keys_res.keys[1].item_key, "intercom:contact:u1")
+            -- Archived contacts are absent from search and list, so no reconcile listing exists.
+            local port = assert(registry.get("kickside.intercom.source:intercom_contacts"))
+            test.is_nil(port.data.reconcile)
 
             -- Capacity-scoped RATE_LIMITED passes through as typed RPC error
             local rl_svc = {
@@ -266,9 +264,9 @@ local function define_tests()
             test.is_true(p2.coverage.final)
             test.is_false(p2.has_more)
 
-            local k1, ke1 = pull_core.pull_articles_keys({ cursor = nil, config = { state = "published" }, limit = 2 }, nil, { service = mock_svc, component_id = "ic-3" })
+            local k1, ke1 = pull_core.pull_articles_keys({ cursor = nil, config = { state = "published", parent_id = "col_9" }, limit = 2 }, nil, { service = mock_svc, component_id = "ic-3" })
             test.is_nil(ke1)
-            test.eq(#k1.keys, 1)
+            test.eq(#k1.keys, 2, "the listing ignores source filters")
             test.eq(k1.keys[1].item_key, "intercom:article:art_1")
 
             -- Capacity-scoped RATE_LIMITED passthrough
@@ -281,6 +279,27 @@ local function define_tests()
             test.is_nil(rl_res)
             test.not_nil(rl_err)
             test.is_true(errors.is(rl_err, errors.RATE_LIMITED))
+        end)
+    end)
+
+    test.describe("intercom conversation reconcile listing", function()
+        test.it("lists every conversation regardless of source filters", function()
+            local seen: { any } = {}
+            local svc = {
+                search_conversations = function(_cid: string, args: any): (any?, error?)
+                    seen[#seen + 1] = args
+                    return { success = true, conversations = { { id = "c1", updated_at = 1700000000 } } }, nil
+                end,
+            }
+            local res, err = pull_core.pull_conversations_keys({
+                cursor = nil,
+                config = { state = "open", team_assignee_id = "team_5", backfill_since = "1800000000" },
+            }, nil, { service = svc, component_id = "ic-4" })
+            test.is_nil(err)
+            test.eq(#res.keys, 1)
+            test.is_nil(seen[1].state)
+            test.is_nil(seen[1].team_assignee_id)
+            test.eq(seen[1].updated_after, 0)
         end)
     end)
 

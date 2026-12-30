@@ -71,6 +71,13 @@ local function invalid_response(status_code: any, msg: string): { [string]: any 
     }
 end
 
+-- An unreadable success answer to a write leaves the write possibly applied.
+local function unconfirmed_write(status_code: any, msg: string): { [string]: any }
+    local res = invalid_response(status_code, msg)
+    res.retryable = false
+    return res
+end
+
 local function is_json_array(t: any): boolean
     if type(t) ~= "table" then return false end
     local count = 0
@@ -807,8 +814,9 @@ function M.search_contacts(connection_id: any, args: any?, deadline: string?): (
         filters[#filters + 1] = { field = "role", operator = "=", value = role }
     end
     if updated_after ~= nil then
-        -- Intercom SingleFilterSearchRequest does not support ">="; always use ">".
-        local floor_val = updated_after > 0 and (updated_after - 1) or 0
+        -- Intercom matches timestamps by calendar day in the workspace timezone and
+        -- ">" starts at the next day, so step back one day of at most 25 hours.
+        local floor_val = math.max(0, updated_after - 90000)
         filters[#filters + 1] = { field = "updated_at", operator = ">", value = floor_val }
     end
     if #filters == 0 then
@@ -990,7 +998,7 @@ local function post_conversation_reply(
     if not res.success then return res, nil end
     local conv = normalize_conversation(res.data, false)
     if conv.id == "" then
-        return invalid_response(res.status_code, "Intercom reply_conversation returned unexpected response shape"), nil
+        return unconfirmed_write(res.status_code, "Intercom reply_conversation returned unexpected response shape"), nil
     end
     return {
         success = true,
@@ -1063,11 +1071,23 @@ function M.update_conversation_state(connection_id: any, args: any, deadline: st
         if not snoozed_until then
             return nil, invalid("snoozed_until (Unix timestamp in seconds) is required when action is snooze")
         end
-        payload.message_type = "snooze"
+        payload.message_type = "snoozed"
         payload.snoozed_until = snoozed_until
     elseif act == "assign" then
         local assignee_id, as_err = url_guard.validate_id(a.assignee_id, "assignee_id")
         if not assignee_id then return nil, as_err end
+        local teams_res, teams_err = M._api.list_teams(conn, deadline)
+        if not teams_res then return nil, teams_err end
+        if not teams_res.success then return teams_res, nil end
+        local teams = type(teams_res.data) == "table" and (teams_res.data :: { [string]: any }).teams
+        if not is_json_array(teams) then
+            return invalid_response(teams_res.status_code, "Intercom list_teams returned unexpected response shape"), nil
+        end
+        for _, team in ipairs(teams :: { any }) do
+            if type(team) == "table" and tostring((team :: { [string]: any }).id) == assignee_id then
+                payload.type = "team"
+            end
+        end
         payload.message_type = "assignment"
         payload.assignee_id = assignee_id
         if body then payload.body = body end
@@ -1078,7 +1098,7 @@ function M.update_conversation_state(connection_id: any, args: any, deadline: st
     if not res.success then return res, nil end
     local conv = normalize_conversation(res.data, false)
     if conv.id == "" then
-        return invalid_response(res.status_code, "Intercom update_conversation_state returned unexpected response shape"), nil
+        return unconfirmed_write(res.status_code, "Intercom update_conversation_state returned unexpected response shape"), nil
     end
     return {
         success = true,
@@ -1129,7 +1149,7 @@ function M.tag_conversation(connection_id: any, args: any, deadline: string?): (
     local dt = type(res.data) == "table" and (res.data :: { [string]: any }) or {}
     local resolved_id = id_str(dt.id)
     if resolved_id == "" then
-        return invalid_response(res.status_code, "Intercom tag_conversation returned unexpected response shape"), nil
+        return unconfirmed_write(res.status_code, "Intercom tag_conversation returned unexpected response shape"), nil
     end
     return {
         success = true,
@@ -1196,7 +1216,7 @@ function M.create_or_update_contact(connection_id: any, args: any, deadline: str
         if not res.success then return res, nil end
         local contact = normalize_contact(res.data)
         if contact.id == "" then
-            return invalid_response(res.status_code, "Intercom update_contact returned unexpected response shape"), nil
+            return unconfirmed_write(res.status_code, "Intercom update_contact returned unexpected response shape"), nil
         end
         return { success = true, operation = "updated", contact = contact }, nil
     end
@@ -1212,7 +1232,7 @@ function M.create_or_update_contact(connection_id: any, args: any, deadline: str
     if not res.success then return res, nil end
     local contact = normalize_contact(res.data)
     if contact.id == "" then
-        return invalid_response(res.status_code, "Intercom create_contact returned unexpected response shape"), nil
+        return unconfirmed_write(res.status_code, "Intercom create_contact returned unexpected response shape"), nil
     end
     return { success = true, operation = "created", contact = contact }, nil
 end

@@ -43,7 +43,6 @@ entries:
         - kickside.intercom.source:contacts_source
         - kickside.intercom.source:intercom_contacts
         - kickside.intercom.source:pull_contacts
-        - kickside.intercom.source:pull_contacts_keys
         - kickside.intercom.source:articles_source
         - kickside.intercom.source:intercom_articles
         - kickside.intercom.source:pull_articles
@@ -103,7 +102,6 @@ entries:
         - kickside.intercom.source:contacts_source
         - kickside.intercom.source:intercom_contacts
         - kickside.intercom.source:pull_contacts
-        - kickside.intercom.source:pull_contacts_keys
         - kickside.intercom.source:articles_source
         - kickside.intercom.source:intercom_articles
         - kickside.intercom.source:pull_articles

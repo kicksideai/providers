@@ -50,15 +50,6 @@ entries:
     method: contacts
     imports: *source_imports
 
-  - name: pull_contacts_keys
-    kind: function.lua
-    security: *source_security
-    meta:
-      comment: Keys-only Intercom contacts listing used by Data Sync reconcile.
-    source: file://pull.lua
-    method: contacts_keys
-    imports: *source_imports
-
   - name: pull_articles
     kind: function.lua
     security: *source_security
@@ -176,8 +167,6 @@ entries:
       comment: Sync Intercom users and leads incrementally into CRM tables, Dashboards, or Workflows.
       icon: tabler:message-circle
     binding: kickside.intercom.source:contacts_source
-    reconcile:
-      pull_keys: kickside.intercom.source:pull_contacts_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker
