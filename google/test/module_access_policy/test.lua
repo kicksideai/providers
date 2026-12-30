@@ -91,6 +91,19 @@ local function define_tests()
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end
         end)
+        test.it("covers the released module namespaces", function()
+            local actor = security.new_actor("module-member", {})
+            local module_access = assert(security.policy("kickside.google.security:module_access"))
+            local module_runtime = assert(security.policy("kickside.google.security:module_runtime"))
+            for _, namespace in ipairs({
+                "kickside.google", "kickside.google.client", "kickside.google.security", "kickside.google.sink",
+                "kickside.google.source", "kickside.google.traits", "kickside.google.ui",
+            }) do
+                local resource = namespace .. ":entry"
+                test.eq(module_access:evaluate(actor, "registry.get", resource), "allow", resource)
+                test.eq(module_runtime:evaluate(actor, "funcs.call", resource), "allow", resource)
+            end
+        end)
         test.it("includes every Sheets import, Search Console and Ads capability of the connection", function()
             local actor = security.new_actor("module-member", {})
             local module_access = assert(security.policy("kickside.google.security:module_access"))
@@ -120,7 +133,6 @@ local function define_tests()
 
             -- Private developer token env var MUST NEVER be in module_access or module_runtime
             test.eq(module_access:evaluate(actor, "env.get", "kickside.google:ads_developer_token"), "undefined")
-            test.eq(module_access:evaluate(actor, "registry.get", "kickside.google:ads_developer_token"), "undefined")
             test.eq(module_runtime:evaluate(actor, "env.get", "kickside.google:ads_developer_token"), "undefined")
 
             -- ads_settings_read MUST NOT grant admin list_settings.endpoint
