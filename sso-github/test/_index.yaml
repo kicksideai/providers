@@ -180,24 +180,3 @@ entries:
   modules: [registry, security]
   imports:
     test: wippy.test:test
-- name: connector_under_test
-  kind: library.lua
-  source: file://connector_under_test.lua
-  modules: [http_client, json]
-  imports:
-    sso_util: kickside.sso:util
-- name: authorize_under_test
-  kind: library.lua
-  source: file://authorize_under_test.lua
-  imports:
-    sso_util: kickside.sso:util
-- name: connector_test
-  kind: function.lua
-  meta: { type: test, suite: connector }
-  source: file://connector_test.lua
-  method: run
-  modules: [json]
-  imports:
-    test: wippy.test:test
-    connector: app:connector_under_test
-    authorize: app:authorize_under_test

@@ -2,9 +2,9 @@
 version: "1.0"
 namespace: kickside.sso.providers.github
 
-# GitHub login provider submodule. OAuth2 with REST identity endpoints
-# (no PKCE, no OIDC discovery); official GitHub endpoints are declared with
-# defaults via endpoint_* namespace requirements.
+# GitHub login provider submodule. OAuth2 with fixed REST endpoints baked into
+# the github engine (no PKCE, no OIDC discovery), so the descriptor declares no
+# endpoints.
 entries:
   - name: definition
     kind: ns.definition
@@ -202,8 +202,9 @@ entries:
         - kickside.sso.providers.github:deny_plaintext_provider
     meta:
       comment: Builds the provider authorization URL.
-    source: file://authorize.lua
+    source: file://connector.lua
     method: build_authorize_url
+    modules: [http_client, json]
     imports:
       sso_util: kickside.sso:util
 
