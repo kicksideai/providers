@@ -1,7 +1,6 @@
 local base = require("base")
 local transport = require("transport")
 local types = require("types")
-local offset_store = require("offset_store")
 
 local M = {}
 
@@ -68,7 +67,12 @@ function M.test_connection(args: any): (SimpleResult?, error?)
 end
 
 function M.get_status(args: any): (StatusResult?, error?)
-    return base.get_status(args)
+    local conn, err = open()
+    if not conn then return nil, err end
+    local result, request_err = transport.test_connection(conn)
+    if not result then return nil, request_err end
+    if not result.success then return telegram_failure(result, { status = "error" }) end
+    return { success = true, status = "ok", details = bot_details(result.data) }
 end
 
 local function chat_resource(chat: any): ResourceRow?
@@ -174,13 +178,7 @@ function M.send_status(args: any): StatusRenderResult
 end
 
 function M.delete(args: any): (SimpleResult?, error?)
-    local id, id_err = component_id()
-    if id_err or not id then return nil, id_err end
-    local res, base_err = base.delete()
-    if base_err then return nil, base_err end
-    local _, del_err = offset_store.delete(id :: string)
-    if del_err then return nil, del_err end
-    return res
+    return base.delete()
 end
 
 -- Test seams: pure request/response shaping that can be unit-tested without a
