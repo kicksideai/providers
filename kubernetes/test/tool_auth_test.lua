@@ -222,7 +222,7 @@ local function define_tests()
             local bad_res, bad_err = funcs.call("kickside.kubernetes.traits:list_namespaces_tool", {
                 connection_id = bad_ns_id,
             })
-            test.is_nil(tostring(bad_err or (bad_res and bad_res.error) or ""):find("RFC-1123", 1, true))
+            test.is_nil((tostring(bad_err or (bad_res and bad_res.error) or ""):find("RFC-1123", 1, true)))
         end)
 
         test.it("rejects mismatched connection_id when capability is bound", function()
