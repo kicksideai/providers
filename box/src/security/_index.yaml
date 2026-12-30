@@ -14,6 +14,8 @@ entries:
       resources:
         - kickside.box:endpoints
         - kickside.box.oauth:provider
+        - kickside.box.oauth:setting_client_id
+        - kickside.box.oauth:setting_client_secret
         - kickside.box.oauth:settings_block
         - kickside.box.connection:connection
         - kickside.box.connection:get_status
@@ -44,6 +46,8 @@ entries:
       resources:
         - kickside.box:endpoints
         - kickside.box.oauth:provider
+        - kickside.box.oauth:setting_client_id
+        - kickside.box.oauth:setting_client_secret
         - kickside.box.oauth:settings_block
         - kickside.box.connection:connection
         - kickside.box.connection:get_status

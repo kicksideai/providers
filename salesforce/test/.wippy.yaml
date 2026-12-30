@@ -12,10 +12,6 @@ override:
     - field: resource
       operator: ne
       value: 127.0.0.1
-  kickside.salesforce.security:deny_private_http:policy.conditions:
-    - field: resource
-      operator: ne
-      value: 127.0.0.1
 profiles:
   postgres:
     override:

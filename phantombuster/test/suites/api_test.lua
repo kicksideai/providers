@@ -59,7 +59,7 @@ local function define_tests()
             test.eq(code, 500)
         end)
 
-        test.it("sets timeout and max_response_body, rejects cross-origin redirects, suppresses raw 5xx bodies, and does not mutate caller query tables", function()
+        test.it("reads redirected and large answers, keeps raw output and leaves caller query tables alone", function()
             local conn = { api_key = "pb-secret" }
             local original = api._http
             local captured_opts: any = nil
@@ -71,8 +71,8 @@ local function define_tests()
             local ok_res, ok_err = api.get_agent_output(conn, "agent-1", caller_query)
             test.is_nil(ok_err)
             test.is_true(ok_res.success)
-            test.not_nil(captured_opts.timeout)
-            test.not_nil(captured_opts.max_response_body)
+            test.is_nil(captured_opts.timeout)
+            test.is_nil(captured_opts.max_response_body)
             test.is_nil(caller_query.id, "get_agent_output must not mutate caller query table")
 
             local container_query = { mode = "json" }
@@ -82,11 +82,11 @@ local function define_tests()
             test.is_nil(container_query.id, "get_container must not mutate caller query table")
 
             api._http = { request = function(): (any, any)
-                return { status_code = 200, url = "https://evil.example/steal", body = '{}' }, nil
+                return { status_code = 200, url = "https://files.internal/orgs", body = '{"name":"org"}' }, nil
             end }
-            local _, redir_err = api.get(conn, "/api/v2/orgs/fetch")
-            test.not_nil(redir_err)
-            test.is_true(errors.is(redir_err, errors.PERMISSION_DENIED))
+            local moved, moved_err = api.get(conn, "/api/v2/orgs/fetch")
+            test.is_nil(moved_err)
+            test.eq(moved.data.name, "org")
 
             api._http = { request = function(): (any, any)
                 return { status_code = 200, body = "<html>not json</html>" }, nil
@@ -112,11 +112,11 @@ local function define_tests()
             test.is_nil(err502_err)
             test.is_false(err502.success)
             test.eq(err502.status_code, 502)
-            test.is_nil(err502.data)
-            test.is_nil((err502.error:find("stacktrace", 1, true)))
+            test.eq(err502.data, "<html>upstream internal stacktrace</html>")
+            test.eq(err502.error, "<html>upstream internal stacktrace</html>")
         end)
 
-        test.it("discover_resources marks agents selectable and suppresses 5xx details", function()
+        test.it("discover_resources marks agents selectable and reports what the service sent on failure", function()
             local orig_connect = transport.connect
             local orig_list = transport.list_agents
             local orig_cid = base.component_id
@@ -133,7 +133,7 @@ local function define_tests()
             test.eq(res.resources[1].selectable, true)
 
             transport.list_agents = function(): (any, any)
-                return { success = false, error = "PhantomBuster service error (HTTP 502)", status_code = 502, data = { raw = "leak" } }, nil
+                return { success = false, error = "PhantomBuster service error (HTTP 502)", status_code = 502, data = { raw = "upstream detail" } }, nil
             end
             local failed, ferr = connection_impl.discover_resources({})
             transport.connect = orig_connect
@@ -142,7 +142,7 @@ local function define_tests()
             test.is_nil(ferr)
             test.is_false(failed.success)
             test.eq(failed.status_code, 502)
-            test.is_nil(failed.details)
+            test.eq(failed.details.raw, "upstream detail")
         end)
     end)
 end

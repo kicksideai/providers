@@ -1,4 +1,3 @@
-local ctx = require("ctx")
 local batch = require("association_batch")
 local data_error = require("data_error")
 local transport = require("transport")
@@ -304,18 +303,15 @@ local function flatten_results(
     return items, continuations, nil
 end
 
-local function pull_page(request: Request, _opts: nil?, deps: Deps?, keys_only: boolean): (PullResult?, unknown?)
+function M.pull(request: Request, _opts: nil?, deps: Deps?): (PullResult?, unknown?)
     local config: Config = request.config or {}
     local from_type, to_type, config_err = validate_config(config)
     if config_err then return config_err end
 
     local tp: Transport = (deps and deps.transport) or DEFAULT_TRANSPORT
-    -- Bound component_id from contract context is authoritative; reconcile
-    -- pull_keys falls back to request.component_id before config.connection_id.
-    local selected_connection = trim(ctx.get("component_id"))
-    if selected_connection == "" and keys_only then
-        selected_connection = trim(request.component_id)
-    end
+    -- The reconcile key listing carries the connection instance on the request;
+    -- a binding open carries it in config.
+    local selected_connection = trim(request.component_id)
     if selected_connection == "" then selected_connection = trim(config.connection_id) end
     local conn, connection_err = tp.connect(selected_connection ~= "" and selected_connection or nil)
     if connection_err then return nil, connection_err end
@@ -427,12 +423,8 @@ local function pull_page(request: Request, _opts: nil?, deps: Deps?, keys_only: 
     }
 end
 
-function M.pull(request: Request, opts: nil?, deps: Deps?): (PullResult?, unknown?)
-    return pull_page(request, opts, deps, false)
-end
-
 function M.pull_keys(request: Request, opts: nil?, deps: Deps?): (PullResult?, unknown?)
-    local page, pull_err = pull_page(request, opts, deps, true)
+    local page, pull_err = M.pull(request, opts, deps)
     if pull_err then return nil, pull_err end
     if page.success ~= true then return page end
     local keys: { Key } = {}

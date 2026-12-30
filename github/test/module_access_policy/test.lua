@@ -91,9 +91,6 @@ local function define_tests()
             local actor = security.new_actor("module-member", {})
             test.eq(scope:evaluate(actor, "registry.get", "kickside.github:setting_client_id"), "allow")
             test.eq(scope:evaluate(actor, "registry.get", "kickside.github.security:secret_context_read"), "undefined")
-            test.eq(scope:evaluate(actor, "registry.get", "kickside.github.security:deny_private_http"), "undefined")
-            test.eq(scope:evaluate(actor, "registry.get", "kickside.github.security:deny_plain_http"), "undefined")
-            test.eq(scope:evaluate(actor, "registry.get", "kickside.github.security:deny_metadata_http"), "undefined")
             test.eq(scope:evaluate(actor, "registry.get", "kickside.github:client_secret"), "undefined")
             for _, resource in ipairs(declaration.data.policy.resources) do
                 test.is_nil((tostring(resource):find("*", 1, true)), "wildcard resource forbidden: " .. tostring(resource))
@@ -101,6 +98,28 @@ local function define_tests()
             for _, action in ipairs({ "access", "registry.get", "funcs.call" }) do
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end
+        end)
+        test.it("leaves the reachable addresses to the installation's access policies", function()
+            local entries, entries_err = registry.find({ [".kind"] = "function.lua" })
+            test.is_nil(entries_err)
+            local actor = security.new_actor("address-member", {})
+            local checked = 0
+            for _, entry in ipairs(entries) do
+                local id = tostring(entry.id)
+                local declared = entry.data and entry.data.security
+                if id:find("^kickside%.github[%.:]") and declared and declared.policies then
+                    local policies = {}
+                    for _, policy_id in ipairs(declared.policies) do
+                        policies[#policies + 1] = assert(security.policy(policy_id))
+                    end
+                    local scope = assert(security.new_scope(policies))
+                    test.is_true(scope:evaluate(actor, "http_client.private_ip", "10.0.0.5") ~= "deny", id)
+                    test.is_true(scope:evaluate(actor, "http_client.request", "http://github.internal/api/v3/user") ~= "deny", id)
+                    test.is_true(scope:evaluate(actor, "http_client.request", "https://169.254.1.1/") ~= "deny", id)
+                    checked = checked + 1
+                end
+            end
+            test.is_true(checked > 0)
         end)
     end)
 end

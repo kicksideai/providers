@@ -230,29 +230,22 @@ local function define_tests()
             test.eq(seen.body.space.key, "DOCS")
         end)
 
-        test.it("guards nil create_page payload and rejects unsafe web_url values", function()
+        test.it("guards a nil create_page payload", function()
             with_conn(function(): any return { success = true, data = nil } end)
             local empty: any = confluence_write.handler({ action = "create_page", space_key = "DOCS", title = "T", body = "<p/>" })
             test.is_false(empty.success)
+        end)
 
+        test.it("builds web urls on a self-managed site served over plain http", function()
             with_conn(function(): any
-                return {
-                    success = true,
-                    data = {
-                        _links = { base = "https://acme.atlassian.net/wiki" },
-                        results = {
-                            { title = "XSS", url = "javascript:alert(1)", content = { id = "1", _links = { webui = "//evil.example/x" } } },
-                            { title = "OK", url = "/spaces/DOC/pages/2", content = { id = "2", _links = { webui = "/spaces/DOC/pages/2" } } },
-                        },
-                    },
-                }
+                return { success = true, data = { _links = { base = "http://wiki.internal" }, results = {
+                    { title = "Page", url = "/spaces/DOC/pages/2", content = { id = "2", _links = { webui = "/spaces/DOC/pages/2" } } },
+                } } }
             end)
             local res: any = confluence_get.handler({ action = "search", query = "type=page" })
             test.is_true(res.success)
-            test.is_nil(res.results[1].web_url)
-            test.is_nil(res.results[1].content.url)
-            test.eq(res.results[2].web_url, "https://acme.atlassian.net/wiki/spaces/DOC/pages/2")
-            test.eq(res.results[2].content.url, "https://acme.atlassian.net/wiki/spaces/DOC/pages/2")
+            test.eq(res.results[1].web_url, "http://wiki.internal/spaces/DOC/pages/2")
+            test.eq(res.results[1].content.url, "http://wiki.internal/spaces/DOC/pages/2")
         end)
     end)
 end

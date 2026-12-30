@@ -16,6 +16,9 @@ entries:
     - kickside.salesforce.oauth:provider
     - kickside.salesforce.oauth:settings_block
     - kickside.salesforce.oauth:validate_org_address
+    - kickside.salesforce.oauth:setting_org_address
+    - kickside.salesforce.oauth:setting_client_id
+    - kickside.salesforce.oauth:setting_client_secret
     - kickside.salesforce.traits:reader
     - kickside.salesforce.traits:describe_tool
     - kickside.salesforce.traits:search_tool
@@ -42,6 +45,9 @@ entries:
     - kickside.salesforce.oauth:provider
     - kickside.salesforce.oauth:settings_block
     - kickside.salesforce.oauth:validate_org_address
+    - kickside.salesforce.oauth:setting_org_address
+    - kickside.salesforce.oauth:setting_client_id
+    - kickside.salesforce.oauth:setting_client_secret
     - kickside.salesforce.traits:reader
     - kickside.salesforce.traits:describe_tool
     - kickside.salesforce.traits:search_tool

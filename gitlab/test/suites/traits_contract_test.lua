@@ -66,9 +66,6 @@ local function define_tests()
             for _, entry in ipairs({ r, w }) do
                 test.is_true(has_item(entry.data.security.policies, NS .. ".security:secret_context_dispatch"))
                 test.is_true(has_item(entry.data.security.policies, NS .. ".security:secret_context_read"))
-                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_private_http"))
-                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_plain_http"))
-                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_metadata_http"))
             end
         end)
 

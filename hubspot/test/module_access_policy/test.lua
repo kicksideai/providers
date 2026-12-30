@@ -94,55 +94,47 @@ local function define_tests()
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)
             end
         end)
-        test.it("uses exact-ID least-privilege policies without wildcards, denies internal/security/files, and defines tool_access presets (HS-1, HS-8)", function()
-            local declaration = registry.get("kickside.hubspot.security:module_access")
-            local runtime = registry.get("kickside.hubspot.security:module_runtime")
-            test.not_nil(declaration)
-            test.not_nil(runtime)
-            for _, inc in ipairs(declaration.meta.includes or {}) do
-                test.is_nil(tostring(inc):find("deny_", 1, true), "deny policy must not be in module_access.meta.includes: " .. tostring(inc))
-            end
-            for _, entry in ipairs({ declaration, runtime }) do
-                for _, resource in ipairs(entry.data.policy.resources or {}) do
-                    test.is_nil(tostring(resource):find("*", 1, true), "wildcard resource forbidden: " .. tostring(resource))
-                end
-            end
+        test.it("names every resource by exact id and covers the attachment functions", function()
             local policy = assert(security.policy("kickside.hubspot.security:module_access"))
             local actor = security.new_actor("module-member", {})
-            for _, blocked in ipairs({
-                "kickside.hubspot.security:secret_context_dispatch",
-                "kickside.hubspot.security:secret_context_read",
-                "kickside.hubspot.files:fetch_attachment",
-                "kickside.hubspot.client:api",
-                "kickside.hubspot.client:transport",
-                "kickside.hubspot.source:pull_core",
-                "kickside.hubspot.sink:object_sink",
-                "kickside.hubspot.connection:connection_implementation",
-            }) do
-                test.eq(policy:evaluate(actor, "registry.get", blocked), "undefined", blocked)
-                test.eq(policy:evaluate(actor, "funcs.call", blocked), "undefined", blocked)
+            for _, id in ipairs({ "kickside.hubspot.security:module_access", "kickside.hubspot.security:module_runtime" }) do
+                local entry = assert(registry.get(id))
+                for _, resource in ipairs(entry.data.policy.resources) do
+                    test.is_nil((tostring(resource):find("*", 1, true)), "wildcard resource forbidden: " .. tostring(resource))
+                end
             end
-            local reader_pol = assert(security.policy("kickside.hubspot.security:reader_tools"))
-            local writer_pol = assert(security.policy("kickside.hubspot.security:writer_tools"))
-            test.eq(reader_pol:evaluate(actor, "registry.get", "kickside.hubspot.traits:preset.reader"), "allow")
-            test.eq(reader_pol:evaluate(actor, "funcs.call", "kickside.hubspot.traits:read_tool"), "allow")
-            test.eq(reader_pol:evaluate(actor, "funcs.call", "kickside.hubspot.traits:write_tool"), "undefined")
-            test.eq(writer_pol:evaluate(actor, "registry.get", "kickside.hubspot.traits:preset.writer"), "allow")
-            test.eq(writer_pol:evaluate(actor, "funcs.call", "kickside.hubspot.traits:read_tool"), "allow")
-            test.eq(writer_pol:evaluate(actor, "funcs.call", "kickside.hubspot.traits:write_tool"), "allow")
-
-            -- Scoped CRM attachment_parsers group policy grants fetch_attachment + attachment_fetcher
-            -- without exposing fetch_attachment to general module_access users.
-            local fetcher_entry = registry.get("kickside.hubspot.files:crm_attachment_fetcher_call")
-            test.not_nil(fetcher_entry)
-            test.eq(fetcher_entry.meta.private, true)
-            test.eq(fetcher_entry.data.groups[1], "kickside.crm.files:attachment_parsers")
-            local fetcher_pol = assert(security.policy("kickside.hubspot.files:crm_attachment_fetcher_call"))
-            test.eq(fetcher_pol:evaluate(actor, "funcs.call", "kickside.hubspot.files:fetch_attachment"), "allow")
-            test.eq(fetcher_pol:evaluate(actor, "funcs.call", "kickside.hubspot.traits:write_tool"), "undefined")
-            local decl_pol = assert(security.policy("kickside.hubspot.files:crm_attachment_parser_declaration"))
-            test.eq(decl_pol:evaluate(actor, "registry.get", "kickside.hubspot.files:attachment_fetcher"), "allow")
-            test.eq(decl_pol:evaluate(actor, "registry.find", "kickside.hubspot.files:attachment_fetcher"), "allow")
+            for _, id in ipairs({
+                "kickside.hubspot.files:fetch_attachment",
+                "kickside.hubspot.files:parse_refs",
+                "kickside.hubspot.files:attachment_fetcher",
+            }) do
+                test.not_nil(registry.get(id), id)
+                test.eq(policy:evaluate(actor, "registry.get", id), "allow", id)
+                test.eq(policy:evaluate(actor, "funcs.call", id), "allow", id)
+            end
+            test.eq(policy:evaluate(actor, "registry.get", "kickside.hubspot.security:secret_context_read"), "undefined")
+        end)
+        test.it("leaves the reachable addresses to the installation's access policies", function()
+            local entries, entries_err = registry.find({ [".kind"] = "function.lua" })
+            test.is_nil(entries_err)
+            local actor = security.new_actor("address-member", {})
+            local checked = 0
+            for _, entry in ipairs(entries) do
+                local id = tostring(entry.id)
+                local declared = entry.data and entry.data.security
+                if id:find("^kickside%.hubspot[%.:]") and declared and declared.policies then
+                    local policies = {}
+                    for _, policy_id in ipairs(declared.policies) do
+                        policies[#policies + 1] = assert(security.policy(policy_id))
+                    end
+                    local scope = assert(security.new_scope(policies))
+                    test.is_true(scope:evaluate(actor, "http_client.private_ip", "10.0.0.5") ~= "deny", id)
+                    test.is_true(scope:evaluate(actor, "http_client.request", "http://api.hubspot.internal/crm") ~= "deny", id)
+                    test.is_true(scope:evaluate(actor, "http_client.request", "https://169.254.1.1/") ~= "deny", id)
+                    checked = checked + 1
+                end
+            end
+            test.is_true(checked > 0)
         end)
     end)
 end

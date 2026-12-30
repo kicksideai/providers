@@ -180,7 +180,7 @@ local function handler(args: Args): any
     end
 
     if not result then return nil, request_err end
-    if not result.success then return tool_result.domain_error(result.error, M._output.sanitize(result)) end
+    if not result.success then return tool_result.domain_error(result.error, result) end
     local list_key = LIST_KEYS[action]
     if list_key then
         if result.data ~= nil and type(result.data) ~= "table" then

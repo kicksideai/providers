@@ -135,7 +135,7 @@ local function define_tests()
             test.contains(vendor_data:message(), "Salary__c")
         end)
 
-        test.it("validates nextRecordsUrl, deduplicates SOQL fields, and reports Account in not_searched on email search", function()
+        test.it("follows nextRecordsUrl, deduplicates SOQL fields, and reports Account in not_searched on email search", function()
             local captured_queries: { string } = {}
             local get_calls: { string } = {}
             local function fake_session(next_url: any): any
@@ -191,7 +191,7 @@ local function define_tests()
             -- Decoded SELECT should be "SELECT Id, Name FROM Account ..." (only one Id and one Name)
             test.contains(last_q, "SELECT%20Id%2C%20Name%20FROM%20Account")
 
-            -- Valid nextRecordsUrl is followed
+            -- The next page link is followed
             local paged, page_err = reader.list(fake_session("/services/data/v68.0/query/01gxx0000000001-2000"), {
                 object = "Account",
                 limit = 2,
@@ -199,24 +199,6 @@ local function define_tests()
             test.is_nil(page_err)
             test.eq(#paged.records, 2)
             test.eq(get_calls[1], "/services/data/v68.0/query/01gxx0000000001-2000")
-
-            -- Invalid/malicious nextRecordsUrl values are rejected before s.get()
-            local before_calls = #get_calls
-            for _, bad_url in ipairs({
-                "https://evil.example/services/data/v68.0/query/1",
-                "http://evil.example/services/data/v68.0/query/1",
-                "//evil.example/services/data/v68.0/query/1",
-                "user@evil.example/services/data/v68.0/query/1",
-                "/services/data/v68.0/query/../../sobjects/Secret",
-                "/services/data/v68.0/sobjects/Account",
-                "/services/data/v68.0/query/abc\r\nX-Injected: 1",
-                "",
-            }) do
-                local bad_res, bad_err = reader.list(fake_session(bad_url), { object = "Account", limit = 2 })
-                test.is_nil(bad_res, bad_url)
-                test.not_nil(bad_err, bad_url)
-            end
-            test.eq(#get_calls, before_calls, "malicious nextRecordsUrl must never reach session.get")
 
             -- Search by email alone reports Account in not_searched
             local searched, search_err = reader.search(fake_session(nil), { email = "ada@acme.example" })

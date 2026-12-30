@@ -3,6 +3,7 @@
 -- to verify caller-supplied req.component_id / config.connection_id cannot override it (HS-5).
 local pull_core = require("pull_core")
 local sink = require("sink")
+local associations = require("associations")
 
 local function run(args: any): any
     local seen_cids: { string } = {}
@@ -21,6 +22,14 @@ local function run(args: any): any
             return { success = true, data = { id = "101", properties = {}, updatedAt = "2026-06-01T10:00:00Z" } }
         end,
     }
+    if args.mode == "associations" then
+        associations.pull({
+            component_id = args.req_component_id,
+            config = { connection_id = args.cfg_connection_id, from_object_type = "contacts", to_object_type = "companies" },
+            limit = 10,
+        }, nil, { transport = fake })
+        return { seen = seen_cids }
+    end
     if args.mode == "pull" then
         local page, err = pull_core.pull({
             component_id = args.req_component_id,

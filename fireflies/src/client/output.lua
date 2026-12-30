@@ -41,16 +41,7 @@ local function is_sensitive_key(key: any): boolean
         or name:find("cookie", 1, true) ~= nil
 end
 
-local function scrub_string(text: string): string
-    local out = text
-    out = out:gsub("([Bb][Ee][Aa][Rr][Ee][Rr]%s+)[A-Za-z0-9%-%._~%+/=]+", "%1" .. REDACTED)
-    out = out:gsub("([Aa][Pp][Ii]_?[Kk][Ee][Yy]%s*[=:]%s*)[^%s&;\"',}]+", "%1" .. REDACTED)
-    out = out:gsub("([Tt][Oo][Kk][Ee][Nn]%s*[=:]%s*)[^%s&;\"',}]+", "%1" .. REDACTED)
-    return out
-end
-
 local function sanitize(value: any, seen: { [any]: boolean }?): any
-    if type(value) == "string" then return scrub_string(value :: string) end
     if type(value) ~= "table" then return value end
     seen = seen or {}
     if seen[value] then return "[circular]" end

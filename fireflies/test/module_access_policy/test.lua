@@ -105,6 +105,28 @@ local function define_tests()
                 test.eq(scope:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden .. " funcs.call")
             end
         end)
+        test.it("leaves the reachable addresses to the installation's access policies", function()
+            local entries, entries_err = registry.find({ [".kind"] = "function.lua" })
+            test.is_nil(entries_err)
+            local actor = security.new_actor("address-member", {})
+            local checked = 0
+            for _, entry in ipairs(entries) do
+                local id = tostring(entry.id)
+                local declared = entry.data and entry.data.security
+                if id:find("^kickside%.fireflies[%.:]") and declared and declared.policies then
+                    local policies = {}
+                    for _, policy_id in ipairs(declared.policies) do
+                        policies[#policies + 1] = assert(security.policy(policy_id))
+                    end
+                    local scope = assert(security.new_scope(policies))
+                    test.is_true(scope:evaluate(actor, "http_client.private_ip", "10.0.0.5") ~= "deny", id)
+                    test.is_true(scope:evaluate(actor, "http_client.request", "http://api.fireflies.internal/graphql") ~= "deny", id)
+                    test.is_true(scope:evaluate(actor, "http_client.request", "https://169.254.1.1/") ~= "deny", id)
+                    checked = checked + 1
+                end
+            end
+            test.is_true(checked > 0)
+        end)
     end)
 end
 local run_cases = test.run_cases(define_tests)

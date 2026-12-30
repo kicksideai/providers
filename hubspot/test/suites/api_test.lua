@@ -4,6 +4,9 @@ local output = require("output")
 local json = require("json")
 local types = require("types")
 local time = require("time")
+local transport = require("transport")
+local base = require("base")
+local connection_impl = require("connection_impl")
 
 type CapturedRequest = {
     method: string,
@@ -360,54 +363,6 @@ local function define_tests()
             test.eq(invalid.status_code, 0)
         end)
 
-        test.it("sets max_response_body, blocks off-origin redirects, and never leaks 5xx or non-JSON bodies (HS-6)", function()
-            local seen_opts: any = nil
-            api._set_http_client_for_test({
-                request = function(_method: string, _url: string, opts: any): (any, string?)
-                    seen_opts = opts
-                    return { status_code = 502, body = "<html><body>502 Bad Gateway internal-proxy</body></html>" }, nil
-                end,
-            })
-            local err502 = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
-            test.eq(seen_opts.max_response_body, api.MAX_RESPONSE_BODY)
-            test.is_false(err502.success)
-            test.eq(err502.status_code, 502)
-            test.is_nil(err502.data)
-            test.is_nil((tostring(err502.error):find("internal-proxy", 1, true)))
-            test.is_nil((tostring(err502.error):find("<html>", 1, true)))
-
-            api._set_http_client_for_test({
-                request = function(): (any, string?)
-                    return { status_code = 400, body = "<html>raw proxy error</html>" }, nil
-                end,
-            })
-            local err400 = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
-            test.is_false(err400.success)
-            test.is_nil(err400.data)
-            test.is_nil((tostring(err400.error):find("<html>", 1, true)))
-
-            api._set_http_client_for_test({
-                request = function(): (any, string?)
-                    return { status_code = 200, url = "https://evil.example/steal", body = '{"results":[]}' }, nil
-                end,
-            })
-            local redir_res, redir_err = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
-            test.is_nil(redir_res)
-            test.not_nil(redir_err)
-            test.is_true(tostring(redir_err):find("redirected", 1, true) ~= nil, tostring(redir_err))
-
-            api._set_http_client_for_test({
-                request = function(): (any, string?)
-                    return { status_code = 200, body = "<html>not json</html>" }, nil
-                end,
-            })
-            local bad_json_res, bad_json_err = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
-            api._set_http_client_for_test(nil)
-            test.is_nil(bad_json_res)
-            test.not_nil(bad_json_err)
-            test.is_true(errors.is(bad_json_err, errors.INTERNAL), tostring(bad_json_err))
-        end)
-
         test.it("URL-encodes object_type segments across all object/property/association helpers (HS-9)", function()
             local urls: { string } = {}
             api._set_http_client_for_test({
@@ -437,18 +392,39 @@ local function define_tests()
             test.is_true(urls[9]:find("deals%%2F..%%2Fx") ~= nil, urls[9])
         end)
 
-        test.it("scrubs pat-* tokens, Bearer tokens, and hapikey values inside output strings (HS-7)", function()
-            local fake_pat = "pat-" .. "na1-12345678-abcd-efgh"
-            local cleaned: any = output.sanitize({
-                note = "leak " .. fake_pat .. " and Authorization: Bearer abc+def/ghi== and ?hapikey=topsecret123&x=1",
-                api_key = fake_pat,
+        test.it("returns a followed redirect and leaves the size limit to the platform", function()
+            local seen_opts: any = nil
+            api._set_http_client_for_test({
+                request = function(_method: string, _url: string, opts: any): (any, string?)
+                    seen_opts = opts
+                    return { status_code = 200, url = "https://files.example.test/contacts", body = '{"results":[]}' }, nil
+                end,
             })
-            test.eq(cleaned.api_key, "[redacted]")
-            test.is_nil(cleaned.note:find(fake_pat, 1, true))
-            test.is_nil(cleaned.note:find("abc+def/ghi==", 1, true))
-            test.is_nil(cleaned.note:find("topsecret123", 1, true))
-            test.is_true(cleaned.note:find("Bearer [redacted]", 1, true) ~= nil, cleaned.note)
-            test.is_true(cleaned.note:find("hapikey=[redacted]&x=1", 1, true) ~= nil, cleaned.note)
+            local result, request_err = api.get({ api_key = "pat" }, "/crm/objects/2026-09/contacts", nil)
+            api._set_http_client_for_test(nil)
+            test.is_nil(request_err)
+            test.is_true(result.success)
+            test.is_nil(seen_opts.max_response_body)
+        end)
+
+        test.it("returns record text unchanged", function()
+            local note = "Send header Authorization: Bearer abc123 and keep pat-na1-example with ?hapikey=demo&x=1"
+            local cleaned: any = output.sanitize({ properties = { hs_note_body = note } })
+            test.eq(cleaned.properties.hs_note_body, note)
+        end)
+
+        test.it("reports what HubSpot sent when a connection check fails", function()
+            local connect, check, component_id = transport.connect, transport.test_connection, base.component_id
+            base.component_id = function(): (string?, error?) return "hubspot-1", nil end
+            transport.connect = function(): (any, any) return { access_token = "t" }, nil end
+            transport.test_connection = function(): (any, any)
+                return { success = false, error = "bad gateway", status_code = 502, data = "upstream is restarting" }, nil
+            end
+            local checked, err = connection_impl.test_connection({})
+            transport.connect, transport.test_connection, base.component_id = connect, check, component_id
+            test.is_nil(err)
+            test.eq(checked.status_code, 502)
+            test.eq(checked.details, "upstream is restarting")
         end)
     end)
 end

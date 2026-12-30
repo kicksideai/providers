@@ -41,7 +41,6 @@ entries:
       policies: [kickside.simplefin.security:secret_context_dispatch, kickside.simplefin.security:secret_context_read, kickside.simplefin.security:deny_private_egress, kickside.simplefin.security:deny_plain_http, kickside.simplefin.security:deny_metadata_http]
     meta:
       type: tool
-      public: true
       mcp:
         required_scopes: [state.read]
       title: SimpleFIN Read
