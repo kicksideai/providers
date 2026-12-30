@@ -361,41 +361,37 @@ function M.pull_tickets(req: any, deps: Deps?): (any?, error?)
     return page, nil
 end
 
--- Full active ticket enumeration via /api/v2/tickets.json for Data Sync
--- reconcile. Excludes deleted tombstones and fails closed on missing or
--- non-advancing meta.after_cursor when meta.has_more is true.
+-- Reconcile listing of every ticket the source may have delivered, so source
+-- filters are left out. The incremental export covers archived tickets but not
+-- the most recent minute, which the following /api/v2/tickets.json pass covers.
 function M.pull_tickets_keys(req: any, deps: Deps?): (any?, error?)
     req = type(req) == "table" and req or {}
     local d = type(deps) == "table" and (deps :: Deps) or {}
     local svc = d.service or service
-    local config = type(req.config) == "table" and (req.config :: { [string]: any }) or {}
-
-    local filters, f_fail = parse_ticket_filters(config)
-    if not filters then return f_fail, nil end
-    local flt = filters :: { group_id: string?, status: string?, since_utc: string?, since_unix: number? }
 
     local conn, conn_fail, perm_err = resolve_connection(req, deps)
     if perm_err then return nil, perm_err end
     if conn_fail then return conn_fail, nil end
 
-    if conn.allowed_group_ids and flt.group_id and not conn.allowed_group_ids[flt.group_id] then
-        return data_error.failure(
-            "permission_denied",
-            "config.group_id " .. (flt.group_id :: string) .. " is not permitted by connection allowed_group_ids",
-            false,
-            "flow"
-        ), nil
-    end
-
     local limit = clamp_limit(req.limit)
     local cursor = type(req.cursor) == "table" and (req.cursor :: { [string]: any }) or {}
+    local recent = cursor.recent == true
     local after = type(cursor.after) == "string" and trim(cursor.after) ~= "" and trim(cursor.after) or nil
 
-    local res, api_err = svc._api.list_tickets(conn, {
-        per_page = limit,
-        cursor = after,
-        sort = "id",
-    }, resolve_deadline(req))
+    local res, api_err
+    if recent then
+        res, api_err = svc._api.list_tickets(conn, {
+            per_page = limit,
+            cursor = after,
+            sort = "id",
+        }, resolve_deadline(req))
+    else
+        res, api_err = svc._api.incremental_tickets(conn, {
+            cursor = after,
+            start_time = 0,
+            per_page = limit,
+        }, resolve_deadline(req))
+    end
     if api_err then
         if errors.is(api_err, errors.PERMISSION_DENIED) then return nil, api_err end
         return data_error.failure("provider_unavailable", tostring(api_err), true, "provider"), nil
@@ -405,14 +401,22 @@ function M.pull_tickets_keys(req: any, deps: Deps?): (any?, error?)
     end
 
     local data = res.data :: { [string]: any }
-    local meta = type(data.meta) == "table" and (data.meta :: { [string]: any }) or {}
-    local has_more = meta.has_more == true
-    local next_after = type(meta.after_cursor) == "string" and trim(meta.after_cursor) ~= "" and trim(meta.after_cursor) or nil
+    local more: boolean
+    local raw_after: any
+    if recent then
+        local meta = type(data.meta) == "table" and (data.meta :: { [string]: any }) or {}
+        more = meta.has_more == true
+        raw_after = meta.after_cursor
+    else
+        more = data.end_of_stream ~= true
+        raw_after = data.after_cursor
+    end
+    local next_after = type(raw_after) == "string" and trim(raw_after) ~= "" and trim(raw_after) or nil
 
-    -- Fail closed when meta.has_more == true without a valid advancing cursor.
-    if has_more then
+    -- Fail closed when more pages remain without a valid advancing cursor.
+    if more then
         if not next_after then
-            return data_error.failure("provider_error", "Zendesk tickets response missing meta.after_cursor while has_more is true", true, "provider"), nil
+            return data_error.failure("provider_error", "Zendesk tickets response missing after_cursor while more pages remain", true, "provider"), nil
         end
         if after ~= nil and next_after == after then
             return data_error.failure("provider_error", "Zendesk tickets cursor did not advance", true, "provider"), nil
@@ -424,30 +428,28 @@ function M.pull_tickets_keys(req: any, deps: Deps?): (any?, error?)
     for _, raw in ipairs(rows) do
         if type(raw) == "table" then
             local row = raw :: { [string]: any }
-            local status_lower = trim(row.status):lower()
-            if str_id(row.id) ~= "" and status_lower ~= "deleted" then
-                local updated_utc = normalize_rfc3339(row.updated_at)
-                local gid = str_id(row.group_id)
-                local keep = true
-                if conn.allowed_group_ids and (gid == "" or not conn.allowed_group_ids[gid]) then keep = false end
-                if flt.group_id and gid ~= flt.group_id then keep = false end
-                if flt.status and status_lower ~= flt.status then keep = false end
-                if keep and flt.since_utc and updated_utc and updated_utc < (flt.since_utc :: string) then keep = false end
-                if keep then
-                    local item = ticket_item(conn, row)
-                    keys[#keys + 1] = {
-                        item_key = item.item_key,
-                        dedup_key = item.dedup_key,
-                    }
-                end
+            if str_id(row.id) ~= "" and trim(row.status):lower() ~= "deleted" then
+                local item = ticket_item(conn, row)
+                keys[#keys + 1] = {
+                    item_key = item.item_key,
+                    dedup_key = item.dedup_key,
+                }
             end
         end
     end
 
+    local next_cursor: { [string]: any } = {}
+    if more then
+        next_cursor = { recent = recent, after = next_after }
+    elseif not recent then
+        next_cursor = { recent = true }
+    end
+    local has_more = more or not recent
+
     local page: { [string]: any } = {
         success = true,
         keys = keys,
-        next_cursor = has_more and { after = next_after } or {},
+        next_cursor = next_cursor,
         has_more = has_more,
         coverage = { mode = "delta" },
     }
@@ -650,7 +652,7 @@ function M.pull_help_center_articles_keys(req: any, deps: Deps?): (any?, error?)
 
     local filters, f_fail = parse_article_filters(config)
     if not filters then return f_fail, nil end
-    local flt = filters :: { locale: string?, include_drafts: boolean, since_utc: string? }
+    local flt = filters :: { locale: string? }
 
     local conn, conn_fail, perm_err = resolve_connection(req, deps)
     if perm_err then return nil, perm_err end
@@ -659,8 +661,6 @@ function M.pull_help_center_articles_keys(req: any, deps: Deps?): (any?, error?)
     local limit = clamp_limit(req.limit)
     local cursor = type(req.cursor) == "table" and (req.cursor :: { [string]: any }) or {}
     local after = type(cursor.after) == "string" and trim(cursor.after) ~= "" and trim(cursor.after) or nil
-    local include_drafts = flt.include_drafts
-    local since_utc = flt.since_utc
 
     local res, api_err = svc._api.list_help_center_articles(conn, {
         locale = flt.locale,
@@ -696,18 +696,12 @@ function M.pull_help_center_articles_keys(req: any, deps: Deps?): (any?, error?)
             local id = str_id(row.id)
             if id ~= "" then
                 local updated_utc = normalize_rfc3339(row.updated_at)
-                local keep = true
-                if row.draft == true and not include_drafts then keep = false end
-                if keep and since_utc and updated_utc and updated_utc < (since_utc :: string) then keep = false end
-                if keep then
-                    local created_utc = normalize_rfc3339(row.created_at)
-                    local version_tag = updated_utc or created_utc or "v0"
-                    local key = "zendesk:article:" .. id
-                    keys[#keys + 1] = {
-                        item_key = key,
-                        dedup_key = key .. ":upsert:" .. version_tag,
-                    }
-                end
+                local version_tag = updated_utc or normalize_rfc3339(row.created_at) or "v0"
+                local key = "zendesk:article:" .. id
+                keys[#keys + 1] = {
+                    item_key = key,
+                    dedup_key = key .. ":upsert:" .. version_tag,
+                }
             end
         end
     end

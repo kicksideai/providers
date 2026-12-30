@@ -23,7 +23,7 @@ Because `kickside.zendesk.source:help_center_articles_source` declares `class: [
 Keep customer replies strictly human-reviewed while automating initial diagnosis:
 
 1. Configure a Zendesk connection with `access_mode: read_write`, `allow_public_replies: false`, and `allowed_group_ids` scoped to your Tier-1 triage group.
-2. Trigger a flow from **`kickside.zendesk.source:tickets`** (filtered by `status: new` and optional `group_id`). Note that Zendesk `/api/v2/tickets.json` excludes archived tickets closed for more than 120 days, so reconciliation sweeps archived tickets unless archival retention is handled downstream.
+2. Trigger a flow from **`kickside.zendesk.source:tickets`** (filtered by `status: new` and optional `group_id`). Reconciliation lists tickets through the incremental export, which includes archived tickets, followed by `/api/v2/tickets.json` for the most recent changes; source filters do not narrow this listing.
 3. Have a triage agent equipped with `zendesk_reader` + your synced KB10 Help Center knowledge base classify the ticket, check SLA metrics (`ZendeskGetTicketMetrics`), and draft a suggested response.
 4. Write the analysis and suggested draft back to the ticket via **`kickside.zendesk.sink:ticket_note`** (`kickside.data:writable`). Because this sink hardcodes `public: false`, the note is only visible to support agents.
 
