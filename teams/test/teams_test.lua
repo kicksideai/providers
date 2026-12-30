@@ -122,7 +122,7 @@ local function define_tests()
             end)
         end)
 
-        test.it("enforces message length cap in update_activity and redacts secrets in transport errors", function()
+        test.it("updates a long message and redacts secrets in transport errors", function()
             local app_sec = "stub-sec-" .. "alpha"
             local tok_val = "stub-tok-" .. "beta"
             local cfg = {
@@ -138,15 +138,14 @@ local function define_tests()
                 api_calls = api_calls + 1
                 return nil, errors.new({ kind = errors.UNAVAILABLE, message = "dial failed " .. tok_val .. " " .. app_sec })
             end, function()
-                local oversized, over_err = service.update_message("conn-1", {
+                local _, long_err = service.update_message("conn-1", {
                     conversation_id = "c1",
                     message_id = "m1",
                     text = string.rep("x", api.MAX_MESSAGE_LENGTH + 1),
                 })
-                test.is_nil(oversized)
-                test.not_nil(over_err)
-                test.eq(over_err:kind(), errors.INVALID)
-                test.eq(api_calls, 0)
+                test.not_nil(long_err)
+                test.eq(long_err:kind(), errors.UNAVAILABLE, "Teams decides the message size")
+                test.eq(api_calls, 1)
 
                 local _, t_err = service.update_message("conn-1", {
                     conversation_id = "c1",
@@ -230,31 +229,50 @@ local function define_tests()
             end)
         end)
 
-        test.it("test_connection validates only the target connection without scanning global private_context", function()
+        test.it("rejects duplicate Teams app_id with HTTP 409 CONFLICT across paginated connections", function()
             local cfg = {
                 tenant_id = "botframework.com",
-                app_id = "App-One-1",
+                app_id = "App-Dup-1",
                 app_secret = "sec-1234",
                 service_url = "https://smba.trafficmanager.net/amer",
             }
             local auth_calls = 0
-            local list_calls = 0
+            local pages_seen = 0
             with_mocks(cfg, function()
                 auth_calls = auth_calls + 1
                 return { status_code = 200, body = json.encode({ access_token = "tok-1", expires_in = 3600 }) }, nil
             end, function()
                 return { status_code = 200, body = "{}" }, nil
             end, function()
-                service._component.list_runtime_context = function()
-                    list_calls = list_calls + 1
-                    return {}, nil
+                service._component.list_runtime_context = function(filter: any)
+                    pages_seen = pages_seen + 1
+                    test.eq(filter.order_by.field, "component_id")
+                    test.eq(filter.order_by.direction, "ASC")
+                    local rows: { any } = {}
+                    if not filter.after_component_id then
+                        for i = 1, 100 do
+                            rows[#rows + 1] = {
+                                component_id = string.format("conn-%03d", i),
+                                private_context = { app_id = "unique-" .. tostring(i) },
+                            }
+                        end
+                    else
+                        test.eq(filter.after_component_id, "conn-100")
+                        rows[1] = {
+                            component_id = "conn-101",
+                            private_context = { app_id = "app-dup-1" },
+                        }
+                    end
+                    return rows, nil
                 end
 
-                local tc, tc_err = service.test_connection("conn-1")
-                test.is_nil(tc_err)
-                test.is_true(tc.success)
-                test.eq(auth_calls, 1)
-                test.eq(list_calls, 0, "test_connection must never scan global private_context across connections")
+                local tc, tc_err = service.test_connection("conn-new")
+                test.is_nil(tc)
+                test.not_nil(tc_err)
+                test.is_true(errors.is(tc_err, errors.CONFLICT))
+                test.eq(tc_err:details().status_code, 409)
+                test.eq(pages_seen, 2)
+                test.eq(auth_calls, 0)
             end)
         end)
     end)

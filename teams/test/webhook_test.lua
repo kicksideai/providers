@@ -442,7 +442,7 @@ local function define_tests()
             if not ok then error(test_err) end
         end)
 
-        test.it("returns 502 on inbound dispatch failure, enforces claims.serviceurl binding, and keeps errors generic", function()
+        test.it("acknowledges without a dispatcher, returns 502 on a failed receive, enforces claims.serviceurl binding, and keeps errors generic", function()
             local orig_cmp = webhook._component
             local orig_contract = webhook._contract
             webhook.reset_dedup()
@@ -507,7 +507,7 @@ local function define_tests()
                     test.eq(b_mm.error, "Forbidden")
                     test.is_false(webhook.is_seen("act-http-1"))
 
-                    -- 3. Inbound contract.get failure returns 502 (never silent 200) and does NOT mark seen
+                    -- 3. No installed dispatcher acknowledges the activity
                     webhook._contract = {
                         get = function() return nil, "no dm receiver" end,
                     }
@@ -520,19 +520,21 @@ local function define_tests()
                         conversation = { id = "a:dm-1", conversationType = "personal", tenantId = "t-1" },
                         text = "hi",
                     }
-                    local s_fail, b_fail = invoke("Bearer " .. jwt_tok, good_act)
-                    test.eq(s_fail, 502)
-                    test.is_false(b_fail.success)
-                    test.is_false(webhook.is_seen("act-http-2"))
+                    local s_none, b_none = invoke("Bearer " .. jwt_tok, good_act)
+                    test.eq(s_none, 200)
+                    test.is_true(b_none.success)
+                    test.is_false(b_none.dispatched)
 
-                    -- 4. Retry of the same activity succeeds once contract is available and marks seen
+                    -- 4. A failed receive answers 502 and its retry is accepted
                     local received = 0
+                    local failing = true
                     webhook._contract = {
                         get = function()
                             return {
                                 open = function()
                                     return {
                                         receive = function()
+                                            if failing then return nil, "receiver failed" end
                                             received = received + 1
                                             return true, nil
                                         end,
@@ -541,11 +543,17 @@ local function define_tests()
                             }, nil
                         end,
                     }
+                    good_act.id = "act-http-3"
+                    local s_fail, b_fail = invoke("Bearer " .. jwt_tok, good_act)
+                    test.eq(s_fail, 502)
+                    test.is_false(b_fail.success)
+                    test.is_false(webhook.is_seen("act-http-3"))
+                    failing = false
                     local s_ok, b_ok = invoke("Bearer " .. jwt_tok, good_act)
                     test.eq(s_ok, 200)
                     test.is_true(b_ok.dispatched)
                     test.eq(received, 1)
-                    test.is_true(webhook.is_seen("act-http-2"))
+                    test.is_true(webhook.is_seen("act-http-3"))
                 end)
             end)
             webhook._component = orig_cmp
