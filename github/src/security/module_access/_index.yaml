@@ -12,30 +12,15 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.github:github
-    - kickside.github:endpoints
-    - kickside.github:setting_client_id
-    - kickside.github:setting_client_secret
-    - kickside.github:settings_block
-    - kickside.github.connection:github_connection
-    - kickside.github.connection:get_status
-    - kickside.github.connection:test_connection
-    - kickside.github.connection:discover_resources
-    - kickside.github.connection:delete
-    - kickside.github.pr_review:review_external_pr
-    - kickside.github.pr_review:block.review_external_pr
-    - kickside.github.source:pull_items
-    - kickside.github.source:pull_keys
-    - kickside.github.source:repo_items_source
-    - kickside.github.source:repo_items
-    - kickside.github.traits:reader
-    - kickside.github.traits:writer
-    - kickside.github.traits:manager
-    - kickside.github.traits:read_tool
-    - kickside.github.traits:write_tool
-    - kickside.github.traits:repo_read_tool
-    - kickside.github.traits:repo_write_tool
-    - kickside.github.ui:connect_view
+    - kickside.github:*
+    - kickside.github.repository:*
+    - kickside.github.client:*
+    - kickside.github.connection:*
+    - kickside.github.pr_review:*
+    - kickside.github.security:*
+    - kickside.github.source:*
+    - kickside.github.traits:*
+    - kickside.github.ui:*
     actions:
     - registry.get
     - registry.find
