@@ -381,6 +381,39 @@ local function define_tests()
                 test.is_true(errors.is(big_err, errors.INVALID), "response body too large must map to INVALID: " .. tostring(big_err))
             end)
         end)
+
+        test.it("returns the error carried by a 200 CopyObject answer", function()
+            with_mocks(base_conn(), function()
+                return {
+                    status_code = 200,
+                    headers = {},
+                    body = [[<?xml version="1.0" encoding="UTF-8"?>
+<Error><Code>InternalError</Code><Message>We encountered an internal error. Please try again.</Message><RequestId>656c76696e6727732072657175657374</RequestId></Error>]],
+                }, nil
+            end, function()
+                local res, err = service.copy_object("conn-1", { source_key = "staging/a.txt", dest_key = "staging/b.txt" })
+                test.is_nil(err)
+                test.is_false(res.success)
+                test.eq(res.error_code, "InternalError")
+                test.not_nil(res.error:find("We encountered an internal error", 1, true))
+            end)
+        end)
+
+        test.it("reports a failed object listing during discovery", function()
+            with_mocks(base_conn(), function()
+                return {
+                    status_code = 403,
+                    headers = {},
+                    body = "<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>",
+                }, nil
+            end, function()
+                local res, err = service.discover_resources("conn-1")
+                test.is_nil(err)
+                test.is_false(res.success)
+                test.is_nil(res.resources)
+                test.not_nil(res.error:find("AccessDenied", 1, true))
+            end)
+        end)
     end)
 end
 

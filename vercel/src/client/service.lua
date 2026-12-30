@@ -158,6 +158,16 @@ local function extract_pagination_next(data: any): number?
     return nil
 end
 
+-- Project pages continue with a token or a timestamp, both passed back as `from`.
+local function extract_project_cursor(data: any): string?
+    local pag = (data :: { [string]: any }).pagination
+    if type(pag) ~= "table" then return nil end
+    local next_page = (pag :: { [string]: any }).next
+    if type(next_page) == "number" then return string.format("%d", math.floor(next_page)) end
+    if type(next_page) == "string" and next_page ~= "" then return next_page end
+    return nil
+end
+
 local function normalize_user(data: any): { [string]: any }
     local root = type(data) == "table" and (data :: { [string]: any }) or {}
     local u = type(root.user) == "table" and (root.user :: { [string]: any }) or root
@@ -492,7 +502,7 @@ function M.list_projects(connection_id: any, args: any?, deadline: string?): (an
     local limit = clamp_int(a.limit, 20, 1, MAX_LIST_LIMIT)
     local res, r_err = M._api.list_projects(conn, {
         limit = limit,
-        until_ts = a["until"] or a.until_ts,
+        from = a.from,
         search = a.search,
     }, deadline)
     if not res then return nil, r_err end
@@ -513,25 +523,29 @@ function M.list_projects(connection_id: any, args: any?, deadline: string?): (an
     return {
         success = true,
         projects = out,
-        next_until = extract_pagination_next(res.data),
+        next_from = extract_project_cursor(res.data),
     }, nil
 end
 
 function M.discover_resources(connection_id: any, deadline: string?): (any?, error?)
-    local proj_res, err = M.list_projects(connection_id, { limit = 50 }, deadline)
-    if not proj_res then return nil, err end
-    if not proj_res.success then return proj_res, nil end
     local resources: { any } = {}
-    for _, p in ipairs(proj_res.projects or {}) do
-        resources[#resources + 1] = {
-            type = "vercel_project",
-            id = p.id,
-            name = p.name,
-            selectable = true,
-            framework = p.framework,
-            updated_at = p.updated_at,
-        }
-    end
+    local from: string? = nil
+    repeat
+        local proj_res, err = M.list_projects(connection_id, { limit = MAX_LIST_LIMIT, from = from }, deadline)
+        if not proj_res then return nil, err end
+        if not proj_res.success then return proj_res, nil end
+        for _, p in ipairs(proj_res.projects or {}) do
+            resources[#resources + 1] = {
+                type = "vercel_project",
+                id = p.id,
+                name = p.name,
+                selectable = true,
+                framework = p.framework,
+                updated_at = p.updated_at,
+            }
+        end
+        from = proj_res.next_from
+    until not from
     return { success = true, resources = resources }, nil
 end
 
@@ -674,8 +688,9 @@ function M.get_deployment_events(connection_id: any, args: any, deadline: string
     end
 
     local limit = clamp_int(a.limit, 100, 1, MAX_EVENTS)
+    -- One extra event tells whether the log continues past the limit.
     local res, r_err = M._api.get_deployment_events(conn, target_dep_id, {
-        limit = limit,
+        limit = limit + 1,
         direction = a.direction,
         builds = a.builds == true,
     }, deadline)
@@ -824,8 +839,18 @@ function M.redeploy(connection_id: any, args: any, deadline: string?): (any?, er
         caller_name = valid_name :: string
     end
 
+    local target: string? = nil
+    if type(a.target) == "string" and trim(a.target) ~= "" then
+        local t = trim(a.target):lower()
+        if not VALID_DEPLOY_TARGETS[t] then
+            return nil, errors.new({ kind = errors.INVALID, message = "target must be production or preview" })
+        end
+        target = t
+    end
+
     local project_name = caller_name
     local project_id: string? = nil
+    local source: { [string]: any }? = nil
     if type(a.project_id) == "string" and trim(a.project_id) ~= "" then
         local pref, p_err = url_guard.validate_project_ref(a.project_id, "project_id")
         if not pref then return nil, p_err end
@@ -838,6 +863,7 @@ function M.redeploy(connection_id: any, args: any, deadline: string?): (any?, er
         if v_err then return nil, v_err end
         if not target_project_id then return dep_or_fail, nil end
         project_id = target_project_id
+        source = dep_or_fail
         local existing_name = type(dep_or_fail) == "table" and trim((dep_or_fail :: { [string]: any }).name) or ""
         if caller_name ~= "" then
             if existing_name == "" or caller_name:lower() ~= existing_name:lower() then
@@ -845,9 +871,8 @@ function M.redeploy(connection_id: any, args: any, deadline: string?): (any?, er
             end
         end
         project_name = existing_name
-    elseif conn.allowed_projects or caller_name == "" then
-        -- Verify the source deployment belongs to an allowed project when allowlist is active,
-        -- or resolve its name when the caller omitted name.
+    elseif conn.allowed_projects or caller_name == "" or not target then
+        -- The source deployment supplies the allowlist check, the name and the target.
         local existing, ex_err = verify_deployment_in_allowlist(conn, dep_id :: string, deadline)
         if not existing then return nil, ex_err end
         if not existing.success then return existing, nil end
@@ -858,6 +883,7 @@ function M.redeploy(connection_id: any, args: any, deadline: string?): (any?, er
             end
         end
         project_name = existing_name
+        source = existing.deployment
         if existing.deployment.project_id then
             project_id = existing.deployment.project_id
         end
@@ -866,13 +892,9 @@ function M.redeploy(connection_id: any, args: any, deadline: string?): (any?, er
         return nil, errors.new({ kind = errors.INVALID, message = "Project name could not be determined for redeploy" })
     end
 
-    local target: string? = nil
-    if type(a.target) == "string" and trim(a.target) ~= "" then
-        local t = trim(a.target):lower()
-        if not VALID_DEPLOY_TARGETS[t] then
-            return nil, errors.new({ kind = errors.INVALID, message = "target must be production or preview" })
-        end
-        target = t
+    -- An omitted target creates a preview, which is also how a preview source reads.
+    if not target and source and source.target ~= "preview" then
+        target = source.target
     end
 
     local payload: { [string]: any } = {
@@ -1070,6 +1092,20 @@ function M.upsert_env_var(connection_id: any, args: any, deadline: string?): (an
     -- Never fabricate created metadata from caller input; require a valid object with key.
     if type(res.data) ~= "table" then
         return invalid_response(res.status_code, "Vercel upsert_env_var returned unexpected response shape"), nil
+    end
+    local failed = (res.data :: { [string]: any }).failed
+    if type(failed) == "table" and #failed > 0 then
+        local entry = type(failed[1]) == "table" and (failed[1] :: { [string]: any }).error or nil
+        local rejection = type(entry) == "table" and (entry :: { [string]: any }) or {}
+        local reason = url_guard.redact(tostring(rejection.message or ""), { conn.token, a.value })
+        return {
+            success = false,
+            status_code = res.status_code,
+            error_code = type(rejection.code) == "string" and rejection.code or nil,
+            error_kind = "request_failed",
+            error = "Vercel rejected the environment variable: " .. reason,
+            retryable = false,
+        }, nil
     end
     local raw_created = (res.data :: { [string]: any }).created or res.data
     if type(raw_created) ~= "table" or trim((raw_created :: { [string]: any }).key) == "" then

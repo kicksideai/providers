@@ -335,15 +335,6 @@ function M.put_r2_bucket_lifecycle(conn: any, account_id: string, bucket_name: s
     return send_request(conn, "PUT", path, nil, payload, deadline, r2_headers(jurisdiction))
 end
 
-function M.delete_r2_bucket_lifecycle(conn: any, account_id: string, bucket_name: string, jurisdiction: string?, deadline: string?): (any?, error?)
-    local aid, a_err = url_guard.validate_account_id(account_id)
-    if not aid then return nil, a_err end
-    local bname, b_err = url_guard.validate_bucket_name(bucket_name)
-    if not bname then return nil, b_err end
-    local path = "/accounts/" .. url_guard.encode_component(aid :: string) .. "/r2/buckets/" .. url_guard.encode_component(bname :: string) .. "/lifecycle"
-    return send_request(conn, "DELETE", path, nil, nil, deadline, r2_headers(jurisdiction))
-end
-
 function M.get_r2_bucket_custom_domains(conn: any, account_id: string, bucket_name: string, jurisdiction: string?, deadline: string?): (any?, error?)
     local aid, a_err = url_guard.validate_account_id(account_id)
     if not aid then return nil, a_err end
