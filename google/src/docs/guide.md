@@ -32,7 +32,7 @@ Implemented driver methods:
 
 - **Exact-ID access policies**: `kickside.google.security:module_access` and `module_runtime` enumerate exact resource IDs with zero wildcard grants and exclude private secrets and separately gated capabilities (`search_console_reader`, `sheets_importer`).
 - **Connection isolation**: every mailbox driver method validates caller `READ` access via `component.validate_access`, confirms `meta.provider == "google"`, hides unauthorized or foreign-provider connections as `NOT_FOUND`, and fails closed when Gmail scopes are missing.
-- **Egress protection and secret redaction**: every outbound mailbox HTTP function attaches service-only `deny_private_http` and `deny_plain_http` policies; the shared Google transport scrubs OAuth Bearer tokens and suppresses raw 5xx response bodies.
+- **Secret redaction**: the shared Google transport scrubs OAuth Bearer tokens and suppresses raw 5xx response bodies.
 
 ## Google Ads (REST API v26)
 

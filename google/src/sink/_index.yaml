@@ -57,9 +57,6 @@ entries:
         - kickside.google.security:ads_settings_read
         - kickside.google.security:ads_oauth_and_dev_token
         - kickside.google.security:ads_http_egress_policy
-        - kickside.google.security:deny_private_http
-        - kickside.google.security:deny_plain_http
-        - kickside.google.security:ads_deny_metadata_http
     meta:
       comment: kickside.data:writable.write for idempotent Google Ads campaign status and daily budget control (requires ads_access_mode = read_write).
     source: file://_fn_ads_campaign_control_write.lua

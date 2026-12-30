@@ -84,8 +84,7 @@ It implements all 7 canonical mailbox operations:
 Every mailbox driver entrypoint validates caller `READ` access through
 `component.validate_access`, confirms `meta.provider == "google"` (hiding
 unauthorized or foreign connections as `NOT_FOUND`), fails closed when Gmail
-scopes are missing, and attaches service-only `deny_private_http` and
-`deny_plain_http` egress policies.
+scopes are missing.
 
 ## Agent Traits
 

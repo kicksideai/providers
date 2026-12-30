@@ -1657,15 +1657,6 @@ local function define_tests()
             test.is_false(has_item(includes, "kickside.google.security:deny_private_http"))
             test.is_false(has_item(includes, "kickside.google.security:deny_plain_http"))
 
-            for _, pol_id in ipairs({
-                "kickside.google.security:deny_private_http",
-                "kickside.google.security:deny_plain_http",
-            }) do
-                local pe = assert(registry.get(pol_id), "missing " .. pol_id)
-                test.is_true(pe.meta.private == true, pol_id .. " must be private")
-                test.is_true(pe.meta.service_only == true, pol_id .. " must be service_only")
-            end
-
             for _, fn_id in ipairs({
                 "kickside.google.mailbox:describe",
                 "kickside.google.mailbox:list_folders",
@@ -1677,8 +1668,8 @@ local function define_tests()
             }) do
                 local entry = assert(registry.get(fn_id), "missing " .. fn_id)
                 local pols = entry.data and entry.data.security and entry.data.security.policies or {}
-                test.is_true(has_item(pols, "kickside.google.security:deny_private_http"), fn_id .. " missing deny_private_http")
-                test.is_true(has_item(pols, "kickside.google.security:deny_plain_http"), fn_id .. " missing deny_plain_http")
+                test.is_false(has_item(pols, "kickside.google.security:deny_private_http"), fn_id .. " restricts private addresses")
+                test.is_false(has_item(pols, "kickside.google.security:deny_plain_http"), fn_id .. " restricts plain HTTP")
             end
 
             local doc = assert(registry.get("kickside.google.docs:guide"))

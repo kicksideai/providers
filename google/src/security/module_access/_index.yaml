@@ -324,49 +324,6 @@ entries:
     - field: resource
       operator: matches
       value: '^https://googleads\.googleapis\.com(:443)?/v[0-9]+/'
-- name: ads_deny_metadata_http
-  kind: security.policy
-  meta: {private: true, service_only: true}
-  policy:
-    actions: http_client.request
-    resources:
-    - 'https://169.254.*'
-    - 'http://169.254.*'
-    - 'https://100.100.100.200*'
-    - 'http://100.100.100.200*'
-    - 'https://[::ffff:100.100.100.200]*'
-    - 'http://[::ffff:100.100.100.200]*'
-    - 'https://[::ffff:6464:64c8]*'
-    - 'http://[::ffff:6464:64c8]*'
-    - 'https://[fd00:ec2::254]*'
-    - 'http://[fd00:ec2::254]*'
-    - 'https://[fe80:*'
-    - 'http://[fe80:*'
-    - 'https://[::ffff:169.254.*'
-    - 'http://[::ffff:169.254.*'
-    - 'https://[::ffff:a9fe:*'
-    - 'http://[::ffff:a9fe:*'
-    - 'https://[::169.254.*'
-    - 'http://[::169.254.*'
-    - 'https://[::a9fe:*'
-    - 'http://[::a9fe:*'
-    - 'https://[64:ff9b::169.254.*'
-    - 'http://[64:ff9b::169.254.*'
-    - 'https://[64:ff9b::a9fe:*'
-    - 'http://[64:ff9b::a9fe:*'
-    - 'https://[64:ff9b:1::*'
-    - 'http://[64:ff9b:1::*'
-    - 'https://[0:0:0:0:0:ffff:*'
-    - 'http://[0:0:0:0:0:ffff:*'
-    - 'https://metadata.google.internal*'
-    - 'http://metadata.google.internal*'
-    - 'https://metadata.azure.internal*'
-    - 'http://metadata.azure.internal*'
-    - 'https://metadata.goog*'
-    - 'http://metadata.goog*'
-    - 'https://instance-data*'
-    - 'http://instance-data*'
-    effect: deny
 - name: user_security_scope
   kind: ns.requirement
   default: kickside.security.groups:members
@@ -386,25 +343,4 @@ entries:
   policy:
     resources: '*'
     actions: http_client.private_ip
-    effect: deny
-- name: deny_private_http
-  kind: security.policy
-  meta: {private: true, service_only: true}
-  groups: []
-  policy:
-    resources: '*'
-    actions:
-    - http_client.private_ip
-    - http_client.insecure_tls
-    - http_client.unix_socket
-    effect: deny
-- name: deny_plain_http
-  kind: security.policy
-  meta: {private: true, service_only: true}
-  groups: []
-  policy:
-    resources:
-    - 'http://*'
-    actions:
-    - http_client.request
     effect: deny

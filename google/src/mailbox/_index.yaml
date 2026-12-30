@@ -38,8 +38,6 @@ entries:
     kind: function.lua
     security: &mailbox_http_security
       policies:
-        - kickside.google.security:deny_private_http
-        - kickside.google.security:deny_plain_http
     source: file://handlers.lua
     method: describe
     imports:
