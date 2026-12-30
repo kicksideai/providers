@@ -20,7 +20,6 @@ M.RATE_LIMIT_BACKOFF_MS = 60000
 -- Result.error_kind values on a failed request.
 M.ERROR_CONNECTION = "connection"
 M.ERROR_INVALID_REQUEST = "invalid_request"
-M.ERROR_INVALID_RESPONSE = "invalid_response"
 M.ERROR_TRANSPORT = "transport"
 M.ERROR_UNAUTHORIZED = "unauthorized"
 M.ERROR_FORBIDDEN = "forbidden"
@@ -58,7 +57,6 @@ type Conn = {
     token: string?,
     header: string?,
     oauth_conn: any?,
-    deadline: string?,
 }
 
 M.Result = Result

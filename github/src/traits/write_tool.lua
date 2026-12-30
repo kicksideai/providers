@@ -75,7 +75,7 @@ end
 local function update_body(args: Args): (any?, string?)
     local body: { [string]: any } = {}
     if trim(args.title) ~= "" then body.title = trim(args.title) end
-    if type(args.body) == "string" then body.body = trim(args.body) end
+    if trim(args.body) ~= "" then body.body = trim(args.body) end
     if trim(args.state) ~= "" then
         local state = trim(args.state)
         if state ~= "open" and state ~= "closed" then return nil, "state must be open or closed" end
@@ -130,7 +130,7 @@ local function handler(args: Args): any
     end
 
     if not result then return nil, request_err end
-    if not result.success then return tool_result.domain_error(result.error, M._output.sanitize(result)) end
+    if not result.success then return tool_result.domain_error(result.error, result) end
     return tool_result.ok(M._output.sanitize(result.data))
 end
 
