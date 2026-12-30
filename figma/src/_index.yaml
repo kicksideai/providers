@@ -7,7 +7,7 @@ entries:
     readme: file://README.md
     meta:
       title: KickSide Figma
-      comment: Figma REST API v1 connector with canonical kickside/oauth persistence and token refresh, Personal Access Token (X-Figma-Token) support, typed kickside.figma:client contract, read-only default, allowed_file_keys scoping, approval-gated comment & reaction tools, 3 pullable design sources with reconcile, an at_most_once writable comment sink, and secret-isolated Webhooks v2 passcode verification.
+      comment: Figma REST API v1 connector with canonical kickside/oauth persistence and token refresh, Personal Access Token (X-Figma-Token) support, typed kickside.figma:client contract, read-only default, allowed_file_keys scoping, approval-gated comment & reaction tools, 3 pullable design sources, an at_most_once writable comment sink, and secret-isolated Webhooks v2 passcode verification.
 
   - name: env_storage
     kind: ns.requirement

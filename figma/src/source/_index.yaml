@@ -6,7 +6,7 @@ entries:
   - name: pull_core
     kind: library.lua
     meta:
-      comment: Shared kickside.data:pullable and reconcile.pull_keys implementation for all 3 Figma sources (figma_project_files, figma_file_comments, figma_team_components).
+      comment: Shared kickside.data:pullable and reconcile.pull_keys implementation for the Figma sources (figma_project_files, figma_file_comments, figma_team_components).
     source: file://pull_core.lua
     modules: [ctx, time]
     imports:
@@ -33,7 +33,6 @@ entries:
   - { name: pull_file_comments, kind: function.lua, security: *source_security, source: file://pull.lua, method: file_comments, imports: *pull_imports }
   - { name: pull_team_components, kind: function.lua, security: *source_security, source: file://pull.lua, method: team_components, imports: *pull_imports }
 
-  - { name: pull_project_files_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: project_files_keys, imports: *pull_imports }
   - { name: pull_file_comments_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: file_comments_keys, imports: *pull_imports }
   - { name: pull_team_components_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: team_components_keys, imports: *pull_imports }
 
@@ -42,7 +41,7 @@ entries:
     meta:
       title: Figma Project Files
       icon: tabler:brand-figma
-      comment: Pull Figma files from a team or project incrementally by last_modified with allowed_file_keys scoping and key reconciliation.
+      comment: Pull Figma files from a team or project incrementally by last_modified with allowed_file_keys scoping.
       provider: figma
       group: Design
     contracts:
@@ -84,11 +83,9 @@ entries:
     meta:
       type: kickside.automation.port
       title: Figma Project Files
-      comment: Stream Figma files from a team or project with fixed-width UTC RFC3339NANO last_modified versions and key reconciliation.
+      comment: Stream Figma files from a team or project with fixed-width UTC RFC3339NANO last_modified versions.
       icon: tabler:brand-figma
     binding: kickside.figma.source:figma_project_files_source
-    reconcile:
-      pull_keys: kickside.figma.source:pull_project_files_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker
