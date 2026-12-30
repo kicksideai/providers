@@ -188,6 +188,12 @@ local function define_tests()
             test.eq(#filtered.records, 1)
         end)
 
+        test.it("searches for text that holds two dots", function()
+            local result = tool(rep, rep_id, "list_tool", { object = "Account",
+                filters = { { field = "Name", operator = "contains", value = ".." } } })
+            test.eq(#result.records, 0, tostring(result.error))
+        end)
+
         test.it("says which objects a person cannot see", function()
             local result = tool(rep, rep_id, "describe_tool", { object = "Opportunity" })
             test.is_false(result.success)

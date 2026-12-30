@@ -88,17 +88,6 @@ local function relations(described: any, visible: any, fields: { string }): { st
     return out
 end
 
-local function valid_next_records_url(url: any): string?
-    if type(url) ~= "string" or url == "" then return nil end
-    if url:find("[%c%s#\\]") or url:find("://", 1, true) or url:sub(1, 2) == "//" or url:find("@", 1, true) or url:find("..", 1, true) then
-        return nil
-    end
-    if not url:match("^/services/data/v%d+%.%d+/query/[%w%-%._~%%]+$") then
-        return nil
-    end
-    return url
-end
-
 -- Runs a query and follows the next-page link until `count` rows are read.
 local function rows(s: any, text: string, count: integer): ({ any }?, error?)
     local page, err = s.data("/query/?q=" .. (text:gsub("[^%w%-%_%.%~]", function(c: string): string
@@ -108,11 +97,7 @@ local function rows(s: any, text: string, count: integer): ({ any }?, error?)
     while page do
         for _, row in ipairs(page.records) do out[#out + 1] = record(row) end
         if page.done or #out >= count then return out, nil end
-        local next_url = valid_next_records_url(page.nextRecordsUrl)
-        if not next_url then
-            return nil, failure.new("invalid", "Salesforce returned an invalid nextRecordsUrl")
-        end
-        page, err = s.get(next_url)
+        page, err = s.get(page.nextRecordsUrl)
     end
     return nil, err
 end
