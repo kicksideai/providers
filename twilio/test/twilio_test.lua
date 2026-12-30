@@ -64,18 +64,19 @@ local function define_tests()
                 request = function(method: string, url: string, opts: any)
                     seen_auth = opts.headers["Authorization"]
                     test.eq(method, "GET")
-                    test.eq(url, "https://api.twilio.com/2010-04-01/Accounts/" .. TEST_ACCT .. ".json")
                     test.eq(opts.max_response_body, 10 * 1024 * 1024)
-                    return {
-                        status_code = 200,
-                        url = url,
-                        body = json.encode({
-                            sid = TEST_ACCT,
-                            friendly_name = "Acme Prod",
-                            status = "active",
-                            type = "Full",
-                        }),
-                    }, nil
+                    if seen_auth == "Basic " .. base64.encode(TEST_ACCT .. ":demo-auth-token") then
+                        return {
+                            status_code = 200,
+                            url = url,
+                            body = json.encode({ sid = TEST_ACCT, friendly_name = "Acme Prod", status = "active", type = "Full" }),
+                        }, nil
+                    end
+                    -- Standard API keys are refused the /Accounts resource.
+                    if url ~= "https://api.twilio.com/2010-04-01/Accounts/" .. TEST_ACCT .. "/Messages.json?PageSize=1" then
+                        return { status_code = 401, url = url, body = '{"code":20003,"message":"Authenticate","status":401}' }, nil
+                    end
+                    return { status_code = 200, url = url, body = '{"messages":[],"page_size":1,"next_page_uri":null}' }, nil
                 end,
             }
             local tc, tc_err = service.test_connection("c1")
@@ -714,6 +715,56 @@ local function define_tests()
             api._capacity = saved_cap
             service._component = saved_cmp
             url_guard._endpoints = saved_ep
+        end)
+        test.it("counts the SMS body limit in characters and reports a write that may have happened as non-retryable", function()
+            local saved_http, saved_cap, saved_cmp, saved_ep = api._http, api._capacity, service._component, url_guard._endpoints
+            url_guard._endpoints = nil
+            api._capacity = stub_capacity()
+            local cfg = {
+                account_sid = TEST_ACCT,
+                auth_token = "demo-auth-token",
+                access_mode = "read_write",
+                from_number = "+14155550100",
+            }
+            service._component = mock_component_with(cfg)
+            local function answer(status: number?, body: string?)
+                api._http = {
+                    request = function(_m: string, url: string)
+                        if not status then
+                            return nil, errors.new({ kind = errors.TIMEOUT, message = "request timed out" })
+                        end
+                        return { status_code = status, url = url, body = body }, nil
+                    end,
+                }
+            end
+            local function send(body: string): (any, any)
+                return service.send_sms("c1", { to = "+14155550199", body = body, confirm = true })
+            end
+
+            answer(201, json.encode({ sid = TEST_SM, status = "queued" }))
+            local sent, sent_err = send(string.rep("é", 1600))
+            local _, long_err = send(string.rep("é", 1601))
+
+            local conn = { account_sid = TEST_ACCT, auth_token = "demo-auth-token", auth_method = "auth_token" }
+            answer(nil, nil)
+            local _, post_err = api.send_sms(conn, { { "To", "+14155550199" } })
+            local _, get_err = api.get_account(conn)
+            answer(502, "")
+            local bad_gateway = send("hi")
+            answer(201, "")
+            local empty = send("hi")
+            answer(201, "{}")
+            local shapeless = send("hi")
+            api._http, api._capacity, service._component, url_guard._endpoints = saved_http, saved_cap, saved_cmp, saved_ep
+
+            test.is_nil(sent_err)
+            test.is_true(sent.success)
+            test.is_true(errors.is(long_err, errors.INVALID))
+            test.eq(post_err:retryable(), false)
+            test.eq(get_err:retryable(), true)
+            test.eq(bad_gateway.retryable, false)
+            test.eq(empty.retryable, false)
+            test.eq(shapeless.retryable, false)
         end)
     end)
 end
