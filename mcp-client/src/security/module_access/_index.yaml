@@ -42,6 +42,9 @@ entries:
     - kickside.mcp_client.oauth:provider
     - kickside.mcp_client.oauth:connection
     - kickside.mcp_client.oauth:connector
+    - kickside.mcp_client.oauth:init
+    - kickside.mcp_client.oauth:callback
+    - kickside.mcp_client.oauth:refresh
     actions:
     - registry.get
     - registry.find

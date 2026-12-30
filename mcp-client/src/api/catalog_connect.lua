@@ -75,12 +75,8 @@ local function create_from_preset(component_api: any, mcp_client: any, catalog_a
         end
         local probe, probe_err = instance:test_connection({})
         if probe_err or (type(probe) == "table" and probe.success == false) then
-            logger:warn("mcp catalog connect verification failed", {
-                component_id = component_id,
-                error = tostring(probe_err or (probe and probe.error) or "connection test failed"),
-            })
             pcall(function() service:delete({ component_id = component_id }) end)
-            return nil, "Connection verification failed.", http.STATUS.BAD_REQUEST
+            return nil, tostring(probe_err or (probe and probe.error) or "connection test failed"), http.STATUS.BAD_REQUEST
         end
         tool_count = probe and probe.details and probe.details.tool_count or 0
     end

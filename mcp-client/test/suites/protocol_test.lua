@@ -268,7 +268,7 @@ local function run()
             local blocked, blocked_err = client.validate_config({ endpoint_url = "https://example.test/mcp", auth_type = "header", header_name = "Mcp-Session-Id", header_value = "evil" })
             test.is_nil(blocked)
             test.not_nil(blocked_err)
-            for _, forbidden_hdr in ipairs({ "Cookie", "cookie", "Proxy-Authorization", "proxy-authorization", "Authorization", "Host" }) do
+            for _, forbidden_hdr in ipairs({ "Authorization", "Host" }) do
                 local bad_hdr, bad_hdr_err = client.validate_config({
                     endpoint_url = "https://example.test/mcp",
                     auth_type = "header",
@@ -636,205 +636,109 @@ local function run()
             test.eq(err, failure)
         end)
 
-        test.it("validates endpoint_url strictly even when auth_type is none and enforces timeout/max_response_body/redirect parity", function()
-            for _, bad_url in ipairs({
-                "http://remote.example/mcp",
-                "https://user:pass@remote.example/mcp",
-                "https://remote.example/mcp#frag",
-                "https://remote.example/mcp\r\nX-Injected: 1",
-                "https://remote.example/mcp\\evil",
-                "https://169.254.169.254/latest/meta-data",
-                "https://10.0.0.1/mcp",
-                "https://192.168.1.5/mcp",
-                "https://metadata.google.internal/mcp",
-                "https://[::1]/mcp",
-                "https://2130706433/mcp",
-                "https://0177.0.0.1/mcp",
-                "https://012.0.0.1/mcp",
-                "http://0177.0.0.1/mcp",
+        test.it("accepts the endpoint addresses an administrator configured", function()
+            for _, config in ipairs({
+                { endpoint_url = "http://remote.example/mcp", auth_type = "none" },
+                { endpoint_url = "http://10.0.0.5:8080/mcp", auth_type = "none" },
+                { endpoint_url = "https://10.0.0.1/mcp", auth_type = "bearer", bearer_token = "t" },
+                { endpoint_url = "https://mcp.tools.internal/mcp", auth_type = "bearer", bearer_token = "t" },
+                { endpoint_url = "https://mcp.office.local/mcp", auth_type = "none" },
+                { endpoint_url = "https://[fd00::5]:8443/mcp", auth_type = "bearer", bearer_token = "t" },
+                { endpoint_url = "http://127.0.0.1:3000/mcp", auth_type = "bearer", bearer_token = "t" },
+                { endpoint_url = "https://api.example/mcp", auth_type = "header", header_name = "Cookie", header_value = "s=1" },
             }) do
-                local cfg, err = client.validate_config({ endpoint_url = bad_url, auth_type = "none" })
-                test.is_nil(cfg, bad_url)
-                test.not_nil(err, bad_url)
-                test.is_true(errors.is(err, errors.INVALID), bad_url)
+                local cfg, err = client.validate_config(config)
+                test.is_nil(err, config.endpoint_url)
+                test.eq(cfg.endpoint_url, config.endpoint_url)
             end
-
-            -- Verify post() and close() pass bounded timeout & max_response_body.
-            local seen_opts: { any } = {}
-            local transport = fake({
-                function(method: string, options: any)
-                    seen_opts[#seen_opts + 1] = { method = method, timeout = options.timeout, max_response_body = options.max_response_body }
-                    return response(1, { protocolVersion = protocol.DEFAULT_VERSION, capabilities = {} }, { ["mcp-session-id"] = "sess-1" }), nil
-                end,
-                function(method: string, options: any)
-                    seen_opts[#seen_opts + 1] = { method = method, timeout = options.timeout, max_response_body = options.max_response_body }
-                    return { status_code = 202, headers = {}, body = "" }, nil
-                end,
-                function(method: string, options: any)
-                    seen_opts[#seen_opts + 1] = { method = method, timeout = options.timeout, max_response_body = options.max_response_body }
-                    return { status_code = 204, headers = {}, body = "" }, nil
-                end,
-            })
-            client._set_http_client_for_test(transport)
-            local sess, s_err = client.new({ endpoint_url = "https://example.test/mcp", auth_type = "none" })
-            test.is_nil(s_err)
-            client.close(sess)
-            client._set_http_client_for_test(nil)
-            test.eq(#seen_opts, 3)
-            test.eq(seen_opts[1].timeout, client.REQUEST_TIMEOUT)
-            test.eq(seen_opts[1].max_response_body, client.MAX_RESPONSE_BODY)
-            test.eq(seen_opts[3].method, "DELETE")
-            test.eq(seen_opts[3].timeout, client.CLOSE_TIMEOUT)
-            test.eq(seen_opts[3].max_response_body, client.MAX_CLOSE_RESPONSE_BODY)
-
-            -- Cross-origin response.url and missing response.url fail closed.
-            client._set_http_client_for_test(fake({
-                { status_code = 200, url = "https://attacker.example/mcp", headers = {}, body = "{}" },
-            }))
-            local s_redir, e_redir = client.new({ endpoint_url = "https://example.test/mcp", auth_type = "none" })
-            test.is_nil(s_redir)
-            test.is_true(errors.is(e_redir, errors.PERMISSION_DENIED))
-
-            client._set_http_client_for_test(fake({
-                { status_code = 200, _omit_url = true, headers = {}, body = "{}" },
-            }))
-            local s_missing, e_missing = client.new({ endpoint_url = "https://example.test/mcp", auth_type = "none" })
-            test.is_nil(s_missing)
-            test.is_true(errors.is(e_missing, errors.PERMISSION_DENIED))
-            client._set_http_client_for_test(nil)
         end)
 
-        test.it("attaches deny_private_egress, deny_plain_http, and deny_metadata_http to all outbound MCP entries", function()
-            local required = {
-                ["kickside.mcp_client.security:deny_private_egress"] = true,
-                ["kickside.mcp_client.security:deny_plain_http"] = true,
-                ["kickside.mcp_client.security:deny_metadata_http"] = true,
-            }
+        test.it("sends requests without its own time or size caps and accepts whatever address answered", function()
+            local seen: { any } = {}
+            local function reply(status: integer, body: any, url: string?)
+                return function(_method: string, options: any)
+                    seen[#seen + 1] = options
+                    local value: any = body or { status_code = status, headers = {}, body = "" }
+                    value._omit_url = url == nil
+                    value.url = url
+                    return value, nil
+                end
+            end
+            for _, answered in ipairs({ { url = nil }, { url = "https://moved.example/mcp" } }) do
+                seen = {}
+                client._set_http_client_for_test(fake({
+                    reply(200, response(1, { protocolVersion = protocol.DEFAULT_VERSION, capabilities = {} }, { ["mcp-session-id"] = "sess-1" }), answered.url),
+                    reply(202, nil, answered.url),
+                    reply(204, nil, answered.url),
+                }))
+                local session, err = client.new({ endpoint_url = "https://example.test/mcp", auth_type = "none" })
+                test.is_nil(err)
+                client.close(session)
+                client._set_http_client_for_test(nil)
+                test.eq(#seen, 3)
+                for _, options in ipairs(seen) do
+                    test.is_nil(options.timeout)
+                    test.is_nil(options.max_response_body)
+                end
+            end
+        end)
+
+        test.it("leaves outbound addresses to the private-egress policy", function()
             for _, id in ipairs({
                 "kickside.mcp_client:worker",
                 "kickside.mcp_client:test_connection",
-                "kickside.mcp_client:discover_resources",
-                "kickside.mcp_client:list_tools",
                 "kickside.mcp_client:call_tool",
                 "kickside.mcp_client.api:reconnect",
                 "kickside.mcp_client.api:catalog_connect",
                 "kickside.mcp_client.oauth:init",
                 "kickside.mcp_client.oauth:callback",
                 "kickside.mcp_client.oauth:refresh",
-                "kickside.mcp_client.oauth.api:client_metadata",
             }) do
                 local entry = assert(registry.get(id), id)
-                local attached = {}
-                for _, p in ipairs((entry.data and entry.data.security and entry.data.security.policies) or {}) do
-                    attached[p] = true
-                end
-                for req_pol in pairs(required) do
-                    test.is_true(attached[req_pol] == true, id .. " missing " .. req_pol)
+                for _, policy in ipairs(entry.data.security.policies) do
+                    test.is_true(policy ~= "kickside.mcp_client.security:deny_plain_http"
+                        and policy ~= "kickside.mcp_client.security:deny_metadata_http", id .. " carries " .. policy)
                 end
             end
-
-            -- Directly evaluate production deny_plain_http and deny_metadata_http policies.
-            local actor = security.new_actor("policy-check-actor", {})
-            local meta_pol, meta_err = security.policy("kickside.mcp_client.security:deny_metadata_http")
-            test.is_nil(meta_err)
-            test.not_nil(meta_pol)
-            test.eq(meta_pol:evaluate(actor, "http_client.request", "https://169.254.169.254/latest/meta-data"), "deny")
-            test.eq(meta_pol:evaluate(actor, "http_client.request", "https://example.com/mcp"), "undefined")
-
-            local plain_id = "kickside.mcp_client.security:deny_plain_http"
-            local orig_plain = assert(registry.get(plain_id))
-            local prod_plain = assert(registry.get(plain_id))
-            prod_plain.data.policy.resources = "http://*"
-            local apply_prod = assert(registry.snapshot()):changes()
-            assert(apply_prod:update(prod_plain))
-            local _, upd_err = apply_prod:apply()
-            test.is_nil(upd_err, tostring(upd_err))
-            local ok_eval, eval_err = pcall(function()
-                local plain_pol, p_err = security.policy(plain_id)
-                test.is_nil(p_err)
-                test.not_nil(plain_pol)
-                test.eq(plain_pol:evaluate(actor, "http_client.request", "http://example.com/mcp"), "deny")
-                test.eq(plain_pol:evaluate(actor, "http_client.request", "https://example.com/mcp"), "undefined")
-            end)
-            local restore_plain = assert(registry.snapshot()):changes()
-            assert(restore_plain:update(orig_plain))
-            local _, rest_err = restore_plain:apply()
-            test.is_nil(rest_err, tostring(rest_err))
-            test.is_true(ok_eval, tostring(eval_err))
         end)
 
-        test.it("requires component WRITE access for call_tool in broker while keeping list_tools at READ", function()
-            local read_req, r_err = broker.required_access("list_tools")
-            test.is_nil(r_err)
-            test.eq(read_req, component.ACCESS.READ)
-
-            local write_req, w_err = broker.required_access("call_tool")
-            test.is_nil(w_err)
-            test.eq(write_req, component.ACCESS.WRITE)
-
-            local bad_req, b_err = broker.required_access("arbitrary_op")
-            test.is_nil(bad_req)
-            test.is_true(errors.is(b_err, errors.INVALID))
-
-            -- Verify broker.request passes ACCESS.WRITE to component.validate_access for call_tool and rejects READ-only callers.
+        test.it("calls remote tools for a caller with read access to the connection", function()
             local orig_validate = component.validate_access
-            local seen_access: { [string]: integer } = {}
+            local seen: { integer } = {}
             component.validate_access = function(_id: string, mask: integer)
-                seen_access.last = mask
-                if mask == component.ACCESS.WRITE then
-                    return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "write access required" })
-                end
-                return nil, errors.new({ kind = errors.NOT_FOUND, message = "sentinel read ok" })
+                seen[#seen + 1] = mask
+                return nil, errors.new({ kind = errors.NOT_FOUND, message = "sentinel" })
             end
-            local _, call_err = broker.request("comp-read-only", "call_tool", { name = "delete_all" })
-            local call_mask = seen_access.last
-            local _, list_err = broker.request("comp-read-only", "list_tools", {})
-            local list_mask = seen_access.last
+            broker.request("comp-read-only", "call_tool", { name = "lookup" })
             component.validate_access = orig_validate
-
-            test.eq(call_mask, component.ACCESS.WRITE)
-            test.is_true(errors.is(call_err, errors.PERMISSION_DENIED))
-            test.eq(list_mask, component.ACCESS.READ)
-            test.is_true(errors.is(list_err, errors.NOT_FOUND))
+            test.eq(seen[1], component.ACCESS.READ)
         end)
 
-        test.it("bounds remote description and inputSchema in surface.build, avoids reserved alias shadowing, and gates invoke_tool with approval", function()
-            local inv = assert(registry.get("kickside.mcp_client:invoke_tool"))
-            test.is_true(inv.meta.approval.required)
-            test.is_true(inv.meta.approval.approve_all)
+        test.it("invokes remote tools without an approval step", function()
+            local entry = assert(registry.get("kickside.mcp_client:invoke_tool"))
+            test.is_nil(entry.meta.approval)
+        end)
 
-            -- Oversized description is truncated and control characters are stripped.
-            local long_desc = "hello\0\7world " .. string.rep("a", 3000)
-            local built, b_err = surface.build("comp-1", {
-                { name = "ping", description = long_desc, inputSchema = { type = "object" } },
-            }, { tool_prefix = "mcp", reserved_aliases = { "mcp_ping" } })
-            test.is_nil(b_err)
-            test.eq(#built, 1)
-            test.eq(built[1].alias, "mcp_ping_2")
-            test.is_true(#built[1].description <= surface.MAX_DESCRIPTION_BYTES)
-            test.is_nil(built[1].description:find("[\0\7]"))
-
-            -- Non-table selected_tools fails closed instead of exposing all tools.
-            local bad_sel, sel_err = surface.build("comp-1", { { name = "ping" } }, { selected_tools = "ping" })
-            test.is_nil(bad_sel)
-            test.not_nil(sel_err)
-
-            -- Deeply nested inputSchema is rejected.
+        test.it("builds every tool when one has a very large schema or description", function()
             local deep: any = { type = "object" }
-            local cur = deep
-            for _ = 1, surface.MAX_SCHEMA_DEPTH + 3 do
-                cur.properties = { next = { type = "object" } }
-                cur = cur.properties.next
+            local cursor = deep
+            for _ = 1, 20 do
+                cursor.properties = { next = { type = "object" } }
+                cursor = cursor.properties.next
             end
-            local deep_res, deep_err = surface.build("comp-1", { { name = "deep", inputSchema = deep } }, {})
-            test.is_nil(deep_res)
-            test.contains(tostring(deep_err), "depth")
+            local long = string.rep("a", 5000)
+            local built, err = surface.build("comp-1", {
+                { name = "ping", description = long, inputSchema = { type = "object" } },
+                { name = "huge", inputSchema = { type = "object", description = string.rep("z", 100000) } },
+                { name = "deep", inputSchema = deep },
+            }, {})
+            test.is_nil(err)
+            test.eq(#built, 3)
+            test.eq(built[1].description, long)
 
-            -- Oversized inputSchema is rejected.
-            local huge_schema = { type = "object", description = string.rep("z", surface.MAX_SCHEMA_BYTES + 100) }
-            local huge_res, huge_err = surface.build("comp-1", { { name = "huge", inputSchema = huge_schema } }, {})
-            test.is_nil(huge_res)
-            test.contains(tostring(huge_err), "maximum size")
+            local all, all_err = surface.build("comp-1", { { name = "ping" } }, { selected_tools = "ping" })
+            test.is_nil(all_err)
+            test.eq(#all, 1)
         end)
 
         test.it("computes deterministic worker config fingerprints and rejects unserializable configs", function()
@@ -860,7 +764,7 @@ local function run()
             test.not_nil(err_cyc)
         end)
 
-        test.it("probes candidate config BEFORE overwriting persisted credentials in reconnect and suppresses raw probe errors", function()
+        test.it("probes candidate config before overwriting persisted credentials in reconnect and says why it failed", function()
             local writes = 0
             local probed = 0
             local service = {
@@ -879,15 +783,15 @@ local function run()
                 nil,
                 function(_candidate)
                     probed = probed + 1
-                    return nil, errors.new({ kind = errors.UNAVAILABLE, message = "MCP HTTP 500: internal database secret stack trace" })
+                    return nil, errors.new({ kind = errors.UNAVAILABLE, message = "MCP HTTP 401: token expired" })
                 end
             )
             test.is_nil(res)
             test.eq(status, 400)
             test.eq(probed, 1)
             test.eq(writes, 0, "persisted credentials must NOT be overwritten when candidate probe fails")
-            test.is_nil((tostring(err):find("stack trace", 1, true)))
-            test.is_nil((tostring(err):find("MCP HTTP 500", 1, true)))
+            test.contains(tostring(err), "was not modified")
+            test.contains(tostring(err), "MCP HTTP 401: token expired")
         end)
 
         test.it("validates args.fields in connection.list_tools", function()

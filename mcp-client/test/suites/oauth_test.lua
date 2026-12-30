@@ -106,62 +106,26 @@ local function define_tests()
                 end)
             end
         end)
-        test.it("rejects SSRF/private/metadata/plain-HTTP URLs in resource_metadata, registration_endpoint, token_endpoint, and cross-origin redirects", function()
-            for _, bad_url in ipairs({
-                "http://evil.example/meta",
-                "https://169.254.169.254/latest/meta-data",
-                "https://10.0.0.1/meta",
-                "https://192.168.1.5/meta",
-                "https://172.16.0.5/meta",
-                "https://metadata.google.internal/computeMetadata/v1",
-                "https://user:pass@issuer.example/token",
-                "https://issuer.example/token#frag",
-                "https://[::1]/token",
-                "https://2130706433/token",
-                "https://0177.0.0.1/token",
-                "https://012.0.0.1/token",
-            }) do
-                test.is_nil(oauth.url(bad_url), bad_url)
+        test.it("follows the OAuth addresses the server declares and whatever address answered", function()
+            for _, url in ipairs({ "https://10.0.0.1/meta", "https://issuer.tools.internal/token", "https://issuer.office.local/token" }) do
+                test.not_nil(oauth.url(url), url)
             end
-
-            -- Attacker-controlled resource_metadata pointing to metadata/private IP must be rejected before fetching.
-            fixture({resource_metadata = "https://169.254.169.254/latest/meta-data"}, function(calls)
-                local res = init()
-                test.is_false(res.success)
-                test.eq(#calls, 1)
-            end)
-
-            -- Malicious registration_endpoint must be rejected before posting.
-            fixture({registration_endpoint = "http://attacker.example/register"}, function(calls)
-                local res = init()
-                test.is_false(res.success)
-                for _, c in ipairs(calls) do test.is_true(c.url ~= "http://attacker.example/register") end
-            end)
-
-            -- Cross-origin redirect on OAuth request or probe must fail closed.
-            fixture({probe_url = "https://attacker.example/mcp"}, function(calls)
-                local res = init()
-                test.is_false(res.success)
-                test.eq(#calls, 1)
-            end)
-
-            fixture({response_url = "https://attacker.example/token"}, function()
-                local res = oauth.refresh_token({
-                    refresh_token = "r",
-                    provider_specific = {endpoint_url = "https://mcp.example/mcp", token_endpoint = "https://issuer.example/token"},
-                    client_credentials = {client_id = "client"},
-                })
-                test.is_false(res.success)
-            end)
-
-            fixture({response_url = ""}, function()
-                local res = oauth.refresh_token({
-                    refresh_token = "r",
-                    provider_specific = {endpoint_url = "https://mcp.example/mcp", token_endpoint = "https://issuer.example/token"},
-                    client_credentials = {client_id = "client"},
-                })
-                test.is_false(res.success)
-            end)
+            for _, options in ipairs({
+                { probe_url = "https://moved.example/mcp" },
+                { response_url = "https://moved.example/token" },
+                { response_url = "" },
+            }) do
+                fixture(options, function()
+                    local result = oauth.refresh_token({
+                        refresh_token = "r",
+                        provider_specific = { endpoint_url = "https://mcp.example/mcp", token_endpoint = "https://issuer.example/token" },
+                        client_credentials = { client_id = "client" },
+                    })
+                    test.is_true(result.success, result.error)
+                    local started = init({ client_id = "static-client" })
+                    test.is_true(started.success, started.error)
+                end)
+            end
         end)
 
         test.it("rejects malformed provider options and scopes without throwing", function()

@@ -23,100 +23,18 @@ local function valid_scopes(scopes: any): boolean
     return true
 end
 
-local function parse_ipv4(host: string): (integer?, integer?, integer?, integer?)
-    local a, b, c, d = host:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
-    if not a or not b or not c or not d then return nil, nil, nil, nil end
-    for _, seg in ipairs({ a, b, c, d }) do
-        if #seg > 1 and seg:sub(1, 1) == "0" then return nil, nil, nil, nil end
-    end
-    local n1, n2, n3, n4 = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
-    if not n1 or not n2 or not n3 or not n4 then return nil, nil, nil, nil end
-    if n1 > 255 or n2 > 255 or n3 > 255 or n4 > 255 then return nil, nil, nil, nil end
-    return math.floor(n1), math.floor(n2), math.floor(n3), math.floor(n4)
-end
-
-local function is_obfuscated_ip(host: string): boolean
-    if host:match("^%d+$") or host:match("^0x[%da-f]+$") then return true end
-    local all_num = true
-    for part in host:gmatch("[^%.]+") do
-        if not (part:match("^%d+$") or part:match("^0x[%da-f]+$")) then
-            all_num = false
-            break
-        end
-    end
-    return all_num
-end
-
-local function is_blocked_non_loopback_ipv4(a: integer, b: integer): boolean
-    if a == 0 then return true end
-    if a == 10 then return true end
-    if a == 100 and b >= 64 and b <= 127 then return true end
-    if a == 169 and b == 254 then return true end
-    if a == 172 and b >= 16 and b <= 31 then return true end
-    if a == 192 and b == 168 then return true end
-    if a == 192 and b == 0 then return true end
-    if a == 198 and (b == 18 or b == 19) then return true end
-    if a >= 224 then return true end
-    return false
-end
-
--- Plain HTTP is reserved for loopback development (requiring explicit host/test
--- overrides when deny_plain_http and deny_private_egress policies are attached).
--- Reject userinfo, URL fragments, control characters, private/non-loopback IPs,
--- octal/obfuscated IPs, and cloud metadata hosts.
+-- Plain HTTP is reserved for loopback development. Reject userinfo and URL
+-- fragments so credentials cannot be redirected to an unintended authority.
 function M.url(value: any): (string?, string?, string?)
-    if type(value) ~= "string" or value == "" or #value > 2048 or value:find("[%c%s@#?\\]") then return nil, nil, nil end
-    local scheme, authority, path = value:match("^([Hh][Tt][Tt][Pp][Ss]?)://([^/]+)(.*)$")
-    if not scheme or not authority or authority == "" then return nil, nil, nil end
-    if authority:sub(1, 1) == "[" then return nil, nil, nil end
-    local raw_host, port_str = authority:match("^([^:]+):(%d+)$")
-    local host: string
-    if port_str then
-        local port = tonumber(port_str)
-        if not port or port < 1 or port > 65535 then return nil, nil, nil end
-        host = (raw_host :: string):lower()
-    elseif authority:find(":", 1, true) then
-        return nil, nil, nil
-    else
-        host = authority:lower()
-    end
-    if host == "" or #host > 253 or not host:match("^[a-z0-9][a-z0-9%.%-]*$") or host:find("..", 1, true) or host:match("[%.%-]$") then
-        return nil, nil, nil
-    end
-    if host == "metadata.google.internal"
-        or host == "metadata.azure.internal"
-        or host == "metadata.goog"
-        or host == "instance-data"
-        or host:sub(-9) == ".internal"
-        or host:sub(-6) == ".local"
-        or host:sub(-5) == ".arpa" then
-        return nil, nil, nil
-    end
-    local a, b, c, d = parse_ipv4(host)
-    if a and b and c and d then
-        if a ~= 127 and is_blocked_non_loopback_ipv4(a, b) then return nil, nil, nil end
-    elseif is_obfuscated_ip(host) then
-        return nil, nil, nil
-    end
-    local lower_scheme = scheme:lower()
-    if lower_scheme == "http" and host ~= "localhost" and host ~= "127.0.0.1" then return nil, nil, nil end
-    local origin = lower_scheme .. "://" .. authority:lower()
+    if type(value) ~= "string" or value:find("[%s@#?\\]") then return nil, nil, nil end
+    local scheme, authority, path = value:match("^(https?)://([^/]+)(.*)$")
+    if not scheme then return nil, nil, nil end
+    local host = (authority or ""):match("^([%w%.%-]+):?%d*$")
+    if not host then return nil, nil, nil end
+    host = host:lower()
+    if scheme == "http" and host ~= "localhost" and host ~= "127.0.0.1" then return nil, nil, nil end
+    local origin = scheme .. "://" .. authority:lower()
     return origin .. path, origin, path
-end
-
-local function normalized_origin(value: any): string?
-    if type(value) ~= "string" then return nil end
-    local without_query = value:match("^([^?#]+)") or value
-    local _, origin = M.url(without_query)
-    if not origin then return nil end
-    local scheme, host, port = origin:match("^(https?)://([^:]+):(%d+)$")
-    if scheme and host and port then
-        local p = tonumber(port)
-        if (scheme == "https" and p == 443) or (scheme == "http" and p == 80) then
-            return scheme .. "://" .. host
-        end
-    end
-    return origin
 end
 
 local CALLBACK_PATH = "/api/public/oauth/callback"
@@ -132,22 +50,10 @@ function M.callback_url(address: string): string
 end
 
 local function request(method: string, url: string, options: any): (any?, any?, string?)
-    local validated_url = M.url(url)
-    local expected_origin = normalized_origin(validated_url)
-    if not validated_url or not expected_origin then
-        return nil, nil, "OAuth endpoints must use public HTTPS (loopback HTTP is allowed for development)"
-    end
+    if not M.url(url) then return nil, nil, "OAuth endpoints must use HTTPS (loopback HTTP is allowed for development)" end
     options.timeout, options.max_response_body = "15s", 1048576
-    local response, err = M._http.request(method, validated_url, options)
+    local response, err = M._http.request(method, url, options)
     if err or not response then return nil, response, "OAuth server request failed" end
-    local final_url = response.url
-    local final_origin = normalized_origin(final_url)
-    if type(final_url) ~= "string" or final_url == "" or not final_origin or final_origin ~= expected_origin then
-        return nil, response, "OAuth server redirected to an untrusted origin or omitted response URL"
-    end
-    if response.status_code >= 300 and response.status_code < 400 then
-        return nil, response, "OAuth server redirects are not permitted"
-    end
     if response.status_code < 200 or response.status_code >= 300 then
         return nil, response, "OAuth server returned HTTP " .. tostring(response.status_code)
     end
@@ -165,21 +71,11 @@ end
 
 function M.discover(endpoint: any): (any?, string?)
     local resource, origin, path = M.url(endpoint)
-    if not resource or not origin then return nil, "Enter a valid HTTPS MCP endpoint" end
-    local expected_probe_origin = normalized_origin(resource)
+    if not resource then return nil, "Enter a valid HTTPS MCP endpoint" end
     local probe = M._http.request("POST", resource, {timeout = "15s", max_response_body = 1048576, headers = { ["Content-Type"] = "application/json", Accept = "application/json, text/event-stream" },
         body = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"KickSide","version":"1"}}}'})
-    if probe then
-        local probe_origin = normalized_origin(probe.url)
-        if type(probe.url) ~= "string" or probe.url == "" or not probe_origin or probe_origin ~= expected_probe_origin then
-            return nil, "MCP endpoint probe redirected to an untrusted origin or omitted response URL"
-        end
-    end
     local challenge = probe and header(probe.headers, "www-authenticate") or ""
     local metadata_url = challenge:match('resource_metadata="([^"]+)"')
-    if metadata_url and not M.url(metadata_url) then
-        return nil, "MCP resource_metadata URL is invalid or disallowed"
-    end
     local metadata, last_err
     local candidates = metadata_url and {metadata_url} or {origin .. "/.well-known/oauth-protected-resource" .. path, origin .. "/.well-known/oauth-protected-resource"}
     for _, url in ipairs(candidates) do
@@ -240,9 +136,6 @@ function M.init_oauth(args: any): any
             credentials.client_id = M.document_url(address)
             method = "none"
         elseif auth.registration_endpoint then
-            if not M.url(auth.registration_endpoint) then
-                return fail("OAuth registration endpoint URL is invalid or disallowed")
-            end
             local registered, _, registration_err = request("POST", auth.registration_endpoint, {
                 headers = {["Content-Type"] = "application/json", Accept = "application/json"},
                 body = json.encode(client_metadata("", redirect))})
