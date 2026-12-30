@@ -527,40 +527,157 @@ local function define_tests()
             end)
         end)
 
-        test.it("rejects redirects, fails closed on malformed 200 JSON, and avoids raw 5xx upstream bodies", function()
+        test.it("answers from a reply that carries no final URL and reports a 3xx as an API error", function()
             local cfg = { api_key = stub_key, access_mode = "read_write", max_hourly_usd = "1.0" }
 
-            -- HTTP 302 redirect -> PERMISSION_DENIED
+            with_mocks(cfg, function()
+                return { status_code = 200, url = false, body = json.encode({ pods = { { id = "pod-1" } } }) }, nil
+            end, function()
+                local r, e = service.list_pods("conn-1", {})
+                test.is_nil(e)
+                test.eq(r.pods[1].id, "pod-1")
+            end)
+
             with_mocks(cfg, function()
                 return { status_code = 302, body = "" }, nil
             end, function()
                 local r, e = service.list_pods("conn-1", {})
-                test.is_nil(r)
-                test.not_nil(e)
-                test.eq(e:kind(), errors.PERMISSION_DENIED)
+                test.is_nil(e)
+                test.is_false(r.success)
+                test.eq(r.error, "RunPod API error (HTTP 302)")
             end)
+        end)
 
-            -- Cross-origin reply.url redirect -> PERMISSION_DENIED
-            with_mocks(cfg, function()
-                return { status_code = 200, url = "https://evil.example/v2/pods", body = "{}" }, nil
-            end, function()
-                local r, e = service.list_pods("conn-1", {})
-                test.is_nil(r)
-                test.not_nil(e)
-                test.eq(e:kind(), errors.PERMISSION_DENIED)
-            end)
-
-            -- Missing or empty reply.url -> fail closed with PERMISSION_DENIED
-            for _, missing_url in ipairs({ false, "" }) do
-                with_mocks(cfg, function()
-                    return { status_code = 200, url = missing_url, body = "{}" }, nil
+        test.it("requests the configured endpoint_api origin over plain http and on a private host", function()
+            local cfg = { api_key = stub_key, access_mode = "read_only" }
+            for _, origin in ipairs({ "http://10.0.0.5:8080/runpod", "https://192.168.1.20", "http://runpod-proxy.internal:9000" }) do
+                local saved = api._endpoints
+                api._endpoints = { get = function() return origin .. "/" end }
+                local seen: string? = nil
+                with_mocks(cfg, function(_method, url)
+                    seen = url
+                    return { status_code = 200, body = json.encode({ pods = {} }) }, nil
                 end, function()
                     local r, e = service.list_pods("conn-1", {})
-                    test.is_nil(r)
-                    test.not_nil(e)
-                    test.eq(e:kind(), errors.PERMISSION_DENIED)
+                    api._endpoints = saved
+                    test.is_nil(e)
+                    test.is_true(r.success)
+                    test.eq(seen, origin .. "/v2/pods")
+                end)
+                api._endpoints = saved
+            end
+        end)
+
+        test.it("reads, stops, starts, and terminates pods when the stored max_hourly_usd is unreadable", function()
+            for _, bad_cap in ipairs({ "abc", "0", -1, "$0.65" }) do
+                local cfg = { api_key = stub_key, access_mode = "read_write", max_hourly_usd = bad_cap }
+                local posts = 0
+                with_mocks(cfg, function(method)
+                    if method == "POST" then posts = posts + 1 end
+                    return { status_code = 200, body = json.encode({ id = "pod-1", pods = {} }) }, nil
+                end, function()
+                    local tc, tc_err = service.test_connection("conn-1")
+                    test.is_nil(tc_err)
+                    test.is_true(tc.success)
+                    test.is_nil(tc.max_hourly_usd)
+
+                    for _, call in ipairs({ service.get_pod, service.stop_pod, service.start_pod, service.terminate_pod }) do
+                        local r, e = call("conn-1", { pod_id = "pod-1" })
+                        test.is_nil(e)
+                        test.is_true(r.success)
+                    end
+
+                    local before = posts
+                    local created, c_err = service.create_pod("conn-1", { name = "p", image = "img:1", gpu_type_id = "gpu" })
+                    test.is_nil(created)
+                    test.eq(c_err:kind(), errors.INVALID)
+                    test.is_true(tostring(c_err):find("max_hourly_usd", 1, true) ~= nil)
+                    test.eq(posts, before)
                 end)
             end
+        end)
+
+        test.it("discovers the lists a restricted key may read and names the refused ones", function()
+            local cfg = { api_key = stub_key, access_mode = "read_only" }
+            local bodies = {
+                ["/v2/pods"] = { pods = { { id = "pod-1", name = "p1" } } },
+                ["/v2/serverless"] = { endpoints = { { id = "ep-1", name = "e1" } } },
+                ["/v2/templates"] = { templates = { { id = "tpl-1", name = "t1" } } },
+                ["/v2/network-volumes"] = { networkVolumes = { { id = "nv-1", name = "v1" } } },
+            }
+            local kinds = {
+                ["/v2/pods"] = "runpod_pod",
+                ["/v2/serverless"] = "runpod_endpoint",
+                ["/v2/templates"] = "runpod_template",
+                ["/v2/network-volumes"] = "runpod_network_volume",
+            }
+            local function replier(refused: { [string]: boolean })
+                return function(_method: string, url: string)
+                    for path, body in pairs(bodies) do
+                        if url:find(path, 1, true) then
+                            if refused[path] then
+                                return { status_code = 403, body = json.encode({ error = "forbidden" }) }, nil
+                            end
+                            return { status_code = 200, body = json.encode(body) }, nil
+                        end
+                    end
+                    return { status_code = 404, body = "{}" }, nil
+                end
+            end
+
+            for path, kind in pairs(kinds) do
+                with_mocks(cfg, replier({ [path] = true }), function()
+                    local disc, err = service.discover_resources("conn-1")
+                    test.is_nil(err)
+                    test.is_true(disc.success)
+                    test.eq(#disc.resources, 3)
+                    for _, row in ipairs(disc.resources) do test.neq(row.type, kind) end
+                    test.eq(#disc.unavailable, 1)
+                    test.eq(disc.unavailable[1].type, kind)
+                    test.eq(disc.unavailable[1].status_code, 403)
+                    test.is_true(tostring(disc.unavailable[1].error):find("forbidden", 1, true) ~= nil)
+                end)
+            end
+
+            with_mocks(cfg, replier({}), function()
+                local disc = service.discover_resources("conn-1")
+                test.eq(#disc.resources, 4)
+                test.is_nil(disc.unavailable)
+            end)
+
+            local all = {}
+            for path in pairs(kinds) do all[path] = true end
+            with_mocks(cfg, replier(all), function()
+                local disc, err = service.discover_resources("conn-1")
+                test.is_nil(err)
+                test.is_false(disc.success)
+                test.eq(disc.status_code, 403)
+            end)
+        end)
+
+        test.it("validates resource IDs and redacts credentials", function()
+            test.eq(api.validate_id("pod_abc-123_XYZ", "pod_id"), "pod_abc-123_XYZ")
+            for _, bad in ipairs({ "", "../admin", "pod/123", "pod?x=1", "pod#frag", "pod with space", "pod%2f123", string.rep("a", 65) }) do
+                local out, id_err = api.validate_id(bad, "pod_id")
+                test.is_nil(out, "must reject id: " .. bad)
+                test.eq(id_err:kind(), errors.INVALID)
+            end
+
+            local fake_key = "rpa_" .. "test0000FAKE1234567890"
+            local custom_key = "custom-secret-" .. "99887766"
+            local b64_tok = "abc+def/ghi=="
+            local raw = "auth failed: BEARER " .. b64_tok .. " and Bearer " .. fake_key .. " and key=" .. custom_key .. " extra=rpa_anotherFAKEtoken99\nAuthorization: Basic Zm9vOmJhcg=="
+            local clean = api.redact(raw, { custom_key })
+            for _, secret in ipairs({ fake_key, custom_key, b64_tok, "Zm9vOmJhcg==", "rpa_anotherFAKEtoken99" }) do
+                test.is_true(clean:find(secret, 1, true) == nil)
+            end
+            test.is_true(clean:find("[REDACTED]", 1, true) ~= nil)
+            local ml = api.redact("Authorization:\nnext_line_kept", {})
+            test.is_true(ml:find("next_line_kept", 1, true) ~= nil, "redaction must not cross newlines: " .. ml)
+        end)
+
+        test.it("fails closed on malformed 200 JSON and avoids raw 5xx upstream bodies", function()
+            local cfg = { api_key = stub_key, access_mode = "read_write", max_hourly_usd = "1.0" }
 
             -- HTTP 200 with malformed HTML/JSON -> UNAVAILABLE (never silent empty list)
             with_mocks(cfg, function(_method, _url, opts)
@@ -598,7 +715,7 @@ local function define_tests()
             end)
         end)
 
-        test.it("follows next_cursor pagination and propagates errors in discover_resources", function()
+        test.it("follows next_cursor pagination in discover_resources", function()
             local cfg = { api_key = stub_key, access_mode = "read_only" }
             with_mocks(cfg, function(_method, url)
                 if url:find("/v2/pods", 1, true) then
@@ -627,21 +744,6 @@ local function define_tests()
                 test.eq(#disc.resources, 2)
                 test.eq(disc.resources[1].id, "pod-1")
                 test.eq(disc.resources[2].id, "pod-2")
-            end)
-
-            -- Failure on /serverless must NOT be silently dropped
-            with_mocks(cfg, function(_method, url)
-                if url:find("/v2/pods", 1, true) then
-                    return { status_code = 200, body = json.encode({ pods = {} }) }, nil
-                elseif url:find("/v2/serverless", 1, true) then
-                    return { status_code = 500, body = "boom" }, nil
-                end
-                return { status_code = 200, body = "{}" }, nil
-            end, function()
-                local disc, err = service.discover_resources("conn-1")
-                test.is_nil(err)
-                test.is_false(disc.success)
-                test.eq(disc.status_code, 500)
             end)
         end)
 

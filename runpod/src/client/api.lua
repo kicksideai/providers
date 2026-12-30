@@ -1,16 +1,19 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- RunPod REST API v2 client (https://api.runpod.io/v2) with GraphQL fallback
 -- (https://api.runpod.io/graphql) for GPU catalog metadata and pricing.
--- Enforces strict HTTPS:443 origin allowlist, bounded responses, configurable
--- timeouts, and zero API key leakage.
+-- Requests go to the configured kickside.runpod:endpoint_api origin, with bounded
+-- responses, configurable timeouts, and API key redaction.
 
 local http_client = require("http_client")
 local json = require("json")
 local time = require("time")
-local url_guard = require("url_guard")
+local endpoints = require("endpoints")
 
 local M = {}
 M._http = http_client
+M._endpoints = endpoints
+
+M.API_ORIGIN = "https://api.runpod.io"
 
 M.MAX_RESPONSE_BYTES = 1024 * 1024
 M.DEFAULT_TIMEOUT_SECONDS = 30
@@ -32,6 +35,72 @@ query GpuTypesQuery {
   }
 }
 ]]
+
+local ENDPOINTS_ENTRY = "kickside.runpod:endpoints"
+
+local function trim(v: any): string
+    if type(v) ~= "string" then return "" end
+    return (v:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function invalid(msg: string): error
+    return errors.new({ kind = errors.INVALID, message = msg })
+end
+
+function M.api_origin(): string
+    local configured = trim(M._endpoints.get(ENDPOINTS_ENTRY, "api")):gsub("/+$", "")
+    if configured ~= "" then return configured end
+    return M.API_ORIGIN
+end
+
+-- Strict resource ID validation: ^[A-Za-z0-9_-]{1,64}$
+function M.validate_id(raw: any, label: string): (string?, error?)
+    if type(raw) ~= "string" then
+        return nil, invalid(label .. " must be a string")
+    end
+    local v = trim(raw)
+    if #v < 1 or #v > 64 then
+        return nil, invalid(label .. " must be between 1 and 64 characters")
+    end
+    if not v:match("^[A-Za-z0-9_%-]+$") then
+        return nil, invalid(label .. " contains disallowed characters (allowed: A-Z, a-z, 0-9, _, -)")
+    end
+    return v, nil
+end
+
+function M.validate_datacenter_id(raw: any): (string?, error?)
+    local v = trim(raw)
+    if v == "" then return nil, nil end
+    if #v > 32 or not v:match("^[A-Za-z0-9_%-]+$") then
+        return nil, invalid("Invalid RunPod datacenter ID")
+    end
+    return v, nil
+end
+
+function M.encode_component(s: string): string
+    return (s:gsub("[^%w%-%_%.%~]", function(c: string): string
+        return string.format("%%%02X", string.byte(c))
+    end))
+end
+
+-- Defensively redacts the caller's exact API key, any rpa_* token, and any
+-- Bearer credential header value before returning errors or details.
+function M.redact(text: any, secrets: { string }?): string
+    local out = tostring(text or "")
+    if type(secrets) == "table" then
+        for _, s in ipairs(secrets) do
+            if type(s) == "string" and #s >= 4 then
+                local esc = s:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1")
+                out = out:gsub(esc, "[REDACTED]")
+            end
+        end
+    end
+    out = out:gsub("[Bb][Ee][Aa][Rr][Ee][Rr][ \t]+[^%s\"';,%)%]}]+", "Bearer [REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn][ \t]*:[ \t]*)([^%s\"';,%)%]}]+[ \t]+[^%s\"';,%)%]}]+)", "%1[REDACTED]")
+    out = out:gsub("([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn][ \t]*:[ \t]*)([^%s\"';,%)%]}]+)", "%1[REDACTED]")
+    out = out:gsub("rpa_[A-Za-z0-9_%-]+", "[REDACTED]")
+    return out
+end
 
 local function clamp_timeout_seconds(v: any): number
     local n = tonumber(v)
@@ -57,9 +126,6 @@ local function resolve_timeout(conn: any, deadline: string?): string?
 end
 
 local function send_request(conn: any, method: string, url: string, body: any?, deadline: string?): (any?, error?)
-    local safe_url, u_err = url_guard.validate_url(url)
-    if not safe_url then return nil, u_err end
-
     local api_key = type(conn) == "table" and type(conn.api_key) == "string" and conn.api_key or ""
     if api_key == "" then
         return nil, errors.new({ kind = errors.INVALID, message = "RunPod connection is missing an API key" })
@@ -90,14 +156,14 @@ local function send_request(conn: any, method: string, url: string, body: any?, 
         headers["Content-Type"] = "application/json"
     end
 
-    local reply, req_err = M._http.request(method, safe_url :: string, opts)
+    local reply, req_err = M._http.request(method, url, opts)
     if req_err then
         if errors.is(req_err, errors.PERMISSION_DENIED) then
             return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod request blocked by outbound security policy" })
         end
         return nil, errors.new({
             kind = errors.UNAVAILABLE,
-            message = "RunPod transport failed: " .. url_guard.redact(tostring(req_err), secrets),
+            message = "RunPod transport failed: " .. M.redact(tostring(req_err), secrets),
         })
     end
     if not reply then
@@ -105,22 +171,6 @@ local function send_request(conn: any, method: string, url: string, body: any?, 
     end
 
     local status = tonumber(reply.status_code) or 0
-    if status >= 300 and status < 400 then
-        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirects are not permitted" })
-    end
-    if type(reply.url) ~= "string" or reply.url == "" then
-        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API response is missing final URL" })
-    end
-    local expected_origin = url_guard.origin_of(safe_url)
-    local final_origin = url_guard.origin_of(reply.url)
-    if not expected_origin or not final_origin or final_origin ~= expected_origin then
-        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirected to a different origin" })
-    end
-    local _, final_err = url_guard.validate_url(reply.url)
-    if final_err then
-        return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "RunPod API redirected to a blocked endpoint" })
-    end
-
     local raw = type(reply.body) == "string" and (reply.body :: string) or ""
 
     local parsed: any = nil
@@ -151,7 +201,7 @@ local function send_request(conn: any, method: string, url: string, body: any?, 
         local pt = parsed :: { [string]: any }
         local detail = pt.error or pt.message or pt.detail
         if type(detail) == "string" and detail ~= "" then
-            err_msg = err_msg .. ": " .. url_guard.redact(detail, secrets):sub(1, 240)
+            err_msg = err_msg .. ": " .. M.redact(detail, secrets):sub(1, 240)
         end
     end
 
@@ -166,30 +216,30 @@ local function query_string(params: { [string]: string? }): string
     local parts: { string } = {}
     for k, v in pairs(params) do
         if type(v) == "string" and v ~= "" then
-            parts[#parts + 1] = url_guard.encode_component(k) .. "=" .. url_guard.encode_component(v)
+            parts[#parts + 1] = M.encode_component(k) .. "=" .. M.encode_component(v)
         end
     end
     table.sort(parts)
     return table.concat(parts, "&")
 end
 
+local function rest_url(path: string): string
+    return M.api_origin() .. "/v2" .. path
+end
+
 function M.rest_get(conn: any, path: string, params: { [string]: string? }?, deadline: string?): (any?, error?)
     local qs = params and query_string(params) or ""
-    local url, u_err = url_guard.build_rest_url(path, qs ~= "" and qs or nil)
-    if not url then return nil, u_err end
-    return send_request(conn, "GET", url :: string, nil, deadline)
+    local url = rest_url(path)
+    if qs ~= "" then url = url .. "?" .. qs end
+    return send_request(conn, "GET", url, nil, deadline)
 end
 
 function M.rest_post(conn: any, path: string, body: any?, deadline: string?): (any?, error?)
-    local url, u_err = url_guard.build_rest_url(path, nil)
-    if not url then return nil, u_err end
-    return send_request(conn, "POST", url :: string, body, deadline)
+    return send_request(conn, "POST", rest_url(path), body, deadline)
 end
 
 function M.rest_delete(conn: any, path: string, deadline: string?): (any?, error?)
-    local url, u_err = url_guard.build_rest_url(path, nil)
-    if not url then return nil, u_err end
-    return send_request(conn, "DELETE", url :: string, nil, deadline)
+    return send_request(conn, "DELETE", rest_url(path), nil, deadline)
 end
 
 function M.list_pods(conn: any, cursor: string?, deadline: string?): (any?, error?)
@@ -197,7 +247,7 @@ function M.list_pods(conn: any, cursor: string?, deadline: string?): (any?, erro
 end
 
 function M.get_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
-    local id, err = url_guard.validate_id(pod_id, "pod_id")
+    local id, err = M.validate_id(pod_id, "pod_id")
     if not id then return nil, err end
     return M.rest_get(conn, "/pods/" .. (id :: string), nil, deadline)
 end
@@ -207,19 +257,19 @@ function M.create_pod(conn: any, payload: { [string]: any }, deadline: string?):
 end
 
 function M.start_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
-    local id, err = url_guard.validate_id(pod_id, "pod_id")
+    local id, err = M.validate_id(pod_id, "pod_id")
     if not id then return nil, err end
     return M.rest_post(conn, "/pods/" .. (id :: string) .. "/action", { action = "start" }, deadline)
 end
 
 function M.stop_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
-    local id, err = url_guard.validate_id(pod_id, "pod_id")
+    local id, err = M.validate_id(pod_id, "pod_id")
     if not id then return nil, err end
     return M.rest_post(conn, "/pods/" .. (id :: string) .. "/action", { action = "stop" }, deadline)
 end
 
 function M.terminate_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
-    local id, err = url_guard.validate_id(pod_id, "pod_id")
+    local id, err = M.validate_id(pod_id, "pod_id")
     if not id then return nil, err end
     return M.rest_delete(conn, "/pods/" .. (id :: string), deadline)
 end
@@ -264,7 +314,7 @@ function M.list_gpu_types(conn: any, count: number?, include_availability: boole
         return res, nil
     end
 
-    local gql, g_err = send_request(conn, "POST", url_guard.graphql_url(), { query = GPU_TYPES_QUERY }, deadline)
+    local gql, g_err = send_request(conn, "POST", M.api_origin() .. "/graphql", { query = GPU_TYPES_QUERY }, deadline)
     if not gql then return nil, g_err end
     if not gql.success then return gql, nil end
     local data = type(gql.data) == "table" and (gql.data :: { [string]: any }) or {}
@@ -272,7 +322,7 @@ function M.list_gpu_types(conn: any, count: number?, include_availability: boole
         local first = data.errors[1]
         local msg = type(first) == "table" and tostring(first.message or "GraphQL error") or "GraphQL error"
         local api_key = type(conn) == "table" and type(conn.api_key) == "string" and conn.api_key or ""
-        return { success = false, status_code = 502, error = "RunPod GraphQL error: " .. url_guard.redact(msg, { api_key }) }, nil
+        return { success = false, status_code = 502, error = "RunPod GraphQL error: " .. M.redact(msg, { api_key }) }, nil
     end
     local inner = type(data.data) == "table" and (data.data :: { [string]: any }) or {}
     return {
