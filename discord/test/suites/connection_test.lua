@@ -67,10 +67,10 @@ local function define_tests()
 
                 local padded = "   " .. string.rep("x", types.MESSAGE_MAX_LENGTH - 1) .. "   "
                 local rp = connection.send_reply({ resource_id = "chan-1", content = padded })
-                test.is_nil(tostring(rp.error):find("exceeds", 1, true))
+                test.is_nil((tostring(rp.error):find("exceeds", 1, true)))
 
                 local ru = connection.update_reply({ resource_id = "chan-1", message_ref = "m1", content = padded })
-                test.is_nil(tostring(ru.error):find("exceeds", 1, true))
+                test.is_nil((tostring(ru.error):find("exceeds", 1, true)))
             end)
         end)
 
