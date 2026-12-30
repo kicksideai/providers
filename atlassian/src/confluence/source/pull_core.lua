@@ -251,7 +251,8 @@ function M.pull_keys(req: any, deps: Deps?): (any?, error?)
     local limit = tonumber(req.limit) or DEFAULT_LIMIT
     if limit < 1 then limit = 1 end
     if limit > MAX_LIMIT then limit = MAX_LIMIT end
-    local cursor: any = type(req.cursor) == "table" and req.cursor or { start = 0 }
+    -- A key listing pages in creation order, which edits leave unchanged.
+    local cursor: any = type(req.cursor) == "table" and req.cursor.order == "created" and req.cursor or { start = 0 }
     local start: integer = math.floor(tonumber(cursor.start) or 0) :: integer
     local token = type(cursor.next_page_token) == "string" and cursor.next_page_token ~= "" and cursor.next_page_token or nil
 
@@ -259,7 +260,7 @@ function M.pull_keys(req: any, deps: Deps?): (any?, error?)
         "space = " .. cql_quote(trim(config.space_key)),
         "type = " .. (content_type :: string),
         "status = current",
-    }, " AND ") .. " ORDER BY lastmodified ASC"
+    }, " AND ") .. " ORDER BY created ASC"
 
     local res, search_err = search_page(api, conn, cql, limit, cursor)
     if search_err then return nil, search_err end
@@ -282,7 +283,7 @@ function M.pull_keys(req: any, deps: Deps?): (any?, error?)
         return {
             success = true,
             keys = keys,
-            next_cursor = { next_page_token = next_token },
+            next_cursor = { next_page_token = next_token, order = "created" },
             has_more = true,
             retry_after_ms = #keys == 0 and 0 or nil,
         }
@@ -291,7 +292,7 @@ function M.pull_keys(req: any, deps: Deps?): (any?, error?)
         return {
             success = true,
             keys = keys,
-            next_cursor = { start = ns },
+            next_cursor = { start = ns, order = "created" },
             has_more = true,
             retry_after_ms = #keys == 0 and 0 or nil,
         }
@@ -299,7 +300,7 @@ function M.pull_keys(req: any, deps: Deps?): (any?, error?)
     return {
         success = true,
         keys = keys,
-        next_cursor = { start = 0 },
+        next_cursor = { start = 0, order = "created" },
         has_more = false,
     }
 end

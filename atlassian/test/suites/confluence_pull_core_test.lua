@@ -115,6 +115,28 @@ local function define_tests()
             test.not_nil(page.next_cursor)
         end)
 
+        test.it("lists keys by creation and restarts a listing saved under another order", function()
+            for _, saved in ipairs({ { start = 2 }, { next_page_token = "old" } }) do
+                local seen: any = {}
+                local fake: any = {
+                    connect = function(): (any, any?) return {}, nil end,
+                    search = function(_conn: any, cql: string, _limit: integer?, start_at: integer?, token: string?): any
+                        seen[#seen + 1] = { cql = cql, start_at = start_at, token = token }
+                        return { success = true, data = { start = start_at, size = 1, totalSize = 3, results = {
+                            { id = tostring((start_at or 0) + 1), title = "Page" } } } }
+                    end,
+                }
+                local request: any = { config = { connection_id = "c", space_key = "DOC" }, cursor = saved, limit = 1 }
+                local first = core.pull_keys(request, { transport = fake, confluence = fake })
+                test.eq(seen[1].start_at, 0)
+                test.is_nil(seen[1].token)
+                test.is_true(seen[1].cql:find("ORDER BY created ASC", 1, true) ~= nil, seen[1].cql)
+                request.cursor = first.next_cursor
+                core.pull_keys(request, { transport = fake, confluence = fake })
+                test.eq(seen[2].start_at, 1)
+            end
+        end)
+
         test.it("follows cursor-based _links.next tokens in pull and pull_keys", function()
             local seen: { any } = {}
             local fake: any = {

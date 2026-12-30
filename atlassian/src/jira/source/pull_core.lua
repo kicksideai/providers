@@ -182,10 +182,12 @@ local function pull_page(req: any, deps: Deps?, keys_only: boolean): (any?, erro
     if cerr and errors.is(cerr, errors.PERMISSION_DENIED) then return nil, cerr end
     if cerr or not conn then return data_error.connection(tostring(cerr or "no connection")) end
 
+    -- A key listing pages in creation order, which edits leave unchanged.
+    if keys_only and cursor.order ~= "created" then cursor = {} end
     local start_at: integer = (tonumber(cursor.start_at) or 0) :: integer
     local query: string
     if keys_only then
-        query = type(cursor.query_jql) == "string" and cursor.query_jql or ("(" .. scoped_jql(config) .. ") ORDER BY updated ASC")
+        query = type(cursor.query_jql) == "string" and cursor.query_jql or ("(" .. scoped_jql(config) .. ") ORDER BY created ASC")
     else
         local since: string? = nil
         if type(config.backfill_since) == "string" then since = config.backfill_since end
@@ -213,7 +215,7 @@ local function pull_page(req: any, deps: Deps?, keys_only: boolean): (any?, erro
 
     local hw = keys_only and nil or max_version(cursor.hw, items)
     local has_more = false
-    local next_cursor: any = keys_only and { start_at = 0 } or { phase = "live", start_at = 0, hw = hw }
+    local next_cursor: any = keys_only and { start_at = 0, order = "created" } or { phase = "live", start_at = 0, hw = hw }
 
     if conn.deployment == "server" then
         local total = tonumber((data :: any).total)
@@ -229,7 +231,7 @@ local function pull_page(req: any, deps: Deps?, keys_only: boolean): (any?, erro
         if server_more then
             has_more = true
             next_cursor = keys_only
-                and { start_at = next_start, query_jql = query }
+                and { start_at = next_start, query_jql = query, order = "created" }
                 or { phase = cursor.phase or "backfill", start_at = next_start, hw = hw, query_jql = query }
         end
     else
@@ -243,7 +245,7 @@ local function pull_page(req: any, deps: Deps?, keys_only: boolean): (any?, erro
             end
             has_more = true
             next_cursor = keys_only
-                and { next_page_token = next_token, query_jql = query }
+                and { next_page_token = next_token, query_jql = query, order = "created" }
                 or { phase = cursor.phase or "backfill", next_page_token = next_token, hw = hw, query_jql = query }
         end
     end
