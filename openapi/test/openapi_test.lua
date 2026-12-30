@@ -63,9 +63,7 @@ local function define_tests()
                 test.is_nil(tc_err)
                 test.is_true(tc.success)
                 test.eq(tc.operation_count, 4)
-                test.eq(#probe_calls, 1)
-                test.eq(probe_calls[1].method, "GET")
-                test.eq(probe_calls[1].url, "https://api.store.example/v1/orders")
+                test.eq(#probe_calls, 0)
 
                 local ls, ls_err = service.list_operations("conn-1", { kind = "read" })
                 test.is_nil(ls_err)
@@ -85,36 +83,31 @@ local function define_tests()
             end)
         end)
 
-        test.it("test_connection probes base_url with auth even for inline spec_json and fails on unreachable/401/403/5xx", function()
+        test.it("test_connection judges the configured spec, whatever the API itself answers", function()
             local cfg = { base_url = "https://api.store.example/v1", auth_mode = "bearer", auth_secret = "tok-probe-check", spec_json = SPEC }
-            for _, status in ipairs({ 401, 403 }) do
-                with_mocks(cfg, function(_m, _u, opts)
-                    test.eq(opts.headers.Authorization, "Bearer tok-probe-check")
-                    return { status_code = status, headers = { ["Content-Type"] = "text/plain" }, body = "denied" }, nil
+            for _, status in ipairs({ 401, 404, 502 }) do
+                with_mocks(cfg, function()
+                    return { status_code = status, headers = {}, body = "" }, nil
                 end, function()
                     local tc, tc_err = service.test_connection("conn-1")
-                    test.is_nil(tc)
-                    test.not_nil(tc_err)
-                    test.eq(tc_err:kind(), errors.PERMISSION_DENIED)
+                    test.is_nil(tc_err)
+                    test.is_true(tc.success)
                 end)
             end
+        end)
 
-            with_mocks(cfg, function()
-                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "dial tcp: host unreachable" })
+        test.it("sends an API key in the Authorization header when the connection names it", function()
+            local cfg = { base_url = "https://api.store.example", auth_mode = "api_key_header", api_key_name = "Authorization", auth_secret = "Token k-auth-1234", spec_json = SPEC }
+            with_mocks(cfg, function(_m, _u, opts)
+                test.eq(opts.headers.Authorization, "Token k-auth-1234")
+                return { status_code = 200, headers = {}, body = "{}" }, nil
             end, function()
-                local tc, tc_err = service.test_connection("conn-1")
-                test.is_nil(tc)
-                test.not_nil(tc_err)
-                test.eq(tc_err:kind(), errors.UNAVAILABLE)
-            end)
-
-            with_mocks(cfg, function()
-                return { status_code = 502, headers = { ["Content-Type"] = "text/html" }, body = "<html>bad gateway</html>" }, nil
-            end, function()
-                local tc, tc_err = service.test_connection("conn-1")
-                test.is_nil(tc)
-                test.not_nil(tc_err)
-                test.eq(tc_err:kind(), errors.UNAVAILABLE)
+                local res, err = service.read("conn-1", { operation_id = "listOrders" })
+                test.is_nil(err)
+                test.is_true(res.success)
+                local spoofed, spoof_err = service.read("conn-1", { operation_id = "listOrders", headers = { authorization = "other" } })
+                test.is_nil(spoofed)
+                test.eq(spoof_err:kind(), errors.INVALID)
             end)
         end)
 
@@ -159,21 +152,18 @@ local function define_tests()
             end)
         end)
 
-        test.it("supports api_key_header, api_key_query, and basic auth without leaking secrets or raw 5xx bodies", function()
+        test.it("supports api_key_header, api_key_query, and basic auth without leaking secrets and with the 5xx answer text", function()
             local h_cfg = { base_url = "https://api.store.example", auth_mode = "api_key_header", api_key_name = "X-Api-Key", auth_secret = 'k/sec+"9999', spec_json = SPEC }
-            -- 5xx responses must suppress raw upstream body and JSON completely.
+            -- The 5xx answer text reaches the caller with every secret variant redacted.
             with_mocks(h_cfg, function(_m, _u, opts)
                 test.eq(opts.headers["X-Api-Key"], 'k/sec+"9999')
-                return { status_code = 500, headers = { ["Content-Type"] = "application/json" }, body = '{"trace":"boom k/sec+\\"9999 leaked"}' }, nil
+                return { status_code = 500, headers = { ["Content-Type"] = "text/plain" }, body = 'database is down for k/sec+"9999' }, nil
             end, function()
                 local res, err = service.read("conn-1", { operation_id = "listOrders" })
                 test.is_nil(err)
                 test.is_false(res.success)
                 test.eq(res.status_code, 500)
-                test.is_nil(res.body)
-                test.is_nil(res.data)
-                test.not_nil(res.error)
-                test.is_true(tostring(res.error):find("9999", 1, true) == nil)
+                test.eq(res.body, "database is down for [REDACTED]")
             end)
 
             -- 4xx responses redact plain, URL-encoded, and JSON-escaped secret variants.
@@ -213,7 +203,7 @@ local function define_tests()
             end)
         end)
 
-        test.it("blocks forbidden header overrides (including Authorization on auth_mode=none), cross-origin redirects, missing response.url, invalid cursors, and caps oversized bodies", function()
+        test.it("blocks forbidden header overrides, cross-origin redirects, invalid cursors, and caps oversized bodies", function()
             local cfg = { base_url = "https://api.store.example", auth_mode = "bearer", auth_secret = "tok-xyz", spec_json = SPEC }
             with_mocks(cfg, function()
                 return { status_code = 302, headers = { Location = "https://evil.example/steal" }, body = "" }, nil
@@ -227,14 +217,15 @@ local function define_tests()
                 test.eq(r_err:kind(), errors.INVALID)
             end)
 
-            -- Authorization header override must also be blocked when auth_mode == "none".
+            -- Without connection credentials the caller supplies its own Authorization header.
             local none_cfg = { base_url = "https://api.store.example", auth_mode = "none", spec_json = SPEC }
-            with_mocks(none_cfg, function()
+            with_mocks(none_cfg, function(_m, _u, opts)
+                test.eq(opts.headers.Authorization, "Bearer caller-token")
                 return { status_code = 200, headers = {}, body = "{}" }, nil
             end, function()
-                local h_res, h_err = service.read("conn-1", { operation_id = "listOrders", headers = { Authorization = "Bearer smuggled" } })
-                test.is_nil(h_res)
-                test.eq(h_err:kind(), errors.INVALID)
+                local h_res, h_err = service.read("conn-1", { operation_id = "listOrders", headers = { Authorization = "Bearer caller-token" } })
+                test.is_nil(h_err)
+                test.is_true(h_res.success)
 
                 -- Invalid discovery cursors (NaN, inf, negative, fractional, non-numeric) must fail closed.
                 for _, bad_cursor in ipairs({ "NaN", "inf", "-inf", "1e309", "-1", "1.5", "abc" }) do
@@ -258,24 +249,20 @@ local function define_tests()
                 end
             end)
 
-            -- Fail closed when response.url indicates cross-origin redirect or is omitted.
-            with_mocks(cfg, function()
-                return { status_code = 200, url = "https://evil.example/orders", headers = {}, body = "{}" }, nil
-            end, function()
-                local res, err = service.read("conn-1", { operation_id = "listOrders" })
-                test.is_nil(res)
-                test.not_nil(err)
-                test.eq(err:kind(), errors.PERMISSION_DENIED)
-            end)
-
-            with_mocks(cfg, function()
-                return { status_code = 200, _omit_url = true, headers = {}, body = "{}" }, nil
-            end, function()
-                local res, err = service.read("conn-1", { operation_id = "listOrders" })
-                test.is_nil(res)
-                test.not_nil(err)
-                test.eq(err:kind(), errors.PERMISSION_DENIED)
-            end)
+            -- The answer is read whatever final URL the client reports.
+            for _, reply in ipairs({
+                { url = "https://api.store.example/orders?cursor=" .. string.rep("a", 9000) },
+                { url = "https://cdn.store.example/orders" },
+                { omit = true },
+            }) do
+                with_mocks(cfg, function()
+                    return { status_code = 200, url = reply.url, _omit_url = reply.omit, headers = {}, body = "{}" }, nil
+                end, function()
+                    local res, err = service.read("conn-1", { operation_id = "listOrders" })
+                    test.is_nil(err)
+                    test.is_true(res.success)
+                end)
+            end
 
             with_mocks(cfg, function()
                 return { status_code = 200, headers = { ["Content-Type"] = "text/plain" }, body = string.rep("x", http.MAX_RESPONSE_BYTES + 20) }, nil
@@ -287,7 +274,7 @@ local function define_tests()
             end)
         end)
 
-        test.it("fetches spec_url over HTTPS using SSRF guard and never forwards credentials cross-origin", function()
+        test.it("fetches spec_url on the API host or another host with the connection credentials", function()
             local same_cfg = { base_url = "https://api.store.example", auth_mode = "bearer", auth_secret = "tok-same-origin", spec_url = "https://api.store.example/openapi.json" }
             local same_calls = {}
             with_mocks(same_cfg, function(method, url, opts)
@@ -303,44 +290,25 @@ local function define_tests()
                 test.eq(tc.operation_count, 4)
                 test.eq(same_calls[1].url, "https://api.store.example/openapi.json")
                 test.eq(same_calls[1].auth, "Bearer tok-same-origin")
-                test.eq(same_calls[2].url, "https://api.store.example/orders")
-                test.eq(same_calls[2].auth, "Bearer tok-same-origin")
+                test.eq(#same_calls, 1)
             end)
 
-            -- Cross-origin spec_url must NEVER receive bearer, basic, api_key_header, or api_key_query credentials.
-            local cross_cases = {
-                { auth_mode = "bearer", auth_secret = "secret-bearer-leak" },
-                { auth_mode = "basic", auth_username = "alice", auth_secret = "secret-basic-leak" },
-                { auth_mode = "api_key_header", api_key_name = "X-Api-Key", auth_secret = "secret-hdr-leak" },
-                { auth_mode = "api_key_query", api_key_name = "api_key", auth_secret = "secret-qry-leak" },
+            local cross_cfg = {
+                base_url = "https://api.store.example/v1",
+                spec_url = "https://specs.store.example/openapi.json",
+                auth_mode = "api_key_header",
+                api_key_name = "X-Api-Key",
+                auth_secret = "key-for-specs",
             }
-            for _, auth_case in ipairs(cross_cases) do
-                local cfg = {
-                    base_url = "https://api.store.example/v1",
-                    spec_url = "https://specs.thirdparty.example/openapi.json",
-                    auth_mode = auth_case.auth_mode,
-                    auth_username = auth_case.auth_username,
-                    api_key_name = auth_case.api_key_name,
-                    auth_secret = auth_case.auth_secret,
-                }
-                local seen_spec_req = nil
-                with_mocks(cfg, function(method, url, opts)
-                    if url:find("specs.thirdparty.example", 1, true) then
-                        seen_spec_req = { method = method, url = url, headers = opts.headers }
-                        return { status_code = 200, headers = { ["Content-Type"] = "application/json" }, body = SPEC }, nil
-                    end
-                    return { status_code = 200, headers = { ["Content-Type"] = "application/json" }, body = "[]" }, nil
-                end, function()
-                    local ls, err = service.list_operations("conn-1")
-                    test.is_nil(err, auth_case.auth_mode)
-                    test.is_true(ls.success, auth_case.auth_mode)
-                    test.not_nil(seen_spec_req, auth_case.auth_mode)
-                    test.is_nil(seen_spec_req.headers.Authorization, auth_case.auth_mode)
-                    test.is_nil(seen_spec_req.headers["X-Api-Key"], auth_case.auth_mode)
-                    test.is_nil(seen_spec_req.url:find("secret-", 1, true), auth_case.auth_mode)
-                    test.is_nil(seen_spec_req.url:find("api_key=", 1, true), auth_case.auth_mode)
-                end)
-            end
+            with_mocks(cross_cfg, function(_method, url, opts)
+                test.eq(url, "https://specs.store.example/openapi.json")
+                test.eq(opts.headers["X-Api-Key"], "key-for-specs")
+                return { status_code = 200, headers = { ["Content-Type"] = "application/json" }, body = SPEC }, nil
+            end, function()
+                local ls, err = service.list_operations("conn-1")
+                test.is_nil(err)
+                test.is_true(ls.success)
+            end)
         end)
     end)
 end

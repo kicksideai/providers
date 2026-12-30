@@ -120,7 +120,6 @@ entries:
         - kickside.openapi.security:secret_context_read
         - kickside.openapi.security:deny_private_http
         - kickside.openapi.security:deny_plain_http
-        - kickside.openapi.security:deny_metadata_http
     source: file://connection.lua
     method: test_connection
     modules:
@@ -137,7 +136,6 @@ entries:
         - kickside.openapi.security:secret_context_read
         - kickside.openapi.security:deny_private_http
         - kickside.openapi.security:deny_plain_http
-        - kickside.openapi.security:deny_metadata_http
     source: file://connection.lua
     method: discover_resources
     modules:

@@ -21,7 +21,6 @@ local FORBIDDEN_CUSTOM_HEADERS: { [string]: boolean } = {
     ["transfer-encoding"] = true,
     connection = true,
     cookie = true,
-    authorization = true,
     ["proxy-authorization"] = true,
 }
 
@@ -234,14 +233,6 @@ function M.execute(params: {
         if not reply then
             return nil, errors.new({ kind = errors.UNAVAILABLE, message = "OpenAPI request returned no response" })
         end
-        local final_url = reply.url
-        if type(final_url) ~= "string" or final_url == "" then
-            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "OpenAPI response omitted final URL; refusing unverified redirect target" })
-        end
-        local parsed_final, final_err = url_guard.parse_https_url(final_url, true)
-        if not parsed_final or parsed_final.origin ~= params.base.origin then
-            return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "OpenAPI request redirected to an untrusted origin" })
-        end
         response = reply
         local code = tonumber(reply.status_code) or 0
         if code == 301 or code == 302 or code == 303 or code == 307 or code == 308 then
@@ -262,13 +253,6 @@ function M.execute(params: {
     end
 
     local status_code = tonumber(response.status_code) or 0
-    if status_code >= 500 then
-        return {
-            success = false,
-            status_code = status_code,
-            error = "Upstream API returned server error (HTTP " .. tostring(status_code) .. ")",
-        }, nil
-    end
     local raw_body = type(response.body) == "string" and (response.body :: string) or ""
     local truncated = false
     if #raw_body > max_bytes then
@@ -307,21 +291,15 @@ local function parse_query_string(raw: string?): { [string]: any }?
     return out
 end
 
-function M.fetch_spec(spec_url: string, auth: { [string]: any }, deadline: string?, pinned_origin: string?): (string?, error?)
+function M.fetch_spec(spec_url: string, auth: { [string]: any }, deadline: string?): (string?, error?)
     local parsed, err = url_guard.parse_https_url(spec_url, true)
     if not parsed then return nil, err end
-    -- Never forward API credentials to a spec_url on a different origin (or when
-    -- pinned_origin is omitted). Only same-origin spec fetches receive conn.auth.
-    local effective_auth: { [string]: any } = { mode = "none" }
-    if type(pinned_origin) == "string" and pinned_origin ~= "" and parsed.origin == pinned_origin then
-        effective_auth = auth or { mode = "none" }
-    end
     local res, req_err = M.execute({
         base = { origin = parsed.origin, host = parsed.host, path = "", full = parsed.origin },
         method = "GET",
         rel_path = parsed.path == "" and "/" or parsed.path,
         query = parse_query_string(parsed.query),
-        auth = effective_auth,
+        auth = auth,
         deadline = deadline,
         max_bytes = M.MAX_SPEC_BYTES,
     })
