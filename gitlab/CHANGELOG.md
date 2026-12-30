@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.19](https://github.com/kicksideai/providers/compare/gitlab-v0.1.18...gitlab-v0.1.19) (2026-12-30)
+
+
+### Bug Fixes
+
+* **atlassian,gitlab,github,hubspot,salesforce,box,dropbox,fireflies,phantombuster:** connect to the addresses the installation declares ([#563](https://github.com/kicksideai/providers/issues/563)) ([06f7d09](https://github.com/kicksideai/providers/commit/06f7d098f12f5959ee70479846e99474e7501802))
+* **github,gitlab,atlassian,linear:** remediate Wave 2 security, contract, and reliability audit findings ([#528](https://github.com/kicksideai/providers/issues/528)) ([32f85b3](https://github.com/kicksideai/providers/commit/32f85b3caacf7be63511ad1cbf3e1268d717fab7))
+
 ## [0.1.18](https://github.com/kicksideai/providers/compare/gitlab-v0.1.17...gitlab-v0.1.18) (2026-12-26)
 
 

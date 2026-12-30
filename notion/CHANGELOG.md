@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.9](https://github.com/kicksideai/providers/compare/notion-v0.1.8...notion-v0.1.9) (2026-12-30)
+
+
+### Features
+
+* **slack,microsoft,notion:** upgrade shortlist connectors to full KickSide parity ([#514](https://github.com/kicksideai/providers/issues/514)) ([4db9f58](https://github.com/kicksideai/providers/commit/4db9f5853e7065860fe21f8bf428657ebe4ea22e))
+
+
+### Bug Fixes
+
+* **google,slack,notion,stripe,github,atlassian,simplefin,discord:** list every synced item before cleanup ([#557](https://github.com/kicksideai/providers/issues/557)) ([3c5a216](https://github.com/kicksideai/providers/commit/3c5a216c2391e8dbee7e30ef3b5ea9983d5f9df0))
+* **telegram,discord,slack,microsoft,notion,teams,google,wordpress,mail-ses:** keep released behaviour for existing installations ([#562](https://github.com/kicksideai/providers/issues/562)) ([24ff3cd](https://github.com/kicksideai/providers/commit/24ff3cd16416f9187db52d8ef33b6060170fbcc6))
+
 ## [0.1.8](https://github.com/kicksideai/providers/compare/notion-v0.1.7...notion-v0.1.8) (2026-12-26)
 
 

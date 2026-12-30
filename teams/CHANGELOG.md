@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.6](https://github.com/kicksideai/providers/compare/teams-v0.1.5...teams-v0.1.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* **discord,telegram,teams,airtable,webscout,wordpress:** remediate Wave 3 security and contract audit findings ([#530](https://github.com/kicksideai/providers/issues/530)) ([3f98ab3](https://github.com/kicksideai/providers/commit/3f98ab31e890a5a206ae435bbcbe758b398682a7))
+* **telegram,discord,slack,microsoft,notion,teams,google,wordpress,mail-ses:** keep released behaviour for existing installations ([#562](https://github.com/kicksideai/providers/issues/562)) ([24ff3cd](https://github.com/kicksideai/providers/commit/24ff3cd16416f9187db52d8ef33b6060170fbcc6))
+
 ## [0.1.5](https://github.com/kicksideai/providers/compare/teams-v0.1.4...teams-v0.1.5) (2026-12-26)
 
 

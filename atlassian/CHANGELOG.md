@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.46](https://github.com/kicksideai/providers/compare/atlassian-v0.1.45...atlassian-v0.1.46) (2026-12-30)
+
+
+### Bug Fixes
+
+* **atlassian,gitlab,github,hubspot,salesforce,box,dropbox,fireflies,phantombuster:** connect to the addresses the installation declares ([#563](https://github.com/kicksideai/providers/issues/563)) ([06f7d09](https://github.com/kicksideai/providers/commit/06f7d098f12f5959ee70479846e99474e7501802))
+* **github,gitlab,atlassian,linear:** remediate Wave 2 security, contract, and reliability audit findings ([#528](https://github.com/kicksideai/providers/issues/528)) ([32f85b3](https://github.com/kicksideai/providers/commit/32f85b3caacf7be63511ad1cbf3e1268d717fab7))
+* **google,slack,notion,stripe,github,atlassian,simplefin,discord:** list every synced item before cleanup ([#557](https://github.com/kicksideai/providers/issues/557)) ([3c5a216](https://github.com/kicksideai/providers/commit/3c5a216c2391e8dbee7e30ef3b5ea9983d5f9df0))
+
 ## [0.1.45](https://github.com/kicksideai/providers/compare/atlassian-v0.1.44...atlassian-v0.1.45) (2026-12-26)
 
 

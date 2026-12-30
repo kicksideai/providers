@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.5](https://github.com/kicksideai/providers/compare/kubernetes-v0.1.4...kubernetes-v0.1.5) (2026-12-30)
+
+
+### Bug Fixes
+
+* **mcp-client,openapi,kb10,kubernetes,code_execution,webscout,llm-ocr,asr:** keep released behaviour for existing installations ([#564](https://github.com/kicksideai/providers/issues/564)) ([c9849bd](https://github.com/kicksideai/providers/commit/c9849bde6ca9c1fc820be6441bd05593ba81166a))
+* **runpod,kubernetes:** remediate Wave 1 security, contract, and reliability audit findings ([#526](https://github.com/kicksideai/providers/issues/526)) ([35c1980](https://github.com/kicksideai/providers/commit/35c1980aa7ba615c47f1e94947a45486fc24cf30))
+
 ## [0.1.4](https://github.com/kicksideai/providers/compare/kubernetes-v0.1.3...kubernetes-v0.1.4) (2026-12-26)
 
 

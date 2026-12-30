@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.36](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.35...llm-ocr-v0.1.36) (2026-12-30)
+
+
+### Bug Fixes
+
+* **kb10,memory,search-index,asr,llm-ocr:** remediate Wave 7 security, cross-tenant ACL, and reliability audit findings ([#539](https://github.com/kicksideai/providers/issues/539)) ([9448516](https://github.com/kicksideai/providers/commit/9448516d11f3c11332092d9dcf2439033fa707b9))
+* **mcp-client,openapi,kb10,kubernetes,code_execution,webscout,llm-ocr,asr:** keep released behaviour for existing installations ([#564](https://github.com/kicksideai/providers/issues/564)) ([c9849bd](https://github.com/kicksideai/providers/commit/c9849bde6ca9c1fc820be6441bd05593ba81166a))
+
 ## [0.1.35](https://github.com/kicksideai/providers/compare/llm-ocr-v0.1.34...llm-ocr-v0.1.35) (2026-12-24)
 
 

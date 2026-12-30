@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.22](https://github.com/kicksideai/providers/compare/sso-oidc-v0.1.21...sso-oidc-v0.1.22) (2026-12-30)
+
+
+### Bug Fixes
+
+* **code_execution,webscout,sso:** remediate Wave 6 security and contract audit findings ([#532](https://github.com/kicksideai/providers/issues/532)) ([cb200c7](https://github.com/kicksideai/providers/commit/cb200c770fec1833c6ab06464f4302fae764824c))
+* **sso-github,sso-microsoft,sso-oidc:** sign in through the endpoints and issuer the installation declares ([#556](https://github.com/kicksideai/providers/issues/556)) ([b9d2d08](https://github.com/kicksideai/providers/commit/b9d2d08cf194bcca66ccd269e4f2cf8817a32792))
+
 ## [0.1.21](https://github.com/kicksideai/providers/compare/sso-oidc-v0.1.20...sso-oidc-v0.1.21) (2026-12-25)
 
 

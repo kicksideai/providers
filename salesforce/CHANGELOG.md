@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4](https://github.com/kicksideai/providers/compare/salesforce-v0.1.3...salesforce-v0.1.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* **atlassian,gitlab,github,hubspot,salesforce,box,dropbox,fireflies,phantombuster:** connect to the addresses the installation declares ([#563](https://github.com/kicksideai/providers/issues/563)) ([06f7d09](https://github.com/kicksideai/providers/commit/06f7d098f12f5959ee70479846e99474e7501802))
+* **simplefin,fireflies,phantombuster,box,dropbox,salesforce,bitbucket:** remediate Waves 4–5 security and contract audit findings ([#531](https://github.com/kicksideai/providers/issues/531)) ([9170499](https://github.com/kicksideai/providers/commit/9170499a5dd0c3949b34d5fd0a6eb1b0cccd66f2))
+
 ## [0.1.3](https://github.com/kicksideai/providers/compare/salesforce-v0.1.2...salesforce-v0.1.3) (2026-12-26)
 
 

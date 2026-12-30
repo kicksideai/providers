@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.52](https://github.com/kicksideai/providers/compare/google-v0.1.51...google-v0.1.52) (2026-12-30)
+
+
+### Features
+
+* **google:** add Google Ads REST API v26 support to kickside/google ([#549](https://github.com/kicksideai/providers/issues/549)) ([2c1212f](https://github.com/kicksideai/providers/commit/2c1212f85dda8712c0dba0675d7af025547f4a0b))
+* **google:** implement shared kickside.mailbox:driver contract for Gmail ([#540](https://github.com/kicksideai/providers/issues/540)) ([dbbc7a6](https://github.com/kicksideai/providers/commit/dbbc7a62e0f1e4c5cad4e1fed552d117eb56e639))
+
+
+### Bug Fixes
+
+* **google,slack,notion,stripe,github,atlassian,simplefin,discord:** list every synced item before cleanup ([#557](https://github.com/kicksideai/providers/issues/557)) ([3c5a216](https://github.com/kicksideai/providers/commit/3c5a216c2391e8dbee7e30ef3b5ea9983d5f9df0))
+* **google:** enforce read/write tool boundaries and harden client/sink security ([#527](https://github.com/kicksideai/providers/issues/527)) ([b04eaf0](https://github.com/kicksideai/providers/commit/b04eaf0784a6987305e0fac39b45e8b6bb8b03a5))
+* **telegram,discord,slack,microsoft,notion,teams,google,wordpress,mail-ses:** keep released behaviour for existing installations ([#562](https://github.com/kicksideai/providers/issues/562)) ([24ff3cd](https://github.com/kicksideai/providers/commit/24ff3cd16416f9187db52d8ef33b6060170fbcc6))
+
 ## [0.1.51](https://github.com/kicksideai/providers/compare/google-v0.1.50...google-v0.1.51) (2026-12-26)
 
 

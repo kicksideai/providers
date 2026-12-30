@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.21](https://github.com/kicksideai/providers/compare/bitbucket-v0.1.20...bitbucket-v0.1.21) (2026-12-30)
+
+
+### Bug Fixes
+
+* **bitbucket,linear,simplefin:** keep released behaviour for existing installations ([#567](https://github.com/kicksideai/providers/issues/567)) ([388d1a9](https://github.com/kicksideai/providers/commit/388d1a9fe9d3fe967ca52571f7ce13bc24631b41))
+* **simplefin,fireflies,phantombuster,box,dropbox,salesforce,bitbucket:** remediate Waves 4–5 security and contract audit findings ([#531](https://github.com/kicksideai/providers/issues/531)) ([9170499](https://github.com/kicksideai/providers/commit/9170499a5dd0c3949b34d5fd0a6eb1b0cccd66f2))
+
 ## [0.1.20](https://github.com/kicksideai/providers/compare/bitbucket-v0.1.19...bitbucket-v0.1.20) (2026-12-26)
 
 

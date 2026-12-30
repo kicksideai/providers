@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3](https://github.com/kicksideai/providers/compare/mail-ses-v0.1.2...mail-ses-v0.1.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **openapi,mcp-client,mail:** remediate Wave 5 security and contract audit findings ([#529](https://github.com/kicksideai/providers/issues/529)) ([b09fed6](https://github.com/kicksideai/providers/commit/b09fed6a49707db96f9a84789aa1a18a578c20f9))
+* **telegram,discord,slack,microsoft,notion,teams,google,wordpress,mail-ses:** keep released behaviour for existing installations ([#562](https://github.com/kicksideai/providers/issues/562)) ([24ff3cd](https://github.com/kicksideai/providers/commit/24ff3cd16416f9187db52d8ef33b6060170fbcc6))
+
 ## [0.1.2](https://github.com/kicksideai/providers/compare/mail-ses-v0.1.1...mail-ses-v0.1.2) (2026-12-25)
 
 

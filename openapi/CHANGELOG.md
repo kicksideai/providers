@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/kicksideai/providers/compare/openapi-v0.1.1...openapi-v0.1.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **mcp-client,openapi,kb10,kubernetes,code_execution,webscout,llm-ocr,asr:** keep released behaviour for existing installations ([#564](https://github.com/kicksideai/providers/issues/564)) ([c9849bd](https://github.com/kicksideai/providers/commit/c9849bde6ca9c1fc820be6441bd05593ba81166a))
+* **openapi,mcp-client,mail:** remediate Wave 5 security and contract audit findings ([#529](https://github.com/kicksideai/providers/issues/529)) ([b09fed6](https://github.com/kicksideai/providers/commit/b09fed6a49707db96f9a84789aa1a18a578c20f9))
+
 ## [0.1.1](https://github.com/kicksideai/providers/compare/openapi-v0.1.0...openapi-v0.1.1) (2026-12-25)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.20](https://github.com/kicksideai/providers/compare/sso-google-v0.1.19...sso-google-v0.1.20) (2026-12-30)
+
+
+### Bug Fixes
+
+* **code_execution,webscout,sso:** remediate Wave 6 security and contract audit findings ([#532](https://github.com/kicksideai/providers/issues/532)) ([cb200c7](https://github.com/kicksideai/providers/commit/cb200c770fec1833c6ab06464f4302fae764824c))
+
 ## [0.1.19](https://github.com/kicksideai/providers/compare/sso-google-v0.1.18...sso-google-v0.1.19) (2026-12-25)
 
 

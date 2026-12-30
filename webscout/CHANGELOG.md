@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.47](https://github.com/kicksideai/providers/compare/webscout-v0.1.46...webscout-v0.1.47) (2026-12-30)
+
+
+### Bug Fixes
+
+* **discord,telegram,teams,airtable,webscout,wordpress:** remediate Wave 3 security and contract audit findings ([#530](https://github.com/kicksideai/providers/issues/530)) ([3f98ab3](https://github.com/kicksideai/providers/commit/3f98ab31e890a5a206ae435bbcbe758b398682a7))
+
 ## [0.1.46](https://github.com/kicksideai/providers/compare/webscout-v0.1.45...webscout-v0.1.46) (2026-12-26)
 
 
