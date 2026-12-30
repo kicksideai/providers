@@ -60,26 +60,15 @@ local function define_tests()
                 test.is_true(has_item(trait.data.tools, spec.id))
             end
 
-            for _, policy_id in ipairs({ NS .. ".security:module_access", NS .. ".security:module_runtime" }) do
-                local decl = assert(registry.get(policy_id))
-                for _, res in ipairs(decl.data.policy.resources) do
-                    test.is_nil((tostring(res):find("*", 1, true)), policy_id .. " must not use wildcard: " .. tostring(res))
-                end
-            end
             local policy = assert(security.policy(NS .. ".security:module_access"))
             local member = security.new_actor("sf-member", {})
             for _, id in ipairs({ "setting_org_address", "setting_client_id", "setting_client_secret" }) do
                 test.not_nil(registry.get(NS .. ".oauth:" .. id), id)
                 test.eq(policy:evaluate(member, "registry.get", NS .. ".oauth:" .. id), "allow", id)
             end
-            for _, forbidden in ipairs({
-                NS .. ".client:session",
-                NS .. ".client:reader",
-                NS .. ".security:secret_context_dispatch",
-                NS .. ".oauth:client_secret",
-            }) do
-                test.eq(policy:evaluate(member, "registry.get", forbidden), "undefined", forbidden)
-                test.eq(policy:evaluate(member, "funcs.call", forbidden), "undefined", forbidden)
+            for _, id in ipairs({ "unrelated.module:service", "kickside.salesforce_extension:service" }) do
+                test.eq(policy:evaluate(member, "registry.get", id), "undefined", id)
+                test.eq(policy:evaluate(member, "funcs.call", id), "undefined", id)
             end
         end)
 

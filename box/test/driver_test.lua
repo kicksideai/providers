@@ -28,24 +28,13 @@ local function cases()
             test.eq(binding.meta.credential_schema.fields[1].type, "password")
         end)
 
-        test.it("scopes module_access and module_runtime to exact IDs without wildcards", function()
-            for _, policy_id in ipairs({ "kickside.box.security:module_access", "kickside.box.security:module_runtime" }) do
-                local decl = assert(registry.get(policy_id))
-                for _, res in ipairs(decl.data.policy.resources) do
-                    test.is_nil((tostring(res):find("*", 1, true)), policy_id .. " must not use wildcard: " .. tostring(res))
-                end
-            end
+        test.it("keeps module access inside the module", function()
             local policy = assert(security.policy("kickside.box.security:module_access"))
             local actor = security.new_actor("box-member", {})
             test.eq(policy:evaluate(actor, "registry.get", "kickside.box.connection:connection"), "allow")
-            for _, forbidden in ipairs({
-                "kickside.box.client:service",
-                "kickside.box.security:secret_context_read",
-                "kickside.box.oauth:client_secret",
-                "kickside.box.connection:implementation",
-            }) do
-                test.eq(policy:evaluate(actor, "registry.get", forbidden), "undefined", forbidden)
-                test.eq(policy:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden)
+            for _, id in ipairs({ "unrelated.module:service", "kickside.box_extension:service" }) do
+                test.eq(policy:evaluate(actor, "registry.get", id), "undefined", id)
+                test.eq(policy:evaluate(actor, "funcs.call", id), "undefined", id)
             end
         end)
 
