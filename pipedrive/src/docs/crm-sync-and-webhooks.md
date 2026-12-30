@@ -14,7 +14,7 @@ Key sync guarantees:
 
 - **Deterministic versioning:** Every item emits a fixed-width UTC RFC3339NANO `source_version` derived from `update_time` (falling back to `add_time`) and a stable `item_key` scoped by Pipedrive domain (`pipedrive:<domain>:<entity>:<id>`).
 - **Non-bricking bounded cursors:** Same-second watermark ties are tracked in a deterministically sorted `seen_at_wm` map, and serialized cursors are guaranteed to remain within the 256 KiB ceiling so large CRM accounts never brick sync state.
-- **Full-key reconcile:** Every source registers `reconcile.pull_keys` (`pull_deals_keys`, `pull_persons_keys`, `pull_organizations_keys`) that runs a clean full-key sweep without leaking delta watermarks and excludes deleted records (`op == "delete"`). Because Pipedrive API v2 omits deleted deals, persons, and organizations from default list endpoints, deletion sync relies on `reconcile.pull_keys` by default.
+- **Full-key reconcile:** Every source registers `reconcile.pull_keys` (`pull_deals_keys`, `pull_persons_keys`, `pull_organizations_keys`) that runs a clean full-key sweep without delta watermarks or source filters, lists archived deals through `/api/v2/deals/archived`, and excludes deleted records (`op == "delete"`). Because Pipedrive API v2 omits deleted deals, persons, and organizations from default list endpoints, deletion sync relies on `reconcile.pull_keys` by default.
 
 ## 2. Writable Deal Sink (`kickside.data:writable`)
 

@@ -541,7 +541,7 @@ function M.list_stages(connection_id: string, args: any?, deadline: string?): (a
     }, nil
 end
 
-function M.list_deals(connection_id: string, args: any?, deadline: string?): (any?, error?)
+local function list_deals_at(path: string, connection_id: string, args: any?, deadline: string?): (any?, error?)
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     local pipeline_id, pid_err = url_guard.opt_positive_int(a.pipeline_id, "pipeline_id")
     if pid_err then return nil, pid_err end
@@ -584,7 +584,7 @@ function M.list_deals(connection_id: string, args: any?, deadline: string?): (an
     local conn, c_err = M._config.load_connection(connection_id, false)
     if c_err or not conn then return nil, c_err end
 
-    local res, req_err = M._api.get(conn, "/api/v2/deals", params, deadline)
+    local res, req_err = M._api.get(conn, path, params, deadline)
     if req_err then return nil, req_err end
     if type(res) ~= "table" or res.success ~= true then return res, nil end
     if res.data ~= nil and not is_json_array(res.data) then
@@ -603,6 +603,14 @@ function M.list_deals(connection_id: string, args: any?, deadline: string?): (an
         next_cursor = nc,
         has_more = nc ~= nil,
     }, nil
+end
+
+function M.list_deals(connection_id: string, args: any?, deadline: string?): (any?, error?)
+    return list_deals_at("/api/v2/deals", connection_id, args, deadline)
+end
+
+function M.list_archived_deals(connection_id: string, args: any?, deadline: string?): (any?, error?)
+    return list_deals_at("/api/v2/deals/archived", connection_id, args, deadline)
 end
 
 function M.get_deal(connection_id: string, args: any?, deadline: string?): (any?, error?)
