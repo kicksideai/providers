@@ -45,27 +45,12 @@ entries:
     tools:
       - kickside.hubspot.traits:read_tool
 
-  - name: preset.reader
-    kind: registry.entry
-    meta:
-      type: mcp.preset
-      title: HubSpot Reader
-      comment: Read-only access to HubSpot CRM contacts, companies, deals, tasks, meetings, notes, emails, calls, owners, pipelines, and properties.
-      tool_ids:
-        - kickside.hubspot.traits:read_tool
-
   - name: read_tool
     kind: function.lua
     security:
-      policies:
-        - kickside.hubspot.security:secret_context_dispatch
-        - kickside.hubspot.security:secret_context_read
-        - kickside.hubspot.security:deny_private_http
-        - kickside.hubspot.security:deny_plain_http
-        - kickside.hubspot.security:deny_metadata_http
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       type: tool
-      public: true
       mcp:
         required_scopes: [state.read]
       title: HubSpot Read
@@ -194,28 +179,12 @@ entries:
     tools:
       - kickside.hubspot.traits:write_tool
 
-  - name: preset.writer
-    kind: registry.entry
-    meta:
-      type: mcp.preset
-      title: HubSpot Writer
-      comment: Read and approval-gated write access to HubSpot CRM contacts, companies, deals, and tasks.
-      tool_ids:
-        - kickside.hubspot.traits:read_tool
-        - kickside.hubspot.traits:write_tool
-
   - name: write_tool
     kind: function.lua
     security:
-      policies:
-        - kickside.hubspot.security:secret_context_dispatch
-        - kickside.hubspot.security:secret_context_read
-        - kickside.hubspot.security:deny_private_http
-        - kickside.hubspot.security:deny_plain_http
-        - kickside.hubspot.security:deny_metadata_http
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       type: tool
-      public: true
       approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]

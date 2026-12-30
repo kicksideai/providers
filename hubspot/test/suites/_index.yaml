@@ -31,6 +31,7 @@ entries:
     imports:
       pull_core: kickside.hubspot.source:pull_core
       sink: kickside.hubspot.sink:object_sink
+      associations: kickside.hubspot.source:association_pull
 
   - name: writable_port_validation_test
     kind: function.lua
@@ -82,6 +83,9 @@ entries:
     imports:
       api: kickside.hubspot.client:api
       output: kickside.hubspot.client:output
+      transport: kickside.hubspot.client:transport
+      base: kickside.connection:base_connection
+      connection_impl: kickside.hubspot.connection:connection_implementation
       test: wippy.test:test
       types: kickside.hubspot.client:types
     method: run

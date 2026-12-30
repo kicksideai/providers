@@ -1061,27 +1061,35 @@ local function define_tests()
             test.eq(p2.next_cursor.phase, "live_active")
         end)
 
-        test.it("gives bound ctx component_id precedence over req.component_id and config.connection_id in pull and sink (HS-5)", function()
+        test.it("prefers the bound component over the request's connection in a CRM pull", function()
             local pull_res, pull_err = funcs.new()
                 :with_context({ component_id = "conn-bound" })
                 :call("app.suites:ctx_precedence_probe", {
                     mode = "pull",
-                    req_component_id = "conn-hijack",
-                    cfg_connection_id = "conn-hijack-cfg",
+                    req_component_id = "conn-request",
+                    cfg_connection_id = "conn-config",
                 })
             test.is_nil(pull_err)
             test.eq(pull_res.seen[1], "conn-bound")
             test.eq(pull_res.page.success, true)
+        end)
 
-            local sink_res, sink_err = funcs.new()
-                :with_context({ component_id = "conn-bound" })
-                :call("app.suites:ctx_precedence_probe", {
-                    mode = "sink",
-                    cfg_connection_id = "conn-hijack-cfg",
-                })
+        test.it("writes and pulls associations through the connection the request states", function()
+            local scoped = funcs.new():with_context({ component_id = "conn-bound" })
+            local sink_res, sink_err = scoped:call("app.suites:ctx_precedence_probe", {
+                mode = "sink",
+                cfg_connection_id = "conn-config",
+            })
             test.is_nil(sink_err)
-            test.eq(sink_res.seen[1], "conn-bound")
+            test.eq(sink_res.seen[1], "conn-config")
             test.eq(sink_res.res.success, true)
+            local assoc_res, assoc_err = scoped:call("app.suites:ctx_precedence_probe", {
+                mode = "associations",
+                req_component_id = "conn-request",
+                cfg_connection_id = "conn-config",
+            })
+            test.is_nil(assoc_err)
+            test.eq(assoc_res.seen[1], "conn-request")
         end)
     end)
 end

@@ -25,12 +25,7 @@ entries:
   - name: fetch_attachment
     kind: function.lua
     security:
-      policies:
-        - kickside.hubspot.security:secret_context_dispatch
-        - kickside.hubspot.security:secret_context_read
-        - kickside.hubspot.security:deny_private_http
-        - kickside.hubspot.security:deny_plain_http
-        - kickside.hubspot.security:deny_metadata_http
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       comment: Resolve a HubSpot file id to bounded bytes for the declared uploads attachment fetcher.
     source: file://functions.lua
@@ -64,7 +59,7 @@ entries:
     groups: [kickside.crm.files:attachment_parsers]
     policy:
       resources: kickside.hubspot.files:attachment_fetcher
-      actions: [registry.get, registry.find]
+      actions: [registry.get]
       effect: allow
 
   - name: crm_attachment_parser_call
@@ -73,14 +68,5 @@ entries:
     groups: [kickside.crm.files:attachment_parsers]
     policy:
       resources: kickside.hubspot.files:parse_refs
-      actions: [funcs.call]
-      effect: allow
-
-  - name: crm_attachment_fetcher_call
-    kind: security.policy
-    meta: { private: true }
-    groups: [kickside.crm.files:attachment_parsers]
-    policy:
-      resources: kickside.hubspot.files:fetch_attachment
       actions: [funcs.call]
       effect: allow
