@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/kicksideai/providers/compare/wordpress-v1.2.0...wordpress-v1.3.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **wordpress:** module access covers every WordPress tool and writer ([e4b84ee](https://github.com/kicksideai/providers/commit/e4b84ee466597ddd3bf36e55ca30fe9488998873))
+
 ## [1.2.0](https://github.com/kicksideai/providers/compare/wordpress-v1.1.0...wordpress-v1.2.0) (2026-12-25)
 
 

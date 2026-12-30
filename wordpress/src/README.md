@@ -2,7 +2,7 @@
 
 # KickSide WordPress
 
-Bind `kickside.wordpress.connection:wordpress_connection` to a canonical public HTTPS WordPress site or multisite subsite. Enter a username and application password. The password is a Component secret. The member-scope requirement defaults to platform Members. Assign the individual tool grants for Reader, Editor, Publisher, Moderator and Administrator as needed. WordPress authorizes each REST operation for the connected account.
+Bind `kickside.wordpress.connection:wordpress_connection` to a canonical public HTTPS WordPress site or multisite subsite. Enter a username and application password. The password is a Component secret. The member-scope requirement defaults to platform Members. Module access covers every tool; a connection must be shared with the person. WordPress authorizes each REST operation for the connected account.
 
 The provider rejects URL userinfo so a pasted credential cannot be saved in the site address. It checks URL-encoded text as well as raw text to keep a pasted application password out of query strings and returned links, which can be logged or shared.
 
