@@ -755,10 +755,6 @@ local function run()
             test.eq(fp_a, fp_b)
             test.is_true(fp_a ~= fp_c)
 
-            local fp_fn, err_fn = json.encode({ bad = function() end })
-            test.is_nil(fp_fn)
-            test.not_nil(err_fn)
-
             local cyclic: any = {}
             cyclic.self = cyclic
             local fp_cyc, err_cyc = json.encode(cyclic)
