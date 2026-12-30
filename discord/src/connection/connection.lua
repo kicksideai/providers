@@ -53,16 +53,9 @@ local function shape_bot_identity(user: any): any
     }
 end
 
--- A failed Discord answer: its message, HTTP status, and optional 4xx error code
--- (never forwarding raw 5xx or arbitrary upstream bodies).
+-- A failed Discord answer: its message, HTTP status and error body.
 local function discord_failure(result: any, reason: string?): SimpleResult
-    local status = tonumber(type(result) == "table" and result.status_code or nil)
-    local details: any = nil
-    if status and status >= 400 and status < 500 and type(result.data) == "table" and type(result.data.code) == "number" then
-        details = { code = result.data.code }
-    end
-    local message = status and status >= 500 and ("Discord server error (HTTP " .. tostring(status) .. ")") or result.error
-    return { success = false, error = message, reason = reason, status_code = result.status_code, details = details }
+    return { success = false, error = result.error, reason = reason, status_code = result.status_code, details = result.data }
 end
 
 function M.test_connection(args: any): (SimpleResult?, error?)
@@ -74,7 +67,7 @@ function M.test_connection(args: any): (SimpleResult?, error?)
     local application, application_err = transport.get_application(conn)
     if application_err then return nil, application_err end
     local ready, reason, message = preconditions.application(application)
-    if not ready then return { success = false, reason = reason, error = message, status_code = application.status_code } end
+    if not ready then return { success = false, reason = reason, error = message, status_code = application.status_code, details = application.data } end
     local resource_id = type(args) == "table" and trim(args.resource_id) or ""
     if resource_id ~= "" then
         local channel_result, channel_err = transport.get_channel(conn, resource_id)

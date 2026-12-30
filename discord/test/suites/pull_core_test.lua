@@ -56,13 +56,11 @@ local function new_fake(messages: { any }): any
     end
     function fake.list_channel_messages(_conn: any, channel_id: string, opts: any): any
         local o = type(opts) == "table" and opts or {}
-        fake.calls[#fake.calls + 1] = { channel_id = channel_id, limit = o.limit, after = o.after, before = o.before }
+        fake.calls[#fake.calls + 1] = { channel_id = channel_id, limit = o.limit, after = o.after }
         local limit = tonumber(o.limit) or 50
         local ascending: { any } = {}
         for _, m in ipairs(fake.messages :: { any }) do
-            local after_ok = o.after == nil or id_lt(tostring(o.after), tostring(m.id))
-            local before_ok = o.before == nil or id_lt(tostring(m.id), tostring(o.before))
-            if after_ok and before_ok then
+            if o.after == nil or id_lt(tostring(o.after), tostring(m.id)) then
                 ascending[#ascending + 1] = m
             end
         end
@@ -230,78 +228,24 @@ local function define_tests()
             test.eq(#res.items, 0, "the first live tick does not replay the backfilled edit")
         end)
 
-        test.it("sweeps older messages beyond the newest limit window so old edits are never missed", function()
+        test.it("delivers a fresh edit on the next tick, however long the history is", function()
             local messages = default_messages()
             local fake = new_fake(messages)
-            -- Backfill with limit = 2 (smaller than 5-message channel).
             local cursor = (drain(fake, nil, 2))
             test.eq(cursor.after, M5)
 
-            -- Edit the oldest message (M1) AND the newest message (M5).
-            messages[1].edited_timestamp = "2026-06-06T09:00:00+00:00"
-            messages[1].content = "one (edited)"
-            messages[5].edited_timestamp = "2026-06-06T10:00:00+00:00"
-            messages[5].content = "five (edited)"
-
-            local seen: { [string]: string } = {}
-            for _ = 1, 5 do
+            for tick, edited in ipairs({ "2026-06-06T09:00:00+00:00", "2026-06-06T10:00:00+00:00", "2026-06-06T11:00:00+00:00" }) do
+                messages[5].edited_timestamp = edited
+                messages[5].content = "five, edit " .. tick
                 local res = pull(fake, cursor, nil, 2)
                 test.is_true(res.success)
-                for _, item in ipairs(res.items) do
-                    seen[item.payload.id] = item.payload.content
-                end
+                test.eq(#res.items, 1, "tick " .. tick .. " delivers only the fresh edit")
+                test.eq(res.items[1].payload.content, "five, edit " .. tick)
+                test.eq(res.next_cursor.edit_hw, edited)
                 cursor = res.next_cursor
             end
-            test.eq(seen[M1], "one (edited)", "oldest message outside newest-2 window was detected")
-            test.eq(seen[M5], "five (edited)", "newest message was also detected in the same pass")
-            test.eq(cursor.edit_hw, "2026-06-06T10:00:00+00:00")
 
-            local after_sweep = pull(fake, cursor, nil, 2)
-            test.eq(#after_sweep.items, 0, "no duplicates after sweep completes")
-        end)
-
-        test.it("preserves older edits at T1 when a full forward page with edited T2 > T1 arrives mid-sweep", function()
-            local M7 = "1513120333824131072"
-            local messages = default_messages()
-            local fake = new_fake(messages)
-            local cursor = (drain(fake, nil, 2))
-            test.eq(cursor.after, M5)
-
-            -- Edit M5 (newest, detected on tick 1 of backward sweep) and M3 (older, on tick 2).
-            messages[5].edited_timestamp = "2026-06-06T08:00:00+00:00"
-            messages[5].content = "five (edited)"
-            messages[3].edited_timestamp = "2026-06-06T09:00:00+00:00"
-            messages[3].content = "three (edited at T1)"
-
-            -- Tick 1: backward sweep scans newest 2 (M5, M4) -> immediately detects M5 on tick 1!
-            local tick1 = pull(fake, cursor, nil, 2)
-            test.is_true(tick1.success)
-            test.eq(#tick1.items, 1)
-            test.eq(tick1.items[1].payload.id, M5, "newest message edit detected on tick 1")
-            test.not_nil(tick1.next_cursor.edit_before, "sweep continues backward to older messages")
-            cursor = tick1.next_cursor
-
-            -- Mid-sweep: a FULL forward page (2 messages) arrives with M6 edited at T2 > T1!
-            messages[#messages + 1] = msg(M6, "2026-06-06T10:00:00+00:00", "six", "2026-06-06T12:00:00+00:00")
-            messages[#messages + 1] = msg(M7, "2026-06-06T11:00:00+00:00", "seven")
-
-            -- Tick 2: full forward page drains M6, M7 -> MUST NOT raise edit_hw to T2!
-            local tick2 = pull(fake, cursor, nil, 2)
-            test.is_true(tick2.success)
-            test.eq(tick2.has_more, true)
-            test.eq(tick2.next_cursor.edit_hw, "", "edit_hw must stay frozen while sweep is active")
-            cursor = tick2.next_cursor
-
-            -- Tick 3: forward drain catches up; backward sweep resumes at M3, M2 -> MUST emit M3 (T1 < T2)!
-            local tick3 = pull(fake, cursor, nil, 2)
-            test.is_true(tick3.success)
-            local found_m3 = false
-            for _, item in ipairs(tick3.items) do
-                if item.payload.id == M3 and item.payload.content == "three (edited at T1)" then
-                    found_m3 = true
-                end
-            end
-            test.is_true(found_m3, "older edit at T1 must NOT be dropped by mid-sweep full forward page at T2")
+            test.eq(#pull(fake, cursor, nil, 2).items, 0, "a quiet tick delivers nothing")
         end)
     end)
 

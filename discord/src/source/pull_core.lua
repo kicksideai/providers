@@ -37,11 +37,6 @@ type Deps = {
 type Cursor = {
     after: string,
     edit_hw: string,
-    edit_floor: string?,
-    edit_before: string?,
-    edit_target: string?,
-    edit_pass_hw: string?,
-    backfilling: boolean?,
 }
 
 local MAX_LIMIT = 100
@@ -175,28 +170,20 @@ local function prepare(req: any, deps: Deps): (Request?, any)
     if channel_id == "" then return nil, data_error.invalid_config("source config.channel_id is required") end
 
     local raw = type(req.cursor) == "table" and (req.cursor :: any) or nil
-    local floor_default = "0"
-    local since = trim((config :: any).backfill_since)
-    if since ~= "" then
-        local floor = snowflake_floor(since)
-        if not floor then return nil, data_error.invalid_config("backfill_since is not an ISO instant: " .. since) end
-        floor_default = floor :: string
-    end
     local cursor: Cursor
     if raw then
-        cursor = {
-            after = tostring(raw.after or "0"),
-            edit_hw = tostring(raw.edit_hw or ""),
-            edit_floor = type(raw.edit_floor) == "string" and raw.edit_floor or floor_default,
-            edit_before = type(raw.edit_before) == "string" and raw.edit_before or nil,
-            edit_target = type(raw.edit_target) == "string" and raw.edit_target or nil,
-            edit_pass_hw = type(raw.edit_pass_hw) == "string" and raw.edit_pass_hw or nil,
-            backfilling = raw.backfilling == true,
-        }
+        cursor = { after = tostring(raw.after or "0"), edit_hw = tostring(raw.edit_hw or "") }
     else
         -- New engine generation: backfill from the channel start, or from the
         -- flow's backfill_since boundary projected onto the snowflake timeline.
-        cursor = { after = floor_default, edit_hw = "", edit_floor = floor_default, backfilling = true }
+        local after = "0"
+        local since = trim((config :: any).backfill_since)
+        if since ~= "" then
+            local floor = snowflake_floor(since)
+            if not floor then return nil, data_error.invalid_config("backfill_since is not an ISO instant: " .. since) end
+            after = floor :: string
+        end
+        cursor = { after = after, edit_hw = "" }
     end
 
     local limit = tonumber(req.limit) or DEFAULT_LIMIT
@@ -236,130 +223,46 @@ function M.pull(req: any, deps: Deps?): any
 
     local items: { any } = {}
     local after = rq.cursor.after
-    -- base_hw gates the edit scan below. During initial backfill, every message
-    -- in the channel is being drained in order so forward-drained edits seed
-    -- next_hw. Once live (backfilling == false), forward drain MUST NOT raise
-    -- edit_hw ahead of unscanned older messages or an active multi-page sweep.
+    -- base_hw gates the edit scan below; next_hw is what the cursor carries
+    -- forward. Freshly drained messages seed next_hw with their current edit
+    -- version so the scan never re-emits content the drain already delivered.
     local base_hw = rq.cursor.edit_hw
     local next_hw = base_hw
     for _, msg in ipairs(list :: { any }) do
-        if type(msg) == "table" and (msg :: any).id ~= nil then
-            local item = to_item(rq.channel_id, msg)
-            items[#items + 1] = item
-            local id = tostring((msg :: any).id)
-            if snowflake_lt(after, id) then after = id end
-            local edited = (msg :: any).edited_timestamp
-            if type(edited) == "string" and edited > next_hw then next_hw = edited end
-        end
+        local item = to_item(rq.channel_id, msg)
+        items[#items + 1] = item
+        local id = tostring((msg :: any).id)
+        if snowflake_lt(after, id) then after = id end
+        local edited = (msg :: any).edited_timestamp
+        if type(edited) == "string" and edited > next_hw then next_hw = edited end
     end
 
-    local edit_floor = rq.cursor.edit_floor or "0"
-    local is_backfilling = rq.cursor.backfilling == true
     if #(list :: { any }) >= rq.limit then
         -- Full page: still draining forward. The edit scan waits until the drain
-        -- is caught up so backfill stays one request per page. Never advance
-        -- edit_hw past unscanned messages when live or mid-sweep!
-        local committed_hw = (is_backfilling and rq.cursor.edit_before == nil) and next_hw or base_hw
-        return {
-            success = true,
-            items = items,
-            next_cursor = {
-                after = after,
-                edit_hw = committed_hw,
-                edit_floor = edit_floor,
-                edit_before = rq.cursor.edit_before,
-                edit_target = rq.cursor.edit_target,
-                edit_pass_hw = rq.cursor.edit_pass_hw,
-                backfilling = is_backfilling,
-            },
-            has_more = true,
-        }
+        -- is caught up so backfill stays one request per page.
+        return { success = true, items = items, next_cursor = { after = after, edit_hw = next_hw }, has_more = true }
     end
 
-    -- Caught up on initial backfill (previous anchor was empty/floor): seed
-    -- edit_hw from the backfilled messages so their existing edits are not
-    -- re-emitted on the first live tick.
-    if is_backfilling then
-        return {
-            success = true,
-            items = items,
-            next_cursor = { after = after, edit_hw = next_hw, edit_floor = edit_floor, backfilling = false },
-            has_more = false,
-        }
-    end
-
-    if rq.cursor.after == "0" then
-        return {
-            success = true,
-            items = items,
-            next_cursor = { after = after, edit_hw = next_hw, edit_floor = edit_floor, backfilling = false },
-            has_more = false,
-        }
-    end
-
-    -- Live caught-up tick: rolling backward edit sweep starting from the newest
-    -- messages (edit_before == nil -> O(1) tick latency for recent edits) down
-    -- to edit_floor, one page per tick. edit_hw stays frozen at base_hw until
-    -- the full sweep finishes, and forward-drain edits are only merged into the
-    -- committed edit_hw when a sweep starts and completes in a single tick.
-    local sweep_before = rq.cursor.edit_before
-    local sweep_target = rq.cursor.edit_target or rq.cursor.after
-    local sweep_pass_hw = rq.cursor.edit_pass_hw or base_hw
-
-    local scan_opts: { limit: number?, before: string? } = { limit = rq.limit }
-    if sweep_before ~= nil and sweep_before ~= "" then scan_opts.before = sweep_before end
-    local scan = rq.tp.list_channel_messages(rq.conn, rq.channel_id, scan_opts)
+    -- Caught up: one newest-window scan converges edits. Messages at or below the
+    -- pre-drain anchor whose edited_timestamp moved past the high-water mark
+    -- re-emit as upserts with the new source_version; newer ids either shipped in
+    -- the drain above or stay for the next tick's anchor.
+    local scan = rq.tp.list_channel_messages(rq.conn, rq.channel_id, { limit = rq.limit })
     if type(scan) ~= "table" or not (scan :: any).success then
         return data_error.from_result(scan, "scan messages")
     end
     local window = type((scan :: any).data) == "table" and ((scan :: any).data :: { any }) or {}
     sort_ascending(window)
-    local oldest_scanned: string? = nil
     for _, msg in ipairs(window) do
-        if type(msg) == "table" and (msg :: any).id ~= nil then
-            local id = tostring((msg :: any).id)
-            if oldest_scanned == nil or snowflake_lt(id, oldest_scanned :: string) then
-                oldest_scanned = id
-            end
-            local edited = (msg :: any).edited_timestamp
-            if not snowflake_lt(sweep_target, id) and not snowflake_lt(id, edit_floor)
-                and type(edited) == "string" and edited > base_hw then
-                items[#items + 1] = to_item(rq.channel_id, msg)
-                if edited > sweep_pass_hw then sweep_pass_hw = edited end
-            end
+        local id = tostring((msg :: any).id)
+        local edited = (msg :: any).edited_timestamp
+        if not snowflake_lt(rq.cursor.after, id) and type(edited) == "string" and edited > base_hw then
+            items[#items + 1] = to_item(rq.channel_id, msg)
+            if edited > next_hw then next_hw = edited end
         end
     end
 
-    local sweep_done = #window < rq.limit
-        or oldest_scanned == nil
-        or not snowflake_lt(edit_floor, oldest_scanned :: string)
-    if sweep_done then
-        local final_hw = sweep_pass_hw
-        if sweep_before == nil and next_hw > final_hw then
-            final_hw = next_hw
-        end
-        return {
-            success = true,
-            items = items,
-            next_cursor = { after = after, edit_hw = final_hw, edit_floor = edit_floor, backfilling = false },
-            has_more = false,
-        }
-    end
-
-    return {
-        success = true,
-        items = items,
-        next_cursor = {
-            after = after,
-            edit_hw = base_hw,
-            edit_floor = edit_floor,
-            edit_before = oldest_scanned,
-            edit_target = sweep_target,
-            edit_pass_hw = sweep_pass_hw,
-            backfilling = false,
-        },
-        has_more = false,
-    }
+    return { success = true, items = items, next_cursor = { after = after, edit_hw = next_hw }, has_more = false }
 end
 
 -- Discord answers an empty success when the bot lacks Read Message History, so

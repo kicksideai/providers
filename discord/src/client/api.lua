@@ -64,39 +64,24 @@ function M.headers(bot_token: string): { [string]: string }
     }
 end
 
--- extract_error(response) -> (message, status_code, body): bounded Discord error
--- summary. Suppresses raw 5xx and non-JSON upstream bodies so internal/proxy
--- payloads are never forwarded to callers.
-local function status_error_message(status_code: integer): string
-    if status_code == 401 then return "unauthorized" end
-    if status_code == 403 then return "forbidden" end
-    if status_code == 404 then return "not found" end
-    if status_code == 429 then return "rate limited" end
-    if status_code >= 500 then return "Discord server error (HTTP " .. tostring(status_code) .. ")" end
-    if status_code > 0 then return "Discord request failed (HTTP " .. tostring(status_code) .. ")" end
-    return "request failed"
-end
-
+-- extract_error(response) -> (message, status_code, body): Discord's error
+-- message, the HTTP status and the decoded error body. A body that is not JSON
+-- is a proxy page; the status describes it.
 function M.extract_error(response: any): (string, integer, any)
     local status_code = (response and response.status_code or 0) :: integer
-    local fallback = status_error_message(status_code)
-    if status_code >= 500 then
-        return fallback, status_code, nil
-    end
+    local message = "request failed"
+    if status_code == 401 then message = "unauthorized"
+    elseif status_code == 403 then message = "forbidden"
+    elseif status_code == 404 then message = "not found"
+    elseif status_code == 429 then message = "rate limited"
+    elseif status_code >= 500 then message = "Discord server error (HTTP " .. tostring(status_code) .. ")" end
 
-    local message = fallback
     local data: any = nil
     if response and type(response.body) == "string" and response.body ~= "" then
         local parsed: any = json.decode(response.body :: string)
         if type(parsed) == "table" then
-            if type(parsed.code) == "number" then
-                data = { code = parsed.code }
-            end
-            local raw_msg = type(parsed.message) == "string" and parsed.message
-                or (type(parsed.error) == "string" and parsed.error or nil)
-            if raw_msg and raw_msg ~= "" then
-                message = raw_msg:sub(1, 200)
-            end
+            data = parsed
+            message = tostring(parsed.message or parsed.error or message)
         end
     end
     return message, status_code, data
@@ -279,16 +264,15 @@ function M.get_channel_messages(conn: types.Conn, channel_id: string, limit: any
 end
 
 -- Message listing for the data-sync source: single attempt (no in-process 429
--- sleep) with optional `after` (forward pagination) or `before` (backward edit
--- sweep) snowflake anchor. Discord caps limit at 100 and answers newest-first.
-function M.list_channel_messages(conn: types.Conn, channel_id: string, opts: { limit: number?, after: string?, before: string? }?): (types.Result?, error?)
+-- sleep) with optional `after` anchor for forward snowflake pagination. Discord
+-- caps limit at 100 and answers newest-first.
+function M.list_channel_messages(conn: types.Conn, channel_id: string, opts: { limit: number?, after: string? }?): (types.Result?, error?)
     local o = opts or {}
     local n = tonumber(o.limit) or 50
     if n < 1 then n = 1 elseif n > 100 then n = 100 end
-    local query: { [string]: any } = { limit = tostring(math.floor(n)) }
+    local query = { limit = tostring(math.floor(n)), after = nil :: string? }
     if type(o.after) == "string" and o.after ~= "" then query.after = o.after end
-    if type(o.before) == "string" and o.before ~= "" then query.before = o.before end
-    return M.request_json_once(conn, "GET", "/channels/" .. encode_segment(channel_id) .. "/messages", nil, query)
+    return M.request_json_once(conn, "GET", "/channels/" .. encode_segment(channel_id) .. "/messages", nil, query :: { [string]: any })
 end
 
 -- Single-attempt write variants for the data-sync sink; a 429 surfaces

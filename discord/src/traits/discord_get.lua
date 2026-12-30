@@ -39,18 +39,10 @@ local function open(): (any?, error?)
     return M._transport.connect(ctx.get("connection_id") :: string?)
 end
 
--- A failed Discord answer is the tool's domain error carrying only safe
--- status diagnostics (never raw 5xx or arbitrary upstream bodies).
+-- A failed Discord answer is the tool's domain error carrying the failed Result:
+-- Discord's message, HTTP status and error body.
 local function discord_error(r: any): any
-    local status = tonumber(type(r) == "table" and r.status_code or nil) or 0
-    local extra: { [string]: any } = {}
-    if status > 0 then extra.status_code = status end
-    if status >= 400 and status < 500 and type(r) == "table" and type(r.data) == "table" and type(r.data.code) == "number" then
-        extra.data = { code = r.data.code }
-    end
-    local msg = status >= 500 and ("Discord server error (HTTP " .. tostring(status) .. ")")
-        or (type(r) == "table" and r.error or "Discord request failed")
-    return tool_result.domain_error(msg, extra)
+    return tool_result.domain_error(r.error, r)
 end
 
 function M.handler(args: any): (any?, error?)
@@ -72,8 +64,7 @@ function M.handler(args: any): (any?, error?)
     local conn, conn_err = open()
     if conn_err then return nil, conn_err end
 
-    local raw_limit = tonumber(args.limit)
-    local limit = (raw_limit and raw_limit > 0 and raw_limit < math.huge) and math.floor(raw_limit) or DEFAULT_LIMIT
+    local limit = math.floor(tonumber(args.limit) or DEFAULT_LIMIT)
     local cursor = trim(args.cursor)
 
     if action == "list_guilds" then
@@ -81,14 +72,9 @@ function M.handler(args: any): (any?, error?)
         local r, err = M._api.list_current_user_guilds(conn, { limit = limit, after = cursor })
         if err then return nil, err end
         if not r.success then return discord_error(r) end
-        if type(r.data) ~= "table" then
-            return tool_result.domain_error("Discord returned an unexpected response payload")
-        end
         local rows: {any} = {}
-        for _, guild in ipairs(r.data :: {any}) do
-            if type(guild) == "table" then
-                rows[#rows + 1] = {id = guild.id, name = guild.name, owner = guild.owner}
-            end
+        for _, guild in ipairs(r.data or {}) do
+            rows[#rows + 1] = {id = guild.id, name = guild.name, owner = guild.owner}
         end
         return { success = true, action = action, guilds = rows, next_cursor = next_cursor(r.data, limit) }
 
@@ -96,50 +82,33 @@ function M.handler(args: any): (any?, error?)
         local r, err = M._api.get_guild(conn, guild_id)
         if err then return nil, err end
         if not r.success then return discord_error(r) end
-        if type(r.data) ~= "table" then
-            return tool_result.domain_error("Discord returned an unexpected response payload")
-        end
         return { success = true, action = action, guild = r.data }
 
     elseif action == "list_channels" then
         limit = math.max(1, math.min(limit, 100))
         local offset = cursor == "" and 0 or tonumber(cursor)
-        if not offset or offset ~= offset or offset < 0 or offset == math.huge or offset ~= math.floor(offset) then
-            return tool_result.domain_error("cursor must be a nonnegative channel offset")
-        end
+        if not offset or offset < 0 or offset ~= math.floor(offset) then return tool_result.domain_error("cursor must be a nonnegative channel offset") end
         local r, err = M._api.list_guild_channels(conn, guild_id)
         if err then return nil, err end
         if not r.success then return discord_error(r) end
-        if type(r.data) ~= "table" then
-            return tool_result.domain_error("Discord returned an unexpected response payload")
-        end
-        local channels_data = r.data :: {any}
         local rows: {any} = {}
-        for index = offset + 1, math.min(#channels_data, offset + limit) do
-            local channel = channels_data[index]
-            if type(channel) == "table" then
-                rows[#rows + 1] = {id = channel.id, name = channel.name, type = channel.type, parent_id = channel.parent_id, position = channel.position}
-            end
+        for index = offset + 1, math.min(#r.data, offset + limit) do
+            local channel = r.data[index]
+            rows[#rows + 1] = {id = channel.id, name = channel.name, type = channel.type, parent_id = channel.parent_id, position = channel.position}
         end
         return { success = true, action = action, guild_id = guild_id, channels = rows,
-            next_cursor = offset + #rows < #channels_data and tostring(offset + #rows) or nil }
+            next_cursor = offset + #rows < #r.data and tostring(offset + #rows) or nil }
 
     elseif action == "get_message" then
         local r, err = M._api.get_channel_message(conn, channel_id, trim(args.message_id))
         if err then return nil, err end
         if not r.success then return discord_error(r) end
-        if type(r.data) ~= "table" then
-            return tool_result.domain_error("Discord returned an unexpected response payload")
-        end
         return {success = true, action = action, message = r.data}
 
     elseif action == "get_channel" then
         local r, err = M._api.get_channel(conn, channel_id)
         if err then return nil, err end
         if not r.success then return discord_error(r) end
-        if type(r.data) ~= "table" then
-            return tool_result.domain_error("Discord returned an unexpected response payload")
-        end
         return { success = true, action = action, channel = r.data }
     end
 
@@ -148,17 +117,12 @@ function M.handler(args: any): (any?, error?)
     local r, err = M._api.get_channel_messages(conn, channel_id, limit, cursor)
     if err then return nil, err end
     if not r.success then return discord_error(r) end
-    if type(r.data) ~= "table" then
-        return tool_result.domain_error("Discord returned an unexpected response payload")
-    end
     local rows: {any} = {}
-    for _, message in ipairs(r.data :: {any}) do
-        if type(message) == "table" then
-            local author = type(message.author) == "table" and message.author or {}
-            rows[#rows + 1] = {id = message.id, timestamp = message.timestamp, edited_timestamp = message.edited_timestamp,
-                author = {id = author.id, username = author.username, global_name = author.global_name, bot = author.bot},
-                type = message.type, pinned = message.pinned}
-        end
+    for _, message in ipairs(r.data or {}) do
+        local author = type(message.author) == "table" and message.author or {}
+        rows[#rows + 1] = {id = message.id, timestamp = message.timestamp, edited_timestamp = message.edited_timestamp,
+            author = {id = author.id, username = author.username, global_name = author.global_name, bot = author.bot},
+            type = message.type, pinned = message.pinned}
     end
     return { success = true, action = action, channel_id = channel_id, messages = rows, next_cursor = next_cursor(r.data, limit) }
 end
