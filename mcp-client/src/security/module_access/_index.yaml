@@ -25,26 +25,12 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.mcp_client:connect_view
-    - kickside.mcp_client:picker_view
-    - kickside.mcp_client:ui_static
-    - kickside.mcp_client:client
-    - kickside.mcp_client:remote_connection
-    - kickside.mcp_client:get_status
-    - kickside.mcp_client:test_connection
-    - kickside.mcp_client:discover_resources
-    - kickside.mcp_client:list_tools
-    - kickside.mcp_client:call_tool
-    - kickside.mcp_client:delete
-    - kickside.mcp_client:tools_trait
-    - kickside.mcp_client:build_tools
-    - kickside.mcp_client:invoke_tool
-    - kickside.mcp_client.oauth:provider
-    - kickside.mcp_client.oauth:connection
-    - kickside.mcp_client.oauth:connector
-    - kickside.mcp_client.oauth:init
-    - kickside.mcp_client.oauth:callback
-    - kickside.mcp_client.oauth:refresh
+    - kickside.mcp_client:*
+    - kickside.mcp_client.catalog:*
+    - kickside.mcp_client.oauth:*
+    - kickside.mcp_client.oauth.api:*
+    - kickside.mcp_client.api:*
+    - kickside.mcp_client.security:*
     actions:
     - registry.get
     - registry.find
