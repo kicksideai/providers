@@ -82,7 +82,7 @@ end
 
 local run = test.run_cases(function()
     test.describe("Registered Google Search Console reader", function()
-        test.it("requires the exact reader policy while preserving existing trait calls", function()
+        test.it("is part of module access like every other Google tool", function()
             local seed_caller, id = selected()
             local actor = security.actor()
             local member = security.new_scope({
@@ -91,16 +91,10 @@ local run = test.run_cases(function()
                 assert(security.policy("kickside.google.security:module_runtime")),
             })
             test.eq(member:evaluate(actor, "funcs.call", "kickside.google.traits:drive_read_tool"), "allow")
-            test.eq(member:evaluate(actor, "funcs.call", TOOL), "undefined")
+            test.eq(member:evaluate(actor, "funcs.call", TOOL), "allow")
             local args = {action = "list_sites"}
-            local denied, err = seed_caller:with_scope(member):call("app.search_console:call_reader", args)
-            test.is_nil(denied)
-            test.eq(err:kind(), errors.PERMISSION_DENIED)
-            local policy = assert(security.policy("kickside.google.security:search_console_reader_access"))
-            test.eq(policy:evaluate(actor, "funcs.call", TOOL), "allow")
-            test.eq(policy:evaluate(actor, "funcs.call", TOOL .. "_other"), "undefined")
-            test.eq(policy:evaluate(actor, "registry.get", "kickside.google.traits:search_console_reader"), "allow")
-            local result, call_err = seed_caller:with_scope(member:with(policy)):with_context({connection_id = id})
+            test.eq(member:evaluate(actor, "registry.get", "kickside.google.traits:search_console_reader"), "allow")
+            local result, call_err = seed_caller:with_scope(member):with_context({connection_id = id})
                 :call("app.search_console:call_reader", args)
             test.is_nil(call_err, tostring(call_err))
             test.is_true(result.success)
