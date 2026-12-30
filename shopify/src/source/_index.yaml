@@ -6,7 +6,7 @@ entries:
   - name: pull_core
     kind: library.lua
     meta:
-      comment: Shared pull implementation conforming to kickside.data:pullable and reconcile.pull_keys for all 4 Shopify automation sources.
+      comment: Shared pull implementation conforming to kickside.data:pullable for all 4 Shopify automation sources.
     source: file://pull_core.lua
     modules: [ctx]
     imports:
@@ -31,10 +31,8 @@ entries:
   - { name: pull_inventory_levels, kind: function.lua, security: *source_security, source: file://pull.lua, method: inventory_levels, imports: *pull_imports }
   - { name: pull_sales_summary, kind: function.lua, security: *source_security, source: file://pull.lua, method: sales_summary, imports: *pull_imports }
 
-  - { name: pull_orders_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: orders_keys, imports: *pull_imports }
   - { name: pull_products_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: products_keys, imports: *pull_imports }
   - { name: pull_inventory_levels_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: inventory_levels_keys, imports: *pull_imports }
-  - { name: pull_sales_summary_keys, kind: function.lua, security: *source_security, source: file://pull.lua, method: sales_summary_keys, imports: *pull_imports }
 
   - name: orders_source
     kind: contract.binding
@@ -100,8 +98,6 @@ entries:
       comment: Pull orders from a connected Shopify store.
       icon: tabler:receipt
     binding: kickside.shopify.source:orders_source
-    reconcile:
-      pull_keys: kickside.shopify.source:pull_orders_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker
@@ -211,8 +207,6 @@ entries:
       comment: Per-currency Shopify gross, discounts, tax, refunds, net sales, and AOV.
       icon: tabler:chart-bar
     binding: kickside.shopify.source:sales_summary_source
-    reconcile:
-      pull_keys: kickside.shopify.source:pull_sales_summary_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker

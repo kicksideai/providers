@@ -493,50 +493,53 @@ local function extract_pagination(data: { [string]: any }): { [string]: any }
     }
 end
 
--- Resolves required Calendly scope parameter (organization or user URI).
--- Explicit args take precedence (strictly validated), else conn.default_organization_uri,
--- else fetches GET /users/me and uses current_organization (or user uri).
-local function resolve_scope_uri(
+-- Resolves the organization/user query parameters Calendly requires. Explicit
+-- args are all sent. Without them the connection's default_organization_uri
+-- applies, else GET /users/me supplies the caller: their own user URI, or their
+-- current organization when default_scope is "organization".
+-- Returns the query pairs, then the key and URI of the narrowest scope.
+local function resolve_scope(
     conn: any,
     raw_org: any,
     raw_user: any,
+    default_scope: string,
     deadline: string?
-): (string?, string?, any?, error?)
-    if raw_org ~= nil and trim(raw_org) ~= "" then
-        local org_uri, _, err = url_guard.validate_calendly_uri(raw_org, "organization")
-        if not org_uri then return nil, nil, nil, err end
-        return "organization", org_uri, nil, nil
+): ({ { string } }?, string?, string?, any?, error?)
+    local pairs_out: { { string } } = {}
+    for _, explicit in ipairs({ { "organization", raw_org }, { "user", raw_user } }) do
+        local key, raw = explicit[1] :: string, explicit[2]
+        if raw ~= nil and trim(raw) ~= "" then
+            local uri, _, err = url_guard.validate_calendly_uri(raw, key)
+            if not uri then return nil, nil, nil, nil, err end
+            pairs_out[#pairs_out + 1] = { key, uri :: string }
+        end
     end
-    if raw_user ~= nil and trim(raw_user) ~= "" then
-        local user_uri, _, err = url_guard.validate_calendly_uri(raw_user, "user")
-        if not user_uri then return nil, nil, nil, err end
-        return "user", user_uri, nil, nil
+    local narrowest = pairs_out[#pairs_out]
+    if narrowest then
+        return pairs_out, narrowest[1], narrowest[2], nil, nil
     end
     if type(conn.default_organization_uri) == "string" and conn.default_organization_uri ~= "" then
-        return "organization", conn.default_organization_uri, nil, nil
+        local uri = conn.default_organization_uri :: string
+        return { { "organization", uri } }, "organization", uri, nil, nil
     end
     local me_res, me_err = M._api.get_current_user(conn, deadline)
-    if not me_res then return nil, nil, nil, me_err end
-    if not me_res.success then return nil, nil, me_res, nil end
+    if not me_res then return nil, nil, nil, nil, me_err end
+    if not me_res.success then return nil, nil, nil, me_res, nil end
     local res_obj = type(me_res.data) == "table" and (me_res.data :: { [string]: any }).resource or nil
     local user = normalize_user(res_obj)
     if not user then
-        return nil, nil, invalid_shape(me_res.status_code, "users/me resource object"), nil
+        return nil, nil, nil, invalid_shape(me_res.status_code, "users/me resource object"), nil
     end
-    if type(user.current_organization) == "string" and user.current_organization ~= "" then
-        local org_uri, _, o_err = url_guard.validate_calendly_uri(user.current_organization, "organization")
-        if org_uri then
-            return "organization", org_uri, nil, nil
-        end
-        if o_err then
-            return nil, nil, invalid_shape(me_res.status_code, "valid current_organization URI"), nil
-        end
+    local key, raw_uri = "user", user.uri
+    if default_scope == "organization"
+        and type(user.current_organization) == "string" and user.current_organization ~= "" then
+        key, raw_uri = "organization", user.current_organization
     end
-    local u_uri, _, u_err = url_guard.validate_calendly_uri(user.uri, "user")
-    if not u_uri then
-        return nil, nil, invalid_shape(me_res.status_code, "valid user URI: " .. tostring(u_err)), nil
+    local uri, _, u_err = url_guard.validate_calendly_uri(raw_uri, key)
+    if not uri then
+        return nil, nil, nil, invalid_shape(me_res.status_code, "valid " .. key .. " URI: " .. tostring(u_err)), nil
     end
-    return "user", u_uri, nil, nil
+    return { { key, uri :: string } }, key, uri, nil, nil
 end
 
 -- ─── Connection diagnostics & discovery ─────────────────────────────────
@@ -714,8 +717,8 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
     if want_event_types then
         local scope_key = "user"
         local scope_val = user.uri
-        if type(org_uri) == "string" and org_uri ~= "" then
-            local valid_org = url_guard.validate_calendly_uri(org_uri, "organization")
+        if type(conn.default_organization_uri) == "string" and conn.default_organization_uri ~= "" then
+            local valid_org = url_guard.validate_calendly_uri(conn.default_organization_uri, "organization")
             if valid_org then
                 scope_key = "organization"
                 scope_val = valid_org
@@ -811,14 +814,12 @@ function M.list_event_types(connection_id: any, args: any?, deadline: string?): 
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
 
-    local scope_key, scope_uri, scope_fail, scope_err = resolve_scope_uri(conn, a.organization, a.user, deadline)
+    local scope_qp, scope_key, scope_uri, scope_fail, scope_err = resolve_scope(conn, a.organization, a.user, "user", deadline)
     if scope_err then return nil, scope_err end
     if scope_fail then return scope_fail, nil end
 
-    local qp: { { string } } = {
-        { scope_key :: string, scope_uri :: string },
-        { "count", tostring(clamp_int(a.count or a.limit, 20, 1, 100)) },
-    }
+    local qp = scope_qp :: { { string } }
+    qp[#qp + 1] = { "count", tostring(clamp_int(a.count or a.limit, 20, 1, 100)) }
     if a.active ~= nil then
         if type(a.active) ~= "boolean" then
             return nil, invalid("active must be a boolean")
@@ -889,14 +890,12 @@ function M.list_scheduled_events(connection_id: any, args: any?, deadline: strin
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
 
-    local scope_key, scope_uri, scope_fail, scope_err = resolve_scope_uri(conn, a.organization, a.user, deadline)
+    local scope_qp, scope_key, scope_uri, scope_fail, scope_err = resolve_scope(conn, a.organization, a.user, "user", deadline)
     if scope_err then return nil, scope_err end
     if scope_fail then return scope_fail, nil end
 
-    local qp: { { string } } = {
-        { scope_key :: string, scope_uri :: string },
-        { "count", tostring(clamp_int(a.count or a.limit, 20, 1, 100)) },
-    }
+    local qp = scope_qp :: { { string } }
+    qp[#qp + 1] = { "count", tostring(clamp_int(a.count or a.limit, 20, 1, 100)) }
     if a.status ~= nil then
         if type(a.status) ~= "string" or not ALLOWED_EVENT_STATUSES[trim(a.status)] then
             return nil, invalid("status must be 'active' or 'canceled'")
@@ -1084,14 +1083,12 @@ function M.list_organization_memberships(connection_id: any, args: any?, deadlin
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
 
-    local scope_key, scope_uri, scope_fail, scope_err = resolve_scope_uri(conn, a.organization, a.user, deadline)
+    local scope_qp, scope_key, scope_uri, scope_fail, scope_err = resolve_scope(conn, a.organization, a.user, "organization", deadline)
     if scope_err then return nil, scope_err end
     if scope_fail then return scope_fail, nil end
 
-    local qp: { { string } } = {
-        { scope_key :: string, scope_uri :: string },
-        { "count", tostring(clamp_int(a.count or a.limit, 20, 1, 100)) },
-    }
+    local qp = scope_qp :: { { string } }
+    qp[#qp + 1] = { "count", tostring(clamp_int(a.count or a.limit, 20, 1, 100)) }
     if a.email ~= nil then
         local valid_email, e_err = url_guard.validate_email(a.email, "email")
         if not valid_email then return nil, e_err end

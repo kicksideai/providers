@@ -62,7 +62,7 @@ entries:
       - name: get_release_health
         description: Fetch Sentry Release Health session metrics (total sessions, crash-free session rate, crash-free user rate) for a release or project.
       - name: list_alert_rules
-        description: List Sentry issue alert rules for the organization or a specific project.
+        description: List Sentry alerts for the organization or a specific project.
       - name: update_issue_status
         description: Update a Sentry issue status to resolved, ignored, or unresolved (requires WRITE access, read_write access_mode, and allowed_projects compliance).
       - name: assign_issue

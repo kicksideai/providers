@@ -254,6 +254,7 @@ entries:
       suite: discord
     source: file://pull_core_test.lua
     method: run
+    modules: [funcs, registry]
     imports:
       pull_core: kickside.discord.source:pull_core
       test: wippy.test:test

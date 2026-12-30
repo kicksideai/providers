@@ -213,7 +213,7 @@ entries:
           "properties": {
             "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
             "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum projects to return (default 20, max 100)." },
-            "until": { "type": "integer", "description": "Pagination timestamp cursor (next_until from previous response)." },
+            "from": { "type": "string", "description": "Pagination cursor (next_from from the previous response)." },
             "search": { "type": "string", "description": "Optional project name search query." }
           }
         }

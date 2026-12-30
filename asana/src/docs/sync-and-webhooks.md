@@ -6,7 +6,7 @@
 
 ## 1. Pullable Data Sources (`kickside.data:pullable`)
 
-All three sources implement `pull` and `reconcile.pull_keys`, use bounded non-bricking pagination (`limit=100`, opaque `offset`, `MAX_INTERNAL_PAGES=5`, `MAX_SWEEP_PAGES=1000`), and emit deterministic `source_version` strings:
+All three sources implement `pull` and `reconcile.pull_keys`, paginate with `limit=100` and an opaque `offset` (`MAX_INTERNAL_PAGES=5` per call; `pull` stops a sweep after `MAX_SWEEP_PAGES=1000`, `reconcile.pull_keys` has no page cap, applies no state or time filters and fails on an offset that does not advance), and emit deterministic `source_version` strings:
 
 - **Asana Projects (`kickside.asana.source:asana_projects`):** Pulls projects from a workspace (`workspace_gid`, optional `archived`, optional `backfill_since`). Item key format is `asana:<workspace_gid>:project:<gid>`, with fixed-width UTC RFC3339NANO `source_version` derived from `modified_at` (falling back to `created_at`).
 - **Asana Tasks (`kickside.asana.source:asana_tasks`):** Pulls tasks from a configured `project_gid` or `section_gid` incrementally using Asana's `modified_since` parameter and a bounded `seen_at_wm` tie map so same-second modifications across multi-page sweeps are never dropped. Item key format is `asana:<workspace_gid>:task:<gid>`.

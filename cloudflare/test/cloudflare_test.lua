@@ -523,8 +523,6 @@ local function define_tests()
                     return cf_ok({ rules = { { id = "expire-tmp", enabled = true } } }), nil
                 elseif method == "PUT" and url:match("/r2/buckets/ml%-datasets/lifecycle$") then
                     return cf_ok({}), nil
-                elseif method == "DELETE" and url:match("/r2/buckets/ml%-datasets/lifecycle$") then
-                    return cf_ok({}), nil
                 elseif method == "GET" and url:match("/r2/buckets/ml%-datasets/domains/custom$") then
                     return cf_ok({ domains = { { domain = "assets.example.com", enabled = true } } }), nil
                 elseif method == "GET" and url:match("/r2/buckets/ml%-datasets/domains/managed$") then
@@ -1210,6 +1208,59 @@ local function define_tests()
                 test.is_nil(res)
                 test.not_nil(err)
                 test.eq(err:kind(), errors.PERMISSION_DENIED)
+            end)
+        end)
+
+        test.it("clears lifecycle rules with a PUT of an empty rules list", function()
+            local cfg = { api_token = stub_token, access_mode = "read_write", account_id = ACCT_A }
+            local sent = {}
+            with_mocks(cfg, function(method, url, opts)
+                sent[#sent + 1] = { method = method, url = url, body = opts.body }
+                return cf_ok({}), nil
+            end, function()
+                local res, err = service.delete_r2_bucket_lifecycle("conn-1", { bucket_name = "ml-datasets", confirm = true })
+                test.is_nil(err)
+                test.is_true(res.deleted)
+                test.eq(#sent, 1)
+                test.eq(sent[1].method, "PUT")
+                test.not_nil(sent[1].url:match("/r2/buckets/ml%-datasets/lifecycle$"))
+                test.eq(sent[1].body, '{"rules":[]}')
+            end)
+        end)
+
+        test.it("discovers accounts, zones and buckets from every result page", function()
+            local cfg = { api_token = stub_token, access_mode = "read_only" }
+            with_mocks(cfg, function(_method, url)
+                local second = url:find("[?&]page=2") ~= nil
+                if url:find("/client/v4/accounts?", 1, true) then
+                    return cf_ok(
+                        { { id = second and ACCT_B or ACCT_A, name = second and "Beta" or "Alpha" } },
+                        { page = second and 2 or 1, per_page = 50, count = 1, total_count = 51 }
+                    ), nil
+                elseif url:find("/client/v4/zones", 1, true) then
+                    return cf_ok(
+                        { { id = second and ZONE_B or ZONE_A, name = second and "beta.example.com" or "alpha.example.com" } },
+                        { page = second and 2 or 1, per_page = 50, count = 1, total_count = 51, total_pages = 2 }
+                    ), nil
+                elseif url:find("/accounts/" .. ACCT_A .. "/r2/buckets", 1, true) then
+                    if url:find("cursor=next-page", 1, true) then
+                        return cf_ok({ buckets = { { name = "alpha-second" } } }, { per_page = 1000 }), nil
+                    end
+                    return cf_ok({ buckets = { { name = "alpha-first" } } }, { per_page = 1000, cursor = "next-page" }), nil
+                elseif url:find("/accounts/" .. ACCT_B .. "/r2/buckets", 1, true) then
+                    return cf_ok({ buckets = { { name = "beta-first" } } }, { per_page = 1000 }), nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
+            end, function()
+                local disc, err = service.discover_resources("conn-1", {})
+                test.is_nil(err)
+                test.is_true(disc.success)
+                local ids = {}
+                for _, r in ipairs(disc.resources) do ids[r.id] = true end
+                for _, want in ipairs({ ACCT_A, ACCT_B, ZONE_A, ZONE_B, "alpha-first", "alpha-second", "beta-first" }) do
+                    test.is_true(ids[want] == true, "missing " .. want)
+                end
+                test.eq(#disc.resources, 7)
             end)
         end)
     end)

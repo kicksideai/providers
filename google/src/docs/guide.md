@@ -14,11 +14,9 @@ Default sign-in scopes stay minimal (`openid`, `userinfo.profile`, `userinfo.ema
 - **Drive, Docs, Sheets, Slides, Calendar, Contacts, Analytics, Search Console**: opt-in read-only or write scopes selected during OAuth authorization.
 - **Google Ads**: opt-in `https://www.googleapis.com/auth/adwords` scope (**Manage Google Ads**), paired with a host-configured private `GOOGLE_ADS_DEVELOPER_TOKEN` environment variable.
 
-## Shared Mailbox Driver (`kickside.mailbox:driver`)
+## Mailbox operations (`kickside.google.mailbox`)
 
-`kickside.google.mailbox:driver` binds `kickside.mailbox:driver` with `meta.provider: google` and `context_required: [component_id]`, enabling shared Mailbox capabilities across any authorized Google connection without exposing OAuth tokens.
-
-Implemented driver methods:
+These functions follow the method shapes of the `kickside.mailbox:driver` contract. An application that uses the contract binds them with `meta.provider: google` and `context_required: [component_id]`.
 
 - `describe` (`kickside.google.mailbox:describe`): reports the Gmail account address, supported capabilities (`labels: true`, native threads, `server_search: limited` with `unsupported_query: ["body"]`, `changes: true`), `missing_scopes` when granted permissions omit compose or send scopes, and byte/recipient/page limits.
 - `list_folders` (`kickside.google.mailbox:list_folders`): lists Gmail system folders (`INBOX`, `SENT`, `DRAFT`, `TRASH`, `SPAM` mapped to canonical roles) and user labels with message and unread counts.
@@ -32,7 +30,7 @@ Implemented driver methods:
 
 - **Exact-ID access policies**: `kickside.google.security:module_access` and `module_runtime` enumerate exact resource IDs with zero wildcard grants and exclude private secrets and separately gated capabilities (`search_console_reader`, `sheets_importer`).
 - **Connection isolation**: every mailbox driver method validates caller `READ` access via `component.validate_access`, confirms `meta.provider == "google"`, hides unauthorized or foreign-provider connections as `NOT_FOUND`, and fails closed when Gmail scopes are missing.
-- **Egress protection and secret redaction**: every outbound mailbox HTTP function attaches service-only `deny_private_http` and `deny_plain_http` policies; the shared Google transport scrubs OAuth Bearer tokens and suppresses raw 5xx response bodies.
+- **Secret redaction**: the shared Google transport scrubs OAuth Bearer tokens and suppresses raw 5xx response bodies.
 
 ## Google Ads (REST API v26)
 

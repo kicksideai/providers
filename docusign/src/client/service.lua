@@ -113,7 +113,7 @@ local function is_json_array(t: any): boolean
     return max_idx == count
 end
 
-local function invalid_response(status_code: any, msg: string): { [string]: any }
+local function invalid_response(status_code: any, msg: string, unrepeatable: boolean?): { [string]: any }
     return {
         success = false,
         status_code = tonumber(status_code) or 200,
@@ -121,7 +121,7 @@ local function invalid_response(status_code: any, msg: string): { [string]: any 
         error_kind = "invalid_response",
         error = msg,
         message = msg,
-        retryable = true,
+        retryable = unrepeatable ~= true,
     }
 end
 
@@ -1111,10 +1111,9 @@ function M.list_envelopes(connection_id: any, args: any?, deadline: string?): (a
     local order_by, ob_err = url_guard.opt_string(a.order_by, "order_by", 32)
     if ob_err then return nil, ob_err end
 
-    -- DocuSign /envelopes requires at least one of from_date, folder_ids, or search_text;
-    -- default from_date to now - 30 days (UTC RFC3339) when caller omits all three.
+    -- DocuSign /envelopes requires from_date unless envelope_ids or transaction_ids is set.
     local effective_from = from_date
-    if not effective_from and not folder_ids and not search_text then
+    if not effective_from then
         effective_from = time.unix(math.max(0, time.now():unix() - DEFAULT_LOOKBACK_SECONDS), 0):utc():format(time.RFC3339)
     end
 
@@ -1343,12 +1342,12 @@ function M.create_envelope_from_template(connection_id: any, args: any, deadline
     if r_err then return nil, r_err end
     if type(res) ~= "table" or res.success ~= true then return res, nil end
     if type(res.data) ~= "table" then
-        return invalid_response(res.status_code, "DocuSign create_envelope returned unexpected response shape"), nil
+        return invalid_response(res.status_code, "DocuSign create_envelope returned unexpected response shape", true), nil
     end
     local d = res.data :: { [string]: any }
     local eid = type(d.envelopeId) == "string" and trim(d.envelopeId) or ""
     if eid == "" then
-        return invalid_response(res.status_code, "DocuSign create_envelope returned missing envelopeId"), nil
+        return invalid_response(res.status_code, "DocuSign create_envelope returned missing envelopeId", true), nil
     end
     return {
         success = true,

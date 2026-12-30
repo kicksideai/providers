@@ -99,7 +99,7 @@ entries:
         picker: wc-schema-form
         required: false
         title: Organization URI
-        description: Optional Calendly organization URI (defaults to connection setting or /users/me current_organization).
+        description: Optional Calendly organization URI (admin/owner only; defaults to the connection setting, else the connected user's own events).
       user:
         picker: wc-schema-form
         required: false

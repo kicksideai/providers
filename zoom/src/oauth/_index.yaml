@@ -234,7 +234,7 @@ entries:
       - meeting:read:meeting
       - meeting:read:list_past_participants
       - cloud_recording:read:list_user_recordings
-      - cloud_recording:read:recording
+      - cloud_recording:read:list_recording_files
       - webinar:read:list_webinars
     available_scopes:
       - name: Read User Profile
@@ -257,7 +257,7 @@ entries:
         scope: cloud_recording:read:list_user_recordings
       - name: Read Meeting Recording
         description: Read cloud recording files and transcript metadata for a meeting (GET /v2/meetings/{meetingId}/recordings).
-        scope: cloud_recording:read:recording
+        scope: cloud_recording:read:list_recording_files
       - name: List Webinars
         description: List Zoom webinars for a user (GET /v2/users/{userId}/webinars).
         scope: webinar:read:list_webinars

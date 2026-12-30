@@ -54,7 +54,6 @@ entries:
         - kickside.grafana.source:alerts_source
         - kickside.grafana.source:grafana_alerts
         - kickside.grafana.source:pull_alerts
-        - kickside.grafana.source:pull_alerts_keys
         - kickside.grafana.source:annotations_source
         - kickside.grafana.source:grafana_annotations
         - kickside.grafana.source:pull_annotations
@@ -117,7 +116,6 @@ entries:
         - kickside.grafana.source:alerts_source
         - kickside.grafana.source:grafana_alerts
         - kickside.grafana.source:pull_alerts
-        - kickside.grafana.source:pull_alerts_keys
         - kickside.grafana.source:annotations_source
         - kickside.grafana.source:grafana_annotations
         - kickside.grafana.source:pull_annotations

@@ -753,7 +753,7 @@ function M.delete_r2_bucket_lifecycle(connection_id: any, args: any, deadline: s
     local jurisdiction, j_err = url_guard.validate_r2_jurisdiction(a.jurisdiction)
     if j_err then return nil, j_err end
 
-    local res, r_err = M._api.delete_r2_bucket_lifecycle(conn, aid :: string, bname :: string, jurisdiction, deadline)
+    local res, r_err = M._api.put_r2_bucket_lifecycle(conn, aid :: string, bname :: string, { rules = {} }, jurisdiction, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     return { success = true, account_id = aid, bucket_name = bname, deleted = true }, nil
@@ -1324,6 +1324,42 @@ local function matches_query(row: { [string]: any }, q_lower: string): boolean
     return name_l:find(q_lower, 1, true) ~= nil or id_l:find(q_lower, 1, true) ~= nil
 end
 
+-- Zones carry total_pages, accounts only total_count, R2 buckets a cursor.
+local function list_every_page(
+    list_page: (any, { [string]: any }, string?) -> (any?, error?),
+    conn: any,
+    args: { [string]: any },
+    field: string,
+    deadline: string?
+): (any?, error?)
+    local rows: { any } = {}
+    while true do
+        local res, err = list_page(conn, args, deadline)
+        if not res then return nil, err end
+        if not res.success then return res, nil end
+        for _, row in ipairs(res[field]) do
+            rows[#rows + 1] = row
+        end
+
+        local info = type(res.result_info) == "table" and (res.result_info :: { [string]: any }) or {}
+        local page = tonumber(info.page)
+        local total_pages = tonumber(info.total_pages)
+        local total_count = tonumber(info.total_count)
+        local per_page = tonumber(info.per_page)
+        if not total_pages and total_count and per_page and per_page > 0 then
+            total_pages = math.ceil(total_count / per_page)
+        end
+
+        if type(info.cursor) == "string" and info.cursor ~= "" then
+            args.cursor = info.cursor
+        elseif page and total_pages and page < total_pages then
+            args.page = page + 1
+        else
+            return { success = true, [field] = rows }, nil
+        end
+    end
+end
+
 function M.discover_resources(connection_id: any, args_or_deadline: any?, maybe_deadline: string?): (any?, error?)
     local a: { [string]: any } = {}
     local deadline: string? = maybe_deadline
@@ -1386,7 +1422,7 @@ function M.discover_resources(connection_id: any, args_or_deadline: any?, maybe_
 
     local need_accounts_probe = want_accounts or (want_r2 and #r2_account_ids == 0)
     if need_accounts_probe then
-        local accts_res, a_err = list_accounts_with_conn(conn, { per_page = 20 }, deadline)
+        local accts_res, a_err = list_every_page(list_accounts_with_conn, conn, { per_page = 50 }, "accounts", deadline)
         if not accts_res then return nil, a_err end
         if accts_res.success then
             succeeded = succeeded + 1
@@ -1416,7 +1452,7 @@ function M.discover_resources(connection_id: any, args_or_deadline: any?, maybe_
     if want_zones then
         local zone_args: { [string]: any } = { per_page = 50 }
         if parent_id then zone_args.account_id = parent_id end
-        local zones_res, z_err = list_zones_with_conn(conn, zone_args, deadline)
+        local zones_res, z_err = list_every_page(list_zones_with_conn, conn, zone_args, "zones", deadline)
         if not zones_res then return nil, z_err end
         if zones_res.success then
             succeeded = succeeded + 1
@@ -1444,7 +1480,7 @@ function M.discover_resources(connection_id: any, args_or_deadline: any?, maybe_
 
     if want_r2 and #r2_account_ids > 0 then
         for _, aid in ipairs(r2_account_ids) do
-            local r2_res, r2_err = list_r2_buckets_with_conn(conn, { account_id = aid, per_page = 50 }, deadline)
+            local r2_res, r2_err = list_every_page(list_r2_buckets_with_conn, conn, { account_id = aid, per_page = 1000 }, "buckets", deadline)
             if not r2_res then return nil, r2_err end
             if r2_res.success then
                 succeeded = succeeded + 1

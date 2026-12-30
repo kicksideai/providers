@@ -223,11 +223,6 @@ entries:
         role: primary
         required: true
         provider: xero
-      include_archived:
-        picker: wc-schema-form
-        required: false
-        title: Include archived
-        description: Include archived Xero contacts when true.
       is_customer:
         picker: wc-schema-form
         required: false

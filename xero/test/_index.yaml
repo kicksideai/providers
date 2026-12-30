@@ -307,6 +307,7 @@ entries:
       config: kickside.xero.client:config
       service: kickside.xero.client:service
       webhook: kickside.xero.client:webhook
+      pull_core: kickside.xero.source:pull_core
 
   - name: auth_and_settings_test
     kind: function.lua

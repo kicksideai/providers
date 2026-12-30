@@ -148,9 +148,6 @@ function M.update_activity(conn: any, service_url: string, conversation_id: stri
     if type(text) ~= "string" or text == "" then
         return nil, errors.new({ kind = errors.INVALID, message = "Message text is required" })
     end
-    if #text > M.MAX_MESSAGE_LENGTH then
-        return nil, errors.new({ kind = errors.INVALID, message = "Teams message exceeds maximum length (28000 bytes)" })
-    end
     local url = (base :: string) .. "/v3/conversations/" .. url_guard.encode_component(cid :: string)
         .. "/activities/" .. url_guard.encode_component(aid :: string)
     return request(conn, "PUT", url, { id = aid, type = "message", text = text, textFormat = "markdown" }, deadline)

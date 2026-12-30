@@ -411,11 +411,15 @@ local function send_request(
     end
 
     if status >= 200 and status < 300 then
+        local shape_fail: { [string]: any }?
         if decode_err then
-            return invalid_response(status, "Zendesk API returned malformed JSON (HTTP " .. tostring(status) .. ")"), nil
+            shape_fail = invalid_response(status, "Zendesk API returned malformed JSON (HTTP " .. tostring(status) .. ")")
+        else
+            shape_fail = validate_2xx_shape(status, raw, parsed, expect)
         end
-        local shape_fail = validate_2xx_shape(status, raw, parsed, expect)
         if shape_fail then
+            -- A write answered with 2xx may be applied, so only reads are retryable.
+            shape_fail.retryable = method == "GET"
             return shape_fail, nil
         end
         return { success = true, status_code = status, data = parsed }, nil

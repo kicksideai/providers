@@ -2,23 +2,6 @@
 version: "1.0"
 namespace: kickside.google.mailbox
 entries:
-  - name: driver
-    kind: contract.binding
-    meta:
-      title: Gmail mailbox
-      provider: google
-      comment: Gmail implementation of the shared kickside.mailbox:driver contract.
-    contracts:
-      - contract: kickside.mailbox:driver
-        context_required: [component_id]
-        methods:
-          describe: kickside.google.mailbox:describe
-          list_folders: kickside.google.mailbox:list_folders
-          search: kickside.google.mailbox:search
-          get_messages: kickside.google.mailbox:get_messages
-          get_thread: kickside.google.mailbox:get_thread
-          get_attachment: kickside.google.mailbox:get_attachment
-          changes: kickside.google.mailbox:changes
   - name: driver_lib
     kind: library.lua
     meta:
@@ -36,52 +19,42 @@ entries:
       types: kickside.google:types
   - name: describe
     kind: function.lua
-    security: &mailbox_http_security
-      policies:
-        - kickside.google.security:deny_private_http
-        - kickside.google.security:deny_plain_http
     source: file://handlers.lua
     method: describe
     imports:
       driver: kickside.google.mailbox:driver_lib
   - name: list_folders
     kind: function.lua
-    security: *mailbox_http_security
     source: file://handlers.lua
     method: list_folders
     imports:
       driver: kickside.google.mailbox:driver_lib
   - name: search
     kind: function.lua
-    security: *mailbox_http_security
     source: file://handlers.lua
     method: search
     imports:
       driver: kickside.google.mailbox:driver_lib
   - name: get_messages
     kind: function.lua
-    security: *mailbox_http_security
     source: file://handlers.lua
     method: get_messages
     imports:
       driver: kickside.google.mailbox:driver_lib
   - name: get_thread
     kind: function.lua
-    security: *mailbox_http_security
     source: file://handlers.lua
     method: get_thread
     imports:
       driver: kickside.google.mailbox:driver_lib
   - name: get_attachment
     kind: function.lua
-    security: *mailbox_http_security
     source: file://handlers.lua
     method: get_attachment
     imports:
       driver: kickside.google.mailbox:driver_lib
   - name: changes
     kind: function.lua
-    security: *mailbox_http_security
     source: file://handlers.lua
     method: changes
     imports:

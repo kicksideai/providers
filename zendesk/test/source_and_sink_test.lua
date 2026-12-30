@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Tests for kickside.data:pullable sources (incremental cursor tickets & KB10
--- help_center_articles), active-only reconcile pull_tickets_keys, live
+-- help_center_articles), complete reconcile pull_tickets_keys, live
 -- contract.open("kickside.data:pullable") / writable invocation, ambient
 -- component_id precedence & mismatch rejection, fixed-width UTC RFC3339
 -- normalization, strict '<' watermark, filtered-only pass_max advancement,
@@ -212,6 +212,7 @@ local function define_tests()
 
                 -- pull_tickets_keys enumerates /api/v2/tickets.json and excludes deleted tombstone 104
                 local kp, ke = pull_core.pull_tickets_keys({
+                    cursor = { recent = true },
                     config = { connection_id = "conn-1", backfill_since = "2026-10-01T00:00:00Z" },
                     limit = 3,
                 })
@@ -361,6 +362,7 @@ local function define_tests()
 
                 -- Missing meta.after_cursor on pull_tickets_keys while has_more=true -> retriable provider_error
                 local kmiss, kmerr = pull_core.pull_tickets_keys({
+                    cursor = { recent = true },
                     config = { connection_id = "conn-1" },
                     limit = 10,
                 })
@@ -418,7 +420,7 @@ local function define_tests()
                 test.eq(#tp.items, 1)
                 test.eq(tp.items[1].item_key, "zendesk:ticket:401")
 
-                local tk, tke = pull_core.pull_tickets_keys({ config = { connection_id = "conn-1" }, limit = 10 })
+                local tk, tke = pull_core.pull_tickets_keys({ cursor = { recent = true }, config = { connection_id = "conn-1" }, limit = 10 })
                 test.is_nil(tke)
                 test.is_true(tk.success)
                 test.eq(#tk.keys, 1)
@@ -435,6 +437,74 @@ local function define_tests()
                 test.is_true(ak.success)
                 test.eq(#ak.keys, 1)
                 test.eq(ak.keys[1].item_key, "zendesk:article:901")
+            end)
+        end)
+
+        test.it("lists archived, recently updated and filtered-out records for reconcile", function()
+            local restricted = {
+                subdomain = "acme",
+                email = "bot@acme.com",
+                api_token = "zd_keys_token_1234",
+                access_mode = "read_only",
+                allowed_group_ids = "1001",
+            }
+            with_mocks(restricted, function(_method, url)
+                local body: any
+                if url:find("/api/v2/incremental/tickets/cursor.json", 1, true) then
+                    test.not_nil(url:find("start_time=0", 1, true))
+                    body = {
+                        tickets = {
+                            { id = 1, status = "closed", group_id = 9999, updated_at = "2020-01-01T00:00:00Z" },
+                            { id = 2, status = "deleted", group_id = 1001, updated_at = "2026-10-01T00:00:00Z" },
+                        },
+                        after_cursor = "exp_end",
+                        end_of_stream = true,
+                    }
+                elseif url:find("/api/v2/tickets.json", 1, true) then
+                    body = {
+                        tickets = { { id = 3, status = "new", group_id = 9999, updated_at = "2026-10-05T09:00:00Z" } },
+                        meta = { has_more = false },
+                    }
+                else
+                    body = {
+                        articles = { { id = 7, draft = true, updated_at = "2020-01-01T00:00:00Z" } },
+                        meta = { has_more = false },
+                    }
+                end
+                return { status_code = 200, url = url, body = json.encode(body) }, nil
+            end, function()
+                local config = {
+                    connection_id = "conn-1",
+                    group_id = "1001",
+                    status = "open",
+                    backfill_since = "2026-10-01T00:00:00Z",
+                }
+                local first = pull_core.pull_tickets_keys({ config = config, limit = 10 })
+                test.eq(#first.keys, 1)
+                test.eq(first.keys[1].item_key, "zendesk:ticket:1")
+                test.is_true(first.has_more)
+                local second = pull_core.pull_tickets_keys({ config = config, cursor = first.next_cursor, limit = 10 })
+                test.eq(#second.keys, 1)
+                test.eq(second.keys[1].item_key, "zendesk:ticket:3")
+                test.is_false(second.has_more)
+
+                local articles = pull_core.pull_help_center_articles_keys({
+                    config = { connection_id = "conn-1", backfill_since = "2026-10-01T00:00:00Z" },
+                    limit = 10,
+                })
+                test.eq(#articles.keys, 1)
+            end)
+        end)
+
+        test.it("reports a write answered with an unreadable success as non-retryable", function()
+            local conn = { subdomain = "acme", email = "agent@example.com", api_token = "tok_write_1234" }
+            with_mocks(read_cfg, function(_method, url)
+                return { status_code = 201, url = url, body = "" }, nil
+            end, function()
+                local write = api.create_ticket(conn, { subject = "s" })
+                test.eq(write.retryable, false)
+                local read = api.list_tickets(conn, {})
+                test.eq(read.retryable, true)
             end)
         end)
 
@@ -654,8 +724,8 @@ local function define_tests()
                 test.is_nil(ke1)
                 test.is_true(k1.success)
                 test.is_true(k1.has_more)
-                test.eq(#k1.keys, 1)
-                test.eq(k1.keys[1].item_key, "zendesk:article:502")
+                test.eq(#k1.keys, 2)
+                test.eq(k1.keys[2].item_key, "zendesk:article:502")
                 test.eq(k1.next_cursor.after, "hc_keys_p2")
                 test.is_nil(k1.next_cursor.hw)
                 test.is_nil(k1.next_cursor.pass_max)

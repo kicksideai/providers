@@ -1085,13 +1085,15 @@ function M.list_users(connection_id: string, args: any?, deadline: string?): (an
     if ws_err then return nil, ws_err end
     if ws_fail or not ws_gid then return ws_fail, nil end
 
+    -- /workspaces/{gid}/users stops at 2000 users; /users pages through all.
     local params: { [string]: string? } = {
+        workspace = ws_gid,
         opt_fields = USER_OPT_FIELDS,
         limit = tostring(limit),
     }
     if offset then params.offset = offset end
 
-    local res, req_err = M._api.get(conn, "/api/1.0/workspaces/" .. ws_gid .. "/users", params, deadline)
+    local res, req_err = M._api.get(conn, "/api/1.0/users", params, deadline)
     if req_err then return nil, req_err end
     if type(res) ~= "table" or res.success ~= true then return res, nil end
 

@@ -451,6 +451,52 @@ local function define_tests()
             service._component = saved_cmp
             if not ok_run then error(run_err) end
         end)
+        test.it("keeps false meeting settings and reports a write that may have happened as non-retryable", function()
+            local saved_http, saved_cap, saved_cmp = api._http, api._capacity_wrap, service._component
+            api._capacity_wrap = stub_capacity_wrap
+            service._component = mock_component_snapshot({ access_token = ACCESS_TOKEN, access_mode = "read_write" })
+            local function answer(fn: (string, string) -> (any?, error?))
+                api._http = { request = fn }
+            end
+
+            answer(function(_method, url)
+                return { status_code = 200, url = url, body = '{"id":81234567890,"settings":{"waiting_room":false,"join_before_host":false,"mute_upon_entry":false}}' }, nil
+            end)
+            local got = service.get_meeting("c1", { meeting_id = "81234567890" })
+            local conn = { access_token = ACCESS_TOKEN, timeout_seconds = 30 }
+
+            answer(function()
+                return nil, errors.new({ kind = errors.TIMEOUT, message = "request timed out" })
+            end)
+            local _, post_err = api.create_meeting(conn, "me", { topic = "t" })
+            local _, get_err = api.get_meeting(conn, "81234567890")
+
+            answer(function(_method, url)
+                return { status_code = 502, url = url, body = "" }, nil
+            end)
+            local bad_gateway = api.create_meeting(conn, "me", { topic = "t" })
+
+            answer(function(_method, url)
+                return { status_code = 201, url = url, body = "" }, nil
+            end)
+            local empty = api.create_meeting(conn, "me", { topic = "t" })
+
+            answer(function(_method, url)
+                return { status_code = 201, url = url, body = "{}" }, nil
+            end)
+            local shapeless = service.create_meeting("c1", { topic = "t", confirm = true })
+
+            api._http, api._capacity_wrap, service._component = saved_http, saved_cap, saved_cmp
+
+            test.eq(got.meeting.settings.waiting_room, false)
+            test.eq(got.meeting.settings.join_before_host, false)
+            test.eq(got.meeting.settings.mute_upon_entry, false)
+            test.eq(post_err:retryable(), false)
+            test.eq(get_err:retryable(), true)
+            test.eq(bad_gateway.retryable, false)
+            test.eq(empty.retryable, false)
+            test.eq(shapeless.retryable, false)
+        end)
     end)
 end
 

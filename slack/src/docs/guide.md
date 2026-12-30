@@ -30,7 +30,7 @@ External MCP credentials can mint directly against:
 
 - **Approval gating:** `kickside.slack.traits:slack_write` (`SlackWrite`) declares `meta.approval: { required: true, approve_all: true }`. Every message post and emoji reaction pauses for explicit human approval in KickSide Inbox and requires `WRITE` access on the Slack connection component.
 - **Reply proofs:** Live DM/channel replies through `kickside.connection:reply_provider` verify sealed turn proofs (`reply_authorization.reserve` / `complete`) before reading private bot credentials.
-- **Egress protection:** Outbound HTTP functions and the Socket Mode worker attach `deny_private_http` and `deny_plain_http`; tokens are scrubbed by `credential_redaction` on all error paths and worker logs.
+- **Redaction:** tokens are scrubbed by `credential_redaction` on all error paths and worker logs.
 - **Exact-ID policies:** `module_access` and `module_runtime` enumerate exact entry IDs with zero wildcard grants.
 
 ## Larger-System Composability

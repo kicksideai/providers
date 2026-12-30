@@ -18,8 +18,6 @@ entries:
       policies:
         - kickside.notion.security:secret_context_dispatch
         - kickside.notion.security:secret_context_read
-        - kickside.notion.security:deny_private_http
-        - kickside.notion.security:deny_plain_http
     meta:
       comment: kickside.data:pullable.pull for Notion workspace pages.
     source: file://pull.lua
@@ -31,7 +29,7 @@ entries:
     kind: function.lua
     security: *notion_source_security
     meta:
-      comment: Reconcile pull_keys listing for Notion workspace pages.
+      comment: Refuses Data Sync reconcile, because Notion search is no complete inventory.
     source: file://pull.lua
     method: pages_keys
     imports:
@@ -95,8 +93,6 @@ entries:
       comment: Watch Notion pages shared with the connected integration.
       icon: tabler:brand-notion
     binding: kickside.notion.source:pages_source
-    reconcile:
-      pull_keys: kickside.notion.source:pull_pages_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker

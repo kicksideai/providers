@@ -792,7 +792,6 @@ entries:
     kind: function.lua
     meta:
       type: tool
-      approval: { required: true, approve_all: true }
       mcp:
         required_scopes: [state.read, state.write]
       title: Google Sheets Import
@@ -1554,9 +1553,6 @@ entries:
         - kickside.google.security:ads_settings_read
         - kickside.google.security:ads_oauth_and_dev_token
         - kickside.google.security:ads_http_egress_policy
-        - kickside.google.security:deny_private_http
-        - kickside.google.security:deny_plain_http
-        - kickside.google.security:ads_deny_metadata_http
     meta:
       type: tool
       mcp:

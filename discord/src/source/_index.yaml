@@ -37,7 +37,7 @@ entries:
     security:
       policies: [kickside.discord.security:secret_context_dispatch, kickside.discord.security:secret_context_read]
     meta:
-      comment: Keys-only Discord channel message listing used by Data Sync reconcile.
+      comment: Refuses Data Sync reconcile, because a hidden history reads as an empty channel.
     source: file://pull_keys.lua
     method: pull_keys
     imports:
@@ -75,8 +75,6 @@ entries:
       comment: Watch messages and edits from a selected Discord channel.
       icon: tabler:brand-discord
     binding: kickside.discord.source:messages_source
-    reconcile:
-      pull_keys: kickside.discord.source:pull_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker

@@ -10,14 +10,34 @@ local test = require("test")
 local json = require("json")
 local registry = require("registry")
 local api = require("api")
+local capacity_http = require("capacity_http")
 local service = require("service")
 local url_guard = require("url_guard")
 local pull_core = require("pull_core")
 local sink = require("product_catalog_sink")
 
+-- In-memory stand-in for the connection's shared capacity floor.
+local function memory_capacity(): any
+    local windows: { [string]: error } = {}
+    return capacity_http.new({
+        owner = {
+            invoke = function(cid: any, op: any)
+                if windows[cid] then return nil, windows[cid] end
+                return op()
+            end,
+            record = function(cid: any, failure: error)
+                windows[cid] = failure
+                return 1, nil
+            end,
+        },
+    })
+end
+
 local function with_mocks(cfg: { [string]: any }, handler: (string, string, any) -> (any?, error?), fn: () -> ())
     local orig_cmp = service._component
     local orig_http = api._http
+    local orig_capacity = api._capacity
+    api._capacity = memory_capacity()
     service._component = {
         ACCESS = { READ = 1, WRITE = 2 },
         get_runtime_context = function(_id: string, _mask: number): (any?, error?)
@@ -32,6 +52,7 @@ local function with_mocks(cfg: { [string]: any }, handler: (string, string, any)
     local ok, err = pcall(fn)
     service._component = orig_cmp
     api._http = orig_http
+    api._capacity = orig_capacity
     if not ok then error(err) end
 end
 
@@ -146,14 +167,6 @@ local function define_tests()
                 test.eq(o_page.next_cursor.page_info, "ordPage2")
                 assert_payload_matches_schema("kickside.shopify.source:orders", o_page.items[1].payload)
 
-                local o_keys, ok_err = pull_core.pull_keys("orders", { config = { connection_id = "conn-1" } })
-                test.is_nil(ok_err)
-                test.is_true(o_keys.success)
-                test.eq(#o_keys.keys, 2)
-                test.eq(o_keys.keys[1].item_key, "shopify:orders:3001")
-                test.eq(o_keys.keys[1].dedup_key, "shopify:orders:3001:2025-01-20T12:00:00Z")
-                test.is_true(o_keys.has_more)
-
                 local p_page, p_err = pull_core.pull("products", { config = { connection_id = "conn-1" } })
                 test.is_nil(p_err)
                 test.is_true(p_page.success)
@@ -238,7 +251,7 @@ local function define_tests()
 
             -- Empty page with has_more=true -> top-level retry_after_ms = 250
             with_mocks(cfg, function()
-                return json_reply(200, { orders = {} }, {
+                return json_reply(200, { orders = {}, products = {} }, {
                     Link = '<https://acme-store.myshopify.com/admin/api/2025-01/orders.json?limit=100&page_info=nextPage99>; rel="next"',
                 }), nil
             end, function()
@@ -248,7 +261,7 @@ local function define_tests()
                 test.is_true(page.has_more)
                 test.eq(page.retry_after_ms, 250)
 
-                local keys_page = pull_core.pull_keys("orders", { config = { connection_id = "conn-1" } })
+                local keys_page = pull_core.pull_keys("products", { config = { connection_id = "conn-1" } })
                 test.is_true(keys_page.success)
                 test.eq(#keys_page.keys, 0)
                 test.is_true(keys_page.has_more)
@@ -573,6 +586,171 @@ local function define_tests()
                 test.is_true(body:find('"id":' .. ID_64, 1, true) ~= nil, body)
                 test.is_nil(body:find(ID_64_CORRUPT, 1, true))
             end
+        end)
+
+        local store_cfg = {
+            shop_domain = "acme-store.myshopify.com",
+            access_token = "shpat_conformance123456",
+            access_mode = "read_write",
+        }
+
+        test.it("declares no cleanup listing where Shopify hides older orders", function()
+            for _, name in ipairs({ "orders", "sales_summary" }) do
+                local port = assert(registry.get("kickside.shopify.source:" .. name))
+                test.is_nil(port.data.reconcile, name)
+                test.is_nil(registry.get("kickside.shopify.source:pull_" .. name .. "_keys"), name)
+            end
+        end)
+
+        test.it("lists products and inventory levels for reconcile without filters", function()
+            local urls: { string } = {}
+            with_mocks(store_cfg, function(_method: string, url: string, _opts: any)
+                urls[#urls + 1] = url
+                if url:find("/products.json", 1, true) then return json_reply(200, { products = {} }), nil end
+                if url:find("/locations.json", 1, true) then return json_reply(200, { locations = { { id = 7001 }, { id = 7002 } } }), nil end
+                return json_reply(200, { inventory_levels = {} }), nil
+            end, function()
+                pull_core.pull_keys("products", { config = {
+                    connection_id = "conn-1", status = "active", vendor = "Acme", product_type = "Toy",
+                    updated_at_min = "2026-01-01T00:00:00Z",
+                } })
+                pull_core.pull_keys("inventory_levels", { config = {
+                    connection_id = "conn-1", location_ids = "7001", inventory_item_ids = "9001",
+                    updated_at_min = "2026-01-01T00:00:00Z",
+                } })
+            end)
+            test.is_true(urls[1]:find("/products.json?limit=100", 1, true) ~= nil)
+            test.is_nil((urls[1]:find("&", 1, true)))
+            test.is_true(urls[#urls]:find("location_ids=7001%2C7002", 1, true) ~= nil)
+            test.is_nil((urls[#urls]:find("inventory_item_ids", 1, true)))
+            test.is_nil((urls[#urls]:find("updated_at_min", 1, true)))
+        end)
+
+        test.it("reads inventory levels of every location beyond the 50 Shopify accepts per request", function()
+            local locations: { any } = {}
+            for i = 1, 120 do locations[#locations + 1] = { id = 7000 + i } end
+            local requested: { [string]: boolean } = {}
+            with_mocks(store_cfg, function(_method: string, url: string, _opts: any)
+                if url:find("/locations.json", 1, true) then return json_reply(200, { locations = locations }), nil end
+                local page_info = url:match("page_info=([^&]+)")
+                if page_info then
+                    return json_reply(200, { inventory_levels = {} }), nil
+                end
+                local ids = assert(url:match("location_ids=([^&]+)"))
+                local count = 0
+                for id in ids:gsub("%%2C", ","):gmatch("[^,]+") do
+                    requested[id] = true
+                    count = count + 1
+                end
+                test.is_true(count <= 50)
+                local headers: { [string]: string }? = nil
+                if ids:find("7001", 1, true) then
+                    headers = { Link = '<https://acme-store.myshopify.com/admin/api/2026-10/inventory_levels.json?limit=100&page_info=second>; rel="next"' }
+                end
+                return json_reply(200, { inventory_levels = {} }, headers), nil
+            end, function()
+                local cursor: any = nil
+                local pages = 0
+                repeat
+                    local page = pull_core.pull("inventory_levels", { cursor = cursor, config = { connection_id = "conn-1" } })
+                    test.is_true(page.success)
+                    cursor = page.next_cursor
+                    pages = pages + 1
+                until page.has_more ~= true or pages > 10
+                test.eq(pages, 4)
+            end)
+            local total = 0
+            for _ in pairs(requested) do total = total + 1 end
+            test.eq(total, 120)
+        end)
+
+        test.it("discovers collections past the first page", function()
+            with_mocks(store_cfg, function(_method: string, url: string, _opts: any)
+                if url:find("/custom_collections.json", 1, true) then
+                    if url:find("page_info=next2", 1, true) then
+                        return json_reply(200, { custom_collections = { { id = 52, title = "Second" } } }), nil
+                    end
+                    return json_reply(200, { custom_collections = { { id = 51, title = "First" } } }, {
+                        Link = '<https://acme-store.myshopify.com/admin/api/2026-10/custom_collections.json?limit=250&page_info=next2>; rel="next"',
+                    }), nil
+                end
+                return json_reply(200, { smart_collections = {} }), nil
+            end, function()
+                local res = assert(service.discover_resources("conn-1", { type = "collection" }))
+                test.eq(#res.resources, 2)
+            end)
+        end)
+
+        test.it("reports an unanswered stock or product write as not retryable", function()
+            local reply: any = nil
+            with_mocks(store_cfg, function(method: string, _url: string, _opts: any)
+                test.eq(method, "POST")
+                if reply then return reply, nil end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "connection reset" })
+            end, function()
+                local writes = {
+                    function() return service.adjust_inventory("conn-1", { location_id = "7001", inventory_item_id = "9001", available_adjustment = 5, confirm = true }) end,
+                    function() return service.create_product("conn-1", { title = "Widget" }) end,
+                    function() return service.create_fulfillment("conn-1", { fulfillment_order_id = "5001" }) end,
+                }
+                for _, write in ipairs(writes) do
+                    reply = nil
+                    local _, err = write()
+                    test.not_nil(err)
+                    test.is_false((err :: any):retryable())
+                    for _, answer in ipairs({
+                        { status_code = 502, body = "bad gateway", headers = {} },
+                        { status_code = 201, body = "", headers = {} },
+                        json_reply(201, {}),
+                    }) do
+                        reply = answer
+                        local res = assert(write())
+                        test.is_false(res.success)
+                        test.is_false(res.retryable)
+                    end
+                end
+
+                -- The at-most-once sink keeps an unanswered create as possibly sent.
+                reply = nil
+                local out, err = sink.write({
+                    origin = "auto-1", idempotency_key = "idem-unanswered", sink_op = "upsert",
+                    config = { connection_id = "conn-1" }, input = { title = "Widget" },
+                })
+                test.is_nil(err)
+                test.is_false(out.success)
+                test.eq(out.error.code, "provider_unavailable")
+                test.is_true(out.error.retriable)
+            end)
+        end)
+
+        test.it("rejects the cancel reason Shopify does not accept", function()
+            local calls = 0
+            with_mocks(store_cfg, function(_method: string, _url: string, _opts: any)
+                calls = calls + 1
+                return json_reply(200, { order = { id = 3001, currency = "USD" } }), nil
+            end, function()
+                local _, err = service.cancel_order("conn-1", { order_id = "3001", reason = "staff", confirm = true, idempotency_key = "cancel-staff-1" })
+                test.not_nil(err)
+                test.is_true(errors.is(err, errors.INVALID))
+            end)
+            test.eq(calls, 0)
+        end)
+
+        test.it("records a 429 window in the shared connection capacity", function()
+            local calls = 0
+            with_mocks(store_cfg, function(_method: string, _url: string, _opts: any)
+                calls = calls + 1
+                return json_reply(429, { errors = "Exceeded 2 calls per second" }, { ["Retry-After"] = "30" }), nil
+            end, function()
+                local request = { config = { connection_id = "conn-capacity-1" } }
+                local first = pull_core.pull("products", request)
+                test.eq(first.error.code, "rate_limited")
+                local second, err = pull_core.pull("products", request)
+                test.is_nil(second)
+                test.is_true(errors.is(err, errors.RATE_LIMITED))
+                test.eq((err :: any):details().scope, "capacity")
+            end)
+            test.eq(calls, 1)
         end)
     end)
 end

@@ -34,7 +34,9 @@ Figma deprecated broad legacy scopes such as `files:read`. KickSide requests mod
 - `projects:read` — list team projects and project files (note: Figma plans to migrate v1 `projects:read` and `/v1/teams/:id/projects` toward the v2 `folders:read` API; keep an eye on Figma's deprecation timeline when upgrading scopes)
 - `team_library_content:read` — list published design-system components for a team (`GET /v1/teams/{team_id}/components`)
 - `library_assets:read` — read individual published component and style assets by key
-- Optional scopes: `file_versions:read` (version history), `file_comments:write` (posting, reacting, and deleting comments), and `webhooks:read` (inspecting webhook subscriptions)
+- `file_versions:read` — read version history
+- `file_comments:write` — post, react to, and delete comments
+- Optional scope: `webhooks:read` (inspecting webhook subscriptions)
 
 ### Mode 2: Personal Access Token (PAT)
 

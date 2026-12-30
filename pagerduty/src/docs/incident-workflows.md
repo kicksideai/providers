@@ -6,8 +6,8 @@ Combine `kickside/pagerduty` with `kickside/sentry`, `kickside/datadog`, `kicksi
 
 ## Pullable Automation Sources
 
-- **`kickside.pagerduty.source:pagerduty_incidents`:** Backfills matching incidents via `GET /incidents?date_range=all` with pinned `started_at` and transitions to incremental delta sync via `GET /log_entries?is_overview=true&include[]=incidents` with pinned `until`, capturing every state transition (including older incidents resolving), enforcing `allowed_service_ids` and strict RFC3339 `backfill_since`, and implementing exact-parity `reconcile.pull_keys`.
-- **`kickside.pagerduty.source:pagerduty_oncalls`:** Complete snapshot inventory (`coverage.mode = "complete"`) of active on-call shifts across schedules and escalation policies, keeping staffing dashboards and escalation lookup tables synchronized.
+- **`kickside.pagerduty.source:pagerduty_incidents`:** Backfills matching incidents via `GET /incidents?date_range=all` with pinned `started_at` and transitions to incremental delta sync via `GET /log_entries?is_overview=true&include[]=incidents` with pinned `until`, capturing every state transition (including older incidents resolving), and enforcing `allowed_service_ids` and strict RFC3339 `backfill_since`. It declares no `reconcile.pull_keys`: PagerDuty lists at most 10000 incidents.
+- **`kickside.pagerduty.source:pagerduty_oncalls`:** Complete snapshot inventory (`coverage.mode = "complete"`) of active on-call shifts across schedules and escalation policies, keeping staffing dashboards and escalation lookup tables synchronized. It declares no `reconcile.pull_keys`: PagerDuty lists on-calls for the current time window only.
 
 ## Composable Workflow Block (`block.escalate_or_triage_incident`)
 

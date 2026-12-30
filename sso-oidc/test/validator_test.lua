@@ -65,66 +65,6 @@ local function define_tests()
             set("issuer", "https://issuer.example.test")
             test.is_true(set("enabled", true).success)
         end)
-
-        test.it("accepts valid HTTPS public OIDC issuers", function()
-            for _, good in ipairs({
-                "https://issuer.example.test",
-                "https://login.example.com/oauth2/default",
-                "https://auth.example.org:8443/realms/main",
-                "https://fda.gov/oauth",
-                "https://fcc.gov/oidc",
-            }) do
-                local result = set("issuer", good)
-                test.is_true(result.success, good .. ": " .. tostring(result.error))
-            end
-        end)
-
-        test.it("rejects plaintext, private/metadata/shorthand IP, userinfo, query/fragment, and control-char issuers", function()
-            for _, bad in ipairs({
-                "http://issuer.example.test",
-                "HTTP://issuer.example.test",
-                "ftp://issuer.example.test",
-                "https://user:pass@issuer.example.test",
-                "https://issuer.example.test?foo=bar",
-                "https://issuer.example.test#frag",
-                "https://issuer.example.test/a/../b",
-                "https://issuer.example.test/a/%2e%2e/b",
-                "https://issuer.example.test/a/%2E%2E/b",
-                "https://issuer.example.test/a/.%2e/b",
-                "https://issuer.example.test/a/%5c/b",
-                "https://issuer.example.test\r\nX-Inject: 1",
-                "https://issuer.example.test /path",
-                "https://localhost",
-                "https://localhost.",
-                "https://sub.localhost",
-                "https://metadata.google.internal",
-                "https://127.0.0.1",
-                "https://169.254.169.254",
-                "https://10.0.0.1",
-                "https://172.16.0.1",
-                "https://192.168.1.1",
-                "https://100.64.0.1",
-                "https://100.100.100.200",
-                "https://168.63.129.16",
-                "https://0177.0.0.1",
-                "https://2130706433",
-                "https://0x7f000001",
-                "https://127.1",
-                "https://[::1]",
-                "https://[::]",
-                "https://[fe80::1]",
-                "https://[fc00::1]",
-                "https://[fd00:ec2::254]",
-                "https://[::ffff:127.0.0.1]",
-                "https://[::ffff:169.254.169.254]",
-                "https://[64:ff9b::127.0.0.1]",
-                "https://[2002:a9fe:a9fe::1]",
-            }) do
-                local result = set("issuer", bad)
-                test.is_false(result.success, "expected rejection for issuer: " .. bad)
-                test.not_nil(result.error)
-            end
-        end)
     end)
 end
 

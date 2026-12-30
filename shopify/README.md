@@ -2,7 +2,7 @@
 
 # kickside/shopify
 
-Shopify Admin REST API (`2025-01`) commerce connector for KickSide. Connects one or more Shopify stores with a Custom App Admin API access token to read store metadata, products, inventory levels, orders, customers, and per-currency sales summaries — plus approval-gated catalog, inventory, fulfillment, order cancellation, and refund operations, constant-time webhook HMAC verification, pullable automation sources, and a PIM-to-Shopify writable catalog sink.
+Shopify Admin REST API (`2026-10`) commerce connector for KickSide. Connects one or more Shopify stores with a Custom App Admin API access token to read store metadata, products, inventory levels, orders, customers, and per-currency sales summaries — plus approval-gated catalog, inventory, fulfillment, order cancellation, and refund operations, constant-time webhook HMAC verification, pullable automation sources, and a PIM-to-Shopify writable catalog sink.
 
 ## Quick start
 
@@ -13,7 +13,7 @@ Shopify Admin REST API (`2025-01`) commerce connector for KickSide. Connects one
    - **Access mode** (`access_mode`): `read_only` (default, recommended) or `read_write` (required for approval-gated mutations and the PIM catalog sink).
    - **Max refund amount guardrail** (`max_refund_amount`): Single-refund ceiling in shop currency units (default `500`), enforced server-side before calling Shopify.
    - **Advanced** (collapsed by default):
-     - `api_version`: Shopify Admin REST API version in `YYYY-MM` format (default `2025-01`).
+     - `api_version`: Shopify Admin REST API version in `YYYY-MM` format (default `2026-10`).
      - `webhook_secret`: Optional Shopify webhook signing secret used by `verify_webhook_hmac` (stored encrypted in `secret_fields`).
      - `timeout_seconds`: HTTP request timeout in seconds (`5`–`120`, default `20`).
 
@@ -26,7 +26,7 @@ Shopify Admin REST API (`2025-01`) commerce connector for KickSide. Connects one
 
 ## Automation sources and PIM catalog sink
 
-- **Pullable sources (`kickside.data:pullable` + `kickside.automation.port` + `reconcile.pull_keys`):**
+- **Pullable sources (`kickside.data:pullable` + `kickside.automation.port`):** `products` and `inventory_levels` declare `reconcile.pull_keys`, which lists every item regardless of the source filters. `orders` and `sales_summary` declare none: Shopify returns only the last 60 days of orders without `read_all_orders`, so no complete listing exists.
   - `kickside.shopify.source:orders` — Feeds Dashboards, CRM, and fulfillment Workflows.
   - `kickside.shopify.source:products` — Feeds KickSide PIM and catalog Dashboards.
   - `kickside.shopify.source:inventory_levels` — Feeds replenishment Workflows and low-stock alerts.

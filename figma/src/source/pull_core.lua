@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Shared kickside.data:pullable and reconcile.pull_keys implementation for all 3
 -- Figma sources:
---   1. figma_project_files   (fixed-width UTC RFC3339NANO last_modified source_version + seen_at_wm + pull_keys)
+--   1. figma_project_files   (fixed-width UTC RFC3339NANO last_modified source_version + seen_at_wm)
 --   2. figma_file_comments   (deterministic created_at/resolved_at watermark + seen_at_wm + allowed_file_keys + pull_keys)
 --   3. figma_team_components (paginated GET /v1/teams/{team_id}/components via page_size + after cursor + pull_keys)
 
@@ -429,34 +429,6 @@ local function pull_project_files(req: { [string]: any }, deps: { [string]: any 
     }, nil
 end
 
-local function pull_project_files_keys(req: { [string]: any }, deps: { [string]: any }): (any?, error?)
-    local config = type(req.config) == "table" and (req.config :: { [string]: any }) or {}
-    local conn_id, cid_fail = resolve_connection_id(req, config, deps)
-    if not conn_id then return cid_fail, nil end
-
-    local svc = deps.service or M._service
-    local rows, fail_res, rpc_err = collect_project_files(svc, conn_id :: string, config, resolve_deadline(req))
-    if not rows then return fail_res, rpc_err end
-
-    local keys: { { item_key: string, dedup_key: string } } = {}
-    for _, row in ipairs(rows :: { { [string]: any } }) do
-        local norm_ts = M.normalize_rfc3339nano_utc(row.last_modified)
-        local item_key, dedup_key = file_item_identity(row.file_key :: string, norm_ts)
-        keys[#keys + 1] = { item_key = item_key, dedup_key = dedup_key }
-    end
-    table.sort(keys, function(a, b)
-        if a.item_key ~= b.item_key then return a.item_key < b.item_key end
-        return a.dedup_key < b.dedup_key
-    end)
-
-    return {
-        success = true,
-        keys = keys,
-        next_cursor = {},
-        has_more = false,
-    }, nil
-end
-
 -- ─── 2. figma_file_comments ─────────────────────────────────────────────
 
 local function comment_effective_ts_and_flag(c: { [string]: any }): (string, string)
@@ -869,7 +841,6 @@ end
 function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
     local r = type(req) == "table" and (req :: { [string]: any }) or {}
     local d = type(deps) == "table" and (deps :: { [string]: any }) or {}
-    if kind == "figma_project_files" then return pull_project_files_keys(r, d) end
     if kind == "figma_file_comments" then return pull_file_comments_keys(r, d) end
     if kind == "figma_team_components" then return pull_team_components_keys(r, d) end
     return data_failure("invalid_config", "Unknown Figma source: " .. tostring(kind), false, "flow"), nil

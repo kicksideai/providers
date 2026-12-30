@@ -42,5 +42,5 @@
   "openapi": "0.1.1",
   "stripe-connection": "0.1.1",
   "teams": "0.1.5",
-  "runpod": "0.1.1"
+  "runpod": "0.1.2"
 }

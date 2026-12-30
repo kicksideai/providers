@@ -21,9 +21,8 @@ local function define_tests()
             end
             local expected_runtime = {
                 ["kickside.sso.providers.microsoft:validate"] = true,
-                ["kickside.sso.providers.microsoft:validate_tenant"] = true,
             }
-            test.eq(#runtime.data.policy.resources, 2)
+            test.eq(#runtime.data.policy.resources, 1)
             for _, res in ipairs(runtime.data.policy.resources) do
                 test.is_true(expected_runtime[res] == true, res)
             end
@@ -36,7 +35,6 @@ local function define_tests()
             local actor = security.new_actor("runtime-grant-member", {})
             test.eq(member_policy:evaluate(actor, "funcs.call", "kickside.sso.providers.microsoft:validate"), "undefined")
             test.eq(runtime_policy:evaluate(actor, "funcs.call", "kickside.sso.providers.microsoft:validate"), "allow")
-            test.eq(runtime_policy:evaluate(actor, "funcs.call", "kickside.sso.providers.microsoft:validate_tenant"), "allow")
             test.eq(runtime_policy:evaluate(actor, "funcs.call", "kickside.sso.providers.microsoft:unlisted"), "undefined")
 
             local endpoints, find_err = registry.find({ [".kind"] = "http.endpoint" })
@@ -83,7 +81,6 @@ local function define_tests()
             local actor = security.new_actor("module-member", {})
             test.eq(scope:evaluate(actor, "registry.get", "kickside.sso.providers.microsoft:provider"), "allow")
             test.eq(scope:evaluate(actor, "funcs.call", "kickside.sso.providers.microsoft:validate"), "allow")
-            test.eq(scope:evaluate(actor, "funcs.call", "kickside.sso.providers.microsoft:validate_tenant"), "allow")
             test.eq(scope:evaluate(actor, "funcs.call", "kickside.sso.providers.microsoft:unlisted"), "undefined")
             for _, action in ipairs({ "access", "registry.get", "funcs.call" }) do
                 test.eq(scope:evaluate(actor, action, "unrelated.module:list.endpoint"), "undefined", action)

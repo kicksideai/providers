@@ -49,16 +49,16 @@ local function define_tests()
             test.eq(calls[1].params.message_id, "2")
             test.eq(result.dest_refs.second.dest_ref.message_id, "2")
         end)
-        test.it("rejects cross-chat dest_ref on edit and delete without calling Telegram", function()
-            for _, op in ipairs({ "upsert", "delete" }) do
+        test.it("edits and deletes in the chat a message was sent to after the flow changes chats", function()
+            for _, case in ipairs({ { op = "upsert", method = "editMessageText" }, { op = "delete", method = "deleteMessage" } }) do
                 local d, calls = deps()
                 local result = sink.write(request({
-                    sink_op = op,
-                    dest_ref = { chat_id = "other-chat", message_id = "2" },
+                    sink_op = case.op,
+                    dest_ref = { chat_id = "earlier-chat", message_id = "2" },
                 }), d)
-                test.is_false(result.success)
-                test.eq(result.error.code, "invalid_request")
-                test.eq(#calls, 0)
+                test.is_true(result.success)
+                test.eq(calls[1].method, case.method)
+                test.eq(calls[1].params.chat_id, "earlier-chat")
             end
         end)
         test.it("deletes the referenced message", function()

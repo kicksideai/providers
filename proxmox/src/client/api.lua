@@ -457,6 +457,7 @@ function M.request(
                 success = true,
                 status_code = status,
                 data = dt.data,
+                total = tonumber(dt.total),
             }, nil
         end
 

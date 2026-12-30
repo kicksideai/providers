@@ -456,6 +456,18 @@ local function matches_query(q_lower: string, ...: any): boolean
     return false
 end
 
+local function page_of(resources: { any }, offset: number, limit: number): { [string]: any }
+    local rows: { any } = {}
+    for i = offset + 1, math.min(#resources, offset + limit) do
+        rows[#rows + 1] = resources[i]
+    end
+    local page: { [string]: any } = { success = true, resources = rows }
+    if #resources > offset + limit then
+        page.next_cursor = tostring(math.floor(offset + limit))
+    end
+    return page
+end
+
 function M.discover_resources(connection_id: any, args: any?, deadline: string?): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
@@ -465,6 +477,13 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
     local q_lower = string.lower(trim(a.q))
     local parent_id = trim(a.parent_id)
     local limit = clamp_int(a.limit, 100, 1, 500)
+    local cursor = trim(a.cursor)
+    if cursor ~= "" and not cursor:match("^[0-9]+$") then
+        return nil, invalid("cursor must come from a previous discovery call")
+    end
+    -- The cursor counts resources already returned; one extra row tells whether more exist.
+    local offset = tonumber(cursor) or 0
+    local wanted = offset + limit + 1
 
     local want_user = filter_type == "" or filter_type == "figma_user" or filter_type == "user"
     local want_projects = filter_type == "" or filter_type == "figma_project" or filter_type == "project"
@@ -513,7 +532,7 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
 
     -- Drill-down directly into a specific project if parent_id = "project:<id>" or numeric project_id
     local explicit_project_id = parent_id:match("^project:([0-9]+)$")
-    if explicit_project_id and want_files and #resources < limit then
+    if explicit_project_id and want_files and #resources < wanted then
         local f_res, f_err = M._api.list_project_files(conn, explicit_project_id, false, deadline)
         if not f_res then return nil, f_err end
         if not f_res.success then
@@ -531,7 +550,7 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
             }, nil
         end
         for _, raw_file in ipairs(files :: { any }) do
-            if #resources >= limit then break end
+            if #resources >= wanted then break end
             if type(raw_file) == "table" then
                 local f = raw_file :: { [string]: any }
                 local fk = type(f.key) == "string" and trim(f.key) or ""
@@ -556,12 +575,12 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
                 end
             end
         end
-        return { success = true, resources = resources }, nil
+        return page_of(resources, offset, limit), nil
     end
 
     -- Team projects + project files discovery when default_team_id is configured (or parent_id = "team:<id>")
     local target_team_id = parent_id:match("^team:([0-9]+)$") or conn.default_team_id
-    if type(target_team_id) == "string" and target_team_id ~= "" and (want_projects or want_files) and #resources < limit then
+    if type(target_team_id) == "string" and target_team_id ~= "" and (want_projects or want_files) and #resources < wanted then
         local p_res, p_err = M._api.list_team_projects(conn, target_team_id, deadline)
         if not p_res then return nil, p_err end
         if not p_res.success then
@@ -579,7 +598,7 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
             }, nil
         end
         for _, raw_proj in ipairs(projects :: { any }) do
-            if #resources >= limit then break end
+            if #resources >= wanted then break end
             if type(raw_proj) == "table" then
                 local p = raw_proj :: { [string]: any }
                 local pid = url_guard.id_to_string(p.id) or ""
@@ -600,7 +619,7 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
                             },
                         }
                     end
-                    if want_files and #resources < limit then
+                    if want_files and #resources < wanted then
                         local f_res, f_err = M._api.list_project_files(conn, pid, false, deadline)
                         if not f_res then return nil, f_err end
                         if not f_res.success then
@@ -618,7 +637,7 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
                             }, nil
                         end
                         for _, raw_file in ipairs(files :: { any }) do
-                            if #resources >= limit then break end
+                            if #resources >= wanted then break end
                             if type(raw_file) == "table" then
                                 local f = raw_file :: { [string]: any }
                                 local fk = type(f.key) == "string" and trim(f.key) or ""
@@ -651,10 +670,7 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
         end
     end
 
-    return {
-        success = true,
-        resources = resources,
-    }, nil
+    return page_of(resources, offset, limit), nil
 end
 
 -- ─── 10 Read Operations (ACCESS.READ) ───────────────────────────────────
@@ -1175,16 +1191,14 @@ local function validate_client_meta(raw: any): ({ [string]: any }?, error?)
         local nid, n_err = url_guard.validate_node_id(cm.node_id, "client_meta.node_id")
         if not nid then return nil, n_err end
         local out: { [string]: any } = { node_id = nid }
-        if cm.node_offset ~= nil then
-            if type(cm.node_offset) ~= "table" then
-                return nil, invalid("client_meta.node_offset must be an object with finite x and y numbers")
-            end
-            local off = cm.node_offset :: { [string]: any }
-            if not is_finite_number(off.x) or not is_finite_number(off.y) then
-                return nil, invalid("client_meta.node_offset requires finite numeric x and y")
-            end
-            out.node_offset = { x = off.x, y = off.y }
+        if type(cm.node_offset) ~= "table" then
+            return nil, invalid("client_meta.node_id requires node_offset with finite x and y numbers")
         end
+        local off = cm.node_offset :: { [string]: any }
+        if not is_finite_number(off.x) or not is_finite_number(off.y) then
+            return nil, invalid("client_meta.node_offset requires finite numeric x and y")
+        end
+        out.node_offset = { x = off.x, y = off.y }
         return out, nil
     end
     if cm.node_offset ~= nil then
@@ -1193,7 +1207,7 @@ local function validate_client_meta(raw: any): ({ [string]: any }?, error?)
     if is_finite_number(cm.x) and is_finite_number(cm.y) then
         return { x = cm.x, y = cm.y }, nil
     end
-    return nil, invalid("client_meta must specify either finite { x, y } or { node_id, node_offset? }")
+    return nil, invalid("client_meta must specify either finite { x, y } or { node_id, node_offset }")
 end
 
 function M.post_comment(connection_id: any, args: any, deadline: string?): (any?, error?)

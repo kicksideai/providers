@@ -411,7 +411,7 @@ entries:
       public: true
       title: Get Proxmox Task
       llm_alias: ProxmoxGetTask
-      llm_description: Read status and bounded redacted log tail for a Proxmox task UPID. Read-only.
+      llm_description: Read status and bounded redacted log lines for a Proxmox task UPID. log_truncated marks a cut log and log_total gives its line count; set log_start to log_total minus log_limit to read the end. Read-only.
       mcp:
         required_scopes:
           - state.read

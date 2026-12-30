@@ -24,7 +24,7 @@ Slack bot-token and Socket Mode connector for KickSide agents, MCP clients, Work
 
 ## Privacy & Security
 
-- Outbound HTTP functions and the Socket Mode worker enforce `deny_private_http` and `deny_plain_http`, and redact bot/app tokens on error and log paths.
+- Bot and app tokens are redacted on error and log paths.
 - Every mutating tool action (`SlackWrite`: `send_message`, `add_reaction`) declares `meta.approval: { required: true, approve_all: true }` and enforces component `WRITE` access.
 - Live replies require a sealed turn proof before accessing private bot tokens.
 

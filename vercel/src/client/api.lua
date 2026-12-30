@@ -292,9 +292,9 @@ function M.list_projects(conn: any, opts: { [string]: any }?, deadline: string?)
     local o = type(opts) == "table" and (opts :: { [string]: any }) or {}
     local params: { [string]: string? } = {}
     if o.limit ~= nil then params.limit = tostring(math.floor(tonumber(o.limit) or 20)) end
-    if o.until_ts ~= nil and tostring(o.until_ts) ~= "" then params["until"] = tostring(o.until_ts) end
+    if o.from ~= nil and tostring(o.from) ~= "" then params.from = tostring(o.from) end
     if type(o.search) == "string" and trim(o.search) ~= "" then params.search = trim(o.search) end
-    return send_request(conn, "GET", "/v9/projects", params, nil, true, deadline, nil)
+    return send_request(conn, "GET", "/v10/projects", params, nil, true, deadline, nil)
 end
 
 function M.get_project(conn: any, project_ref: string, deadline: string?): (any?, error?)

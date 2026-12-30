@@ -16,6 +16,7 @@ local MAX_LIMIT = 100
 local MAX_SEEN_AT_WM = 200
 local EMPTY_PAGE_RETRY_AFTER_MS = 100
 local DEFAULT_LOOKBACK_SECONDS = 30 * 24 * 60 * 60
+local ALL_HISTORY_FROM_DATE = "2000-01-01T00:00:00Z"
 
 local function trim(v: any): string
     if type(v) ~= "string" then return "" end
@@ -458,7 +459,7 @@ function M.pull_templates(req: any, _opts: any?, deps: any?): (any?, error?)
         count = limit,
         start_position = start_position,
         order = "asc",
-        order_by = "modified",
+        order_by = "name",
     }, deadline)
 
     if s_err then
@@ -529,9 +530,65 @@ local function to_keys_page(page: any?, pull_err: error?): (any?, error?)
     return page, nil
 end
 
-function M.pull_envelopes_keys(req: any, opts: any?, deps: any?): (any?, error?)
-    local page, err = M.pull_envelopes(req, opts, deps)
-    return to_keys_page(page, err)
+-- Reconcile deletes every envelope this listing omits: it applies no filter and
+-- pages by creation time, which never changes.
+function M.pull_envelopes_keys(req: any, _opts: any?, deps: any?): (any?, error?)
+    local r = type(req) == "table" and (req :: { [string]: any }) or {}
+    local d = type(deps) == "table" and (deps :: { [string]: any }) or {}
+    local svc = d.service or service
+    local config = type(r.config) == "table" and (r.config :: { [string]: any }) or {}
+
+    local component_id, deadline = resolve_component_and_deadline(r, config, d)
+    if not component_id then
+        return data_failure("invalid_config", "DocuSign connection_id is required", false, "flow"), nil
+    end
+    if is_deadline_elapsed(deadline) then
+        return data_failure("provider_unavailable", "DocuSign pull deadline elapsed", true, "provider"), nil
+    end
+
+    local limit = math.floor(tonumber(r.limit) or DEFAULT_LIMIT)
+    if limit < 1 then limit = 1 end
+    if limit > MAX_LIMIT then limit = MAX_LIMIT end
+
+    local cursor = type(r.cursor) == "table" and (r.cursor :: { [string]: any }) or {}
+    local start_position = math.max(0, math.floor(tonumber(cursor.start_position) or 0))
+
+    local res, s_err = svc.list_envelopes(component_id, {
+        from_date = ALL_HISTORY_FROM_DATE,
+        count = limit,
+        start_position = start_position,
+        order = "asc",
+        order_by = "created",
+    }, deadline)
+    if s_err then
+        return map_service_error(s_err)
+    end
+    if type(res) ~= "table" or res.success ~= true then
+        return failure_from_result(res, "list DocuSign envelope keys"), nil
+    end
+
+    local account_id = trim(res.account_id)
+    if account_id == "" then account_id = "default" end
+    local keys: { any } = {}
+    for _, raw in ipairs(type(res.envelopes) == "table" and (res.envelopes :: { any }) or {}) do
+        if type(raw) == "table" and trim((raw :: { [string]: any }).envelope_id) ~= "" then
+            local item = M.envelope_item_from(raw :: { [string]: any }, account_id)
+            keys[#keys + 1] = { item_key = item.item_key, dedup_key = item.dedup_key }
+        end
+    end
+
+    local next_start = tonumber(res.next_start_position)
+    local has_more = next_start ~= nil and next_start > start_position
+    local out: { [string]: any } = {
+        success = true,
+        keys = keys,
+        next_cursor = has_more and { start_position = math.floor(next_start :: number) } or {},
+        has_more = has_more,
+    }
+    if has_more and #keys == 0 then
+        out.retry_after_ms = EMPTY_PAGE_RETRY_AFTER_MS
+    end
+    return out, nil
 end
 
 function M.pull_templates_keys(req: any, opts: any?, deps: any?): (any?, error?)

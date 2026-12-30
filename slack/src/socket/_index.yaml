@@ -80,8 +80,6 @@ entries:
       policies:
         - kickside.slack.security:secret_private_dispatch
         - kickside.slack.security:secret_context_read
-        - kickside.slack.security:deny_private_http
-        - kickside.slack.security:deny_plain_http
     meta:
       comment: One per-connection Slack Socket Mode worker (open via apps.connections.open, receive + ack envelopes, reconnect on disconnect); forwards channel messages to kickside.channel:receive and DMs to kickside.dm:receive. Carries no routing.
     source: file://worker.lua

@@ -47,14 +47,6 @@ entries:
       sso_provider_gate: kickside.sso:provider_gate
     method: validate
 
-  - name: validate_tenant
-    kind: function.lua
-    meta: { comment: Microsoft tenant setting validator — allows only reserved multi-tenant tokens, tenant GUIDs, or verified DNS domains. }
-    source: file://validate.lua
-    imports:
-      sso_provider_gate: kickside.sso:provider_gate
-    method: validate_tenant
-
   - name: enabled
     kind: registry.entry
     meta: { type: "kickside.settings:definition", comment: Enable Microsoft login. }
@@ -108,7 +100,6 @@ entries:
     scope: global
     editable: true
     visible: false
-    validate_func: kickside.sso.providers.microsoft:validate_tenant
     schema:
       notice:
         when: [organizations, common, consumers]

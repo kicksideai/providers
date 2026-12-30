@@ -338,7 +338,8 @@ function M.discover_namespaces(conn: types.Conn, deadline: string?): ({string}?,
     local response, err = authorized_send(conn, "GET", url, nil, deadline)
     if not response or err then return nil, err end
     if not response.success then
-        if response.status_code == 404 then return {}, nil end
+        local status = response.status_code
+        if status == 401 or status == 403 or status == 404 then return {}, nil end
         return nil, M.response_error(response)
     end
     if type(response.data) ~= "table" then

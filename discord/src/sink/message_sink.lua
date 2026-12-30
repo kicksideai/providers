@@ -63,11 +63,9 @@ local function upsert(tp: any, conn: any, channel_id: string, origin: string, re
     if ref ~= nil then
         local message_id = trim((ref :: any).message_id)
         if message_id == "" then return data_error.invalid_request("dest_ref.message_id is required to edit") end
-        local ref_channel = trim((ref :: any).channel_id)
-        if ref_channel ~= "" and ref_channel ~= channel_id then
-            return data_error.invalid_request("dest_ref.channel_id does not match configured channel_id")
-        end
-        local res, edit_err = tp.edit_channel_message_once(conn, channel_id, message_id, { content = content })
+        local target_channel = trim((ref :: any).channel_id)
+        if target_channel == "" then target_channel = channel_id end
+        local res, edit_err = tp.edit_channel_message_once(conn, target_channel, message_id, { content = content })
         if edit_err then return nil, edit_err end
         if type(res) ~= "table" or not (res :: any).success then
             return data_error.from_result(res, "edit message")
@@ -75,7 +73,7 @@ local function upsert(tp: any, conn: any, channel_id: string, origin: string, re
         return {
             success = true,
             result = "updated",
-            dest_ref = { channel_id = channel_id, message_id = message_id },
+            dest_ref = { channel_id = target_channel, message_id = message_id },
             dest_version = dest_version_of((res :: any).data),
         }
     end
@@ -112,12 +110,10 @@ local function delete_message(tp: any, conn: any, channel_id: string, req: any):
     if message_id == "" then
         return data_error.invalid_request("delete requires dest_ref.message_id; Discord messages carry no source identity to resolve one from")
     end
-    local ref_channel = ref ~= nil and trim((ref :: any).channel_id) or ""
-    if ref_channel ~= "" and ref_channel ~= channel_id then
-        return data_error.invalid_request("dest_ref.channel_id does not match configured channel_id")
-    end
+    local target_channel = ref ~= nil and trim((ref :: any).channel_id) or ""
+    if target_channel == "" then target_channel = channel_id end
 
-    local res, delete_err = tp.delete_channel_message(conn, channel_id, message_id)
+    local res, delete_err = tp.delete_channel_message(conn, target_channel, message_id)
     if delete_err then return nil, delete_err end
     if type(res) == "table" and (res :: any).success then
         return { success = true, result = "deleted" }

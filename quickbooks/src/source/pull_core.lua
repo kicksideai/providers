@@ -4,7 +4,7 @@
 -- qbo_bills). Enforces:
 --   - Valid QBO v3 Query Language (SELECT * in pull_keys, zero dotted SELECT fields)
 --   - Second-precision UTC timestamps in WHERE MetaData.LastUpdatedTime >= '...'
---   - Composite (MetaData.LastUpdatedTime, Id, SyncToken) ordering
+--   - Composite (MetaData.LastUpdatedTime, Id, SyncToken) ordering, keyset delta paging
 --   - Fixed-width UTC RFC3339NANO + zero-padded SyncToken source_version & dedup_key
 --     so two updates within the same 1-second tick produce distinct monotonic versions
 --   - Ambient component_id precedence & mismatch rejection
@@ -31,6 +31,9 @@ local SOURCE_ENTITIES: { [string]: string } = {
     qbo_payments = "Payment",
     qbo_bills = "Bill",
 }
+
+-- QuickBooks queries return only active list records unless Active is filtered.
+local ANY_ACTIVE_STATE = { field = "Active", op = "IN", value = { true, false } }
 
 local function trim(v: any): string
     if type(v) ~= "string" then return "" end
@@ -445,8 +448,8 @@ function M.pull(kind: string, req: any, deps: any?): (any?, error?)
         start_pos = sp
     end
 
-    local in_scan = start_pos > 1
-    if in_scan and query_watermark == "" and watermark_ts ~= "" then
+    local in_scan = start_pos > 1 or query_watermark ~= ""
+    if start_pos > 1 and query_watermark == "" and watermark_ts ~= "" then
         return data_failure(
             "invalid_config",
             "cursor.query_watermark is required when cursor.start_position > 1 with cursor.watermark_ts",
@@ -473,8 +476,7 @@ function M.pull(kind: string, req: any, deps: any?): (any?, error?)
         return data_failure("invalid_config", scan_seen_err :: string, false, "flow"), nil
     end
 
-    -- Lock the query lower bound for the entire multi-page scan so start_position
-    -- pages over a stable WHERE window and never drops out-of-order same-second ties.
+    -- start_position counts rows within the current lower bound only, see has_more below.
     local active_query_wm = in_scan and query_watermark or watermark_ts
     local query_where_ts: string? = nil
     if active_query_wm ~= "" then
@@ -485,6 +487,9 @@ function M.pull(kind: string, req: any, deps: any?): (any?, error?)
 
     local limit = clamp_limit(r.limit)
     local filters: { { field: string, op: string, value: any } } = {}
+    if entity == "Customer" then
+        filters[#filters + 1] = ANY_ACTIVE_STATE
+    end
     if query_where_ts ~= nil then
         filters[#filters + 1] = { field = "MetaData.LastUpdatedTime", op = ">=", value = query_where_ts }
     end
@@ -609,20 +614,27 @@ function M.pull(kind: string, req: any, deps: any?): (any?, error?)
     local has_more = #raw_rows >= limit
     local next_cursor: { [string]: any } = {}
     if has_more then
-        -- Keep draining the SAME query window via strictly increasing STARTPOSITION
-        -- until QBO returns fewer than limit rows.
+        -- A row updated during the scan moves to the end of the ordering and shifts
+        -- every offset behind it. The next page therefore starts at the latest
+        -- timestamp read; STARTPOSITION advances only while one second fills a page.
         if watermark_ts ~= "" then
             next_cursor.watermark_ts = watermark_ts
         end
         if next(wm_seen) ~= nil then
             next_cursor.seen_at_wm = wm_seen
         end
-        if active_query_wm ~= "" then
-            next_cursor.query_watermark = active_query_wm
-        elseif backfill_since ~= nil then
-            next_cursor.query_watermark = M.normalize_rfc3339nano_utc(backfill_since) or backfill_since
+        local last_ts = #parsed > 0 and parsed[#parsed].norm_ts or ""
+        if last_ts ~= "" and (query_where_ts == nil or M.format_qbo_where_timestamp(last_ts) > query_where_ts) then
+            next_cursor.query_watermark = last_ts
+            next_cursor.start_position = 1
+        else
+            if active_query_wm ~= "" then
+                next_cursor.query_watermark = active_query_wm
+            elseif backfill_since ~= nil then
+                next_cursor.query_watermark = M.normalize_rfc3339nano_utc(backfill_since) or backfill_since
+            end
+            next_cursor.start_position = start_pos + #raw_rows
         end
-        next_cursor.start_position = start_pos + #raw_rows
         if run_max_ts ~= "" then
             next_cursor.scan_max_ts = run_max_ts
         end
@@ -673,6 +685,7 @@ end
 
 -- Reconcile key enumerator ordered strictly by immutable Id ASC using SELECT *
 -- (QBO API v3 rejects dotted fields like MetaData.LastUpdatedTime in SELECT).
+-- Reconcile deletes everything the listing omits, so backfill_since does not apply.
 function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
     local entity = SOURCE_ENTITIES[kind]
     if not entity then
@@ -686,11 +699,6 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
     local conn_id, cid_fail = resolve_connection_id(r, config, d)
     if not conn_id then return cid_fail, nil end
 
-    local backfill_since, bf_err = parse_backfill_since(config)
-    if bf_err then
-        return data_failure("invalid_config", bf_err, false, "flow"), nil
-    end
-
     local cursor = type(r.cursor) == "table" and (r.cursor :: { [string]: any }) or {}
     local start_pos = 1
     if cursor.start_position ~= nil then
@@ -703,8 +711,8 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
 
     local limit = clamp_limit(r.limit)
     local filters: { { field: string, op: string, value: any } } = {}
-    if backfill_since ~= nil then
-        filters[#filters + 1] = { field = "MetaData.LastUpdatedTime", op = ">=", value = backfill_since }
+    if entity == "Customer" then
+        filters[#filters + 1] = ANY_ACTIVE_STATE
     end
 
     local svc = d.service or M._service

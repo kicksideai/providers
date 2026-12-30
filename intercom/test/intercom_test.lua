@@ -330,7 +330,9 @@ local function define_tests()
             with_mock_http(function(method: string, url: string, opts: any): (any?, error?)
                 local decoded_body = opts.body and json.decode(opts.body) or nil
                 recorded[#recorded + 1] = { method = method, url = url, body = decoded_body }
-                if url:find("/tags/tag_7", 1, true) and method == "DELETE" then
+                if url:find("/teams", 1, true) then
+                    return { status_code = 200, url = url, body = '{"type":"team.list","teams":[{"type":"team","id":"team_5","name":"Support"}]}' }, nil
+                elseif url:find("/tags/tag_7", 1, true) and method == "DELETE" then
                     return { status_code = 200, url = url, body = '{"id":"tag_7","name":"Escalated"}' }, nil
                 elseif url:find("/tags", 1, true) and method == "POST" then
                     return { status_code = 200, url = url, body = '{"id":"tag_7","name":"Escalated"}' }, nil
@@ -377,7 +379,7 @@ local function define_tests()
                 })
                 test.is_nil(sn_err)
                 test.is_true(sn_res.success)
-                test.eq(recorded[3].body.message_type, "snooze")
+                test.eq(recorded[3].body.message_type, "snoozed")
                 test.eq(recorded[3].body.snoozed_until, 1800000000)
 
                 local as_res, as_err = service.update_conversation_state(rw_id, {
@@ -388,8 +390,20 @@ local function define_tests()
                 })
                 test.is_nil(as_err)
                 test.is_true(as_res.success)
-                test.eq(recorded[4].body.message_type, "assignment")
-                test.eq(recorded[4].body.assignee_id, "team_5")
+                local assigned = recorded[#recorded].body
+                test.eq(assigned.message_type, "assignment")
+                test.eq(assigned.assignee_id, "team_5")
+                test.eq(assigned.type, "team")
+
+                local adm_res, adm_err = service.update_conversation_state(rw_id, {
+                    conversation_id = "conv_1",
+                    action = "assign",
+                    assignee_id = "814860",
+                    confirm = true,
+                })
+                test.is_nil(adm_err)
+                test.is_true(adm_res.success)
+                test.eq(recorded[#recorded].body.type, "admin")
 
                 -- 4. tag_conversation (tag + untag)
                 local t_res, t_err = service.tag_conversation(rw_id, { conversation_id = "conv_1", tag_id = "tag_7", confirm = true })
@@ -500,7 +514,8 @@ local function define_tests()
             test.eq(captured_json[5].query.operator, ">")
             test.eq(captured_json[5].query.value, 0)
             test.eq(captured_json[6].query.operator, ">")
-            test.eq(captured_json[6].query.value, 1700000199)
+            -- Contact timestamps match by calendar day, so the whole watermark day is re-read.
+            test.eq(captured_json[6].query.value, 1700000200 - 90000)
         end)
 
         test.it("propagates transient get_runtime_context errors in load_connection and webhook_auth while still hiding PERMISSION_DENIED as NOT_FOUND", function()
@@ -554,6 +569,37 @@ local function define_tests()
             end)
             webhook_auth._component = orig_wh_cmp
             if not ok_w then error(err_w) end
+        end)
+        test.it("reports a write that may have happened as non-retryable", function()
+            local conn = { region = "us", access_token = "tok_write" }
+            with_mock_http(function(): (any?, error?)
+                return nil, errors.new({ kind = errors.TIMEOUT, message = "request timed out" })
+            end, function()
+                local _, reply_err = api.reply_conversation(conn, "conv_1", { message_type = "comment" })
+                test.eq(reply_err:retryable(), false)
+                local _, search_err = api.search_contacts(conn, {})
+                test.eq(search_err:retryable(), true)
+            end)
+            with_mock_http(function(_method: string, url: string): (any?, error?)
+                return { status_code = 502, url = url, body = "" }, nil
+            end, function()
+                test.eq(api.create_contact(conn, {}).retryable, false)
+                test.eq(api.search_conversations(conn, {}).retryable, true)
+            end)
+
+            local rw_id = register_conn({
+                access_token = "tok_rw_1234",
+                access_mode = "read_write",
+                default_admin_id = "adm_42",
+            }, "Unconfirmed Write Intercom")
+            with_mock_http(function(_method: string, url: string): (any?, error?)
+                return { status_code = 200, url = url, body = "{}" }, nil
+            end, function()
+                local note = service.add_internal_note(rw_id, { conversation_id = "conv_1", body = "n", confirm = true })
+                test.eq(note.retryable, false)
+                local contact = service.create_or_update_contact(rw_id, { email = "u@example.com", confirm = true })
+                test.eq(contact.retryable, false)
+            end)
         end)
     end)
 end

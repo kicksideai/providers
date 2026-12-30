@@ -20,7 +20,7 @@ entries:
   - name: api
     kind: library.lua
     meta:
-      comment: Shopify Admin REST API (2025-01) HTTP transport with exact 64-bit integer JSON serialization, fail-closed 2xx validation, Link pagination parsing, and 5xx body + secret redaction.
+      comment: Shopify Admin REST API HTTP transport with exact 64-bit integer JSON serialization, fail-closed 2xx validation, Link pagination parsing, and 5xx body + secret redaction.
     source: file://api.lua
     modules:
       - http_client
@@ -28,6 +28,7 @@ entries:
       - time
     imports:
       url_guard: kickside.shopify.client:url_guard
+      capacity_http: kickside.connection:capacity_http
 
   - name: service
     kind: library.lua

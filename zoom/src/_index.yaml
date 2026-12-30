@@ -7,7 +7,7 @@ entries:
     readme: file://README.md
     meta:
       title: KickSide Zoom
-      comment: Zoom REST API v2 connector with granular OAuth 2.0 PKCE S256 token rotation, manual access-token support, strict https://api.zoom.us/v2/ egress pinning, secret-isolated webhook verification, read-only default, allowed_host_domains guardrails, approval-gated scheduling & operator tools, 3 pullable sources with 30-day recording chunking and reconcile, and an at-most-once writable meeting sink.
+      comment: Zoom REST API v2 connector with granular OAuth 2.0 PKCE S256 token rotation, manual access-token support, strict https://api.zoom.us/v2/ egress pinning, secret-isolated webhook verification, read-only default, allowed_host_domains guardrails, approval-gated scheduling & operator tools, 3 pullable sources with 30-day recording chunking, and an at-most-once writable meeting sink.
 
   - name: env_storage
     kind: ns.requirement

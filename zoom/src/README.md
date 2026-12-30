@@ -6,7 +6,7 @@ Connect Zoom workspaces to KickSide using Zoom REST API v2 with granular OAuth 2
 ## What This Module Provides
 
 - **Authentication & Connection Management:**
-  - OAuth 2.0 provider (`kickside.zoom.oauth:provider`) using Zoom granular scopes (`user:read:user`, `meeting:read:list_meetings`, `meeting:read:meeting`, `meeting:read:list_past_participants`, `cloud_recording:read:list_user_recordings`, `cloud_recording:read:recording`, `webinar:read:list_webinars`, plus optional account-level `user:read:list_users:admin` and write scopes `meeting:write:meeting`, `meeting:update:meeting`, `meeting:delete:meeting`, `meeting:write:registrant`).
+  - OAuth 2.0 provider (`kickside.zoom.oauth:provider`) using Zoom granular scopes (`user:read:user`, `meeting:read:list_meetings`, `meeting:read:meeting`, `meeting:read:list_past_participants`, `cloud_recording:read:list_user_recordings`, `cloud_recording:read:list_recording_files`, `webinar:read:list_webinars`, plus optional account-level `user:read:list_users:admin` and write scopes `meeting:write:meeting`, `meeting:update:meeting`, `meeting:delete:meeting`, `meeting:write:registrant`).
   - Manual Bearer / Server-to-Server access-token connection (`kickside.zoom.connection:connection`) with encrypted `access_token` and `webhook_secret_token` fields.
 - **Typed Client Contract (`kickside.zoom:client`):**
   - 8 read methods: `get_user`, `list_users`, `list_meetings`, `get_meeting`, `list_recordings`, `get_recording`, `list_past_participants`, `list_webinars`.
@@ -17,7 +17,7 @@ Connect Zoom workspaces to KickSide using Zoom REST API v2 with granular OAuth 2
   - `zoom_scheduler` / `preset.scheduler`: read tools plus approval-gated `zoom_create_meeting`, `zoom_update_meeting`, and `zoom_add_meeting_registrant`.
   - `zoom_operator` / `preset.operator`: full scheduling access plus approval-gated `zoom_delete_meeting`.
 - **Data Sources & Writable Sink:**
-  - `zoom_meetings`, `zoom_recordings` (automatic 30-day date-window chunking with watermark + `seen_at_wm`), and `zoom_users` pullable sources with `reconcile.pull_keys`.
+  - `zoom_meetings`, `zoom_recordings` (automatic 30-day date-window chunking with watermark + `seen_at_wm`), and `zoom_users` (with `reconcile.pull_keys`) pullable sources.
   - `zoom_meeting` (`delivery: at_most_once`, `operations: { upsert: {} }`) writable sink for syncing scheduled meetings safely.
 
 ## Quick Setup

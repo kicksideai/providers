@@ -48,7 +48,7 @@ local function define_tests()
             test.eq(by_key.site.type, "select")
             test.is_true(by_key.site.required)
             test.eq(by_key.site.default, "datadoghq.com")
-            test.eq(#by_key.site.options, 6)
+            test.eq(#by_key.site.options, 9)
             test.eq(by_key.api_key.type, "password")
             test.is_true(by_key.api_key.required)
             test.eq(by_key.app_key.type, "password")
@@ -233,6 +233,9 @@ local function define_tests()
                 "https://api.datadoghq.eu/api/v1/slo",
                 "https://api.ap1.datadoghq.com/api/v2/incidents",
                 "https://api.ddog-gov.com/api/v1/validate",
+                "https://api.ap2.datadoghq.com/api/v1/validate",
+                "https://api.uk1.datadoghq.com/api/v1/validate",
+                "https://api.us2.ddog-gov.com/api/v1/validate",
             }) do
                 test.eq(net_scope:evaluate(actor, "http_client.request", allowed_url), "allow", allowed_url)
             end

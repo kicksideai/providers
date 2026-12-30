@@ -9,16 +9,8 @@ function M.pull_incidents(req: any): (any?, error?)
     return pull_core.pull_incidents(req)
 end
 
-function M.pull_incidents_keys(req: any): (any?, error?)
-    return pull_core.pull_incidents_keys(req)
-end
-
 function M.pull_oncalls(req: any): (any?, error?)
     return pull_core.pull_oncalls(req)
-end
-
-function M.pull_oncalls_keys(req: any): (any?, error?)
-    return pull_core.pull_oncalls_keys(req)
 end
 
 return M

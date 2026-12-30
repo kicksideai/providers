@@ -1,5 +1,6 @@
 local test = require("test")
 local connection = require("connection")
+local funcs = require("funcs")
 local types = require("types")
 
 local function define_tests()
@@ -10,6 +11,13 @@ local function define_tests()
                 test.is_nil(result)
                 test.is_true(errors.is(err, errors.INTERNAL))
             end
+        end)
+
+        test.it("answers get_status from the bot Telegram reports", function()
+            local result, err = funcs.new():with_context({ component_id = "c1" }):call("app.suites:status_probe", {})
+            test.is_nil(err, tostring(err))
+            test.eq(result.status, "ok")
+            test.eq(result.details.username, "kickbot")
         end)
 
         test.describe("reply payload shaping", function()

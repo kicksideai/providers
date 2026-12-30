@@ -133,13 +133,13 @@ local function is_json_object(v: any): boolean
     return true
 end
 
-local function invalid_shape(status: any, expected: string): { [string]: any }
+local function invalid_shape(status: any, expected: string, written: boolean?): { [string]: any }
     return {
         success = false,
         status_code = tonumber(status) or 200,
         error_kind = "invalid_response",
         error = "Datadog API returned unexpected response shape (expected " .. expected .. ")",
-        retryable = true,
+        retryable = written ~= true,
     }
 end
 
@@ -1644,7 +1644,7 @@ function M.mute_monitor(connection_id: any, args: any, deadline: string?): (any?
     local res, r_err = M._api.mute_monitor(conn, monitor_id :: string, payload, deadline)
     if not res then return nil, r_err end
     if res.success ~= true then return res, nil end
-    if type(res.data) ~= "table" then return invalid_shape(res.status_code, "muted monitor object"), nil end
+    if type(res.data) ~= "table" then return invalid_shape(res.status_code, "muted monitor object", true), nil end
 
     return {
         success = true,
@@ -1687,7 +1687,7 @@ function M.unmute_monitor(connection_id: any, args: any, deadline: string?): (an
     local res, r_err = M._api.unmute_monitor(conn, monitor_id :: string, payload, deadline)
     if not res then return nil, r_err end
     if res.success ~= true then return res, nil end
-    if type(res.data) ~= "table" then return invalid_shape(res.status_code, "unmuted monitor object"), nil end
+    if type(res.data) ~= "table" then return invalid_shape(res.status_code, "unmuted monitor object", true), nil end
 
     return {
         success = true,
@@ -1796,7 +1796,7 @@ function M.create_downtime(connection_id: any, args: any, deadline: string?): (a
     if not res then return nil, r_err end
     if res.success ~= true then return res, nil end
     local data = type(res.data) == "table" and (res.data :: { [string]: any }).data or nil
-    if type(data) ~= "table" then return invalid_shape(res.status_code, "downtime response with data object"), nil end
+    if type(data) ~= "table" then return invalid_shape(res.status_code, "downtime response with data object", true), nil end
 
     return {
         success = true,
@@ -1922,7 +1922,7 @@ function M.create_event(connection_id: any, args: any, deadline: string?): (any?
     if res.success ~= true then return res, nil end
     local data = type(res.data) == "table" and (res.data :: { [string]: any }) or nil
     if not data or type(data.event) ~= "table" then
-        return invalid_shape(res.status_code, "event creation response with event object"), nil
+        return invalid_shape(res.status_code, "event creation response with event object", true), nil
     end
 
     return {

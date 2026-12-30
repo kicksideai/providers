@@ -269,6 +269,9 @@ local function execute_raw_http(
         return opts
     end
 
+    -- A write whose outcome is unknown may have happened, so only a read is retryable.
+    local idempotent = method == "GET"
+
     local function dispatch_once(auth_kind: string, token: string): (any?, error?)
         local reply, req_err = M._http.request(method, safe_url, build_opts(auth_kind, token))
         if req_err then
@@ -278,11 +281,11 @@ local function execute_raw_http(
             return nil, errors.new({
                 kind = errors.UNAVAILABLE,
                 message = "Figma transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-                retryable = true,
+                retryable = idempotent,
             })
         end
         if not reply then
-            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Figma returned no response", retryable = true })
+            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Figma returned no response", retryable = idempotent })
         end
         local sec_err = verify_reply_origin_path_and_redirect(reply, safe_url)
         if sec_err then return nil, sec_err end
@@ -332,7 +335,7 @@ local function execute_raw_http(
             status_code = status,
             error = err_msg,
             details = safe_details,
-            retryable = true,
+            retryable = idempotent,
         }, nil
     end
 
@@ -351,7 +354,7 @@ local function execute_raw_http(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Figma API returned an empty response body (HTTP " .. tostring(status) .. ")",
-                retryable = true,
+                retryable = idempotent,
             }, nil
         end
         if trimmed:sub(1, 1) ~= "{" then
@@ -360,7 +363,7 @@ local function execute_raw_http(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Figma API returned non-object JSON response (HTTP " .. tostring(status) .. ")",
-                retryable = true,
+                retryable = idempotent,
             }, nil
         end
         local decoded, dec_err = json.decode(trimmed)
@@ -370,7 +373,7 @@ local function execute_raw_http(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Figma API returned malformed JSON response (HTTP " .. tostring(status) .. ")",
-                retryable = true,
+                retryable = idempotent,
             }, nil
         end
         return {

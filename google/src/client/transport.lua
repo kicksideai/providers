@@ -16,8 +16,6 @@ local google_types = require("types")
 
 local transport = {}
 
-local DEFAULT_TIMEOUT = "30s"
-local DEFAULT_MAX_RESPONSE_BODY = 10 * 1024 * 1024
 local MAX_ERROR_BODY_BYTES = 1024
 
 -- Percent-encode for query values and path segments. http_client sends the URL
@@ -66,28 +64,6 @@ local function build_url(endpoint: string, query: { [string]: any }?): string
 end
 transport.build_url = build_url
 
-local function scrub_text(s: string, redact: any?): string
-    local out = redact and redact.text(s) or s
-    out = out:gsub("([Bb][Ee][Aa][Rr][Ee][Rr]%s+)[%w%-%_%.~%+/=]+", "%1[redacted]")
-    out = out:gsub("([Dd][Ee][Vv][Ee][Ll][Oo][Pp][Ee][Rr][%-_][Tt][Oo][Kk][Ee][Nn]%s*[:=]%s*)[^%s\"';,&%)%]}]+", "%1[redacted]")
-    out = out:gsub("ya29%.[%w%-%_%.]+", "[redacted]")
-    out = out:gsub("(access_token=)[^&%s\"']+", "%1[redacted]")
-    out = out:gsub("(refresh_token=)[^&%s\"']+", "%1[redacted]")
-    out = out:gsub("(client_secret=)[^&%s\"']+", "%1[redacted]")
-    return out
-end
-
-local function scrub_value(v: any, redact: any?): any
-    local cleaned = redact and redact.value(v) or v
-    if type(cleaned) == "string" then return scrub_text(cleaned, nil) end
-    if type(cleaned) ~= "table" then return cleaned end
-    local copy: any = {}
-    for k, item in pairs(cleaned) do
-        copy[type(k) == "string" and scrub_text(k, nil) or k] = scrub_value(item, nil)
-    end
-    return copy
-end
-
 local function cap_text(s: string, limit: number): string
     if #s <= limit then return s end
     return s:sub(1, limit) .. "... [truncated]"
@@ -107,7 +83,7 @@ local function extract_error(response: any, redact: any?): (string, number, any)
         local body: string = response.body :: string
         local parsed: any = json.decode(body)
         if type(parsed) == "table" then
-            local cleaned = scrub_value(parsed, redact)
+            local cleaned = redact and redact.value(parsed) or parsed
             if type(cleaned.error) == "table" and type(cleaned.error.message) == "string" and cleaned.error.message ~= "" then
                 error_text = cap_text(cleaned.error.message, MAX_ERROR_BODY_BYTES)
             end
@@ -223,7 +199,7 @@ local function send(conn: google_types.Connection, method: string, endpoint: str
     end
     local base_timeout = (request_options and type(request_options.timeout) == "string" and request_options.timeout ~= "")
         and request_options.timeout
-        or DEFAULT_TIMEOUT
+        or nil
     local extra_secrets = request_options and request_options.redact_secrets or nil
     local headers: { [string]: string } = {["Content-Type"] = "application/json"}
     if request_options and type(request_options.headers) == "table" then
@@ -235,7 +211,7 @@ local function send(conn: google_types.Connection, method: string, endpoint: str
     end
     local options: any = {
         headers = headers,
-        max_response_body = max_response_body or DEFAULT_MAX_RESPONSE_BODY,
+        max_response_body = max_response_body,
         timeout = base_timeout,
     }
     if body ~= nil then
@@ -255,8 +231,6 @@ local function send(conn: google_types.Connection, method: string, endpoint: str
             local remaining = deadline:sub(time.now()):milliseconds()
             if remaining < 1 then return nil, errors.new({kind = errors.TIMEOUT, message = "Google request deadline elapsed"}) end
             options.timeout = tostring(math.floor(remaining)) .. "ms"
-        else
-            options.timeout = base_timeout
         end
         options.headers.Authorization = auth
         local secrets: { string } = {}
@@ -289,8 +263,8 @@ end
 -- status and error body); a request that cannot be authorized or sent is a typed
 -- error. request_json decodes the body into `data`.
 transport.request_json = capacity_http.wrap(function(conn: google_types.Connection, method: string, endpoint: string, body: any?, query: { [string]: any }?, options: google_types.RequestOptions?): (google_types.Result?, error?)
-    local cap = (options and options.max_response_body) or DEFAULT_MAX_RESPONSE_BODY
-    local response, err, redact = send(conn, method, build_url(endpoint, query), body, cap, options)
+    local response, err, redact = send(conn, method, build_url(endpoint, query), body,
+        options and options.max_response_body, options)
     if err then return nil, err end
 
     if response and response.status_code >= 200 and response.status_code < 300 then

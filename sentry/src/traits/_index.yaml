@@ -359,7 +359,7 @@ entries:
       public: true
       title: List Sentry Alert Rules
       llm_alias: SentryListAlertRules
-      llm_description: List Sentry issue alert rules for a specific project (or across up to 10 projects when project is omitted, returning projects_truncated and per-project warnings if any project is inaccessible or paginated past 5 pages). Read-only.
+      llm_description: List Sentry alerts (alert rules) of one project, or of every accessible project when project is omitted. Pass next_cursor back as cursor for the next page. Read-only.
       mcp:
         required_scopes: [state.read]
       input_schema: |-

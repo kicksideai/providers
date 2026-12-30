@@ -118,7 +118,7 @@ local function define_tests()
             test.eq(http_calls, 0, "rejected header injections must make zero HTTP calls")
         end)
 
-        test.it("rejects RFC 822 drafts exceeding 500 recipients before making any HTTP call", function()
+        test.it("leaves the number of draft recipients to Gmail", function()
             local http_calls = 0
             local orig_req = transport.request_json
             transport.request_json = function(): any
@@ -136,15 +136,13 @@ local function define_tests()
                 body = "Hi",
             }
             local encoded, enc_err = gmail._encode_rfc822(msg)
-            test.is_nil(encoded)
-            test.not_nil(enc_err)
-            test.is_true(tostring(enc_err):find("500", 1, true) ~= nil)
+            test.is_nil(enc_err)
+            test.not_nil(encoded)
 
             local created = gmail.create_draft(conn, msg)
-            test.is_false(created.success)
-            test.eq(created.status_code, 400)
             transport.request_json = orig_req
-            test.eq(http_calls, 0)
+            test.is_true(created.success)
+            test.eq(http_calls, 1)
         end)
 
         test.it("strictly validates base64url payloads and rejects misplaced or excessive padding", function()

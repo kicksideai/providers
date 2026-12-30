@@ -693,7 +693,7 @@ local function define_tests()
         end
 
         -- Invalid non-object cursor -> DataError.
-        local bad_cur = pull_core.pull("customers", { cursor = "cus_1", config = { connection_id = "conn-cfg-1" } })
+        local bad_cur = pull_core.pull("customers", { cursor = 7, config = { connection_id = "conn-cfg-1" } })
         test.eq(bad_cur.success, false)
         test.eq(bad_cur.error.code, "invalid_request")
 
@@ -760,6 +760,113 @@ local function define_tests()
         local page, pull_err = pull_core.pull("customers", { config = { connection_id = "nonexistent-stripe-connection" } })
         test.eq(page, nil)
         test.is_true(pull_err ~= nil)
+    end)
+    -- A Stripe account answering list requests the way the API filters them.
+    local function with_stripe(rows: { [string]: { any } }, run: (any) -> ())
+        local prev_http = api._http
+        local prev_connect = transport.connect
+        transport.connect = function(cid: string?, _write: boolean?)
+            return { component_id = cid, api_key = TEST_KEY, mode = "test", api_base = "https://api.stripe.com" }, nil
+        end
+        local queries: { any } = {}
+        api._http = {
+            request = function(_method: string, url: string, opts: any)
+                local resource = url:match("/v1/([%w_]+)")
+                local query: any = opts.query or {}
+                queries[#queries + 1] = query
+                local listed: { any } = {}
+                for _, row in ipairs(rows[resource] or {}) do
+                    local wanted = true
+                    if resource == "subscriptions" and query.status ~= "all" then wanted = row.status ~= "canceled" end
+                    if resource == "prices" then wanted = tostring(row.active) == (query.active or "true") end
+                    if wanted then listed[#listed + 1] = row end
+                end
+                return { status_code = 200, body = json.encode({ object = "list", url = "/v1/" .. resource,
+                    has_more = false, data = listed }) }, nil
+            end,
+        }
+        run(queries)
+        transport.connect = prev_connect
+        api._http = prev_http
+    end
+
+    local function listed_ids(read: any, kind: string, field: string): { [string]: boolean }
+        local ids: { [string]: boolean } = {}
+        local cursor: any = nil
+        for _ = 1, 10 do
+            local page = read(kind, { cursor = cursor, config = { connection_id = "conn-1" } })
+            test.is_true(page.success)
+            for _, entry in ipairs(page[field]) do ids[entry.item_key] = true end
+            if not page.has_more then return ids end
+            cursor = page.next_cursor
+        end
+        error("listing does not finish")
+    end
+
+    it("starts from the beginning on a string cursor saved by an earlier release", function()
+        with_stripe({ customers = { { id = "cus_1", object = "customer", created = 100 } } }, function(queries: any)
+            for _, read in ipairs({ pull_core.pull, pull_core.pull_keys }) do
+                local page = read("customers", { cursor = "cus_0", config = { connection_id = "conn-1" } })
+                test.is_true(page.success)
+                test.is_nil(queries[#queries].starting_after)
+                test.eq(page.next_cursor.complete, true)
+            end
+        end)
+    end)
+
+    it("lists canceled subscriptions in delta and key listing", function()
+        with_stripe({ subscriptions = {
+            { id = "sub_on", object = "subscription", status = "active", created = 100 },
+            { id = "sub_off", object = "subscription", status = "canceled", created = 90 },
+        } }, function(queries: any)
+            test.is_true(listed_ids(pull_core.pull_keys, "subscriptions", "keys")["stripe:subscriptions:sub_off"])
+            test.is_true(listed_ids(pull_core.pull, "subscriptions", "items")["stripe:subscriptions:sub_off"])
+            pull_core.pull("subscriptions", { cursor = { starting_after = "sub_on" }, config = {} })
+            test.eq(queries[#queries].starting_after, "sub_on")
+            test.eq(queries[#queries].status, "all")
+        end)
+    end)
+
+    it("lists active and inactive prices in delta and key listing", function()
+        with_stripe({ prices = {
+            { id = "price_on", object = "price", active = true, created = 100 },
+            { id = "price_off", object = "price", active = false, created = 90 },
+        } }, function(queries: any)
+            for _, read in ipairs({ { pull_core.pull_keys, "keys" }, { pull_core.pull, "items" } }) do
+                local ids = listed_ids(read[1], "prices", read[2])
+                test.is_true(ids["stripe:prices:price_on"])
+                test.is_true(ids["stripe:prices:price_off"])
+            end
+            pull_core.pull("prices", { cursor = { starting_after = "price_on" }, config = {} })
+            test.eq(queries[#queries].starting_after, "price_on")
+            test.eq(queries[#queries].active, "true")
+        end)
+    end)
+
+    it("fails the revenue summary key listing when the account read is truncated", function()
+        local prev_http = api._http
+        local prev_connect = transport.connect
+        transport.connect = function(cid: string?, _write: boolean?)
+            return { component_id = cid, api_key = TEST_KEY, mode = "test", api_base = "https://api.stripe.com" }, nil
+        end
+        local n = 0
+        api._http = {
+            request = function(_method: string, _url: string, _opts: any)
+                n = n + 1
+                return { status_code = 200, body = json.encode({ object = "list", has_more = true,
+                    data = { { id = "ch_" .. tostring(n), currency = "usd", paid = true, status = "succeeded", amount = 100 } } }) }, nil
+            end,
+        }
+        local keys = pull_core.pull_keys("revenue_summary", { config = { connection_id = "conn-1" } })
+        local page = pull_core.pull("revenue_summary", { config = { connection_id = "conn-1" } })
+        transport.connect = prev_connect
+        api._http = prev_http
+        test.is_false(keys.success)
+        test.eq(keys.error.code, "history_unavailable")
+        test.is_false(keys.error.retriable)
+        test.is_nil(keys.keys)
+        test.is_true(page.success)
+        test.is_true(page.items[1].payload.charges_truncated)
     end)
     end)
 end

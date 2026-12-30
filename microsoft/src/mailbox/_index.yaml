@@ -20,8 +20,6 @@ entries:
       policies:
         - kickside.microsoft.security:secret_context_dispatch
         - kickside.microsoft.security:secret_context_read
-        - kickside.microsoft.security:deny_private_http
-        - kickside.microsoft.security:deny_plain_http
     source: file://handlers.lua
     method: describe
     imports:

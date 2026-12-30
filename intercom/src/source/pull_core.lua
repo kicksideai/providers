@@ -608,18 +608,26 @@ local function to_keys_page(page: any?, pull_err: error?): (any?, error?)
     return page, nil
 end
 
-function M.pull_conversations_keys(req: any, opts: any?, deps: any?): (any?, error?)
-    local page, err = M.pull_conversations(req, opts, deps)
-    return to_keys_page(page, err)
+-- Reconcile listings cover every record: source filters are left out because
+-- the destination deletes any delivered record the listing omits.
+local function unfiltered(req: any): { [string]: any }
+    local r = type(req) == "table" and (req :: { [string]: any }) or {}
+    local config = type(r.config) == "table" and (r.config :: { [string]: any }) or {}
+    local cursor = type(r.cursor) == "table" and (r.cursor :: { [string]: any }) or {}
+    local out: { [string]: any } = {}
+    for k, v in pairs(r) do out[k] = v end
+    out.config = { connection_id = config.connection_id }
+    out.cursor = { starting_after = cursor.starting_after, page = cursor.page, pass_key = cursor.pass_key }
+    return out
 end
 
-function M.pull_contacts_keys(req: any, opts: any?, deps: any?): (any?, error?)
-    local page, err = M.pull_contacts(req, opts, deps)
+function M.pull_conversations_keys(req: any, opts: any?, deps: any?): (any?, error?)
+    local page, err = M.pull_conversations(unfiltered(req), opts, deps)
     return to_keys_page(page, err)
 end
 
 function M.pull_articles_keys(req: any, opts: any?, deps: any?): (any?, error?)
-    local page, err = M.pull_articles(req, opts, deps)
+    local page, err = M.pull_articles(unfiltered(req), opts, deps)
     return to_keys_page(page, err)
 end
 

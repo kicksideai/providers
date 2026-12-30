@@ -34,7 +34,6 @@ entries:
         - kickside.sentry.connection:create_deploy
         - kickside.sentry.connection:verify_webhook_signature
         - kickside.sentry.source:pull_issues
-        - kickside.sentry.source:pull_issues_keys
         - kickside.sentry.source:pull_releases
         - kickside.sentry.source:pull_releases_keys
         - kickside.sentry.source:sentry_issues_source
@@ -86,7 +85,6 @@ entries:
         - kickside.sentry.connection:create_deploy
         - kickside.sentry.connection:verify_webhook_signature
         - kickside.sentry.source:pull_issues
-        - kickside.sentry.source:pull_issues_keys
         - kickside.sentry.source:pull_releases
         - kickside.sentry.source:pull_releases_keys
         - kickside.sentry.source:sentry_issues_source
