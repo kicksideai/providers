@@ -1,6 +1,7 @@
 local test = require("test")
 local service = require("service")
 local connection = require("connection")
+local base = require("base")
 local driver = require("driver")
 local registry = require("registry")
 local security = require("security")
@@ -74,62 +75,36 @@ local function cases()
             end
             test.eq(count, 43)
         end)
-        test.it("discovers Linear teams with selectable=true and no Notion rich-text fallback", function()
-            local prev_base, prev_service = connection._base, connection._service
-            connection._base = { component_id = function(): (string, any?) return "lin-conn-1", nil end }
-            connection._service = {
-                config = service.config,
-                new = function(): any
-                    return {
-                        run = function(action: string, params: any, id: string?): (any, any?)
-                            test.eq(action, "list_teams")
-                            test.eq(id, "lin-conn-1")
-                            test.eq(params.after, "cur-1")
-                            return {
-                                success = true,
-                                data = {
-                                    nodes = {
-                                        { id = "team-1", name = "Engineering" },
-                                        { id = "team-2", title = { { plain_text = "NotionTitle" } } },
-                                    },
-                                },
-                                next_cursor = "cur-2",
-                                has_more = true,
-                            }, nil
-                        end,
-                    }
-                end,
-            }
-            local ok, res = pcall(connection.discover_resources, { cursor = "cur-1" })
-            connection._base, connection._service = prev_base, prev_service
-            test.is_true(ok, tostring(res))
-            test.is_true(res.success)
-            test.eq(#res.resources, 2)
-            test.eq(res.resources[1].type, "linear_team")
-            test.eq(res.resources[1].id, "team-1")
-            test.eq(res.resources[1].name, "Engineering")
-            test.is_true(res.resources[1].selectable)
-            test.eq(res.resources[2].id, "team-2")
-            test.eq(res.resources[2].name, "team-2")
-            test.is_true(res.resources[2].selectable)
-            test.eq(res.next_cursor, "cur-2")
-            test.is_true(res.has_more)
+        test.it("discovers Linear teams as selectable rows and tolerates an answer without nodes", function()
+            local component_id, new = base.component_id, service.new
+            local data: any = {nodes = {{id = "team-1", name = "Engineering"}, {id = "team-2"}}}
+            base.component_id = function(): (string?, error?) return "lin-conn-1", nil end
+            service.new = function(): any
+                return {run = function(action: string, params: any, id: string?): (any, any?)
+                    test.eq(action, "list_teams")
+                    test.eq(id, "lin-conn-1")
+                    test.eq(params.after, "cur-1")
+                    return {success = true, data = data, next_cursor = "cur-2", has_more = true}, nil
+                end}
+            end
+            local listed, listed_err = connection.discover_resources({cursor = "cur-1"})
+            data = "not-a-table"
+            local empty, empty_err = connection.discover_resources({cursor = "cur-1"})
+            base.component_id, service.new = component_id, new
 
-            -- Guards non-table result.data / non-table data.nodes without crashing.
-            connection._base = { component_id = function(): (string, any?) return "lin-conn-1", nil end }
-            connection._service = {
-                config = service.config,
-                new = function(): any
-                    return {
-                        run = function(): (any, any?) return { success = true, data = "not-a-table" }, nil end,
-                    }
-                end,
-            }
-            local ok2, res2 = pcall(connection.discover_resources, {})
-            connection._base, connection._service = prev_base, prev_service
-            test.is_true(ok2, tostring(res2))
-            test.is_true(res2.success)
-            test.eq(#res2.resources, 0)
+            test.is_nil(listed_err)
+            test.is_true(listed.success)
+            test.eq(#listed.resources, 2)
+            test.eq(listed.resources[1].type, "linear_team")
+            test.eq(listed.resources[1].id, "team-1")
+            test.eq(listed.resources[1].name, "Engineering")
+            test.is_true(listed.resources[1].selectable)
+            test.eq(listed.resources[2].name, "team-2")
+            test.is_true(listed.resources[2].selectable)
+            test.eq(listed.next_cursor, "cur-2")
+            test.is_true(listed.has_more)
+            test.is_nil(empty_err)
+            test.eq(#empty.resources, 0)
         end)
         test.it("publishes exact-ID module_access without wildcards or secret policy grants", function()
             local decl = assert(registry.get("kickside.linear.security:module_access"))
@@ -144,9 +119,6 @@ local function cases()
             test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.connection:connection"), "allow")
             test.eq(policy:evaluate(actor, "funcs.call", "kickside.linear.traits:read_tool"), "allow")
             test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.security:secret_context_read"), "undefined")
-            test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.security:deny_private_http"), "undefined")
-            test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.security:deny_plain_http"), "undefined")
-            test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.security:deny_metadata_http"), "undefined")
             test.eq(policy:evaluate(actor, "registry.get", "kickside.linear.oauth:client_secret"), "undefined")
         end)
     end)

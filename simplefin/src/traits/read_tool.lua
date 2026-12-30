@@ -152,7 +152,7 @@ local function handler(args: Args): (any?, error?)
     end
 
     if action == "list_holdings" then
-        local result, request_err = transport.snapshot(conn, nil, args.account_id)
+        local result, request_err = transport.accounts(conn, { start_date = os.time(), account_id = args.account_id })
         if not result then return nil, request_err end
         if not result.success then return tool_result.domain_error(result.error, result) end
         local set: any = result.data

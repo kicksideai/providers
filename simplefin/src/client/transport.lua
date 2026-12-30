@@ -31,7 +31,7 @@ end
 
 -- Turn what the user pasted into an access URL: a setup token is claimed at the
 -- bridge, an access URL is validated as-is.
-function M.exchange(credential: any, component_id: string?): (string?, error?)
+function M.exchange(credential: any): (string?, error?)
     local kind, value, kind_err = protocol.classify_credential(credential)
     if kind_err or not kind then return nil, kind_err end
     if kind == "access_url" then
@@ -41,7 +41,7 @@ function M.exchange(credential: any, component_id: string?): (string?, error?)
     end
     local claim_url, decode_err = protocol.decode_setup_token(value)
     if decode_err or not claim_url then return nil, decode_err end
-    local result, claim_err = api.claim(claim_url :: string, component_id)
+    local result, claim_err = api.claim(claim_url :: string)
     if not result then return nil, claim_err end
     if not result.success then return nil, errors.new({ kind = errors.UNAVAILABLE, message = tostring(result.error) }) end
     return result.data :: string, nil
@@ -96,7 +96,7 @@ function M.connect(component_id: string?): (types.Conn?, error?)
     if not cid or cid == "" then
         return nil, errors.new({ kind = errors.INVALID, message = "SimpleFIN connection is not yet claimed and no component id is in scope to store the claim" })
     end
-    local access_url, exchange_err = M.exchange(token, cid)
+    local access_url, exchange_err = M.exchange(token)
     if exchange_err or not access_url then return nil, exchange_err end
     local stored, store_err = M.persist_context(cid :: string, M.claimed_context(access_url :: string))
     if not stored then
@@ -106,9 +106,7 @@ function M.connect(component_id: string?): (types.Conn?, error?)
 end
 
 M.accounts = api.accounts
-function M.snapshot(conn: types.Conn, now: number?, account_id: string?): (types.Result?, error?)
-    return M.accounts(conn, { start_date = now or os.time(), account_id = account_id })
-end
+M.snapshot = api.snapshot
 M.info = api.info
 
 return M

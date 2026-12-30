@@ -223,6 +223,7 @@ entries:
       test: wippy.test:test
       service: kickside.linear.client:service
       connection: kickside.linear.connection:implementation
+      base: kickside.connection:base_connection
       upstream: app:upstream_inputs
       driver: kickside.connection.client:driver
       types: kickside.connection.client:types

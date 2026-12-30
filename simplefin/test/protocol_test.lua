@@ -153,6 +153,29 @@ local function define_tests()
             },
         }
 
+        test.it("reports a warning once when the bridge sends both error lists", function()
+            local set, err = protocol.normalize_accounts({
+                errlist = { { code = "con.auth", msg = "Connection A needs attention" } },
+                errors = { "Connection A needs attention" },
+                accounts = {},
+            })
+            test.is_nil(err)
+            test.eq(#set.errors, 1)
+            test.eq(set.errors[1], "Connection A needs attention")
+        end)
+
+        test.it("reads the deprecated list when the current one is empty", function()
+            local set, err = protocol.normalize_accounts({ errlist = {}, errors = { "Connection B needs attention" }, accounts = {} })
+            test.is_nil(err)
+            test.eq(#set.errors, 1)
+        end)
+
+        test.it("reads an answer whose error value is not a list", function()
+            local set, err = protocol.normalize_accounts({ errlist = "none", accounts = {} })
+            test.is_nil(err)
+            test.eq(#set.errors, 0)
+        end)
+
         test.it("normalizes accounts, transactions and holdings", function()
             local set, err = protocol.normalize_accounts(raw)
             test.is_nil(err)

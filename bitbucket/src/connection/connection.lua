@@ -41,11 +41,9 @@ local function open(): (types.Conn?, error?)
     return M._transport.connect(tostring(id))
 end
 
--- A failed Bitbucket answer: message and HTTP status; suppress raw 5xx/string bodies.
+-- A failed Bitbucket answer: its message, HTTP status and error body.
 local function bitbucket_failure(result: any): any
-    local status = tonumber(result.status_code) or 0
-    local details = (status < 500 and type(result.data) == "table") and result.data or nil
-    return { success = false, error = result.error, status_code = result.status_code, details = details }
+    return { success = false, error = result.error, status_code = result.status_code, details = result.data }
 end
 
 function M.test_connection(_args: any): (SimpleResult?, error?)
@@ -118,12 +116,10 @@ local function repository_row(repo: any, parent_id: string?): ResourceRow?
     }
 end
 
-local MAX_CURSOR_PAGE = 1000000
-
 local function page_from_cursor(cursor: any): (integer?, string?)
     if cursor == nil or cursor == "" then return 1, nil end
     local page = tonumber(cursor)
-    if not page or page ~= page or page < 1 or page >= math.huge or page ~= math.floor(page) or page > MAX_CURSOR_PAGE then
+    if not page or page ~= page or page < 1 or page >= math.huge or page ~= math.floor(page) then
         return nil, "invalid discovery cursor: " .. tostring(cursor)
     end
     return math.floor(page), nil

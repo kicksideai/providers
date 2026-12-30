@@ -30,8 +30,7 @@ end
 -- An access URL carries Basic credentials in its userinfo: https://user:pass@host/path.
 function M.is_access_url(value: any): boolean
     local s = trim(value)
-    if s:find("[%c%s#\\]") then return false end
-    return s:match("^https?://[^/@:?]+:[^/@?]+@[^/?]+") ~= nil
+    return s:match("^https?://[^/@]+:[^/@]+@[^/]+") ~= nil
 end
 
 -- A setup token is the base64 of a claim URL. Returns the claim URL or an error.
@@ -74,7 +73,7 @@ type AccessParts = { base_url: string, authorization: string }
 -- Split an access URL into the request base and the Basic authorization header.
 function M.parse_access_url(value: any): (AccessParts?, error?)
     local s = trim(value)
-    local scheme, user, pass, host, path = s:match("^(https?)://([^/@:?]+):([^/@?]+)@([^/?]+)(.*)$")
+    local scheme, user, pass, host, path = s:match("^(https?)://([^/@:]+):([^/@]+)@([^/]+)(.*)$")
     if not scheme then
         return nil, errors.new({ kind = errors.INVALID, message = "access URL must look like https://user:password@host/simplefin" })
     end
@@ -313,14 +312,16 @@ end
 type AccountSet = { errors: { string }, accounts: { any } }
 
 -- The bridge answers { errlist: [Error], errors: [string], accounts: [Account] },
--- errors being the deprecated form. Both carry
--- per-institution warnings ("connection X needs attention") and travel alongside
--- a successful account list; they are never fatal by themselves.
+-- errors being the deprecated form of the same entries. They are per-institution
+-- warnings ("connection X needs attention") that travel alongside a successful
+-- account list; they are never fatal by themselves.
 function M.normalize_accounts(decoded: any): (AccountSet?, string?)
     if type(decoded) ~= "table" then return nil, "SimpleFIN answer is not a JSON object" end
     local d: any = decoded
     local errors: { string } = {}
-    for _, list in ipairs({ d.errlist or {}, d.errors or {} }) do
+    local list = d.errlist
+    if type(list) ~= "table" or #list == 0 then list = d.errors end
+    if type(list) == "table" then
         for _, e in ipairs(list :: { any }) do
             local text = type(e) == "table" and (e.msg or e.message) or e
             if text ~= nil then errors[#errors + 1] = tostring(text) end
