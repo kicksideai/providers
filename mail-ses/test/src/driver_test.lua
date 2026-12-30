@@ -199,16 +199,14 @@ return { run = test.run_cases(function()
                 only_request(input.idempotency_key).payload.FromEmailAddress)
         end)
 
-        test.it("refuses an over-long content type before egress", function()
+        test.it("omits an over-long content type and keeps the attachment", function()
             local input = fixture_message("Long content type")
             input.attachments = {{filename = "data.bin", content_type = "application/" .. string.rep("x", 80),
                 content = "bytes", disposition = "attachment"}}
-            local result, err = transport(input)
-            test.is_nil(result)
-            test.not_nil(err)
-            test.eq(errors.INVALID, err:kind())
-            test.eq("invalid_attachment", err:details().code)
-            test.eq(0, #requests(input.idempotency_key))
+            assert(transport(input))
+            local attachment = only_request(input.idempotency_key).payload.Content.Simple.Attachments[1]
+            test.is_nil(attachment.ContentType)
+            test.eq("Ynl0ZXM=", attachment.RawContent)
         end)
 
         test.it("handles non-string error message fields without crashing", function()

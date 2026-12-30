@@ -198,15 +198,15 @@ local function attachments(input: mail.TransportRequest): ({types.Attachment}?, 
         if type(attachment.filename) ~= "string" or #attachment.filename == 0 or #attachment.filename > 255 or attachment.filename:find("%c") then
             return nil, delivery.failure(errors.INVALID, "invalid_attachment", "Mail attachment filename is invalid or too long", false)
         end
-        if type(attachment.content_type) ~= "string" or #attachment.content_type == 0 or #attachment.content_type > 78 or attachment.content_type:find("%c") then
-            return nil, delivery.failure(errors.INVALID, "invalid_attachment", "Mail attachment media type is invalid or too long", false)
+        if type(attachment.content_type) ~= "string" or #attachment.content_type == 0 or attachment.content_type:find("%c") then
+            return nil, delivery.failure(errors.INVALID, "invalid_attachment", "Mail attachment media type is invalid", false)
         end
         local content, err = delivery.encode_attachment(attachment.content)
         if err then return nil, err end
         encoded[i] = {
             RawContent = content :: string,
             FileName = attachment.filename,
-            ContentType = attachment.content_type,
+            ContentType = #attachment.content_type <= 78 and attachment.content_type or nil,
             ContentDisposition = inline and "INLINE" or "ATTACHMENT",
             ContentId = inline and content_id or nil,
             ContentTransferEncoding = "BASE64",
