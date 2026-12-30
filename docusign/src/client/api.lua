@@ -151,8 +151,11 @@ local function send_once(
     body: any?,
     deadline: string?,
     extra_secrets: { string }?,
-    allow_empty_2xx: boolean?
+    allow_empty_2xx: boolean?,
+    unrepeatable: boolean?
 ): (any?, error?)
+    -- An unrepeatable write is not retryable once the request is sent: it may have been applied.
+    local retry_safe = unrepeatable ~= true
     local encoded_body: string? = nil
     if body ~= nil then
         local enc, enc_err = json.encode(body)
@@ -195,11 +198,11 @@ local function send_once(
             return nil, errors.new({
                 kind = errors.UNAVAILABLE,
                 message = "DocuSign transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-                retryable = true,
+                retryable = retry_safe,
             })
         end
         if not reply then
-            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "DocuSign returned no response", retryable = true })
+            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "DocuSign returned no response", retryable = retry_safe })
         end
 
         local status = math.floor(tonumber(reply.status_code) or 0)
@@ -238,7 +241,7 @@ local function send_once(
                     error_kind = "server_error",
                     error = "DocuSign API server error (HTTP " .. tostring(status) .. ")",
                     details = "[5xx response body redacted]",
-                    retryable = true,
+                    retryable = retry_safe,
                 }, nil
             end
 
@@ -268,7 +271,7 @@ local function send_once(
                         error_kind = "invalid_response",
                         error = msg,
                         message = msg,
-                        retryable = true,
+                        retryable = retry_safe,
                     }, nil
                 end
                 return { success = true, status_code = status, data = parsed }, nil
@@ -330,10 +333,11 @@ local function send_request(
     body: any?,
     deadline: string?,
     extra_secrets: { string }?,
-    allow_empty_2xx: boolean?
+    allow_empty_2xx: boolean?,
+    unrepeatable: boolean?
 ): (any?, error?)
     local wrapped = M._capacity_http.wrap(function(c: any): (any?, error?)
-        return send_once(c, method, safe_url, body, deadline, extra_secrets, allow_empty_2xx)
+        return send_once(c, method, safe_url, body, deadline, extra_secrets, allow_empty_2xx, unrepeatable)
     end, function(c: any): (string?, error?)
         if type(c) == "table" and type(c.component_id) == "string" and c.component_id ~= "" then
             return c.component_id, nil
@@ -426,7 +430,7 @@ end
 function M.create_envelope_from_template(conn: any, payload: { [string]: any }, deadline: string?): (any?, error?)
     local safe_url, err = url_guard.build_account_url(conn.base_uri, conn.account_id, "/envelopes", nil)
     if not safe_url then return nil, err end
-    return send_request(conn, "POST", safe_url :: string, payload, deadline, nil, false)
+    return send_request(conn, "POST", safe_url :: string, payload, deadline, nil, false, true)
 end
 
 function M.update_envelope(conn: any, envelope_id: string, payload: { [string]: any }, query: string?, deadline: string?): (any?, error?)
