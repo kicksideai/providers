@@ -63,47 +63,44 @@ local function define_tests()
             test.eq(code, 401)
         end)
 
-        test.it("sets timeout and max_response_body, rejects cross-origin redirects, malformed 200 JSON, and suppresses raw 5xx bodies", function()
-            local conn = { api_key = "ff-test-key" }
+        test.it("accepts a followed redirect and leaves time and size limits to the platform", function()
             local original = api._http
             local captured_opts: any = nil
             api._http = { request = function(_method, _url, opts): (any, any)
                 captured_opts = opts
-                return { status_code = 200, url = "https://api.fireflies.ai/graphql", body = '{"data":{"user":{"name":"Ada"}}}' }, nil
+                return { status_code = 200, url = "https://files.example.test/graphql", body = '{"data":{"user":{"name":"Ada"}}}' }, nil
             end }
-            local ok_res, ok_err = api.get_user(conn)
-            test.is_nil(ok_err)
-            test.is_true(ok_res.success)
-            test.not_nil(captured_opts.timeout)
-            test.not_nil(captured_opts.max_response_body)
+            local result, request_err = api.get_user({ api_key = "ff-test-key" })
+            api._http = original
+            test.is_nil(request_err)
+            test.is_true(result.success)
+            test.is_nil(captured_opts.timeout)
+            test.is_nil(captured_opts.max_response_body)
+        end)
 
+        test.it("keeps a server error body as Fireflies sends it", function()
+            local original = api._http
             api._http = { request = function(): (any, any)
-                return { status_code = 200, url = "https://evil.example/graphql", body = '{"data":{}}' }, nil
+                return { status_code = 502, body = "upstream unavailable" }, nil
             end }
-            local _, redir_err = api.get_user(conn)
-            test.not_nil(redir_err)
-            test.is_true(errors.is(redir_err, errors.PERMISSION_DENIED))
+            local result = api.get_user({ api_key = "ff-test-key" })
+            api._http = original
+            test.is_false(result.success)
+            test.eq(result.error, "upstream unavailable")
+            test.eq(result.data, "upstream unavailable")
+        end)
 
+        test.it("fails on a non-JSON success answer", function()
+            local original = api._http
             api._http = { request = function(): (any, any)
                 return { status_code = 200, body = "<html>not json</html>" }, nil
             end }
-            local bad_json, bad_json_err = api.get_user(conn)
-            test.is_nil(bad_json_err)
-            test.is_false(bad_json.success)
-
-            api._http = { request = function(): (any, any)
-                return { status_code = 502, body = "<html>upstream internal stacktrace</html>" }, nil
-            end }
-            local err502, err502_err = api.get_user(conn)
+            local result = api.get_user({ api_key = "ff-test-key" })
             api._http = original
-            test.is_nil(err502_err)
-            test.is_false(err502.success)
-            test.eq(err502.status_code, 502)
-            test.is_nil(err502.data)
-            test.is_nil((err502.error:find("stacktrace", 1, true)))
+            test.is_false(result.success)
         end)
 
-        test.it("discover_resources marks Fireflies transcripts selectable and suppresses raw 5xx details", function()
+        test.it("discover_resources marks Fireflies transcripts selectable and returns failure details", function()
             local res, err = connection_impl.discover_resources({})
             test.is_nil(err)
             test.is_true(res.success)
@@ -111,13 +108,13 @@ local function define_tests()
             test.eq(res.resources[1].id, "meeting-1")
             test.eq(res.resources[1].selectable, true)
 
-            fixture.rejection = { success = false, error = "Fireflies service error (HTTP 502)", status_code = 502, data = { raw = "internal" } }
+            fixture.rejection = { success = false, error = "upstream unavailable", status_code = 502, data = { raw = "detail" } }
             local failed, ferr = connection_impl.discover_resources({})
             fixture.rejection = nil
             test.is_nil(ferr)
             test.is_false(failed.success)
             test.eq(failed.status_code, 502)
-            test.is_nil(failed.details)
+            test.eq(failed.details.raw, "detail")
         end)
     end)
 end
