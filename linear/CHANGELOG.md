@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.9](https://github.com/kicksideai/providers/compare/linear-v0.1.8...linear-v0.1.9) (2026-12-30)
+
+
+### Bug Fixes
+
+* **bitbucket,linear,simplefin:** keep released behaviour for existing installations ([#567](https://github.com/kicksideai/providers/issues/567)) ([388d1a9](https://github.com/kicksideai/providers/commit/388d1a9fe9d3fe967ca52571f7ce13bc24631b41))
+* **github,gitlab,atlassian,linear:** remediate Wave 2 security, contract, and reliability audit findings ([#528](https://github.com/kicksideai/providers/issues/528)) ([32f85b3](https://github.com/kicksideai/providers/commit/32f85b3caacf7be63511ad1cbf3e1268d717fab7))
+
 ## [0.1.8](https://github.com/kicksideai/providers/compare/linear-v0.1.7...linear-v0.1.8) (2026-12-26)
 
 

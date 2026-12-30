@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.38](https://github.com/kicksideai/providers/compare/code-execution-v0.1.37...code-execution-v0.1.38) (2026-12-30)
+
+
+### Bug Fixes
+
+* **code_execution,webscout,sso:** remediate Wave 6 security and contract audit findings ([#532](https://github.com/kicksideai/providers/issues/532)) ([cb200c7](https://github.com/kicksideai/providers/commit/cb200c770fec1833c6ab06464f4302fae764824c))
+* **mcp-client,openapi,kb10,kubernetes,code_execution,webscout,llm-ocr,asr:** keep released behaviour for existing installations ([#564](https://github.com/kicksideai/providers/issues/564)) ([c9849bd](https://github.com/kicksideai/providers/commit/c9849bde6ca9c1fc820be6441bd05593ba81166a))
+
 ## [0.1.37](https://github.com/kicksideai/providers/compare/code-execution-v0.1.36...code-execution-v0.1.37) (2026-12-26)
 
 

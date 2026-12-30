@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.65](https://github.com/kicksideai/providers/compare/hubspot-v0.1.64...hubspot-v0.1.65) (2026-12-30)
+
+
+### Bug Fixes
+
+* **atlassian,gitlab,github,hubspot,salesforce,box,dropbox,fireflies,phantombuster:** connect to the addresses the installation declares ([#563](https://github.com/kicksideai/providers/issues/563)) ([06f7d09](https://github.com/kicksideai/providers/commit/06f7d098f12f5959ee70479846e99474e7501802))
+* **stripe-connection,hubspot:** remediate Wave 1 security and contract audit findings ([#525](https://github.com/kicksideai/providers/issues/525)) ([3a83fcc](https://github.com/kicksideai/providers/commit/3a83fcc7a8dced01798a511c2422d53c5c01f7b3))
+
 ## [0.1.64](https://github.com/kicksideai/providers/compare/hubspot-v0.1.63...hubspot-v0.1.64) (2026-12-26)
 
 

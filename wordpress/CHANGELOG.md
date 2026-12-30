@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/kicksideai/providers/compare/wordpress-v1.2.0...wordpress-v1.3.0) (2026-12-30)
+
+
+### Features
+
+* **wordpress:** consolidate WooCommerce REST API v3 support into kickside/wordpress ([#550](https://github.com/kicksideai/providers/issues/550)) ([d9d08bc](https://github.com/kicksideai/providers/commit/d9d08bc2c9385b56154d0a046bc1124b88feed6b))
+
+
+### Bug Fixes
+
+* **discord,telegram,teams,airtable,webscout,wordpress:** remediate Wave 3 security and contract audit findings ([#530](https://github.com/kicksideai/providers/issues/530)) ([3f98ab3](https://github.com/kicksideai/providers/commit/3f98ab31e890a5a206ae435bbcbe758b398682a7))
+* **telegram,discord,slack,microsoft,notion,teams,google,wordpress,mail-ses:** keep released behaviour for existing installations ([#562](https://github.com/kicksideai/providers/issues/562)) ([24ff3cd](https://github.com/kicksideai/providers/commit/24ff3cd16416f9187db52d8ef33b6060170fbcc6))
+
 ## [1.2.0](https://github.com/kicksideai/providers/compare/wordpress-v1.1.0...wordpress-v1.2.0) (2026-12-25)
 
 

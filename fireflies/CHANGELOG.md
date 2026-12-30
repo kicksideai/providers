@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.32](https://github.com/kicksideai/providers/compare/fireflies-v0.1.31...fireflies-v0.1.32) (2026-12-30)
+
+
+### Features
+
+* **fireflies:** say when each speaker's turn starts in a delivered transcript ([#340](https://github.com/kicksideai/providers/issues/340)) ([a24e9df](https://github.com/kicksideai/providers/commit/a24e9df7292e08a4b5dd502328dc086cc1fa005e))
+
+
+### Bug Fixes
+
+* **atlassian,gitlab,github,hubspot,salesforce,box,dropbox,fireflies,phantombuster:** connect to the addresses the installation declares ([#563](https://github.com/kicksideai/providers/issues/563)) ([06f7d09](https://github.com/kicksideai/providers/commit/06f7d098f12f5959ee70479846e99474e7501802))
+* **simplefin,fireflies,phantombuster,box,dropbox,salesforce,bitbucket:** remediate Waves 4–5 security and contract audit findings ([#531](https://github.com/kicksideai/providers/issues/531)) ([9170499](https://github.com/kicksideai/providers/commit/9170499a5dd0c3949b34d5fd0a6eb1b0cccd66f2))
+
 ## [0.1.31](https://github.com/kicksideai/providers/compare/fireflies-v0.1.30...fireflies-v0.1.31) (2026-12-22)
 
 

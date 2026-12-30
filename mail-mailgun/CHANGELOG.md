@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/kicksideai/providers/compare/mail-mailgun-v0.1.5...mail-mailgun-v0.1.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* **openapi,mcp-client,mail:** remediate Wave 5 security and contract audit findings ([#529](https://github.com/kicksideai/providers/issues/529)) ([b09fed6](https://github.com/kicksideai/providers/commit/b09fed6a49707db96f9a84789aa1a18a578c20f9))
+
 ## [0.1.5](https://github.com/kicksideai/providers/compare/mail-mailgun-v0.1.4...mail-mailgun-v0.1.5) (2026-12-25)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/kicksideai/providers/compare/search-index-v0.1.5...search-index-v0.1.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* **kb10,memory,search-index,asr,llm-ocr:** remediate Wave 7 security, cross-tenant ACL, and reliability audit findings ([#539](https://github.com/kicksideai/providers/issues/539)) ([9448516](https://github.com/kicksideai/providers/commit/9448516d11f3c11332092d9dcf2439033fa707b9))
+
 ## [0.1.5](https://github.com/kicksideai/providers/compare/search-index-v0.1.4...search-index-v0.1.5) (2026-12-22)
 
 
