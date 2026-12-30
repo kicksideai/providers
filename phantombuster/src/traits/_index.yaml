@@ -101,7 +101,7 @@ entries:
   - name: get_tool
     kind: function.lua
     security:
-      policies: [kickside.phantombuster.security:secret_context_dispatch, kickside.phantombuster.security:secret_context_read, kickside.phantombuster.security:deny_private_http, kickside.phantombuster.security:deny_plain_http, kickside.phantombuster.security:deny_metadata_http]
+      policies: [kickside.phantombuster.security:secret_context_dispatch, kickside.phantombuster.security:secret_context_read]
     meta:
       type: tool
       mcp:
@@ -209,7 +209,7 @@ entries:
   - name: write_tool
     kind: function.lua
     security:
-      policies: [kickside.phantombuster.security:secret_context_dispatch, kickside.phantombuster.security:secret_context_read, kickside.phantombuster.security:deny_private_http, kickside.phantombuster.security:deny_plain_http, kickside.phantombuster.security:deny_metadata_http]
+      policies: [kickside.phantombuster.security:secret_context_dispatch, kickside.phantombuster.security:secret_context_read]
     meta:
       type: tool
       approval: { required: true, approve_all: true }

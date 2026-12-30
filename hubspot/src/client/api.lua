@@ -11,19 +11,13 @@ local MAX_RETRIES = 3
 local RETRY_AFTER_CAP_MS = 60000
 -- Every request is bounded; a caller's deadline narrows the bound further.
 local REQUEST_TIMEOUT_S = 30
-M.MAX_RESPONSE_BODY = 10 * 1024 * 1024
 
 type JsonValue = nil | boolean | number | string | { JsonValue } | { [string]: JsonValue }
 type JsonObject = { [string]: JsonValue }
 type Query = { [string]: string | number | boolean }
 type StatusSet = { [number]: boolean }
 type Response = types.HttpResponse
-type RequestOptions = {
-    headers: { [string]: string },
-    body: string?,
-    timeout: number?,
-    max_response_body: number?,
-}
+type RequestOptions = { headers: { [string]: string }, body: string?, timeout: number? }
 type HttpClient = {
     request: (string, string, RequestOptions) -> (unknown?, unknown?),
 }
@@ -118,30 +112,14 @@ local function build_url(path: string, query: Query?): string
 end
 M.build_url = build_url
 
-local function origin_of(url: string): string?
-    local scheme, authority = url:match("^([A-Za-z][A-Za-z0-9+.-]*)://([^/%?#]+)")
-    if not scheme or not authority then return nil end
-    local host, port = authority:match("^([^:]+):(%d+)$")
-    if host then
-        local lower_scheme = scheme:lower()
-        if (lower_scheme == "https" and port == "443") or (lower_scheme == "http" and port == "80") then
-            authority = host
-        end
-    end
-    return scheme:lower() .. "://" .. authority:lower()
-end
-
 -- extract_error(response) -> (message, status_code, body): the HubSpot error
--- message, the HTTP status and the decoded JSON error body. Raw 5xx and
--- non-JSON upstream bodies (e.g. proxy HTML) are never forwarded verbatim.
+-- message, the HTTP status and the decoded error body (the raw body when it is
+-- not JSON).
 function M.extract_error(response: unknown): (string, integer, unknown)
     local typed: Response? = nil
     if type(response) == "table" then typed = response :: Response end
     local status_code: integer = typed and math.floor(tonumber(typed.status_code) or 0) or 0
-    if status_code >= 500 or status_code == 0 then
-        return "HubSpot service unavailable (HTTP " .. tostring(status_code) .. ")", status_code, nil
-    end
-    local message = "HubSpot request failed (HTTP " .. tostring(status_code) .. ")"
+    local message = "request failed"
     local data: unknown = nil
     if typed and type(typed.body) == "string" and typed.body ~= "" then
         local body = typed.body
@@ -149,11 +127,10 @@ function M.extract_error(response: unknown): (string, integer, unknown)
         if type(parsed) == "table" then
             data = parsed
             local error_body = parsed :: ErrorBody
-            if type(error_body.message) == "string" and error_body.message ~= "" then
-                message = error_body.message
-            elseif type(error_body.error) == "string" and error_body.error ~= "" then
-                message = error_body.error
-            end
+            message = tostring(error_body.message or error_body.error or body)
+        else
+            data = body
+            message = body
         end
     end
     if status_code == 401 then return "unauthorized (check the HubSpot private-app token)", status_code, data end
@@ -196,15 +173,13 @@ local function ok(ok_codes: StatusSet?, status: integer): boolean
     return status == 200 or status == 201 or status == 204
 end
 
-local function decode_success(response: Response, evidence: config.PageEvidence?): (unknown?, error?)
+local function decode_success(response: Response, evidence: config.PageEvidence?): unknown
     if response.status_code == 204 or response.body == nil or response.body == "" then
-        return nil, nil
+        return nil
     end
     local body = response.body :: string
     local parsed, decode_err = json.decode(body)
-    if decode_err or parsed == nil then
-        return nil, errors.new({ kind = errors.INTERNAL, message = "HubSpot returned an invalid JSON response" })
-    end
+    if decode_err or parsed == nil then return response.body end
     -- Source mapping needs to distinguish a null property from an omitted one.
     -- Keep the usual decode for readers, raw payloads, nested JSON and paging.
     if evidence and body:find("null", 1, true) then
@@ -222,7 +197,7 @@ local function decode_success(response: Response, evidence: config.PageEvidence?
             end
         end
     end
-    return parsed, nil
+    return parsed
 end
 
 -- remaining_ms(deadline) -> the milliseconds left before the caller's
@@ -244,7 +219,7 @@ end
 -- the connection's provider capacity.
 function M.request(conn: types.Conn, method: string, path: string, body: JsonValue, query: Query?, ok_codes: StatusSet?, max_retries: number?, evidence: config.PageEvidence?): (types.Result?, error?)
     if conn.component_id then max_retries = 0 end
-    local opts: RequestOptions = { headers = headers(conn.api_key), max_response_body = M.MAX_RESPONSE_BODY }
+    local opts: RequestOptions = { headers = headers(conn.api_key) }
     if body ~= nil then
         local encoded, encode_err = json.encode(body)
         if encode_err then return nil, errors.wrap(encode_err, "HubSpot request body is not serializable") end
@@ -254,7 +229,6 @@ function M.request(conn: types.Conn, method: string, path: string, body: JsonVal
     local retries = tonumber(max_retries)
     if retries == nil then retries = MAX_RETRIES end
     local url = build_url(path, query)
-    local expected_origin = origin_of(url)
     for attempt = 0, retries do
         local left = remaining_ms(conn.deadline)
         if left ~= nil and left < 1000 then return nil, deadline_passed() end
@@ -264,21 +238,9 @@ function M.request(conn: types.Conn, method: string, path: string, body: JsonVal
         if err then return nil, redact.wrap(err, "HubSpot " .. method .. " " .. path .. " request failed") end
         local response, response_err = normalize_response(raw_response)
         if not response then return nil, response_err end
-        if type(response.url) == "string" and response.url ~= "" then
-            local final_origin = origin_of(response.url :: string)
-            if not expected_origin or not final_origin or final_origin ~= expected_origin then
-                return nil, errors.new({
-                    kind = errors.UNAVAILABLE,
-                    retryable = false,
-                    message = "HubSpot request was redirected to an unexpected host",
-                })
-            end
-        end
 
         if ok(ok_codes, response.status_code) then
-            local decoded, decode_err = decode_success(response, evidence)
-            if decode_err then return nil, decode_err end
-            return ({ success = true, data = decoded, status_code = response.status_code :: integer } :: types.Result)
+            return ({ success = true, data = decode_success(response, evidence), status_code = response.status_code :: integer } :: types.Result)
         end
 
         local wait_ms = M.retry_after_ms(response)

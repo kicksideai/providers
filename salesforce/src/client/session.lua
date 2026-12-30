@@ -42,10 +42,10 @@ function M.open(connection_id: any, deadline: string?): (any?, error?)
 
     local function valid_service_path(path: any): boolean
         if type(path) ~= "string" or path:sub(1, 10) ~= "/services/" then return false end
-        if path:find("[%c%s#\\]") or path:find("://", 1, true) or path:sub(1, 2) == "//" or path:find("@", 1, true) or path:find("..", 1, true) then
+        if path:find("[%c%s#\\]") or path:find("://", 1, true) or path:sub(1, 2) == "//" or path:find("@", 1, true) then
             return false
         end
-        return true
+        return path:match("^[^?]*"):find("..", 1, true) == nil
     end
 
     -- path starts at the org's origin: /services/...

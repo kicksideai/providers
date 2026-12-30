@@ -35,10 +35,9 @@ entries:
   - name: get_tool
     kind: function.lua
     security:
-      policies: [kickside.fireflies.security:secret_context_dispatch, kickside.fireflies.security:secret_context_read, kickside.fireflies.security:deny_private_http, kickside.fireflies.security:deny_plain_http, kickside.fireflies.security:deny_metadata_http]
+      policies: [kickside.fireflies.security:secret_context_dispatch, kickside.fireflies.security:secret_context_read]
     meta:
       type: tool
-      public: true
       mcp:
         required_scopes: [state.read]
       title: Fireflies Read

@@ -57,9 +57,6 @@ local function define_tests()
                 test.is_true(has_item(entry.meta.mcp.required_scopes, "state.read"))
                 test.is_false(has_item(entry.meta.mcp.required_scopes, "state.write"))
                 test.is_true(has_item(entry.data.security.policies, NS .. ".security:secret_context_dispatch"))
-                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_private_http"))
-                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_plain_http"))
-                test.is_true(has_item(entry.data.security.policies, NS .. ".security:deny_metadata_http"))
                 test.is_true(has_item(trait.data.tools, spec.id))
             end
 
@@ -71,6 +68,10 @@ local function define_tests()
             end
             local policy = assert(security.policy(NS .. ".security:module_access"))
             local member = security.new_actor("sf-member", {})
+            for _, id in ipairs({ "setting_org_address", "setting_client_id", "setting_client_secret" }) do
+                test.not_nil(registry.get(NS .. ".oauth:" .. id), id)
+                test.eq(policy:evaluate(member, "registry.get", NS .. ".oauth:" .. id), "allow", id)
+            end
             for _, forbidden in ipairs({
                 NS .. ".client:session",
                 NS .. ".client:reader",
@@ -109,6 +110,28 @@ local function define_tests()
                 test.is_false(out.success, spec.id)
                 test.eq(out.code, "not_shared", spec.id)
             end
+        end)
+        test.it("leaves the reachable addresses to the installation's access policies", function()
+            local entries, entries_err = registry.find({ [".kind"] = "function.lua" })
+            test.is_nil(entries_err)
+            local actor = security.new_actor("address-member", {})
+            local checked = 0
+            for _, entry in ipairs(entries) do
+                local id = tostring(entry.id)
+                local declared = entry.data and entry.data.security
+                if id:find("^kickside%.salesforce[%.:]") and declared and declared.policies then
+                    local policies = {}
+                    for _, policy_id in ipairs(declared.policies) do
+                        policies[#policies + 1] = assert(security.policy(policy_id))
+                    end
+                    local scope = assert(security.new_scope(policies))
+                    test.is_true(scope:evaluate(actor, "http_client.private_ip", "10.0.0.5") ~= "deny", id)
+                    test.is_true(scope:evaluate(actor, "http_client.request", "http://northwind.internal/services/data") ~= "deny", id)
+                    test.is_true(scope:evaluate(actor, "http_client.request", "https://169.254.1.1/") ~= "deny", id)
+                    checked = checked + 1
+                end
+            end
+            test.is_true(checked > 0)
         end)
     end)
 end

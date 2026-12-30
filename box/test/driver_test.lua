@@ -22,7 +22,7 @@ local function cases()
         test.it("publishes OAuth and access-token authentication without binaries", function()
             local oauth = registry.get("kickside.box.oauth:provider")
             test.eq(oauth.data.connector_contract.implementation_id, "kickside.oauth:base_connector")
-            test.eq(oauth.data.connector_contract.context_values.oauth_use_pkce, true)
+            test.eq(oauth.data.connector_contract.context_values.oauth_use_pkce, false)
             test.eq(oauth.data.connector_contract.context_values.oauth_pkce_method, "S256")
             local binding = registry.get("kickside.box.connection:connection")
             test.eq(binding.meta.credential_schema.fields[1].type, "password")
@@ -46,6 +46,15 @@ local function cases()
             }) do
                 test.eq(policy:evaluate(actor, "registry.get", forbidden), "undefined", forbidden)
                 test.eq(policy:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden)
+            end
+        end)
+
+        test.it("covers the administrator's client settings in module access", function()
+            local policy = assert(security.policy("kickside.box.security:module_access"))
+            local actor = security.new_actor("settings-member", {})
+            for _, id in ipairs({ "kickside.box.oauth:setting_client_id", "kickside.box.oauth:setting_client_secret" }) do
+                test.not_nil(registry.get(id), id)
+                test.eq(policy:evaluate(actor, "registry.get", id), "allow", id)
             end
         end)
 

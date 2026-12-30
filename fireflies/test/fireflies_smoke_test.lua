@@ -105,7 +105,6 @@ local function define_tests()
         test.it("publishes the FirefliesRead read tool", function()
             local m = meta(get("kickside.fireflies.traits:get_tool"))
             test.eq(m.type, "tool")
-            test.eq(m.public, true)
             test.eq(m.llm_alias, "FirefliesRead")
         end)
 

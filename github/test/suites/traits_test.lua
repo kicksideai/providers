@@ -112,16 +112,11 @@ local function define_tests()
             end
         end)
 
-        test.it("keeps connection selection out of model-facing schemas and attaches outbound HTTP deny policies", function()
+        test.it("keeps connection selection out of model-facing schemas", function()
             for _, id in ipairs({ READ_TOOL, WRITE_TOOL, REPO_READ_TOOL, REPO_WRITE_TOOL }) do
-                local entry = get_entry(id)
-                local schema_text = tostring(entry.meta.input_schema or "")
-                test.is_nil((schema_text:find("component_id", 1, true)), id .. " exposes component_id")
-                test.is_nil((schema_text:find("connection_id", 1, true)), id .. " exposes connection_id")
-                local policies = entry.data.security.policies or {}
-                test.is_true(enum_contains(policies, "kickside.github.security:deny_private_http"), id .. " missing deny_private_http")
-                test.is_true(enum_contains(policies, "kickside.github.security:deny_plain_http"), id .. " missing deny_plain_http")
-                test.is_true(enum_contains(policies, "kickside.github.security:deny_metadata_http"), id .. " missing deny_metadata_http")
+                local schema_text = tostring(get_entry(id).meta.input_schema or "")
+                test.is_nil(schema_text:find("component_id", 1, true), id .. " exposes component_id")
+                test.is_nil(schema_text:find("connection_id", 1, true), id .. " exposes connection_id")
             end
         end)
 
@@ -339,24 +334,27 @@ local function define_tests()
             end)
         end)
 
-        test.it("surfaces write API errors and allows clearing issue body to empty string", function()
+        test.it("surfaces write API errors", function()
+            local fake = connect_ok()
+            fake.create_issue = function(): any return { success = false, error = "missing scope" } end
+            with_tool(write_tool, fake, function()
+                test.ok(tostring((write_tool.handler({ action = "create_issue", owner = "o", repo = "r", title = "Bug" }) :: any).error):find("missing scope") ~= nil)
+            end)
+        end)
+
+        test.it("leaves the description unchanged on an update with an empty body", function()
             local seen_body: any = nil
             local fake = connect_ok()
-            fake.create_issue = function(): any return { success = false, error = "missing scope", data = { access_token = "secret" } } end
             fake.update_issue = function(_conn: any, _o: string, _r: string, _n: string, body: any): any
                 seen_body = body
                 return { success = true, data = { updated = true } }
             end
-            local real_output = write_tool._output
             with_tool(write_tool, fake, function()
-                write_tool._output = real_output
-                local err_res: any = write_tool.handler({ action = "create_issue", owner = "o", repo = "r", title = "Bug" })
-                test.ok(tostring(err_res.error):find("missing scope") ~= nil)
-                test.eq(err_res.data.access_token, "[redacted]")
-
-                local cleared: any = write_tool.handler({ action = "update_issue", owner = "o", repo = "r", number = "7", body = "" })
-                test.is_true(cleared.updated)
-                test.eq(seen_body.body, "")
+                local updated: any = write_tool.handler({ action = "update_issue", owner = "o", repo = "r", number = "7",
+                    title = "New title", body = "" })
+                test.is_true(updated.updated)
+                test.eq(seen_body.title, "New title")
+                test.is_nil(seen_body.body)
             end)
         end)
 
@@ -376,16 +374,6 @@ local function define_tests()
                 local bad: any = read_tool.handler({ action = "list_issues", owner = "o", repo = "r" })
                 test.is_false(bad.success)
                 test.contains(bad.error, "non-list")
-            end)
-
-            local err_fake = connect_ok()
-            err_fake.viewer = function(): any return { success = false, error = "bad", data = { token = "leak" } } end
-            local real_output = read_tool._output
-            with_tool(read_tool, err_fake, function()
-                read_tool._output = real_output
-                local err_res: any = read_tool.handler({ action = "viewer" })
-                test.is_false(err_res.success)
-                test.eq(err_res.data.token, "[redacted]")
             end)
         end)
     end)

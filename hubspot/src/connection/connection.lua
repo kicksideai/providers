@@ -20,15 +20,9 @@ local function titleize(s: string): string
     return s:sub(1, 1):upper() .. s:sub(2)
 end
 
--- A failed HubSpot answer: its message and HTTP status, keeping structured
--- 4xx details while never forwarding raw 5xx or non-table upstream bodies.
+-- A failed HubSpot answer: its message, HTTP status and error body.
 local function hubspot_failure(result: types.Result): SimpleResult
-    local status = result.status_code
-    local details: unknown = nil
-    if (not status or status < 500) and type(result.data) == "table" then
-        details = result.data
-    end
-    return { success = false, error = result.error, status_code = status, details = details }
+    return { success = false, error = result.error, status_code = result.status_code, details = result.data }
 end
 
 function M.test_connection(_args: unknown): (SimpleResult?, error?)

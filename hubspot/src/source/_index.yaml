@@ -79,12 +79,7 @@ entries:
   - name: pull_crm
     kind: function.lua
     security:
-      policies:
-        - kickside.hubspot.security:secret_context_dispatch
-        - kickside.hubspot.security:secret_context_read
-        - kickside.hubspot.security:deny_private_http
-        - kickside.hubspot.security:deny_plain_http
-        - kickside.hubspot.security:deny_metadata_http
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       comment: kickside.data:pullable.pull for HubSpot CRM objects selected by config.object_type.
     source: file://pull_core.lua
@@ -104,12 +99,7 @@ entries:
   - name: pull_crm_keys
     kind: function.lua
     security:
-      policies:
-        - kickside.hubspot.security:secret_context_dispatch
-        - kickside.hubspot.security:secret_context_read
-        - kickside.hubspot.security:deny_private_http
-        - kickside.hubspot.security:deny_plain_http
-        - kickside.hubspot.security:deny_metadata_http
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       comment: Keys-only HubSpot CRM listing used by Data Sync reconcile.
     source: file://pull_core.lua
@@ -324,7 +314,6 @@ entries:
       name: association_pull
       comment: Generic paginated HubSpot association source producing typed directed edges.
     source: file://association_pull.lua
-    modules: [ctx]
     imports:
       association_batch: kickside.hubspot.source:association_batch
       data_error: kickside.hubspot.client:data_error
@@ -334,17 +323,11 @@ entries:
   - name: pull_associations
     kind: function.lua
     security:
-      policies:
-        - kickside.hubspot.security:secret_context_dispatch
-        - kickside.hubspot.security:secret_context_read
-        - kickside.hubspot.security:deny_private_http
-        - kickside.hubspot.security:deny_plain_http
-        - kickside.hubspot.security:deny_metadata_http
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       comment: Pull typed directed HubSpot association edges with per-object pagination.
     source: file://association_pull.lua
     method: pull
-    modules: [ctx]
     imports:
       association_batch: kickside.hubspot.source:association_batch
       data_error: kickside.hubspot.client:data_error
@@ -354,17 +337,11 @@ entries:
   - name: pull_association_keys
     kind: function.lua
     security:
-      policies:
-        - kickside.hubspot.security:secret_context_dispatch
-        - kickside.hubspot.security:secret_context_read
-        - kickside.hubspot.security:deny_private_http
-        - kickside.hubspot.security:deny_plain_http
-        - kickside.hubspot.security:deny_metadata_http
+      policies: [kickside.hubspot.security:secret_context_dispatch, kickside.hubspot.security:secret_context_read]
     meta:
       comment: Enumerate stable HubSpot association keys used by Data Sync reconciliation.
     source: file://association_pull.lua
     method: pull_keys
-    modules: [ctx]
     imports:
       association_batch: kickside.hubspot.source:association_batch
       data_error: kickside.hubspot.client:data_error
