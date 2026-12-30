@@ -1000,6 +1000,26 @@ function M.list_storage(connection_id: any, args: any, deadline: string?): (any?
     }, nil
 end
 
+-- PVE::UPID::normalize_status_type; node task lists report running tasks as RUNNING.
+local function task_status_type(status: string?): string
+    if status == nil or status == "" or status == "RUNNING" or status == "unexpected status" then
+        return "unknown"
+    end
+    if status == "OK" then return "ok" end
+    if status:match("^WARNINGS: %d+$") then return "warning" end
+    return "error"
+end
+
+local function parse_status_filter(raw: any): { [string]: boolean }?
+    local wanted: { [string]: boolean } = {}
+    local any_wanted = false
+    for name in trim(raw):lower():gmatch("[^,;%s]+") do
+        wanted[name] = true
+        any_wanted = true
+    end
+    return any_wanted and wanted or nil
+end
+
 function M.list_tasks(connection_id: any, args: any?, deadline: string?): (any?, error?)
     local conn, c_err = load_connection(connection_id, false)
     if not conn then return nil, c_err end
@@ -1032,6 +1052,7 @@ function M.list_tasks(connection_id: any, args: any?, deadline: string?): (any?,
         local q: { [string]: any } = {
             limit = limit,
             start = start_offset,
+            source = a.errors_only == true and "archive" or "all",
         }
         if filter_vmid then q.vmid = filter_vmid end
         if type(a.typefilter) == "string" and trim(a.typefilter) ~= "" then
@@ -1053,7 +1074,7 @@ function M.list_tasks(connection_id: any, args: any?, deadline: string?): (any?,
     if not res or not res.success then return res, nil end
 
     local type_f = trim(a.typefilter):lower()
-    local status_f = trim(a.statusfilter):lower()
+    local status_f = parse_status_filter(a.statusfilter)
     local since_n = tonumber(a.since)
     local until_n = tonumber(a.until_time)
 
@@ -1092,7 +1113,7 @@ function M.list_tasks(connection_id: any, args: any?, deadline: string?): (any?,
             end
             if ok and filter_vmid ~= nil and t.vmid ~= filter_vmid then ok = false end
             if ok and type_f ~= "" and string.lower(t.type) ~= type_f then ok = false end
-            if ok and status_f ~= "" and string.lower(tostring(t.status or "")) ~= status_f then ok = false end
+            if ok and status_f and not status_f[task_status_type(t.status)] then ok = false end
             if ok and a.errors_only == true and (t.status == nil or t.status == "OK") then ok = false end
             if ok and since_n and (tonumber(t.starttime) or 0) < since_n then ok = false end
             if ok and until_n and (tonumber(t.starttime) or 0) > until_n then ok = false end
@@ -1115,7 +1136,7 @@ function M.list_tasks(connection_id: any, args: any?, deadline: string?): (any?,
                 end
                 if ok and filter_vmid ~= nil and t.vmid ~= filter_vmid then ok = false end
                 if ok and type_f ~= "" and string.lower(t.type) ~= type_f then ok = false end
-                if ok and status_f ~= "" and string.lower(tostring(t.status or "")) ~= status_f then ok = false end
+                if ok and status_f and not status_f[task_status_type(t.status)] then ok = false end
                 if ok and a.errors_only == true and (t.status == nil or t.status == "OK") then ok = false end
                 if ok and since_n and (tonumber(t.starttime) or 0) < since_n then ok = false end
                 if ok and until_n and (tonumber(t.starttime) or 0) > until_n then ok = false end
@@ -1191,10 +1212,11 @@ function M.get_task(connection_id: any, args: any, deadline: string?): (any?, er
     local include_log = a.include_log ~= false
     local log_lines: { string }? = nil
     local log_truncated = false
+    local log_total: number? = nil
     local log_unavailable = false
     if include_log then
         local log_limit = clamp_int(a.log_limit, DEFAULT_TASK_LOG_LIMIT, 1, MAX_TASK_LOG_LIMIT)
-        local log_start = clamp_int(a.log_start, 0, 0, 1000000)
+        local log_start = clamp_int(a.log_start, 0, 0, math.maxinteger)
         local log_res, log_err = M._api.request(conn, "GET", base .. "/log", {
             start = log_start,
             limit = log_limit,
@@ -1219,6 +1241,10 @@ function M.get_task(connection_id: any, args: any, deadline: string?): (any?, er
                 end
             end
             log_lines = lines
+            log_total = log_res.total
+            if log_total and log_start + #lines < log_total then
+                log_truncated = true
+            end
         elseif log_res.status_code == 403 then
             log_unavailable = true
         else
@@ -1233,6 +1259,7 @@ function M.get_task(connection_id: any, args: any, deadline: string?): (any?, er
         status = url_guard.redact_table(st_data, conn_secrets(conn)),
         log = log_lines,
         log_truncated = log_truncated or nil,
+        log_total = log_total,
         log_unavailable = log_unavailable or nil,
     }, nil
 end
@@ -1494,9 +1521,8 @@ function M.trigger_backup(connection_id: any, args: any, deadline: string?): (an
     if type(a.notes_template) == "string" and trim(a.notes_template) ~= "" then
         payload["notes-template"] = trim(a.notes_template):sub(1, 256)
     end
-    if a.remove ~= nil then
-        payload.remove = (a.remove == true) and 1 or 0
-    end
+    -- vzdump prunes older backups unless remove is 0.
+    payload.remove = (a.remove == true) and 1 or 0
 
     local path = "/nodes/" .. url_guard.encode_component(node :: string) .. "/vzdump"
     local res, err = M._api.request(conn, "POST", path, nil, payload, deadline, { allow_null_data = true })
