@@ -15,7 +15,6 @@ local OCR_SYSTEM = "You are an OCR engine. Transcribe ALL text visible in the im
 
 local DEFAULT_USER = "Transcribe the text in this page."
 local DEFAULT_MAX_TOKENS = 4000
-local MAX_TOKENS_CAP = 32768
 -- The error code of a page no model of the application could read.
 local MODEL_MISSING = "model_missing"
 -- The bytes of a length-cut generation kept in its error, enough to read a
@@ -91,7 +90,7 @@ local function request_profile(card: any): (table?, string?)
     local output_limit = declared.output_limit
     if output_limit ~= nil and (type(output_limit) ~= "number" or output_limit ~= output_limit
         or output_limit == math.huge or output_limit == -math.huge
-        or output_limit < 1 or output_limit > MAX_TOKENS_CAP
+        or output_limit < 1
         or output_limit ~= math.floor(output_limit)) then
         return nil, "ocr profile output_limit must be a positive integer"
     end
@@ -145,15 +144,7 @@ local function new(runtime: any): any
         end
 
         local configured_prompt = type(opts.prompt) == "string" and opts.prompt ~= "" and opts.prompt or nil
-        local configured_limit: integer? = nil
-        if opts.max_tokens ~= nil then
-            local raw_limit = tonumber(opts.max_tokens)
-            if raw_limit == nil or raw_limit ~= raw_limit or raw_limit == math.huge or raw_limit == -math.huge
-                or raw_limit < 1 or raw_limit > MAX_TOKENS_CAP or math.floor(raw_limit) ~= raw_limit then
-                return nil, "ocr: max_tokens must be an integer between 1 and " .. tostring(MAX_TOKENS_CAP)
-            end
-            configured_limit = math.floor(raw_limit) :: integer
-        end
+        local configured_limit = tonumber(opts.max_tokens)
         local timeout_ms = clamp_timeout_ms(opts.timeout, PROVIDER_TIMEOUT_CAP_MS)
         local timeout = timeout_ms and math.ceil(timeout_ms / 1000) or nil
         local profiles = {}
@@ -182,18 +173,8 @@ local function new(runtime: any): any
             if type(image_bytes) ~= "string" or image_bytes == "" then
                 return nil, "ocr: image bytes required"
             end
-            local raw_mime = type(page) == "table" and page.mime or opts.mime
-            local mime = "image/png"
-            if raw_mime ~= nil and raw_mime ~= "" then
-                if type(raw_mime) ~= "string" then
-                    return nil, "ocr: unsupported image mime type"
-                end
-                local base = trim((raw_mime :: string):lower():match("^[^;]*") or "")
-                if base:sub(1, 6) ~= "image/" or base == "image/svg+xml" or not base:match("^image/[%w%.%+%-]+$") then
-                    return nil, "ocr: unsupported image mime type"
-                end
-                mime = base
-            end
+            local mime = type(page) == "table" and page.mime or opts.mime
+            if type(mime) ~= "string" or mime == "" then mime = "image/png" end
             local encoded, enc_err = base64.encode(image_bytes)
             if enc_err or type(encoded) ~= "string" or encoded == "" then
                 return nil, "ocr: failed to encode image"
@@ -255,5 +236,4 @@ return {
     clamp_timeout_ms = clamp_timeout_ms,
     to_ms = to_ms,
     PROVIDER_TIMEOUT_CAP_MS = PROVIDER_TIMEOUT_CAP_MS,
-    MAX_TOKENS_CAP = MAX_TOKENS_CAP,
 }

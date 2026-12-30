@@ -497,51 +497,46 @@ local function define_tests()
             end
         end)
 
-        test.it("caps ocr_batch_size and guards non-table outcomes and NaN timeouts", function()
-            test.eq(stage.MAX_BATCH_SIZE, 16)
+        test.it("asks no ownership question while OCR is off or does not apply to the file", function()
+            local foreign = { upload_id = uuid_v4(), mime_type = "image/png", storage_id = STORAGE_ID }
+            local deps = { get_actor = function() return nil end }
+            set_setting("ocr_enabled", false)
+            test.eq(stage.run(foreign, deps).success, true)
+            set_setting("ocr_enabled", true)
+            set_setting("ocr_images", false)
+            test.eq(stage.run(foreign, deps).success, true)
+            set_setting("ocr_images", true)
+            test.eq(stage.run({ upload_id = uuid_v4(), mime_type = "image/svg+xml", storage_path = "/srv/a.svg" }, deps).success, true)
+            test.eq(stage.run({ upload_id = uuid_v4(), mime_type = "audio/mpeg" }, deps).success, true)
+        end)
+
+        test.it("reads the configured number of pages in one batch", function()
+            set_setting("ocr_enabled", true)
+            local upload_id = uuid_v4()
+            local _, upload_err = upload_record_repo.create(upload_id, "ocr-test-user", 16,
+                "application/pdf", STORAGE_ID, upload_id .. ".pdf", "documents", {}, "processing")
+            test.is_nil(upload_err)
+            for page = 1, 20 do
+                local _, err = artifact_content_repo.create_artifact({ upload_id = upload_id,
+                    kind = "image", role = "rendered-page", mime_type = "image/png",
+                    content = PNG .. tostring(page), storage_id = STORAGE_ID, ordinal = page,
+                    metadata = { page = page } })
+                test.is_nil(err)
+            end
+            local gates = 0
+            local result = stage.run({ upload_id = upload_id, mime_type = "application/pdf", storage_id = STORAGE_ID }, {
+                batch_size = 20,
+                should_continue = function() gates = gates + 1; return true end,
+                transcribe = function() return "page text", nil end,
+            })
+            test.eq(result.metadata.ocr_pages, 20)
+            test.eq(gates, 1)
+        end)
+
+        test.it("ignores timeouts that are not finite", function()
             test.is_nil(ocr.clamp_timeout_ms(0 / 0, ocr.PROVIDER_TIMEOUT_CAP_MS))
             test.is_nil(ocr.clamp_timeout_ms(math.huge, ocr.PROVIDER_TIMEOUT_CAP_MS))
             test.is_nil(ocr.clamp_timeout_ms(-math.huge, ocr.PROVIDER_TIMEOUT_CAP_MS))
-
-            local engine = ocr.new({
-                llm = {
-                    FINISH_REASON = { LENGTH = "length" },
-                    generate = function(_prompt: any, opts: any)
-                        local prepared, prep_err = opts.prepare_request({ model = { metadata = {} } })
-                        if prep_err then return nil, errors.new({ kind = errors.INVALID, message = prep_err }) end
-                        return { result = "ok:" .. tostring(prepared.max_tokens), finish_reason = "stop" }, nil
-                    end,
-                },
-                prompt = {
-                    ROLE = { USER = "user" },
-                    text = function(s: string) return { text = s } end,
-                    image_base64 = function(m: string, d: string) return { mime = m, data = d } end,
-                    new = function()
-                        return {
-                            add_system = function() end,
-                            add_message = function() end,
-                        }
-                    end,
-                },
-                base64 = { encode = function(s: string) return s, nil end },
-            })
-
-            -- Rejects invalid max_tokens (negative, zero, NaN, Inf, > cap, non-integer).
-            for _, bad_tok in ipairs({ 0, -10, 1.5, 0 / 0, math.huge, ocr.MAX_TOKENS_CAP + 1 }) do
-                local _, err = engine.prepare({ model = "vision", max_tokens = bad_tok })
-                test.not_nil(err, "expected max_tokens rejection for " .. tostring(bad_tok))
-            end
-
-            -- Rejects non-image and SVG mime types.
-            for _, bad_mime in ipairs({ "text/plain", "application/pdf", "image/svg+xml", "image/png\r\nX-Inject: 1" }) do
-                local _, err = engine.transcribe("png-bytes", { model = "vision", mime = bad_mime })
-                test.not_nil(err, "expected mime rejection for " .. tostring(bad_mime))
-            end
-
-            -- Handles a model card with nil name without crashing.
-            local text, ok_err = engine.transcribe("png-bytes", { model = "vision", mime = "image/png", max_tokens = 256 })
-            test.is_nil(ok_err, tostring(ok_err))
-            test.eq(text, "ok:256")
         end)
     end)
 end

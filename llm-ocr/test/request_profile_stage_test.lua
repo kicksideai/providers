@@ -128,6 +128,14 @@ return {run = test.run_cases(function()
             end
         end)
 
+        it("reads a page with a model whose output limit is above 32768", function()
+            card.metadata = {ocr = {system = false, prompt = "OCR:", output_limit = 65536}}
+            local result = stage.process(seed(nil))
+            test.is_true(result.success, tostring(result.error))
+            test.eq(result.metadata.ocr_error, false)
+            test.eq(#requests, 1)
+        end)
+
         local function no_model()
             llm._model_resolver = {resolve = function()
                 return nil, errors.new({kind = errors.NOT_FOUND, message = "No model is set up."})
