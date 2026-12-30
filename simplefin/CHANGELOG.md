@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.33](https://github.com/kicksideai/providers/compare/simplefin-v0.1.32...simplefin-v0.1.33) (2026-12-30)
+
+
+### Bug Fixes
+
+* **providers:** keep module access as released, so an update leaves member credentials valid ([#570](https://github.com/kicksideai/providers/issues/570)) ([d86d22e](https://github.com/kicksideai/providers/commit/d86d22e531b30909cd92ce566055b45abe574aad))
+
 ## [0.1.32](https://github.com/kicksideai/providers/compare/simplefin-v0.1.31...simplefin-v0.1.32) (2026-12-30)
 
 
