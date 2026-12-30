@@ -28,7 +28,7 @@ These functions follow the method shapes of the `kickside.mailbox:driver` contra
 
 ## Security Boundaries
 
-- **Exact-ID access policies**: `kickside.google.security:module_access` and `module_runtime` enumerate exact resource IDs with zero wildcard grants and exclude private secrets. Module access covers every tool; a connection must be shared with the person.
+- **Access policies**: `kickside.google.security:module_access` and `module_runtime` cover the module's own namespaces. Module access covers every tool; a connection must be shared with the person.
 - **Connection isolation**: every mailbox driver method validates caller `READ` access via `component.validate_access`, confirms `meta.provider == "google"`, hides unauthorized or foreign-provider connections as `NOT_FOUND`, and fails closed when Gmail scopes are missing.
 - **Secret redaction**: the shared Google transport scrubs OAuth Bearer tokens and suppresses raw 5xx response bodies.
 

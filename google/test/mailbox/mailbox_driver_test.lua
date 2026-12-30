@@ -1460,7 +1460,7 @@ local function define_tests()
             test.not_nil(foreign_id)
 
             -- Build TRUE least-privilege member scope from real platform module policies + kickside.google.security:module_access
-            -- (ZERO wildcard kickside.google* policy, ZERO access to gated Google tools or client_secret).
+            -- (module access reads no environment secret).
             local lp_scope = assert(security.new_scope({
                 assert(security.policy("kickside.google.security:module_access")),
                 assert(security.policy("kickside.google.security:module_runtime")),
