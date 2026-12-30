@@ -30,16 +30,6 @@ function M.build(component_id: string, tools: any, options: any): (any?, string?
     local raw_prefix = (options :: any).tool_prefix
     local prefix = (type(raw_prefix) == "string" and raw_prefix:match("%S")) and sanitize(raw_prefix) or "mcp"
     local used: any = {}
-    local reserved = (options :: any).reserved_aliases
-    if type(reserved) == "table" then
-        for k, v in pairs(reserved :: { [any]: any }) do
-            if type(k) == "number" and type(v) == "string" and v ~= "" then
-                used[v] = true
-            elseif type(k) == "string" and v == true then
-                used[k] = true
-            end
-        end
-    end
     local out: { any } = {}
 
     for _, raw in ipairs(tools :: { any }) do
