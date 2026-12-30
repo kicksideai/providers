@@ -10,7 +10,6 @@ local invoke_tool = require("invoke_tool")
 local mcp_connection = require("mcp_connection")
 local base = require("base")
 local broker = require("broker")
-local worker = require("worker")
 local component = require("component")
 local security = require("security")
 
@@ -293,6 +292,10 @@ local function run()
             test.eq(#generated, 0)
         end)
 
+        local function probed(_config: any): (any?, any?)
+            return { success = true, details = { tool_count = 1 } }, nil
+        end
+
         test.it("reconnect returns the connection catalog count across all pages", function()
             local old_id, old_request = base.component_id, broker.request
             base.component_id = function() return "component-a" end
@@ -304,15 +307,15 @@ local function run()
             end
             local result, err = reconnect.reconnect_connection(
                 {set_meta = function() return true end},
-                {test_connection = function() return mcp_connection.test_connection({}) end},
                 {update = function() return {success = true} end},
-                "component-a", {}, {endpoint_url = "https://example.test/mcp"}, nil)
+                "component-a", {}, {endpoint_url = "https://example.test/mcp"}, nil,
+                function() return mcp_connection.test_connection({}) end)
             base.component_id, broker.request = old_id, old_request
             test.is_nil(err)
             test.eq(result.details.tool_count, 2)
         end)
 
-        test.it("does not claim restoration when a failed probe rollback also fails", function()
+        test.it("does not claim restoration when the rollback of a failed title update also fails", function()
             local writes = 0
             local service = {
                 update = function(_self: any, request: any): (any?, string?)
@@ -323,13 +326,13 @@ local function run()
                 end,
             }
             local tools, err, status = reconnect.reconnect_connection(
-                { set_meta = function(): (boolean, string?) return true, nil end },
-                { test_connection = function(): (any?, string?) return nil, "unauthorized" end },
+                { set_meta = function(): (boolean, string?) return false, "metadata store unavailable" end },
                 service,
                 "component-a",
                 { endpoint_url = "https://old.example/mcp" },
                 { endpoint_url = "https://new.example/mcp" },
-                nil
+                "Renamed connection",
+                probed
             )
             test.is_nil(tools)
             test.eq(status, 500)
@@ -348,12 +351,12 @@ local function run()
             }
             local tools, err, status = reconnect.reconnect_connection(
                 { set_meta = function(): (boolean, string?) return false, "metadata store unavailable" end },
-                { test_connection = function(): (any?, string?) return {success = true, details = {tool_count = 1}}, nil end },
                 service,
                 "component-a",
                 { endpoint_url = "https://old.example/mcp" },
                 { endpoint_url = "https://new.example/mcp" },
-                "Renamed connection"
+                "Renamed connection",
+                probed
             )
             test.is_nil(tools)
             test.eq(status, 500)
@@ -379,8 +382,7 @@ local function run()
                 end,
             }
             local tools, err, status = reconnect.reconnect_connection(
-                { set_meta = function(): (boolean, string?) return true, nil end },
-                { test_connection = function(): (any?, string?) return nil, "probe rejected" end },
+                { set_meta = function(): (boolean, string?) return false, "metadata store unavailable" end },
                 service,
                 "component-a",
                 {
@@ -389,10 +391,11 @@ local function run()
                     _execution_identity = { actor_id = "user-1" },
                 },
                 { endpoint_url = "https://new.example/mcp", auth_type = "bearer" },
-                nil
+                "Renamed connection",
+                probed
             )
             test.is_nil(tools)
-            test.eq(status, 400)
+            test.eq(status, 500)
             test.is_true(string.find(err, "previous connection was restored", 1, true) ~= nil)
             test.eq(#contexts, 2)
             test.eq(contexts[2].endpoint_url, "https://old.example/mcp")
@@ -741,32 +744,31 @@ local function run()
             test.eq(#all, 1)
         end)
 
-        test.it("computes deterministic worker config fingerprints and rejects unserializable configs", function()
+        test.it("encodes equal worker configurations equally and refuses one it cannot encode", function()
             local cfg_a = { endpoint_url = "https://a.test/mcp", auth_type = "bearer", bearer_token = "tok", nested = { z = 1, a = 2 } }
             local cfg_b = { nested = { a = 2, z = 1 }, bearer_token = "tok", auth_type = "bearer", endpoint_url = "https://a.test/mcp" }
             local cfg_c = { endpoint_url = "https://a.test/mcp", auth_type = "bearer", bearer_token = "tok-2", nested = { a = 2, z = 1 } }
-            local fp_a, err_a = worker.canonical_fingerprint(cfg_a)
-            local fp_b, err_b = worker.canonical_fingerprint(cfg_b)
-            local fp_c, err_c = worker.canonical_fingerprint(cfg_c)
+            local fp_a, err_a = json.encode(cfg_a)
+            local fp_b, err_b = json.encode(cfg_b)
+            local fp_c, err_c = json.encode(cfg_c)
             test.is_nil(err_a); test.is_nil(err_b); test.is_nil(err_c)
             test.eq(fp_a, fp_b)
             test.is_true(fp_a ~= fp_c)
 
-            -- Unserializable value or cycle must return error instead of collapsing to "".
-            local fp_fn, err_fn = worker.canonical_fingerprint({ bad = function() end })
+            local fp_fn, err_fn = json.encode({ bad = function() end })
             test.is_nil(fp_fn)
             test.not_nil(err_fn)
 
             local cyclic: any = {}
             cyclic.self = cyclic
-            local fp_cyc, err_cyc = worker.canonical_fingerprint(cyclic)
+            local fp_cyc, err_cyc = json.encode(cyclic)
             test.is_nil(fp_cyc)
             test.not_nil(err_cyc)
         end)
 
         test.it("probes candidate config before overwriting persisted credentials in reconnect and says why it failed", function()
             local writes = 0
-            local probed = 0
+            local probes = 0
             local service = {
                 update = function()
                     writes = writes + 1
@@ -775,20 +777,19 @@ local function run()
             }
             local res, err, status = reconnect.reconnect_connection(
                 { set_meta = function() return true end },
-                { test_connection = function() error("must not call post-write test_connection when candidate probe fails") end },
                 service,
                 "component-a",
                 { endpoint_url = "https://old.example/mcp" },
                 { endpoint_url = "https://new.example/mcp" },
                 nil,
                 function(_candidate)
-                    probed = probed + 1
+                    probes = probes + 1
                     return nil, errors.new({ kind = errors.UNAVAILABLE, message = "MCP HTTP 401: token expired" })
                 end
             )
             test.is_nil(res)
             test.eq(status, 400)
-            test.eq(probed, 1)
+            test.eq(probes, 1)
             test.eq(writes, 0, "persisted credentials must NOT be overwritten when candidate probe fails")
             test.contains(tostring(err), "was not modified")
             test.contains(tostring(err), "MCP HTTP 401: token expired")

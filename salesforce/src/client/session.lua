@@ -40,19 +40,8 @@ function M.open(connection_id: any, deadline: string?): (any?, error?)
 
     local session = {}
 
-    local function valid_service_path(path: any): boolean
-        if type(path) ~= "string" or path:sub(1, 10) ~= "/services/" then return false end
-        if path:find("[%c%s#\\]") or path:find("://", 1, true) or path:sub(1, 2) == "//" or path:find("@", 1, true) then
-            return false
-        end
-        return path:match("^[^?]*"):find("..", 1, true) == nil
-    end
-
     -- path starts at the org's origin: /services/...
     function session.get(path: string): (any?, error?)
-        if not valid_service_path(path) then
-            return nil, failure.new("invalid", "Salesforce request path must be a relative /services/ path")
-        end
         local result, request_err = client.request(connection, {
             method = "GET", url = origin .. path, headers = { Accept = "application/json" },
         })

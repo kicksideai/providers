@@ -207,11 +207,11 @@ local function define_tests()
             test.eq(result.status_code, 429)
         end)
 
-        test.it("marks an HTTP 200 GraphQL rate-limit error retriable", function()
+        test.it("marks a GraphQL rate-limit error retriable", function()
             local transport, recorder = recording({
                 success = false,
                 error = "Too many requests. Please retry after Wed, 01 Jul 2099 20:25:10 GMT",
-                status_code = 200,
+                status_code = 429,
             })
             local result = writer.update_record({
                 system = "fireflies", kind = "transcript", external_id = "tr-200-rl",
@@ -220,8 +220,8 @@ local function define_tests()
             recorder.done()
 
             test.is_false(result.success)
-            test.is_true(result.retriable, "HTTP 200 GraphQL rate limit must be retriable")
-            test.eq(result.status_code, 200)
+            test.is_true(result.retriable, "a GraphQL rate limit must be retriable")
+            test.eq(result.status_code, 429)
         end)
 
         test.it("marks a service error retriable and a bad key permanent", function()

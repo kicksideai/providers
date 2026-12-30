@@ -90,6 +90,25 @@ local function define_tests()
             test.eq(result.data, "upstream unavailable")
         end)
 
+        test.it("reads the status a GraphQL error names and the wait a rate limit asks for", function()
+            local original = api._http
+            local body = '{"errors":[{"message":"Too many requests","code":"too_many_requests",'
+                .. '"extensions":{"code":"too_many_requests","status":429}}]}'
+            local answers: { number } = {}
+            for _, http_status in ipairs({ 200, 429 }) do
+                api._http = { request = function(): (any, any)
+                    return { status_code = http_status, headers = { ["Retry-After"] = "7" }, body = body }, nil
+                end }
+                local result = api.get_user({ api_key = "ff-test-key" })
+                test.is_false(result.success)
+                test.eq(result.status_code, 429)
+                answers[#answers + 1] = result.retry_after_ms
+            end
+            api._http = original
+            test.eq(answers[1], 7000)
+            test.eq(answers[2], 7000)
+        end)
+
         test.it("fails on a non-JSON success answer", function()
             local original = api._http
             api._http = { request = function(): (any, any)

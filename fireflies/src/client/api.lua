@@ -63,6 +63,15 @@ function M.graphql_error(decoded: any): string?
     return nil
 end
 
+-- The HTTP status a GraphQL error names in `extensions.status`, or the status of
+-- the answer that carried it.
+local function error_status(decoded: any, status_code: integer): integer
+    local first: any = (decoded :: any).errors[1]
+    local extensions: any = type(first) == "table" and first.extensions or nil
+    local named = type(extensions) == "table" and tonumber(extensions.status) or nil
+    return named and (math.floor(named) :: integer) or status_code
+end
+
 -- graphql(conn, query, variables) -> Result. POSTs to the Fireflies GraphQL
 -- endpoint; on success data is the GraphQL `data` object.
 M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variables: any?): (types.Result?, error?)
@@ -85,11 +94,13 @@ M.graphql = capacity_http.wrap(function(conn: types.Conn, query: string, variabl
 
     local gql = M.graphql_error(decoded)
     if gql then
+        local status = error_status(decoded, (response and response.status_code or 0) :: integer)
         return {
             success = false,
             error = redact.text(gql),
-            status_code = (response and response.status_code or 0) :: integer,
+            status_code = status,
             data = redact.value(decoded),
+            retry_after_ms = status == 429 and capacity_http.retry_after(response, 60000) or nil,
         } :: types.Result
     end
 

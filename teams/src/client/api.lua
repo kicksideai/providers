@@ -92,17 +92,11 @@ local function request(conn: any, method: string, url: string, body: any?, deadl
         if not d_err then parsed = d end
     end
     if status < 200 or status >= 300 then
-        local details: any = nil
-        if status >= 400 and status < 500 and type(parsed) == "table"
-            and type((parsed :: any).error) == "table"
-            and type(((parsed :: any).error :: any).code) == "string" then
-            details = { code = (((parsed :: any).error :: any).code :: string):sub(1, 64) }
-        end
         return {
             success = false,
             status_code = status,
             error = "Teams API error (HTTP " .. tostring(status) .. ")",
-            details = details,
+            details = parsed or (safe_raw ~= "" and safe_raw:sub(1, 512) or nil),
         }, nil
     end
     return {

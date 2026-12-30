@@ -126,6 +126,13 @@ local function define_tests()
             })
             test.eq(vendor_api:details().code, "api_disabled")
 
+            local vendor_access = failure.refused({
+                status_code = 403,
+                error = 'Provider rejected request (HTTP 403): [{"errorCode":"INSUFFICIENT_ACCESS","message":"insufficient access rights on object id"}]',
+            })
+            test.contains(vendor_access:message(), "INSUFFICIENT_ACCESS")
+            test.contains(vendor_access:message(), "insufficient access rights on object id")
+
             local vendor_data = failure.refused({
                 status_code = 400,
                 error = "Provider rejected request (HTTP 400)",

@@ -35,7 +35,6 @@ entries:
       mcp_connection: kickside.mcp_client:connection_implementation
       base: kickside.connection:base_connection
       broker: kickside.mcp_client:broker
-      worker: kickside.mcp_client:worker
       component: kickside.component:component
 
   - name: http_diagnostics_test

@@ -209,6 +209,15 @@ return { run = test.run_cases(function()
             test.eq("Ynl0ZXM=", attachment.RawContent)
         end)
 
+        test.it("sends an attachment of any other disposition as a plain attachment", function()
+            local input = fixture_message("Other disposition")
+            input.attachments = {{filename = "a.txt", content_type = "text/plain", content = "a", disposition = "custom"}}
+            assert(transport(input))
+            local attachment = only_request(input.idempotency_key).payload.Content.Simple.Attachments[1]
+            test.eq("a.txt", attachment.FileName)
+            test.is_nil(attachment.ContentId)
+        end)
+
         test.it("handles non-string error message fields without crashing", function()
             local r1, err1 = transport(fixture_message("Non-string error message"))
             test.is_nil(r1)
@@ -235,8 +244,6 @@ return { run = test.run_cases(function()
                 {filename = string.rep("f", 256), content_type = "text/plain", content = "a", disposition = "attachment"}}},
             {name = "CRLF in filename", code = "invalid_attachment", attachments = {
                 {filename = "a.txt\r\nX-Injected: 1", content_type = "text/plain", content = "a", disposition = "attachment"}}},
-            {name = "invalid disposition", code = "invalid_attachment", attachments = {
-                {filename = "a.txt", content_type = "text/plain", content = "a", disposition = "custom"}}},
             {name = "control char in content_type", code = "invalid_attachment", attachments = {
                 {filename = "a.txt", content_type = "text/plain\r\n", content = "a", disposition = "attachment"}}},
         }) do

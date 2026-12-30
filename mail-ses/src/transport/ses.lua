@@ -179,13 +179,7 @@ local function attachments(input: mail.TransportRequest): ({types.Attachment}?, 
     local encoded: {types.Attachment} = {}
     local content_ids: {[string]: boolean} = {}
     for i, attachment in ipairs(input.attachments) do
-        local disposition = attachment.disposition
-        if disposition == nil then disposition = "attachment" end
-        if disposition ~= "inline" and disposition ~= "attachment" then
-            return nil, delivery.failure(errors.INVALID, "invalid_attachment",
-                "Mail attachment disposition must be inline or attachment", false)
-        end
-        local inline = disposition == "inline"
+        local inline = attachment.disposition == "inline"
         local content_id = attachment.content_id
         if inline then
             if type(content_id) ~= "string" or #content_id > 78 or not content_id:match("^[%w._@+%-]+$")
