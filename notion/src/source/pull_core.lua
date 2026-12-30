@@ -166,12 +166,12 @@ end
 --   since:         committed ISO watermark from completed passes (stops pagination once rows <= since)
 --   pending_since: highest last_edited_time observed so far in an active multi-page pass
 --   start_cursor:  Notion pagination cursor for the active pass
-local function pull_pages(req: { [string]: unknown }, deps: Deps?, keys_only: boolean): { [string]: unknown }
+local function pull_pages(req: { [string]: unknown }, deps: Deps?): { [string]: unknown }
     local config = type(req.config) == "table" and (req.config :: { [string]: unknown }) or {}
     local raw_cursor = type(req.cursor) == "table" and (req.cursor :: { [string]: unknown }) or nil
     local start_cursor = raw_cursor and type(raw_cursor.start_cursor) == "string" and raw_cursor.start_cursor ~= "" and (raw_cursor.start_cursor :: string) or nil
-    local since = (not keys_only and raw_cursor and type(raw_cursor.since) == "string") and (raw_cursor.since :: string) or ""
-    local pending_since = (not keys_only and raw_cursor and type(raw_cursor.pending_since) == "string") and (raw_cursor.pending_since :: string) or ""
+    local since = (raw_cursor and type(raw_cursor.since) == "string") and (raw_cursor.since :: string) or ""
+    local pending_since = (raw_cursor and type(raw_cursor.pending_since) == "string") and (raw_cursor.pending_since :: string) or ""
 
     local params: types.Object = {
         filter = { property = "object", value = "page" },
@@ -189,20 +189,6 @@ local function pull_pages(req: { [string]: unknown }, deps: Deps?, keys_only: bo
     local data = type(res.data) == "table" and (res.data :: { [string]: unknown }) or {}
     local rows = type(data.results) == "table" and (data.results :: { { [string]: unknown } }) or {}
     local api_has_more = res.has_more == true and type(res.next_cursor) == "string" and res.next_cursor ~= ""
-
-    if keys_only then
-        local keys: { { item_key: string, dedup_key: string } } = {}
-        for _, row in ipairs(rows) do
-            if type(row.id) == "string" and row.id ~= "" and row.archived ~= true and row.in_trash ~= true then
-                local key = "notion:page:" .. row.id
-                keys[#keys + 1] = { item_key = key, dedup_key = key }
-            end
-        end
-        local next_cursor: { [string]: unknown } = api_has_more and { start_cursor = res.next_cursor } or {}
-        local out: { [string]: unknown } = { success = true, keys = keys, next_cursor = next_cursor, has_more = api_has_more }
-        if api_has_more and #keys == 0 then out.retry_after_ms = 0 end
-        return out
-    end
 
     local items: { { [string]: unknown } } = {}
     local high_edited = pending_since
@@ -269,6 +255,11 @@ local function pull_data_source_items(req: { [string]: unknown }, deps: Deps?, k
     local prefix = "notion:data_source:" .. ds_id .. ":"
 
     if keys_only then
+        local request_status = type(data.request_status) == "table" and (data.request_status :: { [string]: unknown }) or nil
+        if request_status and request_status.type == "incomplete" then
+            return data_error("history_unavailable",
+                "Notion cuts the query off at its result limit, so the data source cannot be listed in full", false, "flow", nil)
+        end
         local keys: { { item_key: string, dedup_key: string } } = {}
         for _, row in ipairs(rows) do
             if type(row.id) == "string" and row.id ~= "" and row.archived ~= true and row.in_trash ~= true then
@@ -303,14 +294,17 @@ end
 
 function M.pull(kind: string, req: unknown, deps: Deps?): { [string]: unknown }
     local r = type(req) == "table" and (req :: { [string]: unknown }) or {}
-    if kind == "pages" then return pull_pages(r, deps, false) end
+    if kind == "pages" then return pull_pages(r, deps) end
     if kind == "data_source_items" then return pull_data_source_items(r, deps, false) end
     return data_error("invalid_config", "unknown Notion source kind: " .. tostring(kind), false, "flow", nil)
 end
 
 function M.pull_keys(kind: string, req: unknown, deps: Deps?): { [string]: unknown }
     local r = type(req) == "table" and (req :: { [string]: unknown }) or {}
-    if kind == "pages" then return pull_pages(r, deps, true) end
+    -- Notion search is no complete inventory, so it cannot tell which pages are gone.
+    if kind == "pages" then
+        return data_error("invalid_request", "Notion pages cannot be reconciled", false, "flow", nil)
+    end
     if kind == "data_source_items" then return pull_data_source_items(r, deps, true) end
     return data_error("invalid_config", "unknown Notion source kind: " .. tostring(kind), false, "flow", nil)
 end
