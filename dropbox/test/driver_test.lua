@@ -47,6 +47,15 @@ local function cases()
             end
         end)
 
+        test.it("covers the administrator's client settings in module access", function()
+            local policy = assert(security.policy("kickside.dropbox.security:module_access"))
+            local actor = security.new_actor("settings-member", {})
+            for _, id in ipairs({ "kickside.dropbox.oauth:setting_client_id", "kickside.dropbox.oauth:setting_client_secret" }) do
+                test.not_nil(registry.get(id), id)
+                test.eq(policy:evaluate(actor, "registry.get", id), "allow", id)
+            end
+        end)
+
         test.it("discover_resources marks items selectable/drillable and honors parent_id", function()
             local orig_cid = base.component_id
             local orig_new = service.new
