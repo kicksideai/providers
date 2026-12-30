@@ -14,6 +14,7 @@ M._api = api
 
 local DEFAULT_CLOUD_TYPE = "SECURE"
 local DEFAULT_MAX_HOURLY_USD = 0.65
+local VOLUME_MOUNT_PATH = "/workspace"
 local DEFAULT_TIMEOUT_SECONDS = 30
 local MAX_DISCOVERY_PAGES = 10
 
@@ -131,57 +132,63 @@ local function extract_next_cursor(data: any): string?
     return nil
 end
 
+local function as_table(value: any): { [string]: any }
+    return type(value) == "table" and (value :: { [string]: any }) or {}
+end
+
+local function as_string(value: any): string?
+    return type(value) == "string" and (value :: string) or nil
+end
+
 local function normalize_pod(row: any): { [string]: any }
-    local rt = type(row) == "table" and (row :: { [string]: any }) or {}
-    local gpu = type(rt.gpu) == "table" and (rt.gpu :: { [string]: any }) or nil
-    local runtime = type(rt.runtime) == "table" and (rt.runtime :: { [string]: any }) or nil
-    local machine = type(rt.machine) == "table" and (rt.machine :: { [string]: any }) or nil
-    local status = rt.desiredStatus or rt.status
-    local gpu_type = (gpu and (gpu.id or gpu.displayName)) or rt.gpuTypeId or (machine and machine.gpuDisplayName)
-    local gpu_count = (gpu and gpu.count) or rt.gpuCount
-    local cost_per_hr = rt.costPerHr or rt.cost_per_hr
-    local uptime_seconds = (runtime and runtime.uptimeInSeconds) or rt.uptimeSeconds
-    local datacenter = rt.dataCenterId or (machine and machine.dataCenterId) or rt.datacenterId
+    local rt = as_table(row)
+    local gpu = as_table(rt.gpu)
     return {
         id = tostring(rt.id or ""),
         name = tostring(rt.name or rt.id or ""),
-        status = type(status) == "string" and status or nil,
-        gpu_type = type(gpu_type) == "string" and gpu_type or nil,
-        gpu_count = tonumber(gpu_count),
-        cost_per_hr = tonumber(cost_per_hr),
-        uptime_seconds = tonumber(uptime_seconds),
-        datacenter = type(datacenter) == "string" and datacenter or nil,
-        image = type(rt.image or rt.imageName) == "string" and (rt.image or rt.imageName) or nil,
+        status = as_string(rt.status),
+        gpu_type = as_string(gpu.id),
+        gpu_count = tonumber(gpu.count),
+        cost_per_hr = tonumber(rt.cost),
+        uptime_seconds = tonumber(as_table(rt.runtime).uptime),
+        datacenter = as_string(rt.dataCenterId),
+        image = as_string(rt.image),
     }
 end
 
 local function normalize_pod_detail(row: any): { [string]: any }
     local base = normalize_pod(row)
-    local rt = type(row) == "table" and (row :: { [string]: any }) or {}
-    local runtime = type(rt.runtime) == "table" and (rt.runtime :: { [string]: any }) or nil
-    base.ports = rt.ports or (runtime and runtime.ports) or nil
-    base.runtime = runtime
-    base.volumes = rt.volumeMounts or rt.volumes or nil
-    base.network_volume_id = rt.networkVolumeId or nil
-    base.container_disk_gb = tonumber(rt.containerDiskInGb or rt.disk)
-    base.volume_gb = tonumber(rt.volumeInGb)
-    base.cloud_type = type(rt.cloudType) == "string" and rt.cloudType or nil
+    local rt = as_table(row)
+    local mounts = as_table(rt.mounts)
+    base.ports = rt.ports
+    base.runtime = type(rt.runtime) == "table" and rt.runtime or nil
+    base.volumes = type(rt.mounts) == "table" and rt.mounts or nil
+    base.network_volume_id = as_string(as_table(as_table(mounts.network)[1]).volumeId)
+    base.container_disk_gb = tonumber(rt.disk)
+    base.volume_gb = tonumber(as_table(mounts.persistent).size)
+    base.cloud_type = as_string(rt.cloud)
     return base
 end
 
+-- Reads both catalog formats: REST v2 (name, memory, price) and GraphQL
+-- (displayName, memoryInGb, securePrice, communityPrice, lowestPrice).
 local function normalize_gpu(row: any): { [string]: any }
-    local rt = type(row) == "table" and (row :: { [string]: any }) or {}
-    local lowest = type(rt.lowestPrice) == "table" and (rt.lowestPrice :: { [string]: any }) or nil
+    local rt = as_table(row)
+    local price = as_table(rt.price)
+    local lowest = as_table(rt.lowestPrice)
+    local stock = as_string(rt.availability)
+    local available: boolean? = nil
+    if stock then available = stock ~= "NONE" end
     return {
         id = tostring(rt.id or ""),
-        display_name = tostring(rt.displayName or rt.id or ""),
-        memory_gb = tonumber(rt.memoryInGb or rt.memoryGb),
-        secure_price = tonumber(rt.securePrice),
-        community_price = tonumber(rt.communityPrice),
-        lowest_uninterruptible_price = lowest and tonumber(lowest.uninterruptablePrice or lowest.uninterruptiblePrice) or nil,
-        minimum_bid_price = lowest and tonumber(lowest.minimumBidPrice) or nil,
-        available = rt.available,
-        stock_status = type(rt.stockStatus) == "string" and rt.stockStatus or nil,
+        display_name = tostring(rt.name or rt.displayName or rt.id or ""),
+        memory_gb = tonumber(rt.memory or rt.memoryInGb),
+        secure_price = tonumber(price.secure or rt.securePrice),
+        community_price = tonumber(price.community or rt.communityPrice),
+        lowest_uninterruptible_price = tonumber(lowest.uninterruptablePrice),
+        minimum_bid_price = tonumber(lowest.minimumBidPrice),
+        available = available,
+        stock_status = stock,
     }
 end
 
@@ -204,9 +211,9 @@ local function normalize_template(row: any): { [string]: any }
     return {
         id = tostring(rt.id or ""),
         name = tostring(rt.name or rt.id or ""),
-        image = type(rt.imageName or rt.image) == "string" and (rt.imageName or rt.image) or nil,
-        container_disk_gb = tonumber(rt.containerDiskInGb or rt.disk),
-        volume_gb = tonumber(rt.volumeInGb),
+        image = as_string(rt.image),
+        container_disk_gb = tonumber(rt.disk),
+        volume_gb = tonumber(as_table(as_table(rt.mounts).persistent).size),
     }
 end
 
@@ -215,9 +222,9 @@ local function normalize_volume(row: any): { [string]: any }
     return {
         id = tostring(rt.id or ""),
         name = tostring(rt.name or rt.id or ""),
-        size_gb = tonumber(rt.size or rt.sizeGb),
-        datacenter_id = type(rt.dataCenterId or rt.datacenterId) == "string" and (rt.dataCenterId or rt.datacenterId) or nil,
-        storage_tier = type(rt.storageTier) == "string" and rt.storageTier or nil,
+        size_gb = tonumber(rt.size),
+        datacenter_id = as_string(rt.dataCenter),
+        storage_tier = as_string(rt.type),
     }
 end
 
@@ -279,7 +286,7 @@ function M.list_gpu_types(connection_id: any, args: any?, deadline: string?): (a
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     local out: { any } = {}
-    for _, row in ipairs(extract_rows(res.data, "gpuTypes")) do
+    for _, row in ipairs(extract_rows(res.data, "gpus")) do
         if type(row) == "table" then out[#out + 1] = normalize_gpu(row) end
     end
     return { success = true, gpu_types = out, source = res.source or "rest_v2" }, nil
@@ -452,7 +459,7 @@ local function check_hourly_cap(conn: any, gpu_type_id: string, gpu_count: numbe
     end
 
     local unit_rate: number? = nil
-    for _, row in ipairs(extract_rows(cat.data, "gpuTypes")) do
+    for _, row in ipairs(extract_rows(cat.data, "gpus")) do
         if type(row) == "table" then
             local g = normalize_gpu(row)
             if g.id == gpu_type_id or g.display_name == gpu_type_id then
@@ -535,18 +542,21 @@ function M.create_pod(connection_id: any, args: any, deadline: string?): (any?, 
     local payload: { [string]: any } = {
         name = name,
         image = image,
-        cloudType = cloud_type,
+        cloud = cloud_type,
         disk = disk_gb,
         gpu = {
             id = gpu_type_id,
             count = gpu_count,
         },
     }
-    if dc then payload.dataCenterId = dc end
+    if dc then payload.dataCenterIds = { dc } end
+    local mounts: { [string]: any } = {}
     if a.volume_gb ~= nil then
         local vol_gb, vg_err = parse_int_in_range(a.volume_gb, 0, 0, 50000, "volume_gb")
         if vg_err then return nil, vg_err end
-        payload.volumeInGb = vol_gb
+        if vol_gb and vol_gb > 0 then
+            mounts.persistent = { size = vol_gb, path = VOLUME_MOUNT_PATH }
+        end
     end
     if a.network_volume_id ~= nil then
         if type(a.network_volume_id) ~= "string" then
@@ -556,9 +566,10 @@ function M.create_pod(connection_id: any, args: any, deadline: string?): (any?, 
         if trimmed_nv ~= "" then
             local nv_id, nv_err = url_guard.validate_id(trimmed_nv, "network_volume_id")
             if not nv_id then return nil, nv_err end
-            payload.networkVolumeId = nv_id
+            mounts.network = { { volumeId = nv_id, path = VOLUME_MOUNT_PATH } }
         end
     end
+    if next(mounts) ~= nil then payload.mounts = mounts end
     if a.ports ~= nil then
         if type(a.ports) ~= "table" then
             return nil, errors.new({ kind = errors.INVALID, message = "ports must be an array of <port>/<proto> strings" })
