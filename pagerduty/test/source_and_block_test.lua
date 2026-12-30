@@ -2,8 +2,8 @@
 -- Tests for kickside.data:pullable PagerDuty automation sources (pagerduty_incidents,
 -- pagerduty_oncalls) — including component_id precedence, req.deadline fallback,
 -- strict RFC3339 backfill_since validation, UTC fixed-width source_version,
--- complete coverage for oncalls, stably sorted reconcile.pull_keys, DataError
--- retry_after_ms placement, and output_schema conformance — plus the composable
+-- complete coverage for oncalls,
+-- DataError retry_after_ms placement, and output_schema conformance — plus the composable
 -- kickside.block/v1 block.escalate_or_triage_incident.
 
 local test = require("test")
@@ -33,12 +33,12 @@ local function define_tests()
             local inc_port = assert(registry.get("kickside.pagerduty.source:pagerduty_incidents"))
             test.eq(inc_port.meta.type, "kickside.automation.port")
             test.eq(inc_port.data.binding, "kickside.pagerduty.source:pagerduty_incidents_source")
-            test.eq(inc_port.data.reconcile.pull_keys, "kickside.pagerduty.source:pull_incidents_keys")
+            test.is_nil(inc_port.data.reconcile, "the incident list stops at 10000 rows, so nothing may be deleted")
 
             local oc_port = assert(registry.get("kickside.pagerduty.source:pagerduty_oncalls"))
             test.eq(oc_port.meta.type, "kickside.automation.port")
             test.eq(oc_port.data.binding, "kickside.pagerduty.source:pagerduty_oncalls_source")
-            test.eq(oc_port.data.reconcile.pull_keys, "kickside.pagerduty.source:pull_oncalls_keys")
+            test.is_nil(oc_port.data.reconcile, "on-calls are listed for the current window only, so nothing may be deleted")
         end)
 
         test.it("enforces ambient component_id precedence (deps > ctx > req > config) and req.deadline fallback", function()
@@ -102,7 +102,7 @@ local function define_tests()
             test.eq(page.error.code, "not_found")
         end)
 
-        test.it("backfills via date_range=all, deltas via /log_entries (catching older incident resolving), keeps exact pull_incidents_keys parity, and maps 400/422 non-retriable", function()
+        test.it("backfills via date_range=all, deltas via /log_entries (catching older incident resolving), and maps 400/422 non-retriable", function()
             local never_called = {
                 list_incidents = function() error("must not call list_incidents") end,
                 list_log_entries = function() error("must not call list_log_entries") end,
@@ -117,9 +117,8 @@ local function define_tests()
             end
 
             -- Incident with created_at < backfill_since <= last_status_change_at MUST be included
-            -- by BOTH pull_incidents backfill AND pull_incidents_keys (both send date_range="all", never `since`).
+            -- by the pull_incidents backfill (sends date_range="all", never `since`).
             local seen_backfill_opts: any = nil
-            local seen_keys_opts: any = nil
             local seen_log_opts: any = nil
             local backfill_rows: { any } = {
                 {
@@ -156,11 +155,7 @@ local function define_tests()
 
             local sync_service = {
                 list_incidents = function(_cid, opts)
-                    if not seen_backfill_opts then
-                        seen_backfill_opts = opts
-                    else
-                        seen_keys_opts = opts
-                    end
+                    seen_backfill_opts = opts
                     return { success = true, incidents = backfill_rows, raw_count = #backfill_rows, more = false }, nil
                 end,
                 list_log_entries = function(_cid, opts)
@@ -235,15 +230,6 @@ local function define_tests()
             test.eq(bf.next_cursor.mode, "log_entries")
             test.eq(bf.next_cursor.since, "2026-12-28T10:29:00.000000000Z")
 
-            -- 2. Reconcile pull_incidents_keys uses IDENTICAL date_range="all" + activity_norm >= backfill_since parity
-            local kp = assert(pull_core.pull_incidents_keys({ cursor = nil, config = cfg }, { service = sync_service }))
-            test.is_true(kp.success)
-            test.eq(seen_keys_opts.date_range, "all")
-            test.is_nil(seen_keys_opts.since)
-            test.is_nil(kp.items)
-            test.eq(#kp.keys, 1)
-            test.eq(kp.keys[1].item_key, "pagerduty:incident:INC_OLD")
-
             -- 3. Incremental delta pass polls GET /log_entries?since=10:15&until=poll_until&is_overview=true&include[]=incidents
             --    and emits INC_OLD with status="resolved" (deduplicated to latest source_version 10:20)!
             local delta = assert(pull_core.pull_incidents({
@@ -266,15 +252,11 @@ local function define_tests()
             test.eq(delta.next_cursor.mode, "log_entries")
             test.eq(delta.next_cursor.since, "2026-12-28T10:19:00.000000000Z")
 
-            -- 4. Fail closed when offset + limit > 10000 in pull_incidents and pull_incidents_keys
+            -- 4. Fail closed when offset + limit > 10000 in pull_incidents
             local over1 = assert(pull_core.pull_incidents({ cursor = { mode = "log_entries", since = "2026-12-28T10:15:00Z", offset = 10000 }, config = cfg, limit = 50 }, { service = never_called }))
             test.is_false(over1.success)
             test.eq(over1.error.code, "provider_error")
             test.is_false(over1.error.retriable)
-
-            local over2 = assert(pull_core.pull_incidents_keys({ cursor = { offset = 9980 }, config = cfg, limit = 50 }, { service = never_called }))
-            test.is_false(over2.success)
-            test.eq(over2.error.code, "provider_error")
 
             -- 5. HTTP 400 and 422 map to non-retriable invalid_request (scope="flow")
             for _, status_code in ipairs({ 400, 422 }) do
@@ -418,19 +400,7 @@ local function define_tests()
             -- Transitioned to pinned started_at - 60s (11:59:00Z), NOT May 2026!
             test.eq(bf2.next_cursor.since, "2026-12-28T11:59:00.000000000Z")
 
-            -- C. Omitted config.statuses defaults to all 3 in pull_incidents_keys too; explicit statuses="triggered,acknowledged" filters resolved in log_entries!
-            local seen_keys_statuses: any = nil
-            local kp_def = assert(pull_core.pull_incidents_keys({ cursor = nil, config = { connection_id = "conn-1" } }, {
-                service = {
-                    list_incidents = function(_cid, opts)
-                        seen_keys_statuses = opts.statuses
-                        return { success = true, incidents = {}, raw_count = 0, more = false }, nil
-                    end,
-                },
-            }))
-            test.is_true(kp_def.success)
-            test.eq(#seen_keys_statuses, 3)
-
+            -- C. Explicit statuses="triggered,acknowledged" filters resolved in log_entries
             local filtered_delta = assert(pull_core.pull_incidents({
                 cursor = { mode = "log_entries", since = "2026-12-28T10:00:00Z" },
                 config = { connection_id = "conn-1", statuses = "triggered,acknowledged" },
@@ -499,7 +469,7 @@ local function define_tests()
             end
         end)
 
-        test.it("pulls PagerDuty on-calls with complete coverage, pass_key continuity, output_schema, and stably sorted reconcile keys", function()
+        test.it("pulls PagerDuty on-calls with complete coverage, pass_key continuity, output_schema", function()
             local fake_service = {
                 list_oncalls = function(_cid, opts)
                     if (opts.offset or 0) == 0 then
@@ -570,12 +540,6 @@ local function define_tests()
             test.is_true(p2.coverage.final)
             test.eq(p2.coverage.pass_key, p1.coverage.pass_key)
             assert_matches_output_schema("kickside.pagerduty.source:pagerduty_oncalls", p2.items[1].payload)
-
-            -- Keys are stably sorted and skip malformed rows
-            local kp = assert(pull_core.pull_oncalls_keys({ cursor = nil, config = cfg }, { service = fake_service }))
-            test.is_true(kp.success)
-            test.eq(#kp.keys, 2)
-            test.is_true(kp.keys[1].item_key < kp.keys[2].item_key)
 
             -- Fail closed when offset + limit > 10000 on pull_oncalls
             local over_oc = assert(pull_core.pull_oncalls({ cursor = { offset = 9990 }, config = cfg, limit = 50 }, {

@@ -29,7 +29,7 @@ Every mutating tool enforces all five gates before dispatching to Xero:
 - Resolved `access_mode == "read_write"` (default is `read_only`).
 - Explicit `confirm: true` argument in the tool payload.
 - Pre-dispatch `max_invoice_amount` verification:
-  - `XeroCreateInvoice` verifies every line item has `quantity > 0`, `unit_amount >= 0`, and that any explicit `line_amount` matches `quantity * unit_amount` within `0.01` before summing and comparing against `max_invoice_amount`. In `Inclusive` mode, `tax_amount` is already included in the line total (and nonsensical `tax_amount > line_amount` is rejected). Note that in `Exclusive` mode when `tax_amount` is omitted on line items, `max_invoice_amount` bounds the pre-tax subtotal before Xero applies server-side account default tax rates.
+  - `XeroCreateInvoice` verifies every line item has `quantity > 0`, `unit_amount >= 0`, and that any explicit `line_amount` matches `quantity * unit_amount` within `0.01` before summing and comparing against `max_invoice_amount`. In `Inclusive` mode, `tax_amount` is already included in the line total (and nonsensical `tax_amount > line_amount` is rejected). In `Exclusive` mode (the default) Xero adds default tax to lines without `tax_amount`, so an `AUTHORISED` or `SUBMITTED` invoice with such a line is refused; a `DRAFT` is checked against the pre-tax subtotal and again against `Total` on authorisation.
   - `XeroUpdateInvoiceStatus` fetches the existing invoice before allowing `SUBMITTED` or `AUTHORISED` transitions whenever `max_invoice_amount` is set and refuses if `Total > max_invoice_amount`.
   - `XeroRecordPayment` verifies `amount <= max_invoice_amount` before contacting Xero.
 

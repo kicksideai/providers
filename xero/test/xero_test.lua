@@ -13,6 +13,7 @@ local api = require("api")
 local config = require("config")
 local service = require("service")
 local webhook = require("webhook")
+local pull_core = require("pull_core")
 
 local TENANT_A = "11111111-1111-4111-8111-111111111111"
 local TENANT_B = "22222222-2222-4222-8222-222222222222"
@@ -777,6 +778,141 @@ local function define_tests()
 
             api._http = orig_http
             service._config = orig_cfg
+        end)
+
+        local function with_xero(conn_overrides: { [string]: any }, handler: (string, string, any) -> (any?, error?), fn: () -> ())
+            local orig_http = api._http
+            local orig_cfg = service._config
+            service._config = {
+                load_connection = function() return make_conn(conn_overrides), nil end,
+            }
+            api._http = { request = handler }
+            local ok, err = pcall(fn)
+            api._http = orig_http
+            service._config = orig_cfg
+            if not ok then error(err) end
+        end
+
+        test.it("lists every invoice, contact and payment for reconcile in ID order without filters", function()
+            local urls: { string } = {}
+            with_xero({}, function(_method: string, url: string, opts: any)
+                urls[#urls + 1] = url
+                test.is_nil(opts.headers["If-Modified-Since"])
+                return { status_code = 200, body = '{"Invoices":[],"Contacts":[],"Payments":[]}' }, nil
+            end, function()
+                local deps = { service = service, component_id = uuid.v4() }
+                local config = {
+                    status = "AUTHORISED", invoice_type = "ACCREC", contact_id = CONTACT_1,
+                    is_customer = true, invoice_id = INVOICE_1, backfill_since = "2026-01-01T00:00:00Z",
+                }
+                for _, kind in ipairs({ "invoices", "contacts", "payments" }) do
+                    local res = assert(pull_core.pull_keys(kind, { config = config }, deps))
+                    test.is_true(res.success)
+                end
+            end)
+            test.eq(#urls, 3)
+            for i, field in ipairs({ "InvoiceID", "ContactID", "PaymentID" }) do
+                test.is_true(urls[i]:find("order=" .. field, 1, true) ~= nil, urls[i])
+                test.is_nil((urls[i]:find("where=", 1, true)), urls[i])
+                test.is_nil((urls[i]:find("Statuses=", 1, true)), urls[i])
+                test.is_nil((urls[i]:find("ContactIDs=", 1, true)), urls[i])
+            end
+            test.is_true(urls[2]:find("includeArchived=true", 1, true) ~= nil, urls[2])
+        end)
+
+        test.it("delivers archived contacts in the contact delta", function()
+            local urls: { string } = {}
+            with_xero({}, function(_method: string, url: string)
+                urls[#urls + 1] = url
+                return { status_code = 200, body = '{"Contacts":[]}' }, nil
+            end, function()
+                local res = assert(pull_core.pull("contacts", { config = {} }, { service = service, component_id = uuid.v4() }))
+                test.is_true(res.success)
+            end)
+            test.is_true(urls[1]:find("includeArchived=true", 1, true) ~= nil, urls[1])
+        end)
+
+        test.it("creates a contact with the create-only method and returns the conflict", function()
+            local seen: { string } = {}
+            with_xero({ access_mode = "read_write" }, function(method: string, url: string)
+                seen[#seen + 1] = method .. " " .. url
+                return { status_code = 400, body = json.encode({
+                    ErrorNumber = 10,
+                    Type = "ValidationException",
+                    Message = "A validation exception occurred",
+                    Elements = { { Name = "Globex", ValidationErrors = { { Message = "The contact name Globex is already assigned to another contact." } } } },
+                }) }, nil
+            end, function()
+                local res = assert(service.create_contact(uuid.v4(), { name = "Globex", confirm = true }))
+                test.is_false(res.success)
+                test.eq(res.status_code, 400)
+                test.is_false(res.retryable)
+            end)
+            test.eq(#seen, 1)
+            test.is_true(seen[1]:find("PUT ", 1, true) == 1, seen[1])
+            test.is_true(seen[1]:find("summarizeErrors=true", 1, true) ~= nil, seen[1])
+        end)
+
+        test.it("reports an unanswered invoice or payment write as not retryable", function()
+            local reply: any = nil
+            with_xero({ access_mode = "read_write" }, function(_method: string, _url: string)
+                if reply then return reply, nil end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "connection reset" })
+            end, function()
+                local writes = {
+                    function()
+                        return service.create_invoice(uuid.v4(), {
+                            invoice_type = "ACCREC", contact_id = CONTACT_1, confirm = true,
+                            line_items = { { description = "Consulting", quantity = 1, unit_amount = 100, account_code = "200" } },
+                        })
+                    end,
+                    function()
+                        return service.record_payment(uuid.v4(), { invoice_id = INVOICE_1, account_code = "090", date = "2026-02-01", amount = 250, confirm = true })
+                    end,
+                }
+                for _, write in ipairs(writes) do
+                    reply = nil
+                    local _, err = write()
+                    test.not_nil(err)
+                    test.is_false((err :: any):retryable())
+                    for _, answer in ipairs({
+                        { status_code = 503, body = "unavailable" },
+                        { status_code = 200, body = "" },
+                        { status_code = 200, body = "{}" },
+                    }) do
+                        reply = answer
+                        local res = assert(write())
+                        test.is_false(res.success)
+                        test.is_false(res.retryable)
+                    end
+                end
+            end)
+        end)
+
+        test.it("refuses to authorise a tax-exclusive invoice whose total the cap cannot see", function()
+            local calls = 0
+            with_xero({ access_mode = "read_write", max_invoice_amount = 500 }, function(_method: string, _url: string)
+                calls = calls + 1
+                return { status_code = 200, body = json.encode({ Invoices = { { InvoiceID = INVOICE_1, Total = 480 } } }) }, nil
+            end, function()
+                local function create(status: string?, line_amount_types: string?, tax_amount: number?): (any?, error?)
+                    return service.create_invoice(uuid.v4(), {
+                        invoice_type = "ACCREC", contact_id = CONTACT_1, confirm = true,
+                        status = status, line_amount_types = line_amount_types,
+                        line_items = { { description = "Consulting", quantity = 1, unit_amount = 480, tax_amount = tax_amount, account_code = "200" } },
+                    })
+                end
+                for _, status in ipairs({ "AUTHORISED", "SUBMITTED" }) do
+                    local _, err = create(status, nil, nil)
+                    test.not_nil(err)
+                    test.is_true(errors.is(err, errors.INVALID))
+                end
+                test.eq(calls, 0)
+                test.is_true(assert(create("DRAFT", nil, nil)).success)
+                test.is_true(assert(create("AUTHORISED", "Inclusive", nil)).success)
+                test.is_true(assert(create("AUTHORISED", "NoTax", nil)).success)
+                test.is_true(assert(create("AUTHORISED", "Exclusive", 20)).success)
+            end)
         end)
     end)
 end

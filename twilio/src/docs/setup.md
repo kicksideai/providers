@@ -8,7 +8,7 @@ This guide explains how to configure a `kickside/twilio` connection in KickSide 
 
 - A Twilio account with an **Account SID** matching `AC` followed by 32 hexadecimal characters.
 - Either:
-  - A **Twilio API Key SID** (`SK...`) and **API Key Secret** created in **Account → API keys & tokens** (recommended because keys can be rotated and revoked independently of your master Auth Token), or
+  - A **Twilio API Key SID** (`SK...`) and **API Key Secret** created in **Account → API keys & tokens** (recommended because keys can be rotated and revoked independently of your master Auth Token; a Standard key cannot read the account resource, so `twilio_get_account` needs a Main key or the Auth Token), or
   - Your Twilio **Auth Token** from the Twilio Console dashboard.
 - Optional defaults if you plan to send SMS or run Verify v2 flows:
   - An active E.164 Twilio sender phone number (for example `+14155552671`) or a **Messaging Service SID** (`MG...`).

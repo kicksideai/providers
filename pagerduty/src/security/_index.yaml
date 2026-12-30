@@ -37,9 +37,7 @@ entries:
         - kickside.pagerduty.connection:create_maintenance_window
         - kickside.pagerduty.connection:verify_webhook_signature
         - kickside.pagerduty.source:pull_incidents
-        - kickside.pagerduty.source:pull_incidents_keys
         - kickside.pagerduty.source:pull_oncalls
-        - kickside.pagerduty.source:pull_oncalls_keys
         - kickside.pagerduty.source:pagerduty_incidents_source
         - kickside.pagerduty.source:pagerduty_oncalls_source
         - kickside.pagerduty.source:pagerduty_incidents
@@ -91,9 +89,7 @@ entries:
         - kickside.pagerduty.connection:create_maintenance_window
         - kickside.pagerduty.connection:verify_webhook_signature
         - kickside.pagerduty.source:pull_incidents
-        - kickside.pagerduty.source:pull_incidents_keys
         - kickside.pagerduty.source:pull_oncalls
-        - kickside.pagerduty.source:pull_oncalls_keys
         - kickside.pagerduty.source:pagerduty_incidents_source
         - kickside.pagerduty.source:pagerduty_oncalls_source
         - kickside.pagerduty.block:escalate_or_triage_incident_fn

@@ -453,7 +453,7 @@ entries:
       approval: { required: true, approve_all: true }
       title: Create Xero Contact
       llm_alias: XeroCreateContact
-      llm_description: Create a new contact in Xero. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
+      llm_description: Create a new contact in Xero; an existing contact with the same name is reported as a conflict and left unchanged. Requires human approval, WRITE access, read_write access_mode, and explicit confirm=true.
       mcp:
         required_scopes:
           - state.read

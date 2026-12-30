@@ -41,16 +41,17 @@ end
 
 local function define_tests()
     test.describe("grafana pullable sources (with reconcile.pull_keys) and writable annotation sink", function()
-        test.it("registers all 3 pullable sources with reconcile.pull_keys and 1 at_most_once annotation sink", function()
+        test.it("registers 3 pullable sources, reconciling dashboards and annotations, and 1 at_most_once annotation sink", function()
             for _, spec in ipairs({
                 { port = "kickside.grafana.source:grafana_dashboards", keys = "kickside.grafana.source:pull_dashboards_keys" },
-                { port = "kickside.grafana.source:grafana_alerts", keys = "kickside.grafana.source:pull_alerts_keys" },
-                { port = "kickside.grafana.source:grafana_annotations", keys = "kickside.grafana.source:pull_annotations_keys" },
+                                { port = "kickside.grafana.source:grafana_annotations", keys = "kickside.grafana.source:pull_annotations_keys" },
             }) do
                 local p = assert(registry.get(spec.port), spec.port)
                 test.eq(p.meta.type, "kickside.automation.port")
                 test.eq(p.data.reconcile.pull_keys, spec.keys)
             end
+            local alerts = assert(registry.get("kickside.grafana.source:grafana_alerts"))
+            test.is_nil(alerts.data.reconcile, "resolved alerts cannot be listed, so nothing may be deleted")
 
             local sink_port = assert(registry.get("kickside.grafana.sink:grafana_annotation"))
             test.eq(sink_port.meta.type, "kickside.automation.port")
@@ -122,6 +123,84 @@ local function define_tests()
             test.is_true(ok, tostring(run_err))
         end)
 
+        test.it("walks more than 200 annotation pages on a first sync", function()
+            local svc = {
+                list_annotations = function(_cid: any, args: any)
+                    local newest = args.to_ms or 205
+                    local rows: { any } = {}
+                    for ms = newest, math.max(1, newest - 1), -1 do
+                        rows[#rows + 1] = { id = tostring(ms), time_ms = ms, time_end_ms = ms, text = "a" }
+                    end
+                    return { success = true, annotations = rows }, nil
+                end,
+            }
+            local seen: { [string]: boolean } = {}
+            local cursor: any = nil
+            local total = 0
+            for _ = 1, 400 do
+                local page = assert(pull_core.pull_annotations({ config = { connection_id = "c" }, cursor = cursor, limit = 2 }, nil, { service = svc }))
+                test.is_true(page.success, page.error and page.error.message)
+                for _, item in ipairs(page.items) do
+                    test.is_nil(seen[item.item_key])
+                    seen[item.item_key] = true
+                    total = total + 1
+                end
+                cursor = page.next_cursor
+                if not page.has_more then break end
+            end
+            test.eq(total, 205)
+        end)
+
+        test.it("lists reconcile keys without the filters an item can stop matching", function()
+            local seen: any = nil
+            local svc = {
+                list_dashboards = function(_cid: any, args: any)
+                    seen = args
+                    local rows = args.page == 1000 and { { uid = "d", title = "t" } } or {}
+                    return { success = true, dashboards = rows, has_more = args.page == 1000 }, nil
+                end,
+                list_annotations = function(_cid: any, args: any)
+                    seen = args
+                    return { success = true, annotations = {} }, nil
+                end,
+            }
+            assert(pull_core.pull_dashboards_keys({ config = { connection_id = "c", folder_uid = "f", tag = "t", query = "q" } }, nil, { service = svc }))
+            test.is_nil(seen.folder_uid)
+            test.is_nil(seen.tag)
+            test.is_nil(seen.query)
+
+            assert(pull_core.pull_annotations_keys({
+                config = { connection_id = "c", dashboard_uid = "d", tag = "t", type = "alert", backfill_since = "2026-01-01T00:00:00Z" },
+            }, nil, { service = svc }))
+            test.is_nil(seen.tags)
+            test.is_nil(seen.from_ms)
+            test.eq(seen.dashboard_uid, "d")
+            test.eq(seen.type, "alert")
+
+            local deep = assert(pull_core.pull_dashboards_keys({ config = { connection_id = "c" }, cursor = { page = 1000 } }, nil, { service = svc }))
+            test.is_true(deep.has_more)
+            test.eq(deep.next_cursor.page, 1001)
+        end)
+
+        test.it("keeps alert paging in place when an earlier alert resolves between pages", function()
+            local prints = { "fp-1", "fp-2", "fp-3", "fp-4" }
+            local svc = {
+                list_alerts = function()
+                    local alerts: { any } = {}
+                    for _, fp in ipairs(prints) do
+                        alerts[#alerts + 1] = { fingerprint = fp, state = "active", labels = {} }
+                    end
+                    return { success = true, alerts = alerts }, nil
+                end,
+            }
+            local first = assert(pull_core.pull_alerts({ config = { connection_id = "c" }, limit = 2 }, nil, { service = svc }))
+            table.remove(prints, 1)
+            local second = assert(pull_core.pull_alerts({ config = { connection_id = "c" }, limit = 2, cursor = first.next_cursor }, nil, { service = svc }))
+            test.eq(#second.items, 2)
+            test.eq(second.items[1].item_key, "grafana:alert:fp-3")
+            test.is_false(second.has_more)
+        end)
+
         test.it("pulls grafana_alerts and incremental grafana_annotations with same-millisecond watermark tie handling", function()
             local cid = register_conn()
             local orig_http = api._http
@@ -164,11 +243,6 @@ local function define_tests()
                 test.eq(#al.items, 1)
                 test.eq(al.items[1].item_key, "grafana:alert:alert-fp-1")
                 test.is_true(al.coverage.final)
-
-                local alk, alke = pull_core.pull_alerts_keys({ config = { connection_id = cid } })
-                test.is_nil(alke)
-                test.eq(#alk.keys, 1)
-                test.eq(alk.keys[1].item_key, "grafana:alert:alert-fp-1")
 
                 -- Deterministic multi-key alert_item source_version / dedup_key check
                 local multi_a = pull_core.alert_item({
@@ -271,11 +345,10 @@ local function define_tests()
                     local to_ms = to_s and tonumber(to_s) or nil
                     local lim = lim_s and tonumber(lim_s) or 100
 
+                    local ranged = from_ms ~= nil and to_ms ~= nil and from_ms > 0 and to_ms > 0
                     local matched: { any } = {}
                     for _, row in ipairs(dataset) do
-                        local ok_from = (not from_ms) or (row.timeEnd >= (from_ms :: number))
-                        local ok_to = (not to_ms) or (row.time <= (to_ms :: number))
-                        if ok_from and ok_to then
+                        if not ranged or (row.time <= (to_ms :: number) and row.timeEnd >= (from_ms :: number)) then
                             matched[#matched + 1] = row
                             if #matched >= lim then break end
                         end
@@ -400,12 +473,13 @@ local function define_tests()
                         }, nil
                     end
                     overlap_calls = overlap_calls + 1
-                    local to_s = url:match("[?&]to=(%d+)")
-                    local to_ms = to_s and tonumber(to_s) or nil
+                    local from_ms = tonumber(url:match("[?&]from=(%d+)")) or 0
+                    local to_ms = tonumber(url:match("[?&]to=(%d+)")) or 0
+                    local ranged = from_ms > 0 and to_ms > 0
                     local lim = tonumber(url:match("[?&]limit=(%d+)")) or 2
                     local matched: { any } = {}
                     for _, row in ipairs(overlap_rows) do
-                        if (not to_ms) or (row.time <= (to_ms :: number)) then
+                        if not ranged or (row.time <= to_ms and row.timeEnd >= from_ms) then
                             matched[#matched + 1] = row
                             if #matched >= lim then break end
                         end
@@ -438,7 +512,7 @@ local function define_tests()
                 test.eq(#ap1.items, 10)
                 test.is_true(ap1.has_more)
                 test.is_false(ap1.coverage.final)
-                test.eq(ap1.next_cursor.offset, 10)
+                test.eq(ap1.next_cursor.after, "fp-10")
 
                 local ap2, ae2 = pull_core.pull_alerts({ config = { connection_id = cid }, cursor = ap1.next_cursor, limit = 10 })
                 test.is_nil(ae2)
@@ -446,7 +520,7 @@ local function define_tests()
                 test.eq(#ap2.items, 5)
                 test.is_false(ap2.has_more)
                 test.is_true(ap2.coverage.final)
-                test.eq(ap2.next_cursor.offset, 0)
+                test.is_nil(ap2.next_cursor.after)
 
                 -- 3. Truncated alert snapshot MUST fail closed and NEVER falsely claim complete coverage
                 local tr_res, tr_err = pull_core.pull_alerts({ config = { connection_id = cid }, limit = 10 }, nil, {

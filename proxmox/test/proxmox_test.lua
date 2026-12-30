@@ -1066,6 +1066,103 @@ local function define_tests()
                 test.is_false(lr2.has_more)
             end)
         end)
+
+        test.it("sends vzdump remove=0 unless pruning is requested", function()
+            local bodies = {}
+            with_mocks({ ["conn-rw"] = make_conn({ access_mode = "read_write" }) }, function(_method, url, opts)
+                bodies[#bodies + 1] = json.decode(opts.body)
+                return json_reply(url, 200, { data = SAMPLE_UPID_2 })
+            end, function()
+                local _, err = service.trigger_backup("conn-rw", { node = "pve1", vmid = 100, storage = "local" })
+                test.is_nil(err)
+                local _, err2 = service.trigger_backup("conn-rw", { node = "pve1", vmid = 100, storage = "local", remove = true })
+                test.is_nil(err2)
+                test.eq(bodies[1].remove, 0)
+                test.eq(bodies[2].remove, 1)
+            end)
+        end)
+
+        test.it("classifies task status filters the way Proxmox VE does", function()
+            local function task(n, status)
+                return {
+                    upid = "UPID:pve1:00001001:000ABC01:67A0000" .. n .. ":qmstart:100:root@pam:",
+                    node = "pve1", type = "qmstart", id = "100", user = "root@pam",
+                    starttime = 1735690000 + n, status = status,
+                }
+            end
+            local rows = {
+                task(1, "OK"), task(2, "WARNINGS: 2"), task(3, "command failed: exit code 1"),
+                task(4, "unexpected status"), task(5, nil),
+            }
+            local expected = {
+                ok = { "OK" },
+                warning = { "WARNINGS: 2" },
+                error = { "command failed: exit code 1" },
+            }
+            with_mocks({ ["conn-ro"] = make_conn() }, function(_method, url)
+                return json_reply(url, 200, { data = rows })
+            end, function()
+                for filter, want in pairs(expected) do
+                    local res, err = service.list_tasks("conn-ro", { statusfilter = filter })
+                    test.is_nil(err)
+                    test.eq(#res.tasks, #want, "cluster " .. filter)
+                    test.eq(res.tasks[1].status, want[1])
+                end
+                local unknown = assert(service.list_tasks("conn-ro", { statusfilter = "unknown" }))
+                test.eq(#unknown.tasks, 2)
+                local pair = assert(service.list_tasks("conn-ro", { statusfilter = "error,warning" }))
+                test.eq(#pair.tasks, 2)
+            end)
+            rows[5].status = "RUNNING"
+            with_mocks({ ["conn-ro"] = make_conn() }, function(_method, url)
+                local filter = url:match("statusfilter=(%a+)")
+                local matching = {
+                    warning = { rows[2] },
+                    unknown = { rows[4], rows[5] },
+                }
+                return json_reply(url, 200, { data = matching[filter], total = #matching[filter] })
+            end, function()
+                local warned = assert(service.list_tasks("conn-ro", { node = "pve1", statusfilter = "warning" }))
+                test.eq(#warned.tasks, 1)
+                local unknown = assert(service.list_tasks("conn-ro", { node = "pve1", statusfilter = "unknown" }))
+                test.eq(#unknown.tasks, 2)
+            end)
+        end)
+
+        test.it("lists running tasks of a node", function()
+            local urls = {}
+            with_mocks({ ["conn-ro"] = make_conn() }, function(_method, url)
+                urls[#urls + 1] = url
+                return json_reply(url, 200, { data = {}, total = 0 })
+            end, function()
+                assert(service.list_tasks("conn-ro", { node = "pve1" }))
+                assert(service.list_tasks("conn-ro", { node = "pve1", errors_only = true }))
+                test.not_nil(urls[1]:find("source=all", 1, true))
+                test.not_nil(urls[2]:find("source=archive", 1, true))
+            end)
+        end)
+
+        test.it("reports the total line count of a cut task log and reads its end", function()
+            with_mocks({ ["conn-ro"] = make_conn() }, function(_method, url)
+                if url:find("/status", 1, true) then
+                    return json_reply(url, 200, { data = { status = "stopped", exitstatus = "OK", id = "100" } })
+                end
+                local start = tonumber(url:match("start=(%d+)"))
+                local limit = tonumber(url:match("limit=(%d+)"))
+                local lines = {}
+                for n = start + 1, math.min(1200000, start + limit) do
+                    lines[#lines + 1] = { n = n, t = "line " .. n }
+                end
+                return json_reply(url, 200, { data = lines, total = 1200000 })
+            end, function()
+                local head = assert(service.get_task("conn-ro", { upid = SAMPLE_UPID_1, log_limit = 2 }))
+                test.is_true(head.log_truncated)
+                test.eq(head.log_total, 1200000)
+                local tail = assert(service.get_task("conn-ro", { upid = SAMPLE_UPID_1, log_start = 1199998, log_limit = 2 }))
+                test.eq(tail.log[2], "line 1200000")
+                test.is_nil(tail.log_truncated)
+            end)
+        end)
     end)
 end
 

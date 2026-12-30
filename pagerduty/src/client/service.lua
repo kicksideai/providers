@@ -72,13 +72,13 @@ local function is_json_object(v: any): boolean
     return true
 end
 
-local function invalid_shape(status: any, expected: string): { [string]: any }
+local function invalid_shape(status: any, expected: string, written: boolean?): { [string]: any }
     return {
         success = false,
         status_code = tonumber(status) or 200,
         error_kind = "invalid_response",
         error = "PagerDuty API returned unexpected response shape (expected " .. expected .. ")",
-        retryable = true,
+        retryable = written ~= true,
     }
 end
 
@@ -1385,7 +1385,7 @@ function M.trigger_incident(connection_id: any, args: any, deadline: string?): (
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     if not is_json_object(res.data) or not is_json_object((res.data :: { [string]: any }).incident) then
-        return invalid_shape(res.status_code, "incident object"), nil
+        return invalid_shape(res.status_code, "incident object", true), nil
     end
     return {
         success = true,
@@ -1416,7 +1416,7 @@ function M.acknowledge_incident(connection_id: any, args: any, deadline: string?
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     if not is_json_object(res.data) or not is_json_object((res.data :: { [string]: any }).incident) then
-        return invalid_shape(res.status_code, "incident object"), nil
+        return invalid_shape(res.status_code, "incident object", true), nil
     end
     return {
         success = true,
@@ -1458,7 +1458,7 @@ function M.resolve_incident(connection_id: any, args: any, deadline: string?): (
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     if not is_json_object(res.data) or not is_json_object((res.data :: { [string]: any }).incident) then
-        return invalid_shape(res.status_code, "incident object"), nil
+        return invalid_shape(res.status_code, "incident object", true), nil
     end
     return {
         success = true,
@@ -1540,7 +1540,7 @@ function M.reassign_incident(connection_id: any, args: any, deadline: string?): 
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     if not is_json_object(res.data) or not is_json_object((res.data :: { [string]: any }).incident) then
-        return invalid_shape(res.status_code, "incident object"), nil
+        return invalid_shape(res.status_code, "incident object", true), nil
     end
     return {
         success = true,
@@ -1570,7 +1570,7 @@ function M.add_incident_note(connection_id: any, args: any, deadline: string?): 
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     if not is_json_object(res.data) or not is_json_object((res.data :: { [string]: any }).note) then
-        return invalid_shape(res.status_code, "note object"), nil
+        return invalid_shape(res.status_code, "note object", true), nil
     end
     return {
         success = true,
@@ -1634,7 +1634,7 @@ function M.create_maintenance_window(connection_id: any, args: any, deadline: st
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     if not is_json_object(res.data) or not is_json_object((res.data :: { [string]: any }).maintenance_window) then
-        return invalid_shape(res.status_code, "maintenance_window object"), nil
+        return invalid_shape(res.status_code, "maintenance_window object", true), nil
     end
     return {
         success = true,

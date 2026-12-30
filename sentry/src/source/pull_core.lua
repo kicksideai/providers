@@ -118,6 +118,18 @@ local function failure_from_api(res: any, action: string): { [string]: any }
     return data_failure("provider_error", msg, true, "provider")
 end
 
+local function failure_from_error(err: error): (any?, error?)
+    if errors.is(err, errors.PERMISSION_DENIED) then return nil, err end
+    if errors.is(err, errors.RATE_LIMITED) then
+        local det = err:details()
+        local retry_ms = type(det) == "table" and tonumber((det :: { [string]: any }).retry_after_ms) or nil
+        return data_failure("rate_limited", tostring(err), true, "capacity", retry_ms), nil
+    end
+    if errors.is(err, errors.NOT_FOUND) then return data_failure("not_found", tostring(err), false, "connection"), nil end
+    if errors.is(err, errors.INVALID) then return data_failure("invalid_config", tostring(err), false, "flow"), nil end
+    return data_failure("provider_unavailable", tostring(err), true, "provider"), nil
+end
+
 -- Strict ambient component_id precedence:
 --   deps.component_id -> ctx.get("component_id") -> req.component_id -> config.connection_id
 local function resolve_connection_id(req: { [string]: any }, config: { [string]: any }, deps: { [string]: any }): string
@@ -262,17 +274,7 @@ function M.pull_issues(req: any, deps: any?): (any?, error?)
         limit = clamp_limit(r.limit),
         cursor = page_cursor ~= "" and page_cursor or nil,
     }, resolve_deadline(r), { include_cursor_meta = true })
-    if err then
-        if errors.is(err, errors.PERMISSION_DENIED) then return nil, err end
-        if errors.is(err, errors.RATE_LIMITED) then
-            local det = err:details()
-            local retry_ms = type(det) == "table" and tonumber((det :: { [string]: any }).retry_after_ms) or nil
-            return data_failure("rate_limited", tostring(err), true, "capacity", retry_ms), nil
-        end
-        if errors.is(err, errors.NOT_FOUND) then return data_failure("not_found", tostring(err), false, "connection"), nil end
-        if errors.is(err, errors.INVALID) then return data_failure("invalid_config", tostring(err), false, "flow"), nil end
-        return data_failure("provider_unavailable", tostring(err), true, "provider"), nil
-    end
+    if err then return failure_from_error(err) end
     if type(res) ~= "table" or res.success ~= true then
         return failure_from_api(res, "list Sentry issues"), nil
     end
@@ -337,7 +339,6 @@ function M.pull_releases(req: any, deps: any?): (any?, error?)
     local hw = M.normalize_iso(cursor.hw)
     local page_cursor = trim(cursor.page_cursor)
     local empty_pages = math.max(0, math.floor(tonumber(cursor.empty_pages) or 0))
-    local is_reconcile = d.reconcile == true
 
     local svc = d.service or M._service
     local res, err = svc.list_releases(conn_id, {
@@ -346,17 +347,7 @@ function M.pull_releases(req: any, deps: any?): (any?, error?)
         limit = clamp_limit(r.limit),
         cursor = page_cursor ~= "" and page_cursor or nil,
     }, resolve_deadline(r), { include_cursor_meta = true })
-    if err then
-        if errors.is(err, errors.PERMISSION_DENIED) then return nil, err end
-        if errors.is(err, errors.RATE_LIMITED) then
-            local det = err:details()
-            local retry_ms = type(det) == "table" and tonumber((det :: { [string]: any }).retry_after_ms) or nil
-            return data_failure("rate_limited", tostring(err), true, "capacity", retry_ms), nil
-        end
-        if errors.is(err, errors.NOT_FOUND) then return data_failure("not_found", tostring(err), false, "connection"), nil end
-        if errors.is(err, errors.INVALID) then return data_failure("invalid_config", tostring(err), false, "flow"), nil end
-        return data_failure("provider_unavailable", tostring(err), true, "provider"), nil
-    end
+    if err then return failure_from_error(err) end
     if type(res) ~= "table" or res.success ~= true then
         return failure_from_api(res, "list Sentry releases"), nil
     end
@@ -395,17 +386,10 @@ function M.pull_releases(req: any, deps: any?): (any?, error?)
         next_empty_pages = empty_pages
     end
     -- Sentry orders releases by dateCreated DESC (NOT lastDeploy.dateFinished or lastEvent).
-    -- Initial backfill (since == "") and reconcile passes walk all pages; incremental delta
-    -- passes (since ~= "") bound consecutive all-filtered-out pages to MAX_INCREMENTAL_EMPTY_PAGES
-    -- so late deploys on recent older releases are caught without rescanning ancient history.
-    local has_more = false
-    if next_page ~= nil then
-        if since == "" or is_reconcile then
-            has_more = true
-        else
-            has_more = next_empty_pages < MAX_INCREMENTAL_EMPTY_PAGES
-        end
-    end
+    -- Initial backfill (since == "") walks all pages; incremental delta passes (since ~= "")
+    -- bound consecutive all-filtered-out pages to MAX_INCREMENTAL_EMPTY_PAGES so late deploys
+    -- on recent older releases are caught without rescanning ancient history.
+    local has_more = next_page ~= nil and (since == "" or next_empty_pages < MAX_INCREMENTAL_EMPTY_PAGES)
     local next_cursor: { [string]: any }
     if has_more then
         next_cursor = { page_cursor = next_page, since = since, hw = max_seen }
@@ -428,36 +412,41 @@ function M.pull_releases(req: any, deps: any?): (any?, error?)
     return out, nil
 end
 
-local function to_keys(page: any, err: error?): (any?, error?)
-    if err or type(page) ~= "table" then return page, err end
-    local pt = page :: { [string]: any }
-    if pt.success ~= true then return pt, nil end
-    local keys: { any } = {}
-    for _, item in ipairs(type(pt.items) == "table" and (pt.items :: { any }) or {}) do
-        if type(item) == "table" then
-            local it = item :: { [string]: any }
-            keys[#keys + 1] = { item_key = it.item_key, dedup_key = it.dedup_key }
-        end
-    end
-    pt.items = nil
-    pt.keys = keys
-    return pt, nil
-end
-
-function M.pull_issues_keys(req: any, deps: any?): (any?, error?)
-    local page, err = M.pull_issues(req, deps)
-    return to_keys(page, err)
-end
-
+-- Items missing from this listing are deleted at the destination, so it walks every
+-- release of the organization, whatever the pull's own filters are.
 function M.pull_releases_keys(req: any, deps: any?): (any?, error?)
-    local merged: { [string]: any } = { reconcile = true }
-    if type(deps) == "table" then
-        for k, v in pairs(deps :: { [string]: any }) do
-            merged[k] = v
+    local r = type(req) == "table" and (req :: { [string]: any }) or {}
+    local d = type(deps) == "table" and (deps :: { [string]: any }) or {}
+    local config = type(r.config) == "table" and (r.config :: { [string]: any }) or {}
+    local conn_id = resolve_connection_id(r, config, d)
+    if conn_id == "" then
+        return data_failure("invalid_config", "config.connection_id is required", false, "flow"), nil
+    end
+
+    local cursor = type(r.cursor) == "table" and (r.cursor :: { [string]: any }) or {}
+    local page_cursor = trim(cursor.page_cursor)
+    local svc = d.service or M._service
+    local res, err = svc.list_releases(conn_id, {
+        limit = MAX_LIMIT,
+        cursor = page_cursor ~= "" and page_cursor or nil,
+    }, resolve_deadline(r), { every = true })
+    if err then return failure_from_error(err) end
+    if type(res) ~= "table" or res.success ~= true then
+        return failure_from_api(res, "list Sentry releases"), nil
+    end
+
+    local org = tostring(res.organization or "org")
+    local keys: { any } = {}
+    for _, rel in ipairs(type(res.releases) == "table" and (res.releases :: { any }) or {}) do
+        if type(rel) == "table" then
+            local item = release_to_item(org, rel :: { [string]: any })
+            keys[#keys + 1] = { item_key = item.item_key, dedup_key = item.dedup_key }
         end
     end
-    local page, err = M.pull_releases(req, merged)
-    return to_keys(page, err)
+    local next_page = type(res.next_cursor) == "string" and res.next_cursor ~= "" and res.next_cursor or nil
+    local next_cursor: { [string]: any } = {}
+    if next_page then next_cursor.page_cursor = next_page end
+    return { success = true, keys = keys, next_cursor = next_cursor, has_more = next_page ~= nil }, nil
 end
 
 return M

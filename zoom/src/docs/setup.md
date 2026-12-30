@@ -33,7 +33,7 @@ Zoom enforces modern granular scopes on new Marketplace apps. Default user-level
 - `meeting:read:meeting`
 - `meeting:read:list_past_participants`
 - `cloud_recording:read:list_user_recordings`
-- `cloud_recording:read:recording`
+- `cloud_recording:read:list_recording_files`
 - `webinar:read:list_webinars`
 
 Optional account-level scope for listing all workspace users (`GET /v2/users`, `zoom_list_users`, `zoom_users` source):
@@ -47,7 +47,7 @@ Optional write scopes available when enabling `read_write` scheduling workflows:
 - `meeting:delete:meeting`
 - `meeting:write:registrant`
 
-For account-level or Server-to-Server OAuth apps accessing resources across multiple users in a Zoom workspace, configure the corresponding `:admin` granular scope variants in the Zoom App Marketplace (for example `user:read:user:admin`, `user:read:list_users:admin`, `meeting:read:list_meetings:admin`, `meeting:read:meeting:admin`, `meeting:read:list_past_participants:admin`, `cloud_recording:read:list_user_recordings:admin`, `cloud_recording:read:recording:admin`, `webinar:read:list_webinars:admin`, and write `:admin` variants such as `meeting:write:meeting:admin`, `meeting:update:meeting:admin`, `meeting:delete:meeting:admin`, `meeting:write:registrant:admin`).
+For account-level or Server-to-Server OAuth apps accessing resources across multiple users in a Zoom workspace, configure the corresponding `:admin` granular scope variants in the Zoom App Marketplace (for example `user:read:user:admin`, `user:read:list_users:admin`, `meeting:read:list_meetings:admin`, `meeting:read:meeting:admin`, `meeting:read:list_past_participants:admin`, `cloud_recording:read:list_user_recordings:admin`, `cloud_recording:read:list_recording_files:admin`, `webinar:read:list_webinars:admin`, and write `:admin` variants such as `meeting:write:meeting:admin`, `meeting:update:meeting:admin`, `meeting:delete:meeting:admin`, `meeting:write:registrant:admin`).
 
 ### Option 2: Manual Access-Token Connection
 

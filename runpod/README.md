@@ -17,7 +17,7 @@ This module installs independently into a [KickSide](https://kickside.ai) host a
    - **Advanced** (collapsed by default):
      - `default_cloud_type`: `SECURE` (default) or `COMMUNITY`.
      - `default_datacenter_id`: Optional preferred datacenter ID (for example `US-TX-3`).
-     - `max_hourly_usd`: Optional USD/hr safety guardrail ceiling checked before pod creation (default `0.65`).
+     - `max_hourly_usd`: Optional USD/hr safety guardrail ceiling checked before pod creation (default `0.65`). A value that is not a positive number blocks pod creation only.
      - `timeout_seconds`: HTTP request timeout in seconds (`5`–`120`, default `30`).
 
 ## Agent capabilities and MCP presets
@@ -44,7 +44,7 @@ For mutating operations (`create_pod`, `start_pod`, `stop_pod`, `terminate_pod`)
 
 ## Security guarantees
 
-- **Strict HTTPS:443 origin allowlist:** Function-scoped policies deny `http_client.private_ip` and plain `http://` requests, and `url_guard` restricts every outbound URL strictly to `https://api.runpod.io` on port `443` (REST v2 `/v2/...` and GraphQL `/graphql`).
+- **Outbound requests:** Every request goes to the `endpoint_api` origin (REST v2 `/v2/...` and GraphQL `/graphql`). Function-scoped policies deny `http_client.private_ip` and plain `http://` requests.
 - **Path & ID validation:** Every `pod_id`, `endpoint_id`, `template_id`, and `volume_id` must match `^[A-Za-z0-9_-]{1,64}$`.
 - **Read-only default & cost ceiling:** Connections default to `read_only`, and `create_pod` checks `max_hourly_usd` against supplied or catalog hourly pricing before launching compute.
 - **Zero key leakage:** The connection API key, any `rpa_*` token pattern, and any `Bearer ...` token are redacted from all error messages and never returned to callers or logs.

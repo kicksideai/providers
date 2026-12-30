@@ -2,7 +2,7 @@
 
 # kickside/datadog
 
-Datadog observability connection provider for KickSide targeting the official **Datadog REST API v1 and v2** across all supported Datadog SaaS sites (`datadoghq.com`, `us3.datadoghq.com`, `us5.datadoghq.com`, `datadoghq.eu`, `ap1.datadoghq.com`, and `ddog-gov.com`).
+Datadog observability connection provider for KickSide targeting the official **Datadog REST API v1 and v2** across all supported Datadog SaaS sites (`datadoghq.com`, `us3.datadoghq.com`, `us5.datadoghq.com`, `datadoghq.eu`, `ap1.datadoghq.com`, `ap2.datadoghq.com`, `uk1.datadoghq.com`, `ddog-gov.com`, and `us2.ddog-gov.com`).
 
 This module installs independently into a [KickSide](https://kickside.ai) host and provides:
 
@@ -16,7 +16,7 @@ This module installs independently into a [KickSide](https://kickside.ai) host a
 
 1. In Datadog, create an **API Key** (`Organization Settings -> API Keys`) and a least-privilege **Application Key** (`Organization Settings -> Application Keys`) scoped to the endpoints you need (for example `monitors_read`, `timeseries_query`, `logs_read_data`, `events_read`, `slos_read`, `dashboards_read`, `incident_read`; add `monitors_write`, `monitors_downtime`, and `events_write` only for `read_write` connections).
 2. In **Connections -> Datadog**, configure:
-   - **Site** (`site`): `datadoghq.com` (US1 default), `us3.datadoghq.com` (US3), `us5.datadoghq.com` (US5), `datadoghq.eu` (EU1), `ap1.datadoghq.com` (AP1), or `ddog-gov.com` (US1-FED).
+   - **Site** (`site`): `datadoghq.com` (US1 default), `us3.datadoghq.com` (US3), `us5.datadoghq.com` (US5), `datadoghq.eu` (EU1), `ap1.datadoghq.com` (AP1), `ap2.datadoghq.com` (AP2), `uk1.datadoghq.com` (UK1), `ddog-gov.com` (US1-FED), or `us2.ddog-gov.com` (US2-FED).
    - **API key** (`api_key`): Stored encrypted in private component context; sent via `DD-API-KEY` and never returned to callers.
    - **Application key** (`app_key`): Stored encrypted in private component context; sent via `DD-APPLICATION-KEY` and never returned to callers.
    - **Access mode** (`access_mode`): `read_only` (default, recommended) or `read_write` (permits approval-gated mute/unmute, downtime scheduling/cancellation, and event creation).

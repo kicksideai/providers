@@ -1061,6 +1061,68 @@ local function define_tests()
             test.is_true(voided_norm.voided_reason:find("Bearer [REDACTED]", 1, true) ~= nil)
             test.is_true(voided_norm.voided_reason:find("[REDACTED_JWT]", 1, true) ~= nil)
         end)
+
+        local write_cfg = {
+            access_token = stub_token,
+            account_id = "acc-prod-1",
+            base_uri = "https://na1.docusign.net",
+            access_mode = "read_write",
+            timeout_seconds = "15",
+        }
+        local function account_reply(url: string): any
+            return { status_code = 200, url = url, body = json.encode({ accountIdGuid = "acc-prod-1" }) }
+        end
+
+        test.it("sends from_date on envelope search and folder listing", function()
+            local urls: { string } = {}
+            with_manual_mocks(write_cfg, function(_method, url, _opts)
+                if url:find("/envelopes", 1, true) then
+                    urls[#urls + 1] = url
+                    return { status_code = 200, url = url, body = json.encode({ envelopes = {}, resultSetSize = "0" }) }, nil
+                end
+                return account_reply(url), nil
+            end, function()
+                assert(service.list_envelopes("conn-rw", { search_text = "NDA" }))
+                assert(service.list_envelopes("conn-rw", { folder_ids = "inbox" }))
+            end)
+            test.eq(#urls, 2)
+            test.is_true(urls[1]:find("from_date=", 1, true) ~= nil)
+            test.is_true(urls[2]:find("from_date=", 1, true) ~= nil)
+        end)
+
+        test.it("reports an unanswered envelope create as not retryable", function()
+            local request = {
+                template_id = "tpl-1",
+                status = "sent",
+                template_roles = { { role_name = "Signer 1", name = "Bob", email = "bob@acme.com" } },
+                confirm = true,
+            }
+            local post_reply: any = nil
+            with_manual_mocks(write_cfg, function(method, url, _opts)
+                if method == "POST" then
+                    if post_reply then return post_reply(url), nil end
+                    return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "connection reset" })
+                end
+                if url:find("/templates/", 1, true) then
+                    return { status_code = 200, url = url, body = json.encode({ templateId = "tpl-1", recipients = { recipientCount = "0" } }) }, nil
+                end
+                return account_reply(url), nil
+            end, function()
+                local _, err = service.create_envelope_from_template("conn-rw", request)
+                test.not_nil(err)
+                test.is_false((err :: any):retryable())
+                for _, reply in ipairs({
+                    function(url) return { status_code = 502, url = url, body = "bad gateway" } end,
+                    function(url) return { status_code = 201, url = url, body = "" } end,
+                    function(url) return { status_code = 201, url = url, body = json.encode({ status = "sent" }) } end,
+                }) do
+                    post_reply = reply
+                    local res = assert(service.create_envelope_from_template("conn-rw", request))
+                    test.is_false(res.success)
+                    test.is_false(res.retryable)
+                end
+            end)
+        end)
     end)
 end
 

@@ -7,10 +7,8 @@
 -- GET /log_entries?since=...&until=<poll_until>&is_overview=true&include[]=incidents
 -- (using pre-filter raw max_created_at and pinned poll_until so busy disallowed
 -- services and quiet periods advance cleanly without drift or offset shift),
--- exact backfill_since & default statuses parity with pull_incidents_keys,
 -- fail-closed config list parsing, non-retriable 400/422 DataError mapping,
--- fail-closed 10000 pagination boundary, malformed empty-ID row skipping,
--- and stably sorted reconcile.pull_keys.
+-- fail-closed 10000 pagination boundary, and malformed empty-ID row skipping.
 
 local ctx = require("ctx")
 local time = require("time")
@@ -371,13 +369,6 @@ local function clamp_lookback_since(hw: string, backfill_since: string): string
     return overlapped
 end
 
-local function sort_keys(keys: { { item_key: string, dedup_key: string } })
-    table.sort(keys, function(a, b)
-        if a.item_key ~= b.item_key then return a.item_key < b.item_key end
-        return a.dedup_key < b.dedup_key
-    end)
-end
-
 local function parse_incident_filters(config: { [string]: any }): ({ string }?, { string }?, { string }?, string?)
     local statuses, st_err = parse_csv_or_list(config.statuses, "config.statuses")
     if st_err then return nil, nil, nil, st_err end
@@ -649,107 +640,6 @@ function M.pull_incidents(req: any, deps: any?): (any?, error?)
     }, nil
 end
 
--- Dedicated reconciliation enumeration for pagerduty_incidents:
--- ALWAYS passes date_range="all" to GET /incidents with identical default statuses
--- and identical activity_norm >= backfill_since predicate as pull_incidents backfill.
-function M.pull_incidents_keys(req: any, deps: any?): (any?, error?)
-    local r = type(req) == "table" and (req :: { [string]: any }) or {}
-    local d = type(deps) == "table" and (deps :: { [string]: any }) or {}
-    local config = type(r.config) == "table" and (r.config :: { [string]: any }) or {}
-    local conn_id = resolve_connection_id(r, config, d)
-    if conn_id == "" then
-        return data_failure("invalid_config", "config.connection_id is required", false, "flow"), nil
-    end
-
-    local backfill_val, bf_err = parse_backfill_since(config)
-    if bf_err then
-        return data_failure("invalid_config", bf_err, false, "flow"), nil
-    end
-    local backfill_since = backfill_val :: string
-
-    local statuses, urgencies, service_ids, filt_err = parse_incident_filters(config)
-    if filt_err then
-        return data_failure("invalid_config", filt_err, false, "flow"), nil
-    end
-
-    local cursor = type(r.cursor) == "table" and (r.cursor :: { [string]: any }) or {}
-    local offset_val, off_err = parse_offset(cursor.offset)
-    if off_err then
-        return data_failure("invalid_config", off_err, false, "flow"), nil
-    end
-    local offset = offset_val :: number
-    local limit = clamp_limit(r.limit)
-    if offset + limit > MAX_PAGINATION_WINDOW then
-        return data_failure("provider_error", "PagerDuty pagination_limit_exceeded: offset + limit must be <= 10000", false, "flow"), nil
-    end
-
-    local svc = d.service or M._service
-    local res, err = svc.list_incidents(conn_id, {
-        statuses = statuses,
-        urgencies = urgencies,
-        service_ids = service_ids,
-        date_range = "all",
-        sort_by = "created_at:desc",
-        limit = limit,
-        offset = offset,
-    }, resolve_deadline(r), { include_cursor_meta = true })
-    if err then
-        return map_service_error(err)
-    end
-    if type(res) ~= "table" or res.success ~= true then
-        return failure_from_api(res, "list PagerDuty incident keys"), nil
-    end
-
-    local inc_list = type(res.incidents) == "table" and (res.incidents :: { any }) or {}
-    local raw_count = tonumber(res.raw_count) or #inc_list
-    local keys: { { item_key: string, dedup_key: string } } = {}
-    for _, inc in ipairs(inc_list) do
-        if type(inc) == "table" then
-            local it = inc :: { [string]: any }
-            local item = incident_to_item(it)
-            if item and incident_passes_backfill(it, backfill_since) then
-                keys[#keys + 1] = {
-                    item_key = tostring(item.item_key),
-                    dedup_key = tostring(item.dedup_key),
-                }
-            end
-        end
-    end
-    sort_keys(keys)
-
-    local has_more = res.more == true and raw_count > 0
-    if has_more then
-        local next_offset = offset + raw_count
-        if next_offset + limit > MAX_PAGINATION_WINDOW then
-            return data_failure(
-                "provider_error",
-                "PagerDuty pagination_limit_exceeded: reconcile key scan exceeds 10000 items",
-                false,
-                "flow"
-            ), nil
-        end
-        local out: { [string]: any } = {
-            success = true,
-            keys = keys,
-            next_cursor = { offset = next_offset },
-            has_more = true,
-            coverage = { mode = "delta" },
-        }
-        if #keys == 0 then
-            out.retry_after_ms = EMPTY_PAGE_RETRY_MS
-        end
-        return out, nil
-    end
-
-    return {
-        success = true,
-        keys = keys,
-        next_cursor = {},
-        has_more = false,
-        coverage = { mode = "delta" },
-    }, nil
-end
-
 function M.pull_oncalls(req: any, deps: any?): (any?, error?)
     local r = type(req) == "table" and (req :: { [string]: any }) or {}
     local d = type(deps) == "table" and (deps :: { [string]: any }) or {}
@@ -847,27 +737,6 @@ function M.pull_oncalls(req: any, deps: any?): (any?, error?)
         out.retry_after_ms = EMPTY_PAGE_RETRY_MS
     end
     return out, nil
-end
-
-function M.pull_oncalls_keys(req: any, deps: any?): (any?, error?)
-    local page, err = M.pull_oncalls(req, deps)
-    if err or type(page) ~= "table" then return page, err end
-    local pt = page :: { [string]: any }
-    if pt.success ~= true then return pt, nil end
-    local keys: { { item_key: string, dedup_key: string } } = {}
-    for _, item in ipairs(type(pt.items) == "table" and (pt.items :: { any }) or {}) do
-        if type(item) == "table" then
-            local it = item :: { [string]: any }
-            keys[#keys + 1] = {
-                item_key = tostring(it.item_key or ""),
-                dedup_key = tostring(it.dedup_key or ""),
-            }
-        end
-    end
-    sort_keys(keys)
-    pt.items = nil
-    pt.keys = keys
-    return pt, nil
 end
 
 return M

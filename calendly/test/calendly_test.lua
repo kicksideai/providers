@@ -15,6 +15,7 @@ local funcs = require("funcs")
 local json = require("json")
 local api = require("api")
 local service = require("service")
+local pull_core = require("pull_core")
 
 local function with_mocks(http_fn: any, comp_mock: any, contract_mock: any, fn: () -> ())
     local orig_http = api._http
@@ -518,6 +519,92 @@ local function define_tests()
                     test.eq(r.retryable, false)
                 end)
             end
+        end)
+        test.it("lists the caller's own events by default and keeps an explicitly requested user", function()
+            local me = "https://api.calendly.com/users/U-1"
+            local org = "https://api.calendly.com/organizations/ORG-1"
+            local seen: { string } = {}
+            local http = function(_m: string, url: string)
+                if url:find("/users/me", 1, true) then
+                    return { status_code = 200, url = url, body = json.encode({
+                        resource = { uri = me, current_organization = org },
+                    }) }, nil
+                end
+                seen[#seen + 1] = url
+                return { status_code = 200, url = url, body = '{"collection":[],"pagination":{"count":0}}' }, nil
+            end
+            with_mocks(http, make_comp_mock({ access_token = "cal-pat-member" }), nil, function()
+                local own, own_err = service.list_scheduled_events("conn-1", {})
+                test.is_nil(own_err)
+                test.eq(own.scope_uri, me)
+                test.is_nil((seen[#seen]:find("organization=", 1, true)))
+
+                local types, types_err = service.list_event_types("conn-1", {})
+                test.is_nil(types_err)
+                test.eq(types.scope_uri, me)
+
+                local other, other_err = service.list_scheduled_events("conn-1", {
+                    organization = org,
+                    user = "https://api.calendly.com/users/U-2",
+                })
+                test.is_nil(other_err)
+                test.not_nil((seen[#seen]:find("organization=", 1, true)))
+                test.not_nil(seen[#seen]:find("U%-2"), "requested user is sent")
+                test.eq(other.scope_uri, "https://api.calendly.com/users/U-2")
+            end)
+        end)
+
+        test.it("lists every event, event type and invitee for reconcile regardless of source filters", function()
+            local event_args: { any } = {}
+            local type_args: any = nil
+            local svc = {
+                list_scheduled_events = function(_cid: string, args: any)
+                    event_args[#event_args + 1] = args
+                    return { success = true, scope_uri = "https://api.calendly.com/users/U-1", events = {}, pagination = {} }, nil
+                end,
+                list_event_types = function(_cid: string, args: any)
+                    type_args = args
+                    return { success = true, scope_uri = "https://api.calendly.com/users/U-1", event_types = {}, pagination = {} }, nil
+                end,
+            }
+            local config = {
+                connection_id = "conn-1",
+                status = "active",
+                active = true,
+                min_start_time = "2026-01-01T00:00:00Z",
+                max_start_time = "2026-02-01T00:00:00Z",
+            }
+            local _, e1 = pull_core.pull_scheduled_events_keys({ config = config }, { service = svc })
+            local _, e2 = pull_core.pull_invitees_keys({ config = config }, { service = svc })
+            local _, e3 = pull_core.pull_event_types_keys({ config = config }, { service = svc })
+            test.is_nil(e1)
+            test.is_nil(e2)
+            test.is_nil(e3)
+            test.eq(#event_args, 2)
+            for _, args in ipairs(event_args) do
+                test.is_nil(args.min_start_time)
+                test.is_nil(args.max_start_time)
+                test.is_nil(args.status)
+            end
+            test.is_nil(type_args.active)
+        end)
+
+        test.it("reports a write that may have happened as non-retryable", function()
+            local conn = { access_token = "cal-pat-write" }
+            with_mocks(function()
+                return nil, errors.new({ kind = errors.TIMEOUT, message = "request timed out" })
+            end, nil, nil, function()
+                local _, post_err = api.create_scheduling_link(conn, { max_event_count = 1 })
+                test.eq(post_err:retryable(), false)
+                local _, get_err = api.get_current_user(conn)
+                test.eq(get_err:retryable(), true)
+            end)
+            with_mocks(function(_m: string, url: string)
+                return { status_code = 502, url = url, body = "bad gateway" }, nil
+            end, nil, nil, function()
+                local res = api.create_scheduling_link(conn, { max_event_count = 1 })
+                test.eq(res.retryable, false)
+            end)
         end)
     end)
 end

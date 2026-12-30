@@ -5,7 +5,7 @@ entries:
   - name: pull_core
     kind: library.lua
     meta:
-      comment: Shared kickside.data:pullable implementation for Grafana dashboards, Alertmanager alerts, and annotations with reconcile.pull_keys.
+      comment: Shared kickside.data:pullable implementation for Grafana dashboards, Alertmanager alerts, and annotations.
     source: file://pull_core.lua
     modules:
       - ctx
@@ -51,15 +51,6 @@ entries:
       comment: kickside.data:pullable.pull for the Grafana Alertmanager alerts automation source.
     source: file://pull.lua
     method: alerts
-    imports: *source_imports
-
-  - name: pull_alerts_keys
-    kind: function.lua
-    security: *source_security
-    meta:
-      comment: Keys-only Grafana alerts listing used by Data Sync reconcile.
-    source: file://pull.lua
-    method: alerts_keys
     imports: *source_imports
 
   - name: pull_annotations
@@ -151,7 +142,7 @@ entries:
     meta:
       title: Grafana Alerts
       icon: tabler:bell-ringing
-      comment: Pull active Grafana Alertmanager v2 alerts with deterministic source_version and reconcile.pull_keys.
+      comment: Pull active Grafana Alertmanager v2 alerts with deterministic source_version.
       provider: grafana
       group: Observability
       class: [kickside.observability, kickside.alerts]
@@ -169,8 +160,6 @@ entries:
       comment: Sync active Grafana Alertmanager v2 alerts into incident tables, Dashboards, or Workflows.
       icon: tabler:bell-ringing
     binding: kickside.grafana.source:alerts_source
-    reconcile:
-      pull_keys: kickside.grafana.source:pull_alerts_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker

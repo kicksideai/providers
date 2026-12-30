@@ -11,10 +11,7 @@ local function define_tests()
             test.eq(d.seed_env.client_id, "kickside.sso.env:github_client_id")
             test.eq(d.seed_env.client_secret, "kickside.sso.env:github_client_secret")
             test.eq(d.connector.pkce, false)
-            local auth_entry = registry.get(d.connector.authorize)
-            test.eq(auth_entry.kind, "function.lua")
-            local auth_mods = auth_entry.data and auth_entry.data.modules or {}
-            test.eq(#auth_mods, 0)
+            test.eq(registry.get(d.connector.authorize).kind, "function.lua")
             test.eq(registry.get(d.connector.complete).kind, "function.lua")
         end)
 

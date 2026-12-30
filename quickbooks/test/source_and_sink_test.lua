@@ -229,12 +229,13 @@ local function define_tests()
             test.eq(p1.items[1].source_version, "2026-12-29T17:00:00.000000000Z|0000000000000000")
             test.eq(p1.items[2].item_key, "quickbooks:" .. REALM_ID .. ":qbo_invoices:10")
             test.eq(p1.items[2].source_version, "2026-12-29T17:00:00.000000000Z|0000000000000000")
-            test.eq(p1.next_cursor.start_position, 3)
+            test.eq(p1.next_cursor.query_watermark, "2026-12-29T17:00:00.000000000Z")
+            test.eq(p1.next_cursor.start_position, 1)
             test.eq(p1.next_cursor.scan_seen_at_max["10"], "0")
             -- Assert second-precision WHERE timestamp (NO .987654321 or .000000000 in WHERE)
             test.is_true(seen_queries[1]:find("WHERE MetaData.LastUpdatedTime >= '2026-12-29T16:00:00Z'", 1, true) ~= nil)
 
-            -- Page 2 drains STARTPOSITION 3 -> emits same-second SyncToken 0 -> 1 update with strictly greater source_version & distinct dedup_key!
+            -- Page 2 continues from the last timestamp read -> emits same-second SyncToken 0 -> 1 update with strictly greater source_version & distinct dedup_key!
             local p2, p2_err = pull_core.pull("qbo_invoices", {
                 cursor = p1.next_cursor,
                 limit = 5,
@@ -252,7 +253,8 @@ local function define_tests()
             test.eq(p2.next_cursor.seen_at_wm["9"], "0")
             test.eq(p2.next_cursor.seen_at_wm["10"], "1")
             test.is_nil(p2.next_cursor.start_position)
-            test.is_true(seen_queries[2]:find("STARTPOSITION 3 MAXRESULTS 5", 1, true) ~= nil)
+            test.is_true(seen_queries[2]:find(">= '2026-12-29T17:00:00Z'", 1, true) ~= nil)
+            test.is_true(seen_queries[2]:find("STARTPOSITION 1 MAXRESULTS 5", 1, true) ~= nil)
 
             -- Poll 3 (incremental poll from finalized cursor) uses second-precision WHERE watermark >= 17:00:00Z!
             local p3, p3_err = pull_core.pull("qbo_invoices", {
@@ -319,7 +321,8 @@ local function define_tests()
             test.eq(#tp1.items, 2)
             test.eq(tp1.items[1].payload.id, "1")
             test.eq(tp1.items[2].payload.id, "5")
-            test.eq(tp1.next_cursor.start_position, 3)
+            test.eq(tp1.next_cursor.query_watermark, "2026-04-01T10:00:01.000000000Z")
+            test.eq(tp1.next_cursor.start_position, 1)
 
             local tp2, te2 = pull_core.pull("qbo_invoices", { cursor = tp1.next_cursor, limit = 2, config = { connection_id = "c1" } })
             test.is_nil(te2)
@@ -327,8 +330,8 @@ local function define_tests()
             test.is_true(tp2.has_more)
             test.eq(#tp2.items, 1)
             test.eq(tp2.items[1].payload.id, "2") -- Id=2 emitted despite 2 < 5; Id=5 page-shift dup skipped!
-            test.eq(tp2.next_cursor.start_position, 5)
-            test.is_true(tie_queries[2]:find("STARTPOSITION 3 MAXRESULTS 2", 1, true) ~= nil)
+            test.eq(tp2.next_cursor.start_position, 3)
+            test.is_true(tie_queries[2]:find("STARTPOSITION 1 MAXRESULTS 2", 1, true) ~= nil)
 
             local tp3, te3 = pull_core.pull("qbo_invoices", { cursor = tp2.next_cursor, limit = 2, config = { connection_id = "c1" } })
             test.is_nil(te3)
@@ -714,6 +717,119 @@ local function define_tests()
             api._http = saved_http
             api._capacity = saved_cap
             service._component = saved_cmp
+        end)
+
+        local function with_company(access_mode: string, handler: (string, string, any) -> (any?, error?), fn: () -> ())
+            local saved_http = api._http
+            local saved_cap = api._capacity
+            local saved_cmp = service._component
+            api._capacity = stub_capacity()
+            service._component = mock_component_snapshot({
+                realm_id = REALM_ID,
+                environment = "production",
+                access_token = TEST_TOKEN,
+                access_mode = access_mode,
+            })
+            api._http = { request = handler }
+            local ok, err = pcall(fn)
+            api._http = saved_http
+            api._capacity = saved_cap
+            service._component = saved_cmp
+            if not ok then error(err) end
+        end
+
+        test.it("includes inactive customers in the delta and the reconcile listing", function()
+            local queries: { string } = {}
+            with_company("read_only", function(_method: string, url: string)
+                queries[#queries + 1] = url_decode(assert(url:match("[?&]query=([^&]+)")))
+                return { status_code = 200, url = url, body = '{"QueryResponse":{}}' }, nil
+            end, function()
+                assert(pull_core.pull("qbo_customers", { config = { connection_id = "c1" } }))
+                assert(pull_core.pull_keys("qbo_customers", { config = { connection_id = "c1" } }))
+            end)
+            test.eq(#queries, 2)
+            for _, q in ipairs(queries) do
+                test.is_true(q:find("Active IN (true, false)", 1, true) ~= nil, q)
+            end
+        end)
+
+        test.it("lists records older than backfill_since for reconcile", function()
+            local queries: { string } = {}
+            with_company("read_only", function(_method: string, url: string)
+                queries[#queries + 1] = url_decode(assert(url:match("[?&]query=([^&]+)")))
+                return { status_code = 200, url = url, body = '{"QueryResponse":{}}' }, nil
+            end, function()
+                assert(pull_core.pull_keys("qbo_invoices", { config = { connection_id = "c1", backfill_since = "2026-01-01T00:00:00Z" } }))
+            end)
+            test.is_nil((queries[1]:find("WHERE", 1, true)), queries[1])
+        end)
+
+        test.it("reads every row when a row changes between delta pages", function()
+            local rows: { { id: string, at: string } } = {}
+            for i = 1, 5 do rows[i] = { id = tostring(i), at = "2026-03-01T10:00:0" .. tostring(i) .. "Z" } end
+            with_company("read_only", function(_method: string, url: string)
+                local q = url_decode(assert(url:match("[?&]query=([^&]+)")))
+                local bound = q:match("LastUpdatedTime >= '([^']+)'") or ""
+                local start = tonumber(q:match("STARTPOSITION (%d+)")) :: number
+                local max = tonumber(q:match("MAXRESULTS (%d+)")) :: number
+                local window: { any } = {}
+                for _, row in ipairs(rows) do
+                    if row.at >= bound then
+                        window[#window + 1] = { Id = row.id, SyncToken = "0", MetaData = { LastUpdatedTime = row.at } }
+                    end
+                end
+                table.sort(window, function(a: any, b: any): boolean return a.MetaData.LastUpdatedTime < b.MetaData.LastUpdatedTime end)
+                local page: { any } = {}
+                for i = start, math.min(#window, start + max - 1) do page[#page + 1] = window[i] end
+                local body = #page > 0 and { QueryResponse = { Invoice = page } } or { QueryResponse = {} }
+                return { status_code = 200, url = url, body = json.encode(body) }, nil
+            end, function()
+                local seen: { [string]: boolean } = {}
+                local cursor: any = nil
+                local pages = 0
+                repeat
+                    local page = assert(pull_core.pull("qbo_invoices", { cursor = cursor, limit = 2, config = { connection_id = "c1" } }))
+                    test.is_true(page.success)
+                    for _, item in ipairs(page.items) do seen[item.item_key] = true end
+                    cursor = page.next_cursor
+                    pages = pages + 1
+                    if pages == 1 then rows[1].at = "2026-03-01T10:00:09Z" end
+                until page.has_more ~= true or pages > 20
+                for i = 1, 5 do
+                    test.is_true(seen["quickbooks:" .. REALM_ID .. ":qbo_invoices:" .. tostring(i)] == true, "missing row " .. tostring(i))
+                end
+            end)
+        end)
+
+        test.it("reports an unanswered invoice or payment write as not retryable", function()
+            local reply: any = nil
+            with_company("read_write", function(_method: string, url: string)
+                if reply then
+                    return { status_code = reply.status_code, url = url, body = reply.body }, nil
+                end
+                return nil, errors.new({ kind = errors.UNAVAILABLE, retryable = true, message = "connection reset" })
+            end, function()
+                local writes = {
+                    function() return service.create_invoice("c1", { customer_id = "10", lines = { { amount = 100 } }, confirm = true }) end,
+                    function() return service.record_payment("c1", { customer_id = "10", total_amt = 100, confirm = true }) end,
+                }
+                for _, write in ipairs(writes) do
+                    reply = nil
+                    local _, err = write()
+                    test.not_nil(err)
+                    test.is_false((err :: any):retryable())
+                    for _, answer in ipairs({
+                        { status_code = 503, body = "unavailable" },
+                        { status_code = 200, body = "" },
+                        { status_code = 200, body = "{}" },
+                    }) do
+                        reply = answer
+                        local res = assert(write())
+                        test.is_false(res.success)
+                        test.is_false(res.retryable)
+                    end
+                end
+            end)
         end)
     end)
 end

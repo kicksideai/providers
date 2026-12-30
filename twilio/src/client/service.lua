@@ -95,6 +95,13 @@ local function invalid_shape(status: any, expected: string): { [string]: any }
     }
 end
 
+-- An unreadable success answer to a write leaves the write possibly applied.
+local function unconfirmed_write(status: any, expected: string): { [string]: any }
+    local res = invalid_shape(status, expected)
+    res.retryable = false
+    return res
+end
+
 -- Accepts YYYY-MM-DD or RFC3339 timestamps for Twilio DateSent/StartTime filters,
 -- normalizing to YYYY-MM-DD (Twilio's REST API filter format).
 local function normalize_date_filter(raw: any, label: string): (string?, error?)
@@ -403,6 +410,26 @@ end
 function M.test_connection(connection_id: any, deadline: string?): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
+    -- Standard API keys cannot read /Accounts, so a key is probed on Messages.
+    if conn.auth_method == "api_key" then
+        local listed, l_err = M._api.list_messages(conn, { page_size = 1 }, deadline)
+        if not listed then return nil, l_err end
+        if not listed.success then
+            return { success = false, error = tostring(listed.error or "Twilio test_connection failed") }, nil
+        end
+        local page = type(listed.data) == "table" and (listed.data :: { [string]: any }) or nil
+        if not page or not is_json_array(page.messages) then
+            return { success = false, error = "Twilio API returned unexpected response shape for message list check" }, nil
+        end
+        return {
+            success = true,
+            details = {
+                account_sid = conn.account_sid,
+                auth_method = conn.auth_method,
+                access_mode = conn.access_mode,
+            },
+        }, nil
+    end
     local res, r_err = M._api.get_account(conn, deadline)
     if not res then return nil, r_err end
     if not res.success then
@@ -1018,7 +1045,11 @@ function M.send_sms(connection_id: any, args: any, deadline: string?): (any?, er
     if trim(body_str) == "" then
         return nil, invalid("body must not be empty")
     end
-    if #body_str > MAX_SMS_BODY_LENGTH then
+    local body_chars = utf8.len(body_str)
+    if not body_chars then
+        return nil, invalid("body must be valid UTF-8")
+    end
+    if body_chars > MAX_SMS_BODY_LENGTH then
         return nil, invalid("body exceeds maximum length of " .. tostring(MAX_SMS_BODY_LENGTH) .. " characters")
     end
 
@@ -1069,7 +1100,7 @@ function M.send_sms(connection_id: any, args: any, deadline: string?): (any?, er
 
     local projected = project_message(res.data)
     if not projected then
-        return invalid_shape(res.status_code, "Twilio sent message object"), nil
+        return unconfirmed_write(res.status_code, "Twilio sent message object"), nil
     end
     return {
         success = true,
@@ -1128,7 +1159,7 @@ function M.start_verification(connection_id: any, args: any, deadline: string?):
 
     local data = type(res.data) == "table" and (res.data :: { [string]: any }) or nil
     if not data or trim(data.sid) == "" then
-        return invalid_shape(res.status_code, "Twilio Verify verification object"), nil
+        return unconfirmed_write(res.status_code, "Twilio Verify verification object"), nil
     end
     return {
         success = true,
@@ -1196,7 +1227,7 @@ function M.check_verification(connection_id: any, args: any, deadline: string?):
 
     local data = type(res.data) == "table" and (res.data :: { [string]: any }) or nil
     if not data or trim(data.status) == "" then
-        return invalid_shape(res.status_code, "Twilio Verify verification check object"), nil
+        return unconfirmed_write(res.status_code, "Twilio Verify verification check object"), nil
     end
     return {
         success = true,
@@ -1241,7 +1272,7 @@ function M.cancel_call(connection_id: any, args: any, deadline: string?): (any?,
 
     local projected = project_call(res.data)
     if not projected then
-        return invalid_shape(res.status_code, "Twilio updated call object"), nil
+        return unconfirmed_write(res.status_code, "Twilio updated call object"), nil
     end
     return {
         success = true,

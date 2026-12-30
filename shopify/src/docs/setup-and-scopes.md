@@ -2,7 +2,7 @@
 
 # Shopify Custom App Setup and Scopes
 
-`kickside/shopify` connects to your store's Shopify Admin REST API (`2025-01`) using a **Shopify Custom App** Admin API access token (`shpat_...`) and an optional webhook signing secret (`shpss_...`).
+`kickside/shopify` connects to your store's Shopify Admin REST API (`2026-10`) using a **Shopify Custom App** Admin API access token (`shpat_...`) and an optional webhook signing secret (`shpss_...`).
 
 ## 1. Create a Custom App in Shopify Admin
 
@@ -37,4 +37,4 @@
    - **Access mode:** Keep `read_only` unless enabling approval-gated writes or the PIM catalog sink.
    - **Max refund amount guardrail:** Maximum single-refund amount in shop currency units (default `500`).
    - **Webhook signing secret (Advanced):** Copy the webhook signing secret (`shpss_...`) from **Settings → Notifications → Webhooks** if downstream KickSide flows verify inbound webhooks via `kickside.shopify:client.verify_webhook_hmac`.
-3. Click **Test connection** to verify `GET /admin/api/2025-01/shop.json` and run **Discover resources** to list store locations and collections.
+3. Click **Test connection** to verify `GET /admin/api/2026-10/shop.json` and run **Discover resources** to list store locations and collections.

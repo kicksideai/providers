@@ -163,6 +163,9 @@ local function raw_request(
         headers["Content-Type"] = "application/json"
     end
 
+    -- A failed write may have reached Intercom, so only reads are retryable.
+    local read = method == "GET" or path:sub(-7) == "/search"
+
     local reply, req_err = M._http.request(method, safe_url :: string, opts)
     if req_err then
         if errors.is(req_err, errors.PERMISSION_DENIED) then
@@ -171,11 +174,11 @@ local function raw_request(
         return nil, errors.new({
             kind = errors.UNAVAILABLE,
             message = "Intercom transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-            retryable = true,
+            retryable = read,
         })
     end
     if not reply then
-        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Intercom returned no response", retryable = true })
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Intercom returned no response", retryable = read })
     end
 
     local status = math.floor(tonumber(reply.status_code) or 0)
@@ -206,7 +209,7 @@ local function raw_request(
             error_code = "response_too_large",
             error_kind = "invalid_response",
             error = "Intercom response body exceeds 10 MiB limit",
-            retryable = true,
+            retryable = read,
         }, nil
     end
 
@@ -218,7 +221,7 @@ local function raw_request(
             error_kind = "server_error",
             error = "Intercom API server error (HTTP " .. tostring(status) .. ")",
             details = "[5xx response body redacted]",
-            retryable = true,
+            retryable = read,
         }, nil
     end
 
@@ -248,7 +251,7 @@ local function raw_request(
                 error_kind = "invalid_response",
                 error = msg,
                 message = msg,
-                retryable = true,
+                retryable = read,
             }, nil
         end
         return { success = true, status_code = status, data = parsed }, nil

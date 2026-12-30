@@ -13,7 +13,7 @@ Connect your Grafana instance (Grafana Cloud or self-hosted HTTPS Grafana v11/v1
   - `grafana_reader` and `preset.reader`: 8 read-only observability tools (`state.read`).
   - `grafana_responder` and `preset.responder`: 8 read tools + 2 approval-gated incident response actions (`grafana_create_annotation`, `grafana_create_silence`).
   - `grafana_operator` and `preset.operator`: full read access + all 3 approval-gated write tools including `grafana_expire_silence`.
-- **Pullable Automation Sources (`kickside.grafana.source`):** Complete-pass `grafana_dashboards` and `grafana_alerts` sources plus incremental millisecond-watermark `grafana_annotations`, all with `reconcile.pull_keys`.
+- **Pullable Automation Sources (`kickside.grafana.source`):** Complete-pass `grafana_dashboards` and `grafana_alerts` sources plus incremental millisecond-watermark `grafana_annotations`; dashboards and annotations declare `reconcile.pull_keys`.
 - **Writable Annotation Sink (`kickside.grafana.sink:grafana_annotation`):** `at_most_once` writable sink for posting Grafana deployment and incident annotations with strict `dest_ref` parity `noop` idempotency.
 - **Built-in documentation (`kickside.grafana.docs`):** Publishes guides under `connectors/grafana/` covering setup, the security and trust boundary model, and observability sync and webhook integration.
 

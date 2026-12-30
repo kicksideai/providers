@@ -119,6 +119,43 @@ local function define_tests()
             end
         end)
 
+        test.it("waits for the documented ratelimit-reset seconds after a 429", function()
+            with_mocks({ api_token = "test-pd-token", access_mode = "read_only" }, function(_method, url)
+                return { status_code = 429, url = url, headers = { ["ratelimit-limit"] = "960", ["ratelimit-remaining"] = "0", ["ratelimit-reset"] = "20" }, body = '{"error":{"message":"Rate Limit Exceeded","code":2020}}' }, nil
+            end, function()
+                local res = assert(api.get_abilities({ api_token = "test-pd-token" }))
+                test.eq(res.retry_after_ms, 20000)
+            end)
+        end)
+
+        test.it("never retries a write the server may have applied", function()
+            local cfg = { api_token = "test-pd-token", from_email = "a@example.com", access_mode = "read_write" }
+            local args = { incident_id = "INC1", content = "Note" }
+            with_mocks(cfg, function(_method, url)
+                return { status_code = 502, url = url, body = "" }, nil
+            end, function()
+                test.is_false(assert(service.add_incident_note("conn-pd-1", args)).retryable)
+                test.is_true(assert(service.list_users("conn-pd-1", {})).retryable)
+            end)
+            for _, body in ipairs({ "", "<html></html>", "[]", "{}" }) do
+                with_mocks(cfg, function(_method, url)
+                    return { status_code = 201, url = url, body = body }, nil
+                end, function()
+                    local res = assert(service.add_incident_note("conn-pd-1", args))
+                    test.is_false(res.success, body)
+                    test.is_false(res.retryable, body)
+                end)
+            end
+            with_mocks(cfg, function()
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "connection reset" })
+            end, function()
+                local _, w_err = service.add_incident_note("conn-pd-1", args)
+                test.is_false(w_err:retryable())
+                local _, r_err = service.list_users("conn-pd-1", {})
+                test.is_true(r_err:retryable())
+            end)
+        end)
+
         test.it("verifies test_connection via GET /abilities with Token auth and Accept v2 header", function()
             local seen_auth: string? = nil
             local seen_accept: string? = nil

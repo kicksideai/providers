@@ -5,17 +5,17 @@
 
 ### `zoom_meetings`
 
-Paginates `GET /v2/users/{userId}/meetings` in a complete pass (`coverage.mode = "complete"` with stable `pass_key`, `scope_key`, and `final = true` on the final page) and implements `reconcile.pull_keys` (`pull_meetings_keys`). Recurring meeting occurrences that reuse the same numeric meeting `id` are disambiguated in `item_key` using their unique `uuid` (`zoom:<user_id>:meeting:<id>:<uuid>`). Each emitted item carries a fixed-width UTC RFC3339NANO timestamp paired with a deterministic content fingerprint in `source_version` so schedule or topic edits emit updated versions cleanly.
+Paginates `GET /v2/users/{userId}/meetings` in a complete pass (`coverage.mode = "complete"` with stable `pass_key`, `scope_key`, and `final = true` on the final page). Zoom lists only unexpired meetings, so this source has no reconcile listing. Recurring meeting occurrences that reuse the same numeric meeting `id` are disambiguated in `item_key` using their unique `uuid` (`zoom:<user_id>:meeting:<id>:<uuid>`). Each emitted item carries a fixed-width UTC RFC3339NANO timestamp paired with a deterministic content fingerprint in `source_version` so schedule or topic edits emit updated versions cleanly.
 
 ### `zoom_recordings` (Automatic 30-Day Multi-Window Chunking & 72-Hour Trailing Lookback)
 
 Zoom restricts `GET /v2/users/{userId}/recordings` to a maximum of 30 inclusive calendar days (`[from, from + 29 days]`). `zoom_recordings` automatically chunks arbitrary backfill spans (`backfill_since` to today UTC) into consecutive 30-day windows, draining every `next_page_token` page within each window before advancing to the next chunk.
 
-Because Zoom cloud transcripts often finish processing hours after a meeting's `start_time` (even after later meetings have already completed), incremental polls re-scan a bounded **72-hour (3-day) trailing lookback window** before `watermark_ts` while keeping a bounded `seen_at_wm` map of `recording_key -> source_version` pruned to `[watermark_ts - 72h, watermark_ts]`. Unchanged recordings within the lookback window are deduplicated and skipped, while any meeting whose `recording_files` or completed transcript (`file_type = "TRANSCRIPT"` or `"CC"`, `recording_type = "audio_transcript"`) changes produces a new version fingerprint and re-emits automatically. `reconcile.pull_keys` (`pull_recordings_keys`) chunks the same windows for reconciliation.
+Because Zoom cloud transcripts often finish processing hours after a meeting's `start_time` (even after later meetings have already completed), incremental polls re-scan a bounded **72-hour (3-day) trailing lookback window** before `watermark_ts` while keeping a bounded `seen_at_wm` map of `recording_key -> source_version` pruned to `[watermark_ts - 72h, watermark_ts]`. Unchanged recordings within the lookback window are deduplicated and skipped, while any meeting whose `recording_files` or completed transcript (`file_type = "TRANSCRIPT"` or `"CC"`, `recording_type = "audio_transcript"`) changes produces a new version fingerprint and re-emits automatically. Recordings can only be listed in month-long date ranges, so this source has no reconcile listing.
 
 ### `zoom_users`
 
-Paginates `GET /v2/users` in a complete pass with `reconcile.pull_keys` (`pull_users_keys`) and fixed-width UTC RFC3339NANO plus metadata fingerprint versioning.
+Paginates `GET /v2/users` in a complete pass with `reconcile.pull_keys` (`pull_users_keys`, covering active, inactive and pending users) and fixed-width UTC RFC3339NANO plus metadata fingerprint versioning.
 
 ## Writable Sink (`kickside.data:writable`)
 

@@ -1,7 +1,9 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
--- Shared pull implementation conforming strictly to kickside.data:pullable and
--- reconcile.pull_keys for all 4 Shopify automation sources:
--- orders, products, inventory_levels, and sales_summary.
+-- Shared pull implementation conforming strictly to kickside.data:pullable for
+-- all 4 Shopify automation sources: orders, products, inventory_levels, and
+-- sales_summary. Products and inventory levels also declare reconcile.pull_keys;
+-- Shopify hides orders older than 60 days, so neither orders nor the sales
+-- summary built from them has a complete listing.
 
 local ctx = require("ctx")
 local service = require("service")
@@ -78,6 +80,12 @@ local function classify_api_failure(res: any, fallback: string): { [string]: any
         return data_error("provider_unavailable", msg, true, "provider", nil, retry_ms)
     end
     return data_error("provider_error", msg, false, "provider", nil, nil)
+end
+
+-- Capacity-scoped RATE_LIMITED stays a typed error so the engine waits on it.
+local function service_failure(err: error): (any?, error?)
+    if errors.is(err, errors.RATE_LIMITED) then return nil, err end
+    return classify_error(err), nil
 end
 
 -- Ambient component_id precedence:
@@ -184,7 +192,7 @@ local function to_keys_page(page: { [string]: any }): { [string]: any }
     return out
 end
 
-function M.pull(kind: string, req: any, deps: any?): ({ [string]: any }, error?)
+function M.pull(kind: string, req: any, deps: any?): (any?, error?)
     local config, cursor, limit, cid, deadline, parse_err = parse_request(req, deps)
     if parse_err then return parse_err, nil end
     if not cid then
@@ -198,7 +206,7 @@ function M.pull(kind: string, req: any, deps: any?): ({ [string]: any }, error?)
             created_at_max = config.created_at_max,
             max_pages = config.max_pages,
         }, deadline)
-        if not res then return classify_error(err :: error), nil end
+        if not res then return service_failure(err :: error) end
         if not res.success then return classify_api_failure(res, "Failed to pull Shopify sales summary"), nil end
 
         local is_truncated = res.truncated == true
@@ -270,7 +278,7 @@ function M.pull(kind: string, req: any, deps: any?): ({ [string]: any }, error?)
         return data_error("invalid_config", "Unknown Shopify source: " .. tostring(kind), false, "flow", nil, nil), nil
     end
 
-    if not res then return classify_error(err :: error), nil end
+    if not res then return service_failure(err :: error) end
     if not res.success then return classify_api_failure(res, "Failed to pull Shopify " .. kind), nil end
 
     local raw_rows = type(res[rows_key]) == "table" and (res[rows_key] :: { any }) or {}
@@ -322,9 +330,21 @@ function M.pull(kind: string, req: any, deps: any?): ({ [string]: any }, error?)
     return out, nil
 end
 
-function M.pull_keys(kind: string, req: any, deps: any?): ({ [string]: any }, error?)
-    local page = M.pull(kind, req, deps)
-    return to_keys_page(page), nil
+local KEYED_KINDS: { [string]: boolean } = { products = true, inventory_levels = true }
+
+-- Reconcile deletes everything this listing omits, so it applies no filter.
+function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
+    if not KEYED_KINDS[kind] then
+        return data_error("invalid_config", "Unknown Shopify reconcile source: " .. tostring(kind), false, "flow", nil, nil), nil
+    end
+    local r = type(req) == "table" and (req :: { [string]: any }) or {}
+    local config = type(r.config) == "table" and (r.config :: { [string]: any }) or {}
+    local request: { [string]: any } = {}
+    for k, v in pairs(r) do request[k] = v end
+    request.config = { connection_id = config.connection_id }
+    local page, err = M.pull(kind, request, deps)
+    if err then return nil, err end
+    return to_keys_page(page :: { [string]: any }), nil
 end
 
 return M

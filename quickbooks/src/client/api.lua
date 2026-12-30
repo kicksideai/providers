@@ -39,6 +39,7 @@ local ENTITY_PATH_MAP: { [string]: string } = {
 type RequestOpts = {
     content_type?: string,
     extra_headers?: { [string]: string },
+    unrepeatable?: boolean,
 }
 
 local function clamp_timeout_seconds(v: any): number
@@ -273,6 +274,8 @@ local function send_request(
 
     local secrets: { string } = {}
     local ro = req_opts or {}
+    -- An unrepeatable write is not retryable once the request is sent: it may have been applied.
+    local retry_safe = ro.unrepeatable ~= true
 
     local encoded_body: string? = nil
     if body ~= nil then
@@ -331,11 +334,11 @@ local function send_request(
             return nil, errors.new({
                 kind = errors.UNAVAILABLE,
                 message = "QuickBooks transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-                retryable = true,
+                retryable = retry_safe,
             })
         end
         if not reply then
-            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "QuickBooks returned no response", retryable = true })
+            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "QuickBooks returned no response", retryable = retry_safe })
         end
         local sec_err = verify_reply_origin_and_redirect(reply, safe_url :: string)
         if sec_err then return nil, sec_err end
@@ -387,7 +390,7 @@ local function send_request(
                 status_code = status,
                 error = err_msg,
                 details = safe_details,
-                retryable = true,
+                retryable = retry_safe,
             }, nil
         end
 
@@ -399,7 +402,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "QuickBooks API returned an empty response body (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = retry_safe,
                 }, nil
             end
             if trimmed:sub(1, 1) ~= "{" then
@@ -408,7 +411,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "QuickBooks API returned non-object JSON response (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = retry_safe,
                 }, nil
             end
             local decoded, dec_err = json.decode(trimmed)
@@ -418,7 +421,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "QuickBooks API returned malformed JSON response (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = retry_safe,
                 }, nil
             end
             return {
@@ -487,7 +490,9 @@ function M.create_entity(conn: any, entity: string, payload: { [string]: any }, 
     if not seg then
         return nil, errors.new({ kind = errors.INVALID, message = "Unsupported QuickBooks entity: " .. tostring(entity) })
     end
-    return send_request(conn, "POST", seg, nil, payload, deadline)
+    -- A repeated POST books a second invoice or payment.
+    local unrepeatable = entity == "Invoice" or entity == "Payment"
+    return send_request(conn, "POST", seg, nil, payload, deadline, { unrepeatable = unrepeatable })
 end
 
 function M.update_entity(conn: any, entity: string, payload: { [string]: any }, deadline: string?): (any?, error?)

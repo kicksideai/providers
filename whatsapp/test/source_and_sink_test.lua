@@ -391,6 +391,24 @@ local function define_tests()
             test.eq(k1.keys[1].item_key, p1.items[1].item_key)
             test.eq(k1.keys[1].dedup_key, p1.items[1].dedup_key)
 
+            -- The reconcile listing ignores source filters.
+            local key_url = ""
+            local paged = api._http
+            api._http = {
+                request = function(_m: string, url: string)
+                    key_url = url
+                    return { status_code = 200, url = url, body = '{"data":[]}' }, nil
+                end,
+            }
+            local all = pull_core.pull_templates_keys({
+                config = { connection_id = "c1", status = "APPROVED", category = "UTILITY", language = "en_US" },
+            })
+            api._http = paged
+            test.is_true(all.success)
+            test.is_nil(key_url:find("status=", 1, true))
+            test.is_nil(key_url:find("category=", 1, true))
+            test.is_nil(key_url:find("language=", 1, true))
+
             -- Non-advancing cursor guard fails cleanly instead of looping
             api._http = {
                 request = function(_m: string, url: string)
@@ -727,8 +745,8 @@ local function define_tests()
             -- 2. Real reconcile pull_keys function.lua entrypoint under least-privilege scope
             local lp_funcs = funcs.new():with_scope(lp_scope)
             local keys_res, keys_err = lp_funcs:call("kickside.whatsapp.source:pull_templates_keys", {
-                cursor = nil,
-                config = { connection_id = conn_id, status = "NOT_A_REAL_STATUS" },
+                cursor = { after = 7 },
+                config = { connection_id = conn_id },
                 component_id = conn_id,
             })
             test.is_nil(keys_err)

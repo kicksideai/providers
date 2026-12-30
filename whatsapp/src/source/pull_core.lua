@@ -303,6 +303,8 @@ function M.pull_templates(req: any, deps: any?): (any?, error?)
     return out, nil
 end
 
+-- The reconcile listing covers every template: source filters are left out
+-- because the destination deletes any delivered template the listing omits.
 function M.pull_templates_keys(req: any, deps: any?): (any?, error?)
     local r = type(req) == "table" and (req :: { [string]: any }) or {}
     local d = type(deps) == "table" and (deps :: { [string]: any }) or {}
@@ -317,9 +319,6 @@ function M.pull_templates_keys(req: any, deps: any?): (any?, error?)
 
     local svc = d.service or M._service
     local res, err = svc.list_templates(conn_id, {
-        status = config.status,
-        category = config.category,
-        language = config.language,
         limit = clamp_limit(r.limit),
         after = cur_after,
     }, resolve_deadline(r))

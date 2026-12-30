@@ -327,23 +327,23 @@ function M.discover_resources(connection_id: any, deadline: string?): (any?, err
     end
 
     if conn.allowed_buckets[conn.default_bucket] then
-        local res = M._api.list_objects_v2(conn, {
+        local res, r_err = M._api.list_objects_v2(conn, {
             bucket = conn.default_bucket,
             prefix = conn.allowed_prefix,
             delimiter = "/",
             max_keys = 50,
         }, deadline)
-        if res and res.success then
-            for _, p in ipairs(res.common_prefixes or {}) do
-                resources[#resources + 1] = {
-                    type = "s3_prefix",
-                    id = conn.default_bucket .. "/" .. p,
-                    name = p,
-                    bucket = conn.default_bucket,
-                    prefix = p,
-                    selectable = true,
-                }
-            end
+        if not res then return nil, r_err end
+        if not res.success then return { success = false, error = res.error }, nil end
+        for _, p in ipairs(res.common_prefixes or {}) do
+            resources[#resources + 1] = {
+                type = "s3_prefix",
+                id = conn.default_bucket .. "/" .. p,
+                name = p,
+                bucket = conn.default_bucket,
+                prefix = p,
+                selectable = true,
+            }
         end
     end
 

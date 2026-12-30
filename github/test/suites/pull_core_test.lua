@@ -104,7 +104,7 @@ local function define_tests()
             test.eq(#page1.items, 0)
             test.is_true(page1.has_more)
             test.eq(page1.retry_after_ms, 0)
-            test.eq(page1.next_cursor.max_seen, "2026-01-05T00:00:00Z")
+            test.eq(page1.next_cursor.since, "2026-01-05T00:00:00Z")
 
             -- Last page without Link rel="next" does not emit has_more=true even when #rows == limit.
             tp.list_issues = function(): any
@@ -130,6 +130,83 @@ local function define_tests()
             }, nil, { transport = fake_transport(mixed_rows), component_id = "conn" })
             test.is_true(page3.success)
             test.eq(page3.next_cursor.since, "2026-01-05T00:00:00Z")
+        end)
+
+        -- Repository issues served as GitHub serves them: since is inclusive, ordered and paged per request.
+        local function repository(issues: { any }, seen: any?): any
+            return {
+                connect = function(): (any, any?) return { token = "t" }, nil end,
+                list_issues = function(_conn: any, _owner: string, _repo: string, query: any): any
+                    if seen then seen[#seen + 1] = query end
+                    local matching: { any } = {}
+                    for _, issue in ipairs(issues) do
+                        if query.since == nil or issue.updated_at >= query.since then matching[#matching + 1] = issue end
+                    end
+                    local field = query.sort .. "_at"
+                    table.sort(matching, function(a: any, b: any): boolean
+                        if a[field] ~= b[field] then return a[field] < b[field] end
+                        return a.number < b.number
+                    end)
+                    local rows: { any } = {}
+                    local first = (query.page - 1) * query.per_page + 1
+                    for i = first, math.min(#matching, first + query.per_page - 1) do rows[#rows + 1] = matching[i] end
+                    local more = first + query.per_page <= #matching
+                    return { success = true, data = rows, headers = { Link = more and 'rel="next"' or "" } }
+                end,
+                has_next_page = function(headers: any): boolean return headers.Link == 'rel="next"' end,
+            }
+        end
+
+        local function issues_at(times: { string }): { any }
+            local issues: { any } = {}
+            for i, at in ipairs(times) do
+                issues[i] = { id = i, number = i, title = "Issue", state = "open", html_url = "https://github.com/o/r/issues/" .. i,
+                    created_at = "2026-01-0" .. i .. "T00:00:00Z", updated_at = at }
+            end
+            return issues
+        end
+
+        local function sweep(read: any, tp: any, field: string, between: (integer) -> ()): { [string]: boolean }
+            local listed: { [string]: boolean } = {}
+            local cursor: any = nil
+            for n = 1, 20 do
+                local page = read({ config = { owner = "o", repo = "r" }, cursor = cursor, limit = 2 }, nil,
+                    { transport = tp, component_id = "conn" })
+                test.is_true(page.success)
+                for _, entry in ipairs(page[field]) do listed[entry.item_key] = true end
+                if not page.has_more then return listed end
+                cursor = page.next_cursor
+                between(n)
+            end
+            error("sweep does not finish")
+        end
+
+        for _, case in ipairs({ { pull_core.pull_keys, "keys" }, { pull_core.pull, "items" } }) do
+            test.it("delivers every issue in " .. case[2] .. " while one is edited between pages", function()
+                local issues = issues_at({ "2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z", "2026-02-03T00:00:00Z",
+                    "2026-02-04T00:00:00Z", "2026-02-05T00:00:00Z" })
+                local listed = sweep(case[1], repository(issues), case[2], function(n: integer)
+                    if n == 1 then issues[1].updated_at = "2026-03-01T00:00:00Z" end
+                end)
+                for i = 1, 5 do test.is_true(listed["github:o/r:issue:" .. i], "issue " .. i) end
+            end)
+        end
+
+        test.it("moves through a group of issues sharing one update time", function()
+            local at = "2026-02-01T00:00:00Z"
+            local listed = sweep(pull_core.pull, repository(issues_at({ at, at, at, at, at })), "items", function() end)
+            for i = 1, 5 do test.is_true(listed["github:o/r:issue:" .. i], "issue " .. i) end
+        end)
+
+        test.it("restarts a key listing saved under another order", function()
+            local seen: any = {}
+            local tp = repository(issues_at({ "2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z", "2026-02-03T00:00:00Z" }), seen)
+            local deps = { transport = tp, component_id = "conn" }
+            local first = pull_core.pull_keys({ config = { owner = "o", repo = "r" }, cursor = { page = 2 }, limit = 2 }, nil, deps)
+            test.eq(seen[1].page, 1)
+            test.eq(seen[1].sort, "created")
+            pull_core.pull_keys({ config = { owner = "o", repo = "r" }, cursor = first.next_cursor, limit = 2 }, nil, deps)
+            test.eq(seen[2].page, 2)
         end)
 
         test.it("passes typed list failures through pull and reconcile keys", function()

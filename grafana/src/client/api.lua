@@ -218,7 +218,7 @@ local function raw_request(
             error_code = "response_too_large",
             error_kind = "invalid_response",
             error = "Grafana response body exceeds 10 MiB limit",
-            retryable = not ambiguous,
+            retryable = is_mutation ~= true,
             post_2xx_ambiguous = ambiguous,
         }, nil
     end
@@ -231,7 +231,7 @@ local function raw_request(
             error_kind = "server_error",
             error = "Grafana API server error (HTTP " .. tostring(status) .. ")",
             details = "[5xx response body redacted]",
-            retryable = true,
+            retryable = is_mutation ~= true,
         }, nil
     end
 

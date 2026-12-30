@@ -19,6 +19,7 @@ local M = {}
 M._component = component
 M._api = api
 
+local LOCATIONS_PER_REQUEST = 50
 local DEFAULT_MAX_REFUND_AMOUNT = 500
 local DEFAULT_TIMEOUT_SECONDS = 20
 local MAX_SUMMARY_PAGES = 4
@@ -29,7 +30,6 @@ local VALID_CANCEL_REASONS: { [string]: boolean } = {
     fraud = true,
     inventory = true,
     declined = true,
-    staff = true,
     other = true,
 }
 
@@ -55,12 +55,12 @@ local function invalid(msg: string): error
     return errors.new({ kind = errors.INVALID, message = msg })
 end
 
-local function invalid_response(status: number?, msg: string): { [string]: any }
+local function invalid_response(status: number?, msg: string, unrepeatable: boolean?): { [string]: any }
     return {
         success = false,
         status_code = status or 200,
         error_code = "invalid_response",
-        retryable = true,
+        retryable = unrepeatable ~= true,
         error = msg,
     }
 end
@@ -77,6 +77,12 @@ local function is_json_array(v: any): boolean
         end
     end
     return count == n
+end
+
+-- Orders positive decimal ID strings by value without float conversion.
+local function id_after(id: string, other: string): boolean
+    if #id ~= #other then return #id > #other end
+    return id > other
 end
 
 local function parse_int_range(raw: any, label: string, min_val: number, max_val: number): (number?, error?)
@@ -398,17 +404,17 @@ local function check_order_currency(requested_currency: string?, order_currency:
     return nil
 end
 
-local function extract_object(res: any, key: string, req_field: string?): ({ [string]: any }?, { [string]: any }?)
+local function extract_object(res: any, key: string, req_field: string?, unrepeatable: boolean?): ({ [string]: any }?, { [string]: any }?)
     if type(res.data) ~= "table" then
-        return nil, invalid_response(res.status_code, "Shopify returned a non-object payload for " .. key)
+        return nil, invalid_response(res.status_code, "Shopify returned a non-object payload for " .. key, unrepeatable)
     end
     local obj = (res.data :: { [string]: any })[key]
     if type(obj) ~= "table" or is_json_array(obj) then
-        return nil, invalid_response(res.status_code, "Shopify response missing '" .. key .. "' object")
+        return nil, invalid_response(res.status_code, "Shopify response missing '" .. key .. "' object", unrepeatable)
     end
     local ot = obj :: { [string]: any }
     if req_field and (ot[req_field] == nil or tostring(ot[req_field]) == "") then
-        return nil, invalid_response(res.status_code, "Shopify '" .. key .. "' object missing required '" .. req_field .. "'")
+        return nil, invalid_response(res.status_code, "Shopify '" .. key .. "' object missing required '" .. req_field .. "'", unrepeatable)
     end
     return ot, nil
 end
@@ -549,42 +555,47 @@ function M.discover_resources(connection_id: any, args: any?, deadline: string?)
             { path = "/custom_collections.json", key = "custom_collections", kind = "custom" },
             { path = "/smart_collections.json", key = "smart_collections", kind = "smart" },
         }) do
-            local col_res, c_err = M._api.get(conn, col_spec.path, { limit = "50" }, deadline)
-            if not col_res then return nil, c_err end
-            if col_res.success then
-                local rows, shape_err = extract_array(col_res, col_spec.key)
-                if shape_err then
-                    return {
-                        success = false,
-                        error = tostring(shape_err.error or ("Invalid Shopify " .. col_spec.key .. " response")),
-                    }, nil
-                end
-                succeeded = succeeded + 1
-                for _, col in ipairs(rows :: { any }) do
-                    if type(col) == "table" then
-                        local ct = col :: { [string]: any }
-                        local row: { [string]: any } = {
-                            type = "shopify_collection",
-                            collection_kind = col_spec.kind,
-                            id = ct.id ~= nil and tostring(ct.id) or "",
-                            name = type(ct.title) == "string" and ct.title or "",
-                            handle = type(ct.handle) == "string" and ct.handle or nil,
-                            selectable = true,
-                        }
-                        if matches_query(row, q_lower) then
-                            resources[#resources + 1] = row
+            local page_info: string? = nil
+            repeat
+                local col_res, c_err = M._api.get(conn, col_spec.path, { limit = "250", page_info = page_info }, deadline)
+                if not col_res then return nil, c_err end
+                if col_res.success then
+                    local rows, shape_err = extract_array(col_res, col_spec.key)
+                    if shape_err then
+                        return {
+                            success = false,
+                            error = tostring(shape_err.error or ("Invalid Shopify " .. col_spec.key .. " response")),
+                        }, nil
+                    end
+                    if page_info == nil then succeeded = succeeded + 1 end
+                    for _, col in ipairs(rows :: { any }) do
+                        if type(col) == "table" then
+                            local ct = col :: { [string]: any }
+                            local row: { [string]: any } = {
+                                type = "shopify_collection",
+                                collection_kind = col_spec.kind,
+                                id = ct.id ~= nil and tostring(ct.id) or "",
+                                name = type(ct.title) == "string" and ct.title or "",
+                                handle = type(ct.handle) == "string" and ct.handle or nil,
+                                selectable = true,
+                            }
+                            if matches_query(row, q_lower) then
+                                resources[#resources + 1] = row
+                            end
                         end
                     end
+                    page_info = col_res.next_page_info
+                elseif col_res.status_code == 403 then
+                    forbidden_count = forbidden_count + 1
+                    last_error = tostring(col_res.error or "Missing read_products scope for collections (HTTP 403)")
+                    page_info = nil
+                else
+                    return {
+                        success = false,
+                        error = tostring(col_res.error or ("Failed to discover Shopify " .. col_spec.key)),
+                    }, nil
                 end
-            elseif col_res.status_code == 403 then
-                forbidden_count = forbidden_count + 1
-                last_error = tostring(col_res.error or "Missing read_products scope for collections (HTTP 403)")
-            else
-                return {
-                    success = false,
-                    error = tostring(col_res.error or ("Failed to discover Shopify " .. col_spec.key)),
-                }, nil
-            end
+            until page_info == nil
         end
     end
 
@@ -714,14 +725,27 @@ function M.list_inventory_levels(connection_id: any, args: any?, deadline: strin
     end
     local params: { [string]: string? } = { limit = tostring(limit) }
 
-    if a.page_info ~= nil and a.page_info ~= "" then
-        local pi, pi_err = url_guard.validate_page_info(a.page_info)
+    -- A listing over every location spans several location chunks; its token is
+    -- "<last location id of the chunk>~<Shopify page_info within the chunk>".
+    local chunk_end: string? = nil
+    local page_info = a.page_info
+    local after = "0"
+    if type(page_info) == "string" then
+        local last_id, inner = page_info:match("^(%d+)~(.*)$")
+        if last_id then
+            after, page_info = last_id, inner
+            if inner ~= "" then chunk_end = last_id end
+        end
+    end
+
+    local has_filter = false
+    if page_info ~= nil and page_info ~= "" then
+        local pi, pi_err = url_guard.validate_page_info(page_info)
         if not pi then return nil, pi_err end
         params.page_info = pi
     else
-        local has_filter = false
         if a.location_ids ~= nil and a.location_ids ~= "" then
-            local csv, l_err = url_guard.validate_id_list(a.location_ids, "location_ids", 50)
+            local csv, l_err = url_guard.validate_id_list(a.location_ids, "location_ids", LOCATIONS_PER_REQUEST)
             if not csv then return nil, l_err end
             params.location_ids = csv
             has_filter = true
@@ -735,27 +759,31 @@ function M.list_inventory_levels(connection_id: any, args: any?, deadline: strin
         local umin, u_err = parse_optional_string(a.updated_at_min, "updated_at_min", 64)
         if u_err then return nil, u_err end
         if umin then params.updated_at_min = umin end
+    end
 
-        -- Shopify requires location_ids or inventory_item_ids; auto-resolve active locations if omitted.
-        if not has_filter then
-            local loc_res, loc_err = M._api.get(conn, "/locations.json", nil, deadline)
-            if not loc_res then return nil, loc_err end
-            if not loc_res.success then return loc_res, nil end
-            local locs, shape_err = extract_array(loc_res, "locations")
-            if shape_err then return shape_err, nil end
-            local ids: { string } = {}
-            for _, loc in ipairs(locs :: { any }) do
-                if type(loc) == "table" and (loc :: { [string]: any }).id ~= nil then
-                    local lid = url_guard.validate_numeric_id((loc :: { [string]: any }).id, "location_id")
-                    if lid then ids[#ids + 1] = lid end
-                end
-                if #ids >= 50 then break end
+    -- Shopify requires location_ids or inventory_item_ids; cover every location if both are omitted.
+    local more_locations = chunk_end ~= nil
+    if not has_filter and params.page_info == nil then
+        local loc_res, loc_err = M._api.get(conn, "/locations.json", nil, deadline)
+        if not loc_res then return nil, loc_err end
+        if not loc_res.success then return loc_res, nil end
+        local locs, shape_err = extract_array(loc_res, "locations")
+        if shape_err then return shape_err, nil end
+        local ids: { string } = {}
+        for _, loc in ipairs(locs :: { any }) do
+            if type(loc) == "table" and (loc :: { [string]: any }).id ~= nil then
+                local lid = url_guard.validate_numeric_id((loc :: { [string]: any }).id, "location_id")
+                if lid and id_after(lid, after) then ids[#ids + 1] = lid end
             end
-            if #ids == 0 then
-                return { success = true, inventory_levels = {}, next_page_info = nil }, nil
-            end
-            params.location_ids = table.concat(ids, ",")
         end
+        if #ids == 0 then
+            return { success = true, inventory_levels = {}, next_page_info = nil }, nil
+        end
+        table.sort(ids, function(x: string, y: string): boolean return id_after(y, x) end)
+        more_locations = #ids > LOCATIONS_PER_REQUEST
+        local count = math.min(#ids, LOCATIONS_PER_REQUEST)
+        params.location_ids = table.concat(ids, ",", 1, count)
+        if more_locations then chunk_end = ids[count] end
     end
 
     local res, r_err = M._api.get(conn, "/inventory_levels.json", params, deadline)
@@ -767,10 +795,14 @@ function M.list_inventory_levels(connection_id: any, args: any?, deadline: strin
     for _, row in ipairs(rows :: { any }) do
         if type(row) == "table" then levels[#levels + 1] = normalize_inventory_level(row) end
     end
+    local next_page_info = res.next_page_info
+    if more_locations then
+        next_page_info = (chunk_end :: string) .. "~" .. (next_page_info or "")
+    end
     return {
         success = true,
         inventory_levels = levels,
-        next_page_info = res.next_page_info,
+        next_page_info = next_page_info,
     }, nil
 end
 
@@ -1062,10 +1094,10 @@ function M.create_product(connection_id: any, args: any, deadline: string?): (an
         payload.variants = boxed_variants
     end
 
-    local res, r_err = M._api.post(conn, "/products.json", { product = payload }, { deadline = deadline })
+    local res, r_err = M._api.post(conn, "/products.json", { product = payload }, { deadline = deadline, unrepeatable = true })
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    local raw, shape_err = extract_object(res, "product", "id")
+    local raw, shape_err = extract_object(res, "product", "id", true)
     if shape_err then return shape_err, nil end
     return { success = true, product = normalize_product(raw) }, nil
 end
@@ -1092,13 +1124,13 @@ function M.adjust_inventory(connection_id: any, args: any, deadline: string?): (
         inventory_item_id = M._api.int64(item_id :: string),
         available_adjustment = delta :: number,
     }
-    local res, r_err = M._api.post(conn, "/inventory_levels/adjust.json", body, { deadline = deadline })
+    local res, r_err = M._api.post(conn, "/inventory_levels/adjust.json", body, { deadline = deadline, unrepeatable = true })
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    local raw, shape_err = extract_object(res, "inventory_level", "inventory_item_id")
+    local raw, shape_err = extract_object(res, "inventory_level", "inventory_item_id", true)
     if shape_err then return shape_err, nil end
     if (raw :: { [string]: any }).location_id == nil then
-        return invalid_response(res.status_code, "Shopify 'inventory_level' object missing required 'location_id'"), nil
+        return invalid_response(res.status_code, "Shopify 'inventory_level' object missing required 'location_id'", true), nil
     end
     return { success = true, inventory_level = normalize_inventory_level(raw) }, nil
 end
@@ -1182,10 +1214,10 @@ function M.create_fulfillment(connection_id: any, args: any, deadline: string?):
         fulfillment.tracking_info = ti
     end
 
-    local res, r_err = M._api.post(conn, "/fulfillments.json", { fulfillment = fulfillment }, { deadline = deadline })
+    local res, r_err = M._api.post(conn, "/fulfillments.json", { fulfillment = fulfillment }, { deadline = deadline, unrepeatable = true })
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    local raw, shape_err = extract_object(res, "fulfillment", "id")
+    local raw, shape_err = extract_object(res, "fulfillment", "id", true)
     if shape_err then return shape_err, nil end
     return { success = true, fulfillment = raw }, nil
 end
@@ -1296,7 +1328,7 @@ function M.cancel_order(connection_id: any, args: any, deadline: string?): (any?
     if rs_err then return nil, rs_err end
     if reason then
         if not VALID_CANCEL_REASONS[reason] then
-            return nil, invalid("reason must be one of: customer, fraud, inventory, declined, staff, other")
+            return nil, invalid("reason must be one of: customer, fraud, inventory, declined, other")
         end
         body.reason = reason
     end

@@ -198,6 +198,33 @@ local function define_tests()
             local bad2 = webhook.normalize_webhook_payload({ object = "instagram", entry = {} })
             test.is_false(bad2.success)
         end)
+        test.it("delivers messages whose sender is given by a business-scoped user id", function()
+            local result = webhook.normalize_webhook_payload({
+                object = "whatsapp_business_account",
+                entry = { { id = "102290129340398", changes = { {
+                    field = "messages",
+                    value = {
+                        messaging_product = "whatsapp",
+                        metadata = { display_phone_number = "15550783881", phone_number_id = "106540352242922" },
+                        contacts = { {
+                            profile = { name = "Sheena Nelson", username = "realsheenanelson" },
+                            user_id = "US.13491208655302741918",
+                        } },
+                        messages = { {
+                            from_user_id = "US.13491208655302741918",
+                            id = "wamid.bsuid1",
+                            timestamp = "1749416383",
+                            type = "text",
+                            text = { body = "Does it come in another color?" },
+                        } },
+                    },
+                } } } },
+            })
+            test.eq(result.messages_count, 1)
+            test.eq(result.messages[1].from_user_id, "US.13491208655302741918")
+            test.eq(result.messages[1].contact_name, "Sheena Nelson")
+            test.is_nil(result.messages[1].from)
+        end)
     end)
 end
 

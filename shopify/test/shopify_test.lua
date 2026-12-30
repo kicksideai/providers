@@ -12,11 +12,31 @@ local json = require("json")
 local hash = require("hash")
 local base64 = require("base64")
 local api = require("api")
+local capacity_http = require("capacity_http")
 local service = require("service")
+
+-- In-memory stand-in for the connection's shared capacity floor.
+local function memory_capacity(): any
+    local windows: { [string]: error } = {}
+    return capacity_http.new({
+        owner = {
+            invoke = function(cid: any, op: any)
+                if windows[cid] then return nil, windows[cid] end
+                return op()
+            end,
+            record = function(cid: any, failure: error)
+                windows[cid] = failure
+                return 1, nil
+            end,
+        },
+    })
+end
 
 local function with_mocks(cfg: any, handler: (string, string, any) -> (any?, error?), fn: () -> (), cmp_err: error?)
     local orig_cmp = service._component
     local orig_http = api._http
+    local orig_capacity = api._capacity
+    api._capacity = memory_capacity()
     local load_calls = 0
     service._component = {
         ACCESS = { READ = 1, WRITE = 2 },
@@ -34,6 +54,7 @@ local function with_mocks(cfg: any, handler: (string, string, any) -> (any?, err
     local ok, err = pcall(fn, function(): number return load_calls end)
     service._component = orig_cmp
     api._http = orig_http
+    api._capacity = orig_capacity
     if not ok then error(err) end
 end
 

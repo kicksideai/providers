@@ -283,6 +283,7 @@ entries:
     imports:
       test: wippy.test:test
       api: kickside.calendly.client:api
+      pull_core: kickside.calendly.source:pull_core
       service: kickside.calendly.client:service
       url_guard: kickside.calendly.client:url_guard
 

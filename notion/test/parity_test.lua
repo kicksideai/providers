@@ -185,14 +185,48 @@ local function define_tests()
             test.is_true(s_err ~= nil or (type(s_res) == "table" and s_res.success == false))
         end)
 
+        test.it("leaves cleanup off the pages source and refuses its published key listing", function()
+            local port = assert(registry.get(NS .. ".source:pages"))
+            test.is_nil(port.data.reconcile)
+            local answer, err = funcs.call(NS .. ".source:pull_pages_keys", { config = {}, component_id = "c1", limit = 100 })
+            test.is_nil(err)
+            test.is_false(answer.success)
+            test.eq(answer.error.code, "invalid_request")
+            test.is_false(answer.error.retriable)
+            test.is_nil(answer.keys)
+        end)
+
+        test.it("fails the row listing when the query is cut off at the result limit", function()
+            local driver = {
+                run = function()
+                    return { success = true, has_more = false, data = {
+                        object = "list",
+                        results = { { object = "page", id = "row-10000", last_edited_time = "2026-04-01T08:00:00.000Z" } },
+                        has_more = false,
+                        request_status = { type = "incomplete", incomplete_reason = "query_result_limit_reached" },
+                    } }, nil
+                end,
+            }
+            local request = { config = { data_source_id = "ds-99" } }
+            local keys = pull_core.pull_keys("data_source_items", request, { driver = driver })
+            test.is_false(keys.success)
+            test.eq(keys.error.code, "history_unavailable")
+            test.is_false(keys.error.retriable)
+            test.is_nil(keys.keys)
+            local page = pull_core.pull("data_source_items", request, { driver = driver })
+            test.is_true(page.success)
+            test.eq(#page.items, 1)
+        end)
+
         test.it("publishes pullable pages and data_source_items sources with watermark, versioned dedup_keys, ambient ctx precedence, empty-page retry_after_ms, and errors", function()
             for _, port_name in ipairs({ "pages", "data_source_items" }) do
                 local port = assert(registry.get(NS .. ".source:" .. port_name), port_name)
                 test.eq(port.meta.type, "kickside.automation.port", port_name)
                 local binding = assert(registry.get(port.data.binding), port_name .. " binding")
                 test.eq(binding.data.contracts[1].contract, "kickside.data:pullable", port_name)
-                test.not_nil(registry.get(port.data.reconcile.pull_keys), port_name .. " pull_keys")
             end
+            local rows_port = assert(registry.get(NS .. ".source:data_source_items"))
+            test.not_nil(registry.get(rows_port.data.reconcile.pull_keys), "data_source_items pull_keys")
 
             local round = 1
             local seen_cid: string? = nil
@@ -366,7 +400,13 @@ local function define_tests()
 
             -- Round 3: pull_keys empty filtered page with has_more=true includes retry_after_ms=0.
             round = 3
-            local empty_keys = pull_core.pull_keys("pages", { cursor = nil, config = {} }, { driver = fake_driver })
+            local archived_driver = {
+                run = function()
+                    return { success = true, has_more = true, next_cursor = "cur-next",
+                        data = { results = { { id = "p-old", object = "page", archived = true } } } }, nil
+                end,
+            }
+            local empty_keys = pull_core.pull_keys("data_source_items", { cursor = nil, config = { data_source_id = "ds-99" } }, { driver = archived_driver })
             assert_keys_page(empty_keys, "notion_empty_keys")
             test.is_true(empty_keys.has_more)
             test.eq(#empty_keys.keys, 0)

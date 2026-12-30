@@ -27,16 +27,6 @@ entries:
     imports:
       pull_core: kickside.sentry.source:pull_core
 
-  - name: pull_issues_keys
-    kind: function.lua
-    security: *source_security
-    meta:
-      comment: Reconcile key listing for Sentry issues.
-    source: file://pull.lua
-    method: pull_issues_keys
-    imports:
-      pull_core: kickside.sentry.source:pull_core
-
   - name: pull_releases
     kind: function.lua
     security: *source_security
@@ -94,8 +84,6 @@ entries:
       comment: Watch unresolved or filtered Sentry issues for Work/Linear/GitHub sync and alerting.
       icon: tabler:bug
     binding: kickside.sentry.source:sentry_issues_source
-    reconcile:
-      pull_keys: kickside.sentry.source:pull_issues_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker

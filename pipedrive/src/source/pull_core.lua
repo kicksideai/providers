@@ -458,6 +458,8 @@ end
 
 -- Full-key enumeration for Data Sync reconcile (reconcile.pull_keys).
 -- Never leaks delta updated_since watermarks and strictly excludes deleted records.
+-- Reconcile listings cover every record: source filters are left out because
+-- the destination deletes any delivered record the listing omits.
 function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
     if kind ~= "deals" and kind ~= "persons" and kind ~= "organizations" then
         return data_failure("invalid_config", "Unsupported Pipedrive pullable resource kind: " .. tostring(kind), false, "flow"), nil
@@ -473,15 +475,6 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
         return cid_fail, nil
     end
 
-    local backfill_sec: integer? = nil
-    if config.backfill_since ~= nil and config.backfill_since ~= "" then
-        local parsed_bf = timestamp.parse(config.backfill_since)
-        if not parsed_bf then
-            return data_failure("invalid_config", "config.backfill_since must be a valid RFC3339 timestamp", false, "flow"), nil
-        end
-        backfill_sec = parsed_bf.sec
-    end
-
     local deadline_raw = ctx.get("deadline")
     if type(deadline_raw) ~= "string" or deadline_raw == "" then
         deadline_raw = r.deadline
@@ -489,6 +482,7 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
     local deadline: string? = (type(deadline_raw) == "string" and deadline_raw ~= "") and deadline_raw or nil
 
     local cursor = type(r.cursor) == "table" and (r.cursor :: { [string]: any }) or {}
+    local archived = cursor.archived == true
     local next_page_cursor = sanitize_provider_cursor(cursor.page_cursor)
     local seen_page_cursors: { [string]: boolean } = {}
     if next_page_cursor then
@@ -504,7 +498,17 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
             return data_failure("provider_unavailable", "Pipedrive reconcile pull_keys deadline elapsed", true, "provider"), nil
         end
 
-        local res, s_err = fetch_page(svc, kind, component_id, config, next_page_cursor, nil, deadline)
+        local res, s_err
+        if archived then
+            res, s_err = svc.list_archived_deals(component_id, {
+                limit = PAGE_SIZE,
+                cursor = next_page_cursor,
+                sort_by = "update_time",
+                sort_direction = "asc",
+            }, deadline)
+        else
+            res, s_err = fetch_page(svc, kind, component_id, {}, next_page_cursor, nil, deadline)
+        end
         if s_err then
             if errors.is(s_err, errors.RATE_LIMITED) then
                 return nil, s_err
@@ -535,11 +539,8 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
                 local row = raw :: { [string]: any }
                 local rec_id = record_id_of(row)
                 if rec_id ~= "" then
-                    local parsed_ts = timestamp.parse(row.update_time or row.add_time)
-                    local rec_sec: integer? = parsed_ts and parsed_ts.sec or nil
-                    local before_backfill = (backfill_sec ~= nil and rec_sec ~= nil and rec_sec < backfill_sec)
-                    local item = build_item(kind, domain, row, parsed_ts)
-                    if not before_backfill and item.op ~= "delete" and not emitted[rec_id] then
+                    local item = build_item(kind, domain, row, timestamp.parse(row.update_time or row.add_time))
+                    if item.op ~= "delete" and not emitted[rec_id] then
                         keys[#keys + 1] = {
                             item_key = item.item_key,
                             dedup_key = item.item_key,
@@ -551,16 +552,23 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
         end
 
         local nc = sanitize_provider_cursor(rt.next_cursor)
-        if nc and not seen_page_cursors[nc] then
+        if nc and seen_page_cursors[nc] then
+            return data_failure("provider_error", "Pipedrive " .. kind .. " listing cursor did not advance", true, "provider"), nil
+        end
+        if nc then
             seen_page_cursors[nc] = true
             next_page_cursor = nc
-            has_more = true
-            if #keys > 0 then
-                break
-            end
-        else
+        elseif kind == "deals" and not archived then
+            -- Archived deals are listed by their own endpoint.
+            archived = true
             next_page_cursor = nil
+            seen_page_cursors = {}
+        else
             has_more = false
+            break
+        end
+        has_more = true
+        if #keys > 0 then
             break
         end
     end
@@ -568,7 +576,7 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
     local out: { [string]: any } = {
         success = true,
         keys = keys,
-        next_cursor = (has_more and next_page_cursor) and { page_cursor = next_page_cursor } or {},
+        next_cursor = has_more and { page_cursor = next_page_cursor, archived = archived } or {},
         has_more = has_more,
     }
     if has_more and #keys == 0 then

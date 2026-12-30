@@ -41,7 +41,7 @@ local function define_tests()
             test.eq(by_key.access_token.type, "password")
             test.is_true(by_key.access_token.required)
             test.eq(by_key.api_version.type, "text")
-            test.eq(by_key.api_version.default, "2025-01")
+            test.eq(by_key.api_version.default, "2026-10")
             test.is_true(by_key.api_version.advanced)
             test.eq(by_key.access_mode.type, "select")
             test.eq(by_key.access_mode.default, "read_only")
@@ -290,10 +290,8 @@ local function define_tests()
                 "kickside.shopify.source:pull_products",
                 "kickside.shopify.source:pull_inventory_levels",
                 "kickside.shopify.source:pull_sales_summary",
-                "kickside.shopify.source:pull_orders_keys",
                 "kickside.shopify.source:pull_products_keys",
                 "kickside.shopify.source:pull_inventory_levels_keys",
-                "kickside.shopify.source:pull_sales_summary_keys",
                 "kickside.shopify.sink:write_product_catalog",
                 "kickside.shopify.traits:get_shop_tool",
                 "kickside.shopify.traits:list_products_tool",
@@ -531,7 +529,7 @@ local function define_tests()
             end
 
             -- reconcile.pull_keys mismatch check via funcs.call
-            local keys_mis, keys_mis_err = funcs.new():with_context({ component_id = ro_id }):call("kickside.shopify.source:pull_orders_keys", {
+            local keys_mis, keys_mis_err = funcs.new():with_context({ component_id = ro_id }):call("kickside.shopify.source:pull_products_keys", {
                 cursor = nil,
                 config = { connection_id = rw_id },
                 limit = 10,

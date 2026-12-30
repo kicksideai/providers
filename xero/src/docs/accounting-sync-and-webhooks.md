@@ -9,7 +9,7 @@
 Three `kickside.data:pullable` bindings and `kickside.automation.port` declarations are included:
 
 - `kickside.xero.source:xero_invoices` (`invoices_source`, reconcile `pull_invoices_keys`) — streams sales invoices (`ACCREC`) and bills (`ACCPAY`), emitting `op: "delete"` when status becomes `DELETED`.
-- `kickside.xero.source:xero_contacts` (`contacts_source`, reconcile `pull_contacts_keys`) — streams customer and supplier contact updates.
+- `kickside.xero.source:xero_contacts` (`contacts_source`, reconcile `pull_contacts_keys`) — streams customer and supplier contact updates, including archived contacts. Every reconcile listing covers all records of its kind regardless of the source filters.
 - `kickside.xero.source:xero_payments` (`payments_source`, reconcile `pull_payments_keys`) — streams invoice payments, emitting `op: "delete"` when status becomes `DELETED`.
 
 ### Incremental Watermark and Same-Second Tie Safety

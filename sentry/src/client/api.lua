@@ -117,7 +117,7 @@ local function query_string(pairs_list: { { string } }?): string
     for _, kv in ipairs(pairs_list) do
         local k = kv[1]
         local v = kv[2]
-        if type(k) == "string" and k ~= "" and type(v) == "string" and v ~= "" then
+        if type(k) == "string" and k ~= "" and type(v) == "string" then
             parts[#parts + 1] = url_guard.encode_component(k) .. "=" .. url_guard.encode_component(v)
         end
     end
@@ -213,6 +213,9 @@ local function send_request(
         end
     end
 
+    -- A write whose outcome is unknown may have happened, so only a read is retryable.
+    local idempotent = method == "GET"
+
     local function execute_http(): (any?, error?)
         local reply, req_err = M._http.request(method, safe_url :: string, opts)
         if req_err then
@@ -222,11 +225,11 @@ local function send_request(
             return nil, errors.new({
                 kind = errors.UNAVAILABLE,
                 message = "Sentry transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-                retryable = true,
+                retryable = idempotent,
             })
         end
         if not reply then
-            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Sentry returned no response", retryable = true })
+            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Sentry returned no response", retryable = idempotent })
         end
 
         -- Fail closed if response URL is missing/empty or redirected across origin/subdomain/port.
@@ -263,7 +266,7 @@ local function send_request(
                 status_code = status,
                 error = err_msg,
                 details = safe_details,
-                retryable = true,
+                retryable = idempotent,
             }, nil
         end
 
@@ -284,7 +287,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "Sentry API returned an empty response body (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             local first_char = trimmed_raw:sub(1, 1)
@@ -294,7 +297,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "Sentry API returned non-array JSON response (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             if ro.expect_object and first_char ~= "{" then
@@ -303,7 +306,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "Sentry API returned non-object JSON response (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             local decoded, d_err = json.decode(trimmed_raw)
@@ -313,7 +316,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "Sentry API returned malformed or non-JSON response (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             return {
@@ -422,6 +425,11 @@ function M.list_releases(conn: any, org: string, opts: { [string]: any }?, deadl
         if not proj then return nil, p_err end
         q[#q + 1] = { "project", proj :: string }
     end
+    -- project=-1 names every accessible project; an empty status includes archived releases.
+    if o_tbl.every == true then
+        q[#q + 1] = { "project", "-1" }
+        q[#q + 1] = { "status", "" }
+    end
     if type(o_tbl.query) == "string" and o_tbl.query ~= "" then q[#q + 1] = { "query", o_tbl.query } end
     if type(o_tbl.limit) == "number" and o_tbl.limit >= 1 then q[#q + 1] = { "per_page", tostring(math.floor(o_tbl.limit)) } end
     if type(o_tbl.cursor) == "string" and o_tbl.cursor ~= "" then q[#q + 1] = { "cursor", o_tbl.cursor } end
@@ -460,23 +468,16 @@ function M.get_release_health(conn: any, org: string, opts: { [string]: any }?, 
     return send_request(conn, "GET", "/api/0/organizations/" .. (o :: string) .. "/sessions/", q, nil, deadline, { expect_object = true })
 end
 
--- Uses the documented per-project Sentry alert rules endpoint (/api/0/projects/{org}/{project}/rules/).
-function M.list_alert_rules(conn: any, org: string, project: string, cursor: string?, deadline: string?): (any?, error?)
+-- Alerts are organization workflows. No project list means every accessible project.
+function M.list_alert_rules(conn: any, org: string, projects: { string }?, cursor: string?, deadline: string?): (any?, error?)
     local o, err = url_guard.validate_slug(org, "organization_slug")
     if not o then return nil, err end
-    local proj, p_err = url_guard.validate_slug(project, "project")
-    if not proj then return nil, p_err end
     local q: { { string } } = {}
+    for _, project in ipairs(projects or { "-1" }) do
+        q[#q + 1] = { "project", project }
+    end
     if type(cursor) == "string" and cursor ~= "" then q[#q + 1] = { "cursor", cursor } end
-    return send_request(
-        conn,
-        "GET",
-        "/api/0/projects/" .. (o :: string) .. "/" .. (proj :: string) .. "/rules/",
-        q,
-        nil,
-        deadline,
-        { expect_array = true }
-    )
+    return send_request(conn, "GET", "/api/0/organizations/" .. (o :: string) .. "/workflows/", q, nil, deadline, { expect_array = true })
 end
 
 function M.update_issue(conn: any, org: string, issue_id: string, payload: { [string]: any }, deadline: string?): (any?, error?)
@@ -487,7 +488,7 @@ function M.update_issue(conn: any, org: string, issue_id: string, payload: { [st
     return send_request(conn, "PUT", "/api/0/organizations/" .. (o :: string) .. "/issues/" .. (id :: string) .. "/", nil, payload, deadline, { expect_object = true })
 end
 
--- Sentry requires explicit JSON null ({"assignedTo":null}) to clear an issue assignee.
+-- Sentry clears an issue assignee with an empty actor string.
 function M.unassign_issue(conn: any, org: string, issue_id: string, deadline: string?): (any?, error?)
     local o, err = url_guard.validate_slug(org, "organization_slug")
     if not o then return nil, err end
@@ -500,7 +501,7 @@ function M.unassign_issue(conn: any, org: string, issue_id: string, deadline: st
         nil,
         nil,
         deadline,
-        { expect_object = true, raw_json_body = '{"assignedTo":null}' }
+        { expect_object = true, raw_json_body = '{"assignedTo":""}' }
     )
 end
 

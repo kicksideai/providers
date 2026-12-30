@@ -105,7 +105,7 @@ local function is_json_array(t: any): boolean
     return max_idx == count
 end
 
-local function invalid_response(status_code: any, msg: string): { [string]: any }
+local function invalid_response(status_code: any, msg: string, unrepeatable: boolean?): { [string]: any }
     return {
         success = false,
         status_code = tonumber(status_code) or 200,
@@ -113,7 +113,7 @@ local function invalid_response(status_code: any, msg: string): { [string]: any 
         error_kind = "invalid_response",
         error = msg,
         message = msg,
-        retryable = true,
+        retryable = unrepeatable ~= true,
     }
 end
 
@@ -492,6 +492,8 @@ function M.list_contacts(connection_id: string, args: any?, deadline: string?): 
     if is_supplier ~= nil then clauses[#clauses + 1] = "IsSupplier==" .. tostring(is_supplier) end
     if #clauses > 0 then params.where = table.concat(clauses, " AND ") end
 
+    if a.stable_order == true then params.order = "ContactID ASC" end
+
     local res, req_err = M._api.get(conn, "/api.xro/2.0/Contacts", params, extra_headers, deadline)
     if req_err then return nil, req_err end
     if type(res) ~= "table" or res.success ~= true then return res, nil end
@@ -590,6 +592,8 @@ function M.list_invoices(connection_id: string, args: any?, deadline: string?): 
     if invoice_number then params.InvoiceNumbers = invoice_number end
     if inv_type then params.where = 'Type=="' .. inv_type .. '"' end
 
+    if a.stable_order == true then params.order = "InvoiceID ASC" end
+
     local res, req_err = M._api.get(conn, "/api.xro/2.0/Invoices", params, extra_headers, deadline)
     if req_err then return nil, req_err end
     if type(res) ~= "table" or res.success ~= true then return res, nil end
@@ -677,6 +681,8 @@ function M.list_payments(connection_id: string, args: any?, deadline: string?): 
     if invoice_id then clauses[#clauses + 1] = 'Invoice.InvoiceID==Guid("' .. invoice_id .. '")' end
     if status then clauses[#clauses + 1] = 'Status=="' .. status .. '"' end
     if #clauses > 0 then params.where = table.concat(clauses, " AND ") end
+
+    if a.stable_order == true then params.order = "PaymentID ASC" end
 
     local res, req_err = M._api.get(conn, "/api.xro/2.0/Payments", params, extra_headers, deadline)
     if req_err then return nil, req_err end
@@ -834,7 +840,8 @@ function M.create_contact(connection_id: string, args: any?, deadline: string?):
     if err then return nil, err end
     if fail_res then return fail_res, nil end
 
-    local res, req_err = M._api.post(conn, "/api.xro/2.0/Contacts", { Contacts = { payload } }, nil, deadline)
+    -- PUT only creates; POST would overwrite a contact with the same name.
+    local res, req_err = M._api.put(conn, "/api.xro/2.0/Contacts", { Contacts = { payload } }, { summarizeErrors = "true" }, deadline)
     if req_err then return nil, req_err end
     if type(res) ~= "table" or res.success ~= true then return res, nil end
 
@@ -1043,6 +1050,18 @@ function M.create_invoice(connection_id: string, args: any?, deadline: string?):
     local cap_err = enforce_amount_cap(conn, computed_total, "Invoice total")
     if cap_err then return nil, cap_err end
 
+    -- Xero adds the account's default tax to an exclusive line without TaxAmount,
+    -- so the total of such an invoice is unknown before Xero creates it.
+    if type(conn.max_invoice_amount) == "number" and status ~= "DRAFT"
+        and (line_amount_types == nil or line_amount_types == "Exclusive") then
+        for _, line in ipairs(line_items :: { any }) do
+            if (line :: { [string]: any }).TaxAmount == nil then
+                return nil, invalid("max_invoice_amount cannot be checked for tax-exclusive lines without tax_amount; "
+                    .. "give tax_amount on every line, use Inclusive or NoTax amounts, or create the invoice as DRAFT")
+            end
+        end
+    end
+
     local tid, fail_res, t_err = M.resolve_tenant(conn, deadline)
     if t_err then return nil, t_err end
     if fail_res then return fail_res, nil end
@@ -1060,13 +1079,13 @@ function M.create_invoice(connection_id: string, args: any?, deadline: string?):
     if currency_code then body_inv.CurrencyCode = currency_code end
     if line_amount_types then body_inv.LineAmountTypes = line_amount_types end
 
-    local res, req_err = M._api.post(conn, "/api.xro/2.0/Invoices", { Invoices = { body_inv } }, nil, deadline)
+    local res, req_err = M._api.post(conn, "/api.xro/2.0/Invoices", { Invoices = { body_inv } }, nil, deadline, true)
     if req_err then return nil, req_err end
     if type(res) ~= "table" or res.success ~= true then return res, nil end
 
     local raw_list = type(res.data) == "table" and (res.data :: { [string]: any }).Invoices or nil
     if not is_json_array(raw_list) or #(raw_list :: { any }) == 0 then
-        return invalid_response(res.status_code, "Xero create_invoice response missing Invoices record"), nil
+        return invalid_response(res.status_code, "Xero create_invoice response missing Invoices record", true), nil
     end
     return {
         success = true,
@@ -1195,13 +1214,13 @@ function M.record_payment(connection_id: string, args: any?, deadline: string?):
     if reference then payment_body.Reference = reference end
     if currency_rate then payment_body.CurrencyRate = currency_rate end
 
-    local res, req_err = M._api.put(conn, "/api.xro/2.0/Payments", { Payments = { payment_body } }, nil, deadline)
+    local res, req_err = M._api.put(conn, "/api.xro/2.0/Payments", { Payments = { payment_body } }, nil, deadline, true)
     if req_err then return nil, req_err end
     if type(res) ~= "table" or res.success ~= true then return res, nil end
 
     local raw_list = type(res.data) == "table" and (res.data :: { [string]: any }).Payments or nil
     if not is_json_array(raw_list) or #(raw_list :: { any }) == 0 then
-        return invalid_response(res.status_code, "Xero record_payment response missing Payments record"), nil
+        return invalid_response(res.status_code, "Xero record_payment response missing Payments record", true), nil
     end
     return {
         success = true,

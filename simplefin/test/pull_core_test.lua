@@ -306,6 +306,36 @@ local function define_tests()
         end)
     end)
 
+    test.describe("SimpleFIN key listing with connection errors", function()
+        local accounts = { { id = "ACT-1", name = "Checking", currency = "USD", balance = "1.00", ["balance-date"] = NOW,
+            holdings = { { id = "H-1", shares = "1" } }, transactions = {} } }
+        local answers = {
+            errlist = { errlist = { { code = "con.auth", msg = "Authentication required", conn_id = "CON-1" } }, accounts = accounts },
+            errors = { errors = { "Connection to My Bank may need attention" }, accounts = accounts },
+        }
+
+        for name, answer in pairs(answers) do
+            test.it("fails balance and holding listings on an answer with " .. name, function()
+                local fake = new_fake()
+                fake.result = { success = true, data = protocol.normalize_accounts(answer) }
+                for _, shape in ipairs({ core.SHAPE_BALANCES, core.SHAPE_HOLDINGS }) do
+                    local keys = core.pull_keys({ config = {} }, { shape = shape }, deps(fake))
+                    test.is_false(keys.success)
+                    test.eq(keys.error.code, "provider_unavailable")
+                    test.is_nil(keys.keys)
+                    test.is_true(core.pull({ config = {} }, { shape = shape }, deps(fake)).success)
+                end
+            end)
+        end
+
+        test.it("lists an answer without errors", function()
+            local fake = new_fake()
+            fake.result = { success = true, data = protocol.normalize_accounts({ errlist = {}, accounts = accounts }) }
+            local keys = core.pull_keys({ config = {} }, { shape = core.SHAPE_HOLDINGS }, deps(fake))
+            test.eq(keys.keys[1].item_key, "simplefin:holding:ACT-1:H-1")
+        end)
+    end)
+
     test.describe("SimpleFIN holdings source", function()
         test.it("snapshots every position with its account context", function()
             local fake = new_fake()

@@ -18,7 +18,7 @@ First-class Zoom REST API v2 connector for KickSide covering **Meetings**, **Clo
   - 8 read-only tools (`state.read`), 4 approval-gated write tools (`state.read` + `state.write`, `confirm: true`, `access_mode = read_write`, `allowed_host_domains` enforcement).
   - 3 traits (`zoom_reader`, `zoom_scheduler`, `zoom_operator`), 3 MCP presets (`preset.reader`, `preset.scheduler`, `preset.operator`), and split exact-ID `tool_access` policies with zero wildcards.
 - **Pullable Sources & Writable Sink:**
-  - 3 `kickside.data:pullable` sources (`zoom_meetings`, `zoom_recordings` with automatic 30-day multi-window chunking, `zoom_users`) with `reconcile.pull_keys`.
+  - 3 `kickside.data:pullable` sources (`zoom_meetings`, `zoom_recordings` with automatic 30-day multi-window chunking, `zoom_users` with `reconcile.pull_keys`).
   - 1 `kickside.data:writable` sink (`zoom_meeting`, `delivery: at_most_once`, `operations: { upsert: {} }`).
 
 ## Development & Verification

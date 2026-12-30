@@ -102,6 +102,7 @@ entries:
       comment: Google Calendar pull capability.
     source: file://pull_core_test.lua
     method: run
+    modules: [funcs]
     imports:
       pull_core: kickside.google.source:pull_core
       calendar: kickside.google.client:calendar

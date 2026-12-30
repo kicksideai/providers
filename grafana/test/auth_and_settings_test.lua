@@ -287,7 +287,6 @@ local function define_tests()
                 "kickside.grafana.source:pull_dashboards",
                 "kickside.grafana.source:pull_dashboards_keys",
                 "kickside.grafana.source:pull_alerts",
-                "kickside.grafana.source:pull_alerts_keys",
                 "kickside.grafana.source:pull_annotations",
                 "kickside.grafana.source:pull_annotations_keys",
                 "kickside.grafana.sink:write_annotation",

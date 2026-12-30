@@ -160,7 +160,7 @@ local function prepare(req: any, deps: Deps?): (any?, { [string]: unknown }?)
     }, nil
 end
 
-local function fetch_page(r: any): ({ any }?, string?, { [string]: unknown }?)
+local function fetch_page(r: any): ({ any }?, string?, { [string]: unknown }?, boolean?)
     local opts: { [string]: any } = { limit = r.limit }
     if r.oldest ~= "" then
         opts.oldest = r.oldest
@@ -189,7 +189,7 @@ local function fetch_page(r: any): ({ any }?, string?, { [string]: unknown }?)
     table.sort(list, function(a: any, b: any): boolean return ts_lt(tostring(a.ts), tostring(b.ts)) end)
     local meta = type(data.response_metadata) == "table" and data.response_metadata or {}
     local next_api_cursor = type(meta.next_cursor) == "string" and meta.next_cursor ~= "" and meta.next_cursor or nil
-    return list, next_api_cursor, nil
+    return list, next_api_cursor, nil, data.is_limited == true
 end
 
 local function build_next_cursor(r: any, page_max_ts: string, next_api_cursor: string?): ({ [string]: unknown }, boolean)
@@ -239,8 +239,12 @@ function M.pull_keys(req: any, deps: Deps?): { [string]: unknown }
     local r, perr = prepare(req, deps)
     if perr or not r then return perr :: { [string]: unknown } end
 
-    local list, next_api_cursor, ferr = fetch_page(r)
+    local list, next_api_cursor, ferr, is_limited = fetch_page(r)
     if ferr or not list then return ferr :: { [string]: unknown } end
+    if is_limited then
+        return data_error("history_unavailable",
+            "the Slack workspace plan hides older messages, so the channel cannot be listed in full", false, "flow", nil)
+    end
 
     local keys: { { item_key: string, dedup_key: string } } = {}
     local page_max_ts = ""

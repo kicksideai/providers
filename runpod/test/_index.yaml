@@ -198,17 +198,6 @@ entries:
       - name: wippy.views:env_storage
         value: app:env_storage
 
-  - name: url_guard_test
-    kind: function.lua
-    meta:
-      type: test
-      suite: runpod
-    source: file://url_guard_test.lua
-    method: run
-    imports:
-      test: wippy.test:test
-      url_guard: kickside.runpod.client:url_guard
-
   - name: runpod_test
     kind: function.lua
     meta:

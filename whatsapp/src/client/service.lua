@@ -61,6 +61,7 @@ local VALID_PARAM_TYPES: { [string]: boolean } = {
     document = true,
     video = true,
     payload = true,
+    coupon_code = true,
 }
 
 local function trim(v: any): string
@@ -109,6 +110,13 @@ local function invalid_shape(status: any, expected: string): { [string]: any }
         error = "WhatsApp Cloud API returned unexpected response shape (expected " .. expected .. ")",
         retryable = true,
     }
+end
+
+-- An unreadable success answer to a write leaves the write possibly applied.
+local function unconfirmed_write(status: any, expected: string): { [string]: any }
+    local res = invalid_shape(status, expected)
+    res.retryable = false
+    return res
 end
 
 local function load_connection(connection_id: any, write: boolean, deadline: string?): (any?, error?)
@@ -316,6 +324,11 @@ local function validate_template_components(raw: any): ({ any }?, error?)
                     return nil, invalid("payload template parameter must be a non-empty string (<= 256 chars)")
                 end
                 cp.payload = p.payload
+            elseif ptype == "coupon_code" then
+                if type(p.coupon_code) ~= "string" or p.coupon_code == "" or #p.coupon_code > 20 then
+                    return nil, invalid("coupon_code template parameter must be a non-empty string (<= 20 chars)")
+                end
+                cp.coupon_code = p.coupon_code
             elseif ptype == "currency" then
                 if not is_json_object_or_empty(p.currency) then
                     return nil, invalid("currency template parameter requires a currency object")
@@ -1012,7 +1025,7 @@ function M.send_text(connection_id: any, args: any, deadline: string?): (any?, e
     if not res.success then return res, nil end
     local wamid = extract_sent_wamid(res.data)
     if not wamid then
-        return invalid_shape(res.status_code, "messages response containing message id"), nil
+        return unconfirmed_write(res.status_code, "messages response containing message id"), nil
     end
     return {
         success = true,
@@ -1065,7 +1078,7 @@ function M.send_template(connection_id: any, args: any, deadline: string?): (any
     if not res.success then return res, nil end
     local wamid = extract_sent_wamid(res.data)
     if not wamid then
-        return invalid_shape(res.status_code, "messages response containing message id"), nil
+        return unconfirmed_write(res.status_code, "messages response containing message id"), nil
     end
     return {
         success = true,
@@ -1162,7 +1175,7 @@ function M.send_media(connection_id: any, args: any, deadline: string?): (any?, 
     if not res.success then return res, nil end
     local wamid = extract_sent_wamid(res.data)
     if not wamid then
-        return invalid_shape(res.status_code, "messages response containing message id"), nil
+        return unconfirmed_write(res.status_code, "messages response containing message id"), nil
     end
     return {
         success = true,
@@ -1193,7 +1206,7 @@ function M.mark_read(connection_id: any, args: any, deadline: string?): (any?, e
     if not res then return nil, r_err end
     if not res.success then return res, nil end
     if not is_json_object_or_empty(res.data) or (res.data :: { [string]: any }).success ~= true then
-        return invalid_shape(res.status_code, "read receipt response with success=true"), nil
+        return unconfirmed_write(res.status_code, "read receipt response with success=true"), nil
     end
     return {
         success = true,

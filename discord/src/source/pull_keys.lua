@@ -1,5 +1,5 @@
--- Keys-only Discord channel message listing used by Data Sync reconcile.
+-- Refuses Data Sync reconcile of Discord channel messages.
 
 local core = require("pull_core")
 
-return { pull_keys = function(req: any): any return core.pull_keys(req) end }
+return { pull_keys = function(): any return core.pull_keys() end }

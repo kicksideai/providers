@@ -23,7 +23,7 @@ Every mutating tool declares `meta.approval: { required: true, approve_all: true
 
 - `ShopifyAdjustInventory` requires `confirm: true` to confirm signed stock deltas before modifying warehouse availability.
 - `ShopifyCancelOrder` and `ShopifyCreateRefund` require both `confirm: true` and a unique `idempotency_key` (8–255 printable non-whitespace characters).
-- **Important Shopify Admin REST limitation:** Shopify's Admin REST API (`2025-01`) does **not** enforce HTTP `Idempotency-Key` headers natively on `/refunds.json` or `/cancel.json`. Strict server-side idempotency is only provided by Shopify's GraphQL Admin API (`@idempotent`).
+- **Important Shopify Admin REST limitation:** Shopify's Admin REST API (`2026-10`) does **not** enforce HTTP `Idempotency-Key` headers natively on `/refunds.json` or `/cancel.json`. Strict server-side idempotency is only provided by Shopify's GraphQL Admin API (`@idempotent`).
 - To protect sequential retries on REST, `kickside/shopify` implements application-level pre-flight deduplication:
   - **`create_refund`:** Appends `[idempotency:<key>]` to the refund `note` and queries `GET /orders/{id}/refunds.json` before issuing `POST /refunds.json`. If an existing refund already carries `[idempotency:<key>]`, the existing refund is returned immediately with `deduplicated = true` and zero second `POST`.
   - **`cancel_order`:** Fetches `GET /orders/{id}.json` before issuing `POST /cancel.json`. If `order.cancelled_at` is already populated, the already-cancelled order is returned with `already_cancelled = true` and `deduplicated = true` and zero duplicate `POST`.

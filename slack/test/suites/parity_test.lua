@@ -226,6 +226,32 @@ local function define_tests()
             test.eq(pages_hit, 10)
         end)
 
+        test.it("fails the key listing when the workspace plan hides older messages", function()
+            local tp = {
+                connect = function() return { bot_token = "xoxb-test" }, nil end,
+                conversation_history = function()
+                    return {
+                        success = true,
+                        data = {
+                            ok = true,
+                            is_limited = true,
+                            has_more = false,
+                            messages = { { type = "message", user = "U1", text = "newest", ts = "1700000300.000100" } },
+                        },
+                    }, nil
+                end,
+            }
+            local request = { cursor = nil, config = { channel_id = "C123" } }
+            local keys = pull_core.pull_keys(request, { transport = tp })
+            test.is_false(keys.success)
+            test.eq(keys.error.code, "history_unavailable")
+            test.is_false(keys.error.retriable)
+            test.is_nil(keys.keys)
+            local page = pull_core.pull(request, { transport = tp })
+            test.is_true(page.success)
+            test.eq(#page.items, 1)
+        end)
+
         test.it("handles multi-page descending conversations.history, empty final page, edited dedup_key, ambient component_id precedence, keys, and errors", function()
             local port = assert(registry.get(NS .. ".source:channel_messages"))
             test.eq(port.meta.type, "kickside.automation.port")

@@ -26,7 +26,6 @@ entries:
   policy:
     resources:
     - kickside.sso.providers.microsoft:validate
-    - kickside.sso.providers.microsoft:validate_tenant
     actions:
     - contract.get
     - contract.open

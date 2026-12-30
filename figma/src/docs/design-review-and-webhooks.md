@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0 -->
 # Figma Design Review Syncs, Comment Sink, and Webhooks v2 Verification
 
-`kickside/figma` provides three pullable data sources with reconciliation, one at-most-once writable comment sink, and isolated Webhooks v2 verification and normalization helpers.
+`kickside/figma` provides three pullable data sources (comments and components reconcile deletions), one at-most-once writable comment sink, and isolated Webhooks v2 verification and normalization helpers.
 
 ## Pullable Data Sources (`kickside.data:pullable`)
 
-All three sources enforce ambient `component_id` parity, `allowed_file_keys` scoping, fixed-width UTC RFC3339NANO versions, and `reconcile.pull_keys`.
+All three sources enforce ambient `component_id` parity, `allowed_file_keys` scoping, and fixed-width UTC RFC3339NANO versions. File comments and team components declare `reconcile.pull_keys`; project files do not, because Figma cannot list files inside nested folders.
 
 ### 1. Figma Project Files (`kickside.figma.source:figma_project_files`)
 
