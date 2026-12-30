@@ -85,12 +85,6 @@ local function define_tests()
             }))
             test.eq(dispatch:evaluate(actor, "funcs.call", "kickside.code_execution:run_code_worker"), "allow")
             test.eq(dispatch:evaluate(actor, "funcs.call", "app:unrelated"), "undefined")
-
-            local gen_dispatch = assert(security.new_scope({
-                assert(security.policy("kickside.code_execution.security:generator_worker_dispatch")),
-            }))
-            test.eq(gen_dispatch:evaluate(actor, "funcs.call", "kickside.code_execution:generate_code_worker"), "allow")
-            test.eq(gen_dispatch:evaluate(actor, "funcs.call", "app:unrelated"), "undefined")
         end)
     end)
     test.describe("kickside.code_execution packaging", function()

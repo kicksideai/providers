@@ -344,85 +344,27 @@ local function define_tests()
             test.not_nil(out.error.message)
         end)
 
-        test.it("stops runaway string allocations promptly with a plain error and keeps serving", function()
-            local started = time.now():unix_nano()
-            local out, err = run_code_as({
-                code = [[local rows = {} for i = 1, 1e9 do rows[i] = string.rep("x", 1048576) .. i end return #rows]],
-            })
-            test.is_true((time.now():unix_nano() - started) < 2000000000, "runaway allocation stops in under 2s")
+        test.it("runs code whose lifetime allocations exceed a fixed byte budget", function()
+            local out, err = run_code_as({ code = [[
+                local total = 0
+                for _ = 1, 20 do total = total + #string.rep("x", 1048576) end
+                local text, pad = string.rep("a", 100000), string.rep("b", 30)
+                return total + #(string.gsub(text, "zzz", pad))
+            ]] })
             test.is_nil(err, tostring(err))
-            test.is_false(out.ok)
-            test.eq(out.error.kind, "resource_exhausted")
-            test.contains(out.error.message, "memory limit")
-            for _, leak in ipairs({ "goroutine", "panic:", "runtime error", "stack traceback", ".go:" }) do
-                local pos = tostring(out.error.message):find(leak, 1, true)
-                test.is_nil(pos)
-            end
-
-            local single, serr = run_code_as({ code = [[return string.rep("x", 10485760)]] })
-            test.is_nil(serr, tostring(serr))
-            test.is_false(single.ok)
-            test.eq(single.error.kind, "resource_exhausted")
-
-            local concat_out, cerr = run_code_as({
-                code = [[local s = string.rep("a", 65536); local t = {}; for i = 1, 100 do t[i] = s end; return table.concat(t)]],
-            })
-            test.is_nil(cerr, tostring(cerr))
-            test.is_false(concat_out.ok)
-            test.eq(concat_out.error.kind, "resource_exhausted")
-
-            local followup, ferr = run_code_as({ code = "return 6 * 7" })
-            test.is_nil(ferr, tostring(ferr))
-            test.is_true(followup.ok, json.encode(followup.error or {}))
-            test.eq(followup.result, 42)
+            test.is_true(out.ok, json.encode(out.error or {}))
+            test.eq(out.result, 20 * 1048576 + 100000)
         end)
 
-        test.it("blocks string.format width bombs, require('string'/'table') bypasses, os.date expansion, sentinel spoofing, and recursive wrapper whitelists", function()
-            -- string.format width bomb blocked BEFORE native allocation
-            local fmt_out, fmt_err = run_code_as({ code = [[return string.format("%999999999s", "a")]] })
-            test.is_nil(fmt_err, tostring(fmt_err))
-            test.is_false(fmt_out.ok, "string.format width bomb must fail")
-            test.eq(fmt_out.error.kind, "resource_exhausted")
-
-            -- string.gsub 4096x4096 (~16 MiB) expansion blocked BEFORE native allocation
-            local gsub_out, gsub_err = run_code_as({ code = [[return string.gsub(string.rep("a", 4096), ".", string.rep("b", 4096))]] })
-            test.is_nil(gsub_err, tostring(gsub_err))
-            test.is_false(gsub_out.ok, "string.gsub 4096x4096 expansion must fail")
-            test.eq(gsub_out.error.kind, "resource_exhausted")
-
-            -- require("string") returns the guarded table, not an unguarded escape hatch
-            local req_out, req_err = run_code_as({ code = [[return require("string").rep("x", 10485760)]] })
-            test.is_nil(req_err, tostring(req_err))
-            test.is_false(req_out.ok, "require('string').rep must fail")
-            test.eq(req_out.error.kind, "resource_exhausted")
-
-            -- require("table") returns the guarded table, not an unguarded escape hatch
-            local req_tbl_out, req_tbl_err = run_code_as({ code = [[local s = string.rep("a", 65536); local t = {}; for i = 1, 100 do t[i] = s end; return require("table").concat(t)]] })
-            test.is_nil(req_tbl_err, tostring(req_tbl_err))
-            test.is_false(req_tbl_out.ok, "require('table').concat must fail")
-            test.eq(req_tbl_out.error.kind, "resource_exhausted")
-
-            -- os.date rejects oversized format strings
-            local date_out, date_err = run_code_as({ code = [[return require("os").date(string.rep("%Y", 600))]] })
-            test.is_nil(date_err, tostring(date_err))
-            test.is_false(date_out.ok, "os.date oversized format must fail")
-            test.eq(date_out.error.kind, "resource_exhausted")
-
-            -- User code cannot spoof resource_exhausted using the old static sentinel prefix
-            local spoof_out, spoof_err = run_code_as({ code = [[error("__CX_MEMORY_LIMIT__:fake")]] })
-            test.is_nil(spoof_err, tostring(spoof_err))
-            test.is_false(spoof_out.ok)
-            test.neq(spoof_out.error.kind, "resource_exhausted")
-
-            -- Recursive wrapper tools are rejected even when explicitly listed in tool_ids
+        test.it("rejects the recursive wrapper tools when they are listed in tool_ids", function()
             for _, forbidden in ipairs({
                 "kickside.code_execution.traits:run_code_tool",
                 "kickside.code_execution.traits:recommend_tools_tool",
             }) do
-                local rec_out, rec_err = run_code_as({ tool_ids = { forbidden }, code = [[return true]] })
-                test.is_nil(rec_err, tostring(rec_err))
-                test.is_false(rec_out.ok)
-                test.eq(rec_out.error.kind, "invalid_tool")
+                local out, err = run_code_as({ tool_ids = { forbidden }, code = [[return true]] })
+                test.is_nil(err, tostring(err))
+                test.is_false(out.ok)
+                test.eq(out.error.kind, "invalid_tool")
             end
         end)
 

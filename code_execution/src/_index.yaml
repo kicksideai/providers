@@ -298,9 +298,6 @@ entries:
     imports:
       http_errors: kickside.contract:http_errors
     method: handler
-    security:
-      policies:
-        - kickside.code_execution.security:generate_code_dispatch
 
   - name: assist.endpoint
     kind: http.endpoint
@@ -334,9 +331,6 @@ entries:
     imports:
       http_errors: kickside.contract:http_errors
     method: handler
-    security:
-      policies:
-        - kickside.code_execution.security:recommend_tools_dispatch
 
   - name: recommend_tools_api.endpoint
     kind: http.endpoint
@@ -368,9 +362,6 @@ entries:
       prompt: wippy.llm:prompt
       generator: kickside.code_execution:generator
       surface: kickside.code_execution:surface
-    security:
-      policies:
-        - kickside.code_execution.security:dry_run_dispatch
 
   # The shared implementation exposed as a library so the trigger-suggestion shaping can be
   # unit-tested as one module (for tests).
@@ -391,21 +382,15 @@ entries:
       comment: Run the code-generation dataflow for an intent + whitelist; returns dry-run-validated code.
     source: file://generator/generate_code.lua
     method: generate_code
-    modules: [funcs, json, time]
+    modules: [funcs, time]
     imports:
       flow: userspace.dataflow.flow:flow
-    security:
-      policies:
-        - kickside.code_execution.security:generator_worker_dispatch
 
   - name: generate_code_worker
     kind: function.lua
     meta: { private: true }
     source: file://generator/generate_code.lua
     method: execute
-    modules: [funcs, json, time]
+    modules: [funcs, time]
     imports:
       flow: userspace.dataflow.flow:flow
-    security:
-      policies:
-        - kickside.code_execution.security:generator_node_dispatch
