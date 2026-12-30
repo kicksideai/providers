@@ -2,7 +2,7 @@
 -- Tests for kickside.data:pullable Sentry automation sources (sentry_issues,
 -- sentry_releases) — including component_id precedence, req.deadline fallback,
 -- DataError retry_after_ms placement, empty-page has_more retry_after_ms,
--- fail-closed invalid_response protection for reconcile pull_keys, and
+-- fail-closed invalid_response protection, and
 -- output_schema conformance — plus the composite kickside.block/v1 block.triage_issue.
 
 local test = require("test")
@@ -29,7 +29,7 @@ local function define_tests()
             local issues_port = assert(registry.get("kickside.sentry.source:sentry_issues"))
             test.eq(issues_port.meta.type, "kickside.automation.port")
             test.eq(issues_port.data.binding, "kickside.sentry.source:sentry_issues_source")
-            test.eq(issues_port.data.reconcile.pull_keys, "kickside.sentry.source:pull_issues_keys")
+            test.is_nil(issues_port.data.reconcile)
 
             local releases_port = assert(registry.get("kickside.sentry.source:sentry_releases"))
             test.eq(releases_port.meta.type, "kickside.automation.port")
@@ -111,7 +111,7 @@ local function define_tests()
             test.is_nil(page.error.auth_expired)
         end)
 
-        test.it("pulls Sentry issues matching output_schema, backfill_since, empty-page retry_after_ms, and reconcile keys", function()
+        test.it("pulls Sentry issues matching output_schema, backfill_since and empty-page retry_after_ms", function()
             local fake_service = {
                 list_issues = function(_cid, opts)
                     test.eq(opts.project, "backend-api")
@@ -188,36 +188,23 @@ local function define_tests()
             test.is_true(empty_more.has_more)
             test.eq(#empty_more.items, 0)
             test.is_true(type(empty_more.retry_after_ms) == "number" and empty_more.retry_after_ms >= 0)
+        end)
 
-            -- Reconcile keys fail closed on invalid_response (never wipes receipts with empty keys)
-            local inv_keys, ik_err = pull_core.pull_issues_keys({
+        test.it("fails closed on an invalid release listing while reconciling", function()
+            local res, k_err = pull_core.pull_releases_keys({
                 config = { connection_id = "conn-1" },
             }, {
                 service = {
-                    list_issues = function()
-                        return { success = false, status_code = 200, error_kind = "invalid_response", error = "malformed JSON", retryable = true }, nil
+                    list_releases = function()
+                        return { success = false, status_code = 200, error_kind = "invalid_response", error = "malformed JSON" }, nil
                     end,
                 },
             })
-            test.is_nil(ik_err)
-            test.is_false(inv_keys.success)
-            test.is_nil(inv_keys.keys)
-            test.eq(inv_keys.error.code, "provider_error")
-            test.is_true(inv_keys.error.retriable)
-
-            local keys_page, k_err = pull_core.pull_issues_keys({
-                config = {
-                    connection_id = "conn-1",
-                    project = "backend-api",
-                    backfill_since = "2026-12-20T00:00:00Z",
-                },
-            }, { service = fake_service })
             test.is_nil(k_err)
-            test.is_true(keys_page.success)
-            test.is_nil(keys_page.items)
-            test.eq(#keys_page.keys, 1)
-            test.eq(keys_page.keys[1].item_key, "sentry:issue:acme-corp:101")
-            test.not_nil(keys_page.keys[1].dedup_key)
+            test.is_false(res.success)
+            test.is_nil(res.keys)
+            test.eq(res.error.code, "provider_error")
+            test.is_true(res.error.retriable)
         end)
 
         test.it("preserves descending high-water mark across multi-page issue pulls and catches older releases with newer deploys", function()

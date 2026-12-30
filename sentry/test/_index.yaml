@@ -237,6 +237,7 @@ entries:
       api: kickside.sentry.client:api
       service: kickside.sentry.client:service
       capacity_http: kickside.connection:capacity_http
+      pull_core: kickside.sentry.source:pull_core
 
   - name: tool_auth_test
     kind: function.lua
