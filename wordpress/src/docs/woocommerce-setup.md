@@ -21,11 +21,11 @@ WooCommerce runs inside WordPress under `/wp-json/wc/v3/` and shares the single 
 - When `wc_consumer_key` and `wc_consumer_secret` are omitted, WooCommerce `/wp-json/wc/v3/*` calls seamlessly fall back to the shared WordPress `username` and `application_password` (the WordPress user must hold WooCommerce capabilities such as `manage_woocommerce`, `edit_products`, or `read_shop_order`).
 - Every configured secret (`application_password`, `wc_consumer_key`, `wc_consumer_secret`, and their Base64 Basic auth encodings) is automatically redacted from errors and rejected from outbound URLs, query parameters, and projected responses.
 
-## Capability Grants
+## Tools
 
-WooCommerce tools use two dedicated, opt-in security grants that are completely separate from the five WordPress grants (`Reader`, `Editor`, `Publisher`, `Moderator`, `Administrator`):
+Module access covers every tool; a connection must be shared with the person.
 
-- **WooCommerce Reader (`kickside.wordpress.security:commerce_reader_tools`):** Grants `wc_list_products`, `wc_get_product`, `wc_list_product_variations`, `wc_list_orders`, `wc_get_order`, `wc_list_order_notes`, `wc_list_customers`, `wc_list_coupons`, `wc_get_sales_report`, and the zero-egress `wc_verify_webhook` tool.
-- **WooCommerce Manager (`kickside.wordpress.security:commerce_manager_tools`):** Grants approval-gated `wc_create_product`, `wc_update_product`, `wc_update_order_status`, `wc_create_order_note`, `wc_create_coupon`, and the `wc_product` writable sink. Every write tool requires `confirm: true` and `wc_access_mode: read_write`.
+- **WooCommerce Reader:** `wc_list_products`, `wc_get_product`, `wc_list_product_variations`, `wc_list_orders`, `wc_get_order`, `wc_list_order_notes`, `wc_list_customers`, `wc_list_coupons`, `wc_get_sales_report`, and the zero-egress `wc_verify_webhook` tool.
+- **WooCommerce Manager:** approval-gated `wc_create_product`, `wc_update_product`, `wc_update_order_status`, `wc_create_order_note`, `wc_create_coupon`, and the `wc_product` writable sink. Every write tool requires `confirm: true` and `wc_access_mode: read_write`.
 
-Existing WordPress grants never receive WooCommerce permissions automatically, and non-WooCommerce WordPress sites continue operating unchanged.
+Non-WooCommerce WordPress sites operate with the WordPress tools alone.
