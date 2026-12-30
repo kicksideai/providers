@@ -179,7 +179,7 @@ local function define_tests()
                 local seen: any = {}
                 local fake: any = {
                     connect = function(): (any, any?) return { deployment = "server" }, nil end,
-                    search_issues = function(_conn: any, jql: string, start_at: integer?, _limit: integer?, token: string?): any
+                    search_issues = function(_conn: any, jql: string, start_at: integer, _limit: integer?, token: string?): any
                         seen[#seen + 1] = { jql = jql, start_at = start_at, token = token }
                         return { success = true, data = { startAt = start_at, total = 3, issues = {
                             issue("ABC-" .. tostring(start_at + 1), "2026-06-01T10:00:00.000+0000", "Issue", "b") } } }
