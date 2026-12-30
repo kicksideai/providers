@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.25](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.24...mcp-client-v0.2.25) (2026-12-30)
+
+
+### Bug Fixes
+
+* **fireflies,salesforce,teams,mail-ses,mcp-client,airtable:** keep the provider's explanation and read rate limits from their status ([#568](https://github.com/kicksideai/providers/issues/568)) ([6466303](https://github.com/kicksideai/providers/commit/64663031314ed1cf8b6c16196a2cf133524ab63d))
+
 ## [0.2.24](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.23...mcp-client-v0.2.24) (2026-12-30)
 
 
