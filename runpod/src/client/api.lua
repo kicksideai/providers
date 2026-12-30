@@ -209,13 +209,13 @@ end
 function M.start_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
     local id, err = url_guard.validate_id(pod_id, "pod_id")
     if not id then return nil, err end
-    return M.rest_post(conn, "/pods/" .. (id :: string) .. "/start", {}, deadline)
+    return M.rest_post(conn, "/pods/" .. (id :: string) .. "/action", { action = "start" }, deadline)
 end
 
 function M.stop_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
     local id, err = url_guard.validate_id(pod_id, "pod_id")
     if not id then return nil, err end
-    return M.rest_post(conn, "/pods/" .. (id :: string) .. "/stop", {}, deadline)
+    return M.rest_post(conn, "/pods/" .. (id :: string) .. "/action", { action = "stop" }, deadline)
 end
 
 function M.terminate_pod(conn: any, pod_id: string, deadline: string?): (any?, error?)
@@ -237,19 +237,22 @@ function M.list_network_volumes(conn: any, cursor: string?, deadline: string?): 
 end
 
 -- Queries RunPod REST v2 /catalog/gpus and falls back to /graphql on the same
--- api.runpod.io origin when v2 catalog returns 404/501 or omits gpuTypes.
+-- api.runpod.io origin when v2 catalog returns 404/501 or omits gpus.
+-- RunPod accepts count, product and cloud only together with include=AVAILABILITY.
 function M.list_gpu_types(conn: any, count: number?, include_availability: boolean?, deadline: string?): (any?, error?)
     local params: { [string]: string? } = {}
-    if type(count) == "number" and count == count and count >= 1 and count < math.huge then
-        params.count = tostring(math.floor(count))
-    end
     if include_availability ~= false then
         params.include = "AVAILABILITY"
+        params.product = "POD"
+        params.cloud = conn.default_cloud_type
+        if type(count) == "number" and count == count and count >= 1 and count < math.huge then
+            params.count = tostring(math.floor(count))
+        end
     end
     local res, r_err = M.rest_get(conn, "/catalog/gpus", params, deadline)
     if res and res.success then
         local data = res.data
-        local has_rows = type(data) == "table" and (type(data.gpuTypes) == "table" or #data > 0)
+        local has_rows = type(data) == "table" and (type(data.gpus) == "table" or #data > 0)
         if has_rows then
             return res, nil
         end
@@ -275,7 +278,7 @@ function M.list_gpu_types(conn: any, count: number?, include_availability: boole
     return {
         success = true,
         status_code = gql.status_code,
-        data = { gpuTypes = type(inner.gpuTypes) == "table" and inner.gpuTypes or {} },
+        data = { gpus = type(inner.gpuTypes) == "table" and inner.gpuTypes or {} },
         source = "graphql",
     }, nil
 end

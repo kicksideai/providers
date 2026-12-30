@@ -65,11 +65,11 @@ local function define_tests()
                                 {
                                     id = "pod-01",
                                     name = "train-node",
-                                    desiredStatus = "RUNNING",
-                                    costPerHr = 0.44,
+                                    status = "RUNNING",
+                                    cost = 0.44,
                                     dataCenterId = "US-TX-3",
                                     gpu = { id = "NVIDIA GeForce RTX 4090", count = 1 },
-                                    runtime = { uptimeInSeconds = 1200 },
+                                    runtime = { uptime = 1200 },
                                 },
                             },
                             pagination = { hasNextPage = false, nextCursor = nil },
@@ -89,7 +89,7 @@ local function define_tests()
                         status_code = 200,
                         body = json.encode({
                             templates = {
-                                { id = "tpl-01", name = "PyTorch 2.4", imageName = "runpod/pytorch:2.4", containerDiskInGb = 30, volumeInGb = 50 },
+                                { id = "tpl-01", name = "PyTorch 2.4", image = "runpod/pytorch:2.4", disk = 30, mounts = { persistent = { size = 50, path = "/workspace" } } },
                             },
                         }),
                     }, nil
@@ -98,7 +98,7 @@ local function define_tests()
                         status_code = 200,
                         body = json.encode({
                             networkVolumes = {
-                                { id = "nv-01", name = "datasets", size = 100, dataCenterId = "US-TX-3", storageTier = "STANDARD" },
+                                { id = "nv-01", name = "datasets", size = 100, dataCenter = "US-TX-3", type = "STANDARD" },
                             },
                         }),
                     }, nil
@@ -127,6 +127,16 @@ local function define_tests()
                 local nv, nv_err = service.list_network_volumes("conn-1", {})
                 test.is_nil(nv_err)
                 test.eq(nv.network_volumes[1].size_gb, 100)
+                test.eq(nv.network_volumes[1].datacenter_id, "US-TX-3")
+                test.eq(nv.network_volumes[1].storage_tier, "STANDARD")
+                test.eq(tpl.templates[1].container_disk_gb, 30)
+                test.eq(tpl.templates[1].volume_gb, 50)
+
+                local pods, p_err = service.list_pods("conn-1", {})
+                test.is_nil(p_err)
+                test.eq(pods.pods[1].status, "RUNNING")
+                test.eq(pods.pods[1].cost_per_hr, 0.44)
+                test.eq(pods.pods[1].uptime_seconds, 1200)
             end)
         end)
 
@@ -140,8 +150,10 @@ local function define_tests()
                         body = json.encode({
                             id = "pod-abc",
                             name = "eval-box",
-                            desiredStatus = "EXITED",
-                            costPerHr = 0.0,
+                            status = "EXITED",
+                            cost = 0.0,
+                            cloud = "SECURE",
+                            mounts = { network = { { volumeId = "nv-01", path = "/workspace" } } },
                             disk = 40,
                             ports = { "8888/http" },
                             gpu = { id = "NVIDIA RTX A6000", count = 1 },
@@ -175,6 +187,9 @@ local function define_tests()
                 test.is_nil(p_err)
                 test.eq(pod.pod.id, "pod-abc")
                 test.eq(pod.pod.container_disk_gb, 40)
+                test.eq(pod.pod.status, "EXITED")
+                test.eq(pod.pod.cloud_type, "SECURE")
+                test.eq(pod.pod.network_volume_id, "nv-01")
 
                 local gpus, g_err = service.list_gpu_types("conn-1", { count = 1 })
                 test.is_nil(g_err)
@@ -214,6 +229,55 @@ local function define_tests()
             end
         end)
 
+        test.it("lists GPU types with prices and pod availability from the v2 catalog", function()
+            local cfg = { api_key = stub_key, access_mode = "read_only", default_cloud_type = "COMMUNITY" }
+            local query: string? = nil
+            with_mocks(cfg, function(_method, url)
+                query = url:match("^https://api%.runpod%.io/v2/catalog/gpus%??(.*)$")
+                if not query then
+                    return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
+                end
+                local with_stock = (query :: string):find("include=AVAILABILITY", 1, true) ~= nil
+                return {
+                    status_code = 200,
+                    body = json.encode({
+                        gpus = {
+                            {
+                                id = "NVIDIA GeForce RTX 4090", name = "RTX 4090", memory = 24,
+                                price = { secure = 0.69, community = 0.34 },
+                                availability = with_stock and "LOW" or nil,
+                            },
+                            {
+                                id = "NVIDIA RTX A6000", name = "RTX A6000", memory = 48,
+                                price = { secure = 0.59, community = 0.33 },
+                                availability = with_stock and "NONE" or nil,
+                            },
+                        },
+                    }),
+                }, nil
+            end, function()
+                local res, err = service.list_gpu_types("conn-1", { count = 2 })
+                test.is_nil(err)
+                test.eq(query, "cloud=COMMUNITY&count=2&include=AVAILABILITY&product=POD")
+                test.eq(res.source, "rest_v2")
+                test.eq(#res.gpu_types, 2)
+                local first = res.gpu_types[1]
+                test.eq(first.display_name, "RTX 4090")
+                test.eq(first.memory_gb, 24)
+                test.eq(first.secure_price, 0.69)
+                test.eq(first.community_price, 0.34)
+                test.eq(first.stock_status, "LOW")
+                test.is_true(first.available)
+                test.is_false(res.gpu_types[2].available)
+
+                local plain, p_err = service.list_gpu_types("conn-1", { count = 2, include_availability = false })
+                test.is_nil(p_err)
+                test.eq(query, "")
+                test.is_nil(plain.gpu_types[1].available)
+                test.eq(plain.gpu_types[1].secure_price, 0.69)
+            end)
+        end)
+
         test.it("enforces max_hourly_usd strictly from authoritative catalog, ignoring caller hourly_rate_usd and failing closed on unknown/unavailable price", function()
             local cfg = {
                 api_key = stub_key,
@@ -226,19 +290,18 @@ local function define_tests()
             local last_payload: any = nil
             with_mocks(cfg, function(method, url, opts)
                 if method == "GET" and url:find("/v2/catalog/gpus", 1, true) then
+                    test.eq(url, "https://api.runpod.io/v2/catalog/gpus")
                     return {
                         status_code = 200,
                         body = json.encode({
-                            gpuTypes = {
-                                { id = "NVIDIA H100 80GB HBM3", displayName = "H100 SXM", memoryInGb = 80, securePrice = 2.69, communityPrice = 1.99 },
-                                { id = "NVIDIA RTX A5000", displayName = "RTX A5000", memoryInGb = 24, securePrice = 0.27, communityPrice = 0.16 },
-                                { id = "NO-PRICE-GPU", displayName = "No Price", memoryInGb = 24 },
+                            gpus = {
+                                { id = "NVIDIA H100 80GB HBM3", name = "H100 SXM", memory = 80, price = { secure = 2.69, community = 1.99 } },
+                                { id = "NVIDIA RTX A5000", name = "RTX A5000", memory = 24, price = { secure = 0.27, community = 0.16 } },
+                                { id = "NO-PRICE-GPU", name = "No Price", memory = 24 },
                                 {
                                     id = "LOWEST-ONLY-GPU",
-                                    displayName = "Lowest Only",
-                                    memoryInGb = 48,
-                                    securePrice = nil,
-                                    communityPrice = nil,
+                                    name = "Lowest Only",
+                                    memory = 48,
                                     lowestPrice = { uninterruptablePrice = 0.15, minimumBidPrice = 0.10 },
                                 },
                             },
@@ -247,7 +310,7 @@ local function define_tests()
                 elseif method == "POST" and url == "https://api.runpod.io/v2/pods" then
                     post_calls = post_calls + 1
                     last_payload = json.decode(opts.body)
-                    return { status_code = 201, body = json.encode({ id = "pod-new", name = "cheap-box", desiredStatus = "RUNNING" }) }, nil
+                    return { status_code = 201, body = json.encode({ id = "pod-new", name = "cheap-box", status = "PROVISIONING" }) }, nil
                 end
                 return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
             end, function()
@@ -326,8 +389,32 @@ local function define_tests()
                 test.is_nil(e3)
                 test.is_true(r3.success)
                 test.eq(r3.pod.id, "pod-new")
-                test.eq(last_payload.dataCenterId, "US-TX-3")
+                test.eq(last_payload.dataCenterIds[1], "US-TX-3")
+                test.eq(last_payload.cloud, "SECURE")
+                test.is_nil(last_payload.mounts)
                 test.eq(post_calls, 1)
+
+                local r4, e4 = service.create_pod("conn-1", {
+                    name = "with-disk",
+                    image = "runpod/pytorch:2.4",
+                    gpu_type_id = "NVIDIA RTX A5000",
+                    volume_gb = 50,
+                })
+                test.is_nil(e4)
+                test.is_true(r4.success)
+                test.eq(last_payload.mounts.persistent.size, 50)
+                test.eq(last_payload.mounts.persistent.path, "/workspace")
+
+                local r5, e5 = service.create_pod("conn-1", {
+                    name = "with-network-volume",
+                    image = "runpod/pytorch:2.4",
+                    gpu_type_id = "NVIDIA RTX A5000",
+                    network_volume_id = "nv-01",
+                })
+                test.is_nil(e5)
+                test.is_true(r5.success)
+                test.eq(last_payload.mounts.network[1].volumeId, "nv-01")
+                test.eq(last_payload.mounts.network[1].path, "/workspace")
             end)
 
             -- Catalog 500 failure -> fail closed (never allow unbounded spend)
@@ -410,8 +497,8 @@ local function define_tests()
                     return {
                         status_code = 200,
                         body = json.encode({
-                            gpuTypes = {
-                                { id = "NVIDIA RTX A5000", displayName = "RTX A5000", memoryInGb = 24, securePrice = 0.27 },
+                            gpus = {
+                                { id = "NVIDIA RTX A5000", name = "RTX A5000", memory = 24, price = { secure = 0.27 } },
                             },
                         }),
                     }, nil
@@ -561,12 +648,11 @@ local function define_tests()
         test.it("runs start, stop (with billing note), and terminate using WRITE access and avoids raw 5xx bodies", function()
             local cfg = { api_key = stub_key, access_mode = "read_write", max_hourly_usd = "1.0" }
             local seen = {}
-            with_mocks(cfg, function(method, url)
+            with_mocks(cfg, function(method, url, opts)
                 seen[#seen + 1] = method .. " " .. url
-                if url:find("/pods/pod-99/start", 1, true) then
-                    return { status_code = 200, body = json.encode({ id = "pod-99", desiredStatus = "RUNNING" }) }, nil
-                elseif url:find("/pods/pod-99/stop", 1, true) then
-                    return { status_code = 200, body = json.encode({ id = "pod-99", desiredStatus = "EXITED" }) }, nil
+                if method == "POST" and url == "https://api.runpod.io/v2/pods/pod-99/action" then
+                    local status = ({ start = "RUNNING", stop = "EXITED" })[json.decode(opts.body).action]
+                    return { status_code = 200, body = json.encode({ id = "pod-99", status = status }) }, nil
                 elseif method == "DELETE" and url == "https://api.runpod.io/v2/pods/pod-99" then
                     return { status_code = 204, body = "" }, nil
                 elseif method == "DELETE" and url == "https://api.runpod.io/v2/pods/pod-err" then
@@ -577,10 +663,12 @@ local function define_tests()
                 local st, st_err = service.start_pod("conn-1", { pod_id = "pod-99" })
                 test.is_nil(st_err)
                 test.is_true(st.success)
+                test.eq(st.pod.status, "RUNNING")
 
                 local sp, sp_err = service.stop_pod("conn-1", { pod_id = "pod-99" })
                 test.is_nil(sp_err)
                 test.is_true(sp.success)
+                test.eq(sp.pod.status, "EXITED")
                 test.is_true(tostring(sp.billing_note):find("volume disk fees", 1, true) ~= nil)
 
                 local tr, tr_err = service.terminate_pod("conn-1", { pod_id = "pod-99" })
