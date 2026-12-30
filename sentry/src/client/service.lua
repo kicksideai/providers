@@ -66,13 +66,13 @@ local function is_json_object(v: any): boolean
     return true
 end
 
-local function invalid_shape(status: any, expected: string): { [string]: any }
+local function invalid_shape(status: any, expected: string, written: boolean?): { [string]: any }
     return {
         success = false,
         status_code = tonumber(status) or 200,
         error_kind = "invalid_response",
         error = "Sentry API returned unexpected response shape (expected " .. expected .. ")",
-        retryable = true,
+        retryable = written ~= true,
     }
 end
 
@@ -222,6 +222,17 @@ local function normalize_issue(row: any): { [string]: any }
     }
 end
 
+-- A frame's context is a list of [line number, source text] pairs.
+local function source_line(context: any, lineno: number?): string?
+    if type(context) ~= "table" then return nil end
+    for _, pair in ipairs(context :: { any }) do
+        if type(pair) == "table" and tonumber(pair[1]) == lineno and type(pair[2]) == "string" then
+            return pair[2]
+        end
+    end
+    return nil
+end
+
 local function extract_exceptions(entries: any): { any }
     local out: { any } = {}
     if type(entries) ~= "table" then return out end
@@ -241,13 +252,14 @@ local function extract_exceptions(entries: any): { any }
                         local f = frames[i]
                         if type(f) == "table" then
                             local ft = f :: { [string]: any }
+                            local lineno = tonumber(ft.lineNo or ft.lineno)
                             frames_out[#frames_out + 1] = {
                                 filename = type(ft.filename) == "string" and ft.filename or nil,
                                 abs_path = type(ft.absPath) == "string" and ft.absPath or nil,
                                 ["function"] = type(ft["function"]) == "string" and ft["function"] or nil,
-                                lineno = tonumber(ft.lineNo or ft.lineno),
+                                lineno = lineno,
                                 colno = tonumber(ft.colNo or ft.colno),
-                                context_line = type(ft.contextLine) == "string" and ft.contextLine or nil,
+                                context_line = source_line(ft.context, lineno),
                                 in_app = ft.inApp == true or ft.in_app == true,
                             }
                         end
@@ -369,20 +381,18 @@ end
 
 local function normalize_alert_rule(row: any): { [string]: any }
     local r = type(row) == "table" and (row :: { [string]: any }) or {}
-    local projs = type(r.projects) == "table" and (r.projects :: { any }) or nil
-    local project = type(r.project) == "string" and r.project or (projs and type(projs[1]) == "string" and projs[1] or nil)
+    local config = type(r.config) == "table" and (r.config :: { [string]: any }) or {}
     return {
         id = tostring(r.id or ""),
         name = tostring(r.name or ""),
-        project = project,
+        enabled = r.enabled == true,
         environment = type(r.environment) == "string" and r.environment or nil,
-        action_match = type(r.actionMatch) == "string" and r.actionMatch or nil,
-        filter_match = type(r.filterMatch) == "string" and r.filterMatch or nil,
-        frequency = tonumber(r.frequency),
-        status = type(r.status) == "string" and r.status or nil,
+        frequency = tonumber(config.frequency),
+        owner = type(r.owner) == "string" and r.owner or nil,
         date_created = type(r.dateCreated) == "string" and r.dateCreated or nil,
-        conditions = type(r.conditions) == "table" and r.conditions or {},
-        actions = type(r.actions) == "table" and r.actions or {},
+        last_triggered = type(r.lastTriggered) == "string" and r.lastTriggered or nil,
+        triggers = type(r.triggers) == "table" and r.triggers or nil,
+        action_filters = type(r.actionFilters) == "table" and r.actionFilters or {},
     }
 end
 
@@ -638,7 +648,7 @@ function M.list_releases(
     connection_id: any,
     args: any?,
     deadline: string?,
-    internal_opts: { include_cursor_meta?: boolean }?
+    internal_opts: { include_cursor_meta?: boolean, every?: boolean }?
 ): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
@@ -657,6 +667,7 @@ function M.list_releases(
         query = trim(a.query) ~= "" and trim(a.query) or nil,
         limit = limit,
         cursor = trim(a.cursor) ~= "" and trim(a.cursor) or nil,
+        every = internal_opts ~= nil and internal_opts.every == true,
     }, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
@@ -851,141 +862,37 @@ function M.get_release_health(
     }, nil
 end
 
-local MAX_ALERT_RULE_PROJECTS = 10
-local MAX_ALERT_RULE_PAGES_PER_PROJECT = 5
-
 function M.list_alert_rules(connection_id: any, args: any?, deadline: string?): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
     local a = type(args) == "table" and (args :: { [string]: any }) or {}
     local project = trim(a.project)
+    local projects: { string }? = nil
     if project ~= "" then
         local valid_p, p_err = url_guard.validate_slug(project, "project")
         if not valid_p then return nil, p_err end
         local allow_err = require_project_allowed(conn, valid_p)
         if allow_err then return nil, allow_err end
-        project = valid_p :: string
-
-        local res, r_err = M._api.list_alert_rules(
-            conn,
-            conn.organization_slug,
-            project,
-            trim(a.cursor) ~= "" and trim(a.cursor) or nil,
-            deadline
-        )
-        if not res then return nil, r_err end
-        if not res.success then return res, nil end
-        if not is_json_array(res.data) then return invalid_shape(res.status_code, "alert rules array"), nil end
-        local out: { any } = {}
-        for _, row in ipairs(res.data :: { any }) do
-            if type(row) == "table" then
-                local rule = normalize_alert_rule(row)
-                if not rule.project or rule.project == "" then rule.project = project end
-                out[#out + 1] = rule
-            end
-        end
-        return {
-            success = true,
-            organization = conn.organization_slug,
-            project = project,
-            alert_rules = out,
-            next_cursor = res.next_cursor,
-        }, nil
+        projects = { valid_p :: string }
+    elseif conn.has_project_allowlist then
+        projects = conn.allowed_projects
     end
 
-    -- When project is omitted, iterate documented per-project /projects/{org}/{project}/rules/
-    -- across allowed_projects (or up to MAX_ALERT_RULE_PROJECTS discovered projects),
-    -- following up to MAX_ALERT_RULE_PAGES_PER_PROJECT pages per project and surfacing
-    -- any 403/404 skipped projects explicitly in `warnings`.
-    local target_slugs: { string } = {}
-    local truncated = false
-    if conn.has_project_allowlist then
-        for _, slug in ipairs(conn.allowed_projects) do
-            if #target_slugs < MAX_ALERT_RULE_PROJECTS then
-                target_slugs[#target_slugs + 1] = slug
-            else
-                truncated = true
-                break
-            end
-        end
-    else
-        local proj_res, proj_err = M._api.list_projects(conn, conn.organization_slug, nil, deadline)
-        if not proj_res then return nil, proj_err end
-        if not proj_res.success then return proj_res, nil end
-        if not is_json_array(proj_res.data) then return invalid_shape(proj_res.status_code, "projects array"), nil end
-        for _, row in ipairs(proj_res.data :: { any }) do
-            if type(row) == "table" then
-                local p = normalize_project(row)
-                if p.slug ~= "" then
-                    if #target_slugs < MAX_ALERT_RULE_PROJECTS then
-                        target_slugs[#target_slugs + 1] = p.slug
-                    else
-                        truncated = true
-                        break
-                    end
-                end
-            end
-        end
-        if type(proj_res.next_cursor) == "string" and proj_res.next_cursor ~= "" then
-            truncated = true
-        end
-    end
-
+    local cursor = trim(a.cursor) ~= "" and trim(a.cursor) or nil
+    local res, r_err = M._api.list_alert_rules(conn, conn.organization_slug, projects, cursor, deadline)
+    if not res then return nil, r_err end
+    if not res.success then return res, nil end
+    if not is_json_array(res.data) then return invalid_shape(res.status_code, "alerts array"), nil end
     local out: { any } = {}
-    local warnings: { any } = {}
-    local succeeded = 0
-    local first_err_res: any = nil
-    for _, slug in ipairs(target_slugs) do
-        local page_cursor: string? = nil
-        for page_num = 1, MAX_ALERT_RULE_PAGES_PER_PROJECT do
-            local res, r_err = M._api.list_alert_rules(conn, conn.organization_slug, slug, page_cursor, deadline)
-            if not res then return nil, r_err end
-            if not res.success then
-                local status = tonumber(res.status_code) or 0
-                if status ~= 403 and status ~= 404 then
-                    return res, nil
-                end
-                if not first_err_res then first_err_res = res end
-                warnings[#warnings + 1] = {
-                    project = slug,
-                    status_code = status,
-                    message = tostring(res.error or "inaccessible"),
-                }
-                break
-            end
-            if not is_json_array(res.data) then return invalid_shape(res.status_code, "alert rules array"), nil end
-            if page_num == 1 then succeeded = succeeded + 1 end
-            for _, row in ipairs(res.data :: { any }) do
-                if type(row) == "table" then
-                    local rule = normalize_alert_rule(row)
-                    if not rule.project or rule.project == "" then rule.project = slug end
-                    out[#out + 1] = rule
-                end
-            end
-            local next_c = type(res.next_cursor) == "string" and res.next_cursor ~= "" and res.next_cursor or nil
-            if not next_c then break end
-            if page_num == MAX_ALERT_RULE_PAGES_PER_PROJECT then
-                warnings[#warnings + 1] = {
-                    project = slug,
-                    status_code = 200,
-                    message = "Project alert rules truncated after " .. tostring(MAX_ALERT_RULE_PAGES_PER_PROJECT) .. " pages; pass explicit project + cursor to paginate further.",
-                }
-            end
-            page_cursor = next_c
-        end
+    for _, row in ipairs(res.data :: { any }) do
+        if type(row) == "table" then out[#out + 1] = normalize_alert_rule(row) end
     end
-    if #target_slugs > 0 and succeeded == 0 and first_err_res then
-        return first_err_res, nil
-    end
-
-    local result: { [string]: any } = {
+    return {
         success = true,
         organization = conn.organization_slug,
         alert_rules = out,
-    }
-    if truncated then result.projects_truncated = true end
-    if #warnings > 0 then result.warnings = warnings end
-    return result, nil
+        next_cursor = res.next_cursor,
+    }, nil
 end
 
 function M.update_issue_status(connection_id: any, args: any, deadline: string?): (any?, error?)
@@ -1010,7 +917,7 @@ function M.update_issue_status(connection_id: any, args: any, deadline: string?)
     local res, r_err = M._api.update_issue(conn, conn.organization_slug, issue_id :: string, payload, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    if not is_json_object(res.data) then return invalid_shape(res.status_code, "updated issue object"), nil end
+    if not is_json_object(res.data) then return invalid_shape(res.status_code, "updated issue object", true), nil end
     return { success = true, issue = normalize_issue(res.data) }, nil
 end
 
@@ -1040,7 +947,7 @@ function M.assign_issue(connection_id: any, args: any, deadline: string?): (any?
     end
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    if not is_json_object(res.data) then return invalid_shape(res.status_code, "updated issue object"), nil end
+    if not is_json_object(res.data) then return invalid_shape(res.status_code, "updated issue object", true), nil end
     return { success = true, issue = normalize_issue(res.data) }, nil
 end
 
@@ -1062,7 +969,7 @@ function M.add_issue_comment(connection_id: any, args: any, deadline: string?): 
     local res, r_err = M._api.add_issue_comment(conn, conn.organization_slug, issue_id :: string, text, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    if not is_json_object(res.data) then return invalid_shape(res.status_code, "comment object"), nil end
+    if not is_json_object(res.data) then return invalid_shape(res.status_code, "comment object", true), nil end
     local d = res.data :: { [string]: any }
     local inner = type(d.data) == "table" and (d.data :: { [string]: any }) or {}
     return {
@@ -1144,7 +1051,7 @@ function M.create_deploy(connection_id: any, args: any, deadline: string?): (any
     local res, r_err = M._api.create_deploy(conn, conn.organization_slug, version :: string, payload, deadline)
     if not res then return nil, r_err end
     if not res.success then return res, nil end
-    if not is_json_object(res.data) then return invalid_shape(res.status_code, "deploy object"), nil end
+    if not is_json_object(res.data) then return invalid_shape(res.status_code, "deploy object", true), nil end
     local d = res.data :: { [string]: any }
     return {
         success = true,

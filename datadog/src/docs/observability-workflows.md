@@ -12,7 +12,7 @@ Use `datadog_monitors` to mirror Datadog monitor inventory and state changes int
 
 - Runs complete enumeration passes (`coverage.mode = "complete"`) with stable `pass_key`, `scope_key`, and `reconcile.pull_keys` (`pull_monitors_keys`) so deleted monitors reconcile cleanly.
 - Preserves exact 64-bit monitor IDs and filters automatically by the connection's `allowed_tags`.
-- Accepts optional `group_states` (for example `alert,warn`), `name`, `tags`, and `monitor_tags` filters.
+- Accepts optional `group_states` (for example `alert,warn`), `name`, `tags`, and `monitor_tags` filters. The reconcile key listing ignores these filters, so a monitor that stops matching is not deleted.
 
 ### Rolling Event Stream (`kickside.datadog.source:datadog_events`)
 

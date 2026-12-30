@@ -24,6 +24,9 @@ local ALLOWED_SITES: { [string]: string } = {
     ["datadoghq.eu"] = "https://api.datadoghq.eu",
     ["ap1.datadoghq.com"] = "https://api.ap1.datadoghq.com",
     ["ddog-gov.com"] = "https://api.ddog-gov.com",
+    ["ap2.datadoghq.com"] = "https://api.ap2.datadoghq.com",
+    ["uk1.datadoghq.com"] = "https://api.uk1.datadoghq.com",
+    ["us2.ddog-gov.com"] = "https://api.us2.ddog-gov.com",
 }
 
 local ALLOWED_API_HOSTS: { [string]: boolean } = {
@@ -33,6 +36,9 @@ local ALLOWED_API_HOSTS: { [string]: boolean } = {
     ["api.datadoghq.eu"] = true,
     ["api.ap1.datadoghq.com"] = true,
     ["api.ddog-gov.com"] = true,
+    ["api.ap2.datadoghq.com"] = true,
+    ["api.uk1.datadoghq.com"] = true,
+    ["api.us2.ddog-gov.com"] = true,
 }
 
 local METADATA_EXACT_HOSTS: { [string]: boolean } = {
@@ -367,7 +373,7 @@ function M.validate_site(raw: any): (string?, string?, error?)
     end
     local origin = ALLOWED_SITES[site]
     if not origin then
-        return nil, nil, invalid("Unsupported Datadog site '" .. site .. "'; allowed: datadoghq.com, us3.datadoghq.com, us5.datadoghq.com, datadoghq.eu, ap1.datadoghq.com, ddog-gov.com")
+        return nil, nil, invalid("Unsupported Datadog site '" .. site .. "'; allowed: datadoghq.com, us3.datadoghq.com, us5.datadoghq.com, datadoghq.eu, ap1.datadoghq.com, ap2.datadoghq.com, uk1.datadoghq.com, ddog-gov.com, us2.ddog-gov.com")
     end
     return site, origin, nil
 end

@@ -377,6 +377,84 @@ local function define_tests()
             if not ok_run then error(run_err) end
         end)
 
+        test.it("requires node_offset with node_id, as Figma's FrameOffset does, and never retries an unconfirmed write", function()
+            local saved_http, saved_wrap, saved_cmp = api._http, api._wrapped_execute, service._component
+            api._wrapped_execute = stub_capacity_wrapper(saved_wrap)
+            service._component = mock_component_snapshot({ access_token = PAT_TOKEN, access_mode = "read_write" })
+            local calls = 0
+            api._http = {
+                request = function(_m: string, url: string)
+                    calls = calls + 1
+                    return { status_code = 502, url = url, body = "" }, nil
+                end,
+            }
+
+            local ok_run, run_err = pcall(function()
+                local args = { file_key = FILE_A, message = "Here", client_meta = { node_id = "1:2" }, confirm = true }
+                local _, off_err = service.post_comment("c1", args)
+                test.not_nil(off_err)
+                test.eq(off_err:kind(), errors.INVALID)
+                test.eq(calls, 0)
+
+                args.client_meta = { node_id = "1:2", node_offset = { x = 1, y = 2 } }
+                test.is_false(assert(service.post_comment("c1", args)).retryable)
+                test.is_true(assert(service.get_me("c1")).retryable)
+
+                api._http = {
+                    request = function()
+                        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "connection reset" })
+                    end,
+                }
+                local _, w_err = service.post_comment("c1", args)
+                test.is_false(w_err:retryable())
+                local _, r_err = service.get_me("c1")
+                test.is_true(r_err:retryable())
+            end)
+
+            api._http, api._wrapped_execute, service._component = saved_http, saved_wrap, saved_cmp
+            if not ok_run then error(run_err) end
+        end)
+
+        test.it("pages discovery with a cursor until every resource is returned", function()
+            local saved_http, saved_wrap, saved_cmp = api._http, api._wrapped_execute, service._component
+            api._wrapped_execute = stub_capacity_wrapper(saved_wrap)
+            service._component = mock_component_snapshot({ access_token = PAT_TOKEN, default_team_id = TEAM_ID })
+            api._http = {
+                request = function(_m: string, url: string)
+                    if url:find("/v1/me", 1, true) then
+                        return { status_code = 200, url = url, body = '{"id":"u1","handle":"Designer"}' }, nil
+                    elseif url:find("/v1/teams/" .. TEAM_ID .. "/projects", 1, true) then
+                        return { status_code = 200, url = url, body = '{"projects":[{"id":"' .. PROJECT_ID .. '","name":"Core"}]}' }, nil
+                    end
+                    return { status_code = 200, url = url, body = '{"files":[{"key":"' .. FILE_A .. '","name":"A"},{"key":"' .. FILE_B .. '","name":"B"}]}' }, nil
+                end,
+            }
+
+            local ok_run, run_err = pcall(function()
+                for _, parent in ipairs({ "", "project:" .. PROJECT_ID }) do
+                    local seen: { string } = {}
+                    local cursor: string? = nil
+                    local pages = 0
+                    repeat
+                        local page = assert(service.discover_resources("c1", { parent_id = parent, limit = 1, cursor = cursor }))
+                        test.eq(#page.resources, 1)
+                        seen[#seen + 1] = page.resources[1].id
+                        cursor = page.next_cursor
+                        pages = pages + 1
+                    until cursor == nil or pages > 6
+                    local all = assert(service.discover_resources("c1", { parent_id = parent }))
+                    test.is_nil(all.next_cursor)
+                    test.eq(#seen, #all.resources)
+                    for i, r in ipairs(all.resources) do
+                        test.eq(seen[i], r.id)
+                    end
+                end
+            end)
+
+            api._http, api._wrapped_execute, service._component = saved_http, saved_wrap, saved_cmp
+            if not ok_run then error(run_err) end
+        end)
+
         test.it("hardens transport: fail-closed reply.url (missing/cross-origin/cross-path), 3xx refusal, 5xx suppression, malformed 2xx JSON, and 429 Figma rate-limit headers", function()
             local saved_http = api._http
             local saved_wrap = api._wrapped_execute

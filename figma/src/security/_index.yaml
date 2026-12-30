@@ -50,7 +50,6 @@ entries:
         - kickside.figma.source:pull_project_files
         - kickside.figma.source:pull_file_comments
         - kickside.figma.source:pull_team_components
-        - kickside.figma.source:pull_project_files_keys
         - kickside.figma.source:pull_file_comments_keys
         - kickside.figma.source:pull_team_components_keys
         - kickside.figma.source:figma_project_files_source
@@ -116,7 +115,6 @@ entries:
         - kickside.figma.source:pull_project_files
         - kickside.figma.source:pull_file_comments
         - kickside.figma.source:pull_team_components
-        - kickside.figma.source:pull_project_files_keys
         - kickside.figma.source:pull_file_comments_keys
         - kickside.figma.source:pull_team_components_keys
         - kickside.figma.source:figma_project_files_source

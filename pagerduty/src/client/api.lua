@@ -149,10 +149,10 @@ local function header_ci(headers: any, target: string): string?
     return nil
 end
 
--- Parses both numeric-seconds and RFC 1123 HTTP-date Retry-After headers via
--- shared kickside.connection:capacity_http, clamped to MAX_RETRY_AFTER_MS.
+-- Reads Retry-After, or PagerDuty's ratelimit-reset (seconds until the window resets),
+-- via shared kickside.connection:capacity_http, clamped to MAX_RETRY_AFTER_MS.
 function M.parse_retry_after_ms(headers: any): number?
-    local ra = header_ci(headers, "retry-after")
+    local ra = header_ci(headers, "retry-after") or header_ci(headers, "ratelimit-reset")
     if not ra or ra == "" then return nil end
     local ok, delay = pcall(capacity_http.retry_after, {
         headers = { ["Retry-After"] = ra },
@@ -277,6 +277,9 @@ local function send_request(
         end
     end
 
+    -- A write whose outcome is unknown may have happened, so only a read is retryable.
+    local idempotent = method == "GET"
+
     local function execute_http(): (any?, error?)
         local reply, req_err = M._http.request(method, safe_url :: string, opts)
         if req_err then
@@ -286,11 +289,11 @@ local function send_request(
             return nil, errors.new({
                 kind = errors.UNAVAILABLE,
                 message = "PagerDuty transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-                retryable = true,
+                retryable = idempotent,
             })
         end
         if not reply then
-            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "PagerDuty returned no response", retryable = true })
+            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "PagerDuty returned no response", retryable = idempotent })
         end
 
         -- Fail closed if response URL is missing/empty or redirected across origin/host/port.
@@ -327,7 +330,7 @@ local function send_request(
                 status_code = status,
                 error = err_msg,
                 details = safe_details,
-                retryable = true,
+                retryable = idempotent,
             }, nil
         end
 
@@ -339,7 +342,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "PagerDuty API returned an empty response body (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             if ro.expect_object ~= false and trimmed_raw:sub(1, 1) ~= "{" then
@@ -348,7 +351,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "PagerDuty API returned non-object JSON response (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             local decoded, d_err = json.decode(trimmed_raw)
@@ -358,7 +361,7 @@ local function send_request(
                     status_code = status,
                     error_kind = "invalid_response",
                     error = "PagerDuty API returned malformed or non-JSON response (HTTP " .. tostring(status) .. ")",
-                    retryable = true,
+                    retryable = idempotent,
                 }, nil
             end
             return {

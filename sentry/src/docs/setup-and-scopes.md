@@ -13,10 +13,10 @@ Use a **Sentry Internal Integration** (preferred over personal User Auth Tokens)
 ### Read-only scopes (`access_mode = read_only`, default)
 
 - **Organization: Read** (`org:read`) — `test_connection`, `get_organization`
-- **Project: Read** (`project:read`) — `list_projects`, `discover_resources`, org-wide `list_alert_rules` project discovery
+- **Project: Read** (`project:read`) — `list_projects`, `discover_resources`
 - **Issue & Event: Read** (`event:read`) — `list_issues`, `get_issue`, `get_latest_event`, `sentry_issues` source, `block.triage_issue`
 - **Release: Read** (`project:releases` read) — `list_releases`, `get_release_health`, `sentry_releases` source
-- **Alerts: Read** (`alerts:read`) — `list_alert_rules` (via documented per-project `/api/0/projects/{org}/{project}/rules/`; when `project` is omitted, scans up to 10 projects and 5 pages per project, reporting `projects_truncated` and per-project `warnings` for any 403/404 or truncated project)
+- **Alerts: Read** (`alerts:read`) — `list_alert_rules` (via `/api/0/organizations/{org}/workflows/`)
 
 ### Optional write scopes (`access_mode = read_write`)
 

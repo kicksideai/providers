@@ -520,7 +520,7 @@ entries:
             "client_meta": {
               "type": "object",
               "additionalProperties": false,
-              "description": "Optional pin coordinates { x, y } or frame anchor { node_id, node_offset?: { x, y } }.",
+              "description": "Optional pin coordinates { x, y } or frame anchor { node_id, node_offset: { x, y } }.",
               "properties": {
                 "x": { "type": "number" },
                 "y": { "type": "number" },

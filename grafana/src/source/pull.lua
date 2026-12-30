@@ -17,10 +17,6 @@ function M.alerts(req: any): (any?, error?)
     return pull_core.pull_alerts(req)
 end
 
-function M.alerts_keys(req: any): (any?, error?)
-    return pull_core.pull_alerts_keys(req)
-end
-
 function M.annotations(req: any): (any?, error?)
     return pull_core.pull_annotations(req)
 end

@@ -203,6 +203,76 @@ local function define_tests()
             test.is_true(ok, tostring(run_err))
         end)
 
+        test.it("sends both annotation time bounds or neither", function()
+            local cid = register_conn()
+            local orig_http = api._http
+            local seen = ""
+            api._http = {
+                request = function(_method: string, url: string): (any?, error?)
+                    seen = url
+                    if url:find("/api/annotations", 1, true) then
+                        return { status_code = 200, url = url, body = "[]", headers = {} }, nil
+                    end
+                    return { status_code = 404, url = url, body = "{}", headers = {} }, nil
+                end,
+            }
+
+            local ok, run_err = pcall(function()
+                assert(service.list_annotations(cid, { from_ms = 5000 }))
+                test.is_true(string.find(seen, "from=5000") ~= nil)
+                test.not_nil(seen:match("[?&]to=%d+"))
+                assert(service.list_annotations(cid, { to_ms = 9000 }))
+                test.is_true(string.find(seen, "to=9000") ~= nil)
+                test.is_true(string.find(seen, "from=1&") ~= nil)
+                assert(service.list_annotations(cid, {}))
+                test.is_nil(seen:match("[?&]from="))
+
+            end)
+            api._http = orig_http
+            test.is_true(ok, tostring(run_err))
+        end)
+
+        test.it("pages discovery through every folder and dashboard", function()
+            local cid = register_conn()
+            local orig_http = api._http
+            api._http = {
+                request = function(_method: string, url: string): (any?, error?)
+                    local hits: { any } = {}
+                    if url:find("/api/search", 1, true) then
+                        local kind = url:match("type=(dash%-%a+)")
+                        local page = tonumber(url:match("[?&]page=(%d+)")) or 1
+                        local limit = tonumber(url:match("[?&]limit=(%d+)")) or 1000
+                        for i = (page - 1) * limit + 1, math.min(230, page * limit) do
+                            hits[#hits + 1] = { uid = tostring(kind) .. "-" .. tostring(i), title = "t", type = kind }
+                        end
+                    end
+                    return { status_code = 200, url = url, body = #hits > 0 and json.encode(hits) or "[]", headers = {} }, nil
+                end,
+            }
+            local ok, run_err = pcall(function()
+                local found = assert(service.discover_resources(cid, {}))
+                test.eq(#found.resources, 460)
+            end)
+            api._http = orig_http
+            test.is_true(ok, tostring(run_err))
+        end)
+
+        test.it("never retries a write the server may have applied", function()
+            local orig_http = api._http
+            api._http = {
+                request = function(_method: string, url: string): (any?, error?)
+                    return { status_code = 502, url = url, body = "", headers = {} }, nil
+                end,
+            }
+            local ok, run_err = pcall(function()
+                local conn = { base_url = BASE_URL, service_account_token = FAKE_TOKEN, timeout_seconds = 15 }
+                test.is_false(assert(api.create_annotation(conn, { text = "x" })).retryable)
+                test.is_true(assert(api.get_org(conn)).retryable)
+            end)
+            api._http = orig_http
+            test.is_true(ok, tostring(run_err))
+        end)
+
         test.it("runs all 8 read operations + test_connection + discover_resources with allowlist and PromQL range/step guardrails", function()
             set_workspace_access_mode("read_write")
             local cid = register_conn({

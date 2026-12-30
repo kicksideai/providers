@@ -13,6 +13,7 @@ local time = require("time")
 local api = require("api")
 local service = require("service")
 local capacity_http = require("capacity_http")
+local pull_core = require("pull_core")
 
 local function with_mocks(cfg: any, http_fn: (string, string, any) -> (any?, error?), fn: ({ number }) -> ())
     local orig_cmp = service._component
@@ -221,20 +222,6 @@ local function define_tests()
                             },
                         }),
                     }, nil
-                elseif url == "https://de.sentry.io/api/0/projects/acme-corp/backend-api/rules/" then
-                    return {
-                        status_code = 200,
-                        body = json.encode({
-                            { id = "r-1", name = "High volume errors", project = "backend-api", frequency = 30, status = "active" },
-                        }),
-                    }, nil
-                elseif url == "https://de.sentry.io/api/0/projects/acme-corp/web-app/rules/" then
-                    return {
-                        status_code = 200,
-                        body = json.encode({
-                            { id = "r-2", name = "Frontend crash spike", frequency = 60, status = "active" },
-                        }),
-                    }, nil
                 end
                 return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
             end, function(seen_access)
@@ -339,20 +326,6 @@ local function define_tests()
                 local _, forb_id_err = service.get_release_health("conn-1", { release = "backend@2.4.0", project = "2" })
                 test.not_nil(forb_id_err)
                 test.eq(forb_id_err:kind(), errors.PERMISSION_DENIED)
-
-                -- Explicit project alert rules (per-project /projects/{org}/{project}/rules/)
-                local rules, ru_err = service.list_alert_rules("conn-1", { project = "backend-api" })
-                test.is_nil(ru_err)
-                test.eq(#rules.alert_rules, 1)
-                test.eq(rules.alert_rules[1].name, "High volume errors")
-                test.eq(rules.alert_rules[1].project, "backend-api")
-
-                -- Omitted project iterates allowed_projects via per-project /rules/ (never deprecated combined-rules/)
-                local all_rules, ar_err = service.list_alert_rules("conn-1", {})
-                test.is_nil(ar_err)
-                test.eq(#all_rules.alert_rules, 2)
-                test.eq(all_rules.alert_rules[1].project, "backend-api")
-                test.eq(all_rules.alert_rules[2].project, "web-app")
             end)
         end)
 
@@ -440,63 +413,6 @@ local function define_tests()
                 local _, sub_err = service.get_organization("conn-1")
                 test.not_nil(sub_err)
                 test.eq(sub_err:kind(), errors.PERMISSION_DENIED)
-            end)
-
-            -- list_alert_rules across projects: surfaces 403 project in warnings while paginating accessible project
-            local multi_cfg = {
-                auth_token = stub_token,
-                organization_slug = "acme-corp",
-                allowed_projects = "backend-api, web-app",
-            }
-            with_mocks(multi_cfg, function(_method, url)
-                if url == "https://sentry.io/api/0/projects/acme-corp/backend-api/rules/" then
-                    return {
-                        status_code = 200,
-                        headers = {
-                            Link = '<https://sentry.io/api/0/projects/acme-corp/backend-api/rules/?cursor=p2>; rel="next"; results="true"; cursor="p2"',
-                        },
-                        body = json.encode({ { id = "r-1", name = "Rule page 1" } }),
-                    }, nil
-                elseif url == "https://sentry.io/api/0/projects/acme-corp/backend-api/rules/?cursor=p2" then
-                    return {
-                        status_code = 200,
-                        body = json.encode({ { id = "r-2", name = "Rule page 2" } }),
-                    }, nil
-                elseif url == "https://sentry.io/api/0/projects/acme-corp/web-app/rules/" then
-                    return { status_code = 403, body = json.encode({ detail = "Forbidden for web-app" }) }, nil
-                end
-                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
-            end, function()
-                local res, err = service.list_alert_rules("conn-1", {})
-                test.is_nil(err)
-                test.is_true(res.success)
-                test.eq(#res.alert_rules, 2)
-                test.eq(res.alert_rules[1].id, "r-1")
-                test.eq(res.alert_rules[2].id, "r-2")
-                test.not_nil(res.warnings)
-                test.eq(#res.warnings, 1)
-                test.eq(res.warnings[1].project, "web-app")
-                test.eq(res.warnings[1].status_code, 403)
-            end)
-
-            -- list_alert_rules sets projects_truncated=true when list_projects has next_cursor even with < 10 projects
-            with_mocks({ auth_token = stub_token, organization_slug = "acme-corp" }, function(_method, url)
-                if url == "https://sentry.io/api/0/organizations/acme-corp/projects/" then
-                    return {
-                        status_code = 200,
-                        headers = { Link = '<https://sentry.io/api/0/organizations/acme-corp/projects/?cursor=p2>; rel="next"; results="true"; cursor="p2"' },
-                        body = json.encode({ { id = "1", slug = "backend-api", name = "Backend API" } }),
-                    }, nil
-                elseif url == "https://sentry.io/api/0/projects/acme-corp/backend-api/rules/" then
-                    return { status_code = 200, body = json.encode({ { id = "r-10", name = "Rule 10" } }) }, nil
-                end
-                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "unexpected URL: " .. url })
-            end, function()
-                local res, err = service.list_alert_rules("conn-1", {})
-                test.is_nil(err)
-                test.is_true(res.success)
-                test.is_true(res.projects_truncated)
-                test.eq(#res.alert_rules, 1)
             end)
         end)
 
@@ -599,6 +515,9 @@ local function define_tests()
                 elseif method == "PUT" and url == "https://sentry.io/api/0/organizations/acme-corp/issues/9001/" then
                     local raw_body = tostring(opts.body or "")
                     if raw_body:match('"assignedTo"%s*:%s*null') then
+                        return { status_code = 400, body = json.encode({ assignedTo = { "This field may not be null." } }) }, nil
+                    end
+                    if raw_body:match('"assignedTo"%s*:%s*""') then
                         captured_unassign_body = raw_body
                         return { status_code = 200, body = json.encode({ id = "9001", project = { slug = "backend-api" } }) }, nil
                     end
@@ -628,12 +547,10 @@ local function define_tests()
                 test.is_nil(asg_err)
                 test.eq(asg.issue.assigned_to.email, "alice@acme.com")
 
-                -- Unassign MUST send JSON null ({"assignedTo":null}), NOT {"assignedTo":""}
                 local unasg, unasg_err = service.assign_issue("conn-1", { issue_id = "9001", assigned_to = "" })
                 test.is_nil(unasg_err)
                 test.is_true(unasg.success)
                 test.not_nil(captured_unassign_body)
-                test.is_true((captured_unassign_body :: string):match('"assignedTo"%s*:%s*null') ~= nil)
 
                 local cm, cm_err = service.add_issue_comment("conn-1", { issue_id = "9001", text = "Root cause identified" })
                 test.is_nil(cm_err)
@@ -828,6 +745,109 @@ local function define_tests()
                 test.not_nil(e2)
                 test.eq(e2:kind(), errors.RATE_LIMITED)
                 test.eq(http_calls, 1)
+            end)
+        end)
+
+        test.it("lists alerts through the organization workflows endpoint, scoped by project and cursor", function()
+            local workflow = {
+                id = "123", name = "Send a notification for high priority issues", type = "alert",
+                organizationId = "1", dateCreated = "2025-03-18T20:48:55.495059Z", environment = json.null,
+                triggers = { id = "12345", logicType = "any-short", conditions = { { id = "2345", type = "new_high_priority_issue" } }, actions = {} },
+                actionFilters = { { id = "5678", logicType = "all", conditions = {}, actions = { { id = "234", type = "email" } } } },
+                config = { frequency = 30 }, detectorIds = {}, enabled = true, owner = "user:123456",
+            }
+            local seen: { string } = {}
+            local base = "https://sentry.io/api/0/organizations/acme-corp/workflows/"
+            local function answer(_method, url)
+                seen[#seen + 1] = url
+                if url:sub(1, #base) ~= base then
+                    return { status_code = 404, body = json.encode({ detail = "The requested resource does not exist" }) }, nil
+                end
+                return {
+                    status_code = 200,
+                    headers = { Link = '<' .. base .. '?cursor=0:100:0>; rel="next"; results="true"; cursor="0:100:0"' },
+                    body = json.encode({ workflow }),
+                }, nil
+            end
+
+            with_mocks({ auth_token = stub_token, organization_slug = "acme-corp", allowed_projects = "backend-api, web-app" }, answer, function()
+                local one = assert(service.list_alert_rules("conn-1", { project = "backend-api" }))
+                test.eq(seen[#seen], base .. "?project=backend-api")
+                test.eq(one.alert_rules[1].id, "123")
+                test.eq(one.alert_rules[1].name, "Send a notification for high priority issues")
+                test.eq(one.alert_rules[1].frequency, 30)
+                test.is_true(one.alert_rules[1].enabled)
+                test.eq(one.alert_rules[1].action_filters[1].actions[1].type, "email")
+                test.eq(one.next_cursor, "0:100:0")
+
+                assert(service.list_alert_rules("conn-1", { cursor = "0:100:0" }))
+                test.eq(seen[#seen], base .. "?project=backend-api&project=web-app&cursor=0%3A100%3A0")
+            end)
+
+            with_mocks({ auth_token = stub_token, organization_slug = "acme-corp" }, answer, function()
+                assert(service.list_alert_rules("conn-1", {}))
+                test.eq(seen[#seen], base .. "?project=-1")
+            end)
+        end)
+
+        test.it("reads source lines from the documented frame context pairs", function()
+            with_mocks({ auth_token = stub_token, organization_slug = "acme-corp" }, function()
+                return {
+                    status_code = 200,
+                    body = json.encode({
+                        eventID = "ev-1",
+                        entries = { { type = "exception", data = { values = { { type = "Error", stacktrace = { frames = {
+                            { filename = "a.py", lineNo = 42, context = { { 41, "def f():" }, { 42, "    return 1 / 0" }, { 43, "" } } },
+                        } } } } } } },
+                    }),
+                }, nil
+            end, function()
+                local ev = assert(service.get_latest_event("conn-1", { issue_id = "9001" }))
+                test.eq(ev.event.exceptions[1].frames[1].context_line, "    return 1 / 0")
+            end)
+        end)
+
+        test.it("reports an unconfirmed write as not retryable and an unconfirmed read as retryable", function()
+            local cfg = { auth_token = stub_token, organization_slug = "acme-corp", access_mode = "read_write" }
+            with_mocks(cfg, function()
+                return { status_code = 502, body = "" }, nil
+            end, function()
+                test.is_false(assert(service.add_issue_comment("conn-1", { issue_id = "9001", text = "x" })).retryable)
+                test.is_true(assert(service.get_issue("conn-1", { issue_id = "9001" })).retryable)
+            end)
+            for _, body in ipairs({ "", "<html></html>", "[]", "{}" }) do
+                with_mocks(cfg, function()
+                    return { status_code = 201, body = body }, nil
+                end, function()
+                    local res = assert(service.add_issue_comment("conn-1", { issue_id = "9001", text = "x" }))
+                    test.is_false(res.success, body)
+                    test.is_false(res.retryable, body)
+                end)
+            end
+            with_mocks(cfg, function()
+                return nil, errors.new({ kind = errors.UNAVAILABLE, message = "connection reset" })
+            end, function()
+                local _, w_err = service.add_issue_comment("conn-1", { issue_id = "9001", text = "x" })
+                test.is_false(w_err:retryable())
+                local _, r_err = service.get_issue("conn-1", { issue_id = "9001" })
+                test.is_true(r_err:retryable())
+            end)
+        end)
+
+        test.it("lists every release of the organization for reconciliation", function()
+            local seen: { string } = {}
+            with_mocks({ auth_token = stub_token, organization_slug = "acme-corp" }, function(_method, url)
+                seen[#seen + 1] = url
+                return { status_code = 200, body = json.encode({ { version = "old@0.1.0", dateCreated = "2020-01-01T00:00:00Z", projects = { { slug = "backend-api" } } } }) }, nil
+            end, function()
+                local page = assert(pull_core.pull_releases_keys({
+                    cursor = {}, limit = 100,
+                    config = { connection_id = "conn-1", project = "backend-api", query = "2.4", backfill_since = "2026-01-01T00:00:00Z" },
+                }))
+                test.eq(seen[1], "https://sentry.io/api/0/organizations/acme-corp/releases/?project=-1&status=&per_page=100")
+                test.eq(#page.keys, 1)
+                test.eq(page.keys[1].item_key, "sentry:release:acme-corp:old@0.1.0")
+                test.is_false(page.has_more)
             end)
         end)
     end)

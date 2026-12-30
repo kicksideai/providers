@@ -83,7 +83,7 @@ entries:
           "comment_id": { "type": "string", "description": "Optional parent comment ID to reply in-thread." },
           "client_meta": {
             "type": "object",
-            "description": "Optional pin coordinates { x, y } or frame anchor { node_id, node_offset?: { x, y } }."
+            "description": "Optional pin coordinates { x, y } or frame anchor { node_id, node_offset: { x, y } }."
           },
           "record": { "type": "object", "description": "Optional nested comment record object." }
         }

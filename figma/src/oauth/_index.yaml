@@ -222,6 +222,8 @@ entries:
       - projects:read
       - team_library_content:read
       - library_assets:read
+      - file_versions:read
+      - file_comments:write
     available_scopes:
       - name: Current User (Read)
         description: Read the authenticated Figma user's ID, handle, and email (GET /v1/me).

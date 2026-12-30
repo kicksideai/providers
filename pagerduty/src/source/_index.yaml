@@ -28,16 +28,6 @@ entries:
     imports:
       pull_core: kickside.pagerduty.source:pull_core
 
-  - name: pull_incidents_keys
-    kind: function.lua
-    security: *source_security
-    meta:
-      comment: Reconcile key listing for PagerDuty incidents.
-    source: file://pull.lua
-    method: pull_incidents_keys
-    imports:
-      pull_core: kickside.pagerduty.source:pull_core
-
   - name: pull_oncalls
     kind: function.lua
     security: *source_security
@@ -45,16 +35,6 @@ entries:
       comment: kickside.data:pullable.pull for active PagerDuty on-call shifts (complete snapshot).
     source: file://pull.lua
     method: pull_oncalls
-    imports:
-      pull_core: kickside.pagerduty.source:pull_core
-
-  - name: pull_oncalls_keys
-    kind: function.lua
-    security: *source_security
-    meta:
-      comment: Reconcile key listing for active PagerDuty on-call shifts.
-    source: file://pull.lua
-    method: pull_oncalls_keys
     imports:
       pull_core: kickside.pagerduty.source:pull_core
 
@@ -94,8 +74,6 @@ entries:
       comment: Stream PagerDuty incidents into triage blocks, Work/Linear syncs, Slack alerts, or Dashboards.
       icon: tabler:bell-ringing
     binding: kickside.pagerduty.source:pagerduty_incidents_source
-    reconcile:
-      pull_keys: kickside.pagerduty.source:pull_incidents_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker
@@ -158,8 +136,6 @@ entries:
       comment: Complete snapshot of active PagerDuty on-call shifts for escalation routing and staffing Dashboards.
       icon: tabler:calendar-user
     binding: kickside.pagerduty.source:pagerduty_oncalls_source
-    reconcile:
-      pull_keys: kickside.pagerduty.source:pull_oncalls_keys
     config_schema:
       connection_id:
         picker: kickside-connection-trait-picker

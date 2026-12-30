@@ -63,6 +63,8 @@ local function define_tests()
             test.is_true(scope_set["projects:read"])
             test.is_true(scope_set["team_library_content:read"])
             test.is_true(scope_set["library_assets:read"])
+            test.is_true(scope_set["file_versions:read"], "list_file_versions needs file_versions:read")
+            test.is_true(scope_set["file_comments:write"], "comment and reaction tools need file_comments:write")
             local avail_set: { [string]: boolean } = {}
             for _, av in ipairs(oauth_prov.data.available_scopes) do
                 test.is_true(av.scope ~= "files:read", "deprecated files:read must not be in available_scopes")
@@ -417,7 +419,6 @@ local function define_tests()
                 "kickside.figma.source:pull_project_files",
                 "kickside.figma.source:pull_file_comments",
                 "kickside.figma.source:pull_team_components",
-                "kickside.figma.source:pull_project_files_keys",
                 "kickside.figma.source:pull_file_comments_keys",
                 "kickside.figma.source:pull_team_components_keys",
                 "kickside.figma.sink:write_comment",

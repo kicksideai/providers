@@ -99,7 +99,7 @@ local function define_tests()
                 input_schema = true, output_schema = true, config_schema = true, reconcile = true, input_mode = true,
             }
             local sources = {
-                { port = "figma_project_files", binding = "figma_project_files_source", keys = "pull_project_files_keys" },
+                { port = "figma_project_files", binding = "figma_project_files_source" },
                 { port = "figma_file_comments", binding = "figma_file_comments_source", keys = "pull_file_comments_keys" },
                 { port = "figma_team_components", binding = "figma_team_components_source", keys = "pull_team_components_keys" },
             }
@@ -111,7 +111,11 @@ local function define_tests()
                     test.is_true(allowed_port_keys[k] == true, s.port .. " unknown port field " .. tostring(k))
                 end
                 test.eq(port.data.binding, "kickside.figma.source:" .. s.binding)
-                test.eq(port.data.reconcile.pull_keys, "kickside.figma.source:" .. s.keys)
+                if s.keys then
+                    test.eq(port.data.reconcile.pull_keys, "kickside.figma.source:" .. s.keys)
+                else
+                    test.is_nil(port.data.reconcile, "files in nested folders cannot be listed, so nothing may be deleted")
+                end
                 local out_schema = assert(json.decode(port.data.output_schema), s.port)
                 test.eq(out_schema.properties.provider.const, "figma")
                 test.eq(out_schema.properties.resource.const, s.port)
@@ -203,9 +207,6 @@ local function define_tests()
                 test.eq(pf1.items[1].source_version, "2026-12-29T10:00:00.000000000Z")
                 local pf2 = pull_core.pull("figma_project_files", { config = { connection_id = "c1" }, cursor = pf1.next_cursor })
                 test.eq(#pf2.items, 0)
-                local pfk = pull_core.pull_keys("figma_project_files", { config = { connection_id = "c1" } })
-                test.eq(#pfk.keys, 1)
-                test.eq(pfk.keys[1].item_key, pf1.items[1].item_key)
 
                 -- 2) figma_file_comments: resolving c1 at the same timestamp emits a strictly greater source_version!
                 local fc1 = pull_core.pull("figma_file_comments", { config = { connection_id = "c1", file_key = FILE_A } })
