@@ -10,6 +10,7 @@
     "kubernetes": {
       "component": "kubernetes",
       "changelog-path": "CHANGELOG.md",
+      "release-as": "0.1.7",
       "initial-version": "0.1.0",
       "exclude-paths": [
         "kubernetes/test",
@@ -133,7 +134,8 @@
     },
     "google": {
       "component": "google",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "0.1.54"
     },
     "hubspot": {
       "component": "hubspot",
@@ -238,7 +240,8 @@
     },
     "wordpress": {
       "component": "wordpress",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "1.3.2"
     },
     "microsoft": {
       "component": "microsoft",
