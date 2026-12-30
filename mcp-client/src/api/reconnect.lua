@@ -43,7 +43,7 @@ local function probe_candidate_config(normalized: any): (any?, error?)
     end, function(page)
         count = count + #page.tools
     end)
-    pcall(function() client.close(session) end)
+    client.close(session)
     if list_err then return nil, list_err end
     return { success = true, details = { tool_count = count } }, nil
 end
@@ -52,7 +52,7 @@ end
 -- (always true on live HTTP requests), probe the candidate config BEFORE writing
 -- persisted credentials so failed probes never overwrite active state. If a
 -- post-write step (such as metadata update or legacy instance probe) fails, roll
--- back cleanly and never reflect raw upstream/5xx error text to callers.
+-- back cleanly.
 local function reconnect_connection(
     component_api: any,
     instance: any,
@@ -72,7 +72,8 @@ local function reconnect_connection(
                 probe_error = tostring(pre_err or "probe failed"),
             })
             return nil,
-                "New credentials failed verification; the existing connection was not modified.",
+                "New credentials failed verification; the existing connection was not modified. "
+                    .. tostring(pre_err or "probe failed"),
                 http.STATUS.BAD_REQUEST
         end
         probe = pre_probe
@@ -103,7 +104,7 @@ local function reconnect_connection(
                     http.STATUS.INTERNAL_ERROR
             end
             return nil,
-                "New credentials failed; the previous connection was restored.",
+                "New credentials failed; the previous connection was restored. " .. tostring(probe_err),
                 http.STATUS.BAD_REQUEST
         end
         probe = post_probe
@@ -150,11 +151,7 @@ local function handler()
     local normalized, config_err = client.validate_config(body.private_context)
     if config_err or not normalized then write(res, http.STATUS.BAD_REQUEST, { success = false, error = tostring(config_err) }); return end
     local instance, open_err = component.open(component_id, component.ACCESS.WRITE, CLIENT_CONTRACT)
-    if open_err or not instance then
-        logger:warn("mcp reconnect connection open denied", { component_id = component_id, error = tostring(open_err) })
-        write(res, http.STATUS.FORBIDDEN, { success = false, error = "connection unavailable" })
-        return
-    end
+    if open_err or not instance then write(res, http.STATUS.FORBIDDEN, { success = false, error = "connection unavailable: " .. tostring(open_err) }); return end
     local old_context, old_err = component.get_private_runtime_context(component_id)
     if old_err then
         logger:error("mcp reconnect context read failed", { component_id = component_id, error = tostring(old_err) })

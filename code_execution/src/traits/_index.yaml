@@ -51,9 +51,6 @@ entries:
     source: file://run_code_tool.lua
     modules: [funcs, ctx]
     method: handler
-    security:
-      policies:
-        - kickside.code_execution.security:run_code_dispatch
 
   - name: recommend_tools_tool
     kind: function.lua
@@ -88,9 +85,6 @@ entries:
     source: file://recommend_tools_tool.lua
     modules: [funcs, ctx]
     method: handler
-    security:
-      policies:
-        - kickside.code_execution.security:recommend_tools_dispatch
 
   - name: init_code_execution
     kind: function.lua

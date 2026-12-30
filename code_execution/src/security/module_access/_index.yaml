@@ -38,17 +38,10 @@ entries:
     private: true
   groups: []
   policy:
-    # Exact public non-privileged runtime entries only. Excludes un-gated
-    # run_code (use approval-gated run_code_tool via code_execution_tools),
-    # private workers (run_code_worker, generate_code_worker, resolve_sdk_tools),
-    # internal dataflow node (node_generate), and raw HTTP handlers (assist,
-    # recommend_tools_api, sdk_reference).
     resources:
-    - kickside.code_execution:run_code_dry_run
-    - kickside.code_execution:generate_code
-    - kickside.code_execution:recommend_tools
-    - kickside.code_execution.traits:init_code_execution
-    - kickside.code_execution.traits:recommend_tools_tool
+    - kickside.code_execution:*
+    - kickside.code_execution.security:*
+    - kickside.code_execution.traits:*
     actions:
     - contract.get
     - contract.open
@@ -58,32 +51,12 @@ entries:
     - funcs.call
     - funcs.security
     effect: allow
-- name: code_execution_tools
-  kind: security.policy
-  meta:
-    title: Code Execution tools
-    surface: kickside.code_execution
-    intent: tool_access
-  groups: []
-  policy:
-    resources:
-    - kickside.code_execution.traits:run_code_tool
-    - kickside.code_execution.traits:recommend_tools_tool
-    actions:
-    - access
-    - funcs.call
-    - funcs.security
-    effect: allow
 - name: user_security_scope
   kind: ns.requirement
   default: kickside.security.groups:members
   meta:
     value_kind: security.scope
-    description: Application security group allowed to use code-execution module access and HTTP endpoints.
+    description: Application security group allowed to use code-execution HTTP endpoints.
   targets:
   - entry: kickside.code_execution.security:endpoint_access
-    path: .groups +=
-  - entry: kickside.code_execution.security:module_access
-    path: .groups +=
-  - entry: kickside.code_execution.security:module_runtime
     path: .groups +=

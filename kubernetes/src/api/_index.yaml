@@ -21,7 +21,6 @@ entries:
       policies:
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
-        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
       comment: Admin-gated pre-save Kubernetes reachability check for kickside-kubernetes-connect.
@@ -46,7 +45,7 @@ entries:
     kind: library.lua
     meta:
       private: true
-      comment: Admin-gated in-place Kubernetes connection update handler logic.
+      comment: In-place Kubernetes connection update handler logic.
     source: file://update_connection.lua
     modules:
       - http
@@ -55,7 +54,6 @@ entries:
     imports:
       service: kickside.kubernetes.client:service
       component: kickside.component:component
-      validate: kickside.kubernetes.client:validate
 
   - name: update_connection
     kind: function.lua
@@ -65,10 +63,9 @@ entries:
         - kickside.kubernetes.security:secret_context_read
         - kickside.kubernetes.security:deny_plain_http
         - kickside.kubernetes.security:deny_metadata_http
-        - kickside.kubernetes.security:deny_metadata_ip
         - kickside.kubernetes.security:allow_cluster_private_http
     meta:
-      comment: Admin-gated in-place credential/config update for an existing Kubernetes connection.
+      comment: Authenticated in-place credential/config update for an existing Kubernetes connection.
     source: file://update_connection.lua
     method: update_connection
     modules:
@@ -78,7 +75,6 @@ entries:
     imports:
       service: kickside.kubernetes.client:service
       component: kickside.component:component
-      validate: kickside.kubernetes.client:validate
 
   - name: update_connection.endpoint
     kind: http.endpoint

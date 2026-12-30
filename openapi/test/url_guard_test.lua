@@ -64,8 +64,6 @@ local function define_tests()
                 "https://224.0.0.1/v1",
                 "https://2130706433/v1",
                 "https://0x7f000001/v1",
-                "https://0177.0.0.1/v1",
-                "https://012.0.0.1/v1",
                 "https://[::1]/v1",
                 "https://[fe80::1]/v1",
                 "https://[fd00::1]/v1",

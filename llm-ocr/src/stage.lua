@@ -58,7 +58,6 @@ local MAX_ERROR_DETAIL_BYTES = 4096
 -- batches and each batch's text is checkpointed as it completes -- a later failure
 -- or termination keeps the pages already transcribed.
 local DEFAULT_BATCH_SIZE = 4
-local MAX_BATCH_SIZE = 16
 -- Per-page OCR call timeout override; 0 leaves the call to the model provider's
 -- request timeout. A hung provider is bounded by that timeout and by the job's
 -- execution ceiling, which each completed page renews.
@@ -94,14 +93,6 @@ local function setting_int(ns: string, key: string, default: integer): integer
     local v = tonumber(get_setting(ns, key))
     if v == nil or v ~= v or v == math.huge or v == -math.huge then return default end
     return math.floor(v) :: integer
-end
-
-local function clamp_batch_size(value: any, default: integer): integer
-    local v = tonumber(value)
-    if v == nil or v ~= v or v == math.huge or v == -math.huge or v < 1 then return default end
-    local floored = math.floor(v) :: integer
-    if floored > MAX_BATCH_SIZE then return MAX_BATCH_SIZE end
-    return floored
 end
 
 local function is_safe_storage_path(path: any): boolean
@@ -330,20 +321,6 @@ local function run(params: any, deps: any): any
     end
     local upload_id = params.upload_id :: string
 
-    if params.storage_path ~= nil and not is_safe_storage_path(params.storage_path) then
-        return { success = false, error = "storage pointer is invalid", retriable = false }
-    end
-
-    if should_verify_upload then
-        local get_upload = type(deps.get_upload) == "function" and deps.get_upload or upload_query_repo.get
-        local get_actor = type(deps.get_actor) == "function" and deps.get_actor or security.actor
-        local allowed, auth_err = verify_upload_access(upload_id, params.storage_id, params.storage_path, get_upload, get_actor)
-        if not allowed then
-            log:warn("ocr: upload authorization failed", { upload_id = upload_id, reason = tostring(auth_err) })
-            return { success = false, error = tostring(auth_err), retriable = false }
-        end
-    end
-
     if not setting_bool("ocr_enabled", true) then return { success = true } end
 
     local default_max_text = (tonumber(page_images.DEFAULT_MAX_TEXT_BYTES_PER_PAGE) or 800) :: integer
@@ -394,6 +371,15 @@ local function run(params: any, deps: any): any
         end
     end
     if #document_pages == 0 then return {success = true} end
+    if should_verify_upload then
+        local get_upload = type(deps.get_upload) == "function" and deps.get_upload or upload_query_repo.get
+        local get_actor = type(deps.get_actor) == "function" and deps.get_actor or security.actor
+        local allowed, auth_err = verify_upload_access(upload_id, params.storage_id, params.storage_path, get_upload, get_actor)
+        if not allowed then
+            log:warn("ocr: upload authorization failed", { upload_id = upload_id, reason = tostring(auth_err) })
+            return { success = false, error = tostring(auth_err), retriable = false }
+        end
+    end
     local target_numbers = {}
     for _, item in ipairs(targets) do target_numbers[item.index] = true end
     for _, page in ipairs(document_pages) do
@@ -407,7 +393,7 @@ local function run(params: any, deps: any): any
 
     local model = setting_str("ocr_model", DEFAULT_MODEL)
     local user_prompt = setting_str("ocr_prompt", "")
-    local batch_size = clamp_batch_size(deps.batch_size or setting_int(SETTINGS_NS, "ocr_batch_size", DEFAULT_BATCH_SIZE), DEFAULT_BATCH_SIZE)
+    local batch_size = math.max(1, math.floor(tonumber(deps.batch_size) or setting_int(SETTINGS_NS, "ocr_batch_size", DEFAULT_BATCH_SIZE))) :: integer
     local configured_timeout = setting_int(SETTINGS_NS, "ocr_call_timeout_ms", DEFAULT_CALL_TIMEOUT_MS)
     local call_timeout: integer? = configured_timeout > 0 and configured_timeout or nil
     local should_continue = build_should_continue(deps, params)
@@ -604,5 +590,4 @@ return {
     run = run,
     build_markdown = build_markdown,
     is_safe_storage_path = is_safe_storage_path,
-    MAX_BATCH_SIZE = MAX_BATCH_SIZE,
 }

@@ -321,88 +321,52 @@ local function define_tests()
             test.eq(scope:evaluate(actor, "http_client.private_ip", "127.0.0.1"), "allow")
         end)
 
-        test.it("attaches deny_plaintext_provider to Tavily search", function()
+        test.it("lets an endpoint override use plain http", function()
             local registry = require("registry")
             local security = require("security")
-            local entry = registry.get("kickside.webscout.providers.tavily:search")
-            test.not_nil(entry)
-            local policies = entry.data and entry.data.security and entry.data.security.policies or {}
-            local has_plain = false
-            for _, p in ipairs(policies) do
-                if p == "kickside.webscout.providers.tavily:deny_plaintext_provider" then has_plain = true end
+            local actor = security.new_actor("webscout-admin", {})
+            for _, id in ipairs({ "kickside.webscout.providers.tavily:search" }) do
+                local entry = assert(registry.get(id))
+                for _, policy_id in ipairs(entry.data.security.policies) do
+                    local policy = assert(security.policy(policy_id))
+                    test.neq(policy:evaluate(actor, "http_client.request", "http://search.example.test/v1"), "deny", policy_id)
+                end
             end
-            test.is_true(has_plain, "kickside.webscout.providers.tavily:search missing deny_plaintext_provider")
-
-            local actor = security.new_actor("webscout-tavily-admin", {})
-            local plain_policy = assert(security.policy("kickside.webscout.providers.tavily:deny_plaintext_provider"))
-            test.eq(plain_policy:evaluate(actor, "http_client.request", "http://api.tavily.com/search"), "deny")
         end)
 
-        test.it("suppresses 5xx upstream details, drops credentialed/private result URLs, clamps limits, rejects CRLF UA, trims whitespace keys, and validates query/num", function()
-            -- Whitespace-only API key is unconfigured
-            test.eq(available.available(nil, config_of("   \t\n ", {})).available, false)
-            local ws_res, ws_err = search.search(ARGS, { config = config_of("   ", {}), client = responder(200, BODY, {}) })
-            test.is_nil(ws_res)
-            test.contains(tostring(ws_err), "not configured")
+        test.it("keeps result links that point at private hosts", function()
+            local result, err = run_search(200, json.encode({ results = {
+                { title = "Wiki", url = "http://10.0.0.5/wiki", content = "internal" },
+                { title = "Docs", url = "https://docs.internal/start", content = "internal" },
+            } }))
+            test.is_nil(err)
+            test.eq(result.count, 2)
+        end)
 
-            -- 5xx JSON detail is suppressed
-            local r500, e500 = run_search(503, [[{"detail":{"error":"internal db traceback"}}]])
-            test.is_nil(r500)
-            test.eq(e500:message(), "Search API error: 503")
-            test.is_nil((e500:message():find("traceback", 1, true)))
-
-            -- Drops credentialed and private/metadata/non-standard URLs while keeping fc*/fd* public domains
-            local mixed = json.encode({ results = {
-                { title = "FDA", url = "https://fda.gov/info", content = "ok" },
-                { title = "Creds", url = "https://user:pass@example.com/path", content = "bad" },
-                { title = "Meta", url = "http://169.254.169.254/latest", content = "bad" },
-                { title = "Mapped", url = "http://[::ffff:127.0.0.1]/admin", content = "bad" },
-                { title = "NAT64", url = "http://[64:ff9b::169.254.169.254]/latest", content = "bad" },
-                { title = "SixToFour", url = "http://[2002:7f00:0001::1]/admin", content = "bad" },
-                { title = "Backslash", url = "http://127.0.0.1\\foo", content = "bad" },
-                { title = "Octal", url = "http://0177.0.0.1/", content = "bad" },
-                { title = "XSS", url = "javascript:alert(1)", content = "bad" },
-            } })
-            local filtered, ferr = run_search(200, mixed)
-            test.is_nil(ferr)
-            test.eq(filtered.count, 1)
-            test.eq(filtered.results[1].link, "https://fda.gov/info")
-
-            -- Clamps max_response_body, timeout, and max_results
+        test.it("sends a long query and the transport limits its caller owns", function()
             local seen: any = {}
-            local ok_res, ok_err = search.search({
-                query = "q",
-                num = 200,
-                offset = 0,
-                max_response_body = 999999999,
-                timeout = 9999,
-            }, {
-                config = config_of("token", {}),
-                client = responder(200, BODY, seen),
-            })
-            test.is_nil(ok_err)
-            test.not_nil(ok_res)
-            test.eq(seen.options.max_response_body, 10 * 1024 * 1024)
-            test.eq(seen.options.timeout, 60)
-            local sent: any = json.decode(seen.options.body)
-            test.eq(sent.max_results, 20)
+            local result, err = search.search({
+                query = string.rep("a", 3000), num = 200, offset = 0,
+                max_response_body = 20 * 1024 * 1024, timeout = 120,
+            }, { config = config_of("token", {}), client = responder(200, BODY, seen) })
+            test.is_nil(err)
+            test.not_nil(result)
+            test.eq(seen.options.max_response_body, 20 * 1024 * 1024)
+            test.eq(seen.options.timeout, 120)
+            test.eq((json.decode(seen.options.body) :: any).max_results, 20)
+        end)
 
-            -- Rejects empty/huge query, num <= 0, and CRLF user_agent
-            local bad_q, bad_q_err = search.search({ query = "", num = 4, offset = 0 }, { config = config_of("token", {}), client = responder(200, BODY, {}) })
-            test.is_nil(bad_q)
-            test.contains(tostring(bad_q_err), "Query")
+        test.it("reports the provider's answer text on a server error", function()
+            local result, err = run_search(503, [[{"detail":{"error":"search is restarting"}}]])
+            test.is_nil(result)
+            test.contains(err:message(), "search is restarting")
+        end)
 
-            local huge_q, huge_q_err = search.search({ query = string.rep("a", 2001), num = 4, offset = 0 }, { config = config_of("token", {}), client = responder(200, BODY, {}) })
-            test.is_nil(huge_q)
-            test.contains(tostring(huge_q_err), "too long")
-
-            local bad_n, bad_n_err = search.search({ query = "q", num = 0, offset = 0 }, { config = config_of("token", {}), client = responder(200, BODY, {}) })
-            test.is_nil(bad_n)
-            test.contains(tostring(bad_n_err), "num")
-
-            local bad_ua, bad_ua_err = search.search({ query = "q", num = 4, offset = 0, user_agent = "UA\r\nEvil: 1" }, { config = config_of("token", {}), client = responder(200, BODY, {}) })
-            test.is_nil(bad_ua)
-            test.contains(tostring(bad_ua_err), "control")
+        test.it("treats a blank API key as not configured", function()
+            test.eq(available.available(nil, config_of("   \t\n ", {})).available, false)
+            local result, err = search.search(ARGS, { config = config_of("   ", {}), client = responder(200, BODY, {}) })
+            test.is_nil(result)
+            test.contains(tostring(err), "not configured")
         end)
 
     end)

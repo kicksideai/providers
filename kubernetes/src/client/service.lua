@@ -37,14 +37,11 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
     if not api_url then return nil, u_err end
     local _, allow_err = validate.parse_allowed_namespaces(cfg.allowed_namespaces)
     if allow_err then return nil, allow_err end
-    local ns_raw = (type(cfg.namespace) == "string" and cfg.namespace ~= "") and cfg.namespace or "default"
-    local valid_ns, ns_err = validate.dns_label(ns_raw, "namespace")
-    if not valid_ns then return nil, ns_err end
     return {
         connection_id = connection_id,
         api_url = api_url :: string,
         token = type(cfg.token) == "string" and cfg.token or "",
-        namespace = valid_ns,
+        namespace = (type(cfg.namespace) == "string" and cfg.namespace ~= "") and cfg.namespace or "default",
         ca = type(cfg.ca) == "string" and cfg.ca or nil,
         allowed_namespaces = type(cfg.allowed_namespaces) == "string" and cfg.allowed_namespaces or nil,
         timeout_seconds = parse_finite_int(cfg.timeout_seconds, 30),
@@ -74,13 +71,10 @@ function M.test_raw_config(cfg: any): (any?, error?)
     end
     local _, allow_err = validate.parse_allowed_namespaces(c.allowed_namespaces)
     if allow_err then return nil, allow_err end
-    local ns = (type(c.namespace) == "string" and c.namespace ~= "") and c.namespace or "default"
-    local valid_ns, ns_err = validate.dns_label(ns, "namespace")
-    if not valid_ns then return nil, ns_err end
     return M._kube.test_connection({
         api_url = api_url,
         token = c.token,
-        namespace = valid_ns,
+        namespace = (type(c.namespace) == "string" and c.namespace ~= "") and c.namespace or "default",
         ca = type(c.ca) == "string" and c.ca or nil,
         allowed_namespaces = type(c.allowed_namespaces) == "string" and c.allowed_namespaces or nil,
         timeout_seconds = parse_finite_int(c.timeout_seconds, 15),

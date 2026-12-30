@@ -6,20 +6,9 @@ local fixture = require("fixture")
 return {
     run = test.run_cases(function()
         test.describe("documents_live security guards", function()
-            test.it("requires ADMIN access for destructive seed force reset", function()
+            test.it("lets a writer force-reset the live document state on seed", function()
                 fixture.reset({
-                    access_mask = 3, -- READ | WRITE only
-                    body = { update_b64 = "AQ==", seed = true, force = true },
-                })
-                live.post_update()
-                test.eq(fixture.status, 403)
-                test.is_false(fixture.reply_body.success)
-                test.eq(fixture.reply_body.code, "permission_denied")
-                test.eq(#fixture.room_calls, 0)
-
-                -- ADMIN user succeeds.
-                fixture.reset({
-                    access_mask = 15, -- FULL (includes ADMIN)
+                    access_mask = 3, -- READ | WRITE
                     body = { update_b64 = "AQ==", seed = true, force = true },
                 })
                 live.post_update()

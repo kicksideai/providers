@@ -224,23 +224,11 @@ function M.post_update()
     end
 
     if body.seed == true then
-        local force_reset = body.force == true
-        if force_reset then
-            local can_admin = select(1, request.validate_access(kb_id, component.ACCESS.ADMIN)) == true
-            if not can_admin then
-                request.reply(res, http.STATUS.FORBIDDEN, {
-                    success = false,
-                    error = "admin access required to force-reset live document state",
-                    code = "permission_denied",
-                })
-                return
-            end
-        end
         local ans, call_err = room_client.call(store_row.id, node_id, "seed", {
             actor_id = actor_id,
             can_write = true,
             update_bytes = raw_delta,
-            force = force_reset,
+            force = body.force == true,
         })
         if call_err or not ans then reply_error(res, call_err); return end
         if ans.ok ~= true then

@@ -47,11 +47,10 @@ local function define_tests()
             test.eq(assert(registry.get("kickside.openapi.traits:preset.operator")).meta.type, "mcp.preset")
         end)
 
-        test.it("attaches deny_private_http, deny_plain_http, and deny_metadata_http to all outbound HTTP entries", function()
+        test.it("attaches deny_private_http and deny_plain_http to all outbound HTTP entries", function()
             local required = {
                 ["kickside.openapi.security:deny_private_http"] = true,
                 ["kickside.openapi.security:deny_plain_http"] = true,
-                ["kickside.openapi.security:deny_metadata_http"] = true,
             }
             for _, id in ipairs({
                 "kickside.openapi.connection:test_connection",
@@ -66,6 +65,7 @@ local function define_tests()
                 for _, p in ipairs((entry.data and entry.data.security and entry.data.security.policies) or {}) do
                     attached[p] = true
                 end
+                test.is_nil(attached["kickside.openapi.security:deny_metadata_http"], id)
                 for req_pol in pairs(required) do
                     test.is_true(attached[req_pol] == true, id .. " missing " .. req_pol)
                 end

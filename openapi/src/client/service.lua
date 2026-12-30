@@ -55,10 +55,7 @@ end
 local function load_catalog(conn: any, deadline: string?): (any?, error?)
     local raw_spec: string? = conn.spec_json
     if (not raw_spec or raw_spec == "") and conn.spec_url and conn.spec_url ~= "" then
-        local parsed_spec, spec_url_err = url_guard.parse_https_url(conn.spec_url, true)
-        if not parsed_spec then return nil, spec_url_err end
-        local spec_auth = parsed_spec.origin == conn.base.origin and conn.auth or { mode = "none" }
-        local fetched, fetch_err = M._http.fetch_spec(conn.spec_url, spec_auth, deadline, conn.base.origin)
+        local fetched, fetch_err = M._http.fetch_spec(conn.spec_url, conn.auth, deadline)
         if not fetched then return nil, fetch_err end
         raw_spec = fetched
     end
@@ -152,85 +149,16 @@ function M.write(connection_id: any, args: any, deadline: string?): (any?, error
     return execute_operation(connection_id, args, true, deadline)
 end
 
-local function has_required_params(op: any): boolean
-    if type(op.path) == "string" and op.path:find("{", 1, true) then return true end
-    for _, p in ipairs(type(op.parameters) == "table" and op.parameters or {}) do
-        if type(p) == "table" and p.required == true then return true end
-    end
-    return false
-end
-
-local function select_probe(catalog: any): (string, string, boolean)
-    local first_get: any = nil
-    for _, op in ipairs(type(catalog.operations) == "table" and catalog.operations or {}) do
-        if not has_required_params(op) then
-            if op.method == "HEAD" then
-                return "HEAD", op.path, true
-            elseif op.method == "GET" and first_get == nil then
-                first_get = op
-            end
-        end
-    end
-    if first_get then
-        return "GET", first_get.path, true
-    end
-    return "HEAD", "/", false
-end
-
 function M.test_connection(connection_id: any, deadline: string?): (any?, error?)
     local conn, err = load_connection(connection_id, false)
     if not conn then return nil, err end
     local catalog, spec_err = load_catalog(conn, deadline)
     if not catalog then return nil, spec_err end
-
-    local probe_method, probe_path, is_declared = select_probe(catalog)
-    local res, req_err = M._http.execute({
-        base = conn.base,
-        method = probe_method,
-        rel_path = probe_path,
-        auth = conn.auth,
-        deadline = deadline,
-        max_bytes = 65536,
-    })
-    if not res then return nil, req_err end
-    if res.status_code == 405 and probe_method == "HEAD" and not is_declared then
-        res, req_err = M._http.execute({
-            base = conn.base,
-            method = "GET",
-            rel_path = "/",
-            auth = conn.auth,
-            deadline = deadline,
-            max_bytes = 65536,
-        })
-        if not res then return nil, req_err end
-    end
-    local code = tonumber(res.status_code) or 0
-    if code == 401 or code == 403 then
-        return nil, errors.new({
-            kind = errors.PERMISSION_DENIED,
-            message = "OpenAPI authentication failed (HTTP " .. tostring(code) .. ")",
-        })
-    end
-    if code >= 500 then
-        return nil, errors.new({
-            kind = errors.UNAVAILABLE,
-            message = "OpenAPI endpoint returned server error (HTTP " .. tostring(code) .. ")",
-            retryable = true,
-        })
-    end
-    if is_declared and code == 404 then
-        return nil, errors.new({
-            kind = errors.UNAVAILABLE,
-            message = "OpenAPI endpoint not found at configured base_url (HTTP 404)",
-        })
-    end
-
     return {
         success = true,
         api_title = catalog.title,
         api_version = catalog.version,
         operation_count = #catalog.operations,
-        probe_status = code,
     }, nil
 end
 

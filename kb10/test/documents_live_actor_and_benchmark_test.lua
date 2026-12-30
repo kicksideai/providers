@@ -988,7 +988,7 @@ local function define_benchmarks()
                 end
                 local t_reclaim = now_ms()
                 local remaining = room_count
-                for _ = 1, 60 do
+                while remaining > 0 and now_ms() - t_reclaim < 8000 do
                     time.sleep("25ms")
                     remaining = 0
                     for i = 1, room_count do
@@ -996,7 +996,6 @@ local function define_benchmarks()
                             remaining = remaining + 1
                         end
                     end
-                    if remaining == 0 then break end
                 end
                 local reclaim_50_ms = now_ms() - t_reclaim
                 test.eq(remaining, 0, "ALL 50 doc_room actors must auto-exit on idle")

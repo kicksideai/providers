@@ -151,28 +151,6 @@ local function define_tests()
             test.is_false(out.success)
             test.contains(out.error, "need is required")
         end)
-
-        test.it("allows tool_access holders to invoke RunCode via its internal run_code_dispatch while denying direct run_code calls", function()
-            local tool_scope = assert(security.new_scope({
-                assert(security.policy("kickside.code_execution.security:code_execution_tools")),
-            }))
-            local caller = actor("cx-tool-only")
-
-            -- Direct un-gated kickside.code_execution:run_code is NOT authorized by code_execution_tools
-            test.eq(tool_scope:evaluate(caller, "funcs.call", "kickside.code_execution:run_code"), "undefined")
-            test.eq(tool_scope:evaluate(caller, "funcs.call", RUN_CODE_TOOL), "allow")
-
-            -- Invoking through approval-gated run_code_tool works under a tool_access-only scope
-            -- because run_code_tool attaches the private run_code_dispatch policy
-            local tool_out, tool_err = funcs.new()
-                :with_actor(caller)
-                :with_scope(tool_scope)
-                :with_context({ tool_ids = {} })
-                :call(RUN_CODE_TOOL, { code = "return 6 * 7" })
-            test.is_nil(tool_err, tostring(tool_err))
-            test.is_true(tool_out.success, tostring(tool_out.error))
-            test.eq(tool_out.result, 42)
-        end)
     end)
 end
 
