@@ -305,6 +305,9 @@ local function execute_request(
         return opts
     end
 
+    -- A failed write may have reached Zoom, so only reads are retryable.
+    local read = method == "GET"
+
     local function dispatch_once(token: string): (any?, error?)
         local reply, req_err = M._http.request(method, safe_url :: string, build_opts(token))
         if req_err then
@@ -314,11 +317,11 @@ local function execute_request(
             return nil, errors.new({
                 kind = errors.UNAVAILABLE,
                 message = "Zoom transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-                retryable = true,
+                retryable = read,
             })
         end
         if not reply then
-            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Zoom returned no response", retryable = true })
+            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Zoom returned no response", retryable = read })
         end
         local sec_err = verify_reply_origin_path_and_redirect(reply, safe_url :: string)
         if sec_err then return nil, sec_err end
@@ -368,7 +371,7 @@ local function execute_request(
             status_code = status,
             error = err_msg,
             details = safe_details,
-            retryable = true,
+            retryable = read,
         }, nil
     end
 
@@ -387,7 +390,7 @@ local function execute_request(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Zoom API returned an empty response body (HTTP " .. tostring(status) .. ")",
-                retryable = true,
+                retryable = read,
             }, nil
         end
         if trimmed:sub(1, 1) ~= "{" then
@@ -396,7 +399,7 @@ local function execute_request(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Zoom API returned non-object JSON response (HTTP " .. tostring(status) .. ")",
-                retryable = true,
+                retryable = read,
             }, nil
         end
         local decoded, dec_err = json.decode(trimmed)
@@ -406,7 +409,7 @@ local function execute_request(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Zoom API returned malformed JSON response (HTTP " .. tostring(status) .. ")",
-                retryable = true,
+                retryable = read,
             }, nil
         end
         return {

@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Shared kickside.data:pullable and reconcile.pull_keys implementation for all 3
 -- Zoom sources:
---   - zoom_meetings:   complete-pass paginated GET /v2/users/{userId}/meetings + reconcile.pull_keys
+--   - zoom_meetings:   complete-pass paginated GET /v2/users/{userId}/meetings
 --   - zoom_recordings: automatic 30-day multi-window chunked GET /v2/users/{userId}/recordings
---                      + watermark + seen_at_wm deduplication + reconcile.pull_keys
+--                      + watermark + seen_at_wm deduplication
 --   - zoom_users:      complete-pass paginated GET /v2/users + reconcile.pull_keys
 -- Enforces fixed-width UTC RFC3339NANO source_version, ambient component_id
 -- precedence & mismatch checks, empty-page retry_after_ms when has_more=true,
@@ -134,6 +134,8 @@ local function resolve_deadline(req: { [string]: any }): string?
     if from_req ~= "" then return from_req end
     return nil
 end
+
+local USER_STATUSES = { "active", "inactive", "pending" }
 
 local function clamp_limit(raw: any): number
     local n = tonumber(raw) or DEFAULT_LIMIT
@@ -361,9 +363,9 @@ local function shape_user_payload(u: { [string]: any }): { [string]: any }
     }
 end
 
--- ─── zoom_meetings (complete pass + reconcile.pull_keys) ────────────────
+-- ─── zoom_meetings (complete pass) ──────────────────────────────────────
 
-local function pull_meetings_impl(req: { [string]: any }, deps: { [string]: any }, keys_only: boolean): (any?, error?)
+local function pull_meetings_impl(req: { [string]: any }, deps: { [string]: any }): (any?, error?)
     local config = type(req.config) == "table" and (req.config :: { [string]: any }) or {}
     local conn_id, cid_fail = resolve_connection_id(req, config, deps)
     if not conn_id then return cid_fail, nil end
@@ -386,7 +388,7 @@ local function pull_meetings_impl(req: { [string]: any }, deps: { [string]: any 
     }, resolve_deadline(req))
     if err then return map_service_error(err) end
     if type(res) ~= "table" or (res :: { [string]: any }).success ~= true then
-        return failure_from_api(res, keys_only and "list Zoom meetings keys" or "pull Zoom meetings"), nil
+        return failure_from_api(res, "pull Zoom meetings"), nil
     end
 
     local rt = res :: { [string]: any }
@@ -394,31 +396,6 @@ local function pull_meetings_impl(req: { [string]: any }, deps: { [string]: any 
     local rows = type(rt.meetings) == "table" and (rt.meetings :: { any }) or {}
     local next_tok = type(rt.next_page_token) == "string" and trim(rt.next_page_token) or ""
     local has_more = next_tok ~= ""
-
-    if keys_only then
-        local keys: { { item_key: string, dedup_key: string } } = {}
-        for _, raw in ipairs(rows) do
-            if type(raw) == "table" then
-                local m = raw :: { [string]: any }
-                if tostring(m.id or "") ~= "" then
-                    local ik, dk = meeting_identity(eff_uid, m)
-                    keys[#keys + 1] = { item_key = ik, dedup_key = dk }
-                end
-            end
-        end
-        table.sort(keys, function(a, b)
-            if a.item_key ~= b.item_key then return a.item_key < b.item_key end
-            return a.dedup_key < b.dedup_key
-        end)
-        local out: { [string]: any } = {
-            success = true,
-            keys = keys,
-            next_cursor = has_more and { next_page_token = next_tok } or {},
-            has_more = has_more,
-        }
-        if has_more and #keys == 0 then out.retry_after_ms = EMPTY_PAGE_RETRY_MS end
-        return out, nil
-    end
 
     local items: { any } = {}
     for _, raw in ipairs(rows) do
@@ -457,7 +434,7 @@ end
 
 -- ─── zoom_users (complete pass + reconcile.pull_keys) ───────────────────
 
-local function pull_users_impl(req: { [string]: any }, deps: { [string]: any }, keys_only: boolean): (any?, error?)
+local function pull_users_impl(req: { [string]: any }, deps: { [string]: any }): (any?, error?)
     local config = type(req.config) == "table" and (req.config :: { [string]: any }) or {}
     local conn_id, cid_fail = resolve_connection_id(req, config, deps)
     if not conn_id then return cid_fail, nil end
@@ -478,38 +455,13 @@ local function pull_users_impl(req: { [string]: any }, deps: { [string]: any }, 
     }, resolve_deadline(req))
     if err then return map_service_error(err) end
     if type(res) ~= "table" or (res :: { [string]: any }).success ~= true then
-        return failure_from_api(res, keys_only and "list Zoom users keys" or "pull Zoom users"), nil
+        return failure_from_api(res, "pull Zoom users"), nil
     end
 
     local rt = res :: { [string]: any }
     local rows = type(rt.users) == "table" and (rt.users :: { any }) or {}
     local next_tok = type(rt.next_page_token) == "string" and trim(rt.next_page_token) or ""
     local has_more = next_tok ~= ""
-
-    if keys_only then
-        local keys: { { item_key: string, dedup_key: string } } = {}
-        for _, raw in ipairs(rows) do
-            if type(raw) == "table" then
-                local u = raw :: { [string]: any }
-                if tostring(u.id or "") ~= "" then
-                    local ik, dk = user_identity(u)
-                    keys[#keys + 1] = { item_key = ik, dedup_key = dk }
-                end
-            end
-        end
-        table.sort(keys, function(a, b)
-            if a.item_key ~= b.item_key then return a.item_key < b.item_key end
-            return a.dedup_key < b.dedup_key
-        end)
-        local out: { [string]: any } = {
-            success = true,
-            keys = keys,
-            next_cursor = has_more and { next_page_token = next_tok } or {},
-            has_more = has_more,
-        }
-        if has_more and #keys == 0 then out.retry_after_ms = EMPTY_PAGE_RETRY_MS end
-        return out, nil
-    end
 
     local items: { any } = {}
     for _, raw in ipairs(rows) do
@@ -546,9 +498,66 @@ local function pull_users_impl(req: { [string]: any }, deps: { [string]: any }, 
     return out, nil
 end
 
+-- The reconcile listing covers users of every status because the destination
+-- deletes any delivered user the listing omits.
+local function pull_users_keys(req: { [string]: any }, deps: { [string]: any }): (any?, error?)
+    local config = type(req.config) == "table" and (req.config :: { [string]: any }) or {}
+    local conn_id, cid_fail = resolve_connection_id(req, config, deps)
+    if not conn_id then return cid_fail, nil end
+
+    local cursor = type(req.cursor) == "table" and (req.cursor :: { [string]: any }) or {}
+    local page_token = type(cursor.next_page_token) == "string" and trim(cursor.next_page_token) or ""
+    local status_index = math.floor(tonumber(cursor.status_index) or 1)
+
+    local svc = deps.service or M._service
+    local res, err = svc.list_users(conn_id, {
+        status = USER_STATUSES[status_index],
+        page_size = clamp_limit(req.limit),
+        next_page_token = page_token ~= "" and page_token or nil,
+    }, resolve_deadline(req))
+    if err then return map_service_error(err) end
+    if type(res) ~= "table" or (res :: { [string]: any }).success ~= true then
+        return failure_from_api(res, "list Zoom users keys"), nil
+    end
+
+    local rt = res :: { [string]: any }
+    local rows = type(rt.users) == "table" and (rt.users :: { any }) or {}
+    local keys: { { item_key: string, dedup_key: string } } = {}
+    for _, raw in ipairs(rows) do
+        if type(raw) == "table" then
+            local u = raw :: { [string]: any }
+            if tostring(u.id or "") ~= "" then
+                local ik, dk = user_identity(u)
+                keys[#keys + 1] = { item_key = ik, dedup_key = dk }
+            end
+        end
+    end
+    table.sort(keys, function(a, b)
+        if a.item_key ~= b.item_key then return a.item_key < b.item_key end
+        return a.dedup_key < b.dedup_key
+    end)
+
+    local next_tok = type(rt.next_page_token) == "string" and trim(rt.next_page_token) or ""
+    local next_cursor: { [string]: any } = {}
+    if next_tok ~= "" then
+        next_cursor = { status_index = status_index, next_page_token = next_tok }
+    elseif status_index < #USER_STATUSES then
+        next_cursor = { status_index = status_index + 1 }
+    end
+    local has_more = next(next_cursor) ~= nil
+    local out: { [string]: any } = {
+        success = true,
+        keys = keys,
+        next_cursor = next_cursor,
+        has_more = has_more,
+    }
+    if has_more and #keys == 0 then out.retry_after_ms = EMPTY_PAGE_RETRY_MS end
+    return out, nil
+end
+
 -- ─── zoom_recordings (30-day multi-window chunking + watermark + seen_at_wm) ─
 
-local function pull_recordings_impl(req: { [string]: any }, deps: { [string]: any }, keys_only: boolean): (any?, error?)
+local function pull_recordings_impl(req: { [string]: any }, deps: { [string]: any }): (any?, error?)
     local config = type(req.config) == "table" and (req.config :: { [string]: any }) or {}
     local conn_id, cid_fail = resolve_connection_id(req, config, deps)
     if not conn_id then return cid_fail, nil end
@@ -560,7 +569,7 @@ local function pull_recordings_impl(req: { [string]: any }, deps: { [string]: an
     local today = (deps.now_date and tostring(deps.now_date)) or M._now():format(DATE_LAYOUT)
 
     local watermark_ts = ""
-    if not keys_only and cursor.watermark_ts ~= nil then
+    if cursor.watermark_ts ~= nil then
         if type(cursor.watermark_ts) ~= "string" then
             return data_failure("invalid_config", "cursor.watermark_ts must be a string", false, "flow"), nil
         end
@@ -573,11 +582,11 @@ local function pull_recordings_impl(req: { [string]: any }, deps: { [string]: an
         end
     end
 
-    local seen_at_wm, seen_err = parse_seen_map(not keys_only and cursor.seen_at_wm or nil, "cursor.seen_at_wm")
+    local seen_at_wm, seen_err = parse_seen_map(cursor.seen_at_wm, "cursor.seen_at_wm")
     if not seen_at_wm then return data_failure("invalid_config", seen_err :: string, false, "flow"), nil end
 
     local scan_max_ts = ""
-    if not keys_only and cursor.scan_max_ts ~= nil then
+    if cursor.scan_max_ts ~= nil then
         if type(cursor.scan_max_ts) ~= "string" then
             return data_failure("invalid_config", "cursor.scan_max_ts must be a string", false, "flow"), nil
         end
@@ -590,7 +599,7 @@ local function pull_recordings_impl(req: { [string]: any }, deps: { [string]: an
         end
     end
 
-    local scan_seen_at_max, scan_seen_err = parse_seen_map(not keys_only and cursor.scan_seen_at_max or nil, "cursor.scan_seen_at_max")
+    local scan_seen_at_max, scan_seen_err = parse_seen_map(cursor.scan_seen_at_max, "cursor.scan_seen_at_max")
     if not scan_seen_at_max then return data_failure("invalid_config", scan_seen_err :: string, false, "flow"), nil end
 
     local range_to = today
@@ -618,7 +627,7 @@ local function pull_recordings_impl(req: { [string]: any }, deps: { [string]: an
         return ""
     end
 
-    local lookback_cutoff_ts = (not keys_only and watermark_ts ~= "") and subtract_lookback_ts(watermark_ts) or ""
+    local lookback_cutoff_ts = watermark_ts ~= "" and subtract_lookback_ts(watermark_ts) or ""
 
     local window_from: string
     local window_to: string
@@ -635,7 +644,7 @@ local function pull_recordings_impl(req: { [string]: any }, deps: { [string]: an
         end
     else
         local start_date: string
-        if not keys_only and lookback_cutoff_ts ~= "" then
+        if lookback_cutoff_ts ~= "" then
             start_date = lookback_cutoff_ts:sub(1, 10)
             if backfill_date ~= nil and start_date < backfill_date then
                 start_date = backfill_date
@@ -664,7 +673,7 @@ local function pull_recordings_impl(req: { [string]: any }, deps: { [string]: an
     }, resolve_deadline(req))
     if err then return map_service_error(err) end
     if type(res) ~= "table" or (res :: { [string]: any }).success ~= true then
-        return failure_from_api(res, keys_only and "list Zoom recordings keys" or "pull Zoom recordings"), nil
+        return failure_from_api(res, "pull Zoom recordings"), nil
     end
 
     local rt = res :: { [string]: any }
@@ -681,46 +690,6 @@ local function pull_recordings_impl(req: { [string]: any }, deps: { [string]: an
     if has_next_window then
         next_wf = add_days(window_to, 1) or range_to
         next_wt = M.chunk_end_date(next_wf, range_to)
-    end
-
-    if keys_only then
-        local keys: { { item_key: string, dedup_key: string } } = {}
-        for _, raw in ipairs(rows) do
-            if type(raw) == "table" then
-                local rec = raw :: { [string]: any }
-                if (type(rec.uuid) == "string" and trim(rec.uuid) ~= "") or tostring(rec.id or "") ~= "" then
-                    local ik, dk = recording_identity(eff_uid, rec)
-                    keys[#keys + 1] = { item_key = ik, dedup_key = dk }
-                end
-            end
-        end
-        table.sort(keys, function(a, b)
-            if a.item_key ~= b.item_key then return a.item_key < b.item_key end
-            return a.dedup_key < b.dedup_key
-        end)
-        local next_cur: { [string]: any } = {}
-        if has_more_in_window then
-            next_cur = {
-                window_from = window_from,
-                window_to = window_to,
-                range_to = range_to,
-                next_page_token = next_tok,
-            }
-        elseif has_next_window then
-            next_cur = {
-                window_from = next_wf,
-                window_to = next_wt,
-                range_to = range_to,
-            }
-        end
-        local out: { [string]: any } = {
-            success = true,
-            keys = keys,
-            next_cursor = next_cur,
-            has_more = has_more,
-        }
-        if has_more and #keys == 0 then out.retry_after_ms = EMPTY_PAGE_RETRY_MS end
-        return out, nil
     end
 
     -- Sort page deterministically by (norm_ts, rec_key)
@@ -846,18 +815,16 @@ end
 function M.pull(kind: string, req: any, deps: any?): (any?, error?)
     local r = type(req) == "table" and (req :: { [string]: any }) or {}
     local d = type(deps) == "table" and (deps :: { [string]: any }) or {}
-    if kind == "zoom_meetings" then return pull_meetings_impl(r, d, false) end
-    if kind == "zoom_recordings" then return pull_recordings_impl(r, d, false) end
-    if kind == "zoom_users" then return pull_users_impl(r, d, false) end
+    if kind == "zoom_meetings" then return pull_meetings_impl(r, d) end
+    if kind == "zoom_recordings" then return pull_recordings_impl(r, d) end
+    if kind == "zoom_users" then return pull_users_impl(r, d) end
     return data_failure("invalid_config", "Unknown Zoom source: " .. tostring(kind), false, "flow"), nil
 end
 
 function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
     local r = type(req) == "table" and (req :: { [string]: any }) or {}
     local d = type(deps) == "table" and (deps :: { [string]: any }) or {}
-    if kind == "zoom_meetings" then return pull_meetings_impl(r, d, true) end
-    if kind == "zoom_recordings" then return pull_recordings_impl(r, d, true) end
-    if kind == "zoom_users" then return pull_users_impl(r, d, true) end
+    if kind == "zoom_users" then return pull_users_keys(r, d) end
     return data_failure("invalid_config", "Unknown Zoom source: " .. tostring(kind), false, "flow"), nil
 end
 

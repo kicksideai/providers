@@ -98,14 +98,10 @@ local function define_tests()
             test.eq(p2.coverage.pass_key, p1.coverage.pass_key)
             test.eq(#p2.items, 1)
 
-            -- zoom_meetings reconcile.pull_keys (disambiguated by uuid!)
-            local k1, ke1 = pull_core.pull_keys("zoom_meetings", { config = { connection_id = "c1" } }, { service = fake_svc })
-            test.is_nil(ke1)
-            test.is_true(k1.success)
-            test.is_true(k1.has_more)
-            test.eq(k1.keys[1].item_key, "zoom:me:meeting:81000000001:u-1")
-            test.eq(k1.keys[1].item_key, p1.items[1].item_key)
-            test.eq(k1.keys[1].dedup_key, p1.items[1].dedup_key)
+            -- Zoom lists only unexpired meetings and month-bounded recordings, so neither reconciles.
+            for _, port_id in ipairs({ "kickside.zoom.source:zoom_meetings", "kickside.zoom.source:zoom_recordings" }) do
+                test.is_nil(assert(registry.get(port_id)).data.reconcile, port_id)
+            end
 
             -- Recurring meeting occurrences sharing numeric id="81000000001" with distinct uuids MUST NOT collide!
             local recurring_svc = {
@@ -126,12 +122,6 @@ local function define_tests()
             test.eq(rp.items[1].item_key, "zoom:me:meeting:81000000001:occ-uuid-1")
             test.eq(rp.items[2].item_key, "zoom:me:meeting:81000000001:occ-uuid-2")
             test.is_true(rp.items[1].item_key ~= rp.items[2].item_key)
-            local rk, rke = pull_core.pull_keys("zoom_meetings", { config = { connection_id = "c1" } }, { service = recurring_svc })
-            test.is_nil(rke); test.is_true(rk.success); test.eq(#rk.keys, 2)
-            test.eq(rk.keys[1].item_key, rp.items[1].item_key)
-            test.eq(rk.keys[2].item_key, rp.items[2].item_key)
-            test.eq(rk.keys[1].dedup_key, rp.items[1].dedup_key)
-            test.eq(rk.keys[2].dedup_key, rp.items[2].dedup_key)
 
             -- zoom_users complete pass + pull_keys
             local u1, ue1 = pull_core.pull("zoom_users", { config = { connection_id = "c1" } }, { service = fake_svc })
@@ -148,10 +138,25 @@ local function define_tests()
             test.is_true(u2.coverage.final)
             test.eq(u2.coverage.pass_key, u1.coverage.pass_key)
 
-            local uk, uke = pull_core.pull_keys("zoom_users", { config = { connection_id = "c1" } }, { service = fake_svc })
-            test.is_nil(uke)
-            test.is_true(uk.success)
-            test.eq(uk.keys[1].item_key, "zoom:user:usr_1")
+            -- Reconcile lists users of every status, whatever the source filter.
+            local statuses: { string } = {}
+            local keys_svc = {
+                list_users = function(_cid: string, args: any)
+                    statuses[#statuses + 1] = args.status
+                    return { success = true, users = { { id = "usr_" .. args.status } }, next_page_token = "" }, nil
+                end,
+            }
+            local listed: { string } = {}
+            local cursor: any = nil
+            repeat
+                local uk, uke = pull_core.pull_keys("zoom_users", { config = { connection_id = "c1", user_status = "pending" }, cursor = cursor }, { service = keys_svc })
+                test.is_nil(uke)
+                test.is_true(uk.success)
+                for _, key in ipairs(uk.keys) do listed[#listed + 1] = key.item_key end
+                cursor = uk.next_cursor
+            until not uk.has_more
+            test.eq(table.concat(statuses, ","), "active,inactive,pending")
+            test.eq(table.concat(listed, ","), "zoom:user:usr_active,zoom:user:usr_inactive,zoom:user:usr_pending")
         end)
 
         test.it("chunks zoom_recordings cleanly into <=30-day windows, deduplicates via watermark + seen_at_wm, and re-emits on transcript arrival", function()
