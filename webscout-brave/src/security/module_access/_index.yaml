@@ -17,6 +17,13 @@ entries:
     actions:
     - registry.get
     - registry.find
+    - contract.get
+    - contract.open
+    - contract.call
+    - contract.implementations
+    - contract.security
+    - funcs.call
+    - funcs.security
     effect: allow
 - name: module_runtime
   kind: security.policy
@@ -25,10 +32,11 @@ entries:
   groups: []
   policy:
     resources:
-    - kickside.webscout.providers.brave:search
-    - kickside.webscout.providers.brave:available
-    - kickside.webscout.providers.brave:run
+    - kickside.webscout.providers.brave:*
+    - kickside.webscout.providers.brave.security:*
     actions:
+    - registry.get
+    - registry.find
     - contract.get
     - contract.open
     - contract.call

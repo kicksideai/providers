@@ -139,17 +139,6 @@ entries:
       actions: [contract.get, contract.open, contract.call]
       effect: allow
 
-  - name: deny_plaintext_provider
-    kind: security.policy
-    meta:
-      private: true
-      service_only: true
-      comment: Blocks Brave Search outbound calls over unencrypted HTTP so API tokens never travel in plaintext.
-    policy:
-      resources: 'http://*'
-      actions: http_client.request
-      effect: deny
-
   - name: search
     kind: function.lua
     security:
@@ -157,7 +146,6 @@ entries:
         - kickside.webscout.providers.brave:settings_admin_read
         - kickside.webscout.providers.brave:settings_read_contract
         - kickside.webscout.security:deny_metadata_egress
-        - kickside.webscout.providers.brave:deny_plaintext_provider
     meta:
       comment: Run one Brave web search query and normalize the results.
     source: file://search.lua
@@ -194,7 +182,6 @@ entries:
     imports:
       credential_redaction: kickside.contract:credential_redaction
       text_trim: kickside.provider_text:trim
-      client: kickside.webscout.client:client
       config: kickside.webscout:config
       operation_policy: kickside.webscout.research:operation_policy
       error_envelope: kickside.contract:error_envelope
@@ -207,7 +194,6 @@ entries:
         - kickside.webscout.providers.brave:settings_admin_read
         - kickside.webscout.providers.brave:settings_read_contract
         - kickside.webscout.security:deny_metadata_egress
-        - kickside.webscout.providers.brave:deny_plaintext_provider
     meta: { comment: Execute one Brave Research Source operation under the ambient actor. }
     source: file://source.lua
     method: run
@@ -215,7 +201,6 @@ entries:
     imports:
       credential_redaction: kickside.contract:credential_redaction
       text_trim: kickside.provider_text:trim
-      client: kickside.webscout.client:client
       config: kickside.webscout:config
       operation_policy: kickside.webscout.research:operation_policy
       error_envelope: kickside.contract:error_envelope
