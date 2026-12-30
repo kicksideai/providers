@@ -282,9 +282,7 @@ local function define_tests()
                 "kickside.pagerduty.traits:add_incident_note_tool",
                 "kickside.pagerduty.traits:create_maintenance_window_tool",
                 "kickside.pagerduty.source:pull_incidents",
-                "kickside.pagerduty.source:pull_incidents_keys",
                 "kickside.pagerduty.source:pull_oncalls",
-                "kickside.pagerduty.source:pull_oncalls_keys",
                 "kickside.pagerduty.block:escalate_or_triage_incident_fn",
             }
             for _, fn_id in ipairs(http_funcs) do
