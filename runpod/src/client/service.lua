@@ -163,7 +163,8 @@ local function normalize_pod_detail(row: any): { [string]: any }
     base.ports = rt.ports
     base.runtime = type(rt.runtime) == "table" and rt.runtime or nil
     base.volumes = type(rt.mounts) == "table" and rt.mounts or nil
-    base.network_volume_id = as_string(as_table(as_table(mounts.network)[1]).volumeId)
+    local network: { any } = type(mounts.network) == "table" and (mounts.network :: { any }) or {}
+    base.network_volume_id = as_string(as_table(network[1]).volumeId)
     base.container_disk_gb = tonumber(rt.disk)
     base.volume_gb = tonumber(as_table(mounts.persistent).size)
     base.cloud_type = as_string(rt.cloud)
