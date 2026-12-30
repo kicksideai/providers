@@ -88,6 +88,18 @@ local function relations(described: any, visible: any, fields: { string }): { st
     return out
 end
 
+-- The fields of one query, Id first; adding a field a second time keeps one.
+local function field_list(): ({ string }, (string) -> ())
+    local fields: { string } = { "Id" }
+    local seen: { [string]: boolean } = { id = true }
+    return fields, function(name: string)
+        local key = name:lower()
+        if seen[key] then return end
+        seen[key] = true
+        fields[#fields + 1] = name
+    end
+end
+
 -- Runs a query and follows the next-page link until `count` rows are read.
 local function rows(s: any, text: string, count: integer): ({ any }?, error?)
     local page, err = s.data("/query/?q=" .. (text:gsub("[^%w%-%_%.%~]", function(c: string): string
@@ -147,15 +159,7 @@ function M.list(s: any, args: any): (any?, error?)
     local described, err = describe(s, args.object)
     if not described then return nil, err end
 
-    local fields: { string } = { "Id" }
-    local seen_fields: { [string]: boolean } = { id = true }
-    local function add_field(name: string)
-        local key = name:lower()
-        if not seen_fields[key] then
-            seen_fields[key] = true
-            fields[#fields + 1] = name
-        end
-    end
+    local fields, add_field = field_list()
     local asked = args.fields
     if type(asked) == "table" and #asked > 0 then
         for _, value in ipairs(asked) do
@@ -266,15 +270,7 @@ function M.search(s: any, args: any): (any?, error?)
                 skipped[#skipped + 1] = { object = object,
                     reason = "no field you may see holds the " .. table.concat(missing, " and ") }
             else
-                local fields: { string } = { "Id" }
-                local seen_fields: { [string]: boolean } = { id = true }
-                local function add_field(name: string)
-                    local key = name:lower()
-                    if not seen_fields[key] then
-                        seen_fields[key] = true
-                        fields[#fields + 1] = name
-                    end
-                end
+                local fields, add_field = field_list()
                 for _, value in ipairs(DEFAULT_FIELDS[object] or { "Name" }) do
                     local field = described.by_name[value:lower()]
                     if field then add_field(field.name) end

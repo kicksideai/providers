@@ -220,6 +220,7 @@ entries:
       - registry
     imports:
       test: wippy.test:test
+      base: kickside.connection:base_connection
       service: kickside.airtable.client:service
       connection: kickside.airtable.connection:implementation
       driver: kickside.connection.client:driver

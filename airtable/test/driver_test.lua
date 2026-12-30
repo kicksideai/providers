@@ -1,4 +1,5 @@
 local test = require("test")
+local base = require("base")
 local service = require("service")
 local connection = require("connection")
 local driver = require("driver")
@@ -31,37 +32,33 @@ local function cases()
         end)
 
         test.it("discovers selectable and drillable bases with accurate boolean has_more and drills into tables", function()
-            local orig_base = connection._base
-            local orig_service = connection._service
-            connection._base = { component_id = function() return "conn-1", nil end }
+            local orig_component_id, orig_new = base.component_id, service.new
+            base.component_id = function(): (string?, error?) return "conn-1", nil end
             local last_list_bases_params: any = nil
-            connection._service = {
-                config = service.config,
-                new = function()
-                    return {
-                        run = function(action: string, params: any)
-                            if action == "list_bases" then
-                                last_list_bases_params = params
-                                if params.offset == "next-page" then
-                                    return { success = true, data = { bases = { { id = "app2", name = "CRM" } } } }, nil
-                                end
-                                return {
-                                    success = true,
-                                    data = { bases = { { id = "app1", name = "Roadmap" } } },
-                                    next_cursor = "next-page",
-                                }, nil
-                            elseif action == "list_tables" then
-                                test.eq(params.base_id, "app1")
-                                return {
-                                    success = true,
-                                    data = { tables = { { id = "tbl1", name = "Tasks" } } },
-                                }, nil
+            service.new = function(): any
+                return {
+                    run = function(action: string, params: any)
+                        if action == "list_bases" then
+                            last_list_bases_params = params
+                            if params.offset == "next-page" then
+                                return { success = true, data = { bases = { { id = "app2", name = "CRM" } } } }, nil
                             end
-                            return { success = false, error = "unexpected action" }, nil
-                        end,
-                    }
-                end,
-            }
+                            return {
+                                success = true,
+                                data = { bases = { { id = "app1", name = "Roadmap" } } },
+                                next_cursor = "next-page",
+                            }, nil
+                        elseif action == "list_tables" then
+                            test.eq(params.base_id, "app1")
+                            return {
+                                success = true,
+                                data = { tables = { { id = "tbl1", name = "Tasks" } } },
+                            }, nil
+                        end
+                        return { success = false, error = "unexpected action" }, nil
+                    end,
+                }
+            end
             local ok, test_err = pcall(function()
                 local page1, err1 = connection.discover_resources({})
                 test.is_nil(err1)
@@ -95,8 +92,7 @@ local function cases()
                 test.eq(tables.resources[1].selectable, true)
                 test.eq(tables.resources[1].drillable, false)
             end)
-            connection._base = orig_base
-            connection._service = orig_service
+            base.component_id, service.new = orig_component_id, orig_new
             if not ok then error(test_err) end
         end)
         test.it("rejects a write through a read capability before resolving credentials", function()

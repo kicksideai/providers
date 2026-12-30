@@ -61,9 +61,9 @@ function M.refused(result: any): error
             })
         elseif status == 429 or (type(result) == "table" and (result.error_kind == "rate_limited" or result.retry_after_ms ~= nil)) then
             code = "rate_limited"
-        elseif status == 404 then
+        elseif status == 404 and vendor == nil then
             code = "not_found"
-        elseif status == 403 then
+        elseif status == 403 and vendor == nil then
             return M.new("forbidden", "Salesforce rejected the request (HTTP 403): API access or permission denied.")
         end
     end

@@ -1,53 +1,9 @@
 local channel = require("channel")
 local time = require("time")
 local component = require("component")
+local json = require("json")
 local client = require("client")
 local error_envelope = require("error_envelope")
-
-local function canonical_fingerprint(value: any, seen: { [any]: boolean }?): (string?, error?)
-    local t = type(value)
-    if t == "nil" then return "nil", nil end
-    if t == "boolean" then return value and "b:1" or "b:0", nil end
-    if t == "number" then
-        if value ~= value then
-            return nil, errors.new({ kind = errors.INVALID, message = "MCP configuration contains NaN" })
-        end
-        return "n:" .. string.format("%.17g", value :: number), nil
-    end
-    if t == "string" then
-        local s = value :: string
-        return "s:" .. tostring(#s) .. ":" .. s, nil
-    end
-    if t ~= "table" then
-        return nil, errors.new({ kind = errors.INVALID, message = "MCP configuration contains unserializable value of type " .. t })
-    end
-    local active = seen or {}
-    if active[value] then
-        return nil, errors.new({ kind = errors.INVALID, message = "MCP configuration contains a circular reference" })
-    end
-    active[value] = true
-    local entries: { { sort_key: string, key_fp: string, val: any } } = {}
-    for k, v in pairs(value :: { [any]: any }) do
-        local kfp, kerr = canonical_fingerprint(k, active)
-        if kerr or not kfp then
-            active[value] = nil
-            return nil, kerr
-        end
-        entries[#entries + 1] = { sort_key = kfp, key_fp = kfp, val = v }
-    end
-    table.sort(entries, function(a, b) return a.sort_key < b.sort_key end)
-    local parts: { string } = {}
-    for i, item in ipairs(entries) do
-        local vfp, verr = canonical_fingerprint(item.val, active)
-        if verr or not vfp then
-            active[value] = nil
-            return nil, verr
-        end
-        parts[i] = item.key_fp .. "=" .. vfp
-    end
-    active[value] = nil
-    return "t:{" .. table.concat(parts, ",") .. "}", nil
-end
 
 local function load_config(component_id: string): (any?, error?)
     local rows, err = component.list_runtime_context({ component_ids = { component_id }, include = { private_context = true }, limit = 1 })
@@ -72,9 +28,10 @@ local function main(args: any)
             if not cfg then cfg, call_err = load_config(component_id) end
             local result
             if cfg then
-                local encoded, fp_err = canonical_fingerprint(cfg)
-                if fp_err or not encoded then
-                    call_err = fp_err or errors.new({ kind = errors.INVALID, message = "MCP configuration cannot be fingerprinted" })
+                -- json.encode orders object keys, so equal configurations encode equally.
+                local encoded, encode_err = json.encode(cfg)
+                if encode_err then
+                    call_err = encode_err
                 else
                     if not session or encoded ~= fingerprint then
                         if session then client.close(session) end
@@ -99,4 +56,4 @@ local function main(args: any)
     if session then client.close(session) end
 end
 
-return { main = main, canonical_fingerprint = canonical_fingerprint }
+return { main = main }
