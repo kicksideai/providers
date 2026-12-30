@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.33](https://github.com/kicksideai/providers/compare/fireflies-v0.1.32...fireflies-v0.1.33) (2026-12-30)
+
+
+### Bug Fixes
+
+* **fireflies,salesforce,teams,mail-ses,mcp-client,airtable:** keep the provider's explanation and read rate limits from their status ([#568](https://github.com/kicksideai/providers/issues/568)) ([6466303](https://github.com/kicksideai/providers/commit/64663031314ed1cf8b6c16196a2cf133524ab63d))
+
 ## [0.1.32](https://github.com/kicksideai/providers/compare/fireflies-v0.1.31...fireflies-v0.1.32) (2026-12-30)
 
 
