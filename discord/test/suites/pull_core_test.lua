@@ -1,4 +1,6 @@
 local test = require("test")
+local funcs = require("funcs")
+local registry = require("registry")
 
 local pull_core = require("pull_core")
 
@@ -303,31 +305,18 @@ local function define_tests()
         end)
     end)
 
-    test.describe("Discord pull_core reconcile keys", function()
-        test.it("enumerates current message keys and reflects deletions", function()
-            local messages = default_messages()
-            table.remove(messages, 2)
-            local fake = new_fake(messages)
-            local res = pull_core.pull_keys({ cursor = nil, config = { channel_id = CHANNEL }, limit = 10 }, deps(fake))
-            test.is_true(res.success)
-            test.eq(res.has_more, false)
-            test.eq(#res.keys, 4)
-            for _, key in ipairs(res.keys) do
-                test.eq(key.dedup_key, key.item_key)
-                test.is_true(key.item_key ~= "discord:message:" .. CHANNEL .. ":" .. M2, "the deleted message is absent from the key set")
-            end
-        end)
-
-        test.it("paginates the key listing on the same snowflake cursor", function()
-            local fake = new_fake(default_messages())
-            local res = pull_core.pull_keys({ cursor = nil, config = { channel_id = CHANNEL }, limit = 2 }, deps(fake))
-            test.is_true(res.success)
-            test.eq(res.has_more, true)
-            test.eq(#res.keys, 2)
-            test.eq(res.next_cursor.after, M2)
-            local res2 = pull_core.pull_keys({ cursor = res.next_cursor, config = { channel_id = CHANNEL }, limit = 10 }, deps(fake))
-            test.eq(res2.has_more, false)
-            test.eq(#res2.keys, 3)
+    test.describe("Discord pull_core key listing", function()
+        test.it("leaves cleanup off and refuses the published key listing", function()
+            local port = assert(registry.get("kickside.discord.source:channel_messages"))
+            test.is_nil(port.data.reconcile)
+            local answer, err = funcs.call("kickside.discord.source:pull_keys", {
+                config = { connection_id = "conn-1", channel_id = CHANNEL }, component_id = "conn-1", limit = 100,
+            })
+            test.is_nil(err)
+            test.is_false(answer.success)
+            test.eq(answer.error.code, "invalid_request")
+            test.is_false(answer.error.retriable)
+            test.is_nil(answer.keys)
         end)
     end)
 

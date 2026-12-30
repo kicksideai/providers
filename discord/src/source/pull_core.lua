@@ -1,6 +1,6 @@
 -- Shared pull implementation behind the Discord channel-messages data source.
 -- The contract.binding port declares its pullable method; the thin adapters call
--- M.pull / M.pull_keys so the catalog row and the reconcile listing share one core.
+-- M.pull and M.pull_keys.
 --
 -- Stateless: the engine owns the cursor and passes it in; we return the next page
 -- + next_cursor. Cursor = { after, edit_hw }.
@@ -362,33 +362,10 @@ function M.pull(req: any, deps: Deps?): any
     }
 end
 
--- Keys-only enumeration for Data Sync reconcile: the engine unions pages until
--- has_more=false and deletes sink keys that vanished from the channel. Keys use
--- the same stable identity as pull, so an edited message never reads as deleted.
-function M.pull_keys(req: any, deps: Deps?): any
-    req = type(req) == "table" and req or {}
-    local r, perr = prepare(req, type(deps) == "table" and (deps :: Deps) or {})
-    if perr or not r then return perr end
-    local rq = r :: Request
-
-    local list, ferr = forward_page(rq)
-    if ferr or not list then return ferr end
-
-    local keys: { any } = {}
-    local after = rq.cursor.after
-    for _, msg in ipairs(list :: { any }) do
-        local id = tostring((msg :: any).id)
-        local key = message_key(rq.channel_id, id)
-        keys[#keys + 1] = { item_key = key, dedup_key = key }
-        if snowflake_lt(after, id) then after = id end
-    end
-
-    return {
-        success = true,
-        keys = keys,
-        next_cursor = { after = after, edit_hw = rq.cursor.edit_hw },
-        has_more = #(list :: { any }) >= rq.limit,
-    }
+-- Discord answers an empty success when the bot lacks Read Message History, so
+-- an empty listing cannot tell deleted messages from hidden ones.
+function M.pull_keys(): any
+    return data_error.failure("invalid_request", "Discord messages cannot be reconciled", false, "flow")
 end
 
 return M
