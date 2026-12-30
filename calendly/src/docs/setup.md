@@ -23,7 +23,7 @@ In KickSide Workspace Settings under **Integrations -> Calendly** (`kickside.cal
 - `client_secret` (admin-only secret, or `CALENDLY_CLIENT_SECRET` env variable): Calendly OAuth application Client Secret.
 - `webhook_signing_key` (admin-only workspace setting): Optional webhook signing key stored in KickSide workspace settings and consumed exclusively by `verify_webhook_signature` for OAuth connections (manual Personal Access Token connections store their own `webhook_signing_key` in admin-protected `private_context`).
 - `access_mode` (default `read_only`): Controls whether OAuth connections allow mutating operations (`read_only` or `read_write`).
-- `default_organization_uri` (optional): Default Calendly organization URI (`https://api.calendly.com/organizations/<uuid>`) for event type, scheduled event, and membership queries.
+- `default_organization_uri` (optional): Default Calendly organization URI (`https://api.calendly.com/organizations/<uuid>`) for event type, scheduled event, and membership queries (requires an admin or owner). Without it, event types and events are those of the connected user.
 - `allowed_invitee_domains` (optional): Comma-separated lowercase domains (for example `acme.com,partner.org`) used as a caller-side pre-flight lead-qualification check before generating single-use scheduling links (Calendly single-use booking URLs are bearer links and are not email-bound by Calendly itself).
 - `timeout_seconds` (default `30`): HTTP request timeout strictly between `5` and `120` seconds.
 

@@ -397,6 +397,9 @@ function M.pull_scheduled_events(req: any, deps: any?): (any?, error?)
     return out, nil
 end
 
+-- Reconcile listings cover every record in the organization/user scope: time
+-- window and state filters are left out because the destination deletes any
+-- delivered record the listing omits.
 function M.pull_scheduled_events_keys(req: any, deps: any?): (any?, error?)
     local r = type(req) == "table" and (req :: { [string]: any }) or {}
     local d = type(deps) == "table" and (deps :: { [string]: any }) or {}
@@ -409,16 +412,10 @@ function M.pull_scheduled_events_keys(req: any, deps: any?): (any?, error?)
     local page_token, pt_err = validate_opt_token(cursor.page_token, "cursor.page_token")
     if pt_err then return data_failure("invalid_config", pt_err :: string, false, "flow"), nil end
 
-    local win_min, win_max, win_err = resolve_event_window(config, cursor)
-    if win_err then return data_failure("invalid_config", win_err, false, "flow"), nil end
-
     local svc = d.service or M._service
     local res, err = svc.list_scheduled_events(conn_id, {
         organization = config.organization,
         user = config.user,
-        min_start_time = win_min,
-        max_start_time = win_max,
-        status = config.status,
         sort = "start_time:asc",
         count = clamp_limit(r.limit),
         page_token = page_token,
@@ -455,11 +452,7 @@ function M.pull_scheduled_events_keys(req: any, deps: any?): (any?, error?)
     local out: { [string]: any } = {
         success = true,
         keys = keys,
-        next_cursor = has_more and {
-            page_token = next_pt,
-            window_min_start_time = win_min,
-            window_max_start_time = win_max,
-        } or {},
+        next_cursor = has_more and { page_token = next_pt } or {},
         has_more = has_more,
     }
     if has_more and #keys == 0 then out.retry_after_ms = EMPTY_PAGE_RETRY_MS end
@@ -584,7 +577,6 @@ function M.pull_event_types_keys(req: any, deps: any?): (any?, error?)
     local res, err = svc.list_event_types(conn_id, {
         organization = config.organization,
         user = config.user,
-        active = config.active,
         sort = "name:asc",
         count = clamp_limit(r.limit),
         page_token = page_token,
@@ -879,9 +871,6 @@ function M.pull_invitees_keys(req: any, deps: any?): (any?, error?)
         after_event_start_time = norm
     end
 
-    local win_min, win_max, win_err = resolve_event_window(config, cursor)
-    if win_err then return data_failure("invalid_config", win_err, false, "flow"), nil end
-
     local limit = clamp_limit(r.limit)
     local dl = resolve_deadline(r)
     local svc = d.service or M._service
@@ -889,9 +878,6 @@ function M.pull_invitees_keys(req: any, deps: any?): (any?, error?)
     local ev_res, ev_err = svc.list_scheduled_events(conn_id, {
         organization = config.organization,
         user = config.user,
-        min_start_time = win_min,
-        max_start_time = win_max,
-        status = config.status,
         sort = "start_time:asc",
         count = math.min(limit, 25),
         page_token = event_page_token,
@@ -936,8 +922,6 @@ function M.pull_invitees_keys(req: any, deps: any?): (any?, error?)
                 local remaining = limit - #keys
                 if remaining <= 0 then
                     has_more = true
-                    next_cursor.window_min_start_time = win_min
-                    next_cursor.window_max_start_time = win_max
                     if event_page_token then next_cursor.event_page_token = event_page_token end
                     if cur_inv_pt ~= nil then
                         next_cursor.resume_event_uuid = ev_uuid
@@ -980,8 +964,6 @@ function M.pull_invitees_keys(req: any, deps: any?): (any?, error?)
 
                 if next_inv_pt ~= nil then
                     has_more = true
-                    next_cursor.window_min_start_time = win_min
-                    next_cursor.window_max_start_time = win_max
                     if event_page_token then next_cursor.event_page_token = event_page_token end
                     next_cursor.resume_event_uuid = ev_uuid
                     if ev_start or last_completed_start then
@@ -999,11 +981,7 @@ function M.pull_invitees_keys(req: any, deps: any?): (any?, error?)
 
     if not has_more and next_ev_pt ~= nil then
         has_more = true
-        next_cursor = {
-            window_min_start_time = win_min,
-            window_max_start_time = win_max,
-            event_page_token = next_ev_pt,
-        }
+        next_cursor = { event_page_token = next_ev_pt }
     end
 
     table.sort(keys, function(a, b)

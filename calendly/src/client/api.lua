@@ -313,6 +313,9 @@ local function send_request_inner(
         return opts
     end
 
+    -- A failed write may have reached Calendly, so only reads are retryable.
+    local read = string.upper(method) == "GET"
+
     local function dispatch_once(token: string): (any?, error?)
         local reply, req_err = M._http.request(method, safe_url :: string, build_opts(token))
         if req_err then
@@ -322,11 +325,11 @@ local function send_request_inner(
             return nil, errors.new({
                 kind = errors.UNAVAILABLE,
                 message = "Calendly transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-                retryable = true,
+                retryable = read,
             })
         end
         if not reply then
-            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Calendly returned no response", retryable = true })
+            return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Calendly returned no response", retryable = read })
         end
         local sec_err = verify_reply_origin_and_redirect(reply, safe_url :: string)
         if sec_err then return nil, sec_err end
@@ -376,12 +379,11 @@ local function send_request_inner(
             status_code = status,
             error = err_msg,
             details = safe_details,
-            retryable = true,
+            retryable = read,
         }, nil
     end
 
     if status >= 200 and status < 300 then
-        local invalid_2xx_retryable = string.upper(method) == "GET"
         local trimmed = (raw:gsub("^%s+", ""):gsub("%s+$", ""))
         if trimmed == "" then
             return {
@@ -389,7 +391,7 @@ local function send_request_inner(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Calendly API returned an empty response body (HTTP " .. tostring(status) .. ")",
-                retryable = invalid_2xx_retryable,
+                retryable = read,
             }, nil
         end
         if trimmed:sub(1, 1) ~= "{" then
@@ -398,7 +400,7 @@ local function send_request_inner(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Calendly API returned non-object JSON response (HTTP " .. tostring(status) .. ")",
-                retryable = invalid_2xx_retryable,
+                retryable = read,
             }, nil
         end
         local decoded, dec_err = json.decode(trimmed)
@@ -408,7 +410,7 @@ local function send_request_inner(
                 status_code = status,
                 error_kind = "invalid_response",
                 error = "Calendly API returned malformed JSON response (HTTP " .. tostring(status) .. ")",
-                retryable = invalid_2xx_retryable,
+                retryable = read,
             }, nil
         end
         return {
