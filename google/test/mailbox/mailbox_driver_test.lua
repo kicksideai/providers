@@ -1429,7 +1429,8 @@ local function define_tests()
         test.it("dispatches live via contract.get(kickside.mailbox:driver) under least-privilege policies with ACL, foreign-provider, scope, 429, 5xx, 401, 403, and 404 history recovery", function()
             local impls, impl_err = contract.find_implementations("kickside.mailbox:driver")
             test.is_nil(impl_err)
-            test.is_true(has_item(impls, "kickside.google.mailbox:driver"), "kickside.google.mailbox:driver must register under kickside.mailbox:driver")
+            test.is_true(has_item(impls, "app.mailbox:gmail_driver"), "app.mailbox:gmail_driver must register under kickside.mailbox:driver")
+            test.eq(#impls, 1, "the application alone binds the optional mailbox contract")
 
             local owner = security.new_actor("mbx-owner-" .. uuid.v7(), {})
             local reader = security.new_actor("mbx-reader-" .. uuid.v7(), {})
@@ -1479,7 +1480,7 @@ local function define_tests()
 
             local cdef = assert(contract.get("kickside.mailbox:driver"))
             local function open_for(actor: any, cid: string): any
-                return assert(cdef:with_actor(actor):with_scope(lp_scope):with_context({ component_id = cid }):open("kickside.google.mailbox:driver"))
+                return assert(cdef:with_actor(actor):with_scope(lp_scope):with_context({ component_id = cid }):open("app.mailbox:gmail_driver"))
             end
 
             -- 1. Authorized reader executes all 7 methods live through contract.get!

@@ -74,7 +74,6 @@ entries:
     - kickside.google.client:ads_gaql
     - kickside.google.client:ads
     - kickside.google.docs:guide
-    - kickside.google.mailbox:driver
     - kickside.google.mailbox:driver_lib
     - kickside.google.mailbox:describe
     - kickside.google.mailbox:list_folders

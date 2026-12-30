@@ -84,7 +84,7 @@ Configure the Google OAuth client in Settings, authorize a connection, and grant
 
 ### Shared Mailbox Driver
 
-`kickside.google.mailbox:driver` implements all 7 `kickside.mailbox:driver`
+`kickside.google.mailbox` implements all 7 `kickside.mailbox:driver`
 contract methods (`describe`, `list_folders`, `search`, `get_messages`,
 `get_thread`, `get_attachment`, `changes`) for authorized Google OAuth
 connections (`meta.provider: google`, `context_required: [component_id]`).
