@@ -438,25 +438,31 @@ local function define_tests()
             test.eq(#calls.persisted, 1)
         end)
 
-        test.it("clamps max_bytes, max_transcript_bytes, and timeout_ms safely including NaN", function()
+        test.it("reads off and no as disabled", function()
+            for _, value in ipairs({ "off", "no", "false", "OFF" }) do
+                local set: any, calls: StageCalls = deps()
+                set.get_setting = function(key: string): any
+                    if key == "asr_enabled" then return value end
+                    return nil
+                end
+                test.eq(stage.run(audio(), set).success, true)
+                test.eq(calls.reads, 0, value)
+                test.eq(#calls.transcribed, 0, value)
+            end
+        end)
+
+        test.it("honours the configured size and time limits", function()
             local set: any, calls: StageCalls = deps()
-            set.max_bytes = 999999999999
-            set.max_transcript_bytes = 999999999999
-            set.timeout_ms = 999999999
-            local result = stage.run(audio({ size = stage.MAX_BYTES_CAP + 1 }), set)
+            local configured = {
+                asr_max_bytes = 200 * 1024 * 1024,
+                asr_max_transcript_bytes = 30 * 1024 * 1024,
+                asr_call_timeout_ms = 900000,
+            }
+            set.get_setting = function(key: string): any return configured[key] end
+            local result = stage.run(audio({ size = 150 * 1024 * 1024 }), set)
             test.eq(result.success, true)
-            test.eq(result.metadata.asr_error, "too_large")
-            test.eq(calls.reads, 0)
-
-            local ok_res = stage.run(audio({ size = 100 }), set)
-            test.eq(ok_res.success, true)
-            test.eq(calls.transcribed[1].timeout_ms, stage.MAX_CALL_TIMEOUT_MS)
-
-            -- NaN timeout falls back cleanly to default.
-            set.timeout_ms = 0 / 0
-            local nan_res = stage.run(audio({ size = 100 }), set)
-            test.eq(nan_res.success, true)
-            test.eq(calls.transcribed[2].timeout_ms, 120000)
+            test.eq(calls.reads, 1)
+            test.eq(calls.transcribed[1].timeout_ms, 900000)
         end)
     end)
 end

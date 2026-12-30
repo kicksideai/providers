@@ -13,12 +13,8 @@ local SETTINGS_NS = "kickside.asr"
 
 -- A transcriber holds the whole clip in memory.
 local DEFAULT_MAX_BYTES = 25 * 1024 * 1024
-local MAX_BYTES_CAP = 100 * 1024 * 1024
 local DEFAULT_MAX_TRANSCRIPT_BYTES = 5 * 1024 * 1024
-local MAX_TRANSCRIPT_BYTES_CAP = 20 * 1024 * 1024
 local DEFAULT_CALL_TIMEOUT_MS = 120000
-local MIN_CALL_TIMEOUT_MS = 1000
-local MAX_CALL_TIMEOUT_MS = 600000
 
 local log = logger:named("asr")
 
@@ -60,11 +56,7 @@ end
 local function setting_bool(get_setting: (string) -> any, key: string, default: boolean): boolean
     local value = get_setting(key)
     if value == nil or value == "" then return default end
-    if type(value) == "boolean" then return value end
-    local lower = tostring(value):lower()
-    if lower == "true" or lower == "1" then return true end
-    if lower == "false" or lower == "0" then return false end
-    return default
+    return value == true or tostring(value):lower() == "true"
 end
 
 local function setting_str(get_setting: (string) -> any, key: string, default: string): string
@@ -211,21 +203,10 @@ local function persist_primary(upload_id: string, storage_id: any, text: string,
     return true, nil
 end
 
-local function positive_limit(value: any, default: integer, cap: integer): integer
+local function positive_limit(value: any, default: integer): integer
     local parsed = tonumber(value)
     if not is_finite_number(parsed) or (parsed :: number) < 1 then return default end
-    local floored = math.floor(parsed :: number) :: integer
-    if floored > cap then return cap end
-    return floored
-end
-
-local function clamp_timeout_ms(value: any, default: integer): integer
-    local parsed = tonumber(value)
-    if not is_finite_number(parsed) or (parsed :: number) < 1 then return default end
-    local floored = math.floor(parsed :: number) :: integer
-    if floored < MIN_CALL_TIMEOUT_MS then return MIN_CALL_TIMEOUT_MS end
-    if floored > MAX_CALL_TIMEOUT_MS then return MAX_CALL_TIMEOUT_MS end
-    return floored
+    return math.floor(parsed :: number) :: integer
 end
 
 local function verify_upload_access(
@@ -309,19 +290,10 @@ local function run(params: any, deps: any): any
         end
     end
 
-    local max_bytes = positive_limit(
-        deps.max_bytes or setting_int(get_setting, "asr_max_bytes", DEFAULT_MAX_BYTES),
-        DEFAULT_MAX_BYTES,
-        MAX_BYTES_CAP
-    )
+    local max_bytes = positive_limit(deps.max_bytes or setting_int(get_setting, "asr_max_bytes", DEFAULT_MAX_BYTES), DEFAULT_MAX_BYTES)
     local max_transcript_bytes = positive_limit(
         deps.max_transcript_bytes or setting_int(get_setting, "asr_max_transcript_bytes", DEFAULT_MAX_TRANSCRIPT_BYTES),
-        DEFAULT_MAX_TRANSCRIPT_BYTES,
-        MAX_TRANSCRIPT_BYTES_CAP
-    )
-    local timeout_ms = clamp_timeout_ms(
-        deps.timeout_ms or setting_int(get_setting, "asr_call_timeout_ms", DEFAULT_CALL_TIMEOUT_MS),
-        DEFAULT_CALL_TIMEOUT_MS
+        DEFAULT_MAX_TRANSCRIPT_BYTES
     )
     local size = tonumber(params.size)
     if not is_finite_number(size) then size = 0 end
@@ -349,7 +321,7 @@ local function run(params: any, deps: any): any
         audio = bytes,
         mime = tostring(params.mime_type),
         language = setting_str(get_setting, "asr_language", ""),
-        timeout_ms = timeout_ms,
+        timeout_ms = setting_int(get_setting, "asr_call_timeout_ms", DEFAULT_CALL_TIMEOUT_MS),
     })
     if outcome ~= nil then
         return { success = true, metadata = { asr_error = outcome } }
@@ -392,8 +364,4 @@ return {
     is_transcribable = is_transcribable,
     is_safe_storage_path = is_safe_storage_path,
     persist_primary = persist_primary,
-    MAX_BYTES_CAP = MAX_BYTES_CAP,
-    MAX_TRANSCRIPT_BYTES_CAP = MAX_TRANSCRIPT_BYTES_CAP,
-    MIN_CALL_TIMEOUT_MS = MIN_CALL_TIMEOUT_MS,
-    MAX_CALL_TIMEOUT_MS = MAX_CALL_TIMEOUT_MS,
 }
