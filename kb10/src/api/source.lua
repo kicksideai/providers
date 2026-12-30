@@ -6,8 +6,6 @@ local http_errors = require("http_errors")
 local node_store = require("node_store")
 local kc = require("kc")
 local uploads = require("uploads")
-local upload_query_repo = require("upload_query_repo")
-local original_read = require("original_read")
 
 
 local function reply_json(res: any, status: any, payload: any)
@@ -97,31 +95,6 @@ local function handler()
     local upload_id = upload_id_from_meta(meta)
     if upload_id == "" then
         reply_json(res, http.STATUS.NOT_FOUND, { success = false, error = "source file is not available" })
-        return
-    end
-
-    -- Authorize read access on the underlying upload before minting a bearer URL:
-    -- uploads.delivery_url intentionally performs no upload ACL check.
-    local upload, upload_err = upload_query_repo.get(upload_id)
-    if upload_err and not errors.is(upload_err, errors.NOT_FOUND) then
-        logger:error("kb10 source upload lookup failed", { kb_id = kb_id, upload_id = upload_id, error = tostring(upload_err) })
-        reply_json(res, http.STATUS.INTERNAL_ERROR, { success = false, error = "failed to verify source upload" })
-        return
-    end
-    if not upload then
-        reply_json(res, http.STATUS.NOT_FOUND, { success = false, error = "source file is not available" })
-        return
-    end
-    local _, upload_access_err = original_read.authorize(upload :: any)
-    if upload_access_err then
-        local status, classification = http_errors.classify(upload_access_err)
-        if status >= 500 then
-            logger:error("kb10 source upload access check failed", { kb_id = kb_id, upload_id = upload_id, status = status, error = tostring(upload_access_err) })
-            reply_json(res, status, { success = false, error = "Internal server error." })
-            return
-        end
-        local msg = classification.kind ~= nil and upload_access_err:message() or "source file is not available"
-        reply_json(res, status, { success = false, error = msg })
         return
     end
 

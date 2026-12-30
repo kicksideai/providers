@@ -1275,6 +1275,22 @@ local function define_tests()
                     test.not_nil(call_err, case.fn)
                 end
             end)
+
+            test.it("lets the component retention worker delete a knowledge base it holds no grant on", function()
+                local kb_id = uuid.v7()
+                local retention = assert(security.new_actor("system:kickside.component.retention", {}))
+                local scope = assert(security.named_scope("wippy.security:process"))
+
+                local deleted, delete_err = funcs.new():with_actor(retention):with_scope(scope)
+                    :with_context({ component_id = kb_id })
+                    :call("kickside.kb10.binding:delete_func", {})
+                test.is_nil(delete_err, tostring(delete_err))
+                test.is_true(deleted.success)
+
+                local _, store_err = funcs.new():with_actor(retention):with_scope(scope)
+                    :call("kickside.kb10.binding:delete_store", { component_id = kb_id })
+                test.is_nil(store_err, tostring(store_err))
+            end)
         end)
     end)
 end

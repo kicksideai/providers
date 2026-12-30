@@ -246,8 +246,6 @@ entries:
       node_store: kickside.kb10.persist:node_store
       kc: kickside.kb10:types
       uploads: kickside.uploads:uploads
-      upload_query_repo: kickside.uploads.persist:upload_query_repo
-      original_read: kickside.uploads:original_read
     method: handler
     security:
       policies:
