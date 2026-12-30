@@ -312,15 +312,16 @@ end
 
 type AccountSet = { errors: { string }, accounts: { any } }
 
--- The bridge answers { errors: [string], accounts: [Account] }. Errors are
+-- The bridge answers { errlist: [Error], errors: [string], accounts: [Account] },
+-- errors being the deprecated form. Both carry
 -- per-institution warnings ("connection X needs attention") and travel alongside
 -- a successful account list; they are never fatal by themselves.
 function M.normalize_accounts(decoded: any): (AccountSet?, string?)
     if type(decoded) ~= "table" then return nil, "SimpleFIN answer is not a JSON object" end
     local d: any = decoded
     local errors: { string } = {}
-    if type(d.errors) == "table" then
-        for _, e in ipairs(d.errors :: { any }) do
+    for _, list in ipairs({ d.errlist or {}, d.errors or {} }) do
+        for _, e in ipairs(list :: { any }) do
             local text = type(e) == "table" and (e.msg or e.message) or e
             if text ~= nil then errors[#errors + 1] = tostring(text) end
         end

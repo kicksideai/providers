@@ -80,6 +80,11 @@ local function provider_failure(result: any): any
     return capacity_http.carry(err("provider_error", message, "provider"), result)
 end
 
+-- An answer with errors may leave accounts or positions out.
+local function incomplete_listing(): any
+    return err("provider_unavailable", "SimpleFIN reports connection errors, so the listing may be incomplete", "provider")
+end
+
 local function page_limit(req: any): number
     local limit = tonumber(req.limit) or M.DEFAULT_LIMIT
     if limit < 1 then limit = 1 end
@@ -310,6 +315,7 @@ local function transactions_page(tp: any, conn: any, req: any, now: number, keys
     })
     if request_err then return nil, request_err end
     if not result or not result.success then return provider_failure(result) end
+    if keys_only and #result.data.errors > 0 then return incomplete_listing() end
     local page, more_here = slice(transaction_items(result.data), window.offset, limit)
     local next_cursor = more_here and same_window(window, window.offset + limit) or window.next_cursor
     local has_more = more_here or window.has_more
@@ -344,6 +350,7 @@ local function reconcile_keys_page(tp: any, conn: any, req: any, now: number): (
     })
     if request_err then return nil, request_err end
     if not result or not result.success then return provider_failure(result) end
+    if #result.data.errors > 0 then return incomplete_listing() end
     local page, more_here = slice(transaction_items(result.data), window.offset, page_limit(req))
     local next_cursor = more_here and {
         phase = "backfill", from = window.from, offset = window.offset + page_limit(req), scope_key = key_window.scope_key,
@@ -365,7 +372,7 @@ local function reconcile_keys_page(tp: any, conn: any, req: any, now: number): (
     return out
 end
 
-local function snapshot_page(tp: any, conn: any, req: any, shape: string, now: number): (any?, error?)
+local function snapshot_page(tp: any, conn: any, req: any, shape: string, now: number, keys_only: boolean): (any?, error?)
     local cursor: any = type(req.cursor) == "table" and req.cursor or {}
     local offset = tonumber(cursor.offset) or 0
     local tick = tonumber(cursor.tick) or 0
@@ -374,6 +381,7 @@ local function snapshot_page(tp: any, conn: any, req: any, shape: string, now: n
     local result, request_err = tp.snapshot(conn, now)
     if request_err then return nil, request_err end
     if not result or not result.success then return provider_failure(result) end
+    if keys_only and #result.data.errors > 0 then return incomplete_listing() end
     local all = shape == M.SHAPE_HOLDINGS and holding_items(result.data) or balance_items(result.data)
     local page, has_more = slice(all, offset, limit)
     local out: any = {
@@ -395,7 +403,7 @@ function M.pull(req: any, opts: any?, deps: any?): (any?, error?)
     if cerr then return nil, cerr end
     if not conn then return err("auth_expired", "no connection", "connection") end
     if shape == M.SHAPE_BALANCES or shape == M.SHAPE_HOLDINGS then
-        return snapshot_page(tp, conn, req, shape, now)
+        return snapshot_page(tp, conn, req, shape, now, false)
     end
     return transactions_page(tp, conn, req, now, false)
 end
@@ -420,7 +428,7 @@ function M.pull_keys(req: any, _opts: any?, deps: any?): (any?, error?)
     if cerr then return nil, cerr end
     if not conn then return err("auth_expired", "no connection", "connection") end
     if shape == M.SHAPE_BALANCES or shape == M.SHAPE_HOLDINGS then
-        local page, page_err = snapshot_page(tp, conn, req, shape, now)
+        local page, page_err = snapshot_page(tp, conn, req, shape, now, true)
         if page_err then return nil, page_err end
         if page.success ~= true then return page end
         local keys: { any } = {}
