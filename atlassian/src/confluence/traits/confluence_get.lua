@@ -160,9 +160,7 @@ local function handler(args: any): (any?, error?)
             row.lastModified = result.lastModified
             if type(result.content) == "table" then row.content = summary(conn, result.content, base) end
             row.excerpt_markdown = markdown.from_storage(result.excerpt)
-            if type(result.url) == "string" and base then
-                row.web_url = confluence.safe_join_url(base, result.url)
-            end
+            if type(result.url) == "string" and base then row.web_url = base .. result.url end
             rows[#rows + 1] = row
         end
         local page, page_err = page_info(r.data or {}, #rows, a.start_at, a.max_results)

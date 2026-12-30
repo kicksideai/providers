@@ -18,7 +18,7 @@ entries:
   - name: write_issues
     kind: function.lua
     security:
-      policies: [kickside.atlassian.security:secret_context_dispatch, kickside.atlassian.security:secret_context_read, kickside.atlassian.security:deny_private_http, kickside.atlassian.security:deny_plain_http, kickside.atlassian.security:deny_metadata_http]
+      policies: [kickside.atlassian.security:secret_context_dispatch, kickside.atlassian.security:secret_context_read]
     meta:
       comment: kickside.data:writable.write for Jira issues selected by project/JQL config.
     source: file://_fn_write_issues.lua

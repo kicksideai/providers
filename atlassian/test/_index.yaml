@@ -272,7 +272,6 @@ entries:
     modules:
     - json
     - base64
-    - time
     imports:
       credential_redaction: kickside.contract:credential_redaction
       capacity_http: kickside.connection:capacity_http
