@@ -15,6 +15,7 @@ entries:
         - kickside.stripe_connection:*
         - kickside.stripe_connection.connection:*
         - kickside.stripe_connection.source:*
+        - kickside.stripe_connection.traits:*
       actions:
         - registry.get
         - registry.find
