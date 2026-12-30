@@ -2,7 +2,7 @@
 
 # kickside/shopify
 
-Connect one or more Shopify stores to KickSide via the **Shopify Admin REST API (`2025-01`)** for catalog, inventory, order, customer, and per-currency sales analytics — with approval-gated commerce mutations, constant-time webhook HMAC verification, pullable automation sources, and a writable PIM catalog sink.
+Connect one or more Shopify stores to KickSide via the **Shopify Admin REST API (`2026-10`)** for catalog, inventory, order, customer, and per-currency sales analytics — with approval-gated commerce mutations, constant-time webhook HMAC verification, pullable automation sources, and a writable PIM catalog sink.
 
 ## Setup
 

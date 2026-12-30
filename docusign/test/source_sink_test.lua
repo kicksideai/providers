@@ -144,10 +144,20 @@ local function define_tests()
 
             -- pull_envelopes_keys projects item_key + dedup_key for reconcile
             local keys_res, k_err = pull_core.pull_envelopes_keys({
-                cursor = p2.next_cursor,
                 config = { connection_id = "conn-1" },
                 limit = 10,
-            }, nil, { service = poll2_svc })
+            }, nil, { service = {
+                list_envelopes = function(_cid, _args)
+                    return {
+                        success = true,
+                        account_id = "acc-1",
+                        envelopes = {
+                            { envelope_id = "env-b", status = "completed", last_modified_date_time = "2026-05-01T10:00:00.800Z" },
+                            { envelope_id = "env-d", status = "sent", last_modified_date_time = "2026-05-01T10:00:00.900Z" },
+                        },
+                    }, nil
+                end,
+            } })
             test.is_nil(k_err)
             test.is_true(keys_res.success)
             test.is_nil(keys_res.items)
@@ -342,6 +352,49 @@ local function define_tests()
             test.eq(r6.error.code, "provider_unavailable")
             test.eq(r6.error.scope, "provider")
             test.is_true(r6.error.retriable)
+        end)
+
+        test.it("lists every envelope for reconcile, ignoring filters and ordering by creation", function()
+            local seen: any = nil
+            local svc = {
+                list_envelopes = function(_cid, args)
+                    seen = args
+                    return {
+                        success = true,
+                        account_id = "acc-1",
+                        envelopes = { { envelope_id = "env-old", status = "completed", last_modified_date_time = "2019-03-01T10:00:00Z" } },
+                    }, nil
+                end,
+            }
+            local res, err = pull_core.pull_envelopes_keys({
+                config = {
+                    connection_id = "conn-1",
+                    status = "sent",
+                    folder_ids = "inbox",
+                    backfill_since = "2026-05-01T00:00:00Z",
+                },
+            }, nil, { service = svc })
+            test.is_nil(err)
+            test.eq(seen.from_date, "2000-01-01T00:00:00Z")
+            test.eq(seen.order_by, "created")
+            test.eq(seen.order, "asc")
+            test.is_nil(seen.status)
+            test.is_nil(seen.folder_ids)
+            test.eq(res.keys[1].item_key, "docusign:envelope:acc-1:env-old")
+            test.is_false(res.has_more)
+        end)
+
+        test.it("orders the template catalog pass by name", function()
+            local seen: any = nil
+            local svc = {
+                list_templates = function(_cid, args)
+                    seen = args
+                    return { success = true, account_id = "acc-1", templates = {} }, nil
+                end,
+            }
+            local _, err = pull_core.pull_templates({ config = { connection_id = "conn-1" } }, nil, { service = svc })
+            test.is_nil(err)
+            test.eq(seen.order_by, "name")
         end)
     end)
 end

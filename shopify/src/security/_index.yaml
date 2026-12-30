@@ -46,10 +46,8 @@ entries:
         - kickside.shopify.source:pull_products
         - kickside.shopify.source:pull_inventory_levels
         - kickside.shopify.source:pull_sales_summary
-        - kickside.shopify.source:pull_orders_keys
         - kickside.shopify.source:pull_products_keys
         - kickside.shopify.source:pull_inventory_levels_keys
-        - kickside.shopify.source:pull_sales_summary_keys
         - kickside.shopify.source:orders
         - kickside.shopify.source:products
         - kickside.shopify.source:inventory_levels
@@ -110,10 +108,8 @@ entries:
         - kickside.shopify.source:pull_products
         - kickside.shopify.source:pull_inventory_levels
         - kickside.shopify.source:pull_sales_summary
-        - kickside.shopify.source:pull_orders_keys
         - kickside.shopify.source:pull_products_keys
         - kickside.shopify.source:pull_inventory_levels_keys
-        - kickside.shopify.source:pull_sales_summary_keys
         - kickside.shopify.sink:product_catalog_sink
         - kickside.shopify.sink:write_product_catalog
       actions:

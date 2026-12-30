@@ -172,7 +172,7 @@ local function build_item(kind: string, tenant_id: string, row: { [string]: any 
     return item
 end
 
-local function fetch_page(svc: any, kind: string, component_id: string, config: { [string]: any }, page: integer, modified_since: string?, deadline: string?): (any?, error?)
+local function fetch_page(svc: any, kind: string, component_id: string, config: { [string]: any }, page: integer, modified_since: string?, deadline: string?, stable_order: boolean?): (any?, error?)
     if kind == "invoices" then
         return svc.list_invoices(component_id, {
             page = page,
@@ -180,14 +180,16 @@ local function fetch_page(svc: any, kind: string, component_id: string, config: 
             invoice_type = config.invoice_type,
             contact_id = config.contact_id,
             modified_since = modified_since,
+            stable_order = stable_order,
         }, deadline)
     elseif kind == "contacts" then
         return svc.list_contacts(component_id, {
             page = page,
-            include_archived = config.include_archived,
+            include_archived = true,
             is_customer = config.is_customer,
             is_supplier = config.is_supplier,
             modified_since = modified_since,
+            stable_order = stable_order,
         }, deadline)
     else
         return svc.list_payments(component_id, {
@@ -195,6 +197,7 @@ local function fetch_page(svc: any, kind: string, component_id: string, config: 
             invoice_id = config.invoice_id,
             status = config.status,
             modified_since = modified_since,
+            stable_order = stable_order,
         }, deadline)
     end
 end
@@ -412,7 +415,8 @@ end
 
 -- Full-key enumeration for Data Sync reconcile (reconcile.lua).
 -- Runs a clean page-based sweep (never sending delta If-Modified-Since or
--- leaking delta watermark state) and strictly excludes deleted records
+-- leaking delta watermark state), applies no source filter because reconcile
+-- deletes everything the listing omits, and strictly excludes deleted records
 -- (op == "delete", e.g. Status == "DELETED" invoices/payments) so reconcile
 -- sweeps deleted records cleanly instead of stamping them alive.
 function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
@@ -431,15 +435,6 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
     if component_id == "" then component_id = trim(config.connection_id) end
     if component_id == "" then
         return data_failure("invalid_config", "Xero connection_id is required", false, "flow"), nil
-    end
-
-    local backfill_sec: integer? = nil
-    if config.backfill_since ~= nil and config.backfill_since ~= "" then
-        local parsed_bf = timestamp.parse(config.backfill_since)
-        if not parsed_bf then
-            return data_failure("invalid_config", "config.backfill_since must be a valid RFC3339/ISO-8601 or Xero timestamp", false, "flow"), nil
-        end
-        backfill_sec = parsed_bf.sec
     end
 
     local deadline_raw = ctx.get("deadline")
@@ -462,8 +457,8 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
             return data_failure("provider_unavailable", "Xero reconcile pull_keys deadline elapsed", true, "provider"), nil
         end
 
-        -- Full-key reconcile sweep: pass modified_since = nil (never leak delta watermark).
-        local res, s_err = fetch_page(svc, kind, component_id, config, next_page, nil, deadline)
+        -- Full-key reconcile sweep: no filter or delta watermark, paged by immutable ID.
+        local res, s_err = fetch_page(svc, kind, component_id, {}, next_page, nil, deadline, true)
         if s_err then
             if errors.is(s_err, errors.RATE_LIMITED) then
                 return nil, s_err
@@ -495,11 +490,9 @@ function M.pull_keys(kind: string, req: any, deps: any?): (any?, error?)
                 local rec_id = record_id_of(kind, row)
                 if rec_id ~= "" then
                     local parsed_ts = timestamp.parse(row.updated_date_raw or row.updated_date_utc)
-                    local rec_sec: integer? = parsed_ts and parsed_ts.sec or nil
-                    local before_backfill = (backfill_sec ~= nil and rec_sec ~= nil and rec_sec < backfill_sec)
                     local item = build_item(kind, tenant_id, row, parsed_ts)
                     -- Exclude deleted records (op == "delete") so reconcile sweeps them cleanly.
-                    if not before_backfill and item.op ~= "delete" and not emitted[rec_id] then
+                    if item.op ~= "delete" and not emitted[rec_id] then
                         keys[#keys + 1] = {
                             item_key = item.item_key,
                             dedup_key = item.item_key,

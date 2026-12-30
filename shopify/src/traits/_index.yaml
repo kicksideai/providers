@@ -471,7 +471,7 @@ entries:
       llm_alias: ShopifyCancelOrder
       llm_description: Cancel a Shopify order. Pre-fetches the order and returns an already-cancelled idempotent result without a duplicate POST if cancelled_at is already set (Shopify Admin REST does not enforce HTTP Idempotency-Key natively). Requires human approval, read_write access_mode, explicit confirm=true, and idempotency_key (8-255 chars). Pass 64-bit order_id as a string. Any refund amount is checked against max_refund_amount and order.currency.
       input_schema: |
-        {"type":"object","properties":{"connection_id":{"type":"string"},"order_id":{"type":"string"},"reason":{"type":"string","enum":["customer","fraud","inventory","declined","staff","other"]},"email":{"type":"boolean"},"restock":{"type":"boolean"},"amount":{"type":"number","exclusiveMinimum":0},"currency":{"type":"string"},"confirm":{"type":"boolean","const":true},"idempotency_key":{"type":"string","minLength":8,"maxLength":255}},"required":["order_id","confirm","idempotency_key"],"additionalProperties":false}
+        {"type":"object","properties":{"connection_id":{"type":"string"},"order_id":{"type":"string"},"reason":{"type":"string","enum":["customer","fraud","inventory","declined","other"]},"email":{"type":"boolean"},"restock":{"type":"boolean"},"amount":{"type":"number","exclusiveMinimum":0},"currency":{"type":"string"},"confirm":{"type":"boolean","const":true},"idempotency_key":{"type":"string","minLength":8,"maxLength":255}},"required":["order_id","confirm","idempotency_key"],"additionalProperties":false}
 
   - name: create_refund_tool
     kind: function.lua

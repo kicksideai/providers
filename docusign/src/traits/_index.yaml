@@ -267,7 +267,7 @@ entries:
       public: true
       title: List DocuSign Envelopes
       llm_alias: docusign_list_envelopes
-      llm_description: List DocuSign envelopes filtered by from_date, to_date, status, search_text, folder_ids, count, and start_position. Read-only.
+      llm_description: List DocuSign envelopes filtered by from_date, to_date, status, search_text, folder_ids, count, and start_position. Without from_date only status changes of the last 30 days are returned, also for search and folder listing. Read-only.
       mcp:
         required_scopes:
           - state.read
@@ -277,7 +277,7 @@ entries:
           "additionalProperties": false,
           "properties": {
             "connection_id": { "type": "string", "description": "Optional when bound on the trait." },
-            "from_date": { "type": "string", "description": "ISO-8601 start timestamp for modified envelopes." },
+            "from_date": { "type": "string", "description": "ISO-8601 start of the status-change window. Defaults to 30 days ago." },
             "to_date": { "type": "string", "description": "Optional ISO-8601 end timestamp." },
             "status": { "type": "string", "description": "Optional comma-separated status filter (created, sent, delivered, signed, completed, declined, voided)." },
             "search_text": { "type": "string", "description": "Optional free-text search query." },

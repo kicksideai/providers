@@ -11,7 +11,7 @@ entries:
         - { path: [access_token], type: string }
         - { path: [webhook_secret], type: string }
       title: Shopify
-      comment: Connect a Shopify store via Admin REST API (2025-01) for products, inventory, orders, customers, per-currency sales summaries, webhook HMAC verification, PIM catalog sync, and approval-gated commerce operations.
+      comment: Connect a Shopify store via Admin REST API (2026-10) for products, inventory, orders, customers, per-currency sales summaries, webhook HMAC verification, PIM catalog sync, and approval-gated commerce operations.
       icon: tabler:shopping-bag
       provider: shopify
       group: Commerce
@@ -39,9 +39,9 @@ entries:
             type: text
             required: false
             advanced: true
-            default: '2025-01'
-            placeholder: '2025-01'
-            help: Shopify Admin REST API version in YYYY-MM format (default 2025-01).
+            default: '2026-10'
+            placeholder: '2026-10'
+            help: Shopify Admin REST API version in YYYY-MM format (default 2026-10).
           - key: access_mode
             label: Access mode
             type: select

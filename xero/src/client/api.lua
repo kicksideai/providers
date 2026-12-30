@@ -243,8 +243,11 @@ local function execute_once(
     extra_headers: { [string]: string }?,
     require_tenant: boolean,
     deadline: string?,
-    extra_secrets: { string }?
+    extra_secrets: { string }?,
+    unrepeatable: boolean?
 ): (any?, error?)
+    -- An unrepeatable write is not retryable once the request is sent: it may have been applied.
+    local retry_safe = unrepeatable ~= true
     local timeout, to_err = resolve_timeout(conn, deadline)
     if to_err or not timeout then
         return nil, to_err
@@ -293,11 +296,11 @@ local function execute_once(
         return nil, errors.new({
             kind = errors.UNAVAILABLE,
             message = "Xero transport failed: " .. url_guard.redact(tostring(req_err), secrets),
-            retryable = true,
+            retryable = retry_safe,
         })
     end
     if not reply then
-        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Xero returned no response", retryable = true })
+        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "Xero returned no response", retryable = retry_safe })
     end
 
     local status = math.floor(tonumber(reply.status_code) or 0)
@@ -332,7 +335,7 @@ local function execute_once(
             error_kind = "server_error",
             error = "Xero API server error (HTTP " .. tostring(status) .. ")",
             details = "[5xx response body redacted]",
-            retryable = true,
+            retryable = retry_safe,
         }, nil
     end
 
@@ -359,7 +362,7 @@ local function execute_once(
                 error_kind = "invalid_response",
                 error = msg,
                 message = msg,
-                retryable = true,
+                retryable = retry_safe,
             }, nil
         end
         return {
@@ -405,7 +408,8 @@ function M.raw_request(
     extra_headers: { [string]: string }?,
     require_tenant: boolean,
     deadline: string?,
-    extra_secrets: { string }?
+    extra_secrets: { string }?,
+    unrepeatable: boolean?
 ): (any?, error?)
     local qs = query_string(params)
     local safe_url, u_err = url_guard.build_url(path, qs ~= "" and qs or nil)
@@ -414,7 +418,7 @@ function M.raw_request(
     local token, tok_err = resolve_bearer_token(conn, nil)
     if tok_err or not token then return nil, tok_err end
 
-    local res, err = execute_once(conn, method, safe_url, token, body, extra_headers, require_tenant, deadline, extra_secrets)
+    local res, err = execute_once(conn, method, safe_url, token, body, extra_headers, require_tenant, deadline, extra_secrets, unrepeatable)
     if err then return nil, err end
 
     -- Single 401 retry for OAuth connections via get_access_token({ rejected_access_token = token }).
@@ -424,7 +428,7 @@ function M.raw_request(
             return nil, r_err
         end
         if refreshed_token and refreshed_token ~= token then
-            return execute_once(conn, method, safe_url, refreshed_token, body, extra_headers, require_tenant, deadline, extra_secrets)
+            return execute_once(conn, method, safe_url, refreshed_token, body, extra_headers, require_tenant, deadline, extra_secrets, unrepeatable)
         end
     end
 
@@ -443,12 +447,12 @@ function M.get(conn: any, path: string, params: { [string]: string? }?, extra_he
     return M.request(conn, "GET", path, params, nil, extra_headers, true, deadline, nil)
 end
 
-function M.post(conn: any, path: string, body: any, params: { [string]: string? }?, deadline: string?): (any?, error?)
-    return M.request(conn, "POST", path, params, body, nil, true, deadline, nil)
+function M.post(conn: any, path: string, body: any, params: { [string]: string? }?, deadline: string?, unrepeatable: boolean?): (any?, error?)
+    return M.request(conn, "POST", path, params, body, nil, true, deadline, nil, unrepeatable)
 end
 
-function M.put(conn: any, path: string, body: any, params: { [string]: string? }?, deadline: string?): (any?, error?)
-    return M.request(conn, "PUT", path, params, body, nil, true, deadline, nil)
+function M.put(conn: any, path: string, body: any, params: { [string]: string? }?, deadline: string?, unrepeatable: boolean?): (any?, error?)
+    return M.request(conn, "PUT", path, params, body, nil, true, deadline, nil, unrepeatable)
 end
 
 return M

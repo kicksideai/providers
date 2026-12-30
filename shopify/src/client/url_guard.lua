@@ -8,7 +8,7 @@ local endpoints = require("endpoints")
 local M = {}
 
 M.DEFAULT_ENDPOINT_SENTINEL = "https://myshopify.com"
-M.DEFAULT_API_VERSION = "2025-01"
+M.DEFAULT_API_VERSION = "2026-10"
 M._endpoints = endpoints
 
 local ENDPOINTS_ENTRY = "kickside.shopify:endpoints"
@@ -267,7 +267,7 @@ function M.validate_api_version(raw: any): (string?, error?)
     if v == "" then return M.DEFAULT_API_VERSION, nil end
     local y_str, m_str = v:match("^(%d%d%d%d)%-(%d%d)$")
     if not y_str or not m_str then
-        return nil, invalid("api_version must match YYYY-MM (e.g. 2025-01)")
+        return nil, invalid("api_version must match YYYY-MM (e.g. 2026-10)")
     end
     local y = tonumber(y_str) or 0
     local m = tonumber(m_str) or 0
