@@ -285,6 +285,50 @@ local function define_tests()
             test.is_true(wait_room_exited(sid, doc.node_id, 5000))
             store.delete_store(cid)
         end)
+
+        for _, op in ipairs({ "settle", "join" }) do
+            test.it("5. a stale doc_room answers " .. op .. " with every stored edit", function()
+                local cid, sid = make_store("stale-" .. op)
+                local doc, derr = documents.create(sid, {
+                    title = "Two Rooms",
+                    content = "# Start",
+                    actor_id = "user-a",
+                })
+                test.is_nil(derr)
+
+                local seed_snap = assert(yrs.seed_text("# Start", 1))
+                local first = assert(yrs.apply_text_edit(seed_snap, "# Start\n\nFirst edit.", 11))
+                local both = assert(yrs.merge_updates({ seed_snap, first }))
+                local second = assert(yrs.apply_text_edit(both, "# Start\n\nFirst edit.\n\nSecond edit.", 22))
+
+                local cfg = { idle_exit_ms = 80, presence_ttl_ms = 5000 }
+                local member = { actor_id = "user-a", can_write = true, name = "Alice" }
+                test.is_true(assert(room_client.call(sid, doc.node_id, "join", member, cfg)).ok)
+                test.eq(assert(room_client.call(sid, doc.node_id, "apply_update", {
+                    actor_id = "user-a", can_write = true, update_bytes = first,
+                }, cfg)).seq, 1)
+
+                -- Another room stores the second edit while this one is still registered.
+                test.is_true(assert(document_live.append_update(sid, doc.node_id, 2, "user-b", "human", second)))
+
+                local request = op == "join"
+                    and { actor_id = "user-a", can_write = true, name = "Alice", state_vector = string.char(0) }
+                    or member
+                local ans = assert(room_client.call(sid, doc.node_id, op, request, cfg))
+                test.is_true(ans.ok, tostring(ans.error))
+                test.eq(ans.head_seq, 2)
+                local text = ans.content
+                if op == "join" then
+                    text = assert(yrs.read_text(assert(base64.decode(ans.diff_b64))))
+                end
+                test.is_true(tostring(text):find("First edit", 1, true) ~= nil)
+                test.is_true(tostring(text):find("Second edit", 1, true) ~= nil)
+
+                test.is_true(assert(room_client.call(sid, doc.node_id, "leave", { actor_id = "user-a" }, cfg)).ok)
+                test.is_true(wait_room_exited(sid, doc.node_id, 5000))
+                store.delete_store(cid)
+            end)
+        end
     end)
 end
 
