@@ -164,9 +164,19 @@ function M.clear(store_id: string, node_id: string): (boolean?, error?)
     return true, nil
 end
 
+local function seq_conflict(seq: integer): error
+    return errors.new({
+        kind = errors.CONFLICT,
+        retryable = true,
+        message = "live update sequence conflict at seq " .. tostring(seq),
+        details = { code = "seq_conflict", seq = seq },
+    })
+end
+
 -- O(|delta|) hot-path durable append: inserts ONE binary delta row at `seq`
--- guarded by PRIMARY KEY (store_id, node_id, seq) as a split-brain DB fence,
--- and advances kb10_document_live.head_seq atomically.
+-- and advances kb10_document_live.head_seq atomically. The split-brain DB fence
+-- is PRIMARY KEY (store_id, node_id, seq) for uncompacted deltas and
+-- compacted_seq for the numbers whose rows compaction has merged and deleted.
 function M.append_update(store_id: string, node_id: string, seq: integer, actor_id: string?, author_kind: string?, update_bytes: string): (boolean?, error?)
     if not valid_ids(store_id, node_id) then return nil, invalid("valid store_id and node_id are required") end
     local s = math.tointeger(seq)
@@ -197,20 +207,14 @@ function M.append_update(store_id: string, node_id: string, seq: integer, actor_
         (store_id, node_id, seq, actor_id, author_kind, update_bytes, byte_size)
         VALUES ($1, $2, $3, $4, $5, $6, $7)]],
         { store_id, node_id, s, actor_param, kind, as_binary(update_bytes), #update_bytes })
-    if ins_err then
-        return fail_tx(tx, db, errors.new({
-            kind = errors.CONFLICT,
-            retryable = true,
-            message = "live update sequence conflict at seq " .. tostring(s),
-            details = { code = "seq_conflict", seq = s },
-        }))
-    end
+    if ins_err then return fail_tx(tx, db, seq_conflict(s)) end
 
-    local _, upd_err = tx:execute([[UPDATE kb10_document_live
+    local res, upd_err = tx:execute([[UPDATE kb10_document_live
         SET head_seq = CASE WHEN head_seq < $1 THEN $1 ELSE head_seq END,
             updated_at = CURRENT_TIMESTAMP
-        WHERE store_id = $2 AND node_id = $3]], { s, store_id, node_id })
+        WHERE store_id = $2 AND node_id = $3 AND compacted_seq < $1]], { s, store_id, node_id })
     if upd_err then return fail_tx(tx, db, errors.wrap(upd_err, "failed to advance live head_seq")) end
+    if not res or tonumber(res.rows_affected) ~= 1 then return fail_tx(tx, db, seq_conflict(s)) end
 
     local _, commit_err = tx:commit()
     if commit_err then return fail_tx(tx, db, errors.wrap(commit_err, "failed to commit live update")) end
