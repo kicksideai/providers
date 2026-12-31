@@ -299,6 +299,13 @@ local function define_tests()
                 test.is_true(settled_doc.content:find("enriched by agent", 1, true) ~= nil)
                 test.is_false(settled_doc.content:find("javascript:alert", 1, true) ~= nil)
 
+                -- The sequence fence covers numbers whose delta rows compaction has merged into the snapshot.
+                local merged_ok, merged_err = document_live.append_update(store_id, node_id, 7, ben, "human", ben_delta)
+                test.is_nil(merged_ok, "a merged sequence number stays taken")
+                test.is_true(errors.is(merged_err, errors.CONFLICT))
+                test.eq(merged_err:details().code, "seq_conflict")
+                test.eq(#assert(document_live.load(store_id, node_id)).updates, 0)
+
                 -- 7. Revoke Ben's access -> immediately evicted from subscribers
                 local rev = assert(room_client.call(store_id, node_id, "revoke_access", { target_user_id = ben }, room_opts))
                 test.is_true(rev.ok)
