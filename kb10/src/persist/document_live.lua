@@ -223,7 +223,8 @@ function M.append_update(store_id: string, node_id: string, seq: integer, actor_
 end
 
 -- Cold-path compaction: stores the merged binary snapshot with CAS on
--- compacted_seq and deletes compacted delta rows (seq <= compacted_seq).
+-- compacted_seq and head_seq, so the snapshot covers every stored delta, and
+-- deletes compacted delta rows (seq <= compacted_seq).
 function M.compact(store_id: string, node_id: string, snapshot: string, compacted_seq: integer): (boolean?, error?)
     if not valid_ids(store_id, node_id) then return nil, invalid("valid store_id and node_id are required") end
     local cseq = math.tointeger(compacted_seq)
@@ -238,16 +239,16 @@ function M.compact(store_id: string, node_id: string, snapshot: string, compacte
     local res, upd_err = tx:execute([[UPDATE kb10_document_live
         SET snapshot = $1,
             compacted_seq = $2,
-            head_seq = CASE WHEN head_seq < $2 THEN $2 ELSE head_seq END,
+            head_seq = $2,
             updated_at = CURRENT_TIMESTAMP
-        WHERE store_id = $3 AND node_id = $4 AND compacted_seq <= $2]],
+        WHERE store_id = $3 AND node_id = $4 AND compacted_seq <= $2 AND head_seq <= $2]],
         { as_binary(snapshot), cseq, store_id, node_id })
     if upd_err then return fail_tx(tx, db, errors.wrap(upd_err, "failed to store compacted snapshot")) end
     if not res or tonumber(res.rows_affected) ~= 1 then
         return fail_tx(tx, db, errors.new({
             kind = errors.CONFLICT,
             retryable = true,
-            message = "compaction superseded by newer compacted_seq",
+            message = "compaction superseded by a newer live sequence",
             details = { code = "compaction_conflict", compacted_seq = cseq },
         }))
     end
