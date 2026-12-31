@@ -304,7 +304,8 @@ local function define_tests()
                 test.is_nil(merged_ok, "a merged sequence number stays taken")
                 test.is_true(errors.is(merged_err, errors.CONFLICT))
                 test.eq(merged_err:details().code, "seq_conflict")
-                test.eq(#assert(document_live.load(store_id, node_id)).updates, 0)
+                test.eq(sql_scalar("SELECT COUNT(*) AS c FROM kb10_document_updates WHERE store_id = $1 AND node_id = $2 AND seq = 7",
+                    { store_id, node_id }), 0, "the refused edit leaves no row")
 
                 -- 7. Revoke Ben's access -> immediately evicted from subscribers
                 local rev = assert(room_client.call(store_id, node_id, "revoke_access", { target_user_id = ben }, room_opts))
