@@ -3,6 +3,15 @@ version: "1.0"
 namespace: kickside.mcp_client.security
 
 entries:
+  # A published id: an application's override of it resolves. No entry attaches it.
+  - name: deny_private_egress
+    kind: security.policy
+    meta: { private: true, service_only: true, comment: "Keeps requests off private and loopback addresses." }
+    policy:
+      resources: '*'
+      actions: http_client.private_ip
+      effect: deny
+
   - name: server_address
     kind: security.policy
     meta: { private: true, service_only: true, comment: "Lets sign-in and reconnect reach the MCP server address of the connection, including a local one." }
