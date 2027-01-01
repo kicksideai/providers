@@ -39,16 +39,27 @@ local function is_cancel(event: any): boolean
     return type(event) == "table" and (event :: any).kind == process.event.CANCEL
 end
 
-local function wait_or_stop(events_ch: any, duration: string): boolean
+local function is_outdated(event: any): boolean
+    return type(event) == "table" and (event :: any).kind == process.event.OUTDATED
+end
+
+local function wait_or_stop(events_ch: any, duration: string, update: any): boolean
     local timer = time.after(duration)
     while true do
         local r = channel.select({ events_ch:case_receive(), timer:case_receive() })
         if r.channel == timer then return false end
-        if is_cancel(r.value) then return true end
+        if is_cancel(r.value) then
+            update.ready = false
+            return true
+        end
+        if is_outdated(r.value) then
+            update.ready = true
+            return true
+        end
     end
 end
 
-local function ensure_webhook_deleted(client: any, conn: any, events_ch: any, wait_fn: any): boolean
+local function ensure_webhook_deleted(client: any, conn: any, events_ch: any, wait_fn: any, update: any): boolean
     while true do
         local res, err = client.delete_webhook(conn)
         if err == nil and type(res) == "table" and (res :: any).success == true then
@@ -60,19 +71,21 @@ local function ensure_webhook_deleted(client: any, conn: any, events_ch: any, wa
             component_id = conn.component_id,
             error = detail,
         })
-        if wait_fn(events_ch, "5s") then return false end
+        if wait_fn(events_ch, "5s", update) then return false end
     end
 end
 
-function M._run_loop(conn: any, args: any, events_ch: any, deps: any?): number?
+-- Returns the next update offset and whether updated code is ready to take over.
+function M._run_loop(conn: any, args: any, events_ch: any, deps: any?): (number?, boolean)
     local d = type(deps) == "table" and deps or {}
     local client = d.api or api
     local dispatch_fn = d.dispatch or dispatch
     local wait_fn = d.wait_or_stop or wait_or_stop
-    local offset: number? = nil
+    local offset: number? = args.offset
+    local update = { ready = false }
 
-    if not ensure_webhook_deleted(client, conn, events_ch, wait_fn) then
-        return offset
+    if not ensure_webhook_deleted(client, conn, events_ch, wait_fn, update) then
+        return offset, update.ready
     end
     log:info("telegram polling worker started", { component_id = conn.component_id })
 
@@ -93,8 +106,10 @@ function M._run_loop(conn: any, args: any, events_ch: any, deps: any?): number?
             if selected.channel == events_ch then
                 if is_cancel(selected.value) then
                     cancelled = true
+                    update.ready = false
                     break
                 end
+                if is_outdated(selected.value) then update.ready = true end
             else
                 payload = type(selected.value) == "table" and (selected.value :: any) or {}
                 break
@@ -109,28 +124,32 @@ function M._run_loop(conn: any, args: any, events_ch: any, deps: any?): number?
             local detail = poll_err ~= nil and tostring(poll_err)
                 or (type(result) == "table" and tostring(result.error or "unknown") or "unknown")
             log:warn("telegram getUpdates failed", { error = detail, status_code = status })
-            if wait_fn(events_ch, "5s") then break end
+            if update.ready then return offset, true end
+            if wait_fn(events_ch, "5s", update) then break end
             if status == 409 then
-                if not ensure_webhook_deleted(client, conn, events_ch, wait_fn) then break end
+                if not ensure_webhook_deleted(client, conn, events_ch, wait_fn, update) then break end
             end
         else
             local updates = type(result.data) == "table" and result.data or {}
-            for _, update in ipairs(updates) do
-                if not dispatch_fn(args, update) then
+            for _, received in ipairs(updates) do
+                if not dispatch_fn(args, received) then
                     break
                 end
-                local update_id = type(update) == "table" and tonumber((update :: any).update_id) or nil
+                local update_id = type(received) == "table" and tonumber((received :: any).update_id) or nil
                 if update_id then offset = update_id + 1 end
             end
         end
+        if update.ready then return offset, true end
     end
 
     log:info("telegram polling worker stopped", { component_id = conn.component_id })
-    return offset
+    return offset, update.ready
 end
 
 function M.main(args: any)
     args = type(args) == "table" and args or {}
+    local options_ok, options_err = process.set_options({ upgradable = true })
+    if not options_ok then return nil, options_err end
     local context, context_err = component.get_private_runtime_context(args.component_id)
     if context_err then return nil, context_err end
     local token = trim(context and context.bot_token)
@@ -140,7 +159,11 @@ function M.main(args: any)
     end
     local conn = { component_id = trim(args.component_id), bot_token = token }
     local events_ch = process.events()
-    M._run_loop(conn, args, events_ch)
+    local offset, updated = M._run_loop(conn, args, events_ch)
+    if updated then
+        args.offset = offset
+        return process.upgrade(nil, args)
+    end
 end
 
 M._chat_type = chat_type

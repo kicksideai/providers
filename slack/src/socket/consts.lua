@@ -27,6 +27,9 @@ M.ACK_TYPES = {
     interactive = true,
 }
 
+-- How long opening the socket connection may take.
+M.CONNECT_TIMEOUT = "10s"
+
 -- Process registry name the socket hub registers itself under, so the connection
 -- lifecycle handler can wake it for an immediate reconcile.
 M.HUB_NAME = "kickside.slack.socket.hub"
