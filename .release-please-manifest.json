@@ -16,7 +16,7 @@
   "phantombuster": "0.1.44",
   "simplefin": "0.1.33",
   "slack": "0.1.29",
-  "sso-github": "0.1.22",
+  "sso-github": "0.1.23",
   "sso-google": "0.1.21",
   "sso-microsoft": "0.1.23",
   "sso-oidc": "0.1.23",

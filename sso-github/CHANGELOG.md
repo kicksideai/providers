@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.23](https://github.com/kicksideai/providers/compare/sso-github-v0.1.22...sso-github-v0.1.23) (2027-01-01)
+
+
+### Bug Fixes
+
+* **sso-github:** sign in through a GitHub server on the company network ([#581](https://github.com/kicksideai/providers/issues/581)) ([fb34c57](https://github.com/kicksideai/providers/commit/fb34c57a968e1c0e721f6093995fd37609e18d53))
+
 ## [0.1.22](https://github.com/kicksideai/providers/compare/sso-github-v0.1.21...sso-github-v0.1.22) (2026-12-30)
 
 
