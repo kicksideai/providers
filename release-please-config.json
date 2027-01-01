@@ -143,6 +143,7 @@
     },
     "kb10": {
       "component": "kb10",
+      "release-as": "0.2.93",
       "changelog-path": "CHANGELOG.md"
     },
     "llm-ocr": {
@@ -168,6 +169,7 @@
     },
     "slack": {
       "component": "slack",
+      "release-as": "0.1.31",
       "separate-pull-requests": true,
       "changelog-path": "CHANGELOG.md"
     },
