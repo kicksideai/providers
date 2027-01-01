@@ -105,6 +105,8 @@ end
 
 local function main(args: any)
     args = type(args) == "table" and args or {}
+    local options_ok, options_err = process.set_options({ upgradable = true })
+    if not options_ok then return nil, options_err end
     local context, context_err = component.get_private_runtime_context(args.component_id)
     if context_err then return nil, context_err end
     local token = context and context.app_token
@@ -114,8 +116,6 @@ local function main(args: any)
         return
     end
 
-    local options_ok, options_err = process.set_options({ upgradable = true })
-    if not options_ok then return nil, options_err end
     local events_ch = process.events()
     local ending: string? = nil
     local attempt = 0
@@ -135,7 +135,7 @@ local function main(args: any)
         else
             local session = { ready = false }
             local outcome = run_session(ws, args, events_ch, session)
-            socket_api.close(ws, outcome)
+            socket_api.close(ws, outcome == process.event.CANCEL and "stop" or "reconnect")
             if outcome ~= "reconnect" then
                 ending = outcome
                 break

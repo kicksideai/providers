@@ -148,6 +148,8 @@ end
 
 function M.main(args: any)
     args = type(args) == "table" and args or {}
+    local options_ok, options_err = process.set_options({ upgradable = true })
+    if not options_ok then return nil, options_err end
     local context, context_err = component.get_private_runtime_context(args.component_id)
     if context_err then return nil, context_err end
     local token = trim(context and context.bot_token)
@@ -156,8 +158,6 @@ function M.main(args: any)
         return
     end
     local conn = { component_id = trim(args.component_id), bot_token = token }
-    local options_ok, options_err = process.set_options({ upgradable = true })
-    if not options_ok then return nil, options_err end
     local events_ch = process.events()
     local offset, updated = M._run_loop(conn, args, events_ch)
     if updated then
