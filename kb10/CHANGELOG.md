@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.92](https://github.com/kicksideai/providers/compare/kb10-v0.2.91...kb10-v0.2.92) (2026-12-31)
+
+
+### Bug Fixes
+
+* **kb10:** a merged live edit cannot be replaced by a stale editor room ([#577](https://github.com/kicksideai/providers/issues/577)) ([04cb8d1](https://github.com/kicksideai/providers/commit/04cb8d1e78dc606cab4a224768bf975d21503d1c))
+
 ## [0.2.91](https://github.com/kicksideai/providers/compare/kb10-v0.2.90...kb10-v0.2.91) (2026-12-30)
 
 
