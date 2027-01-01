@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: "1.0"
+namespace: app
+
+# A signed-in member with the rights the application gives to every member. The
+# policies of this file repeat the application's own ones; the module policies
+# are added by the test from their declarations.
+entries:
+  - name: member_token_storage
+    kind: store.memory
+    max_size: 10
+
+  - name: member_tokens
+    kind: security.token_store
+    store: app:member_token_storage
+    default_expiration: 1h
+    token_length: 32
+    token_key: made-up-key-of-the-harness
+
+  - name: member_router
+    kind: http.router
+    meta: { server: gateway }
+    prefix: /member
+    middleware: [token_auth]
+    options: { token_store: "app:member_tokens" }
+
+  - name: member_create.endpoint
+    kind: http.endpoint
+    meta: { router: member_router }
+    method: POST
+    path: /connections
+    func: kickside.connection.api:create_connection
+
+  - name: member_discover.endpoint
+    kind: http.endpoint
+    meta: { router: member_router }
+    method: POST
+    path: /connections/{id}/discover_resources
+    func: kickside.connection.api:discover_resources
+
+  - name: member_reconnect.endpoint
+    kind: http.endpoint
+    meta: { router: member_router }
+    method: PUT
+    path: /mcp-client/connections/{id}
+    func: kickside.mcp_client.api:reconnect
+
+  - name: member_oauth_init.endpoint
+    kind: http.endpoint
+    meta: { router: member_router }
+    method: POST
+    path: /oauth/providers/{provider_name}/init
+    func: kickside.oauth.api:init_connection
+
+  - name: member_runtime_actions
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy: { resources: '*', actions: [contract.call, process.send], effect: allow }
+
+  - name: member_environment
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy:
+      resources:
+        - KICKSIDE_COMPONENT_DB_ID
+        - KICKSIDE_CORE_JOB_DB_ID
+        - PUBLIC_API_URL
+        - kickside.users.env:admin_group_id
+        - kickside.users.env:baseline_group_id
+        - kickside.users.env:database_resource
+        - kickside.users.env:default_group_id
+      actions: env.get
+      effect: allow
+
+  - name: member_context
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy: { resources: [context], actions: [contract.context, funcs.context], effect: allow }
+
+  - name: member_process_context
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy: { resources: [context, security], actions: [process.context, process.security], effect: allow }
+
+  - name: member_oauth_spawn
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy: { resources: [kickside.oauth.service:connection_negotiator], actions: [process.spawn], effect: allow }
+
+  - name: member_process_host
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy: { resources: [app:processes], actions: [process.host], effect: allow }
+
+  - name: member_oauth_registry
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy:
+      resources: ['kickside.oauth.service:connection_negotiator:*']
+      actions: [process.registry.register.consistent, process.registry.unregister.consistent]
+      effect: allow
+
+  - name: member_http
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy: { resources: ['https://*', 'http://*'], actions: [http_client.request], effect: allow }
+
+  - name: local_server_test
+    kind: function.lua
+    source: file://local_server_test.lua
+    method: run
+    meta: { type: test, suite: mcp_local_server }
+    modules: [http_client, json, funcs, registry, security, sql, time, uuid]
+    imports:
+      test: wippy.test:test
+      oauth_read_repo: kickside.oauth.persist:oauth_read_repo
+      oauth_token_repo: kickside.oauth.persist:oauth_token_repo
