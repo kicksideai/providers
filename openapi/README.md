@@ -17,7 +17,7 @@ In **System → Modules**, select `kickside/openapi` from the Wippy Hub and appl
 
 ### Internal services
 
-Connections reach public HTTPS services only. To connect a service on your own network, an administrator turns on **Settings → OpenAPI → Allow internal services**. Private and loopback addresses, internal host names, other ports, and `http://` then work for everyone who may use the connection. The change applies to the next call.
+Connections reach public HTTPS services only. To connect a service on your own network, an administrator turns on **Settings → OpenAPI → Allow internal services**. Private and loopback addresses, internal host names, other ports, and `http://` then work for everyone who may use the connection. The change applies without a restart; other nodes of a cluster follow shortly after.
 
 ## Agent capabilities and MCP presets
 

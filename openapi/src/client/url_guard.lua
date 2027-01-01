@@ -207,7 +207,7 @@ function M.parse_url(raw: any, allow_query: boolean?, internal: boolean?): ({ or
     local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
     local plain = scheme ~= nil and scheme:lower() == "http"
     if not scheme or not rest or (scheme:lower() ~= "https" and not plain) then
-        return nil, invalid("OpenAPI URL must use https://")
+        return nil, invalid(internal and "OpenAPI URL must use https:// or http://" or "OpenAPI URL must use https://")
     end
     if plain and not internal then
         return nil, invalid("OpenAPI URL must use https://" .. M.INTERNAL_HINT)

@@ -100,6 +100,8 @@ local function define_tests()
         end)
 
         test.it("keeps the URL, path, and redirect checks for internal services", function()
+            local _, scheme_err = url_guard.normalize_base_url("ftp://stock/v1", true)
+            test.is_true(tostring(scheme_err):find("https:// or http://", 1, true) ~= nil, tostring(scheme_err))
             for _, raw in ipairs({
                 "ftp://10.0.0.1/v1",
                 "http://user:pass@10.0.0.1/v1",

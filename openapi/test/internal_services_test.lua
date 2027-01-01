@@ -39,8 +39,9 @@ end
 
 -- A member has the module, component, database and outbound HTTP access of an installation,
 -- and no private address access.
-local function member(context: any?): any
+local function member(context: any?, extra: string?): any
     local policies = {}
+    if extra then policies[1] = assert(security.policy(extra)) end
     for _, id in ipairs({
         "kickside.openapi.security:module_access",
         "kickside.component.security:module_access",
@@ -160,8 +161,11 @@ local function define_tests()
         end)
 
         test.it("can be changed by an administrator only", function()
-            local res, err = member():call("kickside.settings:set", { namespace = NAMESPACE, key = KEY, value = true })
-            test.is_true(err ~= nil or res.success == false)
+            local res, err = member(nil, "kickside.settings.security:module_access")
+                :call("kickside.settings:set", { namespace = NAMESPACE, key = KEY, value = true })
+            test.is_nil(err, tostring(err))
+            test.eq(res.success, false)
+            test.eq(res.error, "admin settings write access is required")
             test.eq(assert(settings():get({ namespace = NAMESPACE, key = KEY })).value, false)
             for _, id in ipairs({ "kickside.openapi.client:execute", "kickside.openapi.client:execute_internal" }) do
                 local _, call_err = member():call(id, {})
