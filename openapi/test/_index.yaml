@@ -36,7 +36,7 @@ entries:
     kind: http.service
     addr: :19129
     lifecycle:
-      auto_start: false
+      auto_start: true
   - name: api
     kind: http.router
     meta:
@@ -47,6 +47,41 @@ entries:
     meta:
       server: gateway
     prefix: /public
+  - name: internal_api_router
+    kind: http.router
+    meta:
+      server: gateway
+    prefix: /internal-api
+  - name: internal_api
+    kind: function.lua
+    source: file://internal_api.lua
+    method: handler
+    modules:
+      - http
+      - json
+  - name: internal_api.get
+    kind: http.endpoint
+    meta:
+      router: app:internal_api_router
+    method: GET
+    path: /{path}
+    func: app:internal_api
+  - name: internal_api.post
+    kind: http.endpoint
+    meta:
+      router: app:internal_api_router
+    method: POST
+    path: /{path}
+    func: app:internal_api
+  - name: member_http_request
+    kind: security.policy
+    policy:
+      resources:
+        - https://*
+        - http://*
+      actions:
+        - http_client.request
+      effect: allow
   - name: processes
     kind: process.host
     lifecycle:
@@ -95,6 +130,8 @@ entries:
     component: kickside/openapi
     version: '*'
     parameters:
+      - name: kickside.openapi:endpoint_api
+        value: https://localhost:9/resolved
       - name: kickside.settings:target_db
         value: app:db
       - name: kickside.settings:api_router
@@ -256,6 +293,25 @@ entries:
       - funcs
       - json
       - registry
+      - security
+      - uuid
+    imports:
+      test: wippy.test:test
+      component: kickside.component:component
+
+  - name: internal_services_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: openapi
+    source: file://internal_services_test.lua
+    method: run
+    security:
+      actor: { id: "8b3c9b52-4f0e-4c41-9a43-3f1b8a2c7e27" }
+      policies: [app:user]
+    modules:
+      - contract
+      - funcs
       - security
       - uuid
     imports:
