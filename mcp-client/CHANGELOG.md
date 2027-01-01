@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.27](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.26...mcp-client-v0.2.27) (2027-01-01)
+
+
+### Bug Fixes
+
+* **mcp-client:** connect MCP servers on localhost and the local network ([#582](https://github.com/kicksideai/providers/issues/582)) ([3fb8fa6](https://github.com/kicksideai/providers/commit/3fb8fa6931e354acf567c6cf235c0b341f12aee4))
+
 ## [0.2.26](https://github.com/kicksideai/providers/compare/mcp-client-v0.2.25...mcp-client-v0.2.26) (2026-12-30)
 
 
