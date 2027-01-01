@@ -47,9 +47,18 @@ local source_deadline = require("source_deadline")
 local materializer_store = require("materializer_store")
 local execution_identity = require("execution_identity")
 local enrichment_consts = require("enrichment_consts")
+local content_extractor = require("content_extractor")
 
+local CONTENT_UPSERTED = "kickside.knowledge.events:content.upserted"
 local CONTENT_DELETED = "kickside.knowledge.events:content.deleted"
+local CONTENT_EXTRACTOR = "kickside.kb10.injection:content_extractor"
 local EXTRACTOR_META_TYPE = "projection.extractor"
+-- This module's own extractor, as its registry entry declares it. The worker reads it through the library,
+-- so a run with a member's rights needs no discovery of the function.
+local OWN_EXTRACTOR = {
+    id = CONTENT_EXTRACTOR,
+    meta = { type = EXTRACTOR_META_TYPE, source = "knowledge.kb", event_types = { CONTENT_UPSERTED, CONTENT_DELETED } },
+}
 
 -- Hard caps to keep a single batch from fanning a malformed projection or a
 -- runaway extractor into thousands of writes per tick. The worker is reactive
@@ -284,7 +293,9 @@ local function discover_extractors()
     local type_owners = {}    -- event_type → set of extractor ids claiming it
     local conflicts = {}
 
-    for _, entry in ipairs(entries or {}) do
+    local declared = { OWN_EXTRACTOR }
+    for _, entry in ipairs(entries or {}) do declared[#declared + 1] = entry end
+    for _, entry in ipairs(declared) do
         local meta = type(entry.meta) == "table" and entry.meta or {}
         if meta.type == EXTRACTOR_META_TYPE and type(meta.event_types) == "table" then
             local source = type(meta.source) == "string" and meta.source ~= "" and meta.source or nil
@@ -354,7 +365,12 @@ local function default_dispatcher(event, deps)
         return nil, nil  -- nil items, nil err: caller treats as "no extractor"
     end
 
-    local result, call_err = funcs.call(extractor_id, { event = event })
+    local result, call_err
+    if extractor_id == CONTENT_EXTRACTOR then
+        result, call_err = content_extractor.run({ event = event })
+    else
+        result, call_err = funcs.call(extractor_id, { event = event })
+    end
     if call_err then return nil, call_err, true end
 
     if type(result) ~= "table" then

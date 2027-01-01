@@ -75,6 +75,66 @@ local function define_tests()
             end
         end)
 
+        test.it("accepts internal hosts, own ports, and http only for internal services", function()
+            for raw, origin in pairs({
+                ["http://127.0.0.1:8080/v1"] = "http://127.0.0.1:8080",
+                ["https://10.0.0.1/v1"] = "https://10.0.0.1",
+                ["http://192.168.1.10:80/v1"] = "http://192.168.1.10",
+                ["https://stock:8443/v1"] = "https://stock:8443",
+                ["http://localhost/v1"] = "http://localhost",
+                ["https://service.internal/v1"] = "https://service.internal",
+                ["http://printer.local/v1"] = "http://printer.local",
+                ["http://api.example.com/v1"] = "http://api.example.com",
+                ["http://[::1]:8080/v1"] = "http://[::1]:8080",
+                ["https://[fd00::1]/v1"] = "https://[fd00::1]",
+            }) do
+                local base, err = url_guard.normalize_base_url(raw, true)
+                test.is_nil(err, raw .. ": " .. tostring(err))
+                test.eq(base.origin, origin)
+                test.eq(base.path, "/v1")
+
+                local refused, refusal = url_guard.normalize_base_url(raw)
+                test.is_nil(refused, raw)
+                test.is_true(tostring(refusal):find(url_guard.INTERNAL_HINT, 1, true) ~= nil, raw .. ": " .. tostring(refusal))
+            end
+        end)
+
+        test.it("keeps the URL, path, and redirect checks for internal services", function()
+            local _, scheme_err = url_guard.normalize_base_url("ftp://stock/v1", true)
+            test.is_true(tostring(scheme_err):find("https:// or http://", 1, true) ~= nil, tostring(scheme_err))
+            for _, raw in ipairs({
+                "ftp://10.0.0.1/v1",
+                "http://user:pass@10.0.0.1/v1",
+                "http://10.0.0.1:0/v1",
+                "http://10.0.0.1:70000/v1",
+                "http://10.0.0.1:/v1",
+                "http://[::1/v1",
+                "http://[::1]x/v1",
+                "http://10.0.0.1/../admin",
+                "http://10.0.0.1/%2e%2e/admin",
+                "http://10.0.0.1/v1?a=b",
+                "http://bad_host/v1",
+            }) do
+                local base, err = url_guard.normalize_base_url(raw, true)
+                test.is_nil(base, raw)
+                test.not_nil(err, raw)
+            end
+
+            local origin, current = "http://10.0.0.1:8080", "http://10.0.0.1:8080/v1/orders"
+            test.eq(url_guard.validate_redirect(origin, current, "/v2/orders", true), "http://10.0.0.1:8080/v2/orders")
+            for _, location in ipairs({
+                "http://10.0.0.1/v2/orders",
+                "https://10.0.0.1:8080/v2/orders",
+                "http://10.0.0.2:8080/v2/orders",
+                "//10.0.0.2:8080/v2/orders",
+                "/../admin",
+            }) do
+                local target, err = url_guard.validate_redirect(origin, current, location, true)
+                test.is_nil(target, location)
+                test.not_nil(err, location)
+            end
+        end)
+
         test.it("blocks path traversal and host escape in request URLs", function()
             local base = assert(url_guard.normalize_base_url("https://api.example.com/v1"))
             local bad_paths = {

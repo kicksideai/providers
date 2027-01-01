@@ -101,3 +101,51 @@ entries:
       actions: http_client.request
       resources: 'http://*'
       effect: deny
+
+  - name: allow_private_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources: '*'
+      effect: allow
+
+  # Cloud metadata answers on these addresses.
+  - name: deny_link_local_http
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: http_client.private_ip
+      resources:
+        - '169.254.*'
+        - '100.100.100.200'
+        - 'fd00:ec2::254'
+        - 'fe8*'
+        - 'fe9*'
+        - 'fea*'
+        - 'feb*'
+      effect: deny
+
+  - name: settings_read
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions:
+        - contract.get
+        - contract.open
+        - contract.call
+      resources:
+        - kickside.settings:settings
+        - kickside.settings:settings_binding
+        - get
+      effect: allow
+
+  - name: execute_call
+    kind: security.policy
+    meta: { private: true, service_only: true }
+    policy:
+      actions: funcs.call
+      resources:
+        - kickside.openapi.client:execute
+        - kickside.openapi.client:execute_internal
+      effect: allow

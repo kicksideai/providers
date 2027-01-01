@@ -263,6 +263,36 @@ local function define_tests()
             local access_policy = assert(security.policy("kickside.kb10.security:module_access"))
             test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:process_config"), "allow")
             test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:doc_room"), "undefined")
+            -- Core reads the checkpoint declaration of the worker with the rights of the projection's owner.
+            test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.injection:source_worker_proc"), "allow")
+        end)
+        test.it("lets a member find and call every tool and status reader that runs with a member's rights", function()
+            local access = assert(security.policy("kickside.kb10.security:module_access"))
+            local runtime = assert(security.policy("kickside.kb10.security:module_runtime"))
+            local actor = security.new_actor("module-member", {})
+            local found = {}
+            for _, kind in ipairs({ "tool", "automation.publication_outcomes_reader" }) do
+                local entries = assert(registry.find({ [".kind"] = "function.lua", ["meta.type"] = kind }))
+                for _, entry in ipairs(entries) do
+                    local id = tostring(entry.id)
+                    if id:sub(1, #"kickside.kb10") == "kickside.kb10" then
+                        found[id] = true
+                        test.eq(access:evaluate(actor, "registry.get", id), "allow", id)
+                        test.eq(runtime:evaluate(actor, "funcs.call", id), "allow", id)
+                    end
+                end
+            end
+            for _, id in ipairs({
+                "kickside.kb10.injection:publication_outcomes",
+                "kickside.kb10.graph:browse_tree",
+                "kickside.kb10.graph:create_concept",
+                "kickside.kb10.graph:attach_document",
+                "kickside.kb10.graph:move_document",
+                "kickside.kb10.graph:get_concept_documents",
+                "kickside.kb10.graph:merge_concept",
+            }) do
+                test.is_true(found[id] == true, id)
+            end
         end)
     end)
 end

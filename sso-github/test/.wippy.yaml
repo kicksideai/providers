@@ -1,5 +1,12 @@
 version: '1.0'
+override:
+  app:gateway:addr: :${http_port}
+  kickside.sso.providers.github:deny_plaintext_provider:policy.conditions:
+  - field: resource
+    operator: nmatches
+    value: '^http://127[.]0[.]0[.]1:${http_port}/api/public/fixture/'
 vars:
+  http_port: 19119
   pg_host: localhost
   pg_port: 5433
   pg_database: kickside_test_sso_github

@@ -23,7 +23,7 @@ entries:
             type: url
             required: true
             placeholder: https://api.example.com/v1
-            help: Canonical public HTTPS origin (port 443 only). Optional base path prefix.
+            help: Public HTTPS address (port 443) with an optional base path. An administrator can allow internal services, http, and other ports in Settings.
           - key: auth_mode
             label: Authentication mode
             type: select
@@ -59,12 +59,12 @@ entries:
             placeholder: Paste token, API key, or password
             help: Stored encrypted in private component context; never returned to callers.
           - key: spec_url
-            label: OpenAPI spec URL (HTTPS JSON)
+            label: OpenAPI spec URL (JSON)
             type: url
             required: false
             section: OpenAPI Specification
             placeholder: https://api.example.com/openapi.json
-            help: Public HTTPS URL returning an OpenAPI 3.x or Swagger 2.0 JSON document.
+            help: Address that returns an OpenAPI 3.x or Swagger 2.0 JSON document. The rules of the base URL apply.
           - key: spec_json
             label: OpenAPI spec JSON (inline)
             type: textarea
@@ -100,7 +100,7 @@ entries:
       - ctx
     imports:
       base: kickside.connection:base_connection
-      service: kickside.openapi.client:service
+      dispatch: kickside.openapi.client:dispatch
 
   - name: get_status
     kind: function.lua
@@ -110,39 +110,35 @@ entries:
       - ctx
     imports:
       base: kickside.connection:base_connection
-      service: kickside.openapi.client:service
+      dispatch: kickside.openapi.client:dispatch
 
   - name: test_connection
     kind: function.lua
     security:
       policies:
-        - kickside.openapi.security:secret_context_dispatch
-        - kickside.openapi.security:secret_context_read
-        - kickside.openapi.security:deny_private_http
-        - kickside.openapi.security:deny_plain_http
+        - kickside.openapi.security:settings_read
+        - kickside.openapi.security:execute_call
     source: file://connection.lua
     method: test_connection
     modules:
       - ctx
     imports:
       base: kickside.connection:base_connection
-      service: kickside.openapi.client:service
+      dispatch: kickside.openapi.client:dispatch
 
   - name: discover_resources
     kind: function.lua
     security:
       policies:
-        - kickside.openapi.security:secret_context_dispatch
-        - kickside.openapi.security:secret_context_read
-        - kickside.openapi.security:deny_private_http
-        - kickside.openapi.security:deny_plain_http
+        - kickside.openapi.security:settings_read
+        - kickside.openapi.security:execute_call
     source: file://connection.lua
     method: discover_resources
     modules:
       - ctx
     imports:
       base: kickside.connection:base_connection
-      service: kickside.openapi.client:service
+      dispatch: kickside.openapi.client:dispatch
 
   - name: delete
     kind: function.lua
@@ -152,4 +148,4 @@ entries:
       - ctx
     imports:
       base: kickside.connection:base_connection
-      service: kickside.openapi.client:service
+      dispatch: kickside.openapi.client:dispatch
