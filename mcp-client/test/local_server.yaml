@@ -65,6 +65,21 @@ entries:
       actions: [contract.security, funcs.security]
       effect: allow
 
+  - name: member_data
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy: { resources: [app:db], actions: [db.get], effect: allow }
+
+  - name: member_identity_resolution
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy:
+      resources:
+        - kickside.users:scope_resolver_binding
+        - kickside.users.binding:scope_resolver_func
+      actions: [contract.get, contract.open, funcs.call]
+      effect: allow
+
   - name: member_environment
     kind: security.policy
     groups: [app:member_runtime]

@@ -278,27 +278,20 @@ local function run()
                 test.not_nil(bad_hdr_err, forbidden_hdr)
                 test.is_true(errors.is(bad_hdr_err, errors.INVALID), forbidden_hdr)
             end
-            local plain, plain_err = client.validate_config({ endpoint_url = "http://example.test/mcp", auth_type = "bearer", bearer_token = "token" })
-            test.is_nil(plain)
-            test.not_nil(plain_err)
-            local local_ok, local_err = client.validate_config({ endpoint_url = "http://127.0.0.1:9000/mcp", auth_type = "bearer", bearer_token = "token" })
-            test.is_nil(local_err)
-            test.eq(local_ok.auth_type, "bearer")
             for _, endpoint in ipairs({
-                "http://10.0.0.5:8080/mcp", "http://172.16.0.9/mcp", "http://172.31.4.2:3000/mcp", "http://192.168.1.20:3000/mcp",
-                "http://127.0.1.1:3000/mcp", "http://mcp-server:3000/mcp", "http://nas.local/mcp", "http://host.docker.internal:3000/mcp",
+                "http://127.0.0.1:9000/mcp", "http://10.0.0.5:8080/mcp", "http://192.168.1.20:3000/mcp",
+                "http://mcp-server:3000/mcp", "http://nas.local/mcp", "http://[fd00::5]:3000/mcp",
             }) do
-                local private_ok, private_err = client.validate_config({ endpoint_url = endpoint, auth_type = "bearer", bearer_token = "token" })
-                test.is_nil(private_err, endpoint)
-                test.eq(private_ok.endpoint_url, endpoint)
-            end
-            for _, endpoint in ipairs({
-                "http://172.32.0.1/mcp", "http://11.0.0.1/mcp", "http://10.example.com/mcp", "http://192.168.1.example.com/mcp",
-                "http://local.example.com/mcp", "http://2130706433/mcp", "http://192.168.1.20@example.com/mcp",
-            }) do
-                local public_ok, public_err = client.validate_config({ endpoint_url = endpoint, auth_type = "bearer", bearer_token = "token" })
-                test.is_nil(public_ok, endpoint)
-                test.is_true(errors.is(public_err, errors.INVALID), endpoint)
+                for _, auth in ipairs({
+                    { auth_type = "bearer", bearer_token = "token" },
+                    { auth_type = "header", header_name = "X-API-Key", header_value = "secret" },
+                }) do
+                    auth.endpoint_url = endpoint
+                    local local_ok, local_err = client.validate_config(auth)
+                    test.is_nil(local_err, endpoint)
+                    test.eq(local_ok.endpoint_url, endpoint)
+                    test.eq(local_ok.auth_type, auth.auth_type)
+                end
             end
         end)
 

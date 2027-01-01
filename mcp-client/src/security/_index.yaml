@@ -3,10 +3,10 @@ version: "1.0"
 namespace: kickside.mcp_client.security
 
 entries:
-  - name: deny_private_egress
+  - name: server_address
     kind: security.policy
-    meta: { private: true, service_only: true, comment: "Keep outbound remote MCP requests off private and loopback addresses." }
+    meta: { private: true, service_only: true, comment: "Lets sign-in and reconnect reach the MCP server address of the connection, including a local one." }
     policy:
       resources: '*'
       actions: http_client.private_ip
-      effect: deny
+      effect: allow
