@@ -151,6 +151,7 @@
     },
     "mcp-client": {
       "component": "mcp-client",
+      "separate-pull-requests": true,
       "changelog-path": "CHANGELOG.md"
     },
     "memory": {
