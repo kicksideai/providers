@@ -8,6 +8,47 @@ local http: any = native_http
 function M._set_http_client_for_test(value: any) http = value or native_http end
 local trim = require("text_trim").trim
 
+-- An octet with a leading zero is no decimal number to every resolver.
+local function parse_ipv4(host: string): (integer?, integer?, integer?, integer?)
+    local octets: { integer } = {}
+    for part in host:gmatch("[^%.]+") do
+        local value = part:match("^%d+$") and tonumber(part) or nil
+        if not value or value > 255 or tostring(math.floor(value)) ~= part then return nil, nil, nil, nil end
+        octets[#octets + 1] = math.floor(value)
+    end
+    if #octets ~= 4 or not host:match("^%d+%.%d+%.%d+%.%d+$") then return nil, nil, nil, nil end
+    return octets[1], octets[2], octets[3], octets[4]
+end
+
+local function is_local_network_host(authority: string): boolean
+    local ipv6 = authority:match("^%[([%x:%.]+)%]:?%d*$")
+    if ipv6 then
+        ipv6 = ipv6:lower()
+        return ipv6 == "::1" or ipv6:match("^f[cd]%x%x:") ~= nil
+    end
+    local host = authority:lower():match("^([%w][%w%.%-_]*):?%d*$")
+    if not host then return false end
+    local a, b, c, d = parse_ipv4(host)
+    if a and b then
+        return a == 127 or a == 10
+            or (a == 172 and b >= 16 and b <= 31)
+            or (a == 192 and b == 168)
+            or (a == 169 and b == 254 and not (c == 169 and d == 254))
+    end
+    if not host:find(".", 1, true) then
+        return not (host:match("^%d+$") or host:match("^0x%x+$"))
+    end
+    return host:match("%.local$") ~= nil or host:match("%.internal$") ~= nil
+        or host:match("%.lan$") ~= nil or host:match("%.home%.arpa$") ~= nil
+end
+
+local function is_allowed_endpoint_url(url: string): boolean
+    if url:find("[%c%s#@\\]") then return false end
+    local scheme, authority = url:match("^(https?)://([^/]+)")
+    if not scheme or not authority then return false end
+    return scheme == "https" or is_local_network_host(authority)
+end
+
 function M.validate_config(raw: any): (any?, error?)
     if type(raw) ~= "table" then return nil, errors.new({ kind = errors.INVALID, message = "MCP configuration is missing" }) end
     local url = trim(raw.endpoint_url)
@@ -16,6 +57,9 @@ function M.validate_config(raw: any): (any?, error?)
     local auth_type = trim(raw.auth_type)
     if auth_type == "" then auth_type = trim(raw.bearer_token) ~= "" and "bearer" or "none" end
     if auth_type ~= "none" and auth_type ~= "bearer" and auth_type ~= "header" then return nil, errors.new({ kind = errors.INVALID, message = "auth_type must be none, bearer, or header" }) end
+    if auth_type ~= "none" and not is_allowed_endpoint_url(url) then
+        return nil, errors.new({ kind = errors.INVALID, message = "authenticated MCP endpoints must use HTTPS (or HTTP on the local network)" })
+    end
     local bearer = trim(raw.bearer_token)
     local header_name, header_value = trim(raw.header_name), trim(raw.header_value)
     if auth_type == "bearer" and bearer == "" then return nil, errors.new({ kind = errors.INVALID, message = "bearer_token is required for Bearer authentication" }) end
