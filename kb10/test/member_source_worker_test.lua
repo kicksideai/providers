@@ -30,7 +30,9 @@ local function run_tests()
                 type = "kickside.knowledge.events:content.upserted",
                 body = { content = "The vault code is 7431.", content_type = "text/plain", title = "Vault" },
             })
-            event.external = { external_source = "knowledge.kb", external_id = "note:" .. store_id, external_version = "1" }
+            event.external_source = "knowledge.kb"
+            event.external_id = "note:" .. store_id
+            event.external_version = "1"
 
             local scope = security.new_scope({
                 assert(security.policy("kickside.kb10.security:module_access")),

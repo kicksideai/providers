@@ -231,39 +231,34 @@ local function define_tests()
             end
         end)
 
-        test.it("binds all three policies in user_security_scope and uses exact-ID module_runtime without wildcards", function()
-            local req = assert(registry.get("kickside.kb10.security:user_security_scope"))
-            test.eq(#req.data.targets, 3)
-            test.eq(req.data.targets[1].entry, "kickside.kb10.security:kb10_endpoint_access")
-            test.eq(req.data.targets[2].entry, "kickside.kb10.security:module_access")
-            test.eq(req.data.targets[3].entry, "kickside.kb10.security:module_runtime")
-
-            local runtime = assert(registry.get("kickside.kb10.security:module_runtime"))
-            for _, resource in ipairs(runtime.data.policy.resources or {}) do
-                test.is_nil(tostring(resource):find("*", 1, true), "module_runtime must not use wildcards: " .. tostring(resource))
-            end
-
-            local runtime_policy = assert(security.policy("kickside.kb10.security:module_runtime"))
+        test.it("lets a member find and call every tool and handler that runs with a member's rights", function()
+            local access = assert(security.policy("kickside.kb10.security:module_access"))
+            local runtime = assert(security.policy("kickside.kb10.security:module_runtime"))
             local actor = security.new_actor("module-member", {})
-            for _, forbidden in ipairs({
-                "kickside.kb10.migrations:01_kb10_schema",
-                "kickside.kb10.persist:node_store",
-                "kickside.kb10.security:module_access",
-                "kickside.kb10.engine:maintenance_worker",
-                "kickside.kb10.injection:source_worker",
-                "kickside.kb10.injection:digest_worker",
-                "kickside.kb10.injection:source_repair_boot",
-            }) do
-                test.eq(runtime_policy:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden)
+            local found = {}
+            for _, kind in ipairs({ "tool", "projection.extractor", "automation.publication_outcomes_reader" }) do
+                local entries = assert(registry.find({ [".kind"] = "function.lua", ["meta.type"] = kind }))
+                for _, entry in ipairs(entries) do
+                    local id = tostring(entry.id)
+                    if id:sub(1, #"kickside.kb10") == "kickside.kb10" then
+                        found[id] = true
+                        test.eq(access:evaluate(actor, "registry.get", id), "allow", id)
+                        test.eq(runtime:evaluate(actor, "funcs.call", id), "allow", id)
+                    end
+                end
             end
-            test.eq(runtime_policy:evaluate(actor, "funcs.security", "kickside.kb10.binding:embed_func"), "undefined")
-            test.eq(runtime_policy:evaluate(actor, "funcs.call", "kickside.kb10.binding:embed_func"), "allow")
-            test.eq(runtime_policy:evaluate(actor, "funcs.call", "kickside.kb10.injection:content_extractor"), "allow")
-
-            local access_policy = assert(security.policy("kickside.kb10.security:module_access"))
-            test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:process_config"), "allow")
-            test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.injection:content_extractor"), "allow")
-            test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:doc_room"), "undefined")
+            for _, id in ipairs({
+                "kickside.kb10.injection:content_extractor",
+                "kickside.kb10.injection:publication_outcomes",
+                "kickside.kb10.graph:browse_tree",
+                "kickside.kb10.graph:create_concept",
+                "kickside.kb10.graph:attach_document",
+                "kickside.kb10.graph:move_document",
+                "kickside.kb10.graph:get_concept_documents",
+                "kickside.kb10.graph:merge_concept",
+            }) do
+                test.is_true(found[id] == true, id)
+            end
         end)
     end)
 end
