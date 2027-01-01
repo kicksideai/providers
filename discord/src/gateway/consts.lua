@@ -51,6 +51,9 @@ end
 -- missing or malformed.
 M.DEFAULT_HEARTBEAT_INTERVAL_MS = 41250
 
+-- How long opening the gateway connection may take.
+M.CONNECT_TIMEOUT = "10s"
+
 -- Process registry name the gateway hub registers itself under, so the connection
 -- lifecycle handler can wake it for an immediate reconcile instead of waiting for
 -- the periodic re-scan.

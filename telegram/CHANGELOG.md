@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.19](https://github.com/kicksideai/providers/compare/telegram-v0.2.18...telegram-v0.2.19) (2027-01-01)
+
+
+### Bug Fixes
+
+* **discord,slack,telegram:** run updated connection code without a restart ([#591](https://github.com/kicksideai/providers/issues/591)) ([079e436](https://github.com/kicksideai/providers/commit/079e43652131382feba964ef06951705784e1f06))
+
 ## [0.2.18](https://github.com/kicksideai/providers/compare/telegram-v0.2.17...telegram-v0.2.18) (2026-12-30)
 
 

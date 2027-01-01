@@ -18,7 +18,7 @@ function M.normalize_url(url: any): string
 end
 
 function M.connect(url: any): (any?, string?)
-    local client, err = websocket.connect(M.normalize_url(url), { dial_timeout = 10 })
+    local client, err = websocket.connect(M.normalize_url(url), { dial_timeout = consts.CONNECT_TIMEOUT })
     if err or not client then return nil, tostring(err or "gateway connect failed") end
     return client, nil
 end

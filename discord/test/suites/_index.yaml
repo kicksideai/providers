@@ -213,6 +213,19 @@ entries:
       test: wippy.test:test
       gateway_api: kickside.discord.gateway:gateway_api
       consts: kickside.discord.gateway:consts
+      dialed: app.suites:websocket_dial_fixture
+      dialing_api: app.suites:dialing_gateway_api
+
+  - name: websocket_dial_fixture
+    kind: library.lua
+    source: file://websocket_dial_fixture.lua
+  - name: dialing_gateway_api
+    kind: library.lua
+    source: file://src_link/gateway/gateway_api.lua
+    modules: [json]
+    imports:
+      websocket: app.suites:websocket_dial_fixture
+      consts: kickside.discord.gateway:consts
 
   - name: dm_dispatch_test
     kind: function.lua
@@ -589,3 +602,53 @@ entries:
     imports:
       test: wippy.test:test
       write_access: app.suites:write_access
+
+  - name: live_connection_fixture
+    kind: library.lua
+    source: file://live_connection_fixture.lua
+    modules: [process, channel]
+  - name: live_connection_process
+    kind: library.lua
+    source: file://live_connection_part.lua
+    imports: { fixture: "app.suites:live_connection_fixture" }
+  - name: live_connection_component
+    kind: library.lua
+    source: file://live_connection_part.lua
+    imports: { fixture: "app.suites:live_connection_fixture" }
+  - name: live_connection_gateway_api
+    kind: library.lua
+    source: file://live_connection_part.lua
+    imports: { fixture: "app.suites:live_connection_fixture" }
+  - name: live_connection_api
+    kind: library.lua
+    source: file://live_connection_part.lua
+    imports: { fixture: "app.suites:live_connection_fixture" }
+  - name: live_connection_health
+    kind: library.lua
+    source: file://live_connection_part.lua
+    imports: { fixture: "app.suites:live_connection_fixture" }
+  - name: live_connection_worker
+    kind: process.lua
+    source: file://worker_source.lua
+    method: main
+    modules: [time, channel, logger]
+    imports:
+      process: app.suites:live_connection_process
+      text_trim: kickside.provider_text:trim
+      component: app.suites:live_connection_component
+      protocol: kickside.discord.gateway:protocol
+      backoff: kickside.discord.gateway:backoff
+      consts: kickside.discord.gateway:consts
+      gateway_api: app.suites:live_connection_gateway_api
+      api: app.suites:live_connection_api
+      preconditions: kickside.discord.client:preconditions
+      health: app.suites:live_connection_health
+  - name: live_connection_test
+    kind: function.lua
+    meta: { type: test, suite: discord }
+    source: file://live_connection_test.lua
+    method: run
+    modules: [process, registry, channel, time]
+    imports:
+      test: wippy.test:test
+      fixture: app.suites:live_connection_fixture

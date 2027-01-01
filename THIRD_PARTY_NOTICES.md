@@ -777,7 +777,7 @@ License: LicenseRef-KickSide-Community-1.0
 
 Lockfiles: `atlassian/ui/package-lock.json`, `code_execution/ui/package-lock.json`, `github/ui/package-lock.json`, `google/ui/package-lock.json`, `hubspot/ui/package-lock.json`, `kb10/ui/package-lock.json`, `kubernetes/ui/package-lock.json`, `mcp-client/ui/package-lock.json`, `memory/ui/package-lock.json`, `phantombuster/ui/package-lock.json`
 
-### npm: @kickside/ui-kit@1.8.6
+### npm: @kickside/ui-kit@1.8.7
 
 License: LicenseRef-KickSide-Community-1.0
 
