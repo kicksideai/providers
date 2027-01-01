@@ -76,20 +76,37 @@ local function handler()
         execute("UPDATE mcp_oauth_fixture SET access_token=$1,refresh_token=$2 WHERE code=$3", {access,refresh,grant.code})
         return res:write_json({access_token = access, refresh_token = refresh, expires_in = 3600, token_type = "Bearer", scope = "tools:read"})
     end
-    if action == "mcp" then
+    if action == "mcp" or action == "open" or action == "keyed" then
         local token = (req:header("Authorization") or ""):match("^Bearer (.+)$") or ""
         local grants = query("SELECT code FROM mcp_oauth_fixture WHERE access_token=$1 AND revoked=0", {token})
-        if #grants == 0 then
+        if action == "mcp" and #grants == 0 then
             res:set_status(401); res:set_header("WWW-Authenticate", 'Bearer resource_metadata="' .. BASE .. '/fixture/resource", scope="tools:read"')
             return res:write_json({error = "unauthorized"})
         end
-        if req:method() == "DELETE" then res:set_status(204); return end
+        local session = req:header("Mcp-Session-Id") or ""
+        if action == "keyed" then
+            execute("CREATE TABLE IF NOT EXISTS mcp_session_fixture (session_id TEXT PRIMARY KEY,closed INTEGER DEFAULT 0)")
+            if token ~= "made-up-token" then res:set_status(401); return res:write_json({error = "unauthorized"}) end
+        end
+        if req:method() == "DELETE" then
+            if action == "keyed" then execute("UPDATE mcp_session_fixture SET closed=1 WHERE session_id=$1", {session}) end
+            res:set_status(204)
+            return
+        end
         local body = req:body_json()
+        if action == "keyed" and body.method == "initialize" then
+            session = uuid.v4()
+            execute("INSERT INTO mcp_session_fixture (session_id) VALUES ($1)", {session})
+            res:set_header("Mcp-Session-Id", session)
+        elseif action == "keyed" and #query("SELECT session_id FROM mcp_session_fixture WHERE session_id=$1 AND closed=0", {session}) == 0 then
+            res:set_status(404)
+            return res:write_json({error = "unknown session"})
+        end
         local result
         if body.method == "initialize" then result = {protocolVersion = "2025-11-25", capabilities = {tools = {}}, serverInfo = {name = "OAuth fixture", version = "1"}}
         elseif body.method == "notifications/initialized" then res:set_status(202); return
         elseif body.method == "tools/list" then result = {tools = {{name = "echo", description = "Echo a test message", inputSchema = {type = "object", properties = {message = {type = "string"}}}}}}
-        elseif body.method == "tools/call" then result = {content = {{type = "text", text = body.params.arguments.message or "ok"}}}
+        elseif body.method == "tools/call" then result = {content = {{type = "text", text = (action == "keyed" and "keyed server: " or "") .. (body.params.arguments.message or "ok")}}}
         else res:set_status(400); return end
         return res:write_json({jsonrpc = "2.0", id = body.id, result = result})
     end

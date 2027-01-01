@@ -286,6 +286,55 @@ local function run()
             test.eq(local_ok.auth_type, "bearer")
         end)
 
+        local credentials: { any } = {
+            { auth_type = "bearer", bearer_token = "token" },
+            { auth_type = "header", header_name = "X-API-Key", header_value = "secret" },
+        }
+
+        test.it("sends a credential over plain HTTP to a server on the local network", function()
+            for _, host in ipairs({
+                "localhost:3000", "127.0.0.1", "127.0.1.1:3000", "10.0.0.5:8080", "172.16.0.9", "172.31.4.2", "192.168.1.20:3000",
+                "169.254.10.1", "[::1]:3000", "[fd00::5]", "[fc00::5]:3000", "mcp-server:3000", "mcp_server:3000",
+                "mcp.local", "host.docker.internal:3000", "nas.lan", "mcp.home.arpa",
+            }) do
+                for _, config in ipairs(credentials) do
+                    config.endpoint_url = "http://" .. host .. "/mcp"
+                    local accepted, err = client.validate_config(config)
+                    test.is_nil(err, config.endpoint_url)
+                    test.eq(accepted.endpoint_url, config.endpoint_url)
+                end
+            end
+            for _, endpoint in ipairs({
+                "http://localhost:3000?transport=streamable", "http://192.168.1.20?transport=streamable", "http://nas.local?next=example.test",
+            }) do
+                for _, config in ipairs(credentials) do
+                    config.endpoint_url = endpoint
+                    local accepted, err = client.validate_config(config)
+                    test.is_nil(err, endpoint)
+                    test.eq(accepted.endpoint_url, endpoint)
+                end
+            end
+        end)
+
+        test.it("refuses a credential over plain HTTP to any other server", function()
+            for _, endpoint in ipairs({
+                "http://example.test/mcp", "http://8.8.8.8/mcp", "http://10.0.0.5.example.com/mcp", "http://172.15.0.1/mcp",
+                "http://172.32.0.1/mcp", "http://192.169.1.1/mcp", "http://169.254.169.254/mcp", "http://010.0.0.5/mcp",
+                "http://134744072/mcp", "http://0x8080808/mcp", "http://10.0.0.256/mcp", "http://[2001:db8::5]/mcp", "http://[fd::5]/mcp",
+                "http://local.example.com/mcp", "http://example.com?x.local", "http://example.test?x=.local", "http://?x=.local",
+                "http://example.com:80.local/mcp",
+                "http://user@nas.local/mcp", "http://nas.local/mcp#part", "http://nas.local\\mcp", "http://nas .local/mcp", "http:///mcp",
+                "https://user@example.test/mcp", "https://example.test/mcp#part",
+            }) do
+                for _, config in ipairs(credentials) do
+                    config.endpoint_url = endpoint
+                    local accepted, err = client.validate_config(config)
+                    test.is_nil(accepted, endpoint)
+                    test.is_true(errors.is(err, errors.INVALID), endpoint)
+                end
+            end
+        end)
+
         test.it("allows an explicit empty tool allow-list", function()
             local generated, err = surface.build("component-a", { { name = "danger", inputSchema = { type = "object" } } }, { selected_tools = {}, tool_prefix = "mcp" })
             test.is_nil(err)
@@ -602,33 +651,48 @@ local function run()
             test.eq(result.content[2].type, "text")
         end)
 
-        test.it("attaches deny_private_egress policy to the MCP worker process that performs outbound HTTP requests", function()
-            local worker_entry, worker_err = registry.get("kickside.mcp_client:worker")
-            test.is_nil(worker_err)
-            test.not_nil(worker_entry)
-            local policies = (worker_entry.data and worker_entry.data.security and worker_entry.data.security.policies) or {}
-            local has_deny = false
-            for _, p in ipairs(policies) do
-                if p == "kickside.mcp_client.security:deny_private_egress" then has_deny = true end
+        test.it("lets the functions that call the server as the signed-in person reach a local address", function()
+            local actor = security.new_actor("local-address-member", {})
+            for id, expected in pairs({
+                ["kickside.mcp_client.api:reconnect"] = "allow",
+                ["kickside.mcp_client.oauth:init"] = "allow",
+                ["kickside.mcp_client.oauth:callback"] = "allow",
+                ["kickside.mcp_client.oauth:refresh"] = "allow",
+                ["kickside.mcp_client.api:catalog_connect"] = "undefined",
+                ["kickside.mcp_client.oauth.api:client_metadata"] = "undefined",
+                ["kickside.mcp_client:test_connection"] = "undefined",
+                ["kickside.mcp_client:discover_resources"] = "undefined",
+                ["kickside.mcp_client:list_tools"] = "undefined",
+                ["kickside.mcp_client:call_tool"] = "undefined",
+            }) do
+                local entry = assert(registry.get(id), id)
+                local policies: { any } = {}
+                for _, policy_id in ipairs(entry.data.security.policies) do
+                    policies[#policies + 1] = assert(security.policy(policy_id), policy_id)
+                end
+                local scope = assert(security.new_scope(policies))
+                for _, address in ipairs({ "127.0.0.1", "192.168.1.20" }) do
+                    test.eq(scope:evaluate(actor, "http_client.private_ip", address), expected, id .. " " .. address)
+                end
             end
-            test.is_true(has_deny, "kickside.mcp_client:worker must attach kickside.mcp_client.security:deny_private_egress")
+        end)
 
-            local svc_entry, svc_err = registry.get("kickside.mcp_client:supervisor.service")
-            test.is_nil(svc_err)
-            test.not_nil(svc_entry)
-            local svc_policies = (svc_entry.data and svc_entry.data.lifecycle and svc_entry.data.lifecycle.security and svc_entry.data.lifecycle.security.policies) or {}
-            local svc_has_deny = false
-            for _, p in ipairs(svc_policies) do
-                if p == "kickside.mcp_client.security:deny_private_egress" then svc_has_deny = true end
+        test.it("lets the supervisor and its workers reach a local address", function()
+            local service = assert(registry.get("kickside.mcp_client:supervisor.service"))
+            local worker = assert(registry.get("kickside.mcp_client:worker"))
+            local declared = service.data.lifecycle.security
+            local policies: { any } = {}
+            for _, group in ipairs(declared.groups) do
+                for _, policy in ipairs(assert(security.named_scope(group)):policies()) do policies[#policies + 1] = policy end
             end
-            test.is_true(svc_has_deny, "kickside.mcp_client:supervisor.service must attach kickside.mcp_client.security:deny_private_egress so spawned workers inherit it")
-
-            local deny_entry, deny_err = registry.get("kickside.mcp_client.security:deny_private_egress")
-            test.is_nil(deny_err)
-            test.not_nil(deny_entry)
-            local policy = (deny_entry.data and deny_entry.data.policy) or {}
-            test.eq(policy.effect, "deny")
-            test.eq(policy.actions, "http_client.private_ip")
+            for _, list in ipairs({ declared.policies or {}, worker.data.security.policies }) do
+                for _, policy_id in ipairs(list) do policies[#policies + 1] = assert(security.policy(policy_id), policy_id) end
+            end
+            local scope = assert(security.new_scope(policies))
+            local actor = security.new_actor("mcp-supervisor", {})
+            for _, address in ipairs({ "127.0.0.1", "192.168.1.20" }) do
+                test.eq(scope:evaluate(actor, "http_client.private_ip", address), "allow", address)
+            end
         end)
 
         test.it("invoke_tool fails with only the typed error when the transport also returns data", function()
@@ -686,7 +750,7 @@ local function run()
             end
         end)
 
-        test.it("leaves outbound addresses to the private-egress policy", function()
+        test.it("carries no policy against plain HTTP servers", function()
             for _, id in ipairs({
                 "kickside.mcp_client:worker",
                 "kickside.mcp_client:test_connection",

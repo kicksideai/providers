@@ -90,25 +90,26 @@ test('custom-view connection bindings declare secret_fields for password/secret 
   assert.deepEqual(problems, [])
 })
 
-test('every mcp-client runnable entry importing http_client or oauth service attaches deny_private_egress', () => {
+test('mcp-client keeps local servers reachable for the functions that call them as the signed-in person', () => {
   const source = join(ROOT, 'mcp-client', 'src')
-  const problems = []
-  const HTTP_IMPORTS = new Set(['kickside.mcp_client:http_client', 'kickside.mcp_client.oauth:service'])
-  const DENY_POLICY = 'kickside.mcp_client.security:deny_private_egress'
+  const SERVER_ADDRESS = 'kickside.mcp_client.security:server_address'
+  const PUBLISHED_DENY = 'kickside.mcp_client.security:deny_private_egress'
+  const holders = []
+  const denied = []
   for (const path of readdirSync(source, { recursive: true })) {
     if (!path.endsWith('.yaml')) continue
     const parsed = parse(readFileSync(join(source, path), 'utf8'), { version: '1.1' })
     for (const entry of parsed?.entries ?? []) {
-      if (entry?.kind !== 'function.lua' && entry?.kind !== 'process.lua') continue
-      const mods = Array.isArray(entry.modules) ? entry.modules : []
-      const imports = entry.imports && typeof entry.imports === 'object' ? Object.values(entry.imports) : []
-      const usesHttp = mods.includes('http_client') || imports.some(v => HTTP_IMPORTS.has(v))
-      if (!usesHttp) continue
-      const policies = Array.isArray(entry.security?.policies) ? entry.security.policies : []
-      if (!policies.includes(DENY_POLICY)) {
-        problems.push(`mcp-client/src/${path}: ${entry.name} (${entry.kind}) imports HTTP egress without ${DENY_POLICY}`)
-      }
+      const policies = [...(entry?.security?.policies ?? []), ...(entry?.lifecycle?.security?.policies ?? [])]
+      if (policies.includes(SERVER_ADDRESS)) holders.push(`${parsed.namespace}:${entry.name}`)
+      if (policies.includes(PUBLISHED_DENY)) denied.push(`${parsed.namespace}:${entry.name}`)
     }
   }
-  assert.deepEqual(problems, [])
+  assert.deepEqual(holders.sort(), [
+    'kickside.mcp_client.api:reconnect',
+    'kickside.mcp_client.oauth:callback',
+    'kickside.mcp_client.oauth:init',
+    'kickside.mcp_client.oauth:refresh',
+  ])
+  assert.deepEqual(denied, [])
 })

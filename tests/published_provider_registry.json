@@ -352,6 +352,10 @@
     "kind": "ns.definition"
   },
   {
+    "id": "kickside.mcp_client.security:deny_private_egress",
+    "kind": "security.policy"
+  },
+  {
     "id": "kickside.mcp_client.security:module_access",
     "kind": "security.policy"
   },
@@ -478,6 +482,10 @@
   {
     "id": "kickside.sso.providers.github:definition",
     "kind": "ns.definition"
+  },
+  {
+    "id": "kickside.sso.providers.github:deny_private_provider",
+    "kind": "security.policy"
   },
   {
     "id": "kickside.sso.providers.github:endpoint_authorize",
