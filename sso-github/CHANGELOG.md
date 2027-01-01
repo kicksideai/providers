@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.24](https://github.com/kicksideai/providers/compare/sso-github-v0.1.23...sso-github-v0.1.24) (2027-01-01)
+
+
+### Bug Fixes
+
+* **sso-github:** keep the published private address entry ([#586](https://github.com/kicksideai/providers/issues/586)) ([282d69c](https://github.com/kicksideai/providers/commit/282d69c958152ca487d4372f906b290a96e84cd1))
+
 ## [0.1.23](https://github.com/kicksideai/providers/compare/sso-github-v0.1.22...sso-github-v0.1.23) (2027-01-01)
 
 
