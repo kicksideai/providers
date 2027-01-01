@@ -7,10 +7,258 @@
   "bump-patch-for-minor-pre-major": true,
   "bootstrap-sha": "686ff9190d6924dd6df9d73b5d85879bcac31449",
   "packages": {
+    "kubernetes": {
+      "component": "kubernetes",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "kubernetes/test",
+        "kubernetes/.wippy",
+        "kubernetes/wippy.lock",
+        "kubernetes/build-inputs"
+      ]
+    },
+    "salesforce": {
+      "component": "salesforce",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "salesforce/test",
+        "salesforce/.wippy",
+        "salesforce/wippy.lock"
+      ]
+    },
+    "openapi": {
+      "component": "openapi",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "openapi/test",
+        "openapi/.wippy",
+        "openapi/wippy.lock"
+      ]
+    },
+    "stripe-connection": {
+      "component": "stripe-connection",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "stripe-connection/test",
+        "stripe-connection/.wippy",
+        "stripe-connection/wippy.lock"
+      ]
+    },
+    "teams": {
+      "component": "teams",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "teams/test",
+        "teams/.wippy",
+        "teams/wippy.lock"
+      ]
+    },
+    "mail-mailgun": {
+      "component": "mail-mailgun",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "mail-mailgun/test",
+        "mail-mailgun/.wippy",
+        "mail-mailgun/wippy.lock"
+      ]
+    },
+    "mail-sendgrid": {
+      "component": "mail-sendgrid",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "mail-sendgrid/test",
+        "mail-sendgrid/.wippy",
+        "mail-sendgrid/wippy.lock"
+      ]
+    },
+    "mail-resend": {
+      "component": "mail-resend",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "mail-resend/test",
+        "mail-resend/.wippy",
+        "mail-resend/wippy.lock"
+      ]
+    },
+    "mail-ses": {
+      "component": "mail-ses",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "mail-ses/test",
+        "mail-ses/.wippy",
+        "mail-ses/wippy.lock"
+      ]
+    },
+    "asr": {
+      "component": "asr",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "atlassian": {
+      "component": "atlassian",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "bitbucket": {
+      "component": "bitbucket",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "code_execution": {
+      "component": "code-execution",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "discord": {
+      "component": "discord",
+      "separate-pull-requests": true,
+      "changelog-path": "CHANGELOG.md"
+    },
+    "fireflies": {
+      "component": "fireflies",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "github": {
+      "component": "github",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "gitlab": {
+      "component": "gitlab",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "google": {
+      "component": "google",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "hubspot": {
+      "component": "hubspot",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "kb10": {
+      "component": "kb10",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "llm-ocr": {
+      "component": "llm-ocr",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "mcp-client": {
+      "component": "mcp-client",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "memory": {
+      "component": "memory",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "phantombuster": {
+      "component": "phantombuster",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "simplefin": {
+      "component": "simplefin",
+      "changelog-path": "CHANGELOG.md"
+    },
     "slack": {
       "component": "slack",
       "separate-pull-requests": true,
       "changelog-path": "CHANGELOG.md"
+    },
+    "sso-github": {
+      "component": "sso-github",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "sso-google": {
+      "component": "sso-google",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "sso-microsoft": {
+      "component": "sso-microsoft",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "sso-oidc": {
+      "component": "sso-oidc",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "telegram": {
+      "component": "telegram",
+      "separate-pull-requests": true,
+      "changelog-path": "CHANGELOG.md"
+    },
+    "webscout": {
+      "component": "webscout",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "webscout-brave": {
+      "component": "webscout-brave",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "webscout-tavily": {
+      "component": "webscout-tavily",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "notion": {
+      "component": "notion",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "linear": {
+      "component": "linear",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "airtable": {
+      "component": "airtable",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "dropbox": {
+      "component": "dropbox",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "box": {
+      "component": "box",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "provider-text": {
+      "component": "provider-text",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "search-index": {
+      "component": "search-index",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
+    },
+    "wordpress": {
+      "component": "wordpress",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "microsoft": {
+      "component": "microsoft",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "microsoft/test",
+        "microsoft/.wippy",
+        "microsoft/wippy.lock"
+      ]
+    },
+    "runpod": {
+      "component": "runpod",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0",
+      "exclude-paths": [
+        "runpod/test",
+        "runpod/.wippy",
+        "runpod/wippy.lock"
+      ]
     }
   }
 }
