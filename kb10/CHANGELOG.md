@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.93](https://github.com/kicksideai/providers/compare/kb10-v0.2.91...kb10-v0.2.93) (2027-01-01)
+
+
+### Bug Fixes
+
+* **kb10:** a merged live edit cannot be replaced by a stale editor room ([#577](https://github.com/kicksideai/providers/issues/577)) ([04cb8d1](https://github.com/kicksideai/providers/commit/04cb8d1e78dc606cab4a224768bf975d21503d1c))
+* **kb10:** members keep the rights their knowledge bases need ([#580](https://github.com/kicksideai/providers/issues/580)) ([5a45383](https://github.com/kicksideai/providers/commit/5a4538340117bf80902ebbdda79477b1415f2ddb))
+
 ## [0.2.91](https://github.com/kicksideai/providers/compare/kb10-v0.2.90...kb10-v0.2.91) (2026-12-30)
 
 

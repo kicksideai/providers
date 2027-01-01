@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/kicksideai/providers/compare/kubernetes-v0.1.5...kubernetes-v0.1.7) (2027-01-01)
+
+
+### Bug Fixes
+
+* **google,wordpress,kubernetes:** module access covers the whole connection ([#575](https://github.com/kicksideai/providers/issues/575)) ([b7cc096](https://github.com/kicksideai/providers/commit/b7cc096c97e6b2bbc6f4e1f428fa0307bfd6d8d4))
+
 ## [0.1.5](https://github.com/kicksideai/providers/compare/kubernetes-v0.1.4...kubernetes-v0.1.5) (2026-12-30)
 
 

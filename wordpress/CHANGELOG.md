@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.2](https://github.com/kicksideai/providers/compare/wordpress-v1.3.0...wordpress-v1.3.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **google,wordpress,kubernetes:** module access covers the whole connection ([#575](https://github.com/kicksideai/providers/issues/575)) ([b7cc096](https://github.com/kicksideai/providers/commit/b7cc096c97e6b2bbc6f4e1f428fa0307bfd6d8d4))
+
 ## [1.3.0](https://github.com/kicksideai/providers/compare/wordpress-v1.2.0...wordpress-v1.3.0) (2026-12-30)
 
 

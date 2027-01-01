@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/kicksideai/providers/compare/browser-sessions-v0.1.0...browser-sessions-v0.1.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **browser-sessions:** build the page with the current interface kit ([#596](https://github.com/kicksideai/providers/issues/596)) ([e495fe3](https://github.com/kicksideai/providers/commit/e495fe338075314b9bb6a11a1432ad7cb045538e))
+
 ## 0.1.0 (2026-12-30)
 
 

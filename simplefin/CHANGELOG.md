@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.34](https://github.com/kicksideai/providers/compare/simplefin-v0.1.33...simplefin-v0.1.34) (2027-01-01)
+
+
+### Bug Fixes
+
+* **discord,slack,telegram:** run updated connection code without a restart ([#591](https://github.com/kicksideai/providers/issues/591)) ([079e436](https://github.com/kicksideai/providers/commit/079e43652131382feba964ef06951705784e1f06))
+
 ## [0.1.33](https://github.com/kicksideai/providers/compare/simplefin-v0.1.32...simplefin-v0.1.33) (2026-12-30)
 
 
