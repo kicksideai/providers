@@ -53,6 +53,12 @@ local CONTENT_UPSERTED = "kickside.knowledge.events:content.upserted"
 local CONTENT_DELETED = "kickside.knowledge.events:content.deleted"
 local CONTENT_EXTRACTOR = "kickside.kb10.injection:content_extractor"
 local EXTRACTOR_META_TYPE = "projection.extractor"
+-- This module's own extractor, as its registry entry declares it. The worker reads it through the library,
+-- so a run with a member's rights needs no discovery of the function.
+local OWN_EXTRACTOR = {
+    id = CONTENT_EXTRACTOR,
+    meta = { type = EXTRACTOR_META_TYPE, source = "knowledge.kb", event_types = { CONTENT_UPSERTED, CONTENT_DELETED } },
+}
 
 -- Hard caps to keep a single batch from fanning a malformed projection or a
 -- runaway extractor into thousands of writes per tick. The worker is reactive
@@ -287,7 +293,9 @@ local function discover_extractors()
     local type_owners = {}    -- event_type → set of extractor ids claiming it
     local conflicts = {}
 
-    for _, entry in ipairs(entries or {}) do
+    local declared = { OWN_EXTRACTOR }
+    for _, entry in ipairs(entries or {}) do declared[#declared + 1] = entry end
+    for _, entry in ipairs(declared) do
         local meta = type(entry.meta) == "table" and entry.meta or {}
         if meta.type == EXTRACTOR_META_TYPE and type(meta.event_types) == "table" then
             local source = type(meta.source) == "string" and meta.source ~= "" and meta.source or nil
@@ -353,15 +361,15 @@ local function default_dispatcher(event, deps)
     if not extractor_id then
         extractor_id = extractor_map.by_type[event.type]
     end
-    -- Knowledge base content is read by this module's own library, as in the checkpoint worker.
-    local own_content = event.type == CONTENT_UPSERTED or event.type == CONTENT_DELETED
-    local result, call_err
-    if extractor_id == CONTENT_EXTRACTOR or (not extractor_id and own_content) then
-        result, call_err = content_extractor.run({ event = event })
-    elseif extractor_id then
-        result, call_err = funcs.call(extractor_id, { event = event })
-    else
+    if not extractor_id then
         return nil, nil  -- nil items, nil err: caller treats as "no extractor"
+    end
+
+    local result, call_err
+    if extractor_id == CONTENT_EXTRACTOR then
+        result, call_err = content_extractor.run({ event = event })
+    else
+        result, call_err = funcs.call(extractor_id, { event = event })
     end
     if call_err then return nil, call_err, true end
 

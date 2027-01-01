@@ -263,6 +263,8 @@ local function define_tests()
             local access_policy = assert(security.policy("kickside.kb10.security:module_access"))
             test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:process_config"), "allow")
             test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:doc_room"), "undefined")
+            -- Core reads the checkpoint declaration of the worker with the rights of the projection's owner.
+            test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.injection:source_worker_proc"), "allow")
         end)
         test.it("lets a member find and call every tool and status reader that runs with a member's rights", function()
             local access = assert(security.policy("kickside.kb10.security:module_access"))

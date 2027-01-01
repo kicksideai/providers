@@ -28,7 +28,8 @@ local function run_tests()
             local store_id = fixtures.bootstrap_kb10_store(db)
             local event = fixtures.build_event({
                 type = "kickside.knowledge.events:content.upserted",
-                body = { content = "The vault code is 7431.", content_type = "text/plain", title = "Vault" },
+                body = { kb_id = store_id, content = "The vault code is 7431.", content_type = "text/plain", title = "Vault",
+                    source_ref = { kind = "source", external_source = "knowledge.kb", external_id = "note:" .. store_id, external_version = "1" } },
             })
             event.external_source = "knowledge.kb"
             event.external_id = "note:" .. store_id

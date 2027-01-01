@@ -24,6 +24,7 @@ entries:
     - kickside.kb10.graph:get_concept_documents
     - kickside.kb10.graph.agents:*
     - kickside.kb10.injection:publication_outcomes
+    - kickside.kb10.injection:source_worker_proc
     - kickside.kb10.traits:*
     - kickside.kb10.ui:*
     actions:
