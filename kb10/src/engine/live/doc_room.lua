@@ -453,9 +453,6 @@ local function handle_command(state: any, cmd: any): boolean
             if state.pending_count > 0 then
                 local ok, c_err = run_compaction(state)
                 if not ok then
-                    if is_conflict_err(c_err) then
-                        return reply_conflict_exit(cmd, tostring(c_err))
-                    end
                     reply(cmd, { ok = false, error = tostring(c_err) })
                     return false
                 end
