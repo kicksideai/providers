@@ -2,7 +2,7 @@
 -- Connection contract implementation for kickside/openapi.
 
 local base = require("base")
-local service = require("service")
+local dispatch = require("dispatch")
 local ctx = require("ctx")
 
 local M = {}
@@ -18,13 +18,13 @@ end
 function M.test_connection(_args: unknown): (any?, error?)
     local id, err = base.component_id()
     if not id then return nil, err end
-    return service.test_connection(id, deadline_str())
+    return dispatch.call("test_connection", id, nil, deadline_str())
 end
 
 function M.discover_resources(args: any?): (any?, error?)
     local id, err = base.component_id()
     if not id then return nil, err end
-    return service.discover_resources(id, args, deadline_str())
+    return dispatch.call("discover_resources", id, args, deadline_str())
 end
 
 return M

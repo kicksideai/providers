@@ -2,7 +2,7 @@
 -- Agent/MCP tool handlers for kickside/openapi.
 
 local ctx = require("ctx")
-local service = require("service")
+local dispatch = require("dispatch")
 local tool_result = require("tool_result")
 
 local M = {}
@@ -43,28 +43,28 @@ end
 function M.list_operations(args: any): (unknown, error?)
     local conn_id, c_err = resolve_connection(args)
     if not conn_id then return tool_result.domain_error(c_err :: string) end
-    local res, err = service.list_operations(conn_id, args, deadline_str())
+    local res, err = dispatch.call("list_operations", conn_id, args, deadline_str())
     return wrap_result(res, err)
 end
 
 function M.describe_operation(args: any): (unknown, error?)
     local conn_id, c_err = resolve_connection(args)
     if not conn_id then return tool_result.domain_error(c_err :: string) end
-    local res, err = service.describe_operation(conn_id, args, deadline_str())
+    local res, err = dispatch.call("describe_operation", conn_id, args, deadline_str())
     return wrap_result(res, err)
 end
 
 function M.read(args: any): (unknown, error?)
     local conn_id, c_err = resolve_connection(args)
     if not conn_id then return tool_result.domain_error(c_err :: string) end
-    local res, err = service.read(conn_id, args, deadline_str())
+    local res, err = dispatch.call("read", conn_id, args, deadline_str())
     return wrap_result(res, err)
 end
 
 function M.write(args: any): (unknown, error?)
     local conn_id, c_err = resolve_connection(args)
     if not conn_id then return tool_result.domain_error(c_err :: string) end
-    local res, err = service.write(conn_id, args, deadline_str())
+    local res, err = dispatch.call("write", conn_id, args, deadline_str())
     return wrap_result(res, err)
 end
 

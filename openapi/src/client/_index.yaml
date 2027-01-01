@@ -36,3 +36,39 @@ entries:
       url_guard: kickside.openapi.client:url_guard
       spec: kickside.openapi.client:spec
       http: kickside.openapi.client:http
+
+  - name: dispatch
+    kind: library.lua
+    meta: { comment: Runs a connection operation in the function that the administrator setting selects. }
+    source: file://dispatch.lua
+    modules:
+      - contract
+      - funcs
+
+  - name: execute
+    kind: function.lua
+    meta: { private: true, comment: Runs a connection operation against public HTTPS services. }
+    security:
+      policies:
+        - kickside.openapi.security:secret_context_dispatch
+        - kickside.openapi.security:secret_context_read
+        - kickside.openapi.security:deny_private_http
+        - kickside.openapi.security:deny_plain_http
+    source: file://execute.lua
+    method: execute
+    imports:
+      service: kickside.openapi.client:service
+
+  - name: execute_internal
+    kind: function.lua
+    meta: { private: true, comment: Runs a connection operation while the administrator allows internal services. }
+    security:
+      policies:
+        - kickside.openapi.security:secret_context_dispatch
+        - kickside.openapi.security:secret_context_read
+        - kickside.openapi.security:allow_private_http
+        - kickside.openapi.security:deny_link_local_http
+    source: file://execute.lua
+    method: execute_internal
+    imports:
+      service: kickside.openapi.client:service
