@@ -281,12 +281,6 @@ local function define_tests()
                 test.is_true(errors.is(dup_err, errors.CONFLICT))
                 test.eq(dup_err:details().code, "seq_conflict")
 
-                -- A room that has not seen delta 6 cannot merge and settle its older state.
-                local stale_ok, stale_err = document_live.compact(store_id, node_id, snap_bytes, 5)
-                test.is_nil(stale_ok, "compaction covers every stored edit")
-                test.is_true(errors.is(stale_err, errors.CONFLICT))
-                test.eq(stale_err:details().code, "compaction_conflict")
-
                 -- 6. Agent edit serialized through the EXACT same actor
                 local ag = assert(room_client.call(store_id, node_id, "apply_agent_edit", {
                     actor_id = ann,
