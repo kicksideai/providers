@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.30](https://github.com/kicksideai/providers/compare/slack-v0.1.29...slack-v0.1.30) (2027-01-01)
+
+
+### Bug Fixes
+
+* **slack:** open the live connection in time and run its updated code without a restart ([19b4f56](https://github.com/kicksideai/providers/commit/19b4f56e74e89ca130a9b72192d101e085eb4bee))
+
 ## [0.1.29](https://github.com/kicksideai/providers/compare/slack-v0.1.28...slack-v0.1.29) (2026-12-25)
 
 
