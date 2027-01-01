@@ -24,7 +24,7 @@ return {run = test.run_cases(function()
                 test.is_nil((err:find(ticket, 1, true)))
                 test.is_nil((err:find(url, 1, true)))
                 test.eq(fixture.dialed_url, url)
-                test.eq(fixture.dial_timeout, 10)
+                test.eq(fixture.dial_timeout, "10s")
             end
             fixture.url, fixture.dial_error = nil, nil
         end)
