@@ -16,7 +16,15 @@ entries:
     - kickside.kb10:*
     - kickside.kb10.api:*
     - kickside.kb10.engine.live:process_config
+    - kickside.kb10.graph:browse_tree
+    - kickside.kb10.graph:create_concept
+    - kickside.kb10.graph:attach_document
+    - kickside.kb10.graph:move_document
+    - kickside.kb10.graph:merge_concept
+    - kickside.kb10.graph:get_concept_documents
     - kickside.kb10.graph.agents:*
+    - kickside.kb10.injection:publication_outcomes
+    - kickside.kb10.injection:source_worker_proc
     - kickside.kb10.traits:*
     - kickside.kb10.ui:*
     actions:

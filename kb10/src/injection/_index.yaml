@@ -291,6 +291,7 @@ entries:
       - process
       - uuid
     imports:
+      content_extractor: kickside.kb10.injection:content_extractor_lib
       source_deadline: kickside.kb10.injection:source_deadline
       text_trim: kickside.contract:text_trim
       llm: wippy.llm:llm
@@ -341,6 +342,7 @@ entries:
       - process
       - uuid
     imports:
+      content_extractor: kickside.kb10.injection:content_extractor_lib
       source_deadline: kickside.kb10.injection:source_deadline
       text_trim: kickside.contract:text_trim
       llm: wippy.llm:llm

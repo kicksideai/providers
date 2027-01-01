@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
+version: '1.0'
+namespace: app
+entries:
+  - name: member_source_worker_test
+    kind: function.lua
+    meta: {type: test, suite: knowledge_injection}
+    source: file://member_source_worker_test.lua
+    method: run
+    modules: [funcs, security, sql, uuid]
+    imports: &member_source_worker_imports
+      test: wippy.test:test
+      source_worker_lib: kickside.kb10.injection:source_worker_lib
+      source_worker_fixtures: app:source_worker_fixtures
+  - name: member_source_worker_probe
+    kind: function.lua
+    source: file://member_source_worker_test.lua
+    method: probe
+    modules: [funcs, security, sql, uuid]
+    imports: *member_source_worker_imports
+  - name: member_source_worker_host
+    kind: security.policy
+    policy:
+      resources: [app:db, app:member_source_worker_probe]
+      actions: [db.get, funcs.call]
+      effect: allow
