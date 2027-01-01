@@ -271,16 +271,28 @@ entries:
     kind: library.lua
     source: file://live_connection_fixture.lua
     modules: [process]
+  - name: live_connection_process
+    kind: library.lua
+    source: file://live_connection_part.lua
+    imports: { fixture: "app.suites:live_connection_fixture" }
+  - name: live_connection_component
+    kind: library.lua
+    source: file://live_connection_part.lua
+    imports: { fixture: "app.suites:live_connection_fixture" }
+  - name: live_connection_api
+    kind: library.lua
+    source: file://live_connection_part.lua
+    imports: { fixture: "app.suites:live_connection_fixture" }
   - name: live_connection_worker
     kind: process.lua
     source: file://src_link/polling/worker.lua
     method: main
     modules: [time, channel, logger]
     imports:
-      process: app.suites:live_connection_fixture
+      process: app.suites:live_connection_process
       text_trim: kickside.provider_text:trim
-      component: app.suites:live_connection_fixture
-      api: app.suites:live_connection_fixture
+      component: app.suites:live_connection_component
+      api: app.suites:live_connection_api
   - name: live_connection_test
     kind: function.lua
     meta: { type: test, suite: telegram }
