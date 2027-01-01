@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
--- Bounded, redirect-safe, secret-redacting HTTPS executor for OpenAPI calls.
+-- Bounded, redirect-safe, secret-redacting HTTP executor for OpenAPI calls.
 
 local http_client = require("http_client")
 local json = require("json")
@@ -171,6 +171,7 @@ function M.execute(params: {
     auth: { [string]: any },
     deadline: string?,
     max_bytes: integer?,
+    internal: boolean?,
 }): (any?, error?)
     local auth = params.auth or { mode = "none" }
     local secrets = collect_secrets(auth)
@@ -226,7 +227,8 @@ function M.execute(params: {
         local reply, req_err = M._http.request(method, current_url, opts)
         if req_err then
             if errors.is(req_err, errors.PERMISSION_DENIED) then
-                return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "OpenAPI request blocked by outbound security policy" })
+                return nil, errors.new({ kind = errors.PERMISSION_DENIED, message = "OpenAPI request blocked by outbound security policy"
+                    .. (params.internal and "" or url_guard.INTERNAL_HINT) })
             end
             return nil, errors.new({ kind = errors.UNAVAILABLE, message = "OpenAPI transport failed: " .. redact(tostring(req_err), secrets) })
         end
@@ -240,7 +242,7 @@ function M.execute(params: {
                 return nil, errors.new({ kind = errors.UNAVAILABLE, message = "OpenAPI request exceeded maximum redirects" })
             end
             local loc = header_value(reply.headers, "Location")
-            local next_url, redir_err = url_guard.validate_redirect(params.base.origin, current_url, loc or "")
+            local next_url, redir_err = url_guard.validate_redirect(params.base.origin, current_url, loc or "", params.internal)
             if not next_url then return nil, redir_err end
             current_url = next_url
             if code == 303 and method ~= "GET" and method ~= "HEAD" then
@@ -291,8 +293,8 @@ local function parse_query_string(raw: string?): { [string]: any }?
     return out
 end
 
-function M.fetch_spec(spec_url: string, auth: { [string]: any }, deadline: string?): (string?, error?)
-    local parsed, err = url_guard.parse_https_url(spec_url, true)
+function M.fetch_spec(spec_url: string, auth: { [string]: any }, deadline: string?, internal: boolean?): (string?, error?)
+    local parsed, err = url_guard.parse_url(spec_url, true, internal)
     if not parsed then return nil, err end
     local res, req_err = M.execute({
         base = { origin = parsed.origin, host = parsed.host, path = "", full = parsed.origin },
@@ -302,6 +304,7 @@ function M.fetch_spec(spec_url: string, auth: { [string]: any }, deadline: strin
         auth = auth,
         deadline = deadline,
         max_bytes = M.MAX_SPEC_BYTES,
+        internal = internal,
     })
     if not res then return nil, req_err end
     if not res.success then

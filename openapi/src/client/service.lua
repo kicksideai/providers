@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 -- Connection-scoped OpenAPI service: enforces live caller actor and component
--- READ / WRITE ACLs, validates SSRF-guarded base_url, loads OpenAPI spec, and
--- dispatches strictly separated read vs write operations.
+-- READ / WRITE ACLs, validates the base_url, loads the OpenAPI spec, and dispatches
+-- strictly separated read vs write operations. `internal` admits internal services.
 
 local security = require("security")
 local component = require("component")
@@ -20,7 +20,7 @@ local function require_actor(): error?
     return nil
 end
 
-local function load_connection(connection_id: any, write: boolean): (any?, error?)
+local function load_connection(connection_id: any, write: boolean, internal: boolean?): (any?, error?)
     local actor_err = require_actor()
     if actor_err then return nil, actor_err end
     if type(connection_id) ~= "string" or connection_id == "" then
@@ -33,7 +33,7 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
         return nil, errors.new({ kind = errors.NOT_FOUND, message = "OpenAPI connection not found or inaccessible" })
     end
     local cfg = rctx :: { [string]: any }
-    local base, base_err = url_guard.normalize_base_url(cfg.base_url)
+    local base, base_err = url_guard.normalize_base_url(cfg.base_url, internal)
     if not base then return nil, base_err end
 
     local auth_mode = type(cfg.auth_mode) == "string" and (cfg.auth_mode :: string) or "none"
@@ -45,6 +45,7 @@ local function load_connection(connection_id: any, write: boolean): (any?, error
     }
     return {
         connection_id = connection_id,
+        internal = internal,
         base = base,
         auth = auth,
         spec_json = type(cfg.spec_json) == "string" and (cfg.spec_json :: string) or nil,
@@ -55,7 +56,7 @@ end
 local function load_catalog(conn: any, deadline: string?): (any?, error?)
     local raw_spec: string? = conn.spec_json
     if (not raw_spec or raw_spec == "") and conn.spec_url and conn.spec_url ~= "" then
-        local fetched, fetch_err = M._http.fetch_spec(conn.spec_url, conn.auth, deadline)
+        local fetched, fetch_err = M._http.fetch_spec(conn.spec_url, conn.auth, deadline, conn.internal)
         if not fetched then return nil, fetch_err end
         raw_spec = fetched
     end
@@ -65,8 +66,8 @@ local function load_catalog(conn: any, deadline: string?): (any?, error?)
     return spec.parse(raw_spec)
 end
 
-function M.list_operations(connection_id: any, filters: any?, deadline: string?): (any?, error?)
-    local conn, err = load_connection(connection_id, false)
+function M.list_operations(connection_id: any, filters: any?, deadline: string?, internal: boolean?): (any?, error?)
+    local conn, err = load_connection(connection_id, false, internal)
     if not conn then return nil, err end
     local catalog, spec_err = load_catalog(conn, deadline)
     if not catalog then return nil, spec_err end
@@ -84,8 +85,8 @@ function M.list_operations(connection_id: any, filters: any?, deadline: string?)
     }, nil
 end
 
-function M.describe_operation(connection_id: any, args: any, deadline: string?): (any?, error?)
-    local conn, err = load_connection(connection_id, false)
+function M.describe_operation(connection_id: any, args: any, deadline: string?, internal: boolean?): (any?, error?)
+    local conn, err = load_connection(connection_id, false, internal)
     if not conn then return nil, err end
     local catalog, spec_err = load_catalog(conn, deadline)
     if not catalog then return nil, spec_err end
@@ -99,8 +100,8 @@ function M.describe_operation(connection_id: any, args: any, deadline: string?):
     }, nil
 end
 
-local function execute_operation(connection_id: any, args: any, allow_write: boolean, deadline: string?): (any?, error?)
-    local conn, err = load_connection(connection_id, allow_write)
+local function execute_operation(connection_id: any, args: any, allow_write: boolean, deadline: string?, internal: boolean?): (any?, error?)
+    local conn, err = load_connection(connection_id, allow_write, internal)
     if not conn then return nil, err end
     local catalog, spec_err = load_catalog(conn, deadline)
     if not catalog then return nil, spec_err end
@@ -133,6 +134,7 @@ local function execute_operation(connection_id: any, args: any, allow_write: boo
         body = allow_write and a.body or nil,
         auth = conn.auth,
         deadline = deadline,
+        internal = conn.internal,
     })
     if not res then return nil, req_err end
     res.operation_id = op.operation_id
@@ -141,16 +143,16 @@ local function execute_operation(connection_id: any, args: any, allow_write: boo
     return res, nil
 end
 
-function M.read(connection_id: any, args: any, deadline: string?): (any?, error?)
-    return execute_operation(connection_id, args, false, deadline)
+function M.read(connection_id: any, args: any, deadline: string?, internal: boolean?): (any?, error?)
+    return execute_operation(connection_id, args, false, deadline, internal)
 end
 
-function M.write(connection_id: any, args: any, deadline: string?): (any?, error?)
-    return execute_operation(connection_id, args, true, deadline)
+function M.write(connection_id: any, args: any, deadline: string?, internal: boolean?): (any?, error?)
+    return execute_operation(connection_id, args, true, deadline, internal)
 end
 
-function M.test_connection(connection_id: any, deadline: string?): (any?, error?)
-    local conn, err = load_connection(connection_id, false)
+function M.test_connection(connection_id: any, deadline: string?, internal: boolean?): (any?, error?)
+    local conn, err = load_connection(connection_id, false, internal)
     if not conn then return nil, err end
     local catalog, spec_err = load_catalog(conn, deadline)
     if not catalog then return nil, spec_err end
@@ -171,13 +173,13 @@ local function parse_cursor_offset(raw: any): (integer?, error?)
     return math.floor(n), nil
 end
 
-function M.discover_resources(connection_id: any, args: any?, deadline: string?): (any?, error?)
+function M.discover_resources(connection_id: any, args: any?, deadline: string?, internal: boolean?): (any?, error?)
     local offset, cursor_err = parse_cursor_offset(type(args) == "table" and args.cursor or nil)
     if cursor_err then return nil, cursor_err end
     local page, err = M.list_operations(connection_id, {
         limit = type(args) == "table" and args.limit or 50,
         offset = offset,
-    }, deadline)
+    }, deadline, internal)
     if not page then return nil, err end
     local resources: { any } = {}
     for _, op in ipairs(page.operations) do

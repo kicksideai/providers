@@ -1,12 +1,16 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
--- Strict HTTPS:443 SSRF guard, origin pinning, and path-traversal protection
--- for OpenAPI base URLs, spec URLs, operation paths, and redirects.
+-- Address rules, origin pinning, and path-traversal protection for OpenAPI base
+-- URLs, spec URLs, operation paths, and redirects. Public services use HTTPS on
+-- port 443. With `internal` set, http, other ports, and internal hosts are valid
+-- too, and the policies of the calling function decide which addresses it reaches.
 
 local registry = require("registry")
 
 local ENDPOINTS_ENTRY = "kickside.openapi:endpoints"
 
 local M = {}
+
+M.INTERNAL_HINT = ". An administrator can allow internal services in Settings."
 
 -- Optional test seam for unit tests without registry mutation.
 M._endpoint_api_override = nil :: string?
@@ -79,24 +83,30 @@ local function is_blocked_ipv4(a: integer, b: integer): boolean
     return false
 end
 
-local function check_host(raw_host: string): (string?, error?)
+local function check_host(raw_host: string, internal: boolean?): (string?, error?)
     local host = raw_host:lower()
     if host == "" or #host > 253 then
         return nil, invalid("OpenAPI URL host is missing or too long")
     end
     if host:sub(1, 1) == "[" or host:find(":", 1, true) then
-        return nil, invalid("IPv6 literal hosts are not permitted for OpenAPI connections")
+        if not internal then
+            return nil, invalid("IPv6 literal hosts are not permitted for OpenAPI connections" .. M.INTERNAL_HINT)
+        end
+        if not host:match("^%[[%x:%.]+%]$") then
+            return nil, invalid("Invalid OpenAPI hostname")
+        end
+        return host, nil
     end
-    if host == "localhost"
+    if not internal and (host == "localhost"
         or host:sub(-10) == ".localhost"
         or host:sub(-6) == ".local"
         or host:sub(-9) == ".internal"
         or host:sub(-5) == ".arpa"
-        or host == "metadata.google.internal" then
-        return nil, invalid("Private or local OpenAPI host is not permitted: " .. host)
+        or host == "metadata.google.internal") then
+        return nil, invalid("Private or local OpenAPI host is not permitted: " .. host .. M.INTERNAL_HINT)
     end
-    if not host:find(".", 1, true) then
-        return nil, invalid("Single-label hostnames are not permitted for OpenAPI connections")
+    if not internal and not host:find(".", 1, true) then
+        return nil, invalid("Single-label hostnames are not permitted for OpenAPI connections" .. M.INTERNAL_HINT)
     end
     if not host:match("^[a-z0-9][a-z0-9%.%-]*$")
         or host:find("..", 1, true)
@@ -107,8 +117,9 @@ local function check_host(raw_host: string): (string?, error?)
     end
     local a, b, c, d = parse_ipv4(host)
     if a and b and c and d then
-        if is_blocked_ipv4(a, b) then
-            return nil, invalid("Private, loopback, or link-local IP addresses are not permitted")
+        if not internal and is_blocked_ipv4(a, b) then
+            return nil, invalid("Private, loopback, or link-local IP addresses are not permitted"
+                .. (a == 169 and "" or M.INTERNAL_HINT))
         end
         return host, nil
     end
@@ -130,10 +141,11 @@ local function has_traversal(path: string): boolean
     return false
 end
 
--- Validates a public HTTPS URL (port omitted or 443), or a URL strictly matching
--- the host-configured kickside.openapi:endpoint_api prefix when one is set.
+-- Validates a public HTTPS URL (port omitted or 443), an http or https URL of any
+-- host and port when `internal` is set, or a URL strictly matching the
+-- host-configured kickside.openapi:endpoint_api prefix when one is set.
 -- Returns canonical origin, path ("" or "/..."), and optional raw query string.
-function M.parse_https_url(raw: any, allow_query: boolean?): ({ origin: string, host: string, path: string, query: string?, full: string }?, error?)
+function M.parse_url(raw: any, allow_query: boolean?, internal: boolean?): ({ origin: string, host: string, path: string, query: string?, full: string }?, error?)
     if type(raw) ~= "string" then
         return nil, invalid("OpenAPI URL must be a string")
     end
@@ -193,8 +205,12 @@ function M.parse_https_url(raw: any, allow_query: boolean?): ({ origin: string, 
     end
 
     local scheme, rest = value:match("^([A-Za-z][A-Za-z0-9%+%.%-]*)://(.+)$")
-    if not scheme or scheme:lower() ~= "https" or not rest then
+    local plain = scheme ~= nil and scheme:lower() == "http"
+    if not scheme or not rest or (scheme:lower() ~= "https" and not plain) then
         return nil, invalid("OpenAPI URL must use https://")
+    end
+    if plain and not internal then
+        return nil, invalid("OpenAPI URL must use https://" .. M.INTERNAL_HINT)
     end
     local authority, tail = (rest :: string):match("^([^/]+)(.*)$")
     if not authority or not tail then
@@ -204,13 +220,23 @@ function M.parse_https_url(raw: any, allow_query: boolean?): ({ origin: string, 
         return nil, invalid("OpenAPI URL must not embed credentials")
     end
     local raw_host, port = authority:match("^([^:]+):(%d+)$")
-    if authority:find(":", 1, true) and not port then
+    if internal and authority:sub(1, 1) == "[" then
+        raw_host, port = authority:match("^(%[[^%]]*%]):(%d+)$")
+        raw_host = raw_host or authority:match("^%[[^%]]*%]$")
+    end
+    if authority:find(":", 1, true) and not port and not (internal and raw_host) then
+        return nil, invalid("OpenAPI URL has an invalid host or port"
+            .. (not internal and authority:sub(1, 1) == "[" and M.INTERNAL_HINT or ""))
+    end
+    local default_port = plain and 80 or 443
+    local port_number = port and tonumber(port) or default_port
+    if not internal and port_number ~= 443 then
+        return nil, invalid("OpenAPI URL must use HTTPS port 443" .. M.INTERNAL_HINT)
+    end
+    if port_number < 1 or port_number > 65535 then
         return nil, invalid("OpenAPI URL has an invalid host or port")
     end
-    if port and tonumber(port) ~= 443 then
-        return nil, invalid("OpenAPI URL must use HTTPS port 443")
-    end
-    local host, host_err = check_host(raw_host or authority)
+    local host, host_err = check_host(raw_host or authority, internal)
     if not host then return nil, host_err end
 
     local path: string = tail :: string
@@ -237,19 +263,22 @@ function M.parse_https_url(raw: any, allow_query: boolean?): ({ origin: string, 
     if not allow_query then
         path = path:gsub("/+$", "")
     end
-    local origin = "https://" .. host
+    local origin = (plain and "http://" or "https://") .. host
+    if port_number ~= default_port then
+        origin = origin .. ":" .. tostring(math.floor(port_number))
+    end
     local full = origin .. path .. (query and ("?" .. query) or "")
     return { origin = origin, host = host, path = path, query = query, full = full }, nil
 end
 
-function M.normalize_base_url(raw: any): ({ origin: string, host: string, path: string, full: string }?, error?)
-    local parsed, err = M.parse_https_url(raw, false)
+function M.normalize_base_url(raw: any, internal: boolean?): ({ origin: string, host: string, path: string, full: string }?, error?)
+    local parsed, err = M.parse_url(raw, false, internal)
     if not parsed then return nil, err end
     return { origin = parsed.origin, host = parsed.host, path = parsed.path, full = parsed.full }, nil
 end
 
-function M.validate_spec_url(raw: any): (string?, error?)
-    local parsed, err = M.parse_https_url(raw, true)
+function M.validate_spec_url(raw: any, internal: boolean?): (string?, error?)
+    local parsed, err = M.parse_url(raw, true, internal)
     if not parsed then return nil, err end
     return parsed.full, nil
 end
@@ -314,8 +343,8 @@ function M.build_request_url(base: { origin: string, host: string, path: string,
 end
 
 -- Validates a redirect Location against the pinned origin. Returns canonical
--- target URL or nil + error if cross-origin, plain HTTP, private IP, or traversal.
-function M.validate_redirect(pinned_origin: string, current_url: string, location: string): (string?, error?)
+-- target URL or nil + error if cross-origin, outside the address rules, or traversal.
+function M.validate_redirect(pinned_origin: string, current_url: string, location: string, internal: boolean?): (string?, error?)
     if type(location) ~= "string" or trim(location) == "" then
         return nil, invalid("Redirect Location is empty")
     end
@@ -333,7 +362,7 @@ function M.validate_redirect(pinned_origin: string, current_url: string, locatio
         local base_dir = current_url:match("^(https?://[^?#]*/)") or (pinned_origin .. "/")
         target = base_dir .. loc
     end
-    local parsed, err = M.parse_https_url(target, true)
+    local parsed, err = M.parse_url(target, true, internal)
     if not parsed then return nil, err end
     if parsed.origin ~= pinned_origin then
         return nil, invalid("Cross-origin redirect blocked for security: " .. parsed.origin)

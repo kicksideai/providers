@@ -20,6 +20,43 @@ entries:
     kind: ns.dependency
     component: kickside/contract
     version: '>=0.3.16'
+  - name: dep.kickside.settings
+    kind: ns.dependency
+    component: kickside/settings
+    version: '*'
+  - name: setting.allow_internal_services
+    kind: registry.entry
+    meta:
+      type: kickside.settings:definition
+      comment: Lets OpenAPI connections reach services on the internal network.
+    namespace: kickside.openapi
+    key: allow_internal_services
+    value_type: bool
+    default: false
+    title: Allow internal services
+    description: OpenAPI connections can reach services on the internal network, including private addresses, internal host names, other ports, and http. Applies to everyone who may use a connection.
+    scope: global
+    editable: true
+    visible: true
+    order: 10
+    schema:
+      type: boolean
+  - name: settings_block
+    kind: registry.entry
+    meta:
+      type: kickside.settings:block
+    key: openapi
+    title: OpenAPI
+    icon: tabler:api
+    group: Integrations
+    order: 57
+    namespace: kickside.openapi
+    component_tag: kickside-settings-provider
+    config:
+      namespace: kickside.openapi
+      title: OpenAPI
+      icon: tabler:api
+      help: Choose which services OpenAPI connections can reach.
   - name: endpoints
     kind: registry.entry
     meta:

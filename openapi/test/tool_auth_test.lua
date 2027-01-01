@@ -47,7 +47,7 @@ local function define_tests()
             test.eq(assert(registry.get("kickside.openapi.traits:preset.operator")).meta.type, "mcp.preset")
         end)
 
-        test.it("attaches deny_private_http and deny_plain_http to all outbound HTTP entries", function()
+        test.it("denies private addresses and plain HTTP in the function for public services, which every entry calls", function()
             local required = {
                 ["kickside.openapi.security:deny_private_http"] = true,
                 ["kickside.openapi.security:deny_plain_http"] = true,
@@ -61,14 +61,18 @@ local function define_tests()
                 "kickside.openapi.traits:write_tool",
             }) do
                 local entry = assert(registry.get(id), id)
-                local attached = {}
-                for _, p in ipairs((entry.data and entry.data.security and entry.data.security.policies) or {}) do
-                    attached[p] = true
-                end
-                test.is_nil(attached["kickside.openapi.security:deny_metadata_http"], id)
-                for req_pol in pairs(required) do
-                    test.is_true(attached[req_pol] == true, id .. " missing " .. req_pol)
-                end
+                test.eq(entry.data.imports.dispatch, "kickside.openapi.client:dispatch", id)
+                test.is_nil(entry.data.imports.service, id)
+            end
+            local id = "kickside.openapi.client:execute"
+            local entry = assert(registry.get(id), id)
+            local attached = {}
+            for _, p in ipairs((entry.data and entry.data.security and entry.data.security.policies) or {}) do
+                attached[p] = true
+            end
+            test.is_nil(attached["kickside.openapi.security:deny_metadata_http"], id)
+            for req_pol in pairs(required) do
+                test.is_true(attached[req_pol] == true, id .. " missing " .. req_pol)
             end
         end)
 

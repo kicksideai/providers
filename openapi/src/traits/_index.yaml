@@ -83,10 +83,8 @@ entries:
     kind: function.lua
     security:
       policies:
-        - kickside.openapi.security:secret_context_dispatch
-        - kickside.openapi.security:secret_context_read
-        - kickside.openapi.security:deny_private_http
-        - kickside.openapi.security:deny_plain_http
+        - kickside.openapi.security:settings_read
+        - kickside.openapi.security:execute_call
     meta:
       type: tool
       public: true
@@ -114,17 +112,15 @@ entries:
     method: list_operations
     modules: [ctx]
     imports:
-      service: kickside.openapi.client:service
+      dispatch: kickside.openapi.client:dispatch
       tool_result: kickside.contract:tool_result
 
   - name: describe_operation_tool
     kind: function.lua
     security:
       policies:
-        - kickside.openapi.security:secret_context_dispatch
-        - kickside.openapi.security:secret_context_read
-        - kickside.openapi.security:deny_private_http
-        - kickside.openapi.security:deny_plain_http
+        - kickside.openapi.security:settings_read
+        - kickside.openapi.security:execute_call
     meta:
       type: tool
       public: true
@@ -149,17 +145,15 @@ entries:
     method: describe_operation
     modules: [ctx]
     imports:
-      service: kickside.openapi.client:service
+      dispatch: kickside.openapi.client:dispatch
       tool_result: kickside.contract:tool_result
 
   - name: read_tool
     kind: function.lua
     security:
       policies:
-        - kickside.openapi.security:secret_context_dispatch
-        - kickside.openapi.security:secret_context_read
-        - kickside.openapi.security:deny_private_http
-        - kickside.openapi.security:deny_plain_http
+        - kickside.openapi.security:settings_read
+        - kickside.openapi.security:execute_call
     meta:
       type: tool
       public: true
@@ -187,17 +181,15 @@ entries:
     method: read
     modules: [ctx]
     imports:
-      service: kickside.openapi.client:service
+      dispatch: kickside.openapi.client:dispatch
       tool_result: kickside.contract:tool_result
 
   - name: write_tool
     kind: function.lua
     security:
       policies:
-        - kickside.openapi.security:secret_context_dispatch
-        - kickside.openapi.security:secret_context_read
-        - kickside.openapi.security:deny_private_http
-        - kickside.openapi.security:deny_plain_http
+        - kickside.openapi.security:settings_read
+        - kickside.openapi.security:execute_call
     meta:
       type: tool
       public: true
@@ -228,5 +220,5 @@ entries:
     method: write
     modules: [ctx]
     imports:
-      service: kickside.openapi.client:service
+      dispatch: kickside.openapi.client:dispatch
       tool_result: kickside.contract:tool_result
