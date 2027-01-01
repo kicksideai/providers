@@ -49,6 +49,15 @@ local run = test.run_cases(function()
             test.eq(result.error, "token exchange request failed")
         end)
 
+        test.it("keeps the published deny_private_provider entry without attaching it", function()
+            local id = "kickside.sso.providers.github:deny_private_provider"
+            test.eq(assert(registry.get(id)).kind, "security.policy")
+            for _, name in ipairs({ "sso_connector_authorize", "sso_connector_complete" }) do
+                local entry = assert(registry.get("kickside.sso.providers.github:" .. name))
+                for _, policy in ipairs(entry.data.security.policies) do test.neq(policy, id, name) end
+            end
+        end)
+
         test.it("sends no credentials over plain HTTP", function()
             local result, err = complete("/api/public/plain", { "app:sign_in_http", "app:sign_in_private_network" })
             test.is_nil(err, tostring(err))

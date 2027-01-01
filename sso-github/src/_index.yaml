@@ -172,6 +172,18 @@ entries:
     - entry: kickside.sso.providers.github:provider
       path: .endpoints.emails
 
+  # A published id: an application's override of it resolves. No entry attaches it.
+  - name: deny_private_provider
+    kind: security.policy
+    meta:
+      private: true
+      service_only: true
+      comment: Keeps requests off private and loopback addresses.
+    policy:
+      resources: '*'
+      actions: http_client.private_ip
+      effect: deny
+
   - name: deny_plaintext_provider
     kind: security.policy
     meta:
