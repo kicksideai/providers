@@ -124,6 +124,7 @@ function M._run_loop(conn: any, args: any, events_ch: any, deps: any?): (number?
             local detail = poll_err ~= nil and tostring(poll_err)
                 or (type(result) == "table" and tostring(result.error or "unknown") or "unknown")
             log:warn("telegram getUpdates failed", { error = detail, status_code = status })
+            if update.ready then return offset, true end
             if wait_fn(events_ch, "5s", update) then break end
             if status == 409 then
                 if not ensure_webhook_deleted(client, conn, events_ch, wait_fn, update) then break end

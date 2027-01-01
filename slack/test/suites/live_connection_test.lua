@@ -21,41 +21,60 @@ local function update_code(id: string)
     test.is_nil(err)
 end
 
+local original, messages, worker
+
+local function next_where(label: string, matches: any): any
+    local deadline = time.after("10s")
+    while true do
+        local selected = channel.select({ messages:case_receive(), deadline:case_receive() })
+        test.eq(selected.channel, messages, label .. " does not arrive")
+        if matches(selected.value) then return selected.value end
+    end
+end
+
+local function stop_worker(): any
+    local pid = worker
+    worker = nil
+    process.cancel(pid)
+    local events, deadline = process.events(), time.after("10s")
+    while true do
+        local selected = channel.select({ events:case_receive(), deadline:case_receive() })
+        test.eq(selected.channel, events, "the worker does not stop")
+        if selected.value.kind == process.event.EXIT and tostring(selected.value.from) == pid then
+            return selected.value.result
+        end
+    end
+end
+
 local function define_tests()
     test.describe("Slack live connection", function()
-        test.it("runs updated code without restarting KickSide", function()
-            local original = assert(registry.current_version())
+        test.before_each(function()
+            original = assert(registry.current_version())
             local registered, register_err = process.registry.register(fixture.PARENT_NAME, nil, process.registry.CONSISTENT)
             test.is_nil(register_err)
             test.is_true(registered)
-            local messages = process.listen("live-connection")
-            local function next_where(label: string, matches: any): any
-                local deadline = time.after("10s")
-                while true do
-                    local selected = channel.select({ messages:case_receive(), deadline:case_receive() })
-                    test.eq(selected.channel, messages, label .. " does not arrive")
-                    if matches(selected.value) then return selected.value end
-                end
-            end
+            messages = process.listen("live-connection")
+        end)
+        test.after_each(function()
+            if worker then stop_worker() end
+            process.unlisten(messages)
+            process.registry.unregister(fixture.PARENT_NAME, process.registry.CONSISTENT)
+            local restored, restore_err = registry.apply_version(original)
+            test.is_nil(restore_err)
+            test.is_true(restored)
+        end)
 
+        test.it("runs updated code without restarting KickSide", function()
             local pid, spawn_err = process.spawn_monitored(WORKER, "app:processes", { component_id = "live", host = "app:processes" })
             test.is_nil(spawn_err)
+            worker = tostring(pid)
             test.eq(next_where("the first connection", function(m) return m.connected ~= nil end).generation, 1)
 
             update_code(FIXTURE)
             next_where("the old connection's close", function(m) return m.closed ~= nil end)
             test.eq(next_where("the updated connection", function(m) return m.connected ~= nil end).generation, 2)
 
-            process.cancel(pid)
-            next_where("the stop", function(m) return m.closed ~= nil end)
-            local exit = process.events():receive()
-            test.eq(tostring(exit.from), tostring(pid))
-            test.is_nil(exit.result and exit.result.error)
-            process.unlisten(messages)
-            process.registry.unregister(fixture.PARENT_NAME, process.registry.CONSISTENT)
-            local restored, restore_err = registry.apply_version(original)
-            test.is_nil(restore_err)
-            test.is_true(restored)
+            test.is_nil(stop_worker().error)
         end)
     end)
 end

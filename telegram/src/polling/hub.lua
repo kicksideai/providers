@@ -8,7 +8,6 @@ local registry = require("registry")
 local await = require("await")
 local consts = require("consts")
 
-local WORKER_ID = "kickside.telegram.polling:worker"
 local CONNECTION_PROVIDER = "telegram"
 local function construct(dependencies: any): any
     local process = dependencies.process or process
@@ -145,7 +144,7 @@ local function construct(dependencies: any): any
         local pids: any = {}
 
         local function spawn_for(conn_id: string, token: string)
-            local pid, serr = process.spawn_monitored(WORKER_ID, host, {
+            local pid, serr = process.spawn_monitored(consts.WORKER_ID, host, {
                 component_id = conn_id,
                 host = host,
             })

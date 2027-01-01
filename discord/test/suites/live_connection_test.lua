@@ -21,25 +21,53 @@ local function update_code(id: string)
     test.is_nil(err)
 end
 
+local original, messages, worker
+
+local function next_where(label: string, matches: any): any
+    local deadline = time.after("10s")
+    while true do
+        local selected = channel.select({ messages:case_receive(), deadline:case_receive() })
+        test.eq(selected.channel, messages, label .. " does not arrive")
+        if matches(selected.value) then return selected.value end
+    end
+end
+
+local function stop_worker(): any
+    local pid = worker
+    worker = nil
+    process.cancel(pid)
+    local events, deadline = process.events(), time.after("10s")
+    while true do
+        local selected = channel.select({ events:case_receive(), deadline:case_receive() })
+        test.eq(selected.channel, events, "the worker does not stop")
+        if selected.value.kind == process.event.EXIT and tostring(selected.value.from) == pid then
+            return selected.value.result
+        end
+    end
+end
+
 local function define_tests()
     test.describe("Discord live connection", function()
-        test.it("runs updated code without ending the Discord session", function()
-            local original = assert(registry.current_version())
+        test.before_each(function()
+            original = assert(registry.current_version())
             local registered, register_err = process.registry.register(fixture.PARENT_NAME, nil, process.registry.CONSISTENT)
             test.is_nil(register_err)
             test.is_true(registered)
-            local messages = process.listen("live-connection")
-            local function next_where(label: string, matches: any): any
-                local deadline = time.after("10s")
-                while true do
-                    local selected = channel.select({ messages:case_receive(), deadline:case_receive() })
-                    test.eq(selected.channel, messages, label .. " does not arrive")
-                    if matches(selected.value) then return selected.value end
-                end
-            end
+            messages = process.listen("live-connection")
+        end)
+        test.after_each(function()
+            if worker then stop_worker() end
+            process.unlisten(messages)
+            process.registry.unregister(fixture.PARENT_NAME, process.registry.CONSISTENT)
+            local restored, restore_err = registry.apply_version(original)
+            test.is_nil(restore_err)
+            test.is_true(restored)
+        end)
 
+        test.it("runs updated code without ending the Discord session", function()
             local pid, spawn_err = process.spawn_monitored(WORKER, "app:processes", { component_id = "live", host = "app:processes" })
             test.is_nil(spawn_err)
+            worker = tostring(pid)
             next_where("the first session", function(m) return m.health == "gateway_ready" and m.generation == 1 end)
 
             update_code(FIXTURE)
@@ -51,17 +79,11 @@ local function define_tests()
             test.eq(resumed.seq, 7)
             test.eq(resumed.url, "wss://resume.example")
             next_where("the resumed session", function(m) return m.health == "gateway_ready" and m.generation == 2 end)
+            local mention = next_where("the mention after the update", function(m) return m.message ~= nil end)
+            test.is_true(mention.addressed, "the resumed session recognizes its bot")
 
-            process.cancel(pid)
+            test.is_nil(stop_worker().error)
             test.eq(next_where("the stop", function(m) return m.closed ~= nil end).closed, "stop")
-            local exit = process.events():receive()
-            test.eq(tostring(exit.from), tostring(pid))
-            test.is_nil(exit.result and exit.result.error)
-            process.unlisten(messages)
-            process.registry.unregister(fixture.PARENT_NAME, process.registry.CONSISTENT)
-            local restored, restore_err = registry.apply_version(original)
-            test.is_nil(restore_err)
-            test.is_true(restored)
         end)
     end)
 end

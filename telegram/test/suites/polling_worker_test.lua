@@ -101,6 +101,25 @@ local function define_tests()
             test.is_true(updated)
         end)
 
+        test.it("lets updated code take over after a failed poll", function()
+            local events_ch = channel.new(4)
+            local deletes = 0
+            local _, updated = worker._run_loop({ component_id = "c1", bot_token = "tok" }, { component_id = "c1", host = "h" }, events_ch, {
+                api = {
+                    delete_webhook = function()
+                        deletes = deletes + 1
+                        return { success = true, data = true }, nil
+                    end,
+                    get_updates = function()
+                        events_ch:send({ kind = process.event.OUTDATED })
+                        return { success = false, error = "conflict", status_code = 409 }, nil
+                    end,
+                },
+            })
+            test.is_true(updated)
+            test.eq(deletes, 1)
+        end)
+
         test.it("stops when a cancellation follows a code update", function()
             local events_ch = channel.new(4)
             local release_poll = channel.new(1)

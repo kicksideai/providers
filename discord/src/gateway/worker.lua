@@ -196,6 +196,7 @@ local function main(args: any)
     local state = protocol.new()
     local resumed = type(args.session) == "table" and args.session or {}
     state.session_id, state.seq, state.resume_url = resumed.session_id, resumed.seq, resumed.resume_url
+    state.user_id = resumed.user_id
     local ending: string? = nil
     local attempt = 0
     log:info("discord gateway worker started")
@@ -236,7 +237,9 @@ local function main(args: any)
         end
     end
     if ending == process.event.OUTDATED then
-        args.session = { session_id = state.session_id, seq = state.seq, resume_url = state.resume_url }
+        args.session = {
+            session_id = state.session_id, seq = state.seq, resume_url = state.resume_url, user_id = state.user_id,
+        }
         return process.upgrade(nil, args)
     end
     log:info("discord gateway worker stopped")
