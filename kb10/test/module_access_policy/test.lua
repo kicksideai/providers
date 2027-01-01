@@ -231,6 +231,38 @@ local function define_tests()
             end
         end)
 
+        test.it("binds all three policies in user_security_scope and uses exact-ID module_runtime without wildcards", function()
+            local req = assert(registry.get("kickside.kb10.security:user_security_scope"))
+            test.eq(#req.data.targets, 3)
+            test.eq(req.data.targets[1].entry, "kickside.kb10.security:kb10_endpoint_access")
+            test.eq(req.data.targets[2].entry, "kickside.kb10.security:module_access")
+            test.eq(req.data.targets[3].entry, "kickside.kb10.security:module_runtime")
+
+            local runtime = assert(registry.get("kickside.kb10.security:module_runtime"))
+            for _, resource in ipairs(runtime.data.policy.resources or {}) do
+                test.is_nil(tostring(resource):find("*", 1, true), "module_runtime must not use wildcards: " .. tostring(resource))
+            end
+
+            local runtime_policy = assert(security.policy("kickside.kb10.security:module_runtime"))
+            local actor = security.new_actor("module-member", {})
+            for _, forbidden in ipairs({
+                "kickside.kb10.migrations:01_kb10_schema",
+                "kickside.kb10.persist:node_store",
+                "kickside.kb10.security:module_access",
+                "kickside.kb10.engine:maintenance_worker",
+                "kickside.kb10.injection:source_worker",
+                "kickside.kb10.injection:digest_worker",
+                "kickside.kb10.injection:source_repair_boot",
+            }) do
+                test.eq(runtime_policy:evaluate(actor, "funcs.call", forbidden), "undefined", forbidden)
+            end
+            test.eq(runtime_policy:evaluate(actor, "funcs.security", "kickside.kb10.binding:embed_func"), "undefined")
+            test.eq(runtime_policy:evaluate(actor, "funcs.call", "kickside.kb10.binding:embed_func"), "allow")
+
+            local access_policy = assert(security.policy("kickside.kb10.security:module_access"))
+            test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:process_config"), "allow")
+            test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:doc_room"), "undefined")
+        end)
         test.it("lets a member find and call every tool and handler that runs with a member's rights", function()
             local access = assert(security.policy("kickside.kb10.security:module_access"))
             local runtime = assert(security.policy("kickside.kb10.security:module_runtime"))

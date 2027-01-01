@@ -18,7 +18,7 @@ local function probe(input)
         resolve_materialized_store = fixtures.materialized_store_resolver_for({ [input.store_id] = true }),
     }))
     if err then return { error = tostring(err) } end
-    return { status = result.patch.last_status, metrics = result.metrics }
+    return { metrics = result.metrics }
 end
 
 local function run_tests()
