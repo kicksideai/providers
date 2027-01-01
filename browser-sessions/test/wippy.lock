@@ -5,17 +5,17 @@ modules:
     - name: kickside/browser-sessions
       version: 0.0.0
     - name: kickside/component
-      version: 0.3.49
-      hash: 442608e6bde694ffbd0fe45877735e087447cdb9374a754e908174162c915ab3
+      version: 0.3.51
+      hash: 33f334c75f902aceb04f5ddba7340b5626bb83b33647fb1dc6f2bcf5f7212e7b
     - name: kickside/contract
-      version: 0.3.21
-      hash: 66eaecae5d76e83e2ea521c945fe838ae7531bffa03560b74b39beb7c95135bf
+      version: 0.3.22
+      hash: 88f6223c78673d112481de606bad739d589ecae1601c653a54e02bd1c7d47518
     - name: kickside/core
-      version: 0.3.85
-      hash: af3bfd2c3834c5829d87461c3cf73ede93a6877ab4db21877e1a2769013ec50e
+      version: 0.3.87
+      hash: 3fbba32b1c2f8acb47db440a2c21519910fcb153a0bed628a91c0ff7f394932d
     - name: kickside/execution
-      version: 0.2.15
-      hash: 3a90f96b47ff4f4a14f892b4dcbe476cfabdf307bd4ec60b1e098f4f36e46884
+      version: 0.2.16
+      hash: ace550cebb9bfdf46aa623e8049dd159c40cc6c66152c7a67dcc7b3e958fae31
     - name: kickside/jobs
       version: 0.1.118
       hash: 01ed7276f9719550e4ca26d7c9d8219ec344c2de5dd3ae503271033c4aeb6954
