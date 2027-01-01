@@ -93,6 +93,7 @@ test('custom-view connection bindings declare secret_fields for password/secret 
 test('mcp-client keeps local servers reachable for the functions that call them as the signed-in person', () => {
   const source = join(ROOT, 'mcp-client', 'src')
   const SERVER_ADDRESS = 'kickside.mcp_client.security:server_address'
+  const PUBLISHED_DENY = 'kickside.mcp_client.security:deny_private_egress'
   const holders = []
   const denied = []
   for (const path of readdirSync(source, { recursive: true })) {
@@ -101,9 +102,7 @@ test('mcp-client keeps local servers reachable for the functions that call them 
     for (const entry of parsed?.entries ?? []) {
       const policies = [...(entry?.security?.policies ?? []), ...(entry?.lifecycle?.security?.policies ?? [])]
       if (policies.includes(SERVER_ADDRESS)) holders.push(`${parsed.namespace}:${entry.name}`)
-      if (entry?.kind === 'security.policy' && entry.policy?.effect === 'deny' && [entry.policy.actions].flat().includes('http_client.private_ip')) {
-        denied.push(`${parsed.namespace}:${entry.name}`)
-      }
+      if (policies.includes(PUBLISHED_DENY)) denied.push(`${parsed.namespace}:${entry.name}`)
     }
   }
   assert.deepEqual(holders.sort(), [
