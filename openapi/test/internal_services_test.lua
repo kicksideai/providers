@@ -155,9 +155,8 @@ local function define_tests()
             local moved, moved_err = member():call(READ, { connection_id = id, operation_id = "moved" })
             test.is_nil(moved_err, tostring(moved_err))
             test.eq(moved.data.path, "items")
-            local leaked, leaked_err = member():call(READ, { connection_id = id, operation_id = "metadata" })
-            test.is_true(refusal(leaked, leaked_err):find("not allowed: private IP 169.254.169.254", 1, true) ~= nil,
-                refusal(leaked, leaked_err))
+            local _, redirect_err = member():call(READ, { connection_id = id, operation_id = "metadata" })
+            test.is_true(errors.is(redirect_err, errors.PERMISSION_DENIED), tostring(redirect_err))
         end)
 
         test.it("can be changed by an administrator only", function()
