@@ -66,6 +66,9 @@ OAuth client metadata documents, dynamic client registration, and pre-registered
 clients. For a pre-registered client, use Advanced settings to enter its id,
 optional secret, and token authentication method. Scope overrides are optional.
 OAuth endpoints require HTTPS; loopback HTTP is available for local development.
+A bearer token or API key is accepted over plain HTTP only for a server on the
+local network; a name without a dot counts as local, because the installation's
+own network resolves it.
 
 OAuth grants and client credentials use `kickside/oauth` encrypted storage.
 Expiry and a rejected access token trigger refresh under the authenticated

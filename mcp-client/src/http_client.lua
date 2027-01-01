@@ -44,7 +44,7 @@ end
 
 local function is_allowed_endpoint_url(url: string): boolean
     if url:find("[%c%s#@\\]") then return false end
-    local scheme, authority = url:match("^(https?)://([^/]+)")
+    local scheme, authority = url:match("^(https?)://([^/?]+)")
     if not scheme or not authority then return false end
     return scheme == "https" or is_local_network_host(authority)
 end
