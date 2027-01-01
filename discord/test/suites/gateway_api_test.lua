@@ -1,6 +1,8 @@
 local test = require("test")
 local gateway_api = require("gateway_api")
 local consts = require("consts")
+local dialed = require("dialed")
+local dialing_api = require("dialing_api")
 
 -- The only pure logic in the I/O layer is url normalization (resume correctness)
 -- and frame decode; both are pinned here. The socket send/recv is integration.
@@ -22,6 +24,12 @@ local function define_tests()
             local _, err = gateway_api.close({ close = function() return nil, "close denied" end }, "stop")
             test.eq(err, "close denied")
         end)
+        test.it("gives the gateway ten seconds to accept the connection", function()
+            dialing_api.connect("wss://gateway.example.invalid")
+            test.eq(dialed.url, "wss://gateway.example.invalid/?v=10&encoding=json")
+            test.eq(dialed.dial_timeout, "10s")
+        end)
+
         test.it("keeps the default gateway url (already has the query)", function()
             test.eq(gateway_api.normalize_url(nil), consts.gateway_url())
             test.eq(gateway_api.normalize_url(""), consts.gateway_url())
