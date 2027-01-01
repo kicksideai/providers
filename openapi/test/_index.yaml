@@ -116,14 +116,6 @@ entries:
     method: dispatch
     modules:
       - funcs
-  - name: scope_dispatch_call
-    kind: security.policy
-    policy:
-      resources:
-        - app:scope_dispatch_stub
-      actions:
-        - funcs.call
-      effect: allow
   - name: session_delegate_stub
     kind: function.lua
     source: file://session_delegate_stub.lua
