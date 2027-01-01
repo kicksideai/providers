@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.31](https://github.com/kicksideai/providers/compare/slack-v0.1.29...slack-v0.1.31) (2027-01-01)
+
+
+### Features
+
+* **slack,microsoft,notion:** upgrade shortlist connectors to full KickSide parity ([#514](https://github.com/kicksideai/providers/issues/514)) ([4db9f58](https://github.com/kicksideai/providers/commit/4db9f5853e7065860fe21f8bf428657ebe4ea22e))
+
+
+### Bug Fixes
+
+* **discord,slack,telegram:** run updated connection code without a restart ([#591](https://github.com/kicksideai/providers/issues/591)) ([079e436](https://github.com/kicksideai/providers/commit/079e43652131382feba964ef06951705784e1f06))
+* **discord,slack:** give the live connection ten seconds to open ([#588](https://github.com/kicksideai/providers/issues/588)) ([c4561f4](https://github.com/kicksideai/providers/commit/c4561f4bc151f2bea8b1c03b81252e3e72039188))
+* **google,slack,notion,stripe,github,atlassian,simplefin,discord:** list every synced item before cleanup ([#557](https://github.com/kicksideai/providers/issues/557)) ([3c5a216](https://github.com/kicksideai/providers/commit/3c5a216c2391e8dbee7e30ef3b5ea9983d5f9df0))
+* **providers:** redact 5xx HTTP errors, declare resource value_kind/private metadata, and enforce repo contract guards ([#488](https://github.com/kicksideai/providers/issues/488)) ([415736c](https://github.com/kicksideai/providers/commit/415736cd256c24129ea0f0d0093bbe2b7e233fc0))
+* **telegram,discord,slack,microsoft,notion,teams,google,wordpress,mail-ses:** keep released behaviour for existing installations ([#562](https://github.com/kicksideai/providers/issues/562)) ([24ff3cd](https://github.com/kicksideai/providers/commit/24ff3cd16416f9187db52d8ef33b6060170fbcc6))
+
 ## [0.1.29](https://github.com/kicksideai/providers/compare/slack-v0.1.28...slack-v0.1.29) (2026-12-25)
 
 
