@@ -43,18 +43,24 @@ local function dispatch_event(args: any, event: any, route: string)
     end
 end
 
--- Sleep `ms`, waking early (returning true) if the process is cancelled, so a
--- shutdown is never blocked by a backoff window.
-local function wait_or_stop(events_ch: any, ms: number): boolean
-    local timer = time.after(tostring(math.max(0, math.floor(ms))) .. "ms")
-    local r = channel.select({ events_ch:case_receive(), timer:case_receive() })
-    if r.channel == events_ch then
-        return type(r.value) == "table" and (r.value :: any).kind == process.event.CANCEL
-    end
-    return false
+-- The lifecycle event that ends the running code: CANCEL stops the worker,
+-- OUTDATED replaces its code in place.
+local function ending_kind(event: any): string?
+    local kind = type(event) == "table" and (event :: any).kind or nil
+    if kind ~= nil and (kind == process.event.CANCEL or kind == process.event.OUTDATED) then return kind :: string end
+    return nil
 end
 
--- One socket lifetime. Returns "stop" | "reconnect"; sets session.ready on HELLO
+-- Sleep `ms`, waking early with the ending event kind, so neither a shutdown nor
+-- a code update is blocked by a backoff window.
+local function wait_or_end(events_ch: any, ms: number): string?
+    local timer = time.after(tostring(math.max(0, math.floor(ms))) .. "ms")
+    local r = channel.select({ events_ch:case_receive(), timer:case_receive() })
+    if r.channel == events_ch then return ending_kind(r.value) end
+    return nil
+end
+
+-- One socket lifetime. Returns "reconnect" or the ending event kind; sets session.ready on HELLO
 -- (the caller uses that to reset the backoff).
 local function run_session(ws: any, args: any, events_ch: any, session: any): string
     local ws_ch = ws:channel()
@@ -63,9 +69,8 @@ local function run_session(ws: any, args: any, events_ch: any, session: any): st
         local result = channel.select({ events_ch:case_receive(), ws_ch:case_receive() })
 
         if result.channel == events_ch then
-            if type(result.value) == "table" and (result.value :: any).kind == process.event.CANCEL then
-                return "stop"
-            end
+            local ending = ending_kind(result.value)
+            if ending then return ending end
         elseif result.channel == ws_ch then
             local frame = result.value
             if frame == nil then return "reconnect" end -- socket closed
@@ -109,7 +114,10 @@ local function main(args: any)
         return
     end
 
+    local options_ok, options_err = process.set_options({ upgradable = true })
+    if not options_ok then return nil, options_err end
     local events_ch = process.events()
+    local ending: string? = nil
     local attempt = 0
     log:info("slack socket worker started")
 
@@ -122,19 +130,25 @@ local function main(args: any)
         if not ws then
             attempt = attempt + 1
             log:warn("slack socket open failed; backing off", { attempt = attempt, error = cerr })
-            if wait_or_stop(events_ch, backoff.delay_ms(attempt)) then break end
+            ending = wait_or_end(events_ch, backoff.delay_ms(attempt))
+            if ending then break end
         else
             local session = { ready = false }
             local outcome = run_session(ws, args, events_ch, session)
             socket_api.close(ws, outcome)
-            if outcome == "stop" then break end
+            if outcome ~= "reconnect" then
+                ending = outcome
+                break
+            end
             -- A socket that reached HELLO resets the escalation; one that never did
             -- keeps the backoff growing.
             if session.ready then attempt = 0 end
             attempt = attempt + 1
-            if wait_or_stop(events_ch, backoff.delay_ms(attempt)) then break end
+            ending = wait_or_end(events_ch, backoff.delay_ms(attempt))
+            if ending then break end
         end
     end
+    if ending == process.event.OUTDATED then return process.upgrade(nil, args) end
     log:info("slack socket worker stopped")
 end
 

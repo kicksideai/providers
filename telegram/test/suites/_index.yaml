@@ -266,3 +266,26 @@ entries:
     imports:
       connection: kickside.telegram.connection:connection_lib
       transport: kickside.telegram.client:transport
+
+  - name: live_connection_fixture
+    kind: library.lua
+    source: file://live_connection_fixture.lua
+    modules: [process, time]
+  - name: live_connection_worker
+    kind: process.lua
+    source: file://src_link/polling/worker.lua
+    method: main
+    modules: [time, channel, logger, process]
+    imports:
+      text_trim: kickside.provider_text:trim
+      component: app.suites:live_connection_fixture
+      api: app.suites:live_connection_fixture
+  - name: live_connection_test
+    kind: function.lua
+    meta: { type: test, suite: telegram }
+    source: file://live_connection_test.lua
+    method: run
+    modules: [process, registry, channel, time]
+    imports:
+      test: wippy.test:test
+      fixture: app.suites:live_connection_fixture

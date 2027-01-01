@@ -81,6 +81,44 @@ local function define_tests()
             test.eq(final_offset, 11)
         end)
 
+        test.it("finishes the running poll before updated code takes over", function()
+            local events_ch = channel.new(4)
+            local polls = 0
+            local offset, updated = worker._run_loop({ component_id = "c1", bot_token = "tok" }, { component_id = "c1", host = "h", offset = 4 }, events_ch, {
+                api = {
+                    delete_webhook = function() return { success = true, data = true }, nil end,
+                    get_updates = function(_conn: any, opts: any)
+                        polls = polls + 1
+                        test.eq(opts.offset, 4)
+                        events_ch:send({ kind = process.event.OUTDATED })
+                        return { success = true, data = { { update_id = 10, message = { chat = { type = "private" } } } } }, nil
+                    end,
+                },
+                dispatch = function() return true end,
+            })
+            test.eq(polls, 1)
+            test.eq(offset, 11)
+            test.is_true(updated)
+        end)
+
+        test.it("stops when a cancellation follows a code update", function()
+            local events_ch = channel.new(4)
+            local release_poll = channel.new(1)
+            local _, updated = worker._run_loop({ component_id = "c1", bot_token = "tok" }, { component_id = "c1", host = "h" }, events_ch, {
+                api = {
+                    delete_webhook = function() return { success = true, data = true }, nil end,
+                    get_updates = function()
+                        events_ch:send({ kind = process.event.OUTDATED })
+                        events_ch:send({ kind = process.event.CANCEL })
+                        release_poll:receive()
+                        return { success = true, data = {} }, nil
+                    end,
+                },
+                dispatch = function() return true end,
+            })
+            test.is_false(updated)
+        end)
+
         test.it("receives again after a restart when update ids start at a lower number", function()
             local function run_worker(update_id: number): number?
                 local events_ch = channel.new(4)

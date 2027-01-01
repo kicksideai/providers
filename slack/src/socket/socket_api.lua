@@ -38,7 +38,7 @@ function M.open_url(app_token: string): (string?, string?)
 end
 
 function M.connect(url: string): (any?, string?)
-    local client, err = websocket.connect(url, { dial_timeout = "10s" })
+    local client, err = websocket.connect(url, { dial_timeout = consts.CONNECT_TIMEOUT })
     if err then
         local ticket = url:match("[?&]ticket=([^&#]+)")
         return nil, "socket connect failed: " .. redaction.new(url, ticket).text(err)
