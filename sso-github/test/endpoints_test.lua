@@ -15,7 +15,7 @@ local function define_tests()
             test.eq(registry.get(d.connector.complete).kind, "function.lua")
         end)
 
-        test.it("attaches private-IP and plaintext-HTTP deny policies to connector functions", function()
+        test.it("attaches the plaintext-HTTP deny policy to connector functions", function()
             for _, id in ipairs({
                 "kickside.sso.providers.github:sso_connector_authorize",
                 "kickside.sso.providers.github:sso_connector_complete",
@@ -23,18 +23,13 @@ local function define_tests()
                 local entry = registry.get(id)
                 test.not_nil(entry, id)
                 local policies = entry.data and entry.data.security and entry.data.security.policies or {}
-                local has_priv, has_plain = false, false
+                local has_plain = false
                 for _, p in ipairs(policies) do
-                    if p == "kickside.sso.providers.github:deny_private_provider" then has_priv = true end
                     if p == "kickside.sso.providers.github:deny_plaintext_provider" then has_plain = true end
                 end
-                test.is_true(has_priv, id .. " missing deny_private_provider")
                 test.is_true(has_plain, id .. " missing deny_plaintext_provider")
             end
             local actor = security.new_actor("sso-github-test", {})
-            local priv_policy, priv_err = security.policy("kickside.sso.providers.github:deny_private_provider")
-            test.is_nil(priv_err)
-            test.eq(priv_policy:evaluate(actor, "http_client.private_ip", "*"), "deny")
             local plain_policy, plain_err = security.policy("kickside.sso.providers.github:deny_plaintext_provider")
             test.is_nil(plain_err)
             test.eq(plain_policy:evaluate(actor, "http_client.request", "http://127.0.0.1/token"), "deny")

@@ -180,3 +180,59 @@ entries:
   modules: [registry, security]
   imports:
     test: wippy.test:test
+- name: sign_in_http
+  kind: security.policy
+  policy:
+    resources: ['https://*', 'http://127.0.0.1:*']
+    actions: http_client.request
+    effect: allow
+- name: sign_in_private_network
+  kind: security.policy
+  policy:
+    resources: '*'
+    actions: http_client.private_ip
+    effect: allow
+- name: own_network_test
+  kind: function.lua
+  meta: { type: test, suite: sso-github }
+  source: file://own_network_test.lua
+  security:
+    actor: { id: app:test_runner }
+    policies: [app:admin_scope]
+  method: run
+  modules: [registry, security, funcs]
+  imports:
+    test: wippy.test:test
+- name: provider_fixture_exchange
+  kind: function.lua
+  source: file://provider_fixture.lua
+  method: exchange
+  modules: [http]
+- name: provider_fixture_exchange.endpoint
+  kind: http.endpoint
+  meta: { router: app:api.public }
+  path: /fixture/exchange
+  method: POST
+  func: provider_fixture_exchange
+- name: provider_fixture_userinfo
+  kind: function.lua
+  source: file://provider_fixture.lua
+  method: userinfo
+  modules: [http]
+- name: provider_fixture_userinfo.endpoint
+  kind: http.endpoint
+  meta: { router: app:api.public }
+  path: /fixture/userinfo
+  method: GET
+  func: provider_fixture_userinfo
+- name: provider_fixture_emails
+  kind: function.lua
+  source: file://provider_fixture.lua
+  method: emails
+  modules: [http]
+- name: provider_fixture_emails.endpoint
+  kind: http.endpoint
+  meta: { router: app:api.public }
+  path: /fixture/emails
+  method: GET
+  func: provider_fixture_emails
