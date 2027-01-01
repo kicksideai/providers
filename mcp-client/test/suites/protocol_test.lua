@@ -304,6 +304,16 @@ local function run()
                     test.eq(accepted.endpoint_url, config.endpoint_url)
                 end
             end
+            for _, endpoint in ipairs({
+                "http://localhost:3000?transport=streamable", "http://192.168.1.20?transport=streamable", "http://nas.local?next=example.test",
+            }) do
+                for _, config in ipairs(credentials) do
+                    config.endpoint_url = endpoint
+                    local accepted, err = client.validate_config(config)
+                    test.is_nil(err, endpoint)
+                    test.eq(accepted.endpoint_url, endpoint)
+                end
+            end
         end)
 
         test.it("refuses a credential over plain HTTP to any other server", function()
@@ -311,7 +321,8 @@ local function run()
                 "http://example.test/mcp", "http://8.8.8.8/mcp", "http://10.0.0.5.example.com/mcp", "http://172.15.0.1/mcp",
                 "http://172.32.0.1/mcp", "http://192.169.1.1/mcp", "http://169.254.169.254/mcp", "http://010.0.0.5/mcp",
                 "http://134744072/mcp", "http://0x8080808/mcp", "http://10.0.0.256/mcp", "http://[2001:db8::5]/mcp", "http://[fd::5]/mcp",
-                "http://local.example.com/mcp", "http://example.com?x.local", "http://example.com:80.local/mcp",
+                "http://local.example.com/mcp", "http://example.com?x.local", "http://example.test?x=.local", "http://?x=.local",
+                "http://example.com:80.local/mcp",
                 "http://user@nas.local/mcp", "http://nas.local/mcp#part", "http://nas.local\\mcp", "http://nas .local/mcp", "http:///mcp",
                 "https://user@example.test/mcp", "https://example.test/mcp#part",
             }) do

@@ -71,7 +71,7 @@ local function define_tests()
             return result
         end
 
-        local function use(id: string, message: string)
+        local function use(id: string, message: string, expected: string?)
             local probe = call({ component_id = id }, "kickside.mcp_client:test_connection", {})
             test.is_true(probe.success)
             test.eq(probe.details.tool_count, 1)
@@ -79,7 +79,7 @@ local function define_tests()
             test.is_true(found.success, found.error)
             test.eq(found.resources[1].id, "echo")
             local answer = call({ connection_id = id, remote_tool_name = "echo" }, "kickside.mcp_client:invoke_tool", { message = message })
-            test.eq(answer.content[1].text, message)
+            test.eq(answer.content[1].text, expected or message)
         end
 
         test.it("has no private address permission of its own", function()
@@ -130,7 +130,7 @@ local function define_tests()
                     end
                 end
                 test.eq(opened, 1)
-                use(created.component_id, "reconnected server works")
+                use(created.component_id, "reconnect works", "keyed server: reconnect works")
             end)
         end
 

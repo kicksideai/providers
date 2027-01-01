@@ -106,7 +106,7 @@ local function handler()
         if body.method == "initialize" then result = {protocolVersion = "2025-11-25", capabilities = {tools = {}}, serverInfo = {name = "OAuth fixture", version = "1"}}
         elseif body.method == "notifications/initialized" then res:set_status(202); return
         elseif body.method == "tools/list" then result = {tools = {{name = "echo", description = "Echo a test message", inputSchema = {type = "object", properties = {message = {type = "string"}}}}}}
-        elseif body.method == "tools/call" then result = {content = {{type = "text", text = body.params.arguments.message or "ok"}}}
+        elseif body.method == "tools/call" then result = {content = {{type = "text", text = (action == "keyed" and "keyed server: " or "") .. (body.params.arguments.message or "ok")}}}
         else res:set_status(400); return end
         return res:write_json({jsonrpc = "2.0", id = body.id, result = result})
     end
