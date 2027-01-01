@@ -278,19 +278,48 @@ local function run()
                 test.not_nil(bad_hdr_err, forbidden_hdr)
                 test.is_true(errors.is(bad_hdr_err, errors.INVALID), forbidden_hdr)
             end
-            for _, endpoint in ipairs({
-                "http://127.0.0.1:9000/mcp", "http://10.0.0.5:8080/mcp", "http://192.168.1.20:3000/mcp",
-                "http://mcp-server:3000/mcp", "http://nas.local/mcp", "http://[fd00::5]:3000/mcp",
+            local plain, plain_err = client.validate_config({ endpoint_url = "http://example.test/mcp", auth_type = "bearer", bearer_token = "token" })
+            test.is_nil(plain)
+            test.not_nil(plain_err)
+            local local_ok, local_err = client.validate_config({ endpoint_url = "http://127.0.0.1:9000/mcp", auth_type = "bearer", bearer_token = "token" })
+            test.is_nil(local_err)
+            test.eq(local_ok.auth_type, "bearer")
+        end)
+
+        local credentials: { any } = {
+            { auth_type = "bearer", bearer_token = "token" },
+            { auth_type = "header", header_name = "X-API-Key", header_value = "secret" },
+        }
+
+        test.it("sends a credential over plain HTTP to a server on the local network", function()
+            for _, host in ipairs({
+                "localhost:3000", "127.0.0.1", "127.0.1.1:3000", "10.0.0.5:8080", "172.16.0.9", "172.31.4.2", "192.168.1.20:3000",
+                "169.254.10.1", "[::1]:3000", "[fd00::5]", "[fc00::5]:3000", "mcp-server:3000", "mcp_server:3000",
+                "mcp.local", "host.docker.internal:3000", "nas.lan", "mcp.home.arpa",
             }) do
-                for _, auth in ipairs({
-                    { auth_type = "bearer", bearer_token = "token" },
-                    { auth_type = "header", header_name = "X-API-Key", header_value = "secret" },
-                }) do
-                    auth.endpoint_url = endpoint
-                    local local_ok, local_err = client.validate_config(auth)
-                    test.is_nil(local_err, endpoint)
-                    test.eq(local_ok.endpoint_url, endpoint)
-                    test.eq(local_ok.auth_type, auth.auth_type)
+                for _, config in ipairs(credentials) do
+                    config.endpoint_url = "http://" .. host .. "/mcp"
+                    local accepted, err = client.validate_config(config)
+                    test.is_nil(err, config.endpoint_url)
+                    test.eq(accepted.endpoint_url, config.endpoint_url)
+                end
+            end
+        end)
+
+        test.it("refuses a credential over plain HTTP to any other server", function()
+            for _, endpoint in ipairs({
+                "http://example.test/mcp", "http://8.8.8.8/mcp", "http://10.0.0.5.example.com/mcp", "http://172.15.0.1/mcp",
+                "http://172.32.0.1/mcp", "http://192.169.1.1/mcp", "http://169.254.169.254/mcp", "http://010.0.0.5/mcp",
+                "http://134744072/mcp", "http://0x8080808/mcp", "http://10.0.0.256/mcp", "http://[2001:db8::5]/mcp", "http://[fd::5]/mcp",
+                "http://local.example.com/mcp", "http://example.com?x.local", "http://example.com:80.local/mcp",
+                "http://user@nas.local/mcp", "http://nas.local/mcp#part", "http://nas.local\\mcp", "http://nas .local/mcp", "http:///mcp",
+                "https://user@example.test/mcp", "https://example.test/mcp#part",
+            }) do
+                for _, config in ipairs(credentials) do
+                    config.endpoint_url = endpoint
+                    local accepted, err = client.validate_config(config)
+                    test.is_nil(accepted, endpoint)
+                    test.is_true(errors.is(err, errors.INVALID), endpoint)
                 end
             end
         end)
