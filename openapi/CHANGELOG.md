@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/kicksideai/providers/compare/openapi-v0.1.2...openapi-v0.1.3) (2027-01-01)
+
+
+### Features
+
+* **openapi:** let administrators allow connections to internal services ([#583](https://github.com/kicksideai/providers/issues/583)) ([4a1a91b](https://github.com/kicksideai/providers/commit/4a1a91ba6eae38d37123439e848eea8f3d223f12))
+
 ## [0.1.2](https://github.com/kicksideai/providers/compare/openapi-v0.1.1...openapi-v0.1.2) (2026-12-30)
 
 
