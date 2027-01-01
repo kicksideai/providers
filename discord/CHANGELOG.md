@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.40](https://github.com/kicksideai/providers/compare/discord-v0.1.39...discord-v0.1.40) (2027-01-01)
+
+
+### Bug Fixes
+
+* **discord,slack,telegram:** run updated connection code without a restart ([#591](https://github.com/kicksideai/providers/issues/591)) ([079e436](https://github.com/kicksideai/providers/commit/079e43652131382feba964ef06951705784e1f06))
+
 ## [0.1.39](https://github.com/kicksideai/providers/compare/discord-v0.1.38...discord-v0.1.39) (2027-01-01)
 
 
