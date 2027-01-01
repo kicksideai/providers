@@ -13,7 +13,7 @@ local SPEC = {
             post = { operationId = "createItem", responses = { ["201"] = {} } },
         },
         ["/moved"] = { get = { operationId = "moved", responses = { ["200"] = {} } } },
-        ["/away"] = { get = { operationId = "away", responses = { ["200"] = {} } } },
+        ["/metadata"] = { get = { operationId = "metadata", responses = { ["200"] = {} } } },
     },
 }
 
@@ -25,8 +25,8 @@ local function handler()
         res:set_header("Location", "/internal-api/items")
         res:set_status(302)
         return
-    elseif path == "away" then
-        res:set_header("Location", "http://localhost:19129/internal-api/items")
+    elseif path == "metadata" then
+        res:set_header("Location", "http://169.254.169.254/latest/meta-data")
         res:set_status(302)
         return
     end

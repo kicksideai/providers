@@ -31,7 +31,7 @@ Connections reach public HTTPS services only. To connect a service on your own n
 
 ## Security guarantees
 
-- **Defense-in-depth SSRF protection:** Unless an administrator allows internal services, both function-scoped runtime policies (`http_client.private_ip` deny + `http://` request deny) and module-level URL validation enforce public HTTPS on port `443` and block loopback/RFC1918/CGNAT/IPv6/`.local`/`.internal` hosts. In both cases the module blocks link-local and metadata addresses and path traversal (`..`, `%2e`, `%2f`, `%5c`), pins requests strictly to the configured `base_url` origin, refuses cross-origin redirects, and caps response/spec sizes.
+- **Defense-in-depth SSRF protection:** Unless an administrator allows internal services, both function-scoped runtime policies (`http_client.private_ip` deny + `http://` request deny) and module-level URL validation enforce public HTTPS on port `443` and block loopback/RFC1918/CGNAT/IPv6/`.local`/`.internal` hosts. In both cases the module blocks link-local and metadata addresses and path traversal (`..`, `%2e`, `%2f`, `%5c`), pins requests strictly to the configured `base_url` origin, applies the same address policies to every redirect, and caps response/spec sizes.
 - **Zero secret leakage:** Credential headers and query-key secrets are never returned in responses or error text.
 - **Multi-user isolation:** Every call validates the caller's live actor and component `READ` (or `WRITE`) access.
 

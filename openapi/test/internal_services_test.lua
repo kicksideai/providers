@@ -53,7 +53,13 @@ local function member(context: any?): any
     local scope = assert(security.new_scope(policies))
     local actor = assert(security.actor())
     test.eq(scope:evaluate(actor, "http_client.private_ip", "127.0.0.1"), "undefined")
-    return funcs.new():with_actor(security.new_actor(actor:id(), {})):with_scope(scope):with_context(context or {})
+    local executor = funcs.new():with_actor(security.new_actor(actor:id(), {})):with_scope(scope):with_context(context or {})
+    return {
+        -- The stub makes the call inside the member's scope, so the right to call the target is checked too.
+        call = function(_: any, target: string, args: any): (any?, error?)
+            return executor:call("app:scope_dispatch_stub", { target = target, args = args })
+        end,
+    }
 end
 
 -- The full access of an administrator includes private addresses.
@@ -143,14 +149,15 @@ local function define_tests()
             end
         end)
 
-        test.it("follows redirects inside the service and refuses redirects to another origin", function()
+        test.it("follows redirects inside the service and refuses a redirect to a metadata address", function()
             local id = connection({ base_url = INTERNAL, spec_url = INTERNAL .. "/openapi.json" })
             allow(true)
             local moved, moved_err = member():call(READ, { connection_id = id, operation_id = "moved" })
             test.is_nil(moved_err, tostring(moved_err))
             test.eq(moved.data.path, "items")
-            local away, away_err = member():call(READ, { connection_id = id, operation_id = "away" })
-            test.is_true(refusal(away, away_err):find("Cross-origin redirect", 1, true) ~= nil)
+            local leaked, leaked_err = member():call(READ, { connection_id = id, operation_id = "metadata" })
+            test.is_true(refusal(leaked, leaked_err):find("not allowed: private IP 169.254.169.254", 1, true) ~= nil,
+                refusal(leaked, leaked_err))
         end)
 
         test.it("can be changed by an administrator only", function()
