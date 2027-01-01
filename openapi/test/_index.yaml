@@ -73,6 +73,14 @@ entries:
     method: POST
     path: /{path}
     func: app:internal_api
+  - name: member_database
+    kind: security.policy
+    policy:
+      resources:
+        - app:db
+      actions:
+        - db.get
+      effect: allow
   - name: member_http_request
     kind: security.policy
     policy:

@@ -37,13 +37,15 @@ local function connection(context: any): string
     return id
 end
 
--- A member has the module, component and outbound HTTP access of an installation, and no private address access.
+-- A member has the module, component, database and outbound HTTP access of an installation,
+-- and no private address access.
 local function member(context: any?): any
     local policies = {}
     for _, id in ipairs({
         "kickside.openapi.security:module_access",
         "kickside.component.security:module_access",
         "kickside.component.security:module_runtime",
+        "app:member_database",
         "app:member_http_request",
     }) do
         policies[#policies + 1] = assert(security.policy(id))
