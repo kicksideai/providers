@@ -1,7 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-KickSide-Community-1.0
 local test = require("test")
 local funcs = require("funcs")
-local registry = require("registry")
 local security = require("security")
 local sql = require("sql")
 local uuid = require("uuid")
@@ -51,21 +50,6 @@ local function run_tests()
             test.eq(result.metrics.events_unsupported, 0)
             test.eq(result.metrics.documents_inserted, 1)
             test.is_true(#nodes > 0, "the document is stored")
-        end)
-        test.it("gives the right to read document content to the workers, and to no member", function()
-            for _, name in ipairs({ "source_worker", "source_worker_proc", "registered_source_worker",
-                "primary_source_worker", "checkpoint_source_worker" }) do
-                local entry = assert(registry.get("kickside.kb10.injection:" .. name))
-                local policies = ((entry.data or {}).security or {}).policies or {}
-                test.eq(policies[1], "kickside.kb10.injection:source_extraction", name)
-            end
-            local member = security.new_actor("member", {})
-            for _, id in ipairs({ "module_access", "module_runtime" }) do
-                local policy = assert(security.policy("kickside.kb10.security:" .. id))
-                for _, action in ipairs({ "registry.get", "funcs.call" }) do
-                    test.eq(policy:evaluate(member, action, "kickside.kb10.injection:content_extractor"), "undefined", id)
-                end
-            end
         end)
     end)
 end

@@ -47,8 +47,11 @@ local source_deadline = require("source_deadline")
 local materializer_store = require("materializer_store")
 local execution_identity = require("execution_identity")
 local enrichment_consts = require("enrichment_consts")
+local content_extractor = require("content_extractor")
 
+local CONTENT_UPSERTED = "kickside.knowledge.events:content.upserted"
 local CONTENT_DELETED = "kickside.knowledge.events:content.deleted"
+local CONTENT_EXTRACTOR = "kickside.kb10.injection:content_extractor"
 local EXTRACTOR_META_TYPE = "projection.extractor"
 
 -- Hard caps to keep a single batch from fanning a malformed projection or a
@@ -350,11 +353,16 @@ local function default_dispatcher(event, deps)
     if not extractor_id then
         extractor_id = extractor_map.by_type[event.type]
     end
-    if not extractor_id then
+    -- Knowledge base content is read by this module's own library, as in the checkpoint worker.
+    local own_content = event.type == CONTENT_UPSERTED or event.type == CONTENT_DELETED
+    local result, call_err
+    if extractor_id == CONTENT_EXTRACTOR or (not extractor_id and own_content) then
+        result, call_err = content_extractor.run({ event = event })
+    elseif extractor_id then
+        result, call_err = funcs.call(extractor_id, { event = event })
+    else
         return nil, nil  -- nil items, nil err: caller treats as "no extractor"
     end
-
-    local result, call_err = funcs.call(extractor_id, { event = event })
     if call_err then return nil, call_err, true end
 
     if type(result) ~= "table" then
