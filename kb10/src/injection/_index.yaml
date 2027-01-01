@@ -104,6 +104,17 @@ entries:
       text_trim: kickside.contract:text_trim
       artifact_input: kickside.kb10.injection:artifact_input
 
+  - name: source_extraction
+    kind: security.policy
+    meta:
+      private: true
+      comment: Lets the source workers find and call the extractor of knowledge base content.
+    groups: []
+    policy:
+      resources: [kickside.kb10.injection:content_extractor]
+      actions: [registry.get, funcs.call]
+      effect: allow
+
   - name: content_extractor_lib
     kind: library.lua
     source: file://content_extractor.lua
@@ -195,6 +206,8 @@ entries:
       transition_from:
         worker_ref: proc://kickside.kb10.injection:source_worker_proc
         target_db_config: kickside.kb10:db_config
+    security:
+      policies: [kickside.kb10.injection:source_extraction]
     source: file://primary_source_worker.lua
     method: run
     modules: [ctx, json, process, logger, time]
@@ -219,6 +232,8 @@ entries:
       kind: knowledge.injection.source
       private: true
       checkpointed_apply: true
+    security:
+      policies: [kickside.kb10.injection:source_extraction]
     source: file://checkpoint_source_worker.lua
     method: run
     modules: [time, logger, sql]
@@ -246,6 +261,8 @@ entries:
       kind: knowledge.injection.source
       category: injection
       icon: tabler:database-import
+    security:
+      policies: [kickside.kb10.injection:source_extraction]
     source: file://_fn_source_worker.lua
     modules:
       - json
@@ -280,6 +297,8 @@ entries:
         writer_ref: proc://kickside.kb10.injection:registered_source_worker
         target_db_config: kickside.kb10:db_config
         destinations_key: target_kb_ids
+    security:
+      policies: [kickside.kb10.injection:source_extraction]
     source: file://source_worker.lua
     modules:
       - json
@@ -316,6 +335,8 @@ entries:
       checkpointed_apply: true
       filtered_checkpoint: true
       registered_checkpoint_writer: true
+    security:
+      policies: [kickside.kb10.injection:source_extraction]
     source: file://registered_source_worker.lua
     method: run
     modules: [logger, process]

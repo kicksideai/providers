@@ -250,6 +250,7 @@ local function define_tests()
                 "kickside.kb10.persist:node_store",
                 "kickside.kb10.security:module_access",
                 "kickside.kb10.engine:maintenance_worker",
+                "kickside.kb10.injection:content_extractor",
                 "kickside.kb10.injection:source_worker",
                 "kickside.kb10.injection:digest_worker",
                 "kickside.kb10.injection:source_repair_boot",
@@ -263,12 +264,12 @@ local function define_tests()
             test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:process_config"), "allow")
             test.eq(access_policy:evaluate(actor, "registry.get", "kickside.kb10.engine.live:doc_room"), "undefined")
         end)
-        test.it("lets a member find and call every tool and handler that runs with a member's rights", function()
+        test.it("lets a member find and call every tool and status reader that runs with a member's rights", function()
             local access = assert(security.policy("kickside.kb10.security:module_access"))
             local runtime = assert(security.policy("kickside.kb10.security:module_runtime"))
             local actor = security.new_actor("module-member", {})
             local found = {}
-            for _, kind in ipairs({ "tool", "projection.extractor", "automation.publication_outcomes_reader" }) do
+            for _, kind in ipairs({ "tool", "automation.publication_outcomes_reader" }) do
                 local entries = assert(registry.find({ [".kind"] = "function.lua", ["meta.type"] = kind }))
                 for _, entry in ipairs(entries) do
                     local id = tostring(entry.id)
@@ -280,7 +281,6 @@ local function define_tests()
                 end
             end
             for _, id in ipairs({
-                "kickside.kb10.injection:content_extractor",
                 "kickside.kb10.injection:publication_outcomes",
                 "kickside.kb10.graph:browse_tree",
                 "kickside.kb10.graph:create_concept",
