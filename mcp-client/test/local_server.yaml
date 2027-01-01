@@ -57,6 +57,14 @@ entries:
     groups: [app:member_runtime]
     policy: { resources: '*', actions: [contract.call, process.send], effect: allow }
 
+  - name: member_security_context
+    kind: security.policy
+    groups: [app:member_runtime]
+    policy:
+      resources: [security]
+      actions: [contract.security, funcs.security]
+      effect: allow
+
   - name: member_environment
     kind: security.policy
     groups: [app:member_runtime]
